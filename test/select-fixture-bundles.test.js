@@ -213,6 +213,13 @@ describe("select-fixture-bundles", function () {
     });
   });
 
+  it("gives the general bundle 10+ min over its slowest measured leg (ADR 01249)", function () {
+    // macOS and Windows general legs ran 20–29.6 min after the bundle grew to
+    // 14 groups, and timed out at 30 min twice on release runs.
+    const general = selectMatrix([]).find((b) => b.name === "general");
+    assert.ok(general.timeout >= 40, `general timeout is ${general.timeout} min`);
+  });
+
   it("keeps fixtures.yml wired to the script's leg lists (drift guard)", function () {
     const wf = parseYaml(
       fs.readFileSync(
