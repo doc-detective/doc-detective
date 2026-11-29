@@ -1,3 +1,26 @@
+## [5.9.0](https://github.com/doc-detective/doc-detective/compare/v5.8.0...v5.9.0) (2026-11-29)
+
+### Features
+
+* **compare:** compare each run with the previous one ([fd7410a](https://github.com/doc-detective/doc-detective/commit/fd7410a32dbe3e810d5cde23f538e8764e6afcc1))
+* **compare:** fail only on new failures with failOn ([045c62d](https://github.com/doc-detective/doc-detective/commit/045c62d4aefda7f485e728c5c678c618d0c7afb5))
+* **httpRequest:** check responses against an inline JSON Schema ([9b3bbb2](https://github.com/doc-detective/doc-detective/commit/9b3bbb2388a171af9206d1a43f4f7142415bcddf))
+* **reporters:** tag failures as new, already failing or fixed ([145445c](https://github.com/doc-detective/doc-detective/commit/145445c8a5174e90a55a7d2587724e7ca87e20af))
+
+### Bug Fixes
+
+* **compare:** describe exit codes under failOn new ([213525a](https://github.com/doc-detective/doc-detective/commit/213525acebe6d2522aec95dbb181cc942977c10a))
+* **compare:** load nothing when compareTo is false ([dbefafd](https://github.com/doc-detective/doc-detective/commit/dbefafd4035474a0299c9b1010e2e60cbc7b7a7f))
+* **hints:** match only generated test IDs, and freeze FAILURE_TAGS ([f1af85f](https://github.com/doc-detective/doc-detective/commit/f1af85f42b156cb7b6d4d1114f47b478d9c187a8))
+* **httpRequest:** check response schemas without applying defaults, and await async schemas ([756bf70](https://github.com/doc-detective/doc-detective/commit/756bf7086179cb36e5b5aec7553b37feaeba2391))
+* **httpRequest:** don't fill schema defaults into the response ([6a490ca](https://github.com/doc-detective/doc-detective/commit/6a490ca808e15e66b5f838c77f15cdc4ce6e7537))
+* **httpRequest:** enforce formats in the OpenAPI request-body check too ([1dc4c91](https://github.com/doc-detective/doc-detective/commit/1dc4c91a31afb678d19a0c02f40885781329fde9))
+* **httpRequest:** fail cleanly when a response schema is invalid ([095ed35](https://github.com/doc-detective/doc-detective/commit/095ed357111148d6e06866a25592c5f6bea481ba))
+* **httpRequest:** keep the compile error when ajv.errors is empty ([2039101](https://github.com/doc-detective/doc-detective/commit/2039101fe96a948056f1110123299f1f05ebe1db))
+* **httpRequest:** treat a resolved async schema check as valid for falsy bodies ([1745596](https://github.com/doc-detective/doc-detective/commit/174559666121e7dab3833e49fb8a5da19b270075))
+* **openapi:** keep falsy generated example values ([500abdf](https://github.com/doc-detective/doc-detective/commit/500abdf02cc3272226ed4419c8b30c85eaa71d96))
+* **openapi:** use schema defaults in generated examples ([59e5ad6](https://github.com/doc-detective/doc-detective/commit/59e5ad60a8fab59a52fc4c620e50596047f24817))
+
 ## [5.8.0](https://github.com/doc-detective/doc-detective/compare/v5.7.0...v5.8.0) (2026-11-28)
 
 ### Features
