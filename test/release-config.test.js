@@ -215,7 +215,7 @@ describe("release.yml test gate", function () {
     // green (ADR 01248). A release gates on the repo, not on someone's account.
     const { parse } = await import("yaml");
     const wf = parse(fs.readFileSync(path.join(REPO_ROOT, ".github/workflows/release.yml"), "utf8"));
-    expect(Object.keys(wf.jobs.test.secrets ?? {})).to.deep.equal([]);
+    expect(wf.jobs.test).to.not.have.property("secrets");
   });
 });
 
