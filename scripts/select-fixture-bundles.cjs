@@ -29,7 +29,8 @@ const BUNDLES = [
     name: "general",
     dirs: ["navigation", "capture", "interactions", "routing", "http", "guards",
       "reporters", "cli", "process", "sessions", "detection", "emulation", "gherkin", "matrix"],
-    timeout: 30,
+    // Slowest legs run ~30 min (ADR 01249).
+    timeout: 45,
   },
   { name: "recording", dirs: ["recording"] },
   // Spec-file shard (ADR 01126). Recordings serialize on one display mutex
