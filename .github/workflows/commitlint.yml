@@ -8,6 +8,11 @@ permissions:
   contents: read
   pull-requests: read
 
+# A newer push makes this run moot (ADR 01249).
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   lint:
     runs-on: ubuntu-latest

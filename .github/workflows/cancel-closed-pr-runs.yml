@@ -1,0 +1,38 @@
+# Cancels a pull request's queued and in-progress runs once it is merged or
+# closed. Concurrency groups already cancel a run when a newer commit arrives,
+# but nothing cancels one whose PR is gone, and those runs keep holding slots in
+# the account's shared runner pool (ADR 01249).
+#
+# pull_request_target so fork PRs get a token that can cancel. Safe: this job
+# checks out nothing and runs no PR code; it only reads run metadata.
+name: Cancel closed PR runs
+
+on:
+  pull_request_target:
+    types: [closed]
+
+permissions:
+  actions: write
+
+jobs:
+  cancel:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          BRANCH: ${{ github.event.pull_request.head.ref }}
+          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+        run: |
+          # Match the head repo too, so a fork's branch named like one of ours
+          # can't cancel our runs.
+          for status in queued in_progress waiting pending; do
+            # -f with GET builds the query string, so the branch name is encoded.
+            gh api -X GET "repos/$REPO/actions/runs" --paginate \
+              -f event=pull_request -f status="$status" -f branch="$BRANCH" -f per_page=100 \
+              --jq ".workflow_runs[] | select(.head_repository.full_name == \"$HEAD_REPO\") | .id"
+          done | sort -u | while read -r id; do
+            echo "cancelling run $id"
+            gh run cancel "$id" --repo "$REPO" || true
+          done

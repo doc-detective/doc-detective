@@ -48,7 +48,12 @@ jobs:
     continue-on-error: ${{ matrix.node == 26 }}
     timeout-minutes: 90
     strategy:
-      fail-fast: false
+      # On a pull request every cell runs to the end so the author sees every
+      # failure at once (and rerun-lost-runners.yml relies on that). On a release
+      # push one red cell already blocks the publish, so cancel the rest instead
+      # of letting them hold runners (ADR 01249). The node 26 cell's
+      # continue-on-error keeps its failure from cancelling anything.
+      fail-fast: ${{ github.event_name == 'push' }}
       matrix:
         os:
           - ubuntu-latest
