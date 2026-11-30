@@ -7,8 +7,8 @@
 #                    semantic-release publishes)
 #
 # HERETTO_* secrets are only valuable on trusted contexts. The trust
-# decision lives in the caller: callers pass the real secret values on
-# trusted events (main push, manual dispatch, etc.) and pass empty
+# decision lives in the caller: npm-test.yaml passes the real secret values
+# on manual dispatch only, release.yml never (ADR 01248), and they pass empty
 # strings everywhere else. This workflow just plumbs whatever the caller
 # hands it into the test env, so an untrusted run never sees real
 # credentials.

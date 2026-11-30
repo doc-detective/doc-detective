@@ -209,6 +209,16 @@ describe("promote.yml smoke-test npm wait", function () {
   });
 });
 
+describe("release.yml test gate", function () {
+  it("doesn't forward live third-party credentials", async function () {
+    // An expired HERETTO_TOKEN failed every release after 5.8.0 while PRs stayed
+    // green (ADR 01248). A release gates on the repo, not on someone's account.
+    const { parse } = await import("yaml");
+    const wf = parse(fs.readFileSync(path.join(REPO_ROOT, ".github/workflows/release.yml"), "utf8"));
+    expect(wf.jobs.test).to.not.have.property("secrets");
+  });
+});
+
 describe("promote.yml prerelease guard", function () {
   const workflow = async () => {
     const { parse } = await import("yaml");
