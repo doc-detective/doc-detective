@@ -1,0 +1,68 @@
+# EXPERIMENT, not for merge. A/B: does intercepting only the request stage
+# stop Chrome losing navigations under a mock (ADR 01233)? `main` is the
+# baseline; `branch` is this branch's request-stage-only intercept. Each job
+# runs the two Chrome mockRequest specs repeatedly with no context retry and
+# counts FAILs and navigate timeouts.
+name: "Experiment: mock request stage only"
+
+on:
+  push:
+    branches: [claude/mock-request-stage-only]
+
+permissions:
+  contents: read
+
+jobs:
+  loop:
+    name: ${{ matrix.variant }} (shard ${{ matrix.shard }})
+    runs-on: windows-latest
+    timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [main, branch]
+        shard: [1, 2, 3, 4, 5, 6]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ matrix.variant == 'main' && 'main' || github.sha }}
+      - shell: bash
+        run: if [ -d D:/ ]; then echo 'npm_config_cache=D:\npm-cache' >> "$GITHUB_ENV"; fi
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          cache: 'npm'
+          cache-dependency-path: package-lock.json
+      - run: npm ci --no-audit --no-fund
+      - run: npm run build:ci
+      - run: node ./bin/doc-detective.js install browsers chrome --yes
+      - name: Start test servers
+        shell: bash
+        run: |
+          node test/server/start.js &
+          node test/server/wait-ready.js
+      - name: Loop the mock specs
+        shell: bash
+        run: |
+          mkdir -p .tmp/exp
+          cat > .tmp/exp/config.json <<'EOF'
+          { "input": ["../../test/core-artifacts/http/mock-request.spec.json", "../../test/core-artifacts/http/mock-request-sequences.spec.json"],
+            "outputDir": ".", "logLevel": "info", "concurrentRunners": 2, "autoRecord": false, "retries": 0, "telemetry": { "send": false } }
+          EOF
+          echo "variant,shard,iteration,passed,failed,navigateTimeouts" > .tmp/exp/results.csv
+          for i in $(seq 1 8); do
+            timeout 900 node ./bin/doc-detective.js -c .tmp/exp/config.json > .tmp/exp/run$i.log 2>&1 || true
+            pass=$(grep -cE '^PASS .*\(windows/chrome\)' .tmp/exp/run$i.log || true)
+            fail=$(grep -cE '^FAIL .*\(windows/chrome\)' .tmp/exp/run$i.log || true)
+            nav=$(grep -c 'browsingContext.navigate with id .* timed out' .tmp/exp/run$i.log || true)
+            echo "${{ matrix.variant }},${{ matrix.shard }},$i,$pass,$fail,$nav" | tee -a .tmp/exp/results.csv
+          done
+          awk -F, 'NR>1 {p+=$4; f+=$5; n+=$6} END {printf "| %s | %d | %d | %d |\n", "${{ matrix.variant }} shard ${{ matrix.shard }}", p, f, n}' .tmp/exp/results.csv > .tmp/exp/row.md
+          { echo "| leg | passed | failed | navigate timeouts |"; echo "|---|---|---|---|"; cat .tmp/exp/row.md; } >> "$GITHUB_STEP_SUMMARY"
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: exp-${{ matrix.variant }}-${{ matrix.shard }}
+          path: .tmp/exp/
+          retention-days: 7
