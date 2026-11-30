@@ -195,10 +195,12 @@ import {
   createSessionRegistry,
   registerSession,
   activeDriver,
+  findSession,
   sweepSessions,
   type BrowserSessionRegistry,
   type BrowserOpenOverrides,
 } from "./tests/browserSessions.js";
+import { parseSurfaceRef, reinterpretForSessions } from "./tests/browserSurface.js";
 import path from "node:path";
 import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
@@ -298,6 +300,7 @@ export {
   prepareContextSlot,
   forcedHeadedMessage,
   autoScreenshotSurface,
+  cleanupBlockedByStuckNavigation,
   autoScreenshotsOn,
   installAutoScreenshotPackages,
   isSyntheticAutoRecordStart,
@@ -4228,6 +4231,57 @@ function autoScreenshotSurface({
 }): { kind: "browser" | "app"; surface?: any } | null {
   if (!step || typeof step !== "object" || isSyntheticAutoRecordStart(step)) return null;
   if (typeof step.screenshot !== "undefined") return null;
+  // The capture would queue behind a stuck navigate command (ADR 01252).
+  if (driver?.state?.navigationTimedOut) return null;
+  return stepDrivenSurface({ step, driver, appSession, processRegistry, surfaceTracker });
+}
+
+// Whether a cleanup step would drive a browser session whose navigation
+// outlived its `timeout` (ADR 01252). It would queue behind that navigation,
+// so the runner skips it. Resolves the session the step targets: a named
+// session, or the active one.
+function cleanupBlockedByStuckNavigation({
+  step,
+  registry,
+  driver,
+  appSession,
+  processRegistry,
+  surfaceTracker,
+}: {
+  step: any;
+  registry?: BrowserSessionRegistry;
+  driver?: any;
+  appSession?: any;
+  processRegistry?: Map<string, any>;
+  surfaceTracker?: ActiveSurfaceTracker;
+}): boolean {
+  const active = activeDriver(registry) ?? driver;
+  const target = stepDrivenSurface({ step, driver: active, appSession, processRegistry, surfaceTracker });
+  if (target?.kind !== "browser") return false;
+  // Match the reference the way the browser path does: a name, or a unique
+  // session of an engine. No match, or a conflict, falls back to the active one.
+  const ref = reinterpretForSessions(active, parseSurfaceRef(target.surface));
+  const found = ref.kind === "browser" && registry ? findSession(registry, ref) : undefined;
+  const session = found?.ok ? found.entry?.driver : undefined;
+  return Boolean((session ?? active)?.state?.navigationTimedOut);
+}
+
+// The surface a step drives: its own `surface`, or the context's active
+// surface when it follows it. null for a step that drives no UI, a background
+// process, or a surface that doesn't resolve.
+function stepDrivenSurface({
+  step,
+  driver,
+  appSession,
+  processRegistry,
+  surfaceTracker,
+}: {
+  step: any;
+  driver?: any;
+  appSession?: any;
+  processRegistry?: Map<string, any>;
+  surfaceTracker?: ActiveSurfaceTracker;
+}): { kind: "browser" | "app"; surface?: any } | null {
   const drivesUi =
     driverActions.some((action) => typeof step[action] !== "undefined") ||
     startSurfaceDescriptors(step).some(
@@ -5590,6 +5644,31 @@ async function runContext({
         i++;
         continue;
       }
+      // A cleanup step that drives the stuck browser would queue behind its
+      // navigation (ADR 01252). Cleanup on a process, an app, or a healthy
+      // session still runs.
+      const navigationStuck = () =>
+        sessionDrivers(browserSessions, driver).some((d: any) => d?.state?.navigationTimedOut);
+      if (
+        step._fromAfter &&
+        navigationStuck() &&
+        cleanupBlockedByStuckNavigation({
+          step,
+          registry: browserSessions,
+          driver,
+          appSession,
+          processRegistry,
+          surfaceTracker,
+        })
+      ) {
+        pushStepReport({
+          ...step,
+          result: "SKIPPED",
+          resultDescription: "Skipped: the browser is stuck on a navigation that outlived `timeout`.",
+        });
+        i++;
+        continue;
+      }
 
       // Step-level guard `if`: evaluated BEFORE the action runs. The guard sees
       // `$$platform` and prior steps' outputs via `$$steps.<stepId>.outputs.*`
@@ -5714,7 +5793,7 @@ async function runContext({
           step,
           context: routingContext,
         });
-        if (routingDecision.action !== "retry") break;
+        if (routingDecision.action !== "retry" || navigationStuck()) break;
         if (attempts > routingDecision.limit) {
           // Retries exhausted: re-resolve ignoring retry entries to get the
           // terminal action (a later entry, or the status default).
@@ -5742,6 +5821,10 @@ async function runContext({
       // Record the total run count when the step was retried (additive — absent
       // for an un-retried step, so its report is byte-identical).
       if (attempts > 1) stepReport.attempts = attempts;
+      // A navigation that outlived its `timeout` leaves the session stuck, and
+      // any later step would queue behind it (ADR 01252). Stop the test
+      // whatever the routing said, so the context retries on a fresh session.
+      if (navigationStuck()) routingDecision = { action: "stop", scope: "test" };
 
       // Capture a post-step screenshot for autoScreenshot runs (final attempt
       // only). Applies to every step that drove a browser, native app, or
@@ -5902,6 +5985,11 @@ async function runContext({
           clog(
             "debug",
             "Context session is alive but on a browser error page; treating it as a broken context for retry."
+          );
+        } else if (retryReason === "navigation-timed-out") {
+          clog(
+            "debug",
+            "Context navigation outlived its goTo `timeout`; retrying on a fresh session."
           );
         } else if (retryReason === "unnavigated") {
           clog(
@@ -6660,7 +6748,9 @@ async function runStep({
   const recordingActive = isRecordingActive(driver);
   if (
     (recordingActive || persistedAnnotations.length > 0) &&
-    typeof driver?.getUrl === "function"
+    typeof driver?.getUrl === "function" &&
+    // `getUrl` would queue behind a stuck navigate command (ADR 01252).
+    !driver.state?.navigationTimedOut
   ) {
     const currentUrl = await driver.getUrl();
     if (currentUrl !== driver.state.url) {

@@ -1213,7 +1213,11 @@ function guardBlankDocumentNavigation(runner: any, config: any): void {
   );
 }
 
-export type ContextRetryReason = "session-died" | "page-broken" | "unnavigated";
+export type ContextRetryReason =
+  | "session-died"
+  | "page-broken"
+  | "unnavigated"
+  | "navigation-timed-out";
 
 // The retry DECISION for a FAILed context, composed from the three probes above.
 // Returns the reason to retry on a fresh session, or null to let the FAIL stand.
@@ -1258,6 +1262,9 @@ async function classifyContextRetry(
     aboutBlankIsInitial = false,
   }: { navigated?: boolean; aboutBlankIsInitial?: boolean } = {}
 ): Promise<ContextRetryReason | null> {
+  // A goTo whose navigation outlived its `timeout` (ADR 01252). Its probes
+  // would queue behind the stuck navigate command, so none run.
+  if (probeDrivers.some((d) => d?.state?.navigationTimedOut)) return "navigation-timed-out";
   for (const probeDriver of probeDrivers) {
     if (!(await isSessionAlive(probeDriver))) return "session-died";
     if (await isPageBroken(probeDriver)) return "page-broken";
