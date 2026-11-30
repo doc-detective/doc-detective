@@ -165,7 +165,24 @@ async function goTo({ config, step, driver }: { config: any; step: any; driver: 
     // evaluated against the real page — retrying afterwards would leave the step
     // reporting "all wait conditions met" for conditions that were only ever
     // checked against the blank document.
-    const retriedNavigation = await issueNavigation(driver, step.goTo.url);
+    // `timeout` bounds the navigation too (ADR 01250). Chrome can leave a
+    // navigation paused under a request intercept, and the navigate command
+    // then waits out the 180-second BiDi timeout (ADR 01233). The flag tells
+    // the runner to retry on a fresh session without probing this one.
+    const navigation = issueNavigation(driver, step.goTo.url);
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const timedOut = new Promise<"timeout">((resolve) => {
+      timer = setTimeout(() => resolve("timeout"), step.goTo.timeout);
+    });
+    const outcome = await Promise.race([navigation, timedOut]).finally(() => clearTimeout(timer));
+    if (outcome === "timeout") {
+      navigation.catch(() => {}); // It rejects later, when the session gives up.
+      if (driver.state) driver.state.navigationTimedOut = true;
+      result.status = "FAIL";
+      result.description = `Couldn't open URL: the page didn't load within \`timeout\` (${step.goTo.timeout} ms). Raise \`timeout\` if the page is slow.`;
+      return result;
+    }
+    const retriedNavigation = outcome;
 
     // Wait for page to load with wait logic
     const waitStartTime = Date.now();

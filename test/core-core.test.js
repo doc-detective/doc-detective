@@ -1446,6 +1446,38 @@ describe("Run tests successfully", function () {
     });
   });
 
+  it("goTo FAILs a navigation that outlives `timeout` and retries on a fresh session (ADR 01250)", async function () {
+    const spec = {
+      tests: [
+        {
+          runOn: [
+            {
+              platforms: ["windows", "mac", "linux"],
+              browsers: [{ name: "chrome", headless: true }],
+            },
+          ],
+          steps: [{ goTo: { url: "http://localhost:8092/slow/8000", timeout: 1000 } }],
+        },
+      ],
+    };
+    const tempFilePath = path.resolve("./test/temp-goto-navigation-timeout.json");
+    fs.writeFileSync(tempFilePath, JSON.stringify(spec, null, 2));
+    try {
+      const result = await runTests({ input: tempFilePath, logLevel: "silent", retries: 1 });
+      const context = result.specs[0].tests[0].contexts.find((c) => c.result !== "SKIPPED");
+      const [step] = context.steps;
+      assert.equal(context.result, "FAIL");
+      assert.equal(
+        step.resultDescription,
+        "Couldn't open URL: the page didn't load within `timeout` (1000 ms). Raise `timeout` if the page is slow."
+      );
+      assert.equal(context.retries, 1, "the timed-out navigation retried once on a fresh session");
+      assert.ok(step.durationMs < 5000, `step took ${step.durationMs} ms`);
+    } finally {
+      fs.unlinkSync(tempFilePath);
+    }
+  });
+
   it("autoRecord config-level injects a synthetic recording end-to-end", async function () {
     this.retries(2); // browser startup between sequential runTests calls can be flaky
     const spec = {

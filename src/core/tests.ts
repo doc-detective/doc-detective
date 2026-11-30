@@ -4228,6 +4228,8 @@ function autoScreenshotSurface({
 }): { kind: "browser" | "app"; surface?: any } | null {
   if (!step || typeof step !== "object" || isSyntheticAutoRecordStart(step)) return null;
   if (typeof step.screenshot !== "undefined") return null;
+  // The capture would queue behind a stuck navigate command (ADR 01250).
+  if (driver?.state?.navigationTimedOut) return null;
   const drivesUi =
     driverActions.some((action) => typeof step[action] !== "undefined") ||
     startSurfaceDescriptors(step).some(
@@ -5903,6 +5905,11 @@ async function runContext({
             "debug",
             "Context session is alive but on a browser error page; treating it as a broken context for retry."
           );
+        } else if (retryReason === "navigation-timed-out") {
+          clog(
+            "debug",
+            "Context navigation outlived its goTo `timeout`; retrying on a fresh session."
+          );
         } else if (retryReason === "unnavigated") {
           clog(
             "debug",
@@ -6660,7 +6667,9 @@ async function runStep({
   const recordingActive = isRecordingActive(driver);
   if (
     (recordingActive || persistedAnnotations.length > 0) &&
-    typeof driver?.getUrl === "function"
+    typeof driver?.getUrl === "function" &&
+    // `getUrl` would queue behind a stuck navigate command (ADR 01250).
+    !driver.state?.navigationTimedOut
   ) {
     const currentUrl = await driver.getUrl();
     if (currentUrl !== driver.state.url) {

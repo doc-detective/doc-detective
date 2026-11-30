@@ -46,6 +46,17 @@ describe("autoScreenshotSurface", function () {
     );
   });
 
+  it("takes no shot of a browser whose navigation timed out", function () {
+    // The capture would queue behind the stuck navigate command (ADR 01250).
+    assert.equal(
+      autoScreenshotSurface({
+        step: { goTo: "https://example.com" },
+        driver: { state: { navigationTimedOut: true } },
+      }),
+      null
+    );
+  });
+
   // goTo, runBrowserScript, and the other browser-only actions don't resolve
   // surfaces: they always drive the browser, so that's what they capture,
   // even when the active surface is a process or an app.
