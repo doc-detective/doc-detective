@@ -36,12 +36,14 @@ jobs:
           #    branch can't be told apart (same branch, same head SHA). Closing
           #    one cancels the other's runs; re-run them. Skipping fork runs
           #    instead would stop cleanup for every fork PR, the common case.
-          #  - created before the close, so a run from a quick reopen survives.
+          #  - current attempt started before the close, so a run from a quick
+          #    reopen survives, and so does a rerun of an older run (a rerun
+          #    keeps created_at but moves run_started_at).
           # ISO-8601 UTC timestamps compare correctly as strings.
           filter=".workflow_runs[]
             | select(.head_repository.full_name == \"$HEAD_REPO\")
             | select((.pull_requests | length) == 0 or any(.pull_requests[]; .number == $PR))
-            | select(.created_at < \"$CLOSED_AT\")
+            | select((.run_started_at // .created_at) < \"$CLOSED_AT\")
             | .id"
           for status in queued in_progress waiting pending; do
             # -f with GET builds the query string, so the branch name is encoded.
