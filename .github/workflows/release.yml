@@ -22,8 +22,11 @@ on:
       - 4.x
       - next
       - 'feat/**'
+    # A push confined to these is prose: it can't change what ships, and its
+    # `docs:` commit cuts no release, so the full test matrix would be wasted.
     paths-ignore:
       - 'docs/**'
+      - 'adrs/**'
   workflow_dispatch:
 
 concurrency:
@@ -47,6 +50,21 @@ jobs:
   # regression, so `release` waits on this too.
   fixtures:
     uses: ./.github/workflows/fixtures.yml
+
+  # A red test matrix already blocks `release`, so stop the fixture legs still
+  # queued or running instead of finishing a release that can't publish
+  # (ADR 01250). Fixture-side failures need no twin: the matrix is the longer leg.
+  abort-on-test-failure:
+    needs: test
+    if: failure()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh run cancel ${{ github.run_id }} --repo ${{ github.repository }}
 
   release:
     needs: [test, fixtures]
