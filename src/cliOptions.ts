@@ -233,7 +233,7 @@ export function addRunOptions(command: Command): Command {
     command,
     BEHAVIOR_GROUP,
     "--auto-record",
-    "Record a video of each context that drives a UI [on]",
+    "Record a video of each context that drives a UI [on; off in CI]",
     "--no-auto-record"
   );
   command

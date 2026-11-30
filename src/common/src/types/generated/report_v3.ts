@@ -125,7 +125,7 @@ export type Test = (
    */
   autoScreenshot?: boolean;
   /**
-   * Defaults to `true`. If not `false`, records a video of every context that drives a browser, native app, or device in this test. Overrides `autoRecord` set at the spec or config level. When unset, defers to the spec level, then the config level. While this is on, the `runFolder` reporter runs even if `reporters` leaves it out.
+   * Defaults to `true`, and to `false` in CI (when the `CI` environment variable is set). If not `false`, records a video of every context that drives a browser, native app, or device in this test. Overrides `autoRecord` set at the spec or config level. When unset, defers to the spec level, then the config level. While this is on, the `runFolder` reporter runs even if `reporters` leaves it out.
    */
   autoRecord?: boolean;
   annotationDefaults?: AnnotationDefaults1;
@@ -16385,7 +16385,7 @@ export interface Specification {
    */
   autoScreenshot?: boolean;
   /**
-   * Defaults to `true`. If not `false`, records a video of every context that drives a browser, native app, or device in this spec's tests. Overrides the config-level `autoRecord`; individual tests can override this value with their own `autoRecord`. When unset, defers to the config level. While this is on, the `runFolder` reporter runs even if `reporters` leaves it out.
+   * Defaults to `true`, and to `false` in CI (when the `CI` environment variable is set). If not `false`, records a video of every context that drives a browser, native app, or device in this spec's tests. Overrides the config-level `autoRecord`; individual tests can override this value with their own `autoRecord`. When unset, defers to the config level. While this is on, the `runFolder` reporter runs even if `reporters` leaves it out.
    */
   autoRecord?: boolean;
   annotationDefaults?: AnnotationDefaults;

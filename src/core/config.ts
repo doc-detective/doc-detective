@@ -3,7 +3,7 @@ import fs from "node:fs";
 import { validate } from "../common/src/validate.js";
 import { defaultFileTypes } from "../common/src/fileTypes.js";
 import { log, spawnCommand, loadEnvs, replaceEnvs, configErrorMessage, allSchemas } from "./utils.js";
-import { clearPendingEnvWarnings, setEnvWarningSink } from "../envFlag.js";
+import { clearPendingEnvWarnings, isCI, setEnvWarningSink } from "../envFlag.js";
 import path from "node:path";
 import { spawn as spawnChild } from "node:child_process";
 import { loadHeavyDep, resolveHeavyDepPath } from "../runtime/loader.js";
@@ -154,6 +154,11 @@ async function setConfig({ config, detectApps = true }: any) {
     throw new Error(configErrorMessage("", validityCheck.errorObjects, config), { cause: validityCheck.errors });
   }
   config = validityCheck.object;
+  // Unset autoRecord means off in CI (ADR 01251): a recorded context runs
+  // serially (ADR 01001), so recording by default throws away concurrency
+  // where nobody watches the videos. Set here, at the config level, so a spec-
+  // or test-level `autoRecord` still wins, and every reader agrees.
+  if (config.autoRecord === undefined && isCI()) config.autoRecord = false;
   // Environment warnings print at this config's level, for JS API callers too.
   const logged = config;
   setEnvWarningSink((message) => log(logged, "warning", message));
