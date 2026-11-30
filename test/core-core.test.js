@@ -1460,10 +1460,11 @@ describe("Run tests successfully", function () {
         },
       ],
     };
-    const tempFilePath = path.resolve("./test/temp-goto-navigation-timeout.json");
+    const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "goto-nav-timeout-"));
+    const tempFilePath = path.join(tempDir, "spec.json");
     fs.writeFileSync(tempFilePath, JSON.stringify(spec, null, 2));
     try {
-      const result = await runTests({ input: tempFilePath, logLevel: "silent", retries: 1 });
+      const result = await runTests({ input: tempFilePath, outputDir: tempDir, logLevel: "silent", retries: 1 });
       const context = result.specs[0].tests[0].contexts.find((c) => c.result !== "SKIPPED");
       const [step] = context.steps;
       assert.equal(context.result, "FAIL");
@@ -1474,7 +1475,7 @@ describe("Run tests successfully", function () {
       assert.equal(context.retries, 1, "the timed-out navigation retried once on a fresh session");
       assert.ok(step.durationMs < 5000, `step took ${step.durationMs} ms`);
     } finally {
-      fs.unlinkSync(tempFilePath);
+      fs.rmSync(tempDir, { recursive: true, force: true });
     }
   });
 
