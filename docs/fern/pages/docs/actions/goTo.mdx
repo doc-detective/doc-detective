@@ -317,7 +317,7 @@ The `goTo` action supports advanced waiting conditions after navigation to ensur
 
 When using the object format, you can configure:
 
-- `timeout`: (Optional) Maximum time in milliseconds to wait for all conditions to be met. If exceeded, the goTo action fails (default: 30000).
+- `timeout`: (Optional) Maximum time in milliseconds for the page to load. The wait conditions then get the same amount of time to be met, so a `goTo` step can take up to twice this value. If either runs out, the `goTo` action fails (default: 30000). If the page doesn't load in time, Doc Detective runs the context again on a fresh browser session, as many times as [`retries`](/reference/schemas/config) allows. If the page is slow rather than stuck, raise `timeout`. The step fails with ``Couldn't open URL: the page didn't load within `timeout` (<n> ms).``
 - `waitUntil`: (Optional) Object specifying conditions to wait for:
   - `networkIdleTime`: (Optional) Wait for network activity to be idle, meaning no new requests, for this duration in milliseconds. This check always runs and you can't skip it. Set it to `0` to treat the page as network-idle as soon as the first check completes, rather than waiting for a quiet period. Defaults to `500`.
   - `domIdleTime`: (Optional) Wait for DOM mutations to stop for this duration in milliseconds. This check always runs; you can't skip it. Set it to `0` to treat the DOM as stable as soon as the first check completes rather than waiting for a quiet period (default: 1000).
