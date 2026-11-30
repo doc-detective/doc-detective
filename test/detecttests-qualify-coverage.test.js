@@ -152,3 +152,51 @@ describe("detectTests qualifyFiles: unreadable directory entries", function () {
     await expectOnlyTheGoodSpec();
   });
 });
+
+// Every run shares `<os.tmpdir()>/doc-detective/`, and each run's cleanTemp()
+// sweeps it when it finishes. A remote input fetched there could vanish before
+// parseTests read it, and its spec silently didn't run.
+describe("detectTests remote input vs a concurrent temp sweep", function () {
+  let server;
+  let base;
+  const spec = {
+    specId: "remote-sweep-race",
+    tests: [{ testId: "t", steps: [{ wait: 1 }] }],
+  };
+  before(async function () {
+    const http = await import("node:http");
+    server = http.createServer((req, res) => {
+      if (req.url === "/b.spec.json") {
+        // A concurrent run's cleanTemp() lands after the first input's fetch.
+        const tempDir = path.join(os.tmpdir(), "doc-detective");
+        for (const entry of fs.readdirSync(tempDir)) {
+          if (entry.endsWith("_a-sweep-race.md")) fs.rmSync(path.join(tempDir, entry));
+        }
+        res.writeHead(200, { "Content-Type": "application/json" });
+        res.end(JSON.stringify(spec));
+        return;
+      }
+      // Markdown is read in parseTests, after every input is fetched.
+      res.writeHead(200, { "Content-Type": "text/markdown" });
+      res.end('<!-- test {"testId":"from-markdown"} -->\n<!-- step {"wait": 1} -->\n<!-- test end -->\n');
+    });
+    await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+    base = `http://127.0.0.1:${server.address().port}`;
+  });
+  after(async function () {
+    server.closeAllConnections?.();
+    await new Promise((resolve) => server.close(resolve));
+  });
+
+  it("still parses a remote input after the shared temp dir is swept", async function () {
+    this.timeout(20000);
+    const { setConfig } = await import("../dist/core/config.js");
+    const config = await setConfig({
+      config: { ...baseConfig(), input: [`${base}/a-sweep-race.md`, `${base}/b.spec.json`] },
+    });
+    const specs = await detectTests({ config });
+    const testIds = specs.flatMap((s) => s.tests.map((t) => t.testId));
+    assert.ok(testIds.includes("from-markdown"), `got tests ${JSON.stringify(testIds)}`);
+    assert.ok(testIds.includes("t"), `got tests ${JSON.stringify(testIds)}`);
+  });
+});

@@ -1679,11 +1679,12 @@ async function captureScreenshot({
         referenceBytes = urlReferenceBytes ?? fs.readFileSync(existFilePath);
         img1 = PNG.sync.read(referenceBytes);
         img2 = PNG.sync.read(finalBuffer);
-      } catch (error) {
+      } catch (error: any) {
         result.status = "FAIL";
+        const cause = String(error?.message ?? error).replace(/\.$/, "");
         result.description = isUrlPath
-          ? `Couldn't decode PNG for comparison. The URL reference (${redactedUrl}) may not be a valid PNG. ${error}`
-          : `Couldn't decode PNG for comparison. ${error}`;
+          ? `Couldn't decode PNG for comparison. The URL reference (${redactedUrl}) may not be a valid PNG: ${cause}.`
+          : `Couldn't decode PNG for comparison: ${cause}.`;
         return result;
       }
 

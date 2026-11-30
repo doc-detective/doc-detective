@@ -453,7 +453,8 @@ describeIfSharp("saveScreenshot unified assertions", function () {
       driver: fakeDriver(buf),
     });
     assert.equal(result.status, "FAIL");
-    assert.match(result.description, /Couldn't decode PNG/);
+    assert.match(result.description, /^Couldn't decode PNG for comparison: \S.*\.$/);
+    assert.doesNotMatch(result.description, /Error:/);
     // Execution error -> no assertion records.
     assert.equal(result.assertions, undefined);
   });
@@ -465,9 +466,17 @@ describeIfSharp("saveScreenshot unified assertions", function () {
 // failed with ENOENT (macOS fixture leg, run 46339029590). The comparison uses
 // the downloaded bytes, not the temp file.
 describeIfSharp("saveScreenshot URL reference vs a concurrent temp sweep", function () {
+  const BLOCK = "DOC_DETECTIVE_BLOCK_LOCAL_URLS";
+  const ALLOW = "DOC_DETECTIVE_ALLOW_LOCAL_URLS";
   let server;
   let url;
+  let outputDir;
+  let savedEnv;
   before(async function () {
+    savedEnv = { [BLOCK]: process.env[BLOCK], [ALLOW]: process.env[ALLOW] };
+    delete process.env[BLOCK];
+    process.env[ALLOW] = "1";
+    outputDir = fs.mkdtempSync(path.join(os.tmpdir(), "dd-ref-sweep-"));
     const png = await makePngBuffer(100, 80);
     server = http.createServer((req, res) => {
       res.writeHead(200, { "Content-Type": "image/png" });
@@ -476,8 +485,14 @@ describeIfSharp("saveScreenshot URL reference vs a concurrent temp sweep", funct
     await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
     url = `http://127.0.0.1:${server.address().port}/ref-sweep-race.png`;
   });
-  after(function () {
-    server.close();
+  after(async function () {
+    server.closeAllConnections?.();
+    await new Promise((resolve) => server.close(resolve));
+    fs.rmSync(outputDir, { recursive: true, force: true });
+    for (const [key, value] of Object.entries(savedEnv)) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
   });
 
   it("compares against the fetched bytes after the temp file is swept", async function () {
@@ -493,7 +508,7 @@ describeIfSharp("saveScreenshot URL reference vs a concurrent temp sweep", funct
       },
     };
     const result = await saveScreenshot({
-      config: {},
+      config: { outputDir },
       step: { stepId: "race1", screenshot: { path: url, maxVariation: 0.05 } },
       driver,
     });

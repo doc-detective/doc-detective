@@ -11,7 +11,7 @@ import crypto from "node:crypto";
 import { validate } from "../common/src/validate.js";
 import { getLineNumber, getLineStarts, contentHash } from "../common/src/textUtils.js";
 import { readFile, resolvePaths } from "./files.js";
-import { log, fetchFile, spawnCommand, runConcurrent, summarizeSchemaErrors, shortJson } from "./utils.js";
+import { log, fetchFile, makeRunTempDir, spawnCommand, runConcurrent, summarizeSchemaErrors, shortJson } from "./utils.js";
 import { diag } from "../cliOutput.js";
 import { loadHerettoContent, createApiClient, createRestApiClient, findScenario, getResourceDependencies, DEFAULT_SCENARIO_NAME } from "./integrations/heretto.js";
 import { requireYaml } from "./lazyYaml.js";
@@ -465,7 +465,10 @@ async function qualifyFiles({ config }: { config: any }) {
       }
       // Success means a remote file was downloaded. parseTests resolves its
       // relative paths against outputDir, not the temporary download's folder.
-      source = fetch.path;
+      // parseTests reads it after more awaits, so it goes in a folder only
+      // this run owns: a concurrent run's cleanTemp() sweeps fetch.path.
+      source = path.join(makeRunTempDir(), path.basename(fetch.path!));
+      fs.writeFileSync(source, fetch.data!);
       remoteFiles.add(path.resolve(source));
     }
     // Check if source is a file or directory. One statSync, reused for both
