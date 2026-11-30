@@ -1,9 +1,9 @@
 ---
 title: Record video automatically
-description: Doc Detective records every context that drives a browser, app, or device by default. Here's what you get, what the host needs, and how to turn it off.
+description: Doc Detective records every context that drives a browser, app, or device by default, except in CI. Here's what you get, what the host needs, and how to turn it on or off.
 ---
 
-Doc Detective records a video of every context that drives a browser, a native app, or a device, by default and with no `record` steps. It's a video archive of every run, and a replay of exactly what happened when a test fails. New to recording? Start with [Record video](/docs/test-docs/record-video-guide).
+Doc Detective records a video of every context that drives a browser, a native app, or a device, by default and with no `record` steps. In CI, it's off unless you turn it on. See [Record in CI](#record-in-ci). It's a video archive of every run, and a replay of exactly what happened when a test fails. New to recording? Start with [Record video](/docs/test-docs/record-video-guide).
 
 ## Before you begin
 
@@ -16,7 +16,7 @@ The steps in this guide work the same in every authoring style. Write them in a 
 
 ## What you get by default
 
-With no setting at all, Doc Detective records each context from its first step to its last, with the engine that fits:
+With no setting at all, outside CI, Doc Detective records each context from its first step to its last, with the engine that fits:
 
 | Context | How it's recorded |
 |---|---|
@@ -91,6 +91,7 @@ A `FAIL` or `WARNING` sets the context's `result`, the way a step's does. `PASS`
 The field is absent when Doc Detective didn't try to record the context. That means one of these is true:
 
 - `autoRecord` is `false`.
+- `autoRecord` is unset and the run is in CI.
 - The context drives no browser, app, or device, and doesn't type into a background process.
 - A headless Chrome context has its own `record` step.
 - `autoRecord` is unset and the host check below failed.
@@ -135,6 +136,18 @@ When a check fails, your tests still run:
 If the checks pass but an automatic recording still can't start, it's SKIPPED too. With `autoRecord` set to `true`, it fails instead: the context fails, and its steps are SKIPPED.
 
 To give a macOS app Screen Recording permission, turn it on in **System Settings > Privacy & Security > Screen Recording**.
+
+## Record in CI
+
+When the `CI` environment variable has a value, which GitHub Actions, GitLab CI, and most CI services give it, an unset `autoRecord` means `false`. Recording headed contexts makes them run one at a time, which throws away `concurrentRunners`, so CI runs skip it unless you ask.
+
+To record in CI, set `autoRecord` to `true` at the config, spec, or test level, or pass the flag:
+
+```bash
+doc-detective --auto-record
+```
+
+Any `autoRecord` you set wins, in CI or not. A test's setting overrides a spec's, which overrides the config's. `true` is strict, as described in [Before you record](#before-you-record).
 
 ## Turn it off
 
