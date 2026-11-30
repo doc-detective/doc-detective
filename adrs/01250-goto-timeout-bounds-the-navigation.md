@@ -12,9 +12,9 @@ Amends [ADR 01233](01233-retry-chrome-context-left-on-about-blank.md).
 
 ADR 01233 found a Chrome bug: once a BiDi intercept exists, Chrome sometimes never continues a
 paused navigation. The `goTo` then waits on `browsingContext.navigate` until webdriverio's
-180-second `bidiResponseTimeout`. Everything after it waits too: the auto screenshot's script times
-out after 60 seconds, and the context-retry probes (`getPageSource`, `getUrl`) queue behind the
-stuck command until the session gives up. In `fixtures / general (windows-latest)`, run
+180-second `bidiResponseTimeout`. Everything after it waits too. The auto screenshot's script times
+out after 60 seconds. The context-retry probes (`getPageSource`, `getUrl`) queue behind the stuck
+command until the session gives up. In `fixtures / general (windows-latest)`, run
 46350240234, each hung attempt cost about 9 minutes before the fresh-session retry started.
 `mock-request-har-filter` hung on both attempts and the leg failed.
 
