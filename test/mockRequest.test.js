@@ -196,20 +196,18 @@ describe("mockRequest action", function () {
     assert.equal(again.result.outputs.matched, 3);
   });
 
-  // webdriverio 10.2.0 releases a response no mock answers with a bare
-  // network.provideResponse, which makes Chrome drop the response's headers.
-  it("releases a pass-through response with continueResponse, keeping its headers", async function () {
+  // Every mock answers before the request is sent, so Chrome pauses only the
+  // request stage. A paused response is where Chrome lost headers and, we
+  // suspect, navigations (ADR 01233).
+  it("asks the browser to pause only the request stage", async function () {
     const driver = fakeDriver();
     await run({ url: "**/api/mocked", response: { body: "x" } }, { driver });
-    const override = driver.overrides.networkProvideResponse;
+    const override = driver.overrides.networkAddIntercept;
     assert.equal(typeof override, "function");
-    const orig = async (params) => driver.sent.push(["provideResponse", params]);
-    await override(orig, { request: "r1" });
-    await override(orig, { request: "r2", statusCode: 200, body: { type: "string", value: "x" } });
-    assert.deepEqual(driver.sent, [
-      ["continueResponse", { request: "r1" }],
-      ["provideResponse", { request: "r2", statusCode: 200, body: { type: "string", value: "x" } }],
-    ]);
+    const sent = [];
+    const orig = async (params) => sent.push(params);
+    await override(orig, { phases: ["beforeRequestSent", "responseStarted"], urlPatterns: [] });
+    assert.deepEqual(sent, [{ phases: ["beforeRequestSent"], urlPatterns: [] }]);
   });
 
   it("installs the release override once per session", async function () {
