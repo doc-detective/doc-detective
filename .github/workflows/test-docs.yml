@@ -7,7 +7,7 @@
 #
 # Internal working docs (design notes, content strategy, maintenance runbooks,
 # the docs/ root's README, AGENTS.md, and CONTRIBUTING.md) hold no tests, so a
-# change confined to them skips this workflow (ADR 01249).
+# change confined to them skips this workflow (ADR 01250).
 #
 # It runs the repo's OWN build (build + `npm link`, then the Action with an empty
 # `version` so bare `npx doc-detective` resolves the linked local build) rather

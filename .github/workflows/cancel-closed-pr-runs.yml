@@ -1,7 +1,7 @@
 # Cancels a pull request's queued and in-progress runs once it is merged or
 # closed. Concurrency groups already cancel a run when a newer commit arrives,
 # but nothing cancels one whose PR is gone, and those runs keep holding slots in
-# the account's shared runner pool (ADR 01249).
+# the account's shared runner pool (ADR 01250).
 #
 # pull_request_target so fork PRs get a token that can cancel. Safe: this job
 # checks out nothing and runs no PR code; it only reads run metadata.

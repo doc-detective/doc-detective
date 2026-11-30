@@ -2,7 +2,7 @@
 # Windows, split into shards. Split out of test-docs.yml so the 12 shard jobs
 # run only when the examples, their setup specs, or the scripts that drive them
 # change, not on every docs page edit. The page edits can't change what these
-# examples do. See ADR 01249.
+# examples do. See ADR 01250.
 name: Docs as tests
 
 on:

@@ -57,7 +57,7 @@ jobs:
 
   # A red test matrix already blocks `release`, so stop the fixture legs still
   # queued or running instead of finishing a release that can't publish
-  # (ADR 01249). Fixture-side failures need no twin: the matrix is the longer leg.
+  # (ADR 01250). Fixture-side failures need no twin: the matrix is the longer leg.
   abort-on-test-failure:
     needs: test
     if: failure()

@@ -5,7 +5,7 @@ on:
 permissions:
   contents: read
 
-# A newer push makes this run moot (ADR 01249).
+# A newer push makes this run moot (ADR 01250).
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true

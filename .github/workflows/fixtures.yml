@@ -131,7 +131,7 @@ jobs:
     # ceiling-length attempts).
     timeout-minutes: ${{ matrix.bundle.timeout || 20 }}
     strategy:
-      fail-fast: ${{ github.event_name == 'push' }} # see test.yml (ADR 01249)
+      fail-fast: ${{ github.event_name == 'push' }} # see test.yml (ADR 01250)
       # One job per (OS, bundle) leg, minus the macOS iOS legs, which run in
       # fixtures-ios below. The legs come from select-fixture-bundles.cjs
       # (`--legs-rest`) via the `select` job — the single source of truth for
@@ -424,7 +424,7 @@ jobs:
     runs-on: ${{ matrix.os }}
     timeout-minutes: ${{ matrix.bundle.timeout || 20 }}
     strategy:
-      fail-fast: ${{ github.event_name == 'push' }} # see test.yml (ADR 01249)
+      fail-fast: ${{ github.event_name == 'push' }} # see test.yml (ADR 01250)
       matrix: ${{ fromJSON(needs.select.outputs.iosLegs) }}
     steps: *fixture-steps
 
@@ -595,7 +595,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     strategy:
-      fail-fast: ${{ github.event_name == 'push' }} # see test.yml (ADR 01249)
+      fail-fast: ${{ github.event_name == 'push' }} # see test.yml (ADR 01250)
       matrix:
         leg:
           - name: apps-android
