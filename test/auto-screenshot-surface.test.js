@@ -135,8 +135,8 @@ describe("cleanupBlockedByStuckNavigation", function () {
     const registry = { sessions: new Map(), activeName: "stuck" };
     const stuck = { state: { navigationTimedOut: true, sessionRegistry: registry } };
     const healthy = { state: { sessionRegistry: registry } };
-    registry.sessions.set("stuck", { name: "stuck", driver: stuck });
-    registry.sessions.set("healthy", { name: "healthy", driver: healthy });
+    registry.sessions.set("stuck", { name: "stuck", engine: "chrome", driver: stuck });
+    registry.sessions.set("healthy", { name: "healthy", engine: "chrome", driver: healthy });
     return { registry, stuck, healthy };
   }
   const blocked = (step, { activeName = "stuck", processRegistry } = {}) => {
@@ -161,6 +161,14 @@ describe("cleanupBlockedByStuckNavigation", function () {
     assert.equal(blocked({ find: { selector: "x", surface: "healthy" } }), false);
     assert.equal(blocked({ find: { selector: "x", surface: "stuck" } }, { activeName: "healthy" }), true);
     assert.equal(blocked({ runBrowserScript: "return 1" }, { activeName: "healthy" }), false);
+  });
+
+  it("matches a named session the way the browser path does", function () {
+    // `{ browser, name }` targets the session called `name`, not one called `browser`.
+    const step = { find: { selector: "x", surface: { browser: "chrome", name: "stuck" } } };
+    assert.equal(blocked(step, { activeName: "healthy" }), true);
+    const healthyStep = { find: { selector: "x", surface: { browser: "chrome", name: "healthy" } } };
+    assert.equal(blocked(healthyStep), false);
   });
 });
 

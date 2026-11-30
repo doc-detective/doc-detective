@@ -195,10 +195,12 @@ import {
   createSessionRegistry,
   registerSession,
   activeDriver,
+  findSession,
   sweepSessions,
   type BrowserSessionRegistry,
   type BrowserOpenOverrides,
 } from "./tests/browserSessions.js";
+import { parseSurfaceRef, reinterpretForSessions } from "./tests/browserSurface.js";
 import path from "node:path";
 import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
@@ -4256,8 +4258,11 @@ function cleanupBlockedByStuckNavigation({
   const active = activeDriver(registry) ?? driver;
   const target = stepDrivenSurface({ step, driver: active, appSession, processRegistry, surfaceTracker });
   if (target?.kind !== "browser") return false;
-  const named = typeof target.surface === "string" ? target.surface : target.surface?.browser;
-  const session = typeof named === "string" ? registry?.sessions.get(named.trim())?.driver : undefined;
+  // Match the reference the way the browser path does: a name, or a unique
+  // session of an engine. No match, or a conflict, falls back to the active one.
+  const ref = reinterpretForSessions(active, parseSurfaceRef(target.surface));
+  const found = ref.kind === "browser" && registry ? findSession(registry, ref) : undefined;
+  const session = found?.ok ? found.entry?.driver : undefined;
   return Boolean((session ?? active)?.state?.navigationTimedOut);
 }
 
