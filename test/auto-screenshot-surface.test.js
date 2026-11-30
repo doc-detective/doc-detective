@@ -170,6 +170,20 @@ describe("cleanupBlockedByStuckNavigation", function () {
     const healthyStep = { find: { selector: "x", surface: { browser: "chrome", name: "healthy" } } };
     assert.equal(blocked(healthyStep), false);
   });
+
+  it("matches an engine-only reference to the unique session of that engine", function () {
+    const registry = { sessions: new Map(), activeName: "a" };
+    const stuck = { state: { navigationTimedOut: true, sessionRegistry: registry } };
+    const healthy = { state: { sessionRegistry: registry } };
+    registry.sessions.set("a", { name: "a", engine: "chrome", driver: stuck });
+    registry.sessions.set("b", { name: "b", engine: "firefox", driver: healthy });
+    const step = (engine) => ({ find: { selector: "x", surface: { browser: engine } } });
+    // The active session is stuck, but the step targets the healthy firefox one.
+    assert.equal(cleanupBlockedByStuckNavigation({ step: step("firefox"), registry, driver: stuck }), false);
+    // The active session is healthy, but the step targets the stuck chrome one.
+    registry.activeName = "b";
+    assert.equal(cleanupBlockedByStuckNavigation({ step: step("chrome"), registry, driver: healthy }), true);
+  });
 });
 
 describe("automatic screenshots when the image packages can't install", function () {
