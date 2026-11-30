@@ -615,7 +615,7 @@ async function retakeAtReferenceSize({
 }: {
   driver: any;
   captureBuffer: Buffer;
-  referencePath: string;
+  referencePath: string | Buffer;
   sharp: any;
   config: any;
   label: string;
@@ -976,6 +976,9 @@ async function captureScreenshot({
 
   let filePath = step.screenshot.path;
   let existFilePath;
+  // A URL reference's downloaded bytes. Read these, never the temp file: a
+  // concurrent run's cleanTemp() can delete it before the comparison.
+  let urlReferenceBytes: Buffer | undefined;
   let dir: string;
   // The normalizer names a capture for its step, so only a step with no
   // `stepId` (a getRunner() caller's) can arrive without a path.
@@ -1014,6 +1017,7 @@ async function captureScreenshot({
       return result;
     }
     existFilePath = fetched.path;
+    urlReferenceBytes = fetched.data;
 
     // URL-derived names can contain path separators (`/`, `\`) or `..`
     // segments. `path.basename` on a slash-normalized string strips directory
@@ -1335,7 +1339,7 @@ async function captureScreenshot({
     const retake = await retakeAtReferenceSize({
       driver: captureDriver,
       captureBuffer,
-      referencePath: existFilePath,
+      referencePath: urlReferenceBytes ?? existFilePath,
       sharp,
       config,
       label: `Screenshot ${step.stepId}`,
@@ -1672,7 +1676,7 @@ async function captureScreenshot({
         // Decode the existing reference from disk and the freshly captured
         // (optionally cropped) buffer directly — no read-back of a file we
         // just wrote.
-        referenceBytes = fs.readFileSync(existFilePath);
+        referenceBytes = urlReferenceBytes ?? fs.readFileSync(existFilePath);
         img1 = PNG.sync.read(referenceBytes);
         img2 = PNG.sync.read(finalBuffer);
       } catch (error) {

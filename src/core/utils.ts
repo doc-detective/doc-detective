@@ -2234,7 +2234,9 @@ async function fetchFile(
     if (!fs.existsSync(filePath)) {
       fs.writeFileSync(filePath, data);
     }
-    return { result: "success", path: filePath };
+    // `data` too: the temp file is shared with every run's cleanTemp() sweep,
+    // so a caller that reads it later can find it gone.
+    return { result: "success", path: filePath, data };
   } catch (error) {
     return { result: "error", message: error };
   }

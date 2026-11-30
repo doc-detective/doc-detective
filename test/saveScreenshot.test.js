@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import http from "node:http";
 import { createRequire } from "node:module";
 import dnsPromises from "node:dns/promises";
 import sinon from "sinon";
@@ -455,6 +456,48 @@ describeIfSharp("saveScreenshot unified assertions", function () {
     assert.match(result.description, /Couldn't decode PNG/);
     // Execution error -> no assertion records.
     assert.equal(result.assertions, undefined);
+  });
+});
+
+// Every run shares `<os.tmpdir()>/doc-detective/`, and each run's `cleanTemp()`
+// sweeps it when it finishes. A concurrent run finishing between the reference
+// download and the comparison deleted the downloaded file, so the compare
+// failed with ENOENT (macOS fixture leg, run 46339029590). The comparison uses
+// the downloaded bytes, not the temp file.
+describeIfSharp("saveScreenshot URL reference vs a concurrent temp sweep", function () {
+  let server;
+  let url;
+  before(async function () {
+    const png = await makePngBuffer(100, 80);
+    server = http.createServer((req, res) => {
+      res.writeHead(200, { "Content-Type": "image/png" });
+      res.end(png);
+    });
+    await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+    url = `http://127.0.0.1:${server.address().port}/ref-sweep-race.png`;
+  });
+  after(function () {
+    server.close();
+  });
+
+  it("compares against the fetched bytes after the temp file is swept", async function () {
+    const png = await makePngBuffer(100, 80);
+    const tempDir = path.join(os.tmpdir(), "doc-detective");
+    const driver = {
+      async takeScreenshot() {
+        // A concurrent run's cleanTemp() lands between fetch and compare.
+        for (const entry of fs.readdirSync(tempDir)) {
+          if (entry.endsWith("_ref-sweep-race.png")) fs.rmSync(path.join(tempDir, entry));
+        }
+        return png.toString("base64");
+      },
+    };
+    const result = await saveScreenshot({
+      config: {},
+      step: { stepId: "race1", screenshot: { path: url, maxVariation: 0.05 } },
+      driver,
+    });
+    assert.equal(result.status, "PASS", result.description);
   });
 });
 
