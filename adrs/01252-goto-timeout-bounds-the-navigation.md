@@ -42,6 +42,8 @@ Chosen option 1.
   step FAILs with ``Couldn't open URL: the page didn't load within `timeout` (<n> ms). Raise
   `timeout` if the page is slow.`` and marks the session as stalled.
 * The runner takes no auto screenshot of a stalled session.
+* A stalled session stops the test whatever the step's routing says. Neither `onFail: continue`
+  nor a step-level retry runs another step on it.
 * `classifyContextRetry` returns `navigation-timed-out` for a stalled session without probing it,
   so the context retries on a fresh session at once, under the `retries` policy (default `1`).
 * The wait conditions keep their own `timeout` budget, measured after the navigation returns, as
@@ -67,7 +69,8 @@ Chosen option 1.
   a stalled session without calling its probes.
 * `test/auto-screenshot-surface.test.js`: no auto screenshot of a stalled session.
 * `test/core-core.test.js`: a `goTo` to the test server's `/slow` route, which answers after 8 seconds, with `timeout: 1000`
-  FAILs in about a second and retries once on a fresh session.
+  FAILs in about a second and retries once on a fresh session. With `onFail: continue`, the next
+  step is SKIPPED.
 
 ## Pros and Cons of the Options
 

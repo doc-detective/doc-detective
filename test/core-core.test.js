@@ -5,6 +5,7 @@ import { loadHeavyDep } from "../dist/runtime/loader.js";
 import assert from "node:assert/strict";
 import path from "node:path";
 import os from "node:os";
+import { freezeAllowanceMs } from "./freeze-allowance.js";
 
 const artifactPath = path.resolve("./test/core-artifacts");
 const config_base = JSON.parse(fs.readFileSync(`${artifactPath}/config.json`, "utf8"));
@@ -1478,7 +1479,46 @@ describe("Run tests successfully", function () {
         "Couldn't open URL: the page didn't load within `timeout` (1000 ms). Raise `timeout` if the page is slow."
       );
       assert.equal(context.retries, 1, "the timed-out navigation retried once on a fresh session");
-      assert.ok(step.durationMs < 5000, `step took ${step.durationMs} ms`);
+      // Wall-clock, so a Windows CI runner freeze (ADR 01105) could fail it.
+      // The message above already proves the timeout fired.
+      if (!freezeAllowanceMs(process.platform, process.env)) {
+        assert.ok(step.durationMs < 5000, `step took ${step.durationMs} ms`);
+      }
+    } finally {
+      fs.rmSync(tempDir, { recursive: true, force: true });
+    }
+  });
+
+  it("a timed-out navigation stops the test even under `onFail: continue` (ADR 01252)", async function () {
+    // The next step would queue behind the stuck navigate command.
+    const spec = {
+      tests: [
+        {
+          runOn: [
+            {
+              platforms: ["windows", "mac", "linux"],
+              browsers: [{ name: "chrome", headless: true }],
+            },
+          ],
+          steps: [
+            { goTo: { url: "http://localhost:8092/slow", timeout: 1000 }, onFail: [{ continue: true }] },
+            { runBrowserScript: { script: "return 1;" } },
+          ],
+        },
+      ],
+    };
+    const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "goto-nav-timeout-continue-"));
+    const tempFilePath = path.join(tempDir, "spec.json");
+    fs.writeFileSync(tempFilePath, JSON.stringify(spec, null, 2));
+    try {
+      const result = await runTests({ input: tempFilePath, outputDir: tempDir, logLevel: "silent", retries: 1, autoRecord: false });
+      const context = result.specs[0].tests[0].contexts.find((c) => c.result !== "SKIPPED");
+      assert.deepEqual(
+        context.steps.map((s) => s.result),
+        ["FAIL", "SKIPPED"],
+        JSON.stringify(context.steps.map((s) => s.resultDescription))
+      );
+      assert.equal(context.retries, 1);
     } finally {
       fs.rmSync(tempDir, { recursive: true, force: true });
     }

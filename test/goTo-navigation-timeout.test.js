@@ -3,6 +3,7 @@
 // command then hangs for the 180-second BiDi timeout.
 import assert from "node:assert/strict";
 import { goTo } from "../dist/core/tests/goTo.js";
+import { freezeAllowanceMs } from "./freeze-allowance.js";
 
 // goTo's wait conditions run browser code through `execute`, so the stub
 // driver needs the browser globals the sibling goTo suites install.
@@ -57,7 +58,9 @@ describe("goTo: `timeout` bounds the navigation", function () {
     const driver = makeDriver(() => new Promise(() => {}));
     const started = Date.now();
     const result = await goTo({ config: {}, step: step(200), driver });
-    assert.ok(Date.now() - started < 2000, "returned near `timeout`");
+    // A Windows CI runner freeze (ADR 01105) can stretch the wall clock.
+    const bound = 2000 + freezeAllowanceMs(process.platform, process.env);
+    assert.ok(Date.now() - started < bound, "returned near `timeout`");
     assert.equal(result.status, "FAIL");
     assert.equal(
       result.description,

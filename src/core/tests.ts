@@ -5647,6 +5647,8 @@ async function runContext({
       // `state.sessionRegistry`, so a later goTo can re-open a browser through
       // it. Surface-less browser steps in that (pathological) state fail on the
       // dead session — acceptable; the run closed its own browser mid-test.
+      const navigationStuck = () =>
+        sessionDrivers(browserSessions, driver).some((d: any) => d?.state?.navigationTimedOut);
       const runStepOnce = async () => {
         const stepStart = Date.now();
         const r = await runStep({
@@ -5716,7 +5718,7 @@ async function runContext({
           step,
           context: routingContext,
         });
-        if (routingDecision.action !== "retry") break;
+        if (routingDecision.action !== "retry" || navigationStuck()) break;
         if (attempts > routingDecision.limit) {
           // Retries exhausted: re-resolve ignoring retry entries to get the
           // terminal action (a later entry, or the status default).
@@ -5744,6 +5746,10 @@ async function runContext({
       // Record the total run count when the step was retried (additive — absent
       // for an un-retried step, so its report is byte-identical).
       if (attempts > 1) stepReport.attempts = attempts;
+      // A navigation that outlived its `timeout` leaves the session stuck, and
+      // any later step would queue behind it (ADR 01252). Stop the test
+      // whatever the routing said, so the context retries on a fresh session.
+      if (navigationStuck()) routingDecision = { action: "stop", scope: "test" };
 
       // Capture a post-step screenshot for autoScreenshot runs (final attempt
       // only). Applies to every step that drove a browser, native app, or
