@@ -1456,7 +1456,7 @@ describe("Run tests successfully", function () {
               browsers: [{ name: "chrome", headless: true }],
             },
           ],
-          steps: [{ goTo: { url: "http://localhost:8092/slow/8000", timeout: 1000 } }],
+          steps: [{ goTo: { url: "http://localhost:8092/slow", timeout: 1000 } }],
         },
       ],
     };

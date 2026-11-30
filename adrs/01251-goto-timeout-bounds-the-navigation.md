@@ -66,7 +66,7 @@ Chosen option 1.
 * `test/core-utils-coverage.test.js`: `classifyContextRetry` returns `navigation-timed-out` for
   a stalled session without calling its probes.
 * `test/auto-screenshot-surface.test.js`: no auto screenshot of a stalled session.
-* `test/core-core.test.js`: a `goTo` to the test server's `/slow/8000` route with `timeout: 1000`
+* `test/core-core.test.js`: a `goTo` to the test server's `/slow` route, which answers after 8 seconds, with `timeout: 1000`
   FAILs in about a second and retries once on a fresh session.
 
 ## Pros and Cons of the Options
