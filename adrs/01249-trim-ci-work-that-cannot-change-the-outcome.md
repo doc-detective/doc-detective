@@ -67,7 +67,7 @@ cite-check still run on prose-only PRs. Each takes about a minute.
   PRs run no Doc Detective jobs.
 * Good, because a failed release frees its runners within minutes instead of hours.
 * Bad, because a failed release run shows cancelled siblings, so it reports only the first failure.
-  Rerun the failed cell to see the rest.
+  Fix that failure, then use "Re-run failed jobs", which also reruns the cancelled cells.
 * Neutral, because a change to the product code still doesn't trigger the docs suite on PRs, as
   before.
 

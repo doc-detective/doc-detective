@@ -24,14 +24,26 @@ jobs:
           REPO: ${{ github.repository }}
           BRANCH: ${{ github.event.pull_request.head.ref }}
           HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+          PR: ${{ github.event.pull_request.number }}
+          CLOSED_AT: ${{ github.event.pull_request.closed_at }}
         run: |
-          # Match the head repo too, so a fork's branch named like one of ours
-          # can't cancel our runs.
+          # Select only this PR's runs:
+          #  - same head repo, so a fork's branch named like one of ours can't
+          #    cancel our runs;
+          #  - this PR number when the run lists one (fork runs list none), so a
+          #    second PR from the same branch keeps its runs;
+          #  - created before the close, so a run from a quick reopen survives.
+          # ISO-8601 UTC timestamps compare correctly as strings.
+          filter=".workflow_runs[]
+            | select(.head_repository.full_name == \"$HEAD_REPO\")
+            | select((.pull_requests | length) == 0 or any(.pull_requests[]; .number == $PR))
+            | select(.created_at < \"$CLOSED_AT\")
+            | .id"
           for status in queued in_progress waiting pending; do
             # -f with GET builds the query string, so the branch name is encoded.
             gh api -X GET "repos/$REPO/actions/runs" --paginate \
               -f event=pull_request -f status="$status" -f branch="$BRANCH" -f per_page=100 \
-              --jq ".workflow_runs[] | select(.head_repository.full_name == \"$HEAD_REPO\") | .id"
+              --jq "$filter"
           done | sort -u | while read -r id; do
             echo "cancelling run $id"
             gh run cancel "$id" --repo "$REPO" || true
