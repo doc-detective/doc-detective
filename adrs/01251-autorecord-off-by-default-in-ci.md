@@ -9,8 +9,8 @@ decision-makers: hawkeyexl
 ## Context and Problem Statement
 
 [ADR 01177](01177-capture-screenshots-and-recordings-by-default.md) turned `autoRecord` on when it's unset. Headed
-browsers and desktop apps then record the screen with FFmpeg, and per
-[ADR 01001](01001-resource-aware-concurrency-scheduler.md) the scheduler runs every
+browsers and desktop apps then record the screen with FFmpeg. Per
+[ADR 01001](01001-resource-aware-concurrency-scheduler.md), the scheduler runs every
 FFmpeg-recorded context one at a time on a shared display. In CI, nearly every run is headed on a
 virtual display, so the default throws away `concurrentRunners` and makes runs much slower. Nobody
 watches those videos unless they asked for them. The docs suite already works around it by setting
@@ -37,8 +37,8 @@ What should an unset `autoRecord` mean in CI?
 
 Chosen option: 1. When `autoRecord` is unset in the merged config and `CI` is set to any non-empty
 value, core `setConfig` sets `config.autoRecord` to `false`. Outside CI, it stays unset, with
-ADR 01177's lenient behavior. Because the default lands at the config level, a spec-level or
-test-level `autoRecord: true` still wins (test beats spec beats config), and so do config files,
+ADR 01177's lenient behavior. The default lands at the config level, so a spec-level or
+test-level `autoRecord: true` still wins (test beats spec beats config). So do config files,
 `DOC_DETECTIVE_CONFIG`, and `--auto-record`, which all set the config level before `setConfig`
 sees it.
 
