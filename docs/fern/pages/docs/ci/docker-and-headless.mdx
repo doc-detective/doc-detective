@@ -70,7 +70,7 @@ docker run -v .:/app \
   --input /app/docs --output /app/results.json
 ```
 
-`-e CI` passes the runner's `CI` variable into the container. Without it, the container doesn't know it's in CI, so automatic recording stays on.
+`-e CI` passes the runner's `CI` variable into the container. Without it, the container doesn't know it's in CI, so an unset `autoRecord` stays on.
 
 `docker run` returns the container's exit code, so the step fails whenever any spec's result is `FAIL`, or whenever nothing valid was tested. For the full list of exit codes and other ways to gate the build, see [Reporters and artifacts](/docs/ci/reporters-and-artifacts#step-6-fail-ci-when-tests-fail).
 
