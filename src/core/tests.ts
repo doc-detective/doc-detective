@@ -5592,11 +5592,19 @@ async function runContext({
         i++;
         continue;
       }
-      // A browser cleanup step would queue behind a stuck navigation (ADR
-      // 01252). Other cleanup still runs.
+      // A cleanup step that drives the stuck browser would queue behind its
+      // navigation (ADR 01252). Cleanup on a process, an app, or a healthy
+      // session still runs. autoScreenshotSurface resolves which surface the
+      // step drives; it gets a stand-in driver because it returns null for a
+      // stuck one.
       const navigationStuck = () =>
         sessionDrivers(browserSessions, driver).some((d: any) => d?.state?.navigationTimedOut);
-      if (step._fromAfter && navigationStuck() && driverActions.some((key: string) => step[key] !== undefined)) {
+      if (
+        step._fromAfter &&
+        (activeDriver(browserSessions) ?? driver)?.state?.navigationTimedOut &&
+        autoScreenshotSurface({ step, driver: { state: {} }, appSession, processRegistry, surfaceTracker })?.kind ===
+          "browser"
+      ) {
         pushStepReport({
           ...step,
           result: "SKIPPED",

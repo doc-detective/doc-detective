@@ -1528,7 +1528,17 @@ describe("Run tests successfully", function () {
     const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "goto-nav-timeout-after-"));
     fs.writeFileSync(
       path.join(tempDir, "cleanup.json"),
-      JSON.stringify({ tests: [{ steps: [{ runBrowserScript: { script: "return 1;" } }, { runShell: "node -e 0" }] }] })
+      JSON.stringify({
+        tests: [
+          {
+            steps: [
+              { runBrowserScript: { script: "return 1;" } },
+              { type: { keys: "x", surface: { process: "cleanup-proc" } } },
+              { runShell: "node -e 0" },
+            ],
+          },
+        ],
+      })
     );
     const spec = {
       tests: [
@@ -1549,12 +1559,13 @@ describe("Run tests successfully", function () {
     try {
       const result = await runTests({ input: tempFilePath, outputDir: tempDir, logLevel: "silent", retries: 0, autoRecord: false });
       const context = result.specs[0].tests[0].contexts.find((c) => c.result !== "SKIPPED");
-      assert.deepEqual(
-        context.steps.map((s) => s.result),
-        ["FAIL", "SKIPPED", "PASS"],
-        JSON.stringify(context.steps.map((s) => s.resultDescription))
-      );
-      assert.equal(context.steps[1].resultDescription, "Skipped: the browser is stuck on a navigation that outlived `timeout`.");
+      const stuck = "Skipped: the browser is stuck on a navigation that outlived `timeout`.";
+      const descriptions = context.steps.map((s) => s.resultDescription);
+      assert.equal(context.steps[1].result, "SKIPPED", JSON.stringify(descriptions));
+      assert.equal(descriptions[1], stuck);
+      // A step that targets a process isn't held back by the stuck browser.
+      assert.notEqual(descriptions[2], stuck);
+      assert.equal(context.steps[3].result, "PASS", JSON.stringify(descriptions));
     } finally {
       fs.rmSync(tempDir, { recursive: true, force: true });
     }
