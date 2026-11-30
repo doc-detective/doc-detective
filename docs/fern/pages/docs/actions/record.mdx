@@ -120,7 +120,7 @@ The `browser` engine can own only one recorder per context. So when two recordin
 
 ## Automatic recordings
 
-By default, Doc Detective records every context that drives a browser, a native app, or a device, from start to finish, with no `record` steps. That's useful for:
+Outside CI, Doc Detective records every context that drives a browser, a native app, or a device by default. It records each one from start to finish, with no `record` steps. That's useful for:
 
 - Building a video archive of every run
 - Replaying exactly what happened when a test fails

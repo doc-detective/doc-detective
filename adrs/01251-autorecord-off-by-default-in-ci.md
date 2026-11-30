@@ -61,7 +61,8 @@ the unset default now produces no automatic videos, and it gets them back with
 ### Confirmation
 
 - `test/config-coverage.test.js` covers unset in and out of CI, and explicit `true` and `false`
-  in and out of CI. `test/run-artifacts.test.js` covers spec and test overrides of a config-level
+  in and out of CI. `test/cli-index-adapters-coverage.test.js` covers pre-resolved tests in CI.
+  `test/run-artifacts.test.js` covers spec and test overrides of a config-level
   `false`.
 - `test/core-artifacts/recording/autorecord-ci.spec.json` runs the CLI with `CI` set: unset
   records nothing, and config, flag, spec, and test `true` each record.
@@ -74,8 +75,9 @@ the unset default now produces no automatic videos, and it gets them back with
 
 - Good: one line, and every reader of `config.autoRecord` sees it with no changes.
 - Good: spec and test overrides keep working through the existing precedence.
-- Bad: callers that skip `setConfig` and call the runner's helpers directly don't get the
-  default. Only tests do that.
+- Bad: callers that skip `setConfig` don't get the default for free. `runTests` with
+  pre-resolved tests skips it, so it applies the same helper, `applyCiAutoRecordDefault`, after
+  merging the caller's config. Only tests call the runner's helpers directly.
 
 ### Option 2: in `resolveAutoRecord`
 
