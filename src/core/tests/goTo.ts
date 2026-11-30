@@ -165,7 +165,7 @@ async function goTo({ config, step, driver }: { config: any; step: any; driver: 
     // evaluated against the real page — retrying afterwards would leave the step
     // reporting "all wait conditions met" for conditions that were only ever
     // checked against the blank document.
-    // `timeout` bounds the navigation too (ADR 01250). Chrome can leave a
+    // `timeout` bounds the navigation too (ADR 01251). Chrome can leave a
     // navigation paused under a request intercept, and the navigate command
     // then waits out the 180-second BiDi timeout (ADR 01233). The flag tells
     // the runner to retry on a fresh session without probing this one.

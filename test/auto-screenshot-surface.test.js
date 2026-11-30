@@ -47,7 +47,7 @@ describe("autoScreenshotSurface", function () {
   });
 
   it("takes no shot of a browser whose navigation timed out", function () {
-    // The capture would queue behind the stuck navigate command (ADR 01250).
+    // The capture would queue behind the stuck navigate command (ADR 01251).
     assert.equal(
       autoScreenshotSurface({
         step: { goTo: "https://example.com" },

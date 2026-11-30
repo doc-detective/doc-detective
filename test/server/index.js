@@ -55,7 +55,7 @@ function createServer(options = {}) {
     res.type("text").send(req.headers.cookie || "");
   });
 
-  // Slow page (ADR 01250): answers after `ms` milliseconds, at most 10 s, so a
+  // Slow page (ADR 01251): answers after `ms` milliseconds, at most 10 s, so a
   // goTo can outlive its `timeout`.
   app.get("/slow/:ms", (req, res) => {
     const ms = Math.min(parseInt(req.params.ms, 10) || 0, 10000);

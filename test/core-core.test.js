@@ -1446,7 +1446,7 @@ describe("Run tests successfully", function () {
     });
   });
 
-  it("goTo FAILs a navigation that outlives `timeout` and retries on a fresh session (ADR 01250)", async function () {
+  it("goTo FAILs a navigation that outlives `timeout` and retries on a fresh session (ADR 01251)", async function () {
     const spec = {
       tests: [
         {
