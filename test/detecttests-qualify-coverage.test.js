@@ -199,4 +199,25 @@ describe("detectTests remote input vs a concurrent temp sweep", function () {
     assert.ok(testIds.includes("from-markdown"), `got tests ${JSON.stringify(testIds)}`);
     assert.ok(testIds.includes("t"), `got tests ${JSON.stringify(testIds)}`);
   });
+
+  // The run-owned copy has a random folder; generated IDs must not.
+  it("generates the same specId for a remote input on every detection", async function () {
+    this.timeout(20000);
+    const { setConfig } = await import("../dist/core/config.js");
+    const detect = async () =>
+      (await detectTests({ config: await setConfig({ config: { ...baseConfig(), input: [`${base}/stable.md`] } }) }))
+        .map((s) => s.specId);
+    const first = await detect();
+    assert.equal(first.length, 1);
+    assert.deepEqual(await detect(), first);
+  });
+
+  it("detects a remote input listed twice once", async function () {
+    this.timeout(20000);
+    const { setConfig } = await import("../dist/core/config.js");
+    const config = await setConfig({
+      config: { ...baseConfig(), input: [`${base}/twice.md`, `${base}/twice.md`] },
+    });
+    assert.equal((await detectTests({ config })).length, 1);
+  });
 });

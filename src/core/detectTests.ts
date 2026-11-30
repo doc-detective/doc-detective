@@ -353,7 +353,11 @@ async function qualifyFiles({ config }: { config: any }) {
   config._parsedFileCache = parsedFileCache;
   // Specs downloaded from a URL, for parseTests (ADR 01173). Non-enumerable,
   // like `_qualifiedFiles`, so local paths stay out of serialized config.
-  const remoteFiles = new Set<string>();
+  // Maps each run-owned copy to its download path, the stable identity that
+  // generated IDs use (the copy's folder is random).
+  const remoteFiles = new Map<string, string>();
+  // One run-owned copy per download, so an input listed twice still dedupes.
+  const remoteCopies = new Map<string, string>();
   Object.defineProperty(config, "_remoteFiles", { value: remoteFiles, configurable: true, writable: true });
 
   const toEntries = (value: any, phase: string) =>
@@ -467,9 +471,14 @@ async function qualifyFiles({ config }: { config: any }) {
       // relative paths against outputDir, not the temporary download's folder.
       // parseTests reads it after more awaits, so it goes in a folder only
       // this run owns: a concurrent run's cleanTemp() sweeps fetch.path.
-      source = path.join(makeRunTempDir(), path.basename(fetch.path!));
-      fs.writeFileSync(source, fetch.data!);
-      remoteFiles.add(path.resolve(source));
+      let copy = remoteCopies.get(fetch.path!);
+      if (!copy) {
+        copy = path.resolve(makeRunTempDir(), path.basename(fetch.path!));
+        fs.writeFileSync(copy, fetch.data!);
+        remoteCopies.set(fetch.path!, copy);
+        remoteFiles.set(copy, fetch.path!);
+      }
+      source = copy;
     }
     // Check if source is a file or directory. One statSync, reused for both
     // predicates (the value is the same for a given path — no reason to pay two
@@ -794,7 +803,7 @@ async function parseTests({ config, files }: { config: any; files: string[] }) {
       //   branch below) instead of getting a fresh UUID at resolution.
       // - testId fallbacks are `<specId>~<contentHash>` so the same test
       //   keeps the same ID across runs and machines.
-      if (!content.specId) content.specId = generateSpecId(file);
+      if (!content.specId) content.specId = generateSpecId(config._remoteFiles?.get(path.resolve(file)) ?? file);
       if (!content.contentPath) content.contentPath = file;
       // Internal phase marker (beforeAll / main / afterAll) so runSpecs can gate
       // execution as barriers. Stripped before reporting; never in public schema.
@@ -947,7 +956,7 @@ async function parseTests({ config, files }: { config: any; files: string[] }) {
       return content;
     } else {
       // Text content - use common's detectTests for parsing
-      let id = generateSpecId(file);
+      let id = generateSpecId(config._remoteFiles?.get(path.resolve(file)) ?? file);
       let spec: any = {
         specId: id,
         contentPath: file,
