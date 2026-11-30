@@ -116,6 +116,7 @@ export {
   waitForOutputMatch,
   inContainer,
   cleanTemp,
+  makeRunTempDir,
   calculateFractionalDifference,
   serializeBrowserResult,
   matchesExpectedOutput,
@@ -1816,7 +1817,20 @@ const PRESERVED_TEMP_ENTRIES = new Set([
   "ios",
 ]);
 
+// Folders only this run uses, outside the shared root every run's cleanTemp()
+// sweeps. A file a run reads after an `await` belongs here, or a concurrent run
+// finishing can delete it first.
+const runTempDirs: string[] = [];
+function makeRunTempDir(): string {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "doc-detective-run-"));
+  runTempDirs.push(dir);
+  return dir;
+}
+
 function cleanTemp() {
+  for (const dir of runTempDirs.splice(0)) {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
   const tempDir = path.join(os.tmpdir(), "doc-detective");
   if (!fs.existsSync(tempDir)) return;
   for (const entry of fs.readdirSync(tempDir)) {
@@ -2238,10 +2252,21 @@ async function fetchFile(
     if (!fs.existsSync(ddTempDir)) {
       fs.mkdirSync(ddTempDir, { recursive: true });
     }
-    if (!fs.existsSync(filePath)) {
-      fs.writeFileSync(filePath, data);
+    // Write aside, then rename: a concurrent run fetching the same URL never
+    // sees a half-written file at `filePath`.
+    const partPath = `${filePath}.${process.pid}.${crypto.randomUUID()}.part`;
+    fs.writeFileSync(partPath, data);
+    try {
+      fs.renameSync(partPath, filePath);
+    } catch (error) {
+      // Windows refuses to replace a file another process has open. That file
+      // was itself renamed into place, so it's complete: keep it.
+      fs.rmSync(partPath, { force: true });
+      if (!fs.existsSync(filePath)) throw error;
     }
-    return { result: "success", path: filePath };
+    // `data` too: the temp file is shared with every run's cleanTemp() sweep,
+    // so a caller that reads it later can find it gone.
+    return { result: "success", path: filePath, data };
   } catch (error) {
     return { result: "error", message: error };
   }
