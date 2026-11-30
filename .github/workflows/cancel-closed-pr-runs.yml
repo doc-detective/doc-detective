@@ -50,7 +50,17 @@ jobs:
             gh api -X GET "repos/$REPO/actions/runs" --paginate \
               -f event=pull_request -f status="$status" -f branch="$BRANCH" -f per_page=100 \
               --jq "$filter"
-          done | sort -u | while read -r id; do
+          done | sort -u > ids.txt
+          failed=0
+          while read -r id; do
             echo "cancelling run $id"
-            gh run cancel "$id" --repo "$REPO" || true
-          done
+            gh run cancel "$id" --repo "$REPO" && continue
+            # A run that finished in the meantime needs no cancel. Anything
+            # still active is reported, and the job fails after trying the rest.
+            state=$(gh api "repos/$REPO/actions/runs/$id" --jq .status || echo unknown)
+            if [ "$state" != "completed" ]; then
+              echo "::warning::could not cancel run $id (status: $state)"
+              failed=1
+            fi
+          done < ids.txt
+          exit $failed
