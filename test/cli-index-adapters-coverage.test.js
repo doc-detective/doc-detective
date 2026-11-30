@@ -503,6 +503,35 @@ describe("core/index.ts — runTests offline branches", function () {
     assert.equal(result.summary, undefined, "must not have executed");
   });
 
+  // ADR 01251: pre-resolved tests skip setConfig, but an unset autoRecord
+  // still means off in CI.
+  it("turns an unset autoRecord off in CI for pre-resolved tests", async function () {
+    const savedCI = process.env.CI;
+    try {
+      delete process.env.CI;
+      const spec = path.join(tmpDir, "ci.spec.json");
+      fs.writeFileSync(spec, JSON.stringify({ tests: [{ steps: [{ wait: 5 }] }] }));
+      const seed = await runTests({
+        input: [spec],
+        output: tmpDir,
+        logLevel: "silent",
+        dryRun: true,
+        telemetry: { send: false },
+      });
+      assert.equal(seed.config.autoRecord, undefined);
+      const caller = { dryRun: true, logLevel: "silent", telemetry: { send: false } };
+      process.env.CI = "true";
+      const unset = await runTests(caller, { resolvedTests: JSON.parse(JSON.stringify(seed)) });
+      assert.equal(unset.config.autoRecord, false);
+      const explicit = JSON.parse(JSON.stringify(seed));
+      explicit.config.autoRecord = true;
+      assert.equal((await runTests(caller, { resolvedTests: explicit })).config.autoRecord, true);
+    } finally {
+      if (savedCI === undefined) delete process.env.CI;
+      else process.env.CI = savedCI;
+    }
+  });
+
   it("dispatches to runViaApi (not runSpecs) when integrations.docDetectiveApi.apiKey is set", async function () {
     // Exercises core/index.ts's `willRunViaApi` branch and its
     // `results = await runViaApi(...)` dispatch line. runViaApi itself makes

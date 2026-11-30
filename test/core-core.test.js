@@ -1387,11 +1387,16 @@ describe("Run tests successfully", function () {
     const hostPlatform = { win32: "windows", darwin: "mac" }[process.platform] ?? "linux";
     const headlessChrome = [{ platforms: [hostPlatform], browsers: { name: "chrome", headless: true } }];
 
+    // A default run outside CI: in CI, unset autoRecord is off (ADR 01251).
+    let savedCI;
     beforeEach(function () {
       tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "dd-auto-recording-"));
+      savedCI = process.env.CI;
+      delete process.env.CI;
     });
     afterEach(function () {
       fs.rmSync(tempDir, { recursive: true, force: true });
+      if (savedCI !== undefined) process.env.CI = savedCI;
     });
 
     it("reports a default run's recording on its context, with no synthetic step or marker", async function () {
