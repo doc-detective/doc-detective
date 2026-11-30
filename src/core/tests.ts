@@ -298,6 +298,7 @@ export {
   prepareContextSlot,
   forcedHeadedMessage,
   autoScreenshotSurface,
+  cleanupBlockedByStuckNavigation,
   autoScreenshotsOn,
   installAutoScreenshotPackages,
   isSyntheticAutoRecordStart,
@@ -4230,6 +4231,52 @@ function autoScreenshotSurface({
   if (typeof step.screenshot !== "undefined") return null;
   // The capture would queue behind a stuck navigate command (ADR 01252).
   if (driver?.state?.navigationTimedOut) return null;
+  return stepDrivenSurface({ step, driver, appSession, processRegistry, surfaceTracker });
+}
+
+// Whether a cleanup step would drive a browser session whose navigation
+// outlived its `timeout` (ADR 01252). It would queue behind that navigation,
+// so the runner skips it. Resolves the session the step targets: a named
+// session, or the active one.
+function cleanupBlockedByStuckNavigation({
+  step,
+  registry,
+  driver,
+  appSession,
+  processRegistry,
+  surfaceTracker,
+}: {
+  step: any;
+  registry?: BrowserSessionRegistry;
+  driver?: any;
+  appSession?: any;
+  processRegistry?: Map<string, any>;
+  surfaceTracker?: ActiveSurfaceTracker;
+}): boolean {
+  const active = activeDriver(registry) ?? driver;
+  const target = stepDrivenSurface({ step, driver: active, appSession, processRegistry, surfaceTracker });
+  if (target?.kind !== "browser") return false;
+  const named = typeof target.surface === "string" ? target.surface : target.surface?.browser;
+  const session = typeof named === "string" ? registry?.sessions.get(named.trim())?.driver : undefined;
+  return Boolean((session ?? active)?.state?.navigationTimedOut);
+}
+
+// The surface a step drives: its own `surface`, or the context's active
+// surface when it follows it. null for a step that drives no UI, a background
+// process, or a surface that doesn't resolve.
+function stepDrivenSurface({
+  step,
+  driver,
+  appSession,
+  processRegistry,
+  surfaceTracker,
+}: {
+  step: any;
+  driver?: any;
+  appSession?: any;
+  processRegistry?: Map<string, any>;
+  surfaceTracker?: ActiveSurfaceTracker;
+}): { kind: "browser" | "app"; surface?: any } | null {
   const drivesUi =
     driverActions.some((action) => typeof step[action] !== "undefined") ||
     startSurfaceDescriptors(step).some(
@@ -5594,16 +5641,20 @@ async function runContext({
       }
       // A cleanup step that drives the stuck browser would queue behind its
       // navigation (ADR 01252). Cleanup on a process, an app, or a healthy
-      // session still runs. autoScreenshotSurface resolves which surface the
-      // step drives; it gets a stand-in driver because it returns null for a
-      // stuck one.
+      // session still runs.
       const navigationStuck = () =>
         sessionDrivers(browserSessions, driver).some((d: any) => d?.state?.navigationTimedOut);
       if (
         step._fromAfter &&
-        (activeDriver(browserSessions) ?? driver)?.state?.navigationTimedOut &&
-        autoScreenshotSurface({ step, driver: { state: {} }, appSession, processRegistry, surfaceTracker })?.kind ===
-          "browser"
+        navigationStuck() &&
+        cleanupBlockedByStuckNavigation({
+          step,
+          registry: browserSessions,
+          driver,
+          appSession,
+          processRegistry,
+          surfaceTracker,
+        })
       ) {
         pushStepReport({
           ...step,

@@ -6,6 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import {
   autoScreenshotSurface,
+  cleanupBlockedByStuckNavigation,
   installAutoScreenshotPackages,
   autoScreenshotsOn,
 } from "../dist/core/tests.js";
@@ -126,6 +127,43 @@ describe("autoScreenshotSurface", function () {
 // When sharp can't install, automatic screenshots are off for the run, with
 // one warning (ADR 01177). The flag has to land on the config the runner
 // reads, not the caller's copy.
+describe("cleanupBlockedByStuckNavigation", function () {
+  // After a goTo navigation outlives `timeout` (ADR 01252), a cleanup step that
+  // drives the stuck browser session is skipped. Cleanup on a process, an
+  // app, or a healthy browser session still runs.
+  function sessions() {
+    const registry = { sessions: new Map(), activeName: "stuck" };
+    const stuck = { state: { navigationTimedOut: true, sessionRegistry: registry } };
+    const healthy = { state: { sessionRegistry: registry } };
+    registry.sessions.set("stuck", { name: "stuck", driver: stuck });
+    registry.sessions.set("healthy", { name: "healthy", driver: healthy });
+    return { registry, stuck, healthy };
+  }
+  const blocked = (step, { activeName = "stuck", processRegistry } = {}) => {
+    const { registry, stuck } = sessions();
+    registry.activeName = activeName;
+    return cleanupBlockedByStuckNavigation({ step, registry, driver: stuck, processRegistry });
+  };
+
+  it("blocks browser steps, authored screenshots included, on the stuck session", function () {
+    for (const step of [{ runBrowserScript: "return 1" }, { screenshot: true }, { find: "x" }]) {
+      assert.equal(blocked(step), true, JSON.stringify(step));
+    }
+  });
+
+  it("lets non-browser and process-targeted steps run", function () {
+    const processRegistry = new Map([["p", {}]]);
+    assert.equal(blocked({ runShell: "node -e 0" }), false);
+    assert.equal(blocked({ type: { keys: "x", surface: { process: "p" } } }, { processRegistry }), false);
+  });
+
+  it("follows the session a step names", function () {
+    assert.equal(blocked({ find: { selector: "x", surface: "healthy" } }), false);
+    assert.equal(blocked({ find: { selector: "x", surface: "stuck" } }, { activeName: "healthy" }), true);
+    assert.equal(blocked({ runBrowserScript: "return 1" }, { activeName: "healthy" }), false);
+  });
+});
+
 describe("automatic screenshots when the image packages can't install", function () {
   this.timeout(180000);
   let tmpDir;
