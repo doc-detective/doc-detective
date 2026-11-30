@@ -43,7 +43,8 @@ Chosen option 1.
   `timeout` if the page is slow.`` and marks the session as stalled.
 * The runner takes no auto screenshot of a stalled session.
 * A stalled session stops the test whatever the step's routing says. Neither `onFail: continue`
-  nor a step-level retry runs another step on it.
+  nor a step-level retry runs another step on it. A browser cleanup step from `after` is SKIPPED;
+  other cleanup steps still run.
 * `classifyContextRetry` returns `navigation-timed-out` for a stalled session without probing it,
   so the context retries on a fresh session at once, under the `retries` policy (default `1`).
 * The wait conditions keep their own `timeout` budget, measured after the navigation returns, as

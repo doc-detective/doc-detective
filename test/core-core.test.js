@@ -1524,6 +1524,42 @@ describe("Run tests successfully", function () {
     }
   });
 
+  it("a timed-out navigation skips browser cleanup steps but runs the rest (ADR 01252)", async function () {
+    const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "goto-nav-timeout-after-"));
+    fs.writeFileSync(
+      path.join(tempDir, "cleanup.json"),
+      JSON.stringify({ tests: [{ steps: [{ runBrowserScript: { script: "return 1;" } }, { runShell: "node -e 0" }] }] })
+    );
+    const spec = {
+      tests: [
+        {
+          after: "cleanup.json",
+          runOn: [
+            {
+              platforms: ["windows", "mac", "linux"],
+              browsers: [{ name: "chrome", headless: true }],
+            },
+          ],
+          steps: [{ goTo: { url: "http://localhost:8092/slow", timeout: 1000 } }],
+        },
+      ],
+    };
+    const tempFilePath = path.join(tempDir, "spec.json");
+    fs.writeFileSync(tempFilePath, JSON.stringify(spec, null, 2));
+    try {
+      const result = await runTests({ input: tempFilePath, outputDir: tempDir, logLevel: "silent", retries: 0, autoRecord: false });
+      const context = result.specs[0].tests[0].contexts.find((c) => c.result !== "SKIPPED");
+      assert.deepEqual(
+        context.steps.map((s) => s.result),
+        ["FAIL", "SKIPPED", "PASS"],
+        JSON.stringify(context.steps.map((s) => s.resultDescription))
+      );
+      assert.equal(context.steps[1].resultDescription, "Skipped: the browser is stuck on a navigation that outlived `timeout`.");
+    } finally {
+      fs.rmSync(tempDir, { recursive: true, force: true });
+    }
+  });
+
   it("autoRecord config-level injects a synthetic recording end-to-end", async function () {
     this.retries(2); // browser startup between sequential runTests calls can be flaky
     const spec = {

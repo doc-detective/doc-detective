@@ -5592,6 +5592,19 @@ async function runContext({
         i++;
         continue;
       }
+      // A browser cleanup step would queue behind a stuck navigation (ADR
+      // 01252). Other cleanup still runs.
+      const navigationStuck = () =>
+        sessionDrivers(browserSessions, driver).some((d: any) => d?.state?.navigationTimedOut);
+      if (step._fromAfter && navigationStuck() && driverActions.some((key: string) => step[key] !== undefined)) {
+        pushStepReport({
+          ...step,
+          result: "SKIPPED",
+          resultDescription: "Skipped: the browser is stuck on a navigation that outlived `timeout`.",
+        });
+        i++;
+        continue;
+      }
 
       // Step-level guard `if`: evaluated BEFORE the action runs. The guard sees
       // `$$platform` and prior steps' outputs via `$$steps.<stepId>.outputs.*`
@@ -5647,8 +5660,6 @@ async function runContext({
       // `state.sessionRegistry`, so a later goTo can re-open a browser through
       // it. Surface-less browser steps in that (pathological) state fail on the
       // dead session — acceptable; the run closed its own browser mid-test.
-      const navigationStuck = () =>
-        sessionDrivers(browserSessions, driver).some((d: any) => d?.state?.navigationTimedOut);
       const runStepOnce = async () => {
         const stepStart = Date.now();
         const r = await runStep({
