@@ -1262,7 +1262,7 @@ async function classifyContextRetry(
     aboutBlankIsInitial = false,
   }: { navigated?: boolean; aboutBlankIsInitial?: boolean } = {}
 ): Promise<ContextRetryReason | null> {
-  // A goTo whose navigation outlived its `timeout` (ADR 01251). Its probes
+  // A goTo whose navigation outlived its `timeout` (ADR 01252). Its probes
   // would queue behind the stuck navigate command, so none run.
   if (probeDrivers.some((d) => d?.state?.navigationTimedOut)) return "navigation-timed-out";
   for (const probeDriver of probeDrivers) {

@@ -1,4 +1,4 @@
-// goTo's `timeout` bounds the navigation itself (ADR 01251). Chrome can lose a
+// goTo's `timeout` bounds the navigation itself (ADR 01252). Chrome can lose a
 // paused navigation under a BiDi intercept (ADR 01233), and the navigate
 // command then hangs for the 180-second BiDi timeout.
 import assert from "node:assert/strict";

@@ -4228,7 +4228,7 @@ function autoScreenshotSurface({
 }): { kind: "browser" | "app"; surface?: any } | null {
   if (!step || typeof step !== "object" || isSyntheticAutoRecordStart(step)) return null;
   if (typeof step.screenshot !== "undefined") return null;
-  // The capture would queue behind a stuck navigate command (ADR 01251).
+  // The capture would queue behind a stuck navigate command (ADR 01252).
   if (driver?.state?.navigationTimedOut) return null;
   const drivesUi =
     driverActions.some((action) => typeof step[action] !== "undefined") ||
@@ -6668,7 +6668,7 @@ async function runStep({
   if (
     (recordingActive || persistedAnnotations.length > 0) &&
     typeof driver?.getUrl === "function" &&
-    // `getUrl` would queue behind a stuck navigate command (ADR 01251).
+    // `getUrl` would queue behind a stuck navigate command (ADR 01252).
     !driver.state?.navigationTimedOut
   ) {
     const currentUrl = await driver.getUrl();

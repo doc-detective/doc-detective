@@ -55,7 +55,7 @@ function createServer(options = {}) {
     res.type("text").send(req.headers.cookie || "");
   });
 
-  // Slow page (ADR 01251): answers after a fixed 8 s, so a goTo can outlive
+  // Slow page (ADR 01252): answers after a fixed 8 s, so a goTo can outlive
   // its `timeout`. Fixed, not request-controlled, so no caller sets the timer.
   app.get("/slow", (req, res) => {
     setTimeout(() => res.type("html").send("<html><body>Slow page.</body></html>"), 8000);

@@ -1496,7 +1496,7 @@ describe("core/utils coverage", function () {
 
     it("retries a session whose navigation timed out without probing it", async function () {
       // A goTo whose navigation outlived its `timeout` marks the session
-      // (ADR 01251). Its probes would queue behind the stuck navigate command,
+      // (ADR 01252). Its probes would queue behind the stuck navigate command,
       // so they must not run.
       const hangs = () => new Promise(() => {});
       const stalled = { state: { navigationTimedOut: true }, getPageSource: hangs, getUrl: hangs };
