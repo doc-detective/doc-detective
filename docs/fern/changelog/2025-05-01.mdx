@@ -6,14 +6,14 @@
 
 ## v3.0.1
 
+### New features
+
+- Expressions can read array items with index notation, such as `$$response.body.items[0].id`.
+
 ### Behavior changes
 
 - When a test doesn't specify any contexts, Doc Detective runs it on the current platform. If the test needs a browser, it uses the first one available of Firefox, Chrome, and Safari.
 - The [`click`](/docs/actions/click) string shorthand now takes the display text or selector of the element to click, such as `{ "click": "Submit" }`. In the detailed object, `button` is optional and defaults to `left`.
-
-### New features
-
-- Expressions can read array items with index notation, such as `$$response.body.items[0].id`.
 
 ### Bug fixes
 
