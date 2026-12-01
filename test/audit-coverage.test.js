@@ -97,6 +97,17 @@ describe("audit coverage", function () {
       assert.equal(procedureSteps(result).length, 0);
     });
 
+    it("counts an unordered list after a `procedure` marker as explicit", async function () {
+      const result = await audit("<!-- procedure -->\n- Open a terminal.\n- Run it.\n");
+      assert.deepEqual(procedureSteps(result).map((item) => item.source), ["explicit", "explicit"]);
+    });
+
+    it("reads past a comment-only first line to the item's text", async function () {
+      const content = ["1. <!-- note -->", "", "   Click **Save**.", "2. Close it.", ""].join("\n");
+      const result = await audit(content, { config: { detectSteps: false } });
+      assert.deepEqual(procedureSteps(result).map((item) => item.text), ["Click **Save**.", "Close it."]);
+    });
+
     it("counts only top-level items, crediting the parent for a nested step", async function () {
       const content = [
         "1. Open the settings:",
@@ -139,6 +150,13 @@ describe("audit coverage", function () {
 
     it("counts each Step in MDX Steps as an explicit item", async function () {
       const content = ["<Steps>", "  <Step title=\"One\">", "    Release notes", "  </Step>", "  <Step title=\"Two\">", "    More", "  </Step>", "</Steps>", ""].join("\n");
+      const result = await audit(content, { file: "page.mdx" });
+      assert.deepEqual(procedureSteps(result).map((item) => item.source), ["explicit", "explicit"]);
+      assert.deepEqual(result.lists, { explicit: 1, tagged: 0, possible: 0 });
+    });
+
+    it("counts a Markdown list inside MDX Steps as explicit items", async function () {
+      const content = ["<Steps>", "", "1. Release notes", "2. Bug fixes", "", "</Steps>", ""].join("\n");
       const result = await audit(content, { file: "page.mdx" });
       assert.deepEqual(procedureSteps(result).map((item) => item.source), ["explicit", "explicit"]);
       assert.deepEqual(result.lists, { explicit: 1, tagged: 0, possible: 0 });
@@ -219,6 +237,17 @@ describe("audit coverage", function () {
       assert.equal(result.items.find((item) => item.kind === "link").state, "hasStep");
     });
 
+    it("gives no credit for a step at the link that goes elsewhere", async function () {
+      // A custom markup rule can put any goTo on the link's span.
+      const content = "See [the guide](https://example.com/guide).\n";
+      const fileType = structuredClone(defaultFileTypes.markdown);
+      const steps = [{ goTo: "https://example.com/health", location: { startIndex: 4 } }];
+      const result = computeCoverage({ content, fileType, filePath: path.join(root, "page.md"), steps, index: emptyIndex() });
+      assert.equal(result.items.find((item) => item.kind === "link").state, "untested");
+      const same = computeCoverage({ content, fileType, filePath: path.join(root, "page.md"), steps: [{ goTo: { url: "https://example.com/guide/" }, location: { startIndex: 4 } }], index: emptyIndex() });
+      assert.equal(same.items.find((item) => item.kind === "link").state, "hasStep");
+    });
+
     it("keeps counting links with detectSteps off, as untested", async function () {
       const result = await audit("See [the site](https://example.com/a).\n", { config: { detectSteps: false } });
       assert.equal(result.items.find((item) => item.kind === "link").state, "untested");
@@ -264,6 +293,12 @@ describe("audit coverage", function () {
       assert.equal(canonicalUrl("/x", "https://a.example"), "https://a.example/x");
       assert.equal(canonicalUrl("/x"), null);
       assert.equal(canonicalUrl("mailto:a@b.co"), null);
+    });
+
+    it("drops a trailing slash from the path, never from the query", function () {
+      assert.equal(canonicalUrl("https://a.example/x?next=/"), "https://a.example/x?next=/");
+      assert.equal(canonicalUrl("https://a.example/x/?q=1"), "https://a.example/x?q=1");
+      assert.equal(canonicalUrl("https://a.example/"), "https://a.example");
     });
   });
 });
