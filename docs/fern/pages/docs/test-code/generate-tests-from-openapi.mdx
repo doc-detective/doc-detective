@@ -159,7 +159,7 @@ OpenAPI descriptions often include example requests and responses. Set `useExamp
 - `both` does both.
 - `none` (the default) ignores examples.
 
-When you set `useExample` and the operation has no example, Doc Detective generates the data from the operation's schema. A field that sets a `default` in the schema gets that value. Other fields get random values that can change between runs, so don't assert their exact values. Rely on the schema validation in Step 5 to check them.
+When the operation has no example, Doc Detective generates the data from the operation's schema. A field that sets a `default` gets that value, and other fields get random values. `response` and `both` require the response body to match that data exactly, so random values fail against a live API. For an operation without an example, use `request`. To use `response` or `both`, first add an example to the OpenAPI description, or give every response field a `default` that matches what the API returns.
 
 ```json
 {
