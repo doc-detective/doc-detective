@@ -42,7 +42,7 @@ This project uses Doc Detective to test its own documentation.
 
 Two Doc Detective configs live at the docs root:
 
-- `.doc-detective.json` is used in CI ([`.github/workflows/test-docs.yml`](../.github/workflows/test-docs.yml)). The workflow runs the docs suite twice: on `ubuntu-latest`, and on `windows-latest` so the Windows-only tests (`runOn` platforms `windows`) run instead of being skipped. The Windows job fails if any Windows context is `SKIPPED`. Its `beforeAll` and `afterAll` start and stop only the static fixture server (`test/server/start.js`, port `8092`), which the inline tests on the action reference pages target.
+- `.doc-detective.json` is used in CI ([`.github/workflows/test-docs.yml`](../.github/workflows/test-docs.yml)). The workflow runs the docs suite twice: on `ubuntu-latest`, and on `windows-latest` so the Windows-only tests (`runOn` platforms `windows`) run instead of being skipped. The Windows job fails if any Windows context is `SKIPPED`. Its `beforeAll` and `afterAll` start and stop only the static fixture server (`test/server/start.js`, port `8092`), which the inline tests on the action reference pages target. It sets `concurrentRunners: true` (up to 4 tests at once), so a docs test must not depend on another test's files, ports, or order. It also sets `autoRecord: false`: an FFmpeg recording makes every browser test run one at a time (ADR 01001), and the default would record every headed context. Pages that demonstrate recording set it in their own specs or tests.
 - `.doc-detective.preview.json` is for local runs. It layers a second background process on top of the static server, starting the **Fern docs preview server** (`fern docs dev --legacy`, port `3000`). You can then write and run tests against the rendered docs site itself. Run with:
 
   ```bash
@@ -104,6 +104,10 @@ No custom React components at this time.
 
 - Documentation must follow the [Google Developer Style Guide](https://developers.google.com/style).
 - The Vale linter implements these style rules.
+- Describe browser support by browser, never by protocol. Users don't need WebDriver BiDi, CDP, or
+  classic WebDriver to understand a feature. Say "works in Chrome; other browsers skip the step",
+  not "needs a BiDi connection". This applies to docs pages, schema descriptions, and messages. ADRs
+  and code comments may name the protocol.
 
 ### User-impact lens (applies to every docs change, including bot-authored PRs)
 

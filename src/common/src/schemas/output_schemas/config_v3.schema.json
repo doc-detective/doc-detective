@@ -56,12 +56,28 @@
       "type": "string"
     },
     "outputDir": {
-      "description": "Path of the folder that holds the run folder and the html, junit, and markdown reports.",
+      "description": "Path of the folder that holds the run folder and the html, junit, markdown, and cucumber reports.",
       "type": "string",
       "default": "."
     },
+    "compareTo": {
+      "description": "The earlier run's results to compare this run's with, so each failing context reads as new or already failing, and each passing context that failed before reads as fixed. `previous` compares with the newest other run folder under `<outputDir>/.doc-detective/runs/` that holds `testResults.json`. A path names a results JSON file, or a folder that holds `testResults.json`. `false` turns comparison off. Contexts match by spec ID, test ID, and context ID, and only between runs of the same Doc Detective major version. Defaults to `previous`.",
+      "not": {
+        "const": true
+      },
+      "anyOf": [
+        {
+          "const": false
+        },
+        {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S"
+        }
+      ]
+    },
     "reporters": {
-      "description": "Reporters to use when emitting test results: `terminal`, `json`, `html`, `runFolder`, `junit` (JUnit XML for CI test-summary widgets, written as `junit.xml` in the output directory, or beside `output` when it names a file), and `markdown` (a run summary for CI job summaries and merge request comments, written as `doc-detective-summary.md` in the output directory, or beside `output` when it names a file). The `runFolder` reporter (on by default) archives each run's results as `<outputDir>/.doc-detective/runs/<runId>/testResults.json`, beside any screenshots the run captured, in addition to the flat output the `json` reporter writes. Reporters are a CLI feature: the JavaScript API's `runTests()` returns results and ignores this setting.",
+      "description": "Reporters to use when emitting test results: `terminal`, `json`, `html`, `runFolder`, `junit` (JUnit XML for CI test-summary widgets, written as `junit.xml` in the output directory), `markdown` (a run summary for CI job summaries and merge request comments, written as `doc-detective-summary.md` in the output directory), and `cucumber` (Cucumber JSON for test-management tools such as Xray and Allure, written as `cucumber.json` in the output directory). The `runFolder` reporter (on by default) archives each run's results as `<outputDir>/.doc-detective/runs/<runId>/testResults.json`, beside any screenshots the run captured, in addition to the flat output the `json` reporter writes. Reporters are a CLI feature: the JavaScript API's `runTests()` returns results and ignores this setting.",
       "type": "array",
       "items": {
         "type": "string",
@@ -71,7 +87,8 @@
           "html",
           "runFolder",
           "junit",
-          "markdown"
+          "markdown",
+          "cucumber"
         ]
       },
       "default": [
@@ -358,8 +375,124 @@
                           }
                         },
                         "title": "Browser Viewport"
+                      },
+                      "colorScheme": {
+                        "description": "The `prefers-color-scheme` value pages see. Without it, the system's setting applies. Safari can't set it, so its context is skipped. Also takes a `$$matrix.<key>` reference.",
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "enum": [
+                              "light",
+                              "dark"
+                            ]
+                          },
+                          {
+                            "type": "string",
+                            "description": "A `$$matrix.<key>` or `$$matrix.<key>.<field>` reference, replaced by the context's matrix value.",
+                            "pattern": "^\\$\\$matrix\\.[A-Za-z0-9_.]+$"
+                          }
+                        ]
+                      },
+                      "locale": {
+                        "description": "BCP 47 language tag, such as `de-DE`, that sets `navigator.language`, `Intl` formatting, and the `Accept-Language` header. Safari can't set it, so its context is skipped. Also takes a `$$matrix.<key>` reference.",
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "pattern": "^[A-Za-z]{2,8}(-[A-Za-z0-9]{1,8})*$"
+                          },
+                          {
+                            "type": "string",
+                            "description": "A `$$matrix.<key>` or `$$matrix.<key>.<field>` reference, replaced by the context's matrix value.",
+                            "pattern": "^\\$\\$matrix\\.[A-Za-z0-9_.]+$"
+                          }
+                        ],
+                        "examples": [
+                          "de-DE",
+                          "fr",
+                          "ja-JP"
+                        ]
+                      },
+                      "timezone": {
+                        "description": "IANA time zone name, such as `Europe/Berlin`, that `Date` and `Intl` use. Only Chrome can set it; other browsers' contexts are skipped. Also takes a `$$matrix.<key>` reference.",
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "pattern": "^[A-Za-z][A-Za-z0-9_+-]*(/[A-Za-z0-9_+-]+)*$"
+                          },
+                          {
+                            "type": "string",
+                            "description": "A `$$matrix.<key>` or `$$matrix.<key>.<field>` reference, replaced by the context's matrix value.",
+                            "pattern": "^\\$\\$matrix\\.[A-Za-z0-9_.]+$"
+                          }
+                        ],
+                        "examples": [
+                          "Europe/Berlin",
+                          "America/New_York",
+                          "UTC"
+                        ]
+                      },
+                      "deviceScaleFactor": {
+                        "description": "The `devicePixelRatio` pages see. Screenshots come out at that pixel density. Safari can't set it, so its context is skipped. Also takes a `$$matrix.<key>` reference.",
+                        "anyOf": [
+                          {
+                            "type": "number",
+                            "minimum": 0.5,
+                            "maximum": 4
+                          },
+                          {
+                            "type": "string",
+                            "description": "A `$$matrix.<key>` or `$$matrix.<key>.<field>` reference, replaced by the context's matrix value.",
+                            "pattern": "^\\$\\$matrix\\.[A-Za-z0-9_.]+$"
+                          }
+                        ]
+                      },
+                      "reducedMotion": {
+                        "description": "The `prefers-reduced-motion` value pages see. Safari can't set it, so its context is skipped. Also takes a `$$matrix.<key>` reference.",
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "enum": [
+                              "reduce",
+                              "no-preference"
+                            ]
+                          },
+                          {
+                            "type": "string",
+                            "description": "A `$$matrix.<key>` or `$$matrix.<key>.<field>` reference, replaced by the context's matrix value.",
+                            "pattern": "^\\$\\$matrix\\.[A-Za-z0-9_.]+$"
+                          }
+                        ]
+                      },
+                      "clock": {
+                        "description": "ISO 8601 date-time, such as `2026-12-03T09:00:00Z`. `Date.now()` and `new Date()` stay at that instant on every page. Only Chrome can set it; other browsers' contexts are skipped. Also takes a `$$matrix.<key>` reference.",
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "format": "date-time"
+                          },
+                          {
+                            "type": "string",
+                            "description": "A `$$matrix.<key>` or `$$matrix.<key>.<field>` reference, replaced by the context's matrix value.",
+                            "pattern": "^\\$\\$matrix\\.[A-Za-z0-9_.]+$"
+                          }
+                        ]
                       }
                     },
+                    "examples": [
+                      {
+                        "name": "chrome",
+                        "headless": true
+                      },
+                      {
+                        "name": "chrome",
+                        "colorScheme": "dark",
+                        "locale": "de-DE",
+                        "timezone": "Europe/Berlin",
+                        "deviceScaleFactor": 2,
+                        "reducedMotion": "reduce",
+                        "clock": "2026-12-03T09:00:00Z"
+                      }
+                    ],
                     "title": "Browser"
                   },
                   {
@@ -442,8 +575,124 @@
                                 }
                               },
                               "title": "Browser Viewport"
+                            },
+                            "colorScheme": {
+                              "description": "The `prefers-color-scheme` value pages see. Without it, the system's setting applies. Safari can't set it, so its context is skipped. Also takes a `$$matrix.<key>` reference.",
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "light",
+                                    "dark"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "description": "A `$$matrix.<key>` or `$$matrix.<key>.<field>` reference, replaced by the context's matrix value.",
+                                  "pattern": "^\\$\\$matrix\\.[A-Za-z0-9_.]+$"
+                                }
+                              ]
+                            },
+                            "locale": {
+                              "description": "BCP 47 language tag, such as `de-DE`, that sets `navigator.language`, `Intl` formatting, and the `Accept-Language` header. Safari can't set it, so its context is skipped. Also takes a `$$matrix.<key>` reference.",
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "pattern": "^[A-Za-z]{2,8}(-[A-Za-z0-9]{1,8})*$"
+                                },
+                                {
+                                  "type": "string",
+                                  "description": "A `$$matrix.<key>` or `$$matrix.<key>.<field>` reference, replaced by the context's matrix value.",
+                                  "pattern": "^\\$\\$matrix\\.[A-Za-z0-9_.]+$"
+                                }
+                              ],
+                              "examples": [
+                                "de-DE",
+                                "fr",
+                                "ja-JP"
+                              ]
+                            },
+                            "timezone": {
+                              "description": "IANA time zone name, such as `Europe/Berlin`, that `Date` and `Intl` use. Only Chrome can set it; other browsers' contexts are skipped. Also takes a `$$matrix.<key>` reference.",
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "pattern": "^[A-Za-z][A-Za-z0-9_+-]*(/[A-Za-z0-9_+-]+)*$"
+                                },
+                                {
+                                  "type": "string",
+                                  "description": "A `$$matrix.<key>` or `$$matrix.<key>.<field>` reference, replaced by the context's matrix value.",
+                                  "pattern": "^\\$\\$matrix\\.[A-Za-z0-9_.]+$"
+                                }
+                              ],
+                              "examples": [
+                                "Europe/Berlin",
+                                "America/New_York",
+                                "UTC"
+                              ]
+                            },
+                            "deviceScaleFactor": {
+                              "description": "The `devicePixelRatio` pages see. Screenshots come out at that pixel density. Safari can't set it, so its context is skipped. Also takes a `$$matrix.<key>` reference.",
+                              "anyOf": [
+                                {
+                                  "type": "number",
+                                  "minimum": 0.5,
+                                  "maximum": 4
+                                },
+                                {
+                                  "type": "string",
+                                  "description": "A `$$matrix.<key>` or `$$matrix.<key>.<field>` reference, replaced by the context's matrix value.",
+                                  "pattern": "^\\$\\$matrix\\.[A-Za-z0-9_.]+$"
+                                }
+                              ]
+                            },
+                            "reducedMotion": {
+                              "description": "The `prefers-reduced-motion` value pages see. Safari can't set it, so its context is skipped. Also takes a `$$matrix.<key>` reference.",
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "reduce",
+                                    "no-preference"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "description": "A `$$matrix.<key>` or `$$matrix.<key>.<field>` reference, replaced by the context's matrix value.",
+                                  "pattern": "^\\$\\$matrix\\.[A-Za-z0-9_.]+$"
+                                }
+                              ]
+                            },
+                            "clock": {
+                              "description": "ISO 8601 date-time, such as `2026-12-03T09:00:00Z`. `Date.now()` and `new Date()` stay at that instant on every page. Only Chrome can set it; other browsers' contexts are skipped. Also takes a `$$matrix.<key>` reference.",
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "format": "date-time"
+                                },
+                                {
+                                  "type": "string",
+                                  "description": "A `$$matrix.<key>` or `$$matrix.<key>.<field>` reference, replaced by the context's matrix value.",
+                                  "pattern": "^\\$\\$matrix\\.[A-Za-z0-9_.]+$"
+                                }
+                              ]
                             }
                           },
+                          "examples": [
+                            {
+                              "name": "chrome",
+                              "headless": true
+                            },
+                            {
+                              "name": "chrome",
+                              "colorScheme": "dark",
+                              "locale": "de-DE",
+                              "timezone": "Europe/Berlin",
+                              "deviceScaleFactor": 2,
+                              "reducedMotion": "reduce",
+                              "clock": "2026-12-03T09:00:00Z"
+                            }
+                          ],
                           "title": "Browser"
                         }
                       ]
@@ -465,6 +714,107 @@
                 "type": "integer",
                 "minimum": 0,
                 "maximum": 10
+              },
+              "matrix": {
+                "$schema": "http://json-schema.org/draft-07/schema#",
+                "title": "matrix",
+                "type": "object",
+                "description": "Values to run this context once per combination of. Each key names a list of values. Reference a value in the context's fields or in the test's steps as `$$matrix.<key>`, or `$$matrix.<key>.<field>` for a field of an object value. The context runs once per combination of the keys it references, and each combination's context ID ends in `~<key>=<value>`. A reference that is the whole string keeps the value's type; one inside a longer string is spliced in as text. A key that the test doesn't reference doesn't multiply its contexts, but on a `runOn` the test sets itself, an unreferenced key is an error.",
+                "minProperties": 1,
+                "propertyNames": {
+                  "pattern": "^[A-Za-z0-9_]+$"
+                },
+                "additionalProperties": {
+                  "description": "The values for this key: a non-empty list of unique items, either all scalars (string, number, or boolean) or all objects whose values are scalars. Or `{ \"file\": \"<path>\" }` to read the list from a file.",
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "title": "Values from a file",
+                      "required": [
+                        "file"
+                      ],
+                      "additionalProperties": false,
+                      "properties": {
+                        "file": {
+                          "type": "string",
+                          "minLength": 1,
+                          "description": "Path of a `.json` file that holds the list, or of an `.xml` sitemap whose `<loc>` entries are the values. A relative path resolves against the file that declares this `runOn`, or the working directory with `relativePathBase: \"cwd\"`. Doc Detective reads it before any test runs."
+                        }
+                      }
+                    },
+                    {
+                      "type": "array",
+                      "minItems": 1,
+                      "uniqueItems": true,
+                      "items": {
+                        "type": [
+                          "string",
+                          "number",
+                          "boolean"
+                        ]
+                      }
+                    },
+                    {
+                      "type": "array",
+                      "minItems": 1,
+                      "uniqueItems": true,
+                      "items": {
+                        "type": "object",
+                        "minProperties": 1,
+                        "propertyNames": {
+                          "pattern": "^[A-Za-z0-9_]+$"
+                        },
+                        "additionalProperties": {
+                          "type": [
+                            "string",
+                            "number",
+                            "boolean"
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                },
+                "components": {
+                  "schemas": {
+                    "scalar": {
+                      "type": [
+                        "string",
+                        "number",
+                        "boolean"
+                      ]
+                    },
+                    "reference": {
+                      "type": "string",
+                      "description": "A `$$matrix.<key>` or `$$matrix.<key>.<field>` reference, replaced by the context's matrix value.",
+                      "pattern": "^\\$\\$matrix\\.[A-Za-z0-9_.]+$"
+                    }
+                  }
+                },
+                "examples": [
+                  {
+                    "locale": [
+                      "en-US",
+                      "de-DE"
+                    ]
+                  },
+                  {
+                    "locale": [
+                      "en-US",
+                      "de-DE"
+                    ],
+                    "variant": [
+                      {
+                        "theme": "light",
+                        "dpr": 1
+                      },
+                      {
+                        "theme": "dark",
+                        "dpr": 2
+                      }
+                    ]
+                  }
+                ]
               },
               "requires": {
                 "description": "Capabilities the environment must provide for this context to run. A string names a required command; an array names several; the object form checks commands (on PATH), files (paths, with `$VAR`/`$HOME` expansion), and environment variables. All entries are AND-ed. Any unmet requirement marks the context as SKIPPED — the same non-failing outcome as a `platforms` mismatch.",
@@ -741,8 +1091,124 @@
                         }
                       },
                       "title": "Browser Viewport"
+                    },
+                    "colorScheme": {
+                      "description": "The `prefers-color-scheme` value pages see. Without it, the system's setting applies. Safari can't set it, so its context is skipped. Also takes a `$$matrix.<key>` reference.",
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "enum": [
+                            "light",
+                            "dark"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "description": "A `$$matrix.<key>` or `$$matrix.<key>.<field>` reference, replaced by the context's matrix value.",
+                          "pattern": "^\\$\\$matrix\\.[A-Za-z0-9_.]+$"
+                        }
+                      ]
+                    },
+                    "locale": {
+                      "description": "BCP 47 language tag, such as `de-DE`, that sets `navigator.language`, `Intl` formatting, and the `Accept-Language` header. Safari can't set it, so its context is skipped. Also takes a `$$matrix.<key>` reference.",
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "pattern": "^[A-Za-z]{2,8}(-[A-Za-z0-9]{1,8})*$"
+                        },
+                        {
+                          "type": "string",
+                          "description": "A `$$matrix.<key>` or `$$matrix.<key>.<field>` reference, replaced by the context's matrix value.",
+                          "pattern": "^\\$\\$matrix\\.[A-Za-z0-9_.]+$"
+                        }
+                      ],
+                      "examples": [
+                        "de-DE",
+                        "fr",
+                        "ja-JP"
+                      ]
+                    },
+                    "timezone": {
+                      "description": "IANA time zone name, such as `Europe/Berlin`, that `Date` and `Intl` use. Only Chrome can set it; other browsers' contexts are skipped. Also takes a `$$matrix.<key>` reference.",
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "pattern": "^[A-Za-z][A-Za-z0-9_+-]*(/[A-Za-z0-9_+-]+)*$"
+                        },
+                        {
+                          "type": "string",
+                          "description": "A `$$matrix.<key>` or `$$matrix.<key>.<field>` reference, replaced by the context's matrix value.",
+                          "pattern": "^\\$\\$matrix\\.[A-Za-z0-9_.]+$"
+                        }
+                      ],
+                      "examples": [
+                        "Europe/Berlin",
+                        "America/New_York",
+                        "UTC"
+                      ]
+                    },
+                    "deviceScaleFactor": {
+                      "description": "The `devicePixelRatio` pages see. Screenshots come out at that pixel density. Safari can't set it, so its context is skipped. Also takes a `$$matrix.<key>` reference.",
+                      "anyOf": [
+                        {
+                          "type": "number",
+                          "minimum": 0.5,
+                          "maximum": 4
+                        },
+                        {
+                          "type": "string",
+                          "description": "A `$$matrix.<key>` or `$$matrix.<key>.<field>` reference, replaced by the context's matrix value.",
+                          "pattern": "^\\$\\$matrix\\.[A-Za-z0-9_.]+$"
+                        }
+                      ]
+                    },
+                    "reducedMotion": {
+                      "description": "The `prefers-reduced-motion` value pages see. Safari can't set it, so its context is skipped. Also takes a `$$matrix.<key>` reference.",
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "enum": [
+                            "reduce",
+                            "no-preference"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "description": "A `$$matrix.<key>` or `$$matrix.<key>.<field>` reference, replaced by the context's matrix value.",
+                          "pattern": "^\\$\\$matrix\\.[A-Za-z0-9_.]+$"
+                        }
+                      ]
+                    },
+                    "clock": {
+                      "description": "ISO 8601 date-time, such as `2026-12-03T09:00:00Z`. `Date.now()` and `new Date()` stay at that instant on every page. Only Chrome can set it; other browsers' contexts are skipped. Also takes a `$$matrix.<key>` reference.",
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "format": "date-time"
+                        },
+                        {
+                          "type": "string",
+                          "description": "A `$$matrix.<key>` or `$$matrix.<key>.<field>` reference, replaced by the context's matrix value.",
+                          "pattern": "^\\$\\$matrix\\.[A-Za-z0-9_.]+$"
+                        }
+                      ]
                     }
                   },
+                  "examples": [
+                    {
+                      "name": "chrome",
+                      "headless": true
+                    },
+                    {
+                      "name": "chrome",
+                      "colorScheme": "dark",
+                      "locale": "de-DE",
+                      "timezone": "Europe/Berlin",
+                      "deviceScaleFactor": 2,
+                      "reducedMotion": "reduce",
+                      "clock": "2026-12-03T09:00:00Z"
+                    }
+                  ],
                   "title": "Browser"
                 }
               }
@@ -871,7 +1337,8 @@
         "asciidoc",
         "html",
         "dita",
-        "rst"
+        "rst",
+        "gherkin"
       ],
       "anyOf": [
         {
@@ -888,7 +1355,8 @@
                   "asciidoc",
                   "html",
                   "dita",
-                  "rst"
+                  "rst",
+                  "gherkin"
                 ]
               },
               {
@@ -929,7 +1397,8 @@
                       "asciidoc",
                       "html",
                       "dita",
-                      "rst"
+                      "rst",
+                      "gherkin"
                     ]
                   },
                   "extensions": {
@@ -2643,6 +3112,13 @@
                         "title": "Request headers (string)",
                         "type": "string"
                       }
+                    ],
+                    "examples": [
+                      {
+                        "Content-Type": "application/json",
+                        "Authorization": "Bearer $TOKEN"
+                      },
+                      "Content-Type: application/json\nAuthorization: Bearer $TOKEN"
                     ]
                   }
                 },
@@ -3571,7 +4047,7 @@
       ]
     },
     "autoRecord": {
-      "description": "Defaults to `true`. Records a video of every context that drives a browser, native app, or device: headless Chrome with the `browser` engine, which captures its tab; headed browsers and desktop apps with the `ffmpeg` engine; and Android and iOS devices on the device. Headless Firefox runs headed so it can be recorded, when the host can capture the screen. The recording wraps the whole context, alongside any explicit `record` steps; in headless Chrome, an explicit `record` step replaces it. Left unset, a context the host can't record isn't recorded, and a recording that can't start is SKIPPED. `true` is strict: a recording the host can't make is SKIPPED, and one that fails to start fails. Videos are saved in the per-run artifact directory (`<outputDir>/.doc-detective/runs/<runId>/`) under the nested resource tree (for example, `specs/<specId>/tests/<testId>/contexts/<contextId>/recordings/<contextId>.mp4`), so the same context lands on the same relative path in every run's folder for run-over-run comparison. While this is on, the `runFolder` reporter runs even if `reporters` leaves it out. Set `false` to turn it off. Specs and tests can override this value with their own `autoRecord` fields (test level wins over spec level, which wins over config level). Equivalent to `--auto-record` and `--no-auto-record` on the CLI.",
+      "description": "Defaults to `true`, and to `false` in CI (when the `CI` environment variable is non-empty). Records a video of every context that drives a browser, native app, or device: headless Chrome with the `browser` engine, which captures its tab; headed browsers and desktop apps with the `ffmpeg` engine; and Android and iOS devices on the device. Headless Firefox runs headed so it can be recorded, when the host can capture the screen. The recording wraps the whole context, alongside any explicit `record` steps; in headless Chrome, an explicit `record` step replaces it. Left unset outside CI, a context the host can't record isn't recorded, and a recording that can't start is SKIPPED. `true` is strict: a recording the host can't make is SKIPPED, and one that fails to start fails. Videos are saved in the per-run artifact directory (`<outputDir>/.doc-detective/runs/<runId>/`) under the nested resource tree (for example, `specs/<specId>/tests/<testId>/contexts/<contextId>/recordings/<contextId>.mp4`), so the same context lands on the same relative path in every run's folder for run-over-run comparison. While this is on, the `runFolder` reporter runs even if `reporters` leaves it out. Set `false` to turn it off. Specs and tests can override this value with their own `autoRecord` fields (test level wins over spec level, which wins over config level). Equivalent to `--auto-record` and `--no-auto-record` on the CLI.",
       "type": "boolean"
     },
     "autoUpdate": {
@@ -3583,6 +4059,15 @@
       "description": "If `true`, the CLI exits `1` when any spec's result is `FAIL`, and `2` when nothing valid was tested. If `false`, those outcomes exit `0`. It also decides what an invalid spec does, in the CLI and in `runTests()`. If `true`, nothing runs. If `false`, the invalid spec is skipped with a warning, and the rest run. Usage errors, invalid config, and crashes always exit `2`. `WARNING` and `SKIPPED` results never fail a run.",
       "type": "boolean",
       "default": true
+    },
+    "failOn": {
+      "description": "Which failures make the CLI exit `1`. `any`: any failed spec exits `1`. `new`: the run exits `1` only when a failure is new since the run it was compared with (see `compareTo`). With no comparison, every failure counts as new. `exitOnFail: false` still wins. The report lists every failure either way.",
+      "type": "string",
+      "enum": [
+        "any",
+        "new"
+      ],
+      "default": "any"
     },
     "shell": {
       "description": "Default shell for `runShell` steps (and `runCode`'s shell-based execution). `runShell` steps can override this value with their own `shell` field. `cmd` and `powershell` are only supported on Windows. On Windows, `bash` resolves to Git Bash, which Doc Detective installs automatically if it isn't present.",
@@ -3609,6 +4094,15 @@
         "off"
       ],
       "default": "auto"
+    },
+    "overwriteScreenshots": {
+      "description": "Sets `overwrite` for every `screenshot` step in the run, including automatic screenshots that compare against a reference. It replaces each step's own `overwrite`. `true` replaces every reference with the new capture. `false` never replaces a reference. `aboveVariation` replaces a reference only when the capture differs from it by more than `maxVariation`, or `maxDiffPixels` when set. Unset, each step uses its own `overwrite`. Equivalent to `--overwrite-screenshots` on the CLI.",
+      "type": "string",
+      "enum": [
+        "true",
+        "false",
+        "aboveVariation"
+      ]
     },
     "retries": {
       "description": "How many times to re-run a whole test context on a fresh session when the session it was running against turns out to be unusable — an early step (like `goTo`) passes, then a later step fails because the session or page is gone. After any failing context, an active probe checks the session and retries only when it finds one of three unambiguous signs: the session is dead (WebDriver `ECONNREFUSED` / `invalid session id`), it is alive but sitting on a browser crash or error page (`chrome-error:`, `about:neterror`), or it is alive but never left its initial blank document, meaning the context never actually got started. A page a test could legitimately be on is never treated as a retry signal, so a real assertion failure (the session is alive, the page loaded, the element genuinely isn't there) always fails and is never retried. Defaults to `1`; set to `0` to disable and keep the exact single-attempt behavior. Contexts can override this with their own `retries` field. This is distinct from a step's `retry` route, which re-runs a single step on the *same* session — `retries` re-runs the *whole context* on a *new* session. That route's `retry.limit` sets its count, and the step's `attempts` result field reports how many times it ran. Capped at `10` to prevent a runaway retry storm from a misconfiguration.",

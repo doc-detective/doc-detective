@@ -22,8 +22,11 @@ on:
       - 4.x
       - next
       - 'feat/**'
+    # A push confined to these is prose: it can't change what ships, and its
+    # `docs:` commit cuts no release, so the full test matrix would be wasted.
     paths-ignore:
       - 'docs/**'
+      - 'adrs/**'
   workflow_dispatch:
 
 concurrency:
@@ -37,20 +40,31 @@ permissions:
 
 jobs:
   test:
+    # No HERETTO_* secrets: the live Heretto suite skips here, so an expired
+    # third-party token can't block a release (ADR 01248). It runs on a manual
+    # dispatch of npm-test.yaml.
     uses: ./.github/workflows/test.yml
-    secrets:
-      # Only forward HERETTO_* on trusted refs. On next/feat/** the called
-      # workflow receives empty strings and never has access to the real
-      # values, so the trust boundary is enforced here at the caller.
-      HERETTO_ORG_ID: ${{ (github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch') && secrets.HERETTO_ORG_ID || '' }}
-      HERETTO_USERNAME: ${{ (github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch') && secrets.HERETTO_USERNAME || '' }}
-      HERETTO_TOKEN: ${{ (github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch') && secrets.HERETTO_TOKEN || '' }}
 
   # Per-feature Doc Detective fixtures (group x OS), the release-side counterpart
   # of the PR gate's `fixtures` job. Release must not publish on a fixture
   # regression, so `release` waits on this too.
   fixtures:
     uses: ./.github/workflows/fixtures.yml
+
+  # A red test matrix already blocks `release`, so stop the fixture legs still
+  # queued or running instead of finishing a release that can't publish
+  # (ADR 01250). Fixture-side failures need no twin: the matrix is the longer leg.
+  abort-on-test-failure:
+    needs: test
+    if: failure()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh run cancel ${{ github.run_id }} --repo ${{ github.repository }}
 
   release:
     needs: [test, fixtures]

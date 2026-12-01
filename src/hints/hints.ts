@@ -285,7 +285,7 @@ export const HINTS: Hint[] = [
     id: "prebuildWebDriverAgent",
     priority: 50,
     markdown: [
-      "This run drove an iOS simulator. The first iOS session on a cold environment compiles WebDriverAgent with `xcodebuild` — around 10 minutes. Prebuild it once and every later run (and every parallel job sharing the cache) skips that cost:",
+      "This run drove an iOS simulator. The first iOS session on a cold environment compiles WebDriverAgent with `xcodebuild`, which can take several minutes. Prebuild it once and every later run (and every parallel job sharing the cache) skips that cost:",
       "",
       "```bash",
       "doc-detective install ios --yes",
@@ -451,6 +451,26 @@ export const HINTS: Hint[] = [
       // of cmd/powershell means the failed command already ran in the shell
       // this hint would suggest.
       (ctx.config?.shell ?? "bash") === "bash",
+  },
+
+  // ------------------------------------------------------------------
+  // setStableTestIds (current-run problems)
+  // ------------------------------------------------------------------
+  {
+    id: "setStableTestIds",
+    priority: 20,
+    markdown: [
+      "A failure in this run reads as new, but its test has no `testId`. Doc Detective generates that test's ID from its content, so editing the test changes the ID, and the comparison with the earlier run can't match its history.",
+      "",
+      "Set `testId` to keep the test's history across edits, in a spec file or in an inline test comment:",
+      "",
+      "```json",
+      '{ "testId": "install-the-cli", "steps": [{ "runShell": "npm i -g doc-detective" }] }',
+      "```",
+      "",
+      "More: [Compare with an earlier run](https://docs.doc-detective.com/docs/ci/reporters-and-artifacts#compare-with-an-earlier-run)",
+    ].join("\n"),
+    when: (ctx) => ctx.newFailureWithGeneratedTestId,
   },
 
   // ------------------------------------------------------------------
@@ -652,16 +672,17 @@ export const HINTS: Hint[] = [
     id: "useLoadCookieSaveCookie",
     priority: 20,
     markdown: [
-      "Tests that log in over and over slow your suite down. Capture the session once with `saveCookie` and reuse it with `loadCookie`:",
+      "Tests that log in over and over slow your suite down. Save the signed-in state once with `saveState`, then load it with `loadState` after a `goTo` to the same site:",
       "",
       "```json",
-      "{ \"saveCookie\": { \"path\": \"./cookies.json\" } }",
-      "{ \"loadCookie\": { \"path\": \"./cookies.json\" } }",
+      "{ \"saveState\": \"auth.json\" }",
+      "{ \"loadState\": \"auth.json\" }",
       "```",
     ].join("\n"),
     when: (ctx) =>
       ctx.usedBrowserContexts.size > 0 &&
       !ctx.usedStepTypes.has("loadCookie") &&
+      !ctx.usedStepTypes.has("loadState") &&
       ctx.usedStepTypes.has("loadVariables") &&
       ctx.usedStepTypes.has("type") &&
       ctx.usedStepTypes.has("click"),

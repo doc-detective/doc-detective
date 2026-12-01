@@ -3,7 +3,7 @@ import fs from "node:fs";
 import { validate } from "../common/src/validate.js";
 import { defaultFileTypes } from "../common/src/fileTypes.js";
 import { log, spawnCommand, loadEnvs, replaceEnvs, configErrorMessage, allSchemas } from "./utils.js";
-import { clearPendingEnvWarnings, setEnvWarningSink } from "../envFlag.js";
+import { clearPendingEnvWarnings, isCI, setEnvWarningSink } from "../envFlag.js";
 import path from "node:path";
 import { spawn as spawnChild } from "node:child_process";
 import { loadHeavyDep, resolveHeavyDepPath } from "../runtime/loader.js";
@@ -13,7 +13,7 @@ import { verifyDriverBinary, geckodriverBinaryInCache } from "../runtime/browser
 import { setAppiumHome } from "./appium.js";
 import { loadDescription } from "./openapi.js";
 
-export { setConfig, renameDeprecatedConfigKeys, getAvailableApps, getBrowserDiagnostics, getEnvironment, resolveConcurrentRunners, clearAppCache, patchAppCache, verifyAppDrivers, detectInstalledBrowserDrivers, selectInstalledBuild, fileTypeObject };
+export { setConfig, applyCiAutoRecordDefault, renameDeprecatedConfigKeys, getAvailableApps, getBrowserDiagnostics, getEnvironment, resolveConcurrentRunners, clearAppCache, patchAppCache, verifyAppDrivers, detectInstalledBrowserDrivers, selectInstalledBuild, fileTypeObject };
 
 // Rename deprecated config keys in place, in each config source before they're
 // merged, so a later source wins whichever name either one uses (ADR 01169).
@@ -128,6 +128,15 @@ function fileTypeObject(fileType: any) {
   return structuredClone(defaultFileTypes[fileType]);
 }
 
+// Unset autoRecord means off in CI (ADR 01251): a recorded context runs
+// serially (ADR 01001), so recording by default throws away concurrency
+// where nobody watches the videos. Set at the config level, so a spec- or
+// test-level `autoRecord` still wins, and every reader agrees. setConfig and
+// runTests' pre-resolved path (which skips setConfig) both call it.
+function applyCiAutoRecordDefault(config: any) {
+  if (config && config.autoRecord === undefined && isCI()) config.autoRecord = false;
+}
+
 async function setConfig({ config, detectApps = true }: any) {
   // An earlier run that failed before it had a sink left its warnings queued.
   clearPendingEnvWarnings();
@@ -154,6 +163,7 @@ async function setConfig({ config, detectApps = true }: any) {
     throw new Error(configErrorMessage("", validityCheck.errorObjects, config), { cause: validityCheck.errors });
   }
   config = validityCheck.object;
+  applyCiAutoRecordDefault(config);
   // Environment warnings print at this config's level, for JS API callers too.
   const logged = config;
   setEnvWarningSink((message) => log(logged, "warning", message));
@@ -198,6 +208,7 @@ async function setConfig({ config, detectApps = true }: any) {
       if (typeof fileType.inlineStatements.step === "string")
         fileType.inlineStatements.step = [fileType.inlineStatements.step];
     }
+    if (typeof fileType.extensions === "string") fileType.extensions = [fileType.extensions];
     if (typeof fileType.includeStatements === "string") fileType.includeStatements = [fileType.includeStatements];
     if (fileType.markup) {
       fileType.markup = fileType.markup.map((markup: any) => {

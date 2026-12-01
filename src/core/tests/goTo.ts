@@ -17,6 +17,7 @@ import {
   syncHandles,
   registerOpenedHandle,
   ensureSurfaceState,
+  windowLeadOf,
 } from "./browserSurface.js";
 import { RENDER_SETTLE_MS } from "./timing.js";
 
@@ -127,14 +128,10 @@ async function goTo({ config, step, driver }: { config: any; step: any; driver: 
         return result;
       }
       // Record the parent window (the current tab's window lead) for tabs we
-      // open, so `window`-scoped selectors can find them later. A page-opened
-      // current tab has no recorded parent — the new tab is then parentless too.
-      let parentWindow: string | undefined;
-      if (newTab) {
-        const current = await driver.getWindowHandle();
-        const entry = state.windows.find((w) => w.handle === current);
-        parentWindow = entry?.parentWindow ?? (entry?.isWindowLead ? entry.handle : undefined);
-      }
+      // open, so `window`-scoped selectors can find them later.
+      const parentWindow = newTab
+        ? windowLeadOf(state, await driver.getWindowHandle())
+        : undefined;
       const created = await driver.createWindow(newTab ? "tab" : "window");
       registerOpenedHandle(
         driver,
@@ -168,7 +165,24 @@ async function goTo({ config, step, driver }: { config: any; step: any; driver: 
     // evaluated against the real page — retrying afterwards would leave the step
     // reporting "all wait conditions met" for conditions that were only ever
     // checked against the blank document.
-    const retriedNavigation = await issueNavigation(driver, step.goTo.url);
+    // `timeout` bounds the navigation too (ADR 01252). Chrome can leave a
+    // navigation paused under a request intercept, and the navigate command
+    // then waits out the 180-second BiDi timeout (ADR 01233). The flag tells
+    // the runner to retry on a fresh session without probing this one.
+    const navigation = issueNavigation(driver, step.goTo.url);
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const timedOut = new Promise<"timeout">((resolve) => {
+      timer = setTimeout(() => resolve("timeout"), step.goTo.timeout);
+    });
+    const outcome = await Promise.race([navigation, timedOut]).finally(() => clearTimeout(timer));
+    if (outcome === "timeout") {
+      navigation.catch(() => {}); // It rejects later, when the session gives up.
+      if (driver.state) driver.state.navigationTimedOut = true;
+      result.status = "FAIL";
+      result.description = `Couldn't open URL: the page didn't load within \`timeout\` (${step.goTo.timeout} ms). Raise \`timeout\` if the page is slow.`;
+      return result;
+    }
+    const retriedNavigation = outcome;
 
     // Wait for page to load with wait logic
     const waitStartTime = Date.now();

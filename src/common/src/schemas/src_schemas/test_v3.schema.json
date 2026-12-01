@@ -68,7 +68,7 @@
     },
     "autoRecord": {
       "type": "boolean",
-      "description": "Defaults to `true`. If not `false`, records a video of every context that drives a browser, native app, or device in this test. Overrides `autoRecord` set at the spec or config level. When unset, defers to the spec level, then the config level. While this is on, the `runFolder` reporter runs even if `reporters` leaves it out."
+      "description": "If not `false`, records a video of every context that drives a browser, native app, or device in this test. Overrides `autoRecord` set at the spec or config level. When unset, defers to the spec level, then the config level, which defaults to `false` in CI (when the `CI` environment variable is non-empty). While this is on, the `runFolder` reporter runs even if `reporters` leaves it out."
     },
     "annotationDefaults": {
       "description": "Default visual theme for annotations in this test. Overrides `annotationDefaults` set at the spec or config level. When unset, defers to the spec level, then the config level.",
@@ -175,6 +175,12 @@
           "resultDescription": {
             "type": "string",
             "description": "Why this context had its outcome. Doc Detective populates it. You never set it yourself.",
+            "readOnly": true
+          },
+          "failureStatus": {
+            "type": "string",
+            "enum": ["new", "existing", "fixed"],
+            "description": "How this context's result compares with the earlier run named in the report's `comparison`. `new` is a failure the earlier run didn't have, `existing` is a failure the earlier run also had, and `fixed` is a pass that failed in the earlier run. The same spec ID, test ID, and context ID identify a context across runs. Present only in test results that were compared with an earlier run, and only on `FAIL` contexts and on fixed `PASS` contexts. System-populated.",
             "readOnly": true
           },
           "durationMs": {
@@ -307,7 +313,18 @@
           },
           "contextId": {
             "type": "string",
-            "description": "Unique ID of this context within its test. Doc Detective derives it from the platform and browser, such as `linux-chrome`, unless the `runOn` entry sets one."
+            "description": "Unique ID of this context within its test. Doc Detective derives it from the platform and browser, such as `linux-chrome`, unless the `runOn` entry sets one. A `matrix` combination adds `~<key>=<value>` for each key, such as `linux-chrome~locale=de-DE`."
+          },
+          "matrix": {
+            "type": "object",
+            "description": "The `matrix` values this context ran with, one per key the test references. System-populated.",
+            "additionalProperties": {
+              "anyOf": [
+                { "$ref": "matrix_v3.schema.json#/components/schemas/scalar" },
+                { "type": "object", "additionalProperties": { "$ref": "matrix_v3.schema.json#/components/schemas/scalar" } }
+              ]
+            },
+            "readOnly": true
           },
           "unsafe": {
             "type": "boolean",

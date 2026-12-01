@@ -72,13 +72,48 @@ function expectScreenRecording(report, check, dir, stderr) {
   }
   if (rec.result === "PASS") check(savedRecording(report, rec), "its MP4 exists under runDir");
 }
+const processSpec = (id, keys = {}) => ({
+  specId: id,
+  ...keys,
+  tests: [
+    {
+      testId: `${id}-t`,
+      runOn: [{ platforms: everywhere, requires: { commands: ["node"], env: ["PATH"] } }],
+      steps: [
+        { runShell: { command: "node -i", background: { name: `${id}-repl`, waitUntil: { stdio: "/>/" } }, timeout: 15000 } },
+        { type: { keys: ["6 * 7", "$ENTER$"], surface: { process: `${id}-repl` }, waitUntil: { stdio: "/42/" }, timeout: 10000 } },
+        { closeSurface: `${id}-repl` },
+      ],
+    },
+  ],
+});
+function expectProcessContextPasses(report, check) {
+  check(contexts(report).length === 1 && contexts(report)[0].result === "PASS", `the context passed (${contexts(report)[0]?.result})`);
+  const rec = autoRecording(report);
+  check(!rec || rec.result === "SKIPPED", `the automatic recording, if any, was SKIPPED (${rec?.result})`);
+  if (rec?.result === "SKIPPED") {
+    check(/^Skipped: .+\.$/.test(rec.resultDescription ?? ""), `it says why (${rec.resultDescription})`);
+  }
+}
+// Run the nested CLI as if in CI.
+function inCI(env) {
+  env.CI = "true";
+}
+// Headless Chrome's tab was recorded and saved.
+function expectTabRecording(report, check) {
+  check(contexts(report).length === 1 && contexts(report)[0].result === "PASS", "the context passed");
+  const rec = autoRecording(report);
+  check(rec?.result === "PASS", `the context's autoRecording passed (${rec?.result})`);
+  check(savedRecording(report, rec), "its MP4 exists under runDir");
+}
 function expectNoScreenshots(report, check) {
   check(steps(report).every((s) => !s.autoScreenshotPath && !s.autoScreenshot), "no step has an autoScreenshotPath");
 }
 
 // cli/auto-capture-defaults.spec.json runs the cases through junit-run-folder,
 // plus junit-both-false. recording/autorecord-defaults.spec.json runs
-// headless-firefox and the cases from headed-chrome-record to autorecord-false.
+// headless-firefox and the cases from headed-chrome-record to process-surface-strict.
+// recording/autorecord-ci.spec.json runs the ci-* cases.
 const cases = {
   // Headless Chrome with no keys: a screenshot per step, and a tab recording.
   "headless-chrome": {
@@ -242,6 +277,38 @@ const cases = {
       check(!autoRecording(report), "there's no autoRecording");
     },
   },
+  // A context that only types into a background process has no browser, app,
+  // or device session to record. Unset or `true`, the automatic recording is
+  // SKIPPED (or, where the host can't capture, never added) and the context passes.
+  "process-surface-unset": { spec: processSpec("psu"), check: expectProcessContextPasses },
+  "process-surface-strict": { spec: processSpec("pss", { autoRecord: true }), check: expectProcessContextPasses },
+  // In CI, unset autoRecord is off, and any explicit `true` wins (ADR 01251,
+  // recording/autorecord-ci.spec.json). Headless Chrome records its tab on
+  // every host, so a missing recording means the default turned it off.
+  "ci-unset": {
+    spec: uiSpec("ciu", "chrome"),
+    env: inCI,
+    check(report, check) {
+      check(contexts(report).length === 1 && contexts(report)[0].result === "PASS", "the context passed");
+      check(!autoRecording(report), "there's no autoRecording");
+      expectScreenshots(report, check);
+    },
+  },
+  "ci-config-true": {
+    spec: uiSpec("cict", "chrome"),
+    env(env) {
+      inCI(env);
+      env.DOC_DETECTIVE_CONFIG = JSON.stringify({ ...JSON.parse(env.DOC_DETECTIVE_CONFIG), autoRecord: true });
+    },
+    check: expectTabRecording,
+  },
+  "ci-flag-true": { spec: uiSpec("cift", "chrome"), args: ["--auto-record"], env: inCI, check: expectTabRecording },
+  "ci-spec-true": { spec: uiSpec("cist", "chrome", { autoRecord: true }), env: inCI, check: expectTabRecording },
+  "ci-test-true-under-spec-false": {
+    spec: uiSpec("citt", "chrome", { autoRecord: false }, { autoRecord: true }),
+    env: inCI,
+    check: expectTabRecording,
+  },
   "junit-both-false": {
     spec: shellSpec,
     args: ["-r", "junit", "--no-auto-screenshot", "--no-auto-record"],
@@ -280,6 +347,9 @@ const env = {
   DOC_DETECTIVE_SKIP_AUTO_UPDATE: "1",
 };
 delete env.DOC_DETECTIVE;
+// Cases model a run outside CI unless they set CI themselves: the fixture job
+// runs in CI, where unset autoRecord is off (ADR 01251).
+delete env.CI;
 c.env?.(env, dir);
 const run = spawnSync(
   process.execPath,

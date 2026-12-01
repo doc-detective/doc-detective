@@ -3,6 +3,11 @@
 # one on ubuntu-latest and one on windows-latest, each run all tests under
 # docs/fern/pages through the Doc Detective Action and fail on any FAIL
 # (exit_on_fail). The Windows job also fails when a Windows test is skipped.
+# The sharded docs-as-tests examples run in docs-as-tests.yml.
+#
+# Internal working docs (design notes, content strategy, maintenance runbooks,
+# the docs/ root's README, AGENTS.md, and CONTRIBUTING.md) hold no tests, so a
+# change confined to them skips this workflow (ADR 01250).
 #
 # It runs the repo's OWN build (build + `npm link`, then the Action with an empty
 # `version` so bare `npx doc-detective` resolves the linked local build) rather
@@ -14,6 +19,10 @@ on:
   pull_request:
     paths:
       - "docs/**"
+      - "!docs/design/**"
+      - "!docs/content-strategy/**"
+      - "!docs/maintenance/**"
+      - "!docs/*.md"
       - ".github/workflows/test-docs.yml"
   workflow_dispatch:
 
@@ -46,8 +55,17 @@ jobs:
       - name: Link local build
         run: npm link
 
+      # The docs-as-tests reference shows each example as prose, detected,
+      # inline, and standalone files. Its snippets must match the files, and
+      # the variants must resolve to the same steps.
+      - name: Check docs-as-tests examples
+        run: |
+          npm run docs:build-docs-as-tests -- --check
+          npm run docs:check-docs-as-tests
+          npm run docs:coverage-docs-as-tests -- --check
+
       - name: Run Doc Detective on the docs
-        uses: doc-detective/github-action@d4754e923691878e777b1266ccb65260bc559bdc # v2.0.0
+        uses: doc-detective/github-action@55ba39bc460e809c279179421fb26a8c76fc2539 # v2.2.0
         with:
           version: "" # bare npx doc-detective -> the linked local build above
           config: docs/.doc-detective.json
@@ -96,7 +114,7 @@ jobs:
       # can't boot here: turn off the lazy SDK install so the Android test
       # skips on this runner instead of downloading the SDK and timing out.
       - name: Run Doc Detective on the docs
-        uses: doc-detective/github-action@d4754e923691878e777b1266ccb65260bc559bdc # v2.0.0
+        uses: doc-detective/github-action@55ba39bc460e809c279179421fb26a8c76fc2539 # v2.2.0
         env:
           DOC_DETECTIVE_NO_ANDROID_AUTOINSTALL: '1'
         with:
