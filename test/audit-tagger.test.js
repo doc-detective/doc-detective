@@ -68,6 +68,7 @@ const instructions = [
   "✅ Follow your own steps exactly as written",
   "In a terminal, run `npm test`, then click **Save**.",
   "In a terminal, then run `npm test`",
+  "In a terminal, briefly state the relevant concept, without examples.",
   "👩‍💻 Tap **Settings**",
   "👍🏽 Open the file",
   "(Optional) **Create a branch**: Run `git checkout -b fix`",
