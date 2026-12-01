@@ -72,8 +72,15 @@ export function canonicalUrl(url: string, origin?: string): string | null {
     return null;
   }
   if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return null;
-  parsed.hash = "";
-  return parsed.href.replace(/\/$/, "");
+  // Only the path loses its trailing slash. A slash in the query is part of a value.
+  return `${parsed.origin}${parsed.pathname.replace(/\/$/, "")}${parsed.search}`;
+}
+
+/** A `goTo` or `checkLink` step's target, through `canonicalUrl`. */
+export function linkTargetOf(step: any, origin?: string): string | null {
+  const value = step[actionOf(step) ?? ""];
+  const url = typeof value === "string" ? value : value?.url;
+  return typeof url === "string" ? canonicalUrl(url, value?.origin ?? origin) : null;
 }
 
 /** The step's action key, such as `goTo`. */
@@ -86,7 +93,8 @@ export function computeCoverage({ content, fileType, filePath, steps, index, ori
   const lineOf = (offset: number) => getLineNumber(content, offset, lineStarts);
   const format = formatOf(fileType, filePath);
 
-  // Inline statements only. Detected steps arrive in `steps`.
+  // Inline statements only. Detected steps arrive in `steps`. Detection
+  // already warned about these statements, so the warnings are dropped here.
   const statements = collectStatements({ content, fileType, filePath, detectSteps: false, warn: () => {} });
   const ignored: Array<[number, number]> = [];
   let open: number | null = null;
@@ -160,7 +168,11 @@ export function computeCoverage({ content, fileType, filePath, steps, index, ori
       linksTotal++;
       const target = canonicalUrl(node.url, origin);
       if (!target) continue;
-      const own = [...stepsIn(start, end).filter((step) => NAVIGATION.has(actionOf(step) ?? "")), ...(index.linkTargets.get(target) ?? [])];
+      // A step at the link counts only when it goes where the link does.
+      const own = [
+        ...stepsIn(start, end).filter((step) => NAVIGATION.has(actionOf(step) ?? "") && linkTargetOf(step, origin) === target),
+        ...(index.linkTargets.get(target) ?? []),
+      ];
       const { state } = stateOf(own, start, end);
       items.push({ kind: "link", url: node.url, line: lineOf(start), state });
     } else if (node.kind === "image" && node.src) {
