@@ -4,11 +4,12 @@
  *
  * Tiers, first match wins:
  * 1. explicit: DITA `<steps>`, MDX `<Steps>`, or a list right after a
- *    `procedure` statement.
+ *    `procedure` statement. In Markdown, that list can be unordered.
  * 2. tagger: an ordered list whose first item reads as an instruction.
  * 3. possible: any other ordered list.
  *
- * Only top-level items count. A nested list belongs to its parent item.
+ * Only top-level items count. A list nested in a procedure's item belongs to
+ * that item. An ordered list nested in a plain bulleted list is a list of its own.
  */
 
 import { fromMarkdown } from "mdast-util-from-markdown";
@@ -47,9 +48,15 @@ const COMMENTS = /<!--[\s\S]*?-->|\{\/\*[\s\S]*?\*\/\}/g;
 
 /** The first line of an item's text, without comments or a list marker. */
 function itemText(content: string, start: number, end: number): string {
-  // Repeat until nothing changes, since a removal can join two halves into a new comment.
+  // Repeat until nothing changes, since a removal can join two halves into a
+  // new comment. An unclosed `<!--` survives, which is safe: the text goes to
+  // the tagger and the report as plain text, never rendered as HTML.
   let text = content.slice(start, end);
-  for (let prev = ""; prev !== text; ) [prev, text] = [text, text.replace(COMMENTS, "")];
+  let previous;
+  do {
+    previous = text;
+    text = text.replace(COMMENTS, "");
+  } while (text !== previous);
   return (
     text
       .split(/\r?\n/)
@@ -66,7 +73,11 @@ function itemText(content: string, start: number, end: number): string {
  */
 export function findProcedures(content: string, format: string | undefined, { mdx = false, markers = [] as number[] } = {}): ProcedureList[] | null {
   let raw: RawList[];
-  if (format === "markdown") raw = markdownLists(content, mdx);
+  // A list right after a `procedure` statement. A DITA processing
+  // instruction's span stops before its closing `>`.
+  const isMarked = (listStart: number) =>
+    markers.some((end) => end <= listStart && content.slice(end, listStart).replace(/^>/, "").trim() === "");
+  if (format === "markdown") raw = markdownLists(content, mdx, isMarked);
   else if (format === "html" || format === "dita") raw = markupLists(content, format);
   else if (format === "asciidoc") raw = asciidocLists(content);
   else return null;
@@ -77,15 +88,13 @@ export function findProcedures(content: string, format: string | undefined, { md
       endIndex: list.items[i + 1]?.startIndex ?? list.endIndex,
       text: item.text ?? itemText(content, item.textStart, item.textEnd),
     }));
-    // A DITA processing instruction's span stops before its closing `>`.
-    const marked = markers.some((end) => end <= list.startIndex && content.slice(end, list.startIndex).replace(/^>/, "").trim() === "");
     const source: Source =
-      list.explicit || marked ? "explicit" : items.length && isInstruction(items[0].text) ? "tagger" : "possible";
+      list.explicit || isMarked(list.startIndex) ? "explicit" : items.length && isInstruction(items[0].text) ? "tagger" : "possible";
     return { source, startIndex: list.startIndex, endIndex: list.endIndex, items };
   });
 }
 
-function markdownLists(content: string, mdx: boolean): RawList[] {
+function markdownLists(content: string, mdx: boolean, isMarked: (start: number) => boolean): RawList[] {
   let tree: any;
   try {
     tree = mdx
@@ -97,10 +106,11 @@ function markdownLists(content: string, mdx: boolean): RawList[] {
   }
   const start = (n: any): number => n.position.start.offset;
   const end = (n: any): number => n.position.end.offset;
-  // The item's text: its first child, or the item itself when it has none.
+  // The item's text runs from its first child, past the list marker, to the
+  // item's end. `itemText` keeps the first line left once comments are gone.
   const textOf = (n: any) => {
     const first = n.children?.[0] ?? n;
-    return { startIndex: start(n), textStart: start(first), textEnd: end(first) };
+    return { startIndex: start(n), textStart: start(first), textEnd: end(n) };
   };
   // A Step's text: its `title`, else its first child.
   const stepOf = (n: any) => {
@@ -111,11 +121,15 @@ function markdownLists(content: string, mdx: boolean): RawList[] {
   const lists: RawList[] = [];
   const walk = (node: any) => {
     for (const child of node.children ?? []) {
-      if (child.type === "list" && child.ordered) {
+      // An unordered list counts only after a `procedure` statement.
+      if (child.type === "list" && (child.ordered || isMarked(start(child)))) {
         lists.push({ explicit: false, startIndex: start(child), endIndex: end(child), items: child.children.map(textOf) });
       } else if (child.type === "mdxJsxFlowElement" && child.name === "Steps") {
+        // `Step` components, or a Markdown list written inside `Steps`.
         const steps = child.children.filter((c: any) => c.type === "mdxJsxFlowElement" && c.name === "Step");
-        lists.push({ explicit: true, startIndex: start(child), endIndex: end(child), items: steps.map(stepOf) });
+        const list = child.children.find((c: any) => c.type === "list");
+        const items = steps.length || !list ? steps.map(stepOf) : list.children.map(textOf);
+        lists.push({ explicit: true, startIndex: start(child), endIndex: end(child), items });
       } else {
         walk(child);
       }
@@ -132,6 +146,8 @@ const LIST_TAGS = new Set(["ol", "ul", "steps", "steps-unordered", "substeps", "
 const SKIP_TAGS = new Set(["pre", "codeblock", "script", "style", "screen"]);
 // The item's text is its first block, such as a `<p>` or DITA `<cmd>`.
 const BLOCK_TAGS = new Set(["p", "div", "cmd", "info", "stepxmp", "stepresult", "note", "table"]);
+// Tags that break words: the parser adds no space at them.
+const BREAK_TAGS = new Set(["br", "p", "div", "cmd", "info", "stepxmp", "stepresult", "note", "table", "tr", "td", "th"]);
 
 /**
  * HTML `<ol>` and DITA `<ol>` or `<steps>`, with `<li>` or `<step>` items.
@@ -163,6 +179,7 @@ function markupLists(content: string, dialect: "html" | "dita"): RawList[] {
           if (LIST_TAGS.has(tag) || (BLOCK_TAGS.has(tag) && item.text.trim())) item.done = true;
           else if (CODE_TAGS.has(tag)) item.text += "`";
           else if (LABEL_TAGS.has(tag)) item.text += "**";
+          else if (BREAK_TAGS.has(tag)) item.text += " ";
         }
       },
       ontext(text) {
@@ -174,6 +191,7 @@ function markupLists(content: string, dialect: "html" | "dita"): RawList[] {
           if (CODE_TAGS.has(tag)) item.text += "`";
           else if (LABEL_TAGS.has(tag)) item.text += "**";
           else if (BLOCK_TAGS.has(tag) && item.text.trim()) item.done = true;
+          else if (BREAK_TAGS.has(tag)) item.text += " ";
         }
         if (item && depth === item.depth) {
           list!.raw.items[list!.raw.items.length - 1].text = item.text.replace(/\s+/g, " ").trim();
@@ -234,7 +252,7 @@ function asciidocLists(content: string): RawList[] {
       continue;
     }
     if (/^\/\/(?!\/)/.test(text)) {
-      // A line comment belongs to the item above it.
+      // A line comment right under an item, such as a step statement, belongs to it.
       if (list && !list.blank) list.lastEnd = end;
       continue;
     }
@@ -265,6 +283,7 @@ function asciidocLists(content: string): RawList[] {
       list.lastEnd = end;
       // A block attribute line or title, as in `[source,bash]`, keeps the attachment for the block below.
       list.attached &&= /^\[.*\]$|^\.[^.\s]/.test(text.trim());
+      list.blank = false;
       continue;
     }
     close();
