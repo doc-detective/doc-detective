@@ -1,0 +1,66 @@
+# Cancels a pull request's queued and in-progress runs once it is merged or
+# closed. Concurrency groups already cancel a run when a newer commit arrives,
+# but nothing cancels one whose PR is gone, and those runs keep holding slots in
+# the account's shared runner pool (ADR 01250).
+#
+# pull_request_target so fork PRs get a token that can cancel. Safe: this job
+# checks out nothing and runs no PR code; it only reads run metadata.
+name: Cancel closed PR runs
+
+on:
+  pull_request_target:
+    types: [closed]
+
+permissions:
+  actions: write
+
+jobs:
+  cancel:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          BRANCH: ${{ github.event.pull_request.head.ref }}
+          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+          PR: ${{ github.event.pull_request.number }}
+          CLOSED_AT: ${{ github.event.pull_request.closed_at }}
+        run: |
+          # Select only this PR's runs:
+          #  - same head repo, so a fork's branch named like one of ours can't
+          #    cancel our runs;
+          #  - this PR number when the run lists one (fork runs list none), so a
+          #    second PR from the same branch keeps its runs;
+          #    ponytail: a fork run lists no PR, so two open PRs from ONE fork
+          #    branch can't be told apart (same branch, same head SHA). Closing
+          #    one cancels the other's runs; re-run them. Skipping fork runs
+          #    instead would stop cleanup for every fork PR, the common case.
+          #  - current attempt started before the close, so a run from a quick
+          #    reopen survives, and so does a rerun of an older run (a rerun
+          #    keeps created_at but moves run_started_at).
+          # ISO-8601 UTC timestamps compare correctly as strings.
+          filter=".workflow_runs[]
+            | select(.head_repository.full_name == \"$HEAD_REPO\")
+            | select((.pull_requests | length) == 0 or any(.pull_requests[]; .number == $PR))
+            | select((.run_started_at // .created_at) < \"$CLOSED_AT\")
+            | .id"
+          for status in queued in_progress waiting pending; do
+            # -f with GET builds the query string, so the branch name is encoded.
+            gh api -X GET "repos/$REPO/actions/runs" --paginate \
+              -f event=pull_request -f status="$status" -f branch="$BRANCH" -f per_page=100 \
+              --jq "$filter"
+          done | sort -u > ids.txt
+          failed=0
+          while read -r id; do
+            echo "cancelling run $id"
+            gh run cancel "$id" --repo "$REPO" && continue
+            # A run that finished in the meantime needs no cancel. Anything
+            # still active is reported, and the job fails after trying the rest.
+            state=$(gh api "repos/$REPO/actions/runs/$id" --jq .status || echo unknown)
+            if [ "$state" != "completed" ]; then
+              echo "::warning::could not cancel run $id (status: $state)"
+              failed=1
+            fi
+          done < ids.txt
+          exit $failed

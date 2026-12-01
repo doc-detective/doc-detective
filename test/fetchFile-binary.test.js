@@ -60,6 +60,22 @@ describe("fetchFile binary mode", function () {
     assert.equal(stub.firstCall.args[1].responseType, "arraybuffer");
   });
 
+  it("replaces a partial file already at the temp path", async function () {
+    // A concurrent run fetching the same URL may have the file half-written.
+    const bytes = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x01, 0x02, 0x03]);
+    sinon.stub(axios, "get").resolves({ data: bytes });
+    const hash = crypto.createHash("md5").update(bytes).digest("hex");
+    const target = path.join(os.tmpdir(), "doc-detective", `${hash}_partial.png`);
+    fs.mkdirSync(path.dirname(target), { recursive: true });
+    fs.writeFileSync(target, bytes.subarray(0, 2));
+
+    const result = await fetchFile("https://example.com/partial.png", { binary: true });
+
+    assert.equal(result.result, "success");
+    assert.ok(bytes.equals(fs.readFileSync(result.path)), "the partial file must be replaced");
+    fs.rmSync(result.path, { force: true });
+  });
+
   it("strips query string from the temp file name", async function () {
     const bytes = Buffer.from([0x42]);
     sinon.stub(axios, "get").resolves({ data: bytes });

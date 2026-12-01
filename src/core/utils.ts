@@ -116,6 +116,7 @@ export {
   waitForOutputMatch,
   inContainer,
   cleanTemp,
+  makeRunTempDir,
   calculateFractionalDifference,
   serializeBrowserResult,
   matchesExpectedOutput,
@@ -144,6 +145,7 @@ export {
   probeStuckOnBlankDocument,
   guardBlankDocumentNavigation,
   classifyContextRetry,
+  goToTargetOf,
   isTransientProcessInitError,
   matchesFilter,
   selectSpecsForRun,
@@ -168,9 +170,56 @@ export {
   resolveVerifiedId,
   applyVerifiedMarkers,
   applyBadgeAnchoredTests,
+  harToMocks,
 };
 
 export type { BackgroundProcess, ResourceRegistry };
+
+// Headers that describe the recorded wire format, not the decoded HAR body.
+const HAR_WIRE_HEADERS = new Set(["content-length", "content-encoding", "transfer-encoding"]);
+
+/**
+ * Turn a HAR 1.2 log into mocks, one per exact URL and method, each with its
+ * responses in file order (ADR 01242). `url` is a webdriverio-style glob: `**`
+ * collapses to `*`, a pattern starting `http` matches the whole URL, any other
+ * pattern matches the path. Returns `undefined` when `har` isn't HAR JSON.
+ */
+function harToMocks(
+  har: any,
+  { url, method }: { url?: string; method?: string } = {}
+): { url: string; method: string; responses: { statusCode: number; headers: Record<string, string>; body: string | Buffer }[] }[] | undefined {
+  const entries = har?.log?.entries;
+  if (!Array.isArray(entries)) return undefined;
+  let pattern: any;
+  if (url) {
+    const glob = url.replace(/(?<!\\)\*{2,}/g, "*");
+    pattern = glob.startsWith("http") ? new URLPattern(glob) : new URLPattern({ pathname: glob });
+  }
+  const mocks = new Map<string, { url: string; method: string; responses: any[] }>();
+  for (const entry of entries) {
+    const entryUrl = entry?.request?.url;
+    const entryMethod = String(entry?.request?.method ?? "GET").toUpperCase();
+    if (typeof entryUrl !== "string") continue;
+    if (method && entryMethod !== method) continue;
+    if (pattern && !pattern.test(entryUrl)) continue;
+    const content = entry.response?.content ?? {};
+    const text = typeof content.text === "string" ? content.text : "";
+    const headers: Record<string, string> = {};
+    for (const { name, value } of entry.response?.headers ?? []) {
+      // `:status` and other HTTP/2 pseudo-headers aren't real headers.
+      if (!HAR_WIRE_HEADERS.has(String(name).toLowerCase()) && !String(name).startsWith(":")) headers[name] = String(value);
+    }
+    const key = `${entryMethod} ${entryUrl}`;
+    if (!mocks.has(key)) mocks.set(key, { url: entryUrl, method: entryMethod, responses: [] });
+    mocks.get(key)!.responses.push({
+      // `||`, not `??`: browsers record status 0 for a request with no response.
+      statusCode: entry.response?.status || 200,
+      headers,
+      body: content.encoding === "base64" ? Buffer.from(text, "base64") : text,
+    });
+  }
+  return [...mocks.values()];
+}
 
 // A fixed set of Appium server ports shared by concurrent runners. `acquire()`
 // hands out a free port, waiting if every port is checked out; `release()`
@@ -1050,10 +1099,17 @@ const INITIAL_BLANK_DOCUMENT = /^data:,?$/i;
 // but the browser is still on its initial blank document, which no correctly
 // loaded page under test ever is. App/mobile sessions have no URL, and a thrown
 // `getUrl` (dead session, already caught by isSessionAlive) both yield false.
-async function isPageUnnavigated(driver: any): Promise<boolean> {
+async function isPageUnnavigated(
+  driver: any,
+  { aboutBlankIsInitial = false }: { aboutBlankIsInitial?: boolean } = {}
+): Promise<boolean> {
   if (!driver || typeof driver.getUrl !== "function") return false;
   try {
-    return isInitialBlankDocument(await driver.getUrl());
+    const url = await driver.getUrl();
+    return (
+      isInitialBlankDocument(url) ||
+      (aboutBlankIsInitial && String(url ?? "").trim().toLowerCase() === "about:blank")
+    );
   } catch {
     return false;
   }
@@ -1157,7 +1213,11 @@ function guardBlankDocumentNavigation(runner: any, config: any): void {
   );
 }
 
-export type ContextRetryReason = "session-died" | "page-broken" | "unnavigated";
+export type ContextRetryReason =
+  | "session-died"
+  | "page-broken"
+  | "unnavigated"
+  | "navigation-timed-out";
 
 // The retry DECISION for a FAILed context, composed from the three probes above.
 // Returns the reason to retry on a fresh session, or null to let the FAIL stand.
@@ -1182,15 +1242,35 @@ export type ContextRetryReason = "session-died" | "page-broken" | "unnavigated";
 // See adrs/01082-retries-mid-session-context-retry.md,
 // adrs/01084-retry-unnavigated-context.md and
 // adrs/01119-no-unnavigated-retry-without-navigation.md.
+// A step report's goTo target, trimmed and lowercased, or null for another
+// action or a skipped goTo. Read it before the report is masked: a target
+// equal to a secret value would otherwise read as the mask (ADR 01233).
+function goToTargetOf(rep: any): string | null {
+  if (rep?.goTo === undefined || rep.result === "SKIPPED") return null;
+  return String(rep.goTo?.url ?? rep.goTo).trim().toLowerCase();
+}
+
+//
+//   • `aboutBlankIsInitial`: the caller found no goTo that targeted
+//     `about:blank`, so a primary still on it never left its initial document.
+//     A Chrome session with a BiDi socket (ADR 01219) starts there, not on
+//     `data:,` (ADR 01233).
 async function classifyContextRetry(
   probeDrivers: any[],
-  { navigated = true }: { navigated?: boolean } = {}
+  {
+    navigated = true,
+    aboutBlankIsInitial = false,
+  }: { navigated?: boolean; aboutBlankIsInitial?: boolean } = {}
 ): Promise<ContextRetryReason | null> {
+  // A goTo whose navigation outlived its `timeout` (ADR 01252). Its probes
+  // would queue behind the stuck navigate command, so none run.
+  if (probeDrivers.some((d) => d?.state?.navigationTimedOut)) return "navigation-timed-out";
   for (const probeDriver of probeDrivers) {
     if (!(await isSessionAlive(probeDriver))) return "session-died";
     if (await isPageBroken(probeDriver)) return "page-broken";
   }
-  if (navigated && (await isPageUnnavigated(probeDrivers[0]))) return "unnavigated";
+  if (navigated && (await isPageUnnavigated(probeDrivers[0], { aboutBlankIsInitial })))
+    return "unnavigated";
   return null;
 }
 
@@ -1591,13 +1671,17 @@ function configErrorMessage(source: string, errorObjects: ErrorObject[] | undefi
 
 // The CLI's exit code for a finished run (ADR 01146). `0` passed, `1` a spec
 // failed, `2` nothing was tested, which includes every spec skipping.
-// exitOnFail: false relaxes the last two.
+// exitOnFail: false relaxes the last two. failOn: new exits 1 only for a new
+// failure, when there was a comparison (ADR 01245).
 function runExitCode(results: any, config: any = {}): number {
   if (config.exitOnFail === false) return 0;
   const specs = results?.summary?.specs;
   const tested = specs ? (specs.pass || 0) + (specs.fail || 0) + (specs.warning || 0) : 0;
   if (tested === 0) return 2;
-  return shouldFailRun(results) ? 1 : 0;
+  if (!shouldFailRun(results)) return 0;
+  const compared = results.comparison?.summary;
+  if (config.failOn === "new" && compared) return compared.new > 0 ? 1 : 0;
+  return 1;
 }
 
 function isRelativeUrl(url: string) {
@@ -1733,7 +1817,20 @@ const PRESERVED_TEMP_ENTRIES = new Set([
   "ios",
 ]);
 
+// Folders only this run uses, outside the shared root every run's cleanTemp()
+// sweeps. A file a run reads after an `await` belongs here, or a concurrent run
+// finishing can delete it first.
+const runTempDirs: string[] = [];
+function makeRunTempDir(): string {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "doc-detective-run-"));
+  runTempDirs.push(dir);
+  return dir;
+}
+
 function cleanTemp() {
+  for (const dir of runTempDirs.splice(0)) {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
   const tempDir = path.join(os.tmpdir(), "doc-detective");
   if (!fs.existsSync(tempDir)) return;
   for (const entry of fs.readdirSync(tempDir)) {
@@ -2155,10 +2252,21 @@ async function fetchFile(
     if (!fs.existsSync(ddTempDir)) {
       fs.mkdirSync(ddTempDir, { recursive: true });
     }
-    if (!fs.existsSync(filePath)) {
-      fs.writeFileSync(filePath, data);
+    // Write aside, then rename: a concurrent run fetching the same URL never
+    // sees a half-written file at `filePath`.
+    const partPath = `${filePath}.${process.pid}.${crypto.randomUUID()}.part`;
+    fs.writeFileSync(partPath, data);
+    try {
+      fs.renameSync(partPath, filePath);
+    } catch (error) {
+      // Windows refuses to replace a file another process has open. That file
+      // was itself renamed into place, so it's complete: keep it.
+      fs.rmSync(partPath, { force: true });
+      if (!fs.existsSync(filePath)) throw error;
     }
-    return { result: "success", path: filePath };
+    // `data` too: the temp file is shared with every run's cleanTemp() sweep,
+    // so a caller that reads it later can find it gone.
+    return { result: "success", path: filePath, data };
   } catch (error) {
     return { result: "error", message: error };
   }
@@ -2424,6 +2532,47 @@ export async function realizeViewport(
     await log(config, level, label ? `${label}: ${warning}` : warning);
   }
   return actual;
+}
+
+/**
+ * Keep a page at `viewport` (CSS px) while Chrome's tab-sharing bar shows on
+ * it. The bar appears once a capture starts and shortens the page by its
+ * height, so wait up to `waitMs` for the viewport to change, then resize the
+ * window until the page is `viewport` again. Returns the window size to
+ * restore when the capture stops, or undefined when nothing changed.
+ */
+export async function holdViewportUnderSharingBar(
+  driver: any,
+  viewport: { width: number; height: number } | undefined,
+  config: any = {},
+  waitMs = 1000
+): Promise<{ width: number; height: number } | undefined> {
+  if (!viewport || !(viewport.width > 0) || !(viewport.height > 0)) return undefined;
+  const deadline = Date.now() + waitMs;
+  let current = await readViewport(driver);
+  while (
+    current.width === viewport.width &&
+    current.height === viewport.height &&
+    Date.now() < deadline
+  ) {
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    current = await readViewport(driver);
+  }
+  if (!Number.isFinite(current.width) || !Number.isFinite(current.height)) return undefined;
+  if (current.width === viewport.width && current.height === viewport.height) return undefined;
+  const windowSize = await driver.getWindowSize();
+  // Debug for the generic mismatch line: the warning below names the cause.
+  const actual = await realizeViewport(driver, viewport, config, "record", "debug");
+  // A headed window the display can't grow still records, just short.
+  const short = Math.round(viewport.height - actual.height);
+  if (short > VIEWPORT_TOLERANCE_PX) {
+    await log(
+      config,
+      "warning",
+      `Couldn't make the window tall enough for Chrome's sharing bar, so the recording is about ${short} pixels shorter than the viewport. Run headless or use a smaller viewport.`
+    );
+  }
+  return { width: windowSize.width, height: windowSize.height };
 }
 
 /**

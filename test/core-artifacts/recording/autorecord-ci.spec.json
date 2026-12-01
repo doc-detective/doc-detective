@@ -1,0 +1,71 @@
+{
+  "specId": "recording-autorecord-ci",
+  "description": "The autoRecord default in CI (ADR 01251): unset is off, and an explicit `true` at the config, flag, spec, or test level wins. Each test runs one case of cli/auto-capture.cjs, a nested doc-detective run in headless Chrome, which records its tab on every host, with CI set. The unset-outside-CI default is covered by autorecord-defaults.spec.json, whose nested runs clear CI.",
+  "tests": [
+    {
+      "testId": "ci-unset",
+      "description": "Unset in CI: no automatic recording; screenshots still taken.",
+      "steps": [
+        {
+          "runShell": {
+            "command": "node test/core-artifacts/cli/auto-capture.cjs ci-unset",
+            "workingDirectory": "../../..",
+            "timeout": 300000
+          }
+        }
+      ]
+    },
+    {
+      "testId": "ci-config-true",
+      "description": "Config `autoRecord: true` (through DOC_DETECTIVE_CONFIG) in CI: recorded.",
+      "steps": [
+        {
+          "runShell": {
+            "command": "node test/core-artifacts/cli/auto-capture.cjs ci-config-true",
+            "workingDirectory": "../../..",
+            "timeout": 300000
+          }
+        }
+      ]
+    },
+    {
+      "testId": "ci-flag-true",
+      "description": "`--auto-record` in CI: recorded.",
+      "steps": [
+        {
+          "runShell": {
+            "command": "node test/core-artifacts/cli/auto-capture.cjs ci-flag-true",
+            "workingDirectory": "../../..",
+            "timeout": 300000
+          }
+        }
+      ]
+    },
+    {
+      "testId": "ci-spec-true",
+      "description": "Spec `autoRecord: true` in CI: recorded.",
+      "steps": [
+        {
+          "runShell": {
+            "command": "node test/core-artifacts/cli/auto-capture.cjs ci-spec-true",
+            "workingDirectory": "../../..",
+            "timeout": 300000
+          }
+        }
+      ]
+    },
+    {
+      "testId": "ci-test-true-under-spec-false",
+      "description": "Test `autoRecord: true` under spec `false` in CI: the test wins, recorded.",
+      "steps": [
+        {
+          "runShell": {
+            "command": "node test/core-artifacts/cli/auto-capture.cjs ci-test-true-under-spec-false",
+            "workingDirectory": "../../..",
+            "timeout": 300000
+          }
+        }
+      ]
+    }
+  ]
+}

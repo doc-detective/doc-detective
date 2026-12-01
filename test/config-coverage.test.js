@@ -577,6 +577,38 @@ describe("config.ts — setConfig", function () {
     assert.ok(config.concurrentRunners >= 1);
   });
 
+  // ADR 01251: unset autoRecord resolves off in CI, and stays unset (lenient on)
+  // elsewhere. An explicit value always wins.
+  describe("autoRecord CI default", function () {
+    let savedCI;
+    beforeEach(function () {
+      savedCI = process.env.CI;
+    });
+    afterEach(function () {
+      if (savedCI === undefined) delete process.env.CI;
+      else process.env.CI = savedCI;
+    });
+    const run = (extra = {}) =>
+      setConfig({ config: { logLevel: "silent", dryRun: true, input: ["./README.md"], ...extra } });
+
+    it("turns an unset autoRecord off in CI", async function () {
+      process.env.CI = "true";
+      assert.equal((await run()).autoRecord, false);
+    });
+    it("leaves an unset autoRecord unset outside CI", async function () {
+      delete process.env.CI;
+      assert.equal((await run()).autoRecord, undefined);
+    });
+    it("keeps an explicit autoRecord in CI and out", async function () {
+      for (const ci of ["true", undefined]) {
+        if (ci === undefined) delete process.env.CI;
+        else process.env.CI = ci;
+        assert.equal((await run({ autoRecord: true })).autoRecord, true);
+        assert.equal((await run({ autoRecord: false })).autoRecord, false);
+      }
+    });
+  });
+
   it("throws on an invalid config object", async function () {
     await assert.rejects(
       () =>
@@ -606,7 +638,7 @@ describe("config.ts — setConfig", function () {
         logLevel: "silent",
         dryRun: true,
         input: ["./README.md"],
-        fileTypes: ["markdown", "asciidoc", "html", "dita", "rst"],
+        fileTypes: ["markdown", "asciidoc", "html", "dita", "rst", "gherkin"],
       },
     });
     assert.deepEqual(config.fileTypes, [
@@ -615,6 +647,7 @@ describe("config.ts — setConfig", function () {
       defaultFileTypes.html,
       defaultFileTypes.dita,
       defaultFileTypes.rst,
+      defaultFileTypes.gherkin,
     ]);
   });
 
@@ -981,7 +1014,7 @@ describe("config.ts — setConfig", function () {
             fileTypes: [{ extends: "nope-nope", extensions: ["z"] }],
           },
         }),
-      /fileTypes\[0\]\.extends: must be one of markdown, asciidoc, html, dita, rst \(got "nope-nope"\)\./
+      /fileTypes\[0\]\.extends: must be one of markdown, asciidoc, html, dita, rst, gherkin \(got "nope-nope"\)\./
     );
   });
 
