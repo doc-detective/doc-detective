@@ -46,10 +46,11 @@ const COMMENTS = /<!--[\s\S]*?-->|\{\/\*[\s\S]*?\*\/\}/g;
 
 /** The first line of an item's text, without comments or a list marker. */
 function itemText(content: string, start: number, end: number): string {
+  // Repeat until nothing changes, since a removal can join two halves into a new comment.
+  let text = content.slice(start, end);
+  for (let prev = ""; prev !== text; ) [prev, text] = [text, text.replace(COMMENTS, "")];
   return (
-    content
-      .slice(start, end)
-      .replace(COMMENTS, "")
+    text
       .split(/\r?\n/)
       .map((line) => line.trim())
       .find(Boolean) ?? ""

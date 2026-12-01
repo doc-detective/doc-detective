@@ -87,6 +87,11 @@ describe("audit coverage", function () {
       assert.equal(procedureSteps(result)[0].source, "possible");
     });
 
+    it("leaves no comment in an item's text, even one a removal exposes", async function () {
+      const result = await audit("1. <!<!-- x -->-- y --> Open the app.\n2. Close it.\n");
+      assert.deepEqual(procedureSteps(result).map((item) => item.text), ["Open the app.", "Close it."]);
+    });
+
     it("ignores unordered lists", async function () {
       const result = await audit("- Click **Save**\n- Click **Close**\n");
       assert.equal(procedureSteps(result).length, 0);
