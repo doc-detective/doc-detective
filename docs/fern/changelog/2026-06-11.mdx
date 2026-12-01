@@ -13,9 +13,12 @@
 - When a runtime install fails, the error names a log file at `<cacheDir>/runtime/install.log` that contains the full npm output.
 - Added post-run hints. After a run, Doc Detective can print one short tip about a feature you aren't using yet. Hints appear only in an interactive terminal at the default `info` log level. Turn hints off with `--no-hints` or by setting [`hints.enabled`](/reference/schemas/hints-options) to `false`.
 
-### Behavior changes
+### Breaking changes
 
 - Doc Detective now requires Node.js 22.12.0 or later, which its updated browser installer needs. Installing on an older version shows an npm engine warning. See [Installation](/docs/get-started/installation).
+
+### Behavior changes
+
 - Heavy runtime packages, browsers, drivers, and FFmpeg now install into a cache directory. By default, the cache is the `doc-detective` folder in your system's temporary directory. `npm install` still installs them up front by default, without npm's deprecation warnings. Set `DOC_DETECTIVE_AUTOINSTALL=0` to skip that step, and Doc Detective installs them the first time a test needs them.
 - The CLI checks npm for a newer release on startup and updates itself for global and `npx` installs. Local project installs show an update notice instead of changing your `package.json`. CI environments skip the check. To stay on the installed version, use `--no-auto-update`, set `autoUpdate` to `false` in your config, or set `DOC_DETECTIVE_SKIP_AUTO_UPDATE=1`.
 
