@@ -100,8 +100,9 @@ such as the LSP or Online, needs it.
 
 ### Parser change
 
-HTML, DITA, and AsciiDoc code-block nodes now carry their attributes: `id`, plus `class` from
-`class`, `outputclass`, or roles. A custom `codeBlock` selector with `attributes` used to match
+HTML, DITA, and AsciiDoc code-block nodes carry their attributes: `id`, plus `class` from `class`,
+`outputclass`, or roles. This lands with the list finders for those formats, after the Markdown
+layer. A custom `codeBlock` selector with `attributes` used to match
 nothing in those formats, and now it can.
 
 ### Consequences
