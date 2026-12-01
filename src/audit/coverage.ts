@@ -110,7 +110,11 @@ export function computeCoverage({ content, fileType, filePath, steps, index, ori
 
   /** The state of an item that `own` steps belong to. */
   const stateOf = (own: any[], start: number, end: number, forceIgnored = false): Pick<Item, "state" | "navigationOnly"> => {
-    const counting = own.filter((step) => !NON_CHECKING.has(actionOf(step) ?? ""));
+    // An action set to `false` disables its step.
+    const counting = own.filter((step) => {
+      const action = actionOf(step) ?? "";
+      return !NON_CHECKING.has(action) && step[action] !== false;
+    });
     const runs = counting.filter((step) => allowUnsafe || !step.unsafe);
     if (runs.length) return runs.every((step) => NAVIGATION.has(actionOf(step) ?? "")) ? { state: "hasStep", navigationOnly: true } : { state: "hasStep" };
     if (forceIgnored || isIgnored(start, end)) return { state: "ignored" };
@@ -148,7 +152,7 @@ export function computeCoverage({ content, fileType, filePath, steps, index, ori
       const testIgnore = /\btestIgnore\b/.test(node.meta ?? "") || classes.includes("testIgnore");
       const result = stateOf(own, start, end, testIgnore);
       if (classes.includes("procedure") && !inList(start)) {
-        items.push({ kind: "procedureStep", source: "explicit", line: lineOf(start), text: itemText(node), state: result.state });
+        items.push({ kind: "procedureStep", source: "explicit", line: lineOf(start), text: itemText(node), state: result.state, ...(result.navigationOnly && { navigationOnly: true }) });
       }
       if (RUNNABLE_LANGUAGES.has(language)) items.push({ kind: "codeBlock", language, line: lineOf(start), state: result.state });
       else notRunnable++;
