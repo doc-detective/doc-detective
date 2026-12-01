@@ -42,18 +42,19 @@ function readings(text: string): string[] {
   // Up to two short openers before a comma, as in "In a terminal, from the
   // repo folder, run it". Each step is its own reading, so "In a terminal, run
   // it, then click Save" keeps "run it, then click Save".
-  const out = [plain, lead];
+  // Each reading also comes without a leading word ending in "ly", for an
+  // adverb as in "Briefly state the concept". It also strips verbs like
+  // "Apply", which the unstripped reading keeps.
+  const adverb = (s: string) => s.replace(/^[A-Za-z]+ly\s+(?=\S)/, "");
+  const out = [plain, lead, adverb(lead)];
   let rest = lead;
   for (let i = 0; i < 2; i++) {
     const opener = /^([^,.:;]{1,60}),\s+/.exec(rest);
     if (!opener || opener[1].split(" ").length > 5) break;
     // An opener can hide a sequence word, as in "In a terminal, then run it".
     rest = rest.slice(opener[0].length).replace(SEQUENCE, "");
-    out.push(rest);
+    out.push(rest, adverb(rest));
   }
-  // A leading word ending in "ly", for an adverb as in "Briefly state the
-  // concept". It also strips verbs like "Apply", which the other readings keep.
-  out.push(rest.replace(/^[A-Za-z]+ly\s+(?=\S)/, ""));
   return out;
 }
 
