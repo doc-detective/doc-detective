@@ -110,7 +110,12 @@ export function computeCoverage({ content, fileType, filePath, steps, tests = []
   const stepsIn = (start: number, end: number) =>
     located.filter((step) => step.location.startIndex >= start && step.location.startIndex < end);
 
-  const counting = (own: any[]) => own.filter((step) => !NON_CHECKING.has(actionOf(step) ?? ""));
+  // An action set to `false` disables its step.
+  const counting = (own: any[]) =>
+    own.filter((step) => {
+      const action = actionOf(step) ?? "";
+      return !NON_CHECKING.has(action) && step[action] !== false;
+    });
   const running = (own: any[]) => counting(own).filter((step) => allowUnsafe || !step.unsafe);
 
   // A test region runs from a test statement to the next `test end`, else to
@@ -173,7 +178,8 @@ export function computeCoverage({ content, fileType, filePath, steps, tests = []
       const result = stateOf(own, start, end, testIgnore);
       if (classes.includes("procedure") && !inList(start)) {
         // As a procedure step it can be inTest, which the code-block `result` can't.
-        items.push({ kind: "procedureStep", source: "explicit", line: lineOf(start), text: itemText(node), state: stateOf(own, start, end, testIgnore, true).state });
+        const step = stateOf(own, start, end, testIgnore, true);
+        items.push({ kind: "procedureStep", source: "explicit", line: lineOf(start), text: itemText(node), state: step.state, ...(step.navigationOnly && { navigationOnly: true }) });
       }
       if (RUNNABLE_LANGUAGES.has(language)) items.push({ kind: "codeBlock", language, line: lineOf(start), state: result.state });
       else notRunnable++;

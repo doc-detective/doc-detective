@@ -276,3 +276,14 @@ describe("audit command", function () {
     assert.ok(message.includes(`\`${empty}\``), message);
   });
 });
+
+describe("audit buildIndex", function () {
+  it("credits a relative capture where the runner writes it", async function () {
+    const { buildIndex } = await import("../dist/audit/index.js");
+    const out = path.resolve("/out");
+    const source = path.resolve("/docs/page.md");
+    const shot = (screenshot) => ({ contentPath: source, tests: [{ steps: [{ screenshot }] }] });
+    const index = buildIndex([shot({ path: "home.png" }), shot({ path: "a.png", directory: "shots" }), shot({ path: path.resolve("/abs/b.png") })], undefined, out);
+    assert.deepEqual([...index.screenshotFiles.keys()], [path.join(out, "home.png"), path.join(out, "shots", "a.png"), path.resolve("/abs/b.png")]);
+  });
+});
