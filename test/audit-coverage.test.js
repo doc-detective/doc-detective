@@ -192,6 +192,20 @@ describe("audit coverage", function () {
       assert.equal(waited.items.find((item) => item.kind === "codeBlock").state, "untested");
     });
 
+    it("gives no credit for a step whose action is false", async function () {
+      const index = emptyIndex();
+      index.stepIds.set("install", [{ stepId: "install", screenshot: false }]);
+      const result = await audit("```bash {#install}\nnpm i\n```\n", { config: { detectSteps: false }, index });
+      assert.equal(result.items.find((item) => item.kind === "codeBlock").state, "untested");
+    });
+
+    it("marks a procedure block navigation-only when only goTo covers it", async function () {
+      const index = emptyIndex();
+      index.stepIds.set("open", [{ goTo: "https://example.com" }]);
+      const result = await audit("```bash {#open .procedure}\nopen https://example.com\n```\n", { config: { detectSteps: false }, index });
+      assert.equal(procedureSteps(result)[0].navigationOnly, true);
+    });
+
     it("reports a detected but unsafe block as skipped, unless unsafe steps are allowed", async function () {
       const blocked = await audit("```bash\nnpm test\n```\n");
       assert.equal(blocked.items.find((item) => item.kind === "codeBlock").state, "skipped");
