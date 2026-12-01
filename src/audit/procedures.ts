@@ -139,6 +139,8 @@ const CODE_TAGS = new Set(["code", "codeph", "kbd", "samp", "filepath", "cmdname
 const LABEL_TAGS = new Set(["b", "strong", "uicontrol", "wintitle"]);
 const LIST_TAGS = new Set(["ol", "ul", "steps", "steps-unordered", "substeps", "dl"]);
 const SKIP_TAGS = new Set(["pre", "codeblock", "script", "style", "screen"]);
+// Tags that break words: the parser adds no space at them.
+const BREAK_TAGS = new Set(["br", "p", "div", "cmd", "info", "stepxmp", "stepresult", "note", "table", "tr", "td", "th"]);
 
 /**
  * HTML `<ol>` and DITA `<ol>` or `<steps>`, with `<li>` or `<step>` items.
@@ -170,6 +172,7 @@ function markupLists(content: string, dialect: "html" | "dita"): RawList[] {
           if (LIST_TAGS.has(tag)) item.done = true;
           else if (CODE_TAGS.has(tag)) item.text += "`";
           else if (LABEL_TAGS.has(tag)) item.text += "**";
+          else if (BREAK_TAGS.has(tag)) item.text += " ";
         }
       },
       ontext(text) {
@@ -180,6 +183,7 @@ function markupLists(content: string, dialect: "html" | "dita"): RawList[] {
         if (list && item && !item.done) {
           if (CODE_TAGS.has(tag)) item.text += "`";
           else if (LABEL_TAGS.has(tag)) item.text += "**";
+          else if (BREAK_TAGS.has(tag)) item.text += " ";
         }
         if (item && depth === item.depth) {
           list!.raw.items[list!.raw.items.length - 1].text = item.text.replace(/\s+/g, " ").trim();
@@ -234,7 +238,11 @@ function asciidocLists(content: string): RawList[] {
       i = j;
       continue;
     }
-    if (/^\/\/(?!\/)/.test(text)) continue; // a line comment
+    if (/^\/\/(?!\/)/.test(text)) {
+      // A line comment right under an item, such as a step statement, belongs to it.
+      if (list && !list.blank) list.lastEnd = end;
+      continue;
+    }
     const item = ADOC_ITEM.exec(text);
     if (item) {
       const marker = /^\d/.test(item[1]) ? "1." : item[1];
@@ -261,6 +269,7 @@ function asciidocLists(content: string): RawList[] {
     if (!list.blank || list.attached) {
       list.lastEnd = end;
       list.attached = false;
+      list.blank = false;
       continue;
     }
     close();

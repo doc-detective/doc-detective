@@ -302,6 +302,11 @@ describe("audit coverage", function () {
       assert.equal(procedureSteps(result)[0].source, "explicit");
     });
 
+    it("keeps a word break at a line break or block tag", async function () {
+      const result = await audit("<ol><li>Click<br>the button.</li><li><p>Open</p><p>it.</p></li></ol>\n", { file: "page.html" });
+      assert.deepEqual(procedureSteps(result).map((item) => item.text), ["Click the button.", "Open it."]);
+    });
+
     it("reads id and class tags on a code block", async function () {
       const index = emptyIndex();
       index.stepIds.add("install");
@@ -365,6 +370,18 @@ describe("audit coverage", function () {
     it("counts a list after a procedure comment as explicit", async function () {
       const result = await audit("// (procedure)\n. Release notes\n", { file: "page.adoc" });
       assert.equal(procedureSteps(result)[0].source, "explicit");
+    });
+
+    it("keeps a multi-line attached paragraph in its item", async function () {
+      const content = [". Open the app.", "", "+", "First explanation line.", "Second explanation line.", ". Close it.", ""].join("\n");
+      const result = await audit(content, { file: "page.adoc" });
+      assert.deepEqual(result.lists, { explicit: 0, tagged: 1, possible: 0 });
+    });
+
+    it("credits the last item with a step comment right under it", async function () {
+      const content = ['. Open the app.', '// (step {"find":"App"})', ""].join("\n");
+      const result = await audit(content, { file: "page.adoc", config: { detectSteps: false } });
+      assert.equal(procedureSteps(result)[0].state, "hasStep");
     });
 
     it("reads id and role tags on a source block", async function () {
