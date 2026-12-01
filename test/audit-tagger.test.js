@@ -64,6 +64,7 @@ const instructions = [
   "**Create a branch**: run `git checkout -b fix`",
   "__Find the issue__: Navigate to the page with the problem.",
   "**Commit**: Run `git commit`",
+  "**Run** `npm test`",
   "In the terminal, from the `charmap-docs` folder, run the test:",
   "✅ Follow your own steps exactly as written",
   "In a terminal, run `npm test`, then click **Save**.",
