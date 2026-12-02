@@ -235,6 +235,12 @@ describe("audit coverage", function () {
       assert.equal(procedureSteps(result)[0].text, "Install the CLI");
     });
 
+    it("reads a Step's content when its title is blank", async function () {
+      const content = ["<Steps>", '  <Step title="   ">', "    Run the installer.", "  </Step>", "</Steps>", ""].join("\n");
+      const result = await audit(content, { file: "page.mdx" });
+      assert.equal(procedureSteps(result)[0].text, "Run the installer.");
+    });
+
     it("counts a Markdown list inside MDX Steps as explicit items", async function () {
       const content = ["<Steps>", "", "1. Release notes", "2. Bug fixes", "", "</Steps>", ""].join("\n");
       const result = await audit(content, { file: "page.mdx" });
@@ -437,6 +443,11 @@ describe("audit coverage", function () {
     it("keeps a word break at a line break or block tag", async function () {
       const result = await audit("<ol><li>Click<br>the button.</li><li><p>Open</p><p>it.</p></li></ol>\n", { file: "page.html" });
       assert.deepEqual(procedureSteps(result).map((item) => item.text), ["Click the button.", "Open"]);
+    });
+
+    it("reads an item's text past a leading code block", async function () {
+      const result = await audit("<ol><li><pre><code>example</code></pre><p>Install the CLI.</p></li></ol>\n", { file: "page.html" });
+      assert.equal(procedureSteps(result)[0].text, "Install the CLI.");
     });
 
     it("reads id and class tags on a code block", async function () {
