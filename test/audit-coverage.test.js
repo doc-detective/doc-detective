@@ -161,6 +161,11 @@ describe("audit coverage", function () {
       assert.deepEqual(procedureSteps(result).map((item) => item.text), ["Open the app.", "Close it."]);
     });
 
+    it("drops an unclosed comment opener or closer from an item's text", async function () {
+      const result = await audit("1. Open the app. <!-- draft\n2. Close it. -->\n");
+      assert.ok(procedureSteps(result).every((item) => !/<!--|-->/.test(item.text)));
+    });
+
     it("ignores unordered lists", async function () {
       const result = await audit("- Click **Save**\n- Click **Close**\n");
       assert.equal(procedureSteps(result).length, 0);
@@ -532,6 +537,12 @@ describe("audit coverage", function () {
       assert.equal(procedureSteps(result)[0].source, "explicit");
     });
 
+    it("never reads a line of an indented literal paragraph as an item", async function () {
+      const content = ["  Example output", "  . Open the app.", "", ". Close it.", ""].join("\n");
+      const result = await audit(content, { file: "page.adoc" });
+      assert.deepEqual(procedureSteps(result).map((item) => item.line), [4]);
+    });
+
     it("keeps a multi-line attached paragraph in its item", async function () {
       const content = [". Open the app.", "", "+", "First explanation line.", "Second explanation line.", ". Close it.", ""].join("\n");
       const result = await audit(content, { file: "page.adoc" });
@@ -565,6 +576,12 @@ describe("audit coverage", function () {
       assert.equal(canonicalUrl("https://a.example/x?next=/"), "https://a.example/x?next=/");
       assert.equal(canonicalUrl("https://a.example/x/?q=1"), "https://a.example/x?q=1");
       assert.equal(canonicalUrl("https://a.example/"), "https://a.example");
+    });
+
+    it("keeps credentials, so different users' URLs stay apart", function () {
+      assert.equal(canonicalUrl("https://bob:pw@a.example/p/"), "https://bob:pw@a.example/p");
+      assert.equal(canonicalUrl("https://bob@a.example/p"), "https://bob@a.example/p");
+      assert.notEqual(canonicalUrl("https://bob:pw@a.example/p"), canonicalUrl("https://alice:pw@a.example/p"));
     });
   });
 });
