@@ -48,14 +48,14 @@ const COMMENTS = /<!--[\s\S]*?-->|\{\/\*[\s\S]*?\*\/\}/g;
 /** The first line of an item's text, without comments or a list marker. */
 function itemText(content: string, start: number, end: number): string {
   // Repeat until nothing changes, since a removal can join two halves into a
-  // new comment. Then drop any unpaired opener or closer left over.
+  // new comment. An unclosed `<!--` survives, which is safe: the text goes to
+  // the tagger and the report as plain text, never rendered as HTML.
   let text = content.slice(start, end);
   let previous;
   do {
     previous = text;
     text = text.replace(COMMENTS, "");
   } while (text !== previous);
-  text = text.replace(/<!--|-->/g, "");
   return (
     text
       .split(/\r?\n/)
