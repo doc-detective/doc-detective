@@ -309,6 +309,7 @@ describe("audit coverage", function () {
     it("keeps credentials, so different users' URLs stay apart", function () {
       assert.equal(canonicalUrl("https://bob:pw@a.example/p/"), "https://bob:pw@a.example/p");
       assert.equal(canonicalUrl("https://bob@a.example/p"), "https://bob@a.example/p");
+      assert.equal(canonicalUrl("https://:pw@a.example/p"), "https://:pw@a.example/p");
       assert.notEqual(canonicalUrl("https://bob:pw@a.example/p"), canonicalUrl("https://alice:pw@a.example/p"));
     });
   });
