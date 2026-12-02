@@ -44,8 +44,9 @@ interface RawList {
   items: Array<{ startIndex: number; textStart: number; textEnd: number; text?: string }>;
 }
 
-// Inline code matches first, so comment syntax inside it stays.
-const CODE_OR_COMMENT = /(?<!`)(`+)(?!`)[^`]*\1(?!`)|<!--[\s\S]*?-->|\{\/\*[\s\S]*?\*\/\}/g;
+// In order: an escaped character, inline code, backticks that open no code, and
+// a comment. Only a comment is removed, so comment syntax inside code stays.
+const CODE_OR_COMMENT = /\\[\s\S]|(`+)(?!`)[\s\S]*?[^`]\1(?!`)|`+|<!--[\s\S]*?-->|\{\/\*[\s\S]*?\*\/\}/g;
 
 /** The first line of an item's text, without comments or a list marker. */
 function itemText(content: string, start: number, end: number): string {
@@ -56,7 +57,7 @@ function itemText(content: string, start: number, end: number): string {
   let previous;
   do {
     previous = text;
-    text = text.replace(CODE_OR_COMMENT, (match) => (match.startsWith("`") ? match : ""));
+    text = text.replace(CODE_OR_COMMENT, (match) => (/^[\\`]/.test(match) ? match : ""));
   } while (text !== previous);
   return (
     text

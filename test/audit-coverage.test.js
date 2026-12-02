@@ -166,6 +166,18 @@ describe("audit coverage", function () {
       assert.deepEqual(procedureSteps(result).map((item) => item.text), ["Run `echo '<!-- note -->'`.", "Close it."]);
     });
 
+    it("keeps comment syntax in a code span that holds shorter backtick runs", async function () {
+      const result = await audit("1. Run ``echo `date` '<!-- note -->'``.\n2. Close it.\n");
+      assert.equal(procedureSteps(result)[0].text, "Run ``echo `date` '<!-- note -->'``.");
+    });
+
+    it("removes a comment between backticks that aren't code", async function () {
+      const escaped = await audit("1. Open \\`Save <!-- hidden -->\\`.\n2. Close it.\n");
+      assert.equal(procedureSteps(escaped)[0].text, "Open \\`Save \\`.");
+      const unclosed = await audit("1. Press the `` key <!-- hidden -->` now.\n2. Close it.\n");
+      assert.equal(procedureSteps(unclosed)[0].text, "Press the `` key ` now.");
+    });
+
     it("keeps an arrow in an item's text", async function () {
       const result = await audit("1. Select File --> Open.\n2. Close it.\n");
       assert.deepEqual(procedureSteps(result).map((item) => item.text), ["Select File --> Open.", "Close it."]);
@@ -400,6 +412,13 @@ describe("audit coverage", function () {
       index.screenshotFiles.set(path.join(root, "img", "home page.png"), [{ screenshot: "img/home page.png" }]);
       const result = await audit("![Home](img/home%20page.png)\n\n![Bad](img/100%.png)\n", { index });
       assert.deepEqual(states(result.items.filter((item) => item.kind === "image")), ["hasStep", "untested"]);
+    });
+
+    it("matches an image whose file name holds a literal percent sequence", async function () {
+      const index = emptyIndex();
+      index.screenshotFiles.set(path.join(root, "img", "a%20b.png"), [{ screenshot: "img/a%20b.png" }]);
+      const result = await audit("image::img/a%20b.png[]\n", { file: "page.adoc", index });
+      assert.equal(result.items.find((item) => item.kind === "image").state, "hasStep");
     });
 
     it("credits an image a spec screenshot writes to", async function () {
