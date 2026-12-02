@@ -103,7 +103,7 @@ export function parseMarkup(content: string, dialect: Dialect, from = 0, to = co
         const [start, end] = span();
         const parent = stack[stack.length - 1];
         // HTML puts a code block's language on its <code>.
-        if (parent?.kind === "codeBlock") {
+        if (parent?.kind === "codeBlock" && tag === "code") {
           parent.language ??= languageOf(attributes);
           parent.inner ??= attributes;
         }

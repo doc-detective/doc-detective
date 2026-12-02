@@ -90,6 +90,11 @@ describe("formats", function () {
       ]);
     });
 
+    it("takes the nested attributes from the code element, not an earlier tag", function () {
+      const nodes = parseMarkup('<pre><span class="prompt">$</span><code id="c" class="language-bash">y</code></pre>', "html");
+      expect(pick(nodes, "codeBlock").map((n) => [n.language, n.attributes])).to.deep.equal([["bash", { id: "c", class: "language-bash" }]]);
+    });
+
     it("never throws on broken markup", function () {
       expect(() => parseMarkup("<p><b>unclosed <a href='x'>", "html")).not.to.throw();
       expect(pick(parseMarkup("<p><b>unclosed", "html"), "strong")[0]).to.include({ text: "unclosed" });
