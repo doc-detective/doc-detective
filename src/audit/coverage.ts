@@ -215,7 +215,7 @@ export function computeCoverage({ content, fileType, filePath, steps, tests = []
       const { state } = stateOf(own, start, end);
       items.push({ kind: "link", url: node.url, line: lineOf(start), state });
     } else if (node.kind === "image" && node.src) {
-      const file = canonicalUrl(node.src) ? null : path.resolve(path.dirname(filePath), node.src);
+      const file = canonicalUrl(node.src) ? null : path.resolve(path.dirname(filePath), decodePath(node.src));
       const own = [...stepsIn(start, end).filter((step) => actionOf(step) === "screenshot"), ...((file && index.screenshotFiles.get(file)) || [])];
       const { state } = stateOf(own, start, end);
       items.push({ kind: "image", src: node.src, line: lineOf(start), state });
@@ -224,6 +224,15 @@ export function computeCoverage({ content, fileType, filePath, steps, tests = []
 
   items.sort((a, b) => a.line - b.line);
   return { measured: lists !== null, items, lists: tally, notRunnable, linksTotal, hasAuthoredStep: authored.length > 0 };
+}
+
+/** An image path with `%20` and the like decoded, or as written when an escape is malformed. */
+function decodePath(src: string): string {
+  try {
+    return decodeURIComponent(src);
+  } catch {
+    return src;
+  }
 }
 
 /** A code block's first line, as its item text. */

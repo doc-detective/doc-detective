@@ -44,7 +44,8 @@ interface RawList {
   items: Array<{ startIndex: number; textStart: number; textEnd: number; text?: string }>;
 }
 
-const COMMENTS = /<!--[\s\S]*?-->|\{\/\*[\s\S]*?\*\/\}/g;
+// Inline code matches first, so comment syntax inside it stays.
+const CODE_OR_COMMENT = /(?<!`)(`+)(?!`)[^`]*\1(?!`)|<!--[\s\S]*?-->|\{\/\*[\s\S]*?\*\/\}/g;
 
 /** The first line of an item's text, without comments or a list marker. */
 function itemText(content: string, start: number, end: number): string {
@@ -55,7 +56,7 @@ function itemText(content: string, start: number, end: number): string {
   let previous;
   do {
     previous = text;
-    text = text.replace(COMMENTS, "");
+    text = text.replace(CODE_OR_COMMENT, (match) => (match.startsWith("`") ? match : ""));
   } while (text !== previous);
   return (
     text
@@ -125,10 +126,10 @@ function markdownLists(content: string, mdx: boolean, isMarked: (start: number) 
       if (child.type === "list" && (child.ordered || isMarked(start(child)))) {
         lists.push({ explicit: false, startIndex: start(child), endIndex: end(child), items: child.children.map(textOf) });
       } else if (child.type === "mdxJsxFlowElement" && child.name === "Steps") {
-        // `Step` components, or a Markdown list written inside `Steps`.
+        // `Step` components, or Markdown lists written inside `Steps`.
         const steps = child.children.filter((c: any) => c.type === "mdxJsxFlowElement" && c.name === "Step");
-        const list = child.children.find((c: any) => c.type === "list");
-        const items = steps.length || !list ? steps.map(stepOf) : list.children.map(textOf);
+        const listed = child.children.filter((c: any) => c.type === "list").flatMap((c: any) => c.children);
+        const items = steps.length ? steps.map(stepOf) : listed.map(textOf);
         lists.push({ explicit: true, startIndex: start(child), endIndex: end(child), items });
       } else {
         walk(child);
@@ -212,7 +213,8 @@ function markupLists(content: string, dialect: "html" | "dita"): RawList[] {
 }
 
 const ADOC_ITEM = /^[ \t]*(\.+|\d+\.)[ \t]+(\S.*)$/;
-const ADOC_DELIMITER = /^(?:-{4,}|\.{4,}|\/{4,}|\+{4,}|={4,}|\*{4,}|_{4,})\s*$/;
+// The last alternative is a table, whose default cells hold no lists.
+const ADOC_DELIMITER = /^(?:-{4,}|\.{4,}|\/{4,}|\+{4,}|={4,}|\*{4,}|_{4,}|[|,:!]={3,})\s*$/;
 
 /**
  * AsciiDoc ordered lists: `. item` and `1. item` lines. Deeper markers belong
@@ -229,7 +231,7 @@ function asciidocLists(content: string): RawList[] {
   // An indented line outside a list starts a literal paragraph. It runs to the
   // next blank line, and none of its lines are items.
   let literal = false;
-  const startsLiteral = (text: string) => /^[ 	]+\S/.test(text);
+  const startsLiteral = (text: string) => /^[ \t]+\S/.test(text);
   let start = 0;
   const lines = content.split("\n").map((raw) => {
     const text = raw.replace(/\r$/, "");
