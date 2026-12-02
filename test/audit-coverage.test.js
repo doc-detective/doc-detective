@@ -161,9 +161,9 @@ describe("audit coverage", function () {
       assert.deepEqual(procedureSteps(result).map((item) => item.text), ["Open the app.", "Close it."]);
     });
 
-    it("drops an unclosed comment opener or closer from an item's text", async function () {
-      const result = await audit("1. Open the app. <!-- draft\n2. Close it. -->\n");
-      assert.ok(procedureSteps(result).every((item) => !/<!--|-->/.test(item.text)));
+    it("keeps an arrow in an item's text", async function () {
+      const result = await audit("1. Select File --> Open.\n2. Close it.\n");
+      assert.deepEqual(procedureSteps(result).map((item) => item.text), ["Select File --> Open.", "Close it."]);
     });
 
     it("ignores unordered lists", async function () {
