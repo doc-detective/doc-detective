@@ -139,7 +139,7 @@ const CODE_TAGS = new Set(["code", "codeph", "kbd", "samp", "filepath", "cmdname
 const LABEL_TAGS = new Set(["b", "strong", "uicontrol", "wintitle"]);
 const LIST_TAGS = new Set(["ol", "ul", "steps", "steps-unordered", "substeps", "dl"]);
 const SKIP_TAGS = new Set(["pre", "codeblock", "script", "style", "screen"]);
-// Tags that break words: the parser adds no space at them.
+// Tags that mark word breaks: a space goes in at each one's open and close.
 const BREAK_TAGS = new Set(["br", "p", "div", "cmd", "info", "stepxmp", "stepresult", "note", "table", "tr", "td", "th"]);
 
 /**
@@ -218,6 +218,10 @@ function asciidocLists(content: string): RawList[] {
     if (list) lists.push({ explicit: false, startIndex: list.startIndex, endIndex: list.lastEnd, items: list.items });
     list = null;
   };
+  // An indented line outside a list starts a literal paragraph. It runs to the
+  // next blank line, and none of its lines are items.
+  let literal = false;
+  const startsLiteral = (text: string) => /^[ 	]+\S/.test(text);
   let start = 0;
   const lines = content.split("\n").map((raw) => {
     const text = raw.replace(/\r$/, "");
@@ -227,6 +231,10 @@ function asciidocLists(content: string): RawList[] {
   });
   for (let i = 0; i < lines.length; i++) {
     const { start: lineStart, end, text } = lines[i];
+    if (literal) {
+      literal = text.trim() !== "";
+      continue;
+    }
     if (ADOC_DELIMITER.test(text)) {
       const fence = text.trim();
       let j = i + 1;
@@ -256,7 +264,10 @@ function asciidocLists(content: string): RawList[] {
       list.attached = false;
       continue;
     }
-    if (!list) continue;
+    if (!list) {
+      literal = startsLiteral(text);
+      continue;
+    }
     if (text.trim() === "") {
       list.blank = true;
       continue;
@@ -273,6 +284,7 @@ function asciidocLists(content: string): RawList[] {
       continue;
     }
     close();
+    literal = startsLiteral(text);
   }
   close();
   return lists;

@@ -377,6 +377,12 @@ describe("audit coverage", function () {
       assert.equal(procedureSteps(result)[0].source, "explicit");
     });
 
+    it("never reads a line of an indented literal paragraph as an item", async function () {
+      const content = ["  Example output", "  . Open the app.", "", ". Close it.", ""].join("\n");
+      const result = await audit(content, { file: "page.adoc" });
+      assert.deepEqual(procedureSteps(result).map((item) => item.line), [4]);
+    });
+
     it("keeps a multi-line attached paragraph in its item", async function () {
       const content = [". Open the app.", "", "+", "First explanation line.", "Second explanation line.", ". Close it.", ""].join("\n");
       const result = await audit(content, { file: "page.adoc" });
