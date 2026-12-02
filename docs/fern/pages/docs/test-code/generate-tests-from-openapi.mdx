@@ -159,6 +159,8 @@ OpenAPI descriptions often include example requests and responses. Set `useExamp
 - `both` does both.
 - `none` (the default) ignores examples.
 
+When the operation has no example, Doc Detective generates the data from the operation's schema. A field that sets a `default` gets that value, and other fields get random values. `response` and `both` require the response body to match that data exactly, so random values fail against a live API. For an operation without an example, use `request`. To use `response` or `both`, first add an example to the OpenAPI description, or give every response field a `default` that matches what the API returns.
+
 ```json
 {
   "description": "Create a user from the operation's example request.",
@@ -180,7 +182,7 @@ When an operation defines more than one example, set `exampleKey` to choose whic
 
 By default, Doc Detective validates both the request and the response against the operation's schema (`validateAgainstSchema` defaults to `both`). When the response doesn't match the schema, the step fails and exposes the result as `$$responseSchemaValid`. To narrow or turn off that check, set `validateAgainstSchema` to `request`, `response`, or `none`.
 
-If the endpoint isn't built yet, set `mockResponse` to `true`. Doc Detective skips the network call and returns the operation's example or schema as the response. You can then write and run tests before the API exists:
+If the endpoint isn't built yet, set `mockResponse` to `true`. Doc Detective skips the network call and returns the operation's example as the response. Without an example, it generates the response from the schema: fields with a `default` get that value, and other fields get random values. Those values can change between runs, so don't assert their exact values. You can then write and run tests before the API exists:
 
 ```json
 {
