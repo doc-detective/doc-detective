@@ -49,12 +49,21 @@ export interface FileCoverage {
   hasAuthoredStep: boolean;
 }
 
+/** A detected step. Coverage reads its `location`, `unsafe`, and action key. */
+export interface AuditStep {
+  location?: { startIndex?: number };
+  unsafe?: boolean;
+  [action: string]: any;
+}
+
+type LocatedStep = AuditStep & { location: { startIndex: number } };
+
 export interface CoverageInput {
   content: string;
   fileType: FileType;
   filePath: string;
   /** Steps of the tests detected in this file, with their `location`. */
-  steps: any[];
+  steps: AuditStep[];
   index: CoverageIndex;
   origin?: string;
   allowUnsafe?: boolean;
@@ -72,8 +81,10 @@ export function canonicalUrl(url: string, origin?: string): string | null {
     return null;
   }
   if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return null;
+  // Credentials stay, so different users' URLs never match.
+  const auth = parsed.username ? `${parsed.username}${parsed.password ? `:${parsed.password}` : ""}@` : "";
   // Only the path loses its trailing slash. A slash in the query is part of a value.
-  return `${parsed.origin}${parsed.pathname.replace(/\/$/, "")}${parsed.search}`;
+  return `${parsed.protocol}//${auth}${parsed.host}${parsed.pathname.replace(/\/$/, "")}${parsed.search}`;
 }
 
 /** A `goTo` or `checkLink` step's target, through `canonicalUrl`. */
@@ -110,12 +121,12 @@ export function computeCoverage({ content, fileType, filePath, steps, index, ori
   const authored = statements.filter((s) => s.type === "step" && !isIgnored(s._startIndex, s._endIndex));
   const markers = statements.filter((s) => s.type === "procedure").map((s) => s._endIndex);
 
-  const located = steps.filter((step) => typeof step.location?.startIndex === "number");
+  const located = steps.filter((step): step is LocatedStep => typeof step.location?.startIndex === "number");
   const stepsIn = (start: number, end: number) =>
     located.filter((step) => step.location.startIndex >= start && step.location.startIndex < end);
 
   /** The state of an item that `own` steps belong to. */
-  const stateOf = (own: any[], start: number, end: number, forceIgnored = false): Pick<Item, "state" | "navigationOnly"> => {
+  const stateOf = (own: AuditStep[], start: number, end: number, forceIgnored = false): Pick<Item, "state" | "navigationOnly"> => {
     const counting = own.filter((step) => !NON_CHECKING.has(actionOf(step) ?? ""));
     const runs = counting.filter((step) => allowUnsafe || !step.unsafe);
     if (runs.length) return runs.every((step) => NAVIGATION.has(actionOf(step) ?? "")) ? { state: "hasStep", navigationOnly: true } : { state: "hasStep" };
@@ -127,6 +138,7 @@ export function computeCoverage({ content, fileType, filePath, steps, index, ori
   const lists = findProcedures(content, format, { mdx: /\.mdx$/i.test(filePath), markers });
   const tally = { explicit: 0, tagged: 0, possible: 0 };
   for (const list of lists ?? []) {
+    // The list's `tagger` source is counted under the report's `tagged` key.
     tally[list.source === "tagger" ? "tagged" : list.source]++;
     for (const item of list.items) {
       const { state, navigationOnly } = stateOf(stepsIn(item.startIndex, item.endIndex), item.startIndex, item.endIndex);

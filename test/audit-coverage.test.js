@@ -92,6 +92,11 @@ describe("audit coverage", function () {
       assert.deepEqual(procedureSteps(result).map((item) => item.text), ["Open the app.", "Close it."]);
     });
 
+    it("drops an unclosed comment opener or closer from an item's text", async function () {
+      const result = await audit("1. Open the app. <!-- draft\n2. Close it. -->\n");
+      assert.ok(procedureSteps(result).every((item) => !/<!--|-->/.test(item.text)));
+    });
+
     it("ignores unordered lists", async function () {
       const result = await audit("- Click **Save**\n- Click **Close**\n");
       assert.equal(procedureSteps(result).length, 0);
@@ -299,6 +304,12 @@ describe("audit coverage", function () {
       assert.equal(canonicalUrl("https://a.example/x?next=/"), "https://a.example/x?next=/");
       assert.equal(canonicalUrl("https://a.example/x/?q=1"), "https://a.example/x?q=1");
       assert.equal(canonicalUrl("https://a.example/"), "https://a.example");
+    });
+
+    it("keeps credentials, so different users' URLs stay apart", function () {
+      assert.equal(canonicalUrl("https://bob:pw@a.example/p/"), "https://bob:pw@a.example/p");
+      assert.equal(canonicalUrl("https://bob@a.example/p"), "https://bob@a.example/p");
+      assert.notEqual(canonicalUrl("https://bob:pw@a.example/p"), canonicalUrl("https://alice:pw@a.example/p"));
     });
   });
 });
