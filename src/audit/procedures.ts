@@ -114,8 +114,8 @@ function markdownLists(content: string, mdx: boolean, isMarked: (start: number) 
   };
   // A Step's text: its `title`, else its first child.
   const stepOf = (n: any) => {
-    const title = n.attributes?.find((a: any) => a.name === "title" && typeof a.value === "string")?.value;
-    return { ...textOf(n), ...(title && { text: title.trim() }) };
+    const title = n.attributes?.find((a: any) => a.name === "title" && typeof a.value === "string")?.value.trim();
+    return { ...textOf(n), ...(title && { text: title }) };
   };
 
   const lists: RawList[] = [];
@@ -174,7 +174,7 @@ function markupLists(content: string, dialect: "html" | "dita"): RawList[] {
         if (depth === list.depth + 1 && (tag === "li" || tag === "step")) {
           item = { depth, text: "", done: false };
           list.raw.items.push({ startIndex: parser.startIndex, textStart: 0, textEnd: 0 });
-        } else if (item && !item.done) {
+        } else if (item && !item.done && !skip) {
           // A nested list, or a block after text, ends the item's own text.
           if (LIST_TAGS.has(tag) || (BLOCK_TAGS.has(tag) && item.text.trim())) item.done = true;
           else if (CODE_TAGS.has(tag)) item.text += "`";
@@ -187,7 +187,7 @@ function markupLists(content: string, dialect: "html" | "dita"): RawList[] {
       },
       onclosetag(tag) {
         if (SKIP_TAGS.has(tag)) skip--;
-        if (list && item && !item.done) {
+        if (list && item && !item.done && !skip) {
           if (CODE_TAGS.has(tag)) item.text += "`";
           else if (LABEL_TAGS.has(tag)) item.text += "**";
           else if (BLOCK_TAGS.has(tag) && item.text.trim()) item.done = true;
