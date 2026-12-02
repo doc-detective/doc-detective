@@ -49,14 +49,14 @@ const COMMENTS = /<!--[\s\S]*?-->|\{\/\*[\s\S]*?\*\/\}/g;
 /** The first line of an item's text, without comments or a list marker. */
 function itemText(content: string, start: number, end: number): string {
   // Repeat until nothing changes, since a removal can join two halves into a
-  // new comment. An unclosed `<!--` survives, which is safe: the text goes to
-  // the tagger and the report as plain text, never rendered as HTML.
+  // new comment. Then drop any unpaired opener or closer left over.
   let text = content.slice(start, end);
   let previous;
   do {
     previous = text;
     text = text.replace(COMMENTS, "");
   } while (text !== previous);
+  text = text.replace(/<!--|-->/g, "");
   return (
     text
       .split(/\r?\n/)
@@ -146,7 +146,7 @@ const LIST_TAGS = new Set(["ol", "ul", "steps", "steps-unordered", "substeps", "
 const SKIP_TAGS = new Set(["pre", "codeblock", "script", "style", "screen"]);
 // The item's text is its first block, such as a `<p>` or DITA `<cmd>`.
 const BLOCK_TAGS = new Set(["p", "div", "cmd", "info", "stepxmp", "stepresult", "note", "table"]);
-// Tags that break words: the parser adds no space at them.
+// Tags that mark word breaks: a space goes in at each one's open and close.
 const BREAK_TAGS = new Set(["br", "p", "div", "cmd", "info", "stepxmp", "stepresult", "note", "table", "tr", "td", "th"]);
 
 /**
@@ -226,6 +226,10 @@ function asciidocLists(content: string): RawList[] {
     if (list) lists.push({ explicit: false, startIndex: list.startIndex, endIndex: list.lastEnd, items: list.items });
     list = null;
   };
+  // An indented line outside a list starts a literal paragraph. It runs to the
+  // next blank line, and none of its lines are items.
+  let literal = false;
+  const startsLiteral = (text: string) => /^[ 	]+\S/.test(text);
   let start = 0;
   const lines = content.split("\n").map((raw) => {
     const text = raw.replace(/\r$/, "");
@@ -235,6 +239,10 @@ function asciidocLists(content: string): RawList[] {
   });
   for (let i = 0; i < lines.length; i++) {
     const { start: lineStart, end, text } = lines[i];
+    if (literal) {
+      literal = text.trim() !== "";
+      continue;
+    }
     if (ADOC_DELIMITER.test(text)) {
       const fence = text.trim();
       let j = i + 1;
@@ -269,7 +277,10 @@ function asciidocLists(content: string): RawList[] {
       list.attached = false;
       continue;
     }
-    if (!list) continue;
+    if (!list) {
+      literal = startsLiteral(text);
+      continue;
+    }
     if (text.trim() === "") {
       list.blank = true;
       continue;
@@ -287,6 +298,7 @@ function asciidocLists(content: string): RawList[] {
       continue;
     }
     close();
+    literal = startsLiteral(text);
   }
   close();
   return lists;
