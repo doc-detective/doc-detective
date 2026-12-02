@@ -178,6 +178,13 @@ describe("audit coverage", function () {
       assert.equal(procedureSteps(unclosed)[0].text, "Press the `` key ` now.");
     });
 
+    it("never pairs backticks across an item's blocks", async function () {
+      for (const rest of ["\n   Continue with `Done`.\n", "   - Continue with `Done`.\n"]) {
+        const result = await audit("1. Open `Save <!-- hidden -->now.\n" + rest + "2. Close it.\n");
+        assert.equal(procedureSteps(result)[0].text, "Open `Save now.");
+      }
+    });
+
     it("keeps an arrow in an item's text", async function () {
       const result = await audit("1. Select File --> Open.\n2. Close it.\n");
       assert.deepEqual(procedureSteps(result).map((item) => item.text), ["Select File --> Open.", "Close it."]);

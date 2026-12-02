@@ -40,15 +40,14 @@ interface RawList {
   explicit: boolean;
   startIndex: number;
   endIndex: number;
-  /** Where each item starts, and its own text as a source span or as read text. */
-  items: Array<{ startIndex: number; textStart: number; textEnd: number; text?: string }>;
+  items: Array<{ startIndex: number; text: string }>;
 }
 
 // In order: an escaped character, inline code, backticks that open no code, and
 // a comment. Only a comment is removed, so comment syntax inside code stays.
 const CODE_OR_COMMENT = /\\[\s\S]|(`+)(?!`)[\s\S]*?[^`]\1(?!`)|`+|<!--[\s\S]*?-->|\{\/\*[\s\S]*?\*\/\}/g;
 
-/** The first line of an item's text, without comments or a list marker. */
+/** The first line left in a block once its comments are gone. */
 function itemText(content: string, start: number, end: number): string {
   // Repeat until nothing changes, since a removal can join two halves into a
   // new comment. An unclosed `<!--` survives, which is safe: the text goes to
@@ -88,7 +87,7 @@ export function findProcedures(content: string, format: string | undefined, { md
     const items = list.items.map((item, i) => ({
       startIndex: item.startIndex,
       endIndex: list.items[i + 1]?.startIndex ?? list.endIndex,
-      text: item.text ?? itemText(content, item.textStart, item.textEnd),
+      text: item.text,
     }));
     const source: Source =
       list.explicit || isMarked(list.startIndex) ? "explicit" : readsAsProcedure(items.map((item) => item.text)) ? "tagger" : "possible";
@@ -108,11 +107,11 @@ function markdownLists(content: string, mdx: boolean, isMarked: (start: number) 
   }
   const start = (n: any): number => n.position.start.offset;
   const end = (n: any): number => n.position.end.offset;
-  // The item's text runs from its first child, past the list marker, to the
-  // item's end. `itemText` keeps the first line left once comments are gone.
+  // The item's text is its first child block with text left. Each block is read
+  // alone, since inline code never crosses from one to the next.
   const textOf = (n: any) => {
-    const first = n.children?.[0] ?? n;
-    return { startIndex: start(n), textStart: start(first), textEnd: end(n) };
+    const blocks: any[] = n.children?.length ? n.children : [n];
+    return { startIndex: start(n), text: blocks.map((block) => itemText(content, start(block), end(block))).find(Boolean) ?? "" };
   };
   // A Step's text: its `title`, else its first child.
   const stepOf = (n: any) => {
@@ -175,7 +174,7 @@ function markupLists(content: string, dialect: "html" | "dita"): RawList[] {
         }
         if (depth === list.depth + 1 && (tag === "li" || tag === "step")) {
           item = { depth, text: "", done: false };
-          list.raw.items.push({ startIndex: parser.startIndex, textStart: 0, textEnd: 0 });
+          list.raw.items.push({ startIndex: parser.startIndex, text: "" });
         } else if (item && !item.done && !skip) {
           // A nested list, or a block after text, ends the item's own text.
           if (LIST_TAGS.has(tag) || (BLOCK_TAGS.has(tag) && item.text.trim())) item.done = true;
@@ -274,7 +273,7 @@ function asciidocLists(content: string): RawList[] {
       const nested = list && marker.startsWith(".") && list.marker.startsWith(".") && marker.length > list.marker.length;
       if (list && marker !== list.marker && !nested) close();
       if (!list) list = { explicit: false, startIndex: lineStart, endIndex: end, items: [], marker, lastEnd: end, blank: false, attached: false };
-      if (marker === list.marker) list.items.push({ startIndex: lineStart, textStart: lineStart, textEnd: end, text: item[2].trim() });
+      if (marker === list.marker) list.items.push({ startIndex: lineStart, text: item[2].trim() });
       list.lastEnd = end;
       list.blank = false;
       list.attached = false;
