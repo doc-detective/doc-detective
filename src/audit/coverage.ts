@@ -82,7 +82,7 @@ export function canonicalUrl(url: string, origin?: string): string | null {
   }
   if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return null;
   // Credentials stay, so different users' URLs never match.
-  const auth = parsed.username ? `${parsed.username}${parsed.password ? `:${parsed.password}` : ""}@` : "";
+  const auth = parsed.username || parsed.password ? `${parsed.username}${parsed.password ? `:${parsed.password}` : ""}@` : "";
   // Only the path loses its trailing slash. A slash in the query is part of a value.
   return `${parsed.protocol}//${auth}${parsed.host}${parsed.pathname.replace(/\/$/, "")}${parsed.search}`;
 }
