@@ -16,6 +16,10 @@ const UI_VERBS = new Set(["hover", "tap", "select", "preview"]);
 // to the tagger, while a word like "Label" reads as a verb.
 const LABEL = "Zed";
 
+// A sequence word or a negation before the verb, as in "Then click Save" or
+// "Don't close the window".
+const SEQUENCE = /^(?:then|now|next|finally|lastly|please|just|simply|also|do not|don't|never),?\s+/i;
+
 const COMPLEMENTS = ["#Determiner", "#Pronoun", "#Possessive", "#Preposition", "#Particle", "#ProperNoun", "#Value", "#Adjective", "#Conjunction"];
 
 /**
@@ -35,25 +39,23 @@ function readings(text: string): string[] {
     .replace(/\bre-(?=[a-z])/gi, "") // "Re-run" reads as "run"
     .replace(/\s+/g, " ")
     .trim();
-  // A sequence word or a negation before the verb, as in "Then click Save" or
-  // "Don't close the window".
-  const SEQUENCE = /^(?:then|now|next|finally|lastly|please|just|simply|also|do not|don't|never),?\s+/i;
   const lead = plain.replace(SEQUENCE, "");
   // Up to two short openers before a comma, as in "In a terminal, from the
   // repo folder, run it". Each step is its own reading, so "In a terminal, run
   // it, then click Save" keeps "run it, then click Save".
-  const out = [plain, lead];
+  // Each reading also comes without a leading word ending in "ly", for an
+  // adverb as in "Briefly state the concept". It also strips verbs like
+  // "Apply", which the unstripped reading keeps.
+  const adverb = (s: string) => s.replace(/^[A-Za-z]+ly\s+(?=\S)/, "");
+  const out = [plain, lead, adverb(lead)];
   let rest = lead;
   for (let i = 0; i < 2; i++) {
     const opener = /^([^,.:;]{1,60}),\s+/.exec(rest);
     if (!opener || opener[1].split(" ").length > 5) break;
     // An opener can hide a sequence word, as in "In a terminal, then run it".
     rest = rest.slice(opener[0].length).replace(SEQUENCE, "");
-    out.push(rest);
+    out.push(rest, adverb(rest));
   }
-  // A leading word ending in "ly", for an adverb as in "Briefly state the
-  // concept". It also strips verbs like "Apply", which the other readings keep.
-  out.push(rest.replace(/^[A-Za-z]+ly\s+(?=\S)/, ""));
   return out;
 }
 
@@ -76,11 +78,14 @@ export function isInstruction(raw: string): boolean {
   // A bold lead-in of two or more words is the step itself, as in "**Create a
   // branch**: …", or a term it defines, as in "**Exact match** - …". One word
   // names or labels the step, as in "**Commit**: Run …" or "**Optional:** …",
-  // so the text after it is read instead.
-  const bold = /^\s*(\*\*|__)(.+?)\1\s*[:.\-–—]?\s*([\s\S]*)$/.exec(text);
+  // so the text after it is read instead. A word with no punctuation after it
+  // can also be the verb itself, as in "**Run** `npm test`".
+  const bold = /^\s*(\*\*|__)(.+?)\1\s*([:.\-–—]?)\s*([\s\S]*)$/.exec(text);
   if (bold) {
     const term = bold[2].replace(/[:.]\s*$/, "").trim();
-    return isInstruction(term.split(/\s+/).length > 1 ? term : bold[3]);
+    if (term.split(/\s+/).length > 1) return isInstruction(term);
+    const inline = !bold[3] && term === bold[2].trim();
+    return isInstruction(bold[4]) || (inline && isInstruction(`${term} ${bold[4]}`));
   }
   return [...new Set(readings(text))].some(startsWithImperative);
 }

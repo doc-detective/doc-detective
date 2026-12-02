@@ -62,6 +62,8 @@ interface Frame {
   before: string;
   text: string;
   language?: string;
+  /** A code block's nested `<code>` attributes. */
+  inner?: Record<string, string>;
 }
 
 /**
@@ -101,7 +103,10 @@ export function parseMarkup(content: string, dialect: Dialect, from = 0, to = co
         const [start, end] = span();
         const parent = stack[stack.length - 1];
         // HTML puts a code block's language on its <code>.
-        if (parent?.kind === "codeBlock") parent.language ??= languageOf(attributes);
+        if (parent?.kind === "codeBlock" && tag === "code") {
+          parent.language ??= languageOf(attributes);
+          parent.inner ??= attributes;
+        }
         stack.push({
           tag,
           attributes,
@@ -183,7 +188,11 @@ function toNode(frame: Frame, endIndex: number, spec: DialectSpec): Node | null 
     case "codeBlock": {
       const language = LANGUAGE_CLASS.exec(attributes.class ?? "")?.[1] ?? frame.language ?? "";
       // HTML drops a newline right after <pre>.
-      return { ...base, kind: "codeBlock", language, meta: "", content: frame.text.replace(/^\r?\n/, ""), attributes };
+      // The <pre>'s own attributes win, and the classes of both count.
+      const merged = { ...frame.inner, ...attributes };
+      const classes = [attributes.class, frame.inner?.class].filter(Boolean).join(" ");
+      if (classes) merged.class = classes;
+      return { ...base, kind: "codeBlock", language, meta: "", content: frame.text.replace(/^\r?\n/, ""), attributes: merged };
     }
   }
   if (frame.code) return null;

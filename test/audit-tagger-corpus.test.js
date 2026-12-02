@@ -27,6 +27,7 @@ describe("audit tagger accuracy", function () {
     const precision = tp + fp ? tp / (tp + fp) : 0;
     const recall = tp + fn ? tp / (tp + fn) : 0;
     const summary = `${lists.length} lists: precision ${precision.toFixed(3)}, recall ${recall.toFixed(3)} (${fp} false positives, ${fn} misses)`;
-    assert.ok(precision >= PRECISION_FLOOR && recall >= RECALL_FLOOR, summary);
+    assert.ok(precision >= PRECISION_FLOOR, `Precision is below ${PRECISION_FLOOR}. ${summary}`);
+    assert.ok(recall >= RECALL_FLOOR, `Recall is below ${RECALL_FLOOR}. ${summary}`);
   });
 });

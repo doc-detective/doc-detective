@@ -161,9 +161,25 @@ describe("audit coverage", function () {
       assert.deepEqual(procedureSteps(result).map((item) => item.text), ["Open the app.", "Close it."]);
     });
 
+    it("keeps an arrow in an item's text", async function () {
+      const result = await audit("1. Select File --> Open.\n2. Close it.\n");
+      assert.deepEqual(procedureSteps(result).map((item) => item.text), ["Select File --> Open.", "Close it."]);
+    });
+
     it("ignores unordered lists", async function () {
       const result = await audit("- Click **Save**\n- Click **Close**\n");
       assert.equal(procedureSteps(result).length, 0);
+    });
+
+    it("counts an unordered list after a `procedure` marker as explicit", async function () {
+      const result = await audit("<!-- procedure -->\n- Open a terminal.\n- Run it.\n");
+      assert.deepEqual(procedureSteps(result).map((item) => item.source), ["explicit", "explicit"]);
+    });
+
+    it("reads past a comment-only first line to the item's text", async function () {
+      const content = ["1. <!-- note -->", "", "   Click **Save**.", "2. Close it.", ""].join("\n");
+      const result = await audit(content, { config: { detectSteps: false } });
+      assert.deepEqual(procedureSteps(result).map((item) => item.text), ["Click **Save**.", "Close it."]);
     });
 
     it("counts only top-level items, crediting the parent for a nested step", async function () {
@@ -219,6 +235,19 @@ describe("audit coverage", function () {
       assert.equal(procedureSteps(result)[0].text, "Install the CLI");
     });
 
+    it("reads a Step's content when its title is blank", async function () {
+      const content = ["<Steps>", '  <Step title="   ">', "    Run the installer.", "  </Step>", "</Steps>", ""].join("\n");
+      const result = await audit(content, { file: "page.mdx" });
+      assert.equal(procedureSteps(result)[0].text, "Run the installer.");
+    });
+
+    it("counts a Markdown list inside MDX Steps as explicit items", async function () {
+      const content = ["<Steps>", "", "1. Release notes", "2. Bug fixes", "", "</Steps>", ""].join("\n");
+      const result = await audit(content, { file: "page.mdx" });
+      assert.deepEqual(procedureSteps(result).map((item) => item.source), ["explicit", "explicit"]);
+      assert.deepEqual(result.lists, { explicit: 1, tagged: 0, possible: 0 });
+    });
+
     it("marks an item navigation-only when only goTo or checkLink cover it", async function () {
       const result = await audit("1. Go to [the site](https://example.com).\n2. Close it.\n");
       const [first] = procedureSteps(result);
@@ -259,6 +288,20 @@ describe("audit coverage", function () {
       waits.stepIds.set("install", [{ wait: 500 }]);
       const waited = await audit(content, { config: { detectSteps: false }, index: waits });
       assert.equal(waited.items.find((item) => item.kind === "codeBlock").state, "untested");
+    });
+
+    it("gives no credit for a step whose action is false", async function () {
+      const index = emptyIndex();
+      index.stepIds.set("install", [{ stepId: "install", screenshot: false }]);
+      const result = await audit("```bash {#install}\nnpm i\n```\n", { config: { detectSteps: false }, index });
+      assert.equal(result.items.find((item) => item.kind === "codeBlock").state, "untested");
+    });
+
+    it("marks a procedure block navigation-only when only goTo covers it", async function () {
+      const index = emptyIndex();
+      index.stepIds.set("open", [{ goTo: "https://example.com" }]);
+      const result = await audit("```bash {#open .procedure}\nopen https://example.com\n```\n", { config: { detectSteps: false }, index });
+      assert.equal(procedureSteps(result)[0].navigationOnly, true);
     });
 
     it("reports a detected but unsafe block as skipped, unless unsafe steps are allowed", async function () {
@@ -316,6 +359,17 @@ describe("audit coverage", function () {
       assert.equal(blocked.items.find((item) => item.kind === "link").state, "skipped");
       const allowed = await audit(content, { config: { detectSteps: false, allowUnsafeSteps: true }, index });
       assert.equal(allowed.items.find((item) => item.kind === "link").state, "hasStep");
+    });
+
+    it("gives no credit for a step at the link that goes elsewhere", async function () {
+      // A custom markup rule can put any goTo on the link's span.
+      const content = "See [the guide](https://example.com/guide).\n";
+      const fileType = structuredClone(defaultFileTypes.markdown);
+      const steps = [{ goTo: "https://example.com/health", location: { startIndex: 4 } }];
+      const result = computeCoverage({ content, fileType, filePath: path.join(root, "page.md"), steps, index: emptyIndex() });
+      assert.equal(result.items.find((item) => item.kind === "link").state, "untested");
+      const same = computeCoverage({ content, fileType, filePath: path.join(root, "page.md"), steps: [{ goTo: { url: "https://example.com/guide/" }, location: { startIndex: 4 } }], index: emptyIndex() });
+      assert.equal(same.items.find((item) => item.kind === "link").state, "hasStep");
     });
 
     it("keeps counting links with detectSteps off, as untested", async function () {
@@ -384,6 +438,16 @@ describe("audit coverage", function () {
     it("counts a list after a procedure comment as explicit", async function () {
       const result = await audit("<!-- procedure -->\n<ol><li>Release notes</li></ol>\n", { file: "page.html" });
       assert.equal(procedureSteps(result)[0].source, "explicit");
+    });
+
+    it("keeps a word break at a line break or block tag", async function () {
+      const result = await audit("<ol><li>Click<br>the button.</li><li><p>Open</p><p>it.</p></li></ol>\n", { file: "page.html" });
+      assert.deepEqual(procedureSteps(result).map((item) => item.text), ["Click the button.", "Open"]);
+    });
+
+    it("reads an item's text past a leading code block", async function () {
+      const result = await audit("<ol><li><pre><code>example</code></pre><p>Install the CLI.</p></li></ol>\n", { file: "page.html" });
+      assert.equal(procedureSteps(result)[0].text, "Install the CLI.");
     });
 
     it("reads id and class tags on a code block", async function () {
@@ -484,6 +548,24 @@ describe("audit coverage", function () {
       assert.equal(procedureSteps(result)[0].source, "explicit");
     });
 
+    it("never reads a line of an indented literal paragraph as an item", async function () {
+      const content = ["  Example output", "  . Open the app.", "", ". Close it.", ""].join("\n");
+      const result = await audit(content, { file: "page.adoc" });
+      assert.deepEqual(procedureSteps(result).map((item) => item.line), [4]);
+    });
+
+    it("keeps a multi-line attached paragraph in its item", async function () {
+      const content = [". Open the app.", "", "+", "First explanation line.", "Second explanation line.", ". Close it.", ""].join("\n");
+      const result = await audit(content, { file: "page.adoc" });
+      assert.deepEqual(result.lists, { explicit: 0, tagged: 1, possible: 0 });
+    });
+
+    it("credits the last item with a step comment right under it", async function () {
+      const content = ['. Open the app.', '// (step {"find":"App"})', ""].join("\n");
+      const result = await audit(content, { file: "page.adoc", config: { detectSteps: false } });
+      assert.equal(procedureSteps(result)[0].state, "hasStep");
+    });
+
     it("reads id and role tags on a source block", async function () {
       const index = emptyIndex();
       index.stepIds.set("install", [{ runShell: "npm i" }]);
@@ -499,6 +581,19 @@ describe("audit coverage", function () {
       assert.equal(canonicalUrl("/x", "https://a.example"), "https://a.example/x");
       assert.equal(canonicalUrl("/x"), null);
       assert.equal(canonicalUrl("mailto:a@b.co"), null);
+    });
+
+    it("drops a trailing slash from the path, never from the query", function () {
+      assert.equal(canonicalUrl("https://a.example/x?next=/"), "https://a.example/x?next=/");
+      assert.equal(canonicalUrl("https://a.example/x/?q=1"), "https://a.example/x?q=1");
+      assert.equal(canonicalUrl("https://a.example/"), "https://a.example");
+    });
+
+    it("keeps credentials, so different users' URLs stay apart", function () {
+      assert.equal(canonicalUrl("https://bob:pw@a.example/p/"), "https://bob:pw@a.example/p");
+      assert.equal(canonicalUrl("https://bob@a.example/p"), "https://bob@a.example/p");
+      assert.equal(canonicalUrl("https://:pw@a.example/p"), "https://:pw@a.example/p");
+      assert.notEqual(canonicalUrl("https://bob:pw@a.example/p"), canonicalUrl("https://alice:pw@a.example/p"));
     });
   });
 });

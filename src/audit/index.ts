@@ -19,7 +19,7 @@ const extensionOf = (file: string) => path.extname(file).slice(1).toLowerCase();
 const urlOf = (value: any): string | undefined => (typeof value === "string" ? value : value?.url);
 
 /** What any spec in the inputs can credit: authored step IDs, link targets, and screenshot files. */
-export function buildIndex(specs: any[], origin?: string): CoverageIndex {
+export function buildIndex(specs: any[], origin?: string, outputDir = "."): CoverageIndex {
   const index: CoverageIndex = { stepIds: new Map(), linkTargets: new Map(), screenshotFiles: new Map() };
   // Steps, not keys, so a match goes through the same state rules as a located step.
   const put = (map: Map<string, any[]>, key: string, step: any) => {
@@ -29,7 +29,6 @@ export function buildIndex(specs: any[], origin?: string): CoverageIndex {
   };
   for (const spec of specs) {
     for (const test of spec.tests ?? []) {
-      const source = test.contentPath ?? spec.contentPath;
       for (const step of test.steps ?? []) {
         if (typeof step.stepId === "string") put(index.stepIds, step.stepId, step);
         for (const action of ["goTo", "checkLink"]) {
@@ -38,8 +37,10 @@ export function buildIndex(specs: any[], origin?: string): CoverageIndex {
           if (target) put(index.linkTargets, target, step);
         }
         const shot = typeof step.screenshot === "string" ? step.screenshot : step.screenshot?.path;
-        if (typeof shot === "string" && !canonicalUrl(shot) && source) {
-          put(index.screenshotFiles, path.resolve(path.dirname(source), shot), step);
+        // Where the runner writes it: a relative path goes under its
+        // `directory`, then `outputDir`, as in the runner's placeCapturePaths.
+        if (typeof shot === "string" && !canonicalUrl(shot)) {
+          put(index.screenshotFiles, path.resolve(outputDir, step.screenshot?.directory ?? "", shot), step);
         }
       }
     }
@@ -179,7 +180,7 @@ export async function runAudit(args: Record<string, any>): Promise<void> {
   const config = await setRunConfig({ config: cliConfig, detectApps: false });
   const specs: any[] = await detectTests({ config });
   const qualified: string[] = config._qualifiedFiles ?? [];
-  const index = buildIndex(specs, config.origin);
+  const index = buildIndex(specs, config.origin, config.outputDir);
   const testsByFile = new Map<string, any[]>();
   for (const spec of specs) {
     for (const test of spec.tests ?? []) {
