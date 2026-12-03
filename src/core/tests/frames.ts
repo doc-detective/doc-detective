@@ -80,7 +80,8 @@ async function enterFrames({
           // switched to. A BiDi session does both at the top page, so it needs
           // the frame's handle. It still needs the classic switch to compute an
           // accessible name.
-          const handle = driver.isBidi ? await (i === 0 ? await topContext(driver) : scope).frame(element) : driver;
+          const parent = driver.isBidi && i === 0 ? await topContext(driver) : scope;
+          const handle = driver.isBidi ? await parent.frame(element) : driver;
           await driver.switchToFrame(element);
           entered = handle;
         }

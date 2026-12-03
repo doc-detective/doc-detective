@@ -62,7 +62,7 @@ async function upload({
   const target = resolveTargetSurface({ surface, tracker: surfaceTracker, driver, appSession, processRegistry });
   if (target.kind === "error") return end("FAIL", target.message);
   if (target.kind !== "browser") return end("FAIL", "Couldn't upload: `upload` works only in a browser.");
-  const conflict = frameConflict({ ...criteria, frame }, target.kind);
+  const conflict = frameConflict(isValidStep.object.upload, target.kind);
   if (conflict) return end("FAIL", conflict);
   if (target.surface !== undefined) {
     const switched = await switchToSurface(driver, target.surface);

@@ -6,6 +6,7 @@ import { findElement } from "../dist/core/tests/findElement.js";
 import { clickElement } from "../dist/core/tests/click.js";
 import { typeKeys } from "../dist/core/tests/typeKeys.js";
 import { upload } from "../dist/core/tests/upload.js";
+import { createSessionRegistry, registerSession } from "../dist/core/tests/browserSessions.js";
 import { registerEnvValue, resetMasking } from "../dist/core/masking.js";
 
 // A page is { selector: element }. An element is { tag } plus `page` when it's a
@@ -215,33 +216,41 @@ for (const bidi of [false, true]) {
 describe("a `type` inside a `find`", function () {
   afterEach(() => resetMasking());
 
-  for (const [where, tab, hiddenIn] of [
-    ["the page `find` searched", 0, "found page"],
-    ["another tab", 1, "typed page"],
+  for (const [where, surface, hiddenIn, typedIn] of [
+    ["the page `find` searched", { browser: "chrome", tab: 0 }, "found page", "chrome"],
+    ["another tab", { browser: "chrome", tab: 1 }, "chrome", "chrome"],
+    // Its window handle is the same as Chrome's, so the handle alone can't tell.
+    ["another browser", "firefox", "firefox", "firefox"],
   ]) {
     it(`hides a typed secret in ${where}`, async function () {
       resetMasking();
       registerEnvValue("PASSWORD", "hunter-2222");
       const hidden = [];
-      let current = "t0";
-      const driver = {
-        state: { engine: "chrome" },
-        getWindowHandles: async () => ["t0", "t1"],
-        getWindowHandle: async () => current,
-        switchToWindow: async (handle) => (current = handle),
-        getTitle: async () => "",
-        getUrl: async () => "",
-        execute: async () => hidden.push("typed page"),
-        keys: async () => {},
-      };
+      const typed = [];
+      const registry = createSessionRegistry();
+      for (const engine of ["firefox", "chrome"]) {
+        let current = "t0";
+        const driver = {
+          state: { engine, sessionRegistry: registry },
+          getWindowHandles: async () => ["t0", "t1"],
+          getWindowHandle: async () => current,
+          switchToWindow: async (handle) => (current = handle),
+          getTitle: async () => "",
+          getUrl: async () => "",
+          execute: async () => hidden.push(engine),
+          keys: async () => typed.push(engine),
+        };
+        registerSession(registry, { name: engine, engine, driver });
+      }
       const result = await typeKeys({
         config: { logLevel: "silent" },
-        step: { type: { keys: "hunter-2222", surface: { browser: "chrome", tab } } },
-        driver,
+        step: { type: { keys: "hunter-2222", surface } },
+        driver: registry.sessions.get("chrome").driver,
         scope: { execute: async () => hidden.push("found page") },
       });
       assert.equal(result.status, "PASS", result.description);
       assert.deepEqual([...new Set(hidden)], [hiddenIn]);
+      assert.deepEqual([...new Set(typed)], [typedIn]);
     });
   }
 });
