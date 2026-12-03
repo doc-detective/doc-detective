@@ -87,7 +87,8 @@ function preflightSkip(context: any, engine: string): string | null {
 }
 
 // Whether a screen capture is running in this context, on the recording's own
-// session or on another browser session of the context.
+// session or on another browser session of the context. Only ffmpeg recordings
+// count: the `browser` engine doesn't use the macOS screen-capture device.
 function hasActiveScreenCapture(host: any): boolean {
   const sessions = [...(host?.state?.sessionRegistry?.sessions?.values?.() ?? [])];
   return [host, ...sessions.map((entry: any) => entry?.driver)].some(
