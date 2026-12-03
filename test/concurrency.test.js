@@ -1,3 +1,4 @@
+import fs from "node:fs";
 import {
   runConcurrent,
   runResourceAware,
@@ -414,6 +415,27 @@ describe("jobDisplayResources", function () {
       },
     };
     expect(jobDisplayResources(macBrowserJob, ctx)).to.deep.equal([]);
+  });
+
+  it("puts the fixtures whose nested run records the screen on 'display'", function () {
+    // A nested doc-detective has its own display lock, so two of these at once
+    // both capture the screen, and macOS gives frames to only one.
+    const spec = JSON.parse(
+      fs.readFileSync(
+        new URL("./core-artifacts/recording/autorecord-defaults.spec.json", import.meta.url),
+        "utf8"
+      )
+    );
+    for (const testId of ["headed-chrome", "headed-firefox", "headless-firefox"]) {
+      const { steps } = spec.tests.find((t) => t.testId === testId);
+      expect(
+        jobDisplayResources(
+          { context: { platform: "mac", steps } },
+          { ...ctx, runHasDisplayRecording: true }
+        ),
+        testId
+      ).to.deep.equal(["display"]);
+    }
   });
 
   it("tags an iOS mobile-web (Safari) context with 'native-app-driver'", function () {
