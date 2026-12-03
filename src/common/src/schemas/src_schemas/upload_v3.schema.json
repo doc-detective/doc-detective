@@ -1,0 +1,153 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Upload files (detailed)",
+  "description": "Set the files of a file input, without opening the file dialog. The files replace any the input already holds.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "path"
+  ],
+  "anyOf": [
+    {
+      "required": [
+        "selector"
+      ]
+    },
+    {
+      "required": [
+        "elementText"
+      ]
+    },
+    {
+      "required": [
+        "elementId"
+      ]
+    },
+    {
+      "required": [
+        "elementTestId"
+      ]
+    },
+    {
+      "required": [
+        "elementClass"
+      ]
+    },
+    {
+      "required": [
+        "elementAttribute"
+      ]
+    },
+    {
+      "required": [
+        "elementAria"
+      ]
+    }
+  ],
+  "properties": {
+    "path": {
+      "description": "File or files to set. A relative path resolves against the spec file, unless `relativePathBase` says otherwise. Use a list only for an input that accepts several files.",
+      "anyOf": [
+        {
+          "title": "One file",
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S"
+        },
+        {
+          "title": "Several files",
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "\\S"
+          }
+        }
+      ]
+    },
+    "timeout": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Max duration in milliseconds to wait for the element to exist. `0` checks once.",
+      "default": 5000
+    },
+    "surface": {
+      "description": "The browser window or tab this step acts on. Omit to act on the active surface. Specifying a surface switches the active surface for the steps that follow. `upload` works only in a browser.",
+      "anyOf": [
+        {
+          "$ref": "surface_v3.schema.json#/components/schemas/byEngineName"
+        },
+        {
+          "$ref": "surface_v3.schema.json#/components/schemas/browser"
+        },
+        {
+          "$ref": "surface_v3.schema.json#/components/schemas/app"
+        }
+      ]
+    },
+    "elementText": {
+      "type": "string",
+      "description": "Display text of the file input's label. If combined with other element finding fields, the element must match all specified criteria."
+    },
+    "selector": {
+      "type": "string",
+      "description": "Selector of the file input or its label. If combined with other element finding fields, the element must match all specified criteria."
+    },
+    "elementId": {
+      "type": "string",
+      "description": "ID attribute of the file input or its label. Supports exact match or regex pattern using /pattern/ syntax."
+    },
+    "elementTestId": {
+      "type": "string",
+      "description": "data-testid attribute of the file input or its label. Supports exact match or regex pattern using /pattern/ syntax."
+    },
+    "elementClass": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      ],
+      "description": "Class or array of classes that the element must have. Each class supports exact match or regex pattern using /pattern/ syntax. Element must have all specified classes."
+    },
+    "elementAttribute": {
+      "type": "object",
+      "description": "Object of attribute key-value pairs that the element must have. Values can be strings (supporting /pattern/ regex), numbers, or booleans. Boolean true matches attribute presence, false matches absence.",
+      "additionalProperties": {
+        "type": [
+          "boolean",
+          "number",
+          "string"
+        ]
+      }
+    },
+    "elementAria": {
+      "type": "string",
+      "description": "Computed accessible name of the element per ARIA specification. Supports exact match or regex pattern using /pattern/ syntax."
+    }
+  },
+  "examples": [
+    {
+      "selector": "#avatar",
+      "path": "avatar.png"
+    },
+    {
+      "elementText": "Choose files",
+      "path": [
+        "a.pdf",
+        "b.pdf"
+      ]
+    },
+    {
+      "elementTestId": "resume",
+      "path": "files/resume.pdf",
+      "timeout": 10000
+    }
+  ]
+}

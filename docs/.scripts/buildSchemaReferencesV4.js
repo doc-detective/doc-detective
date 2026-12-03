@@ -676,6 +676,7 @@ async function main() {
     "runShell_v3",
     "saveCookie_v3",
     "saveState_v3",
+    "upload_v3",
     "screenshot_v3",
     "spec_v3",
     "step_v3",

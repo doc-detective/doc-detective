@@ -2035,6 +2035,49 @@ import { schemas } from "../dist/index.js";
       });
     });
 
+    // ADR 01254.
+    describe("upload", function () {
+      it("accepts one path or a list, with any element-finding field", function () {
+        for (const value of [
+          { selector: "#avatar", path: "a.png" },
+          { selector: "#avatar", path: ["a.png", "b.png"] },
+          { elementText: "Choose files", path: "a.png", timeout: 0 },
+          { elementId: "avatar", path: "a.png" },
+          { elementTestId: "avatar", path: "a.png" },
+          { elementClass: ["file"], path: "a.png" },
+          { elementAttribute: { accept: "image/*" }, path: "a.png" },
+          { elementAria: "Avatar", path: "a.png" },
+          { selector: "#avatar", path: "a.png", surface: { browser: "chrome", tab: "profile" } },
+        ]) {
+          const result = validate({ schemaKey: "step_v3", object: { upload: value } });
+          expect(result.valid, `expected valid: ${JSON.stringify(value)}: ${result.errors}`).to.be.true;
+        }
+      });
+
+      it("rejects shorthand, a missing or empty path, no element field, and unknown keys", function () {
+        for (const value of [
+          "a.png",
+          { selector: "#avatar" },
+          { selector: "#avatar", path: "" },
+          { selector: "#avatar", path: " " },
+          { selector: "#avatar", path: [] },
+          { selector: "#avatar", path: ["a.png", ""] },
+          { path: "a.png" },
+          { selector: "#avatar", path: "a.png", timeout: -1 },
+          { elementImage: "icon.png", path: "a.png" },
+          { selector: "#avatar", path: "a.png", directory: "files" },
+        ]) {
+          const result = validate({ schemaKey: "step_v3", object: { upload: value } });
+          expect(result.valid, `expected invalid: ${JSON.stringify(value)}`).to.be.false;
+        }
+      });
+
+      it("fills timeout, and lists elementClass as find does", function () {
+        const result = validate({ schemaKey: "step_v3", object: { upload: { elementClass: "file", path: "a.png" } } });
+        expect(result.object.upload).to.deep.equal({ elementClass: ["file"], path: "a.png", timeout: 5000 });
+      });
+    });
+
     describe("annotations", function () {
       const TYPES = ["outline", "arrow", "badge", "callout", "blur", "text"];
 

@@ -6,6 +6,7 @@ import { loadHeavyDep } from "../../runtime/loader.js";
 import { isRecordingActive } from "./ffmpegRecorder.js";
 import { log, waitForOutputMatch, invalidStepMessage } from "../utils.js";
 import { hideTypedSecret } from "./hideSecrets.js";
+import { isFileInput } from "./upload.js";
 import {
   parseSurfaceRef,
   switchToSurface,
@@ -671,6 +672,11 @@ async function typeKeys({
       await element.click();
     } catch (error: any) {
       result.status = "FAIL";
+      // WebDriver refuses to click a file input (ADR 01254).
+      if (await driver.execute(isFileInput, element).catch(() => false)) {
+        result.description = "Couldn't type into a file input. Use `upload` to set its file.";
+        return result;
+      }
       result.description = `Couldn't focus on element: ${error.message}`;
       return result;
     }

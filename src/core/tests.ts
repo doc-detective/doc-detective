@@ -113,6 +113,7 @@ import { loadCookie } from "./tests/loadCookie.js";
 import { mockRequest, restoreMocks } from "./tests/mockRequest.js";
 import { checkFile } from "./tests/checkFile.js";
 import { saveState } from "./tests/saveState.js";
+import { upload } from "./tests/upload.js";
 import { loadState } from "./tests/loadState.js";
 import { httpRequest } from "./tests/httpRequest.js";
 import { clickElement } from "./tests/click.js";
@@ -6490,6 +6491,8 @@ async function runStep({
       browserName: context?.browser?.name,
       hasBidi,
     });
+  } else if (typeof step.upload !== "undefined") {
+    actionResult = await upload({ config, step, driver, appSession, processRegistry, surfaceTracker });
   } else if (typeof step.saveState !== "undefined") {
     actionResult = await saveState({ config, step, driver });
   } else if (typeof step.loadState !== "undefined") {

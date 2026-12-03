@@ -30,6 +30,7 @@ export const stepActions = [
   "stopRecord",
   "swipe",
   "type",
+  "upload",
   "wait",
 ] as const;
 

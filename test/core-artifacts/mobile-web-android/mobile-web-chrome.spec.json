@@ -28,6 +28,14 @@
             "path": "android-chrome-mobile-web.png",
             "overwrite": "true"
           }
+        },
+        {
+          "stepId": "upload-skips-in-a-mobile-browser",
+          "description": "SKIPPED: the file is on the host, not on the device (ADR 01254).",
+          "upload": {
+            "selector": "body",
+            "path": "mobile-web-chrome.spec.json"
+          }
         }
       ]
     },

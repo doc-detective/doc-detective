@@ -91,7 +91,7 @@ $ doc-detective run upload.spec.json --test avatar      # one test, exit 0
 $ doc-detective run upload.spec.json --json             # results, with outputs.files, on stdout
 $ doc-detective run upload.spec.json other.spec.json --test avatar,nested --concurrent-runners 2 --output-dir out --reporters json,html
 
-$ doc-detective validate no-path.spec.json              # exit 2
+$ doc-detective validate no-path.spec.json              # exit 1
 Couldn't validate `/abs/no-path.spec.json`.
   tests[0].steps[0].upload: missing required key 'path'.
 Checked 1 file: 0 valid, 1 invalid.
