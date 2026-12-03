@@ -68,6 +68,9 @@ async function enterFrames({
             await leave();
             return { error: `Couldn't use \`${selector}\` as a frame: it isn't an iframe.` };
           }
+          // Firefox scrolls the pages around a cross-origin frame too late for
+          // a click in it, which then misses. Show the frame first.
+          await scope.execute((el: any) => el.scrollIntoView({ block: "nearest", inline: "nearest" }), element);
           // Classic WebDriver searches and runs scripts in the frame it
           // switched to. A BiDi session does both at the top page, so it needs
           // the frame's handle. It still needs the classic switch to compute an

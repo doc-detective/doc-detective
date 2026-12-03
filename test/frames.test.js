@@ -21,6 +21,12 @@ function fakeDriver(page, { bidi = false } = {}) {
     getTagName: async () => node.tag ?? "button",
     isExisting: async () => true,
     getComputedLabel: async () => "Pay",
+    // The outputs that `find` reads.
+    ...Object.fromEntries(
+      ["getText", "getHTML", "getValue", "getLocation", "getSize", "isClickable", "isEnabled", "isSelected", "isDisplayed"].map(
+        (name) => [name, async () => null]
+      )
+    ),
     moveTo: async () => {},
     click: async () => {
       if (node.throws) throw new Error("nope");

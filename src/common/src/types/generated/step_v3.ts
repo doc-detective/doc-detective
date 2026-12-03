@@ -504,6 +504,7 @@ export type ClickElementDetailed = {
     [k: string]: boolean | number | string;
   };
   elementImage?: ElementImage;
+  frame?: Frame;
   /**
    * Computed accessible name of the element per ARIA specification. Supports exact match or regex pattern using /pattern/ syntax.
    */
@@ -577,6 +578,15 @@ export type ImageDetailed = {
    */
   color?: string;
 };
+/**
+ * Selector of the iframe that holds the element. Use a list for nested iframes, from the outer one to the inner one. The first match is used at each level. Applies to this step only. Works only in a browser.
+ */
+export type Frame = OneFrame | NestedFrames;
+export type OneFrame = string;
+/**
+ * @minItems 1
+ */
+export type NestedFrames = [string, ...string[]];
 /**
  * A condition expression, or an array of expressions combined with logical AND.
  */
@@ -727,6 +737,7 @@ export type FindElementDetailed = {
     [k: string]: boolean | number | string;
   };
   elementImage?: ElementImage1;
+  frame?: Frame1;
   /**
    * Computed accessible name of the element per ARIA specification. Supports exact match or regex pattern using /pattern/ syntax.
    */
@@ -817,6 +828,15 @@ export type ImageDetailed1 = {
   color?: string;
 };
 /**
+ * Selector of the iframe that holds the element. Use a list for nested iframes, from the outer one to the inner one. The first match is used at each level. Applies to this step only. Works only in a browser.
+ */
+export type Frame1 = OneFrame1 | NestedFrames1;
+export type OneFrame1 = string;
+/**
+ * @minItems 1
+ */
+export type NestedFrames1 = [string, ...string[]];
+/**
  * Type keys. To type special keys, begin and end the string with `$` and use the special key's keyword. For example, to type the Escape key, enter `$ESCAPE$`.
  */
 export type TypeKeys = TypeKeysSimple | TypeKeysDetailed;
@@ -866,6 +886,7 @@ export type TypeKeysDetailed = {
     [k: string]: boolean | number | string;
   };
   elementImage?: ElementImage4;
+  frame?: Frame2;
   /**
    * Computed accessible name of the element per ARIA specification. Supports exact match or regex pattern using /pattern/ syntax.
    */
@@ -1084,6 +1105,15 @@ export type ImageDetailed4 = {
    */
   color?: string;
 };
+/**
+ * Selector of the iframe that holds the element. Use a list for nested iframes, from the outer one to the inner one. The first match is used at each level. Applies to this step only. Works only in a browser.
+ */
+export type Frame2 = OneFrame2 | NestedFrames2;
+export type OneFrame2 = string;
+/**
+ * @minItems 1
+ */
+export type NestedFrames2 = [string, ...string[]];
 /**
  * A condition expression, or an array of expressions combined with logical AND.
  */
@@ -2124,6 +2154,7 @@ export type TypeKeysDetailed1 = {
     [k: string]: boolean | number | string;
   };
   elementImage?: ElementImage8;
+  frame?: Frame3;
   /**
    * Computed accessible name of the element per ARIA specification. Supports exact match or regex pattern using /pattern/ syntax.
    */
@@ -2342,6 +2373,15 @@ export type ImageDetailed8 = {
    */
   color?: string;
 };
+/**
+ * Selector of the iframe that holds the element. Use a list for nested iframes, from the outer one to the inner one. The first match is used at each level. Applies to this step only. Works only in a browser.
+ */
+export type Frame3 = OneFrame3 | NestedFrames3;
+export type OneFrame3 = string;
+/**
+ * @minItems 1
+ */
+export type NestedFrames3 = [string, ...string[]];
 /**
  * A condition expression, or an array of expressions combined with logical AND.
  */
@@ -5754,6 +5794,7 @@ export type UploadFilesDetailed = {
    * Computed accessible name of the element per ARIA specification. Supports exact match or regex pattern using /pattern/ syntax.
    */
   elementAria?: string;
+  frame?: Frame4;
 };
 export type OneFile = string;
 /**
@@ -5800,6 +5841,15 @@ export type ByIndex38 = number;
  * Assigned window name. The integer branch is listed first because Ajv validates with coerceTypes — string-first would coerce integer indexes into name strings.
  */
 export type ByName38 = string;
+/**
+ * Selector of the iframe that holds the element. Use a list for nested iframes, from the outer one to the inner one. The first match is used at each level. Applies to this step only. Works only in a browser.
+ */
+export type Frame4 = OneFrame4 | NestedFrames4;
+export type OneFrame4 = string;
+/**
+ * @minItems 1
+ */
+export type NestedFrames4 = [string, ...string[]];
 /**
  * A condition expression, or an array of expressions combined with logical AND.
  */

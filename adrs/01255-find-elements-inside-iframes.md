@@ -94,6 +94,9 @@ searches and runs scripts, so there the step also searches through WebdriverIO's
 Chrome still needs the classic switch to compute an accessible name for `elementAria`, because BiDi has no
 command for it.
 
+Entering a frame scrolls it into view when it's off screen. Firefox scrolls the pages around a cross-origin
+frame too late for a click in that frame, so without the scroll the click misses and still reports success.
+
 ### Consequences
 
 * Good, because embedded forms become testable, and existing specs behave the same.

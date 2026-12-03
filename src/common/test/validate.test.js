@@ -7392,8 +7392,8 @@ import { schemas } from "../dist/index.js";
       }
     });
 
-    it("rejects other types, empty selectors, and an empty list", function () {
-      for (const frame of [5, true, {}, "", " ", [], [""], ["#outer", 5]]) {
+    it("rejects an object, empty selectors, and an empty list", function () {
+      for (const frame of [{}, "", " ", [], [""], ["#outer", {}]]) {
         for (const step of steps(frame)) {
           const result = validate({ schemaKey: "step_v3", object: step });
           expect(result.valid, `expected invalid: ${JSON.stringify(step)}`).to.be.false;

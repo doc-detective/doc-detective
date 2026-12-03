@@ -380,6 +380,22 @@ Each example sets the files of a file input, then checks that the page received 
 
 <Markdown src="examples/nav-upload-array/_variants.mdx" />
 
+## `frame` permutations
+
+Each example acts on elements inside an iframe. `frame` applies to one step, so each step that needs it repeats it. Detection searches only the top page, so the detected variants annotate these steps. See [Elements inside an iframe](/docs/actions/find#elements-inside-an-iframe).
+
+### `frame: "#checkout"`
+
+**Varies:** `find.frame, click.frame, type.frame, upload.frame` · **Value:** `"#checkout"` · **Effect:** each step finds its element inside the iframe. The last step has no `frame`, so it checks the top page.
+
+<Markdown src="examples/nav-frame-string/_variants.mdx" />
+
+### `frame: ["#checkout", "iframe[name=inner]"]`
+
+**Varies:** `find.frame, click.frame, type.frame, upload.frame` · **Value:** `["#checkout", "iframe[name=inner]"]` · **Effect:** each step goes into the first iframe, then into the one inside it.
+
+<Markdown src="examples/nav-frame-array/_variants.mdx" />
+
 ## `swipe` permutations
 
 Each example swipes a browser page, then checks that the page still responds. See [`swipe`](/docs/actions/swipe).

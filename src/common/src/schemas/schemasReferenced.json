@@ -2177,9 +2177,32 @@
         },
         "elementAria": {
           "type": "string"
+        },
+        "frame": {
+          "$ref": "frame_v3.schema.json#"
         }
       },
       "$id": "upload_v3.schema.json"
+    },
+    "frame_v3": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "anyOf": [
+        {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S"
+        },
+        {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "\\S"
+          }
+        }
+      ],
+      "$id": "frame_v3.schema.json"
     },
     "surface_v3": {
       "$schema": "http://json-schema.org/draft-07/schema#",
@@ -2470,6 +2493,9 @@
                   },
                   "elementImage": {
                     "$ref": "elementImage_v3.schema.json#"
+                  },
+                  "frame": {
+                    "$ref": "frame_v3.schema.json#"
                   },
                   "elementAria": {
                     "type": "string"
@@ -7334,6 +7360,9 @@
               "elementImage": {
                 "$ref": "elementImage_v3.schema.json#"
               },
+              "frame": {
+                "$ref": "frame_v3.schema.json#"
+              },
               "elementAria": {
                 "type": "string"
               },
@@ -7461,6 +7490,17 @@
                     },
                     "errorMessage": {
                       "not": "must not set `elementImage` (`find` already locates the element)"
+                    }
+                  },
+                  {
+                    "not": {
+                      "type": "object",
+                      "required": [
+                        "frame"
+                      ]
+                    },
+                    "errorMessage": {
+                      "not": "must not set `frame` (`find` already locates the element)"
                     }
                   }
                 ]
@@ -7622,6 +7662,9 @@
               },
               "elementImage": {
                 "$ref": "elementImage_v3.schema.json#"
+              },
+              "frame": {
+                "$ref": "frame_v3.schema.json#"
               },
               "elementAria": {
                 "type": "string"
@@ -11444,9 +11487,32 @@
         },
         "elementAria": {
           "type": "string"
+        },
+        "frame": {
+          "$ref": "frame_v3.nodefaults.schema.json#"
         }
       },
       "$id": "upload_v3.nodefaults.schema.json"
+    },
+    {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "anyOf": [
+        {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S"
+        },
+        {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "\\S"
+          }
+        }
+      ],
+      "$id": "frame_v3.nodefaults.schema.json"
     },
     {
       "$schema": "http://json-schema.org/draft-07/schema#",
@@ -11735,6 +11801,9 @@
                   },
                   "elementImage": {
                     "$ref": "elementImage_v3.nodefaults.schema.json#"
+                  },
+                  "frame": {
+                    "$ref": "frame_v3.nodefaults.schema.json#"
                   },
                   "elementAria": {
                     "type": "string"
@@ -16515,6 +16584,9 @@
               "elementImage": {
                 "$ref": "elementImage_v3.nodefaults.schema.json#"
               },
+              "frame": {
+                "$ref": "frame_v3.nodefaults.schema.json#"
+              },
               "elementAria": {
                 "type": "string"
               },
@@ -16638,6 +16710,17 @@
                     },
                     "errorMessage": {
                       "not": "must not set `elementImage` (`find` already locates the element)"
+                    }
+                  },
+                  {
+                    "not": {
+                      "type": "object",
+                      "required": [
+                        "frame"
+                      ]
+                    },
+                    "errorMessage": {
+                      "not": "must not set `frame` (`find` already locates the element)"
                     }
                   }
                 ]
@@ -16796,6 +16879,9 @@
               },
               "elementImage": {
                 "$ref": "elementImage_v3.nodefaults.schema.json#"
+              },
+              "frame": {
+                "$ref": "frame_v3.nodefaults.schema.json#"
               },
               "elementAria": {
                 "type": "string"

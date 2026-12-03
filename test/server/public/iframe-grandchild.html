@@ -7,6 +7,10 @@
   <body>
     <button id="confirm">Confirm in the inner frame</button>
     <p id="confirm-echo">Not confirmed</p>
+    <label for="note">Note</label>
+    <input id="note" type="text" />
+    <label for="proof">Proof</label>
+    <input id="proof" type="file" />
     <script>
       document.getElementById("confirm").onclick = () => {
         document.getElementById("confirm-echo").textContent = "Confirmed in the inner frame";

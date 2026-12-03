@@ -9569,6 +9569,36 @@
                                             }
                                           ]
                                         },
+                                        "frame": {
+                                          "$schema": "http://json-schema.org/draft-07/schema#",
+                                          "title": "frame",
+                                          "description": "Selector of the iframe that holds the element. Use a list for nested iframes, from the outer one to the inner one. The first match is used at each level. Applies to this step only. Works only in a browser.",
+                                          "anyOf": [
+                                            {
+                                              "title": "One frame",
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "pattern": "\\S"
+                                            },
+                                            {
+                                              "title": "Nested frames",
+                                              "type": "array",
+                                              "minItems": 1,
+                                              "items": {
+                                                "type": "string",
+                                                "minLength": 1,
+                                                "pattern": "\\S"
+                                              }
+                                            }
+                                          ],
+                                          "examples": [
+                                            "#checkout",
+                                            [
+                                              "#outer",
+                                              "iframe[name=inner]"
+                                            ]
+                                          ]
+                                        },
                                         "elementAria": {
                                           "type": "string",
                                           "description": "Computed accessible name of the element per ARIA specification. Supports exact match or regex pattern using /pattern/ syntax."
@@ -10045,6 +10075,36 @@
                                           {
                                             "base64": "iVBORw0KGgoAAAANSUhEUgAAAAIAAAABCAAAAADRSSBWAAAAC0lEQVR4nGNg+A8AAQIBAEK+vGgAAAAASUVORK5CYII="
                                           }
+                                        ]
+                                      },
+                                      "frame": {
+                                        "$schema": "http://json-schema.org/draft-07/schema#",
+                                        "title": "frame",
+                                        "description": "Selector of the iframe that holds the element. Use a list for nested iframes, from the outer one to the inner one. The first match is used at each level. Applies to this step only. Works only in a browser.",
+                                        "anyOf": [
+                                          {
+                                            "title": "One frame",
+                                            "type": "string",
+                                            "minLength": 1,
+                                            "pattern": "\\S"
+                                          },
+                                          {
+                                            "title": "Nested frames",
+                                            "type": "array",
+                                            "minItems": 1,
+                                            "items": {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "pattern": "\\S"
+                                            }
+                                          }
+                                        ],
+                                        "examples": [
+                                          "#checkout",
+                                          [
+                                            "#outer",
+                                            "iframe[name=inner]"
+                                          ]
                                         ]
                                       },
                                       "elementAria": {
@@ -11284,6 +11344,36 @@
                                         {
                                           "base64": "iVBORw0KGgoAAAANSUhEUgAAAAIAAAABCAAAAADRSSBWAAAAC0lEQVR4nGNg+A8AAQIBAEK+vGgAAAAASUVORK5CYII="
                                         }
+                                      ]
+                                    },
+                                    "frame": {
+                                      "$schema": "http://json-schema.org/draft-07/schema#",
+                                      "title": "frame",
+                                      "description": "Selector of the iframe that holds the element. Use a list for nested iframes, from the outer one to the inner one. The first match is used at each level. Applies to this step only. Works only in a browser.",
+                                      "anyOf": [
+                                        {
+                                          "title": "One frame",
+                                          "type": "string",
+                                          "minLength": 1,
+                                          "pattern": "\\S"
+                                        },
+                                        {
+                                          "title": "Nested frames",
+                                          "type": "array",
+                                          "minItems": 1,
+                                          "items": {
+                                            "type": "string",
+                                            "minLength": 1,
+                                            "pattern": "\\S"
+                                          }
+                                        }
+                                      ],
+                                      "examples": [
+                                        "#checkout",
+                                        [
+                                          "#outer",
+                                          "iframe[name=inner]"
+                                        ]
                                       ]
                                     },
                                     "elementAria": {
@@ -12668,6 +12758,36 @@
                                                         {
                                                           "base64": "iVBORw0KGgoAAAANSUhEUgAAAAIAAAABCAAAAADRSSBWAAAAC0lEQVR4nGNg+A8AAQIBAEK+vGgAAAAASUVORK5CYII="
                                                         }
+                                                      ]
+                                                    },
+                                                    "frame": {
+                                                      "$schema": "http://json-schema.org/draft-07/schema#",
+                                                      "title": "frame",
+                                                      "description": "Selector of the iframe that holds the element. Use a list for nested iframes, from the outer one to the inner one. The first match is used at each level. Applies to this step only. Works only in a browser.",
+                                                      "anyOf": [
+                                                        {
+                                                          "title": "One frame",
+                                                          "type": "string",
+                                                          "minLength": 1,
+                                                          "pattern": "\\S"
+                                                        },
+                                                        {
+                                                          "title": "Nested frames",
+                                                          "type": "array",
+                                                          "minItems": 1,
+                                                          "items": {
+                                                            "type": "string",
+                                                            "minLength": 1,
+                                                            "pattern": "\\S"
+                                                          }
+                                                        }
+                                                      ],
+                                                      "examples": [
+                                                        "#checkout",
+                                                        [
+                                                          "#outer",
+                                                          "iframe[name=inner]"
+                                                        ]
                                                       ]
                                                     },
                                                     "elementAria": {
@@ -14878,6 +14998,36 @@
                                                           }
                                                         ]
                                                       },
+                                                      "frame": {
+                                                        "$schema": "http://json-schema.org/draft-07/schema#",
+                                                        "title": "frame",
+                                                        "description": "Selector of the iframe that holds the element. Use a list for nested iframes, from the outer one to the inner one. The first match is used at each level. Applies to this step only. Works only in a browser.",
+                                                        "anyOf": [
+                                                          {
+                                                            "title": "One frame",
+                                                            "type": "string",
+                                                            "minLength": 1,
+                                                            "pattern": "\\S"
+                                                          },
+                                                          {
+                                                            "title": "Nested frames",
+                                                            "type": "array",
+                                                            "minItems": 1,
+                                                            "items": {
+                                                              "type": "string",
+                                                              "minLength": 1,
+                                                              "pattern": "\\S"
+                                                            }
+                                                          }
+                                                        ],
+                                                        "examples": [
+                                                          "#checkout",
+                                                          [
+                                                            "#outer",
+                                                            "iframe[name=inner]"
+                                                          ]
+                                                        ]
+                                                      },
                                                       "elementAria": {
                                                         "type": "string",
                                                         "description": "Computed accessible name of the element per ARIA specification. Supports exact match or regex pattern using /pattern/ syntax."
@@ -15917,6 +16067,17 @@
                                           "errorMessage": {
                                             "not": "must not set `elementImage` (`find` already locates the element)"
                                           }
+                                        },
+                                        {
+                                          "not": {
+                                            "type": "object",
+                                            "required": [
+                                              "frame"
+                                            ]
+                                          },
+                                          "errorMessage": {
+                                            "not": "must not set `frame` (`find` already locates the element)"
+                                          }
                                         }
                                       ]
                                     }
@@ -16354,6 +16515,36 @@
                                           {
                                             "base64": "iVBORw0KGgoAAAANSUhEUgAAAAIAAAABCAAAAADRSSBWAAAAC0lEQVR4nGNg+A8AAQIBAEK+vGgAAAAASUVORK5CYII="
                                           }
+                                        ]
+                                      },
+                                      "frame": {
+                                        "$schema": "http://json-schema.org/draft-07/schema#",
+                                        "title": "frame",
+                                        "description": "Selector of the iframe that holds the element. Use a list for nested iframes, from the outer one to the inner one. The first match is used at each level. Applies to this step only. Works only in a browser.",
+                                        "anyOf": [
+                                          {
+                                            "title": "One frame",
+                                            "type": "string",
+                                            "minLength": 1,
+                                            "pattern": "\\S"
+                                          },
+                                          {
+                                            "title": "Nested frames",
+                                            "type": "array",
+                                            "minItems": 1,
+                                            "items": {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "pattern": "\\S"
+                                            }
+                                          }
+                                        ],
+                                        "examples": [
+                                          "#checkout",
+                                          [
+                                            "#outer",
+                                            "iframe[name=inner]"
+                                          ]
                                         ]
                                       },
                                       "elementAria": {
@@ -17738,6 +17929,36 @@
                                                           {
                                                             "base64": "iVBORw0KGgoAAAANSUhEUgAAAAIAAAABCAAAAADRSSBWAAAAC0lEQVR4nGNg+A8AAQIBAEK+vGgAAAAASUVORK5CYII="
                                                           }
+                                                        ]
+                                                      },
+                                                      "frame": {
+                                                        "$schema": "http://json-schema.org/draft-07/schema#",
+                                                        "title": "frame",
+                                                        "description": "Selector of the iframe that holds the element. Use a list for nested iframes, from the outer one to the inner one. The first match is used at each level. Applies to this step only. Works only in a browser.",
+                                                        "anyOf": [
+                                                          {
+                                                            "title": "One frame",
+                                                            "type": "string",
+                                                            "minLength": 1,
+                                                            "pattern": "\\S"
+                                                          },
+                                                          {
+                                                            "title": "Nested frames",
+                                                            "type": "array",
+                                                            "minItems": 1,
+                                                            "items": {
+                                                              "type": "string",
+                                                              "minLength": 1,
+                                                              "pattern": "\\S"
+                                                            }
+                                                          }
+                                                        ],
+                                                        "examples": [
+                                                          "#checkout",
+                                                          [
+                                                            "#outer",
+                                                            "iframe[name=inner]"
+                                                          ]
                                                         ]
                                                       },
                                                       "elementAria": {
@@ -19948,6 +20169,36 @@
                                                             }
                                                           ]
                                                         },
+                                                        "frame": {
+                                                          "$schema": "http://json-schema.org/draft-07/schema#",
+                                                          "title": "frame",
+                                                          "description": "Selector of the iframe that holds the element. Use a list for nested iframes, from the outer one to the inner one. The first match is used at each level. Applies to this step only. Works only in a browser.",
+                                                          "anyOf": [
+                                                            {
+                                                              "title": "One frame",
+                                                              "type": "string",
+                                                              "minLength": 1,
+                                                              "pattern": "\\S"
+                                                            },
+                                                            {
+                                                              "title": "Nested frames",
+                                                              "type": "array",
+                                                              "minItems": 1,
+                                                              "items": {
+                                                                "type": "string",
+                                                                "minLength": 1,
+                                                                "pattern": "\\S"
+                                                              }
+                                                            }
+                                                          ],
+                                                          "examples": [
+                                                            "#checkout",
+                                                            [
+                                                              "#outer",
+                                                              "iframe[name=inner]"
+                                                            ]
+                                                          ]
+                                                        },
                                                         "elementAria": {
                                                           "type": "string",
                                                           "description": "Computed accessible name of the element per ARIA specification. Supports exact match or regex pattern using /pattern/ syntax."
@@ -20986,6 +21237,17 @@
                                             },
                                             "errorMessage": {
                                               "not": "must not set `elementImage` (`find` already locates the element)"
+                                            }
+                                          },
+                                          {
+                                            "not": {
+                                              "type": "object",
+                                              "required": [
+                                                "frame"
+                                              ]
+                                            },
+                                            "errorMessage": {
+                                              "not": "must not set `frame` (`find` already locates the element)"
                                             }
                                           }
                                         ]
@@ -31026,6 +31288,36 @@
                                             }
                                           ]
                                         },
+                                        "frame": {
+                                          "$schema": "http://json-schema.org/draft-07/schema#",
+                                          "title": "frame",
+                                          "description": "Selector of the iframe that holds the element. Use a list for nested iframes, from the outer one to the inner one. The first match is used at each level. Applies to this step only. Works only in a browser.",
+                                          "anyOf": [
+                                            {
+                                              "title": "One frame",
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "pattern": "\\S"
+                                            },
+                                            {
+                                              "title": "Nested frames",
+                                              "type": "array",
+                                              "minItems": 1,
+                                              "items": {
+                                                "type": "string",
+                                                "minLength": 1,
+                                                "pattern": "\\S"
+                                              }
+                                            }
+                                          ],
+                                          "examples": [
+                                            "#checkout",
+                                            [
+                                              "#outer",
+                                              "iframe[name=inner]"
+                                            ]
+                                          ]
+                                        },
                                         "elementAria": {
                                           "type": "string",
                                           "description": "Computed accessible name of the element per ARIA specification. Supports exact match or regex pattern using /pattern/ syntax."
@@ -33232,6 +33524,36 @@
                                               {
                                                 "base64": "iVBORw0KGgoAAAANSUhEUgAAAAIAAAABCAAAAADRSSBWAAAAC0lEQVR4nGNg+A8AAQIBAEK+vGgAAAAASUVORK5CYII="
                                               }
+                                            ]
+                                          },
+                                          "frame": {
+                                            "$schema": "http://json-schema.org/draft-07/schema#",
+                                            "title": "frame",
+                                            "description": "Selector of the iframe that holds the element. Use a list for nested iframes, from the outer one to the inner one. The first match is used at each level. Applies to this step only. Works only in a browser.",
+                                            "anyOf": [
+                                              {
+                                                "title": "One frame",
+                                                "type": "string",
+                                                "minLength": 1,
+                                                "pattern": "\\S"
+                                              },
+                                              {
+                                                "title": "Nested frames",
+                                                "type": "array",
+                                                "minItems": 1,
+                                                "items": {
+                                                  "type": "string",
+                                                  "minLength": 1,
+                                                  "pattern": "\\S"
+                                                }
+                                              }
+                                            ],
+                                            "examples": [
+                                              "#checkout",
+                                              [
+                                                "#outer",
+                                                "iframe[name=inner]"
+                                              ]
                                             ]
                                           },
                                           "elementAria": {
@@ -72060,6 +72382,36 @@
                                 "elementAria": {
                                   "type": "string",
                                   "description": "Computed accessible name of the element per ARIA specification. Supports exact match or regex pattern using /pattern/ syntax."
+                                },
+                                "frame": {
+                                  "$schema": "http://json-schema.org/draft-07/schema#",
+                                  "title": "frame",
+                                  "description": "Selector of the iframe that holds the element. Use a list for nested iframes, from the outer one to the inner one. The first match is used at each level. Applies to this step only. Works only in a browser.",
+                                  "anyOf": [
+                                    {
+                                      "title": "One frame",
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "pattern": "\\S"
+                                    },
+                                    {
+                                      "title": "Nested frames",
+                                      "type": "array",
+                                      "minItems": 1,
+                                      "items": {
+                                        "type": "string",
+                                        "minLength": 1,
+                                        "pattern": "\\S"
+                                      }
+                                    }
+                                  ],
+                                  "examples": [
+                                    "#checkout",
+                                    [
+                                      "#outer",
+                                      "iframe[name=inner]"
+                                    ]
+                                  ]
                                 }
                               },
                               "examples": [
@@ -79702,6 +80054,36 @@
                                                   }
                                                 ]
                                               },
+                                              "frame": {
+                                                "$schema": "http://json-schema.org/draft-07/schema#",
+                                                "title": "frame",
+                                                "description": "Selector of the iframe that holds the element. Use a list for nested iframes, from the outer one to the inner one. The first match is used at each level. Applies to this step only. Works only in a browser.",
+                                                "anyOf": [
+                                                  {
+                                                    "title": "One frame",
+                                                    "type": "string",
+                                                    "minLength": 1,
+                                                    "pattern": "\\S"
+                                                  },
+                                                  {
+                                                    "title": "Nested frames",
+                                                    "type": "array",
+                                                    "minItems": 1,
+                                                    "items": {
+                                                      "type": "string",
+                                                      "minLength": 1,
+                                                      "pattern": "\\S"
+                                                    }
+                                                  }
+                                                ],
+                                                "examples": [
+                                                  "#checkout",
+                                                  [
+                                                    "#outer",
+                                                    "iframe[name=inner]"
+                                                  ]
+                                                ]
+                                              },
                                               "elementAria": {
                                                 "type": "string",
                                                 "description": "Computed accessible name of the element per ARIA specification. Supports exact match or regex pattern using /pattern/ syntax."
@@ -80178,6 +80560,36 @@
                                                 {
                                                   "base64": "iVBORw0KGgoAAAANSUhEUgAAAAIAAAABCAAAAADRSSBWAAAAC0lEQVR4nGNg+A8AAQIBAEK+vGgAAAAASUVORK5CYII="
                                                 }
+                                              ]
+                                            },
+                                            "frame": {
+                                              "$schema": "http://json-schema.org/draft-07/schema#",
+                                              "title": "frame",
+                                              "description": "Selector of the iframe that holds the element. Use a list for nested iframes, from the outer one to the inner one. The first match is used at each level. Applies to this step only. Works only in a browser.",
+                                              "anyOf": [
+                                                {
+                                                  "title": "One frame",
+                                                  "type": "string",
+                                                  "minLength": 1,
+                                                  "pattern": "\\S"
+                                                },
+                                                {
+                                                  "title": "Nested frames",
+                                                  "type": "array",
+                                                  "minItems": 1,
+                                                  "items": {
+                                                    "type": "string",
+                                                    "minLength": 1,
+                                                    "pattern": "\\S"
+                                                  }
+                                                }
+                                              ],
+                                              "examples": [
+                                                "#checkout",
+                                                [
+                                                  "#outer",
+                                                  "iframe[name=inner]"
+                                                ]
                                               ]
                                             },
                                             "elementAria": {
@@ -81417,6 +81829,36 @@
                                               {
                                                 "base64": "iVBORw0KGgoAAAANSUhEUgAAAAIAAAABCAAAAADRSSBWAAAAC0lEQVR4nGNg+A8AAQIBAEK+vGgAAAAASUVORK5CYII="
                                               }
+                                            ]
+                                          },
+                                          "frame": {
+                                            "$schema": "http://json-schema.org/draft-07/schema#",
+                                            "title": "frame",
+                                            "description": "Selector of the iframe that holds the element. Use a list for nested iframes, from the outer one to the inner one. The first match is used at each level. Applies to this step only. Works only in a browser.",
+                                            "anyOf": [
+                                              {
+                                                "title": "One frame",
+                                                "type": "string",
+                                                "minLength": 1,
+                                                "pattern": "\\S"
+                                              },
+                                              {
+                                                "title": "Nested frames",
+                                                "type": "array",
+                                                "minItems": 1,
+                                                "items": {
+                                                  "type": "string",
+                                                  "minLength": 1,
+                                                  "pattern": "\\S"
+                                                }
+                                              }
+                                            ],
+                                            "examples": [
+                                              "#checkout",
+                                              [
+                                                "#outer",
+                                                "iframe[name=inner]"
+                                              ]
                                             ]
                                           },
                                           "elementAria": {
@@ -82801,6 +83243,36 @@
                                                               {
                                                                 "base64": "iVBORw0KGgoAAAANSUhEUgAAAAIAAAABCAAAAADRSSBWAAAAC0lEQVR4nGNg+A8AAQIBAEK+vGgAAAAASUVORK5CYII="
                                                               }
+                                                            ]
+                                                          },
+                                                          "frame": {
+                                                            "$schema": "http://json-schema.org/draft-07/schema#",
+                                                            "title": "frame",
+                                                            "description": "Selector of the iframe that holds the element. Use a list for nested iframes, from the outer one to the inner one. The first match is used at each level. Applies to this step only. Works only in a browser.",
+                                                            "anyOf": [
+                                                              {
+                                                                "title": "One frame",
+                                                                "type": "string",
+                                                                "minLength": 1,
+                                                                "pattern": "\\S"
+                                                              },
+                                                              {
+                                                                "title": "Nested frames",
+                                                                "type": "array",
+                                                                "minItems": 1,
+                                                                "items": {
+                                                                  "type": "string",
+                                                                  "minLength": 1,
+                                                                  "pattern": "\\S"
+                                                                }
+                                                              }
+                                                            ],
+                                                            "examples": [
+                                                              "#checkout",
+                                                              [
+                                                                "#outer",
+                                                                "iframe[name=inner]"
+                                                              ]
                                                             ]
                                                           },
                                                           "elementAria": {
@@ -85011,6 +85483,36 @@
                                                                 }
                                                               ]
                                                             },
+                                                            "frame": {
+                                                              "$schema": "http://json-schema.org/draft-07/schema#",
+                                                              "title": "frame",
+                                                              "description": "Selector of the iframe that holds the element. Use a list for nested iframes, from the outer one to the inner one. The first match is used at each level. Applies to this step only. Works only in a browser.",
+                                                              "anyOf": [
+                                                                {
+                                                                  "title": "One frame",
+                                                                  "type": "string",
+                                                                  "minLength": 1,
+                                                                  "pattern": "\\S"
+                                                                },
+                                                                {
+                                                                  "title": "Nested frames",
+                                                                  "type": "array",
+                                                                  "minItems": 1,
+                                                                  "items": {
+                                                                    "type": "string",
+                                                                    "minLength": 1,
+                                                                    "pattern": "\\S"
+                                                                  }
+                                                                }
+                                                              ],
+                                                              "examples": [
+                                                                "#checkout",
+                                                                [
+                                                                  "#outer",
+                                                                  "iframe[name=inner]"
+                                                                ]
+                                                              ]
+                                                            },
                                                             "elementAria": {
                                                               "type": "string",
                                                               "description": "Computed accessible name of the element per ARIA specification. Supports exact match or regex pattern using /pattern/ syntax."
@@ -86050,6 +86552,17 @@
                                                 "errorMessage": {
                                                   "not": "must not set `elementImage` (`find` already locates the element)"
                                                 }
+                                              },
+                                              {
+                                                "not": {
+                                                  "type": "object",
+                                                  "required": [
+                                                    "frame"
+                                                  ]
+                                                },
+                                                "errorMessage": {
+                                                  "not": "must not set `frame` (`find` already locates the element)"
+                                                }
                                               }
                                             ]
                                           }
@@ -86487,6 +87000,36 @@
                                                 {
                                                   "base64": "iVBORw0KGgoAAAANSUhEUgAAAAIAAAABCAAAAADRSSBWAAAAC0lEQVR4nGNg+A8AAQIBAEK+vGgAAAAASUVORK5CYII="
                                                 }
+                                              ]
+                                            },
+                                            "frame": {
+                                              "$schema": "http://json-schema.org/draft-07/schema#",
+                                              "title": "frame",
+                                              "description": "Selector of the iframe that holds the element. Use a list for nested iframes, from the outer one to the inner one. The first match is used at each level. Applies to this step only. Works only in a browser.",
+                                              "anyOf": [
+                                                {
+                                                  "title": "One frame",
+                                                  "type": "string",
+                                                  "minLength": 1,
+                                                  "pattern": "\\S"
+                                                },
+                                                {
+                                                  "title": "Nested frames",
+                                                  "type": "array",
+                                                  "minItems": 1,
+                                                  "items": {
+                                                    "type": "string",
+                                                    "minLength": 1,
+                                                    "pattern": "\\S"
+                                                  }
+                                                }
+                                              ],
+                                              "examples": [
+                                                "#checkout",
+                                                [
+                                                  "#outer",
+                                                  "iframe[name=inner]"
+                                                ]
                                               ]
                                             },
                                             "elementAria": {
@@ -87871,6 +88414,36 @@
                                                                 {
                                                                   "base64": "iVBORw0KGgoAAAANSUhEUgAAAAIAAAABCAAAAADRSSBWAAAAC0lEQVR4nGNg+A8AAQIBAEK+vGgAAAAASUVORK5CYII="
                                                                 }
+                                                              ]
+                                                            },
+                                                            "frame": {
+                                                              "$schema": "http://json-schema.org/draft-07/schema#",
+                                                              "title": "frame",
+                                                              "description": "Selector of the iframe that holds the element. Use a list for nested iframes, from the outer one to the inner one. The first match is used at each level. Applies to this step only. Works only in a browser.",
+                                                              "anyOf": [
+                                                                {
+                                                                  "title": "One frame",
+                                                                  "type": "string",
+                                                                  "minLength": 1,
+                                                                  "pattern": "\\S"
+                                                                },
+                                                                {
+                                                                  "title": "Nested frames",
+                                                                  "type": "array",
+                                                                  "minItems": 1,
+                                                                  "items": {
+                                                                    "type": "string",
+                                                                    "minLength": 1,
+                                                                    "pattern": "\\S"
+                                                                  }
+                                                                }
+                                                              ],
+                                                              "examples": [
+                                                                "#checkout",
+                                                                [
+                                                                  "#outer",
+                                                                  "iframe[name=inner]"
+                                                                ]
                                                               ]
                                                             },
                                                             "elementAria": {
@@ -90081,6 +90654,36 @@
                                                                   }
                                                                 ]
                                                               },
+                                                              "frame": {
+                                                                "$schema": "http://json-schema.org/draft-07/schema#",
+                                                                "title": "frame",
+                                                                "description": "Selector of the iframe that holds the element. Use a list for nested iframes, from the outer one to the inner one. The first match is used at each level. Applies to this step only. Works only in a browser.",
+                                                                "anyOf": [
+                                                                  {
+                                                                    "title": "One frame",
+                                                                    "type": "string",
+                                                                    "minLength": 1,
+                                                                    "pattern": "\\S"
+                                                                  },
+                                                                  {
+                                                                    "title": "Nested frames",
+                                                                    "type": "array",
+                                                                    "minItems": 1,
+                                                                    "items": {
+                                                                      "type": "string",
+                                                                      "minLength": 1,
+                                                                      "pattern": "\\S"
+                                                                    }
+                                                                  }
+                                                                ],
+                                                                "examples": [
+                                                                  "#checkout",
+                                                                  [
+                                                                    "#outer",
+                                                                    "iframe[name=inner]"
+                                                                  ]
+                                                                ]
+                                                              },
                                                               "elementAria": {
                                                                 "type": "string",
                                                                 "description": "Computed accessible name of the element per ARIA specification. Supports exact match or regex pattern using /pattern/ syntax."
@@ -91119,6 +91722,17 @@
                                                   },
                                                   "errorMessage": {
                                                     "not": "must not set `elementImage` (`find` already locates the element)"
+                                                  }
+                                                },
+                                                {
+                                                  "not": {
+                                                    "type": "object",
+                                                    "required": [
+                                                      "frame"
+                                                    ]
+                                                  },
+                                                  "errorMessage": {
+                                                    "not": "must not set `frame` (`find` already locates the element)"
                                                   }
                                                 }
                                               ]
@@ -101159,6 +101773,36 @@
                                                   }
                                                 ]
                                               },
+                                              "frame": {
+                                                "$schema": "http://json-schema.org/draft-07/schema#",
+                                                "title": "frame",
+                                                "description": "Selector of the iframe that holds the element. Use a list for nested iframes, from the outer one to the inner one. The first match is used at each level. Applies to this step only. Works only in a browser.",
+                                                "anyOf": [
+                                                  {
+                                                    "title": "One frame",
+                                                    "type": "string",
+                                                    "minLength": 1,
+                                                    "pattern": "\\S"
+                                                  },
+                                                  {
+                                                    "title": "Nested frames",
+                                                    "type": "array",
+                                                    "minItems": 1,
+                                                    "items": {
+                                                      "type": "string",
+                                                      "minLength": 1,
+                                                      "pattern": "\\S"
+                                                    }
+                                                  }
+                                                ],
+                                                "examples": [
+                                                  "#checkout",
+                                                  [
+                                                    "#outer",
+                                                    "iframe[name=inner]"
+                                                  ]
+                                                ]
+                                              },
                                               "elementAria": {
                                                 "type": "string",
                                                 "description": "Computed accessible name of the element per ARIA specification. Supports exact match or regex pattern using /pattern/ syntax."
@@ -103365,6 +104009,36 @@
                                                     {
                                                       "base64": "iVBORw0KGgoAAAANSUhEUgAAAAIAAAABCAAAAADRSSBWAAAAC0lEQVR4nGNg+A8AAQIBAEK+vGgAAAAASUVORK5CYII="
                                                     }
+                                                  ]
+                                                },
+                                                "frame": {
+                                                  "$schema": "http://json-schema.org/draft-07/schema#",
+                                                  "title": "frame",
+                                                  "description": "Selector of the iframe that holds the element. Use a list for nested iframes, from the outer one to the inner one. The first match is used at each level. Applies to this step only. Works only in a browser.",
+                                                  "anyOf": [
+                                                    {
+                                                      "title": "One frame",
+                                                      "type": "string",
+                                                      "minLength": 1,
+                                                      "pattern": "\\S"
+                                                    },
+                                                    {
+                                                      "title": "Nested frames",
+                                                      "type": "array",
+                                                      "minItems": 1,
+                                                      "items": {
+                                                        "type": "string",
+                                                        "minLength": 1,
+                                                        "pattern": "\\S"
+                                                      }
+                                                    }
+                                                  ],
+                                                  "examples": [
+                                                    "#checkout",
+                                                    [
+                                                      "#outer",
+                                                      "iframe[name=inner]"
+                                                    ]
                                                   ]
                                                 },
                                                 "elementAria": {
@@ -142193,6 +142867,36 @@
                                       "elementAria": {
                                         "type": "string",
                                         "description": "Computed accessible name of the element per ARIA specification. Supports exact match or regex pattern using /pattern/ syntax."
+                                      },
+                                      "frame": {
+                                        "$schema": "http://json-schema.org/draft-07/schema#",
+                                        "title": "frame",
+                                        "description": "Selector of the iframe that holds the element. Use a list for nested iframes, from the outer one to the inner one. The first match is used at each level. Applies to this step only. Works only in a browser.",
+                                        "anyOf": [
+                                          {
+                                            "title": "One frame",
+                                            "type": "string",
+                                            "minLength": 1,
+                                            "pattern": "\\S"
+                                          },
+                                          {
+                                            "title": "Nested frames",
+                                            "type": "array",
+                                            "minItems": 1,
+                                            "items": {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "pattern": "\\S"
+                                            }
+                                          }
+                                        ],
+                                        "examples": [
+                                          "#checkout",
+                                          [
+                                            "#outer",
+                                            "iframe[name=inner]"
+                                          ]
+                                        ]
                                       }
                                     },
                                     "examples": [
