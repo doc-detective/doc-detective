@@ -131,6 +131,26 @@ for (const bidi of [false, true]) {
       assert.equal(result.status, "PASS", result.description);
     });
 
+    it("prints the last error once when the browser won't enter the frame", async function () {
+      const driver = fakeDriver(page, { bidi });
+      const { switchToFrame } = driver;
+      driver.switchToFrame = async (element) => {
+        if (element) throw new Error("connection lost");
+        await switchToFrame(element);
+      };
+      const printed = [];
+      const { error } = console;
+      console.error = (line) => printed.push(line);
+      let result;
+      try {
+        result = await find(driver, { selector: "#pay", frame: "#checkout", timeout: 250 });
+      } finally {
+        console.error = error;
+      }
+      assert.equal(result.description, "Couldn't find frame `#checkout`.");
+      assert.deepEqual(printed, ["Error entering frame `#checkout`: connection lost"]);
+    });
+
     for (const [name, run] of Object.entries(actions)) {
       for (const [problem, frame, message] of [
         ["a missing frame", "#nope", "Couldn't find frame `#nope`."],

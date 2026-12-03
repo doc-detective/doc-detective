@@ -1,6 +1,8 @@
 // Reach elements inside iframes (ADR 01255). A step enters its `frame` after it
 // switches windows, which resets the frame, and leaves in a `finally`, so the
 // next step starts at the top page.
+import { diag } from "../../cliOutput.js";
+
 export { frameConflict, enterFrames };
 
 const FINDING_FIELDS = [
@@ -59,6 +61,7 @@ async function enterFrames({
   let scope = driver;
   for (const [i, selector] of selectors.entries()) {
     let entered: any;
+    let lastError: any;
     // do/while so `timeout: 0` checks once, now (ADR 01090).
     do {
       try {
@@ -79,13 +82,16 @@ async function enterFrames({
           await driver.switchToFrame(element);
           entered = handle;
         }
-      } catch {
+        lastError = undefined;
+      } catch (error: any) {
         // The page replaced the frame while the step entered it. Look again.
+        lastError = error;
       }
       if (entered || Date.now() >= deadline) break;
       await new Promise((resolve) => setTimeout(resolve, 100));
     } while (Date.now() < deadline);
     if (!entered) {
+      if (lastError) diag(`Error entering frame \`${selector}\`: ${lastError.message ?? lastError}`);
       await leave();
       return { error: `Couldn't find frame \`${selector}\`${i > 0 ? ` inside \`${selectors[i - 1]}\`` : ""}.` };
     }
@@ -96,5 +102,7 @@ async function enterFrames({
 
 async function topContext(driver: any): Promise<any> {
   const handle = await driver.getWindowHandle();
-  return (await driver.browsingContexts()).find((context: any) => context.contextId === handle);
+  const top = (await driver.browsingContexts()).find((context: any) => context.contextId === handle);
+  if (!top) throw new Error(`the browser lists no page for window ${handle}.`);
+  return top;
 }
