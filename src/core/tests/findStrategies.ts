@@ -788,7 +788,13 @@ async function findElementByCriteria({
           }
 
           if (elementAria) {
-            checks.push(element.getComputedLabel());
+            // Chrome computes a name only through the session, for an element
+            // of the frame it switched to (frames.ts).
+            checks.push(
+              driver.isFrame
+                ? driver.browser.getElementComputedLabel(element.elementId)
+                : element.getComputedLabel()
+            );
             checkTypes.push({ type: "elementAria", value: elementAria });
           }
 

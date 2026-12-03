@@ -54,6 +54,25 @@
         },
         {
           "find": "Reveal by object"
+        },
+        {
+          "description": "`frame` finds and clicks inside an iframe on a device too (ADR 01255).",
+          "goTo": "http://10.0.2.2:8092/iframe-parent.html"
+        },
+        {
+          "click": {
+            "selector": "#pay",
+            "frame": "#checkout"
+          }
+        },
+        {
+          "find": {
+            "elementText": "Paid in the frame",
+            "frame": "#checkout"
+          }
+        },
+        {
+          "find": "Top page not paid"
         }
       ]
     }

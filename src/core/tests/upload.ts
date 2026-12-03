@@ -5,6 +5,7 @@ import { resolveTargetSurface } from "./activeSurface.js";
 import type { ActiveSurfaceTracker } from "./activeSurface.js";
 import { switchToSurface } from "./browserSurface.js";
 import { findElementByCriteria } from "./findStrategies.js";
+import { frameConflict, enterFrames } from "./frames.js";
 import { invalidStepMessage, isDeviceWebContext } from "../utils.js";
 import { buildConditionContext, evaluateImplicitAssertions } from "../routing.js";
 
@@ -55,11 +56,13 @@ async function upload({
 
   const isValidStep = validate({ schemaKey: "step_v3", object: step });
   if (!isValidStep.valid) return end("FAIL", invalidStepMessage(step));
-  const { path: paths, surface, ...criteria } = isValidStep.object.upload;
+  const { path: paths, surface, frame, ...criteria } = isValidStep.object.upload;
 
   const target = resolveTargetSurface({ surface, tracker: surfaceTracker, driver, appSession, processRegistry });
   if (target.kind === "error") return end("FAIL", target.message);
   if (target.kind !== "browser") return end("FAIL", "Couldn't upload: `upload` works only in a browser.");
+  const conflict = frameConflict({ ...criteria, frame }, target.kind);
+  if (conflict) return end("FAIL", conflict);
   if (target.surface !== undefined) {
     const switched = await switchToSurface(driver, target.surface);
     if (!switched.ok) return end("FAIL", switched.message);
@@ -77,7 +80,32 @@ async function upload({
     if (stats.isDirectory()) return end("FAIL", `Couldn't upload \`${file}\`: it's a folder.`);
   }
 
-  const { element, error } = await findElementByCriteria({ ...criteria, driver });
+  const entered = await enterFrames({ driver, frame, timeout: criteria.timeout });
+  try {
+    return await uploadInBrowser({ criteria, entered, files, result, end });
+  } finally {
+    await entered.leave?.();
+  }
+}
+
+// Finds the input in the page or the frame, and sets its files.
+async function uploadInBrowser({
+  criteria,
+  entered,
+  files,
+  result,
+  end,
+}: {
+  criteria: any;
+  entered: Awaited<ReturnType<typeof enterFrames>>;
+  files: string[];
+  result: any;
+  end: (status: string, description: string) => any;
+}) {
+  const { scope } = entered;
+  const { element, error } = entered.error !== undefined
+    ? { element: null, error: entered.error }
+    : await findElementByCriteria({ ...criteria, timeout: entered.timeout, driver: scope });
   result.outputs.found = !!element;
   Object.assign(
     result,
@@ -89,12 +117,12 @@ async function upload({
   if (!element) return end("FAIL", error || "Couldn't find an element.");
 
   try {
-    const found = await driver.execute(findFileInput, element);
+    const found = await scope.execute(findFileInput, element);
     if (!found) {
       return end("FAIL", "Couldn't upload: the element isn't a file input. Set `selector` to the `<input type=\"file\">`.");
     }
-    const input = await driver.$(found);
-    if (!(await driver.execute(prepareFileInput, input, files.length))) {
+    const input = await scope.$(found);
+    if (!(await scope.execute(prepareFileInput, input, files.length))) {
       return end("FAIL", `Couldn't upload ${files.length} files: the file input accepts one. Set \`path\` to one file.`);
     }
     // WebDriver takes several files as one newline-separated string.

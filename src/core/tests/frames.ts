@@ -1,0 +1,97 @@
+// Reach elements inside iframes (ADR 01255). A step enters its `frame` after it
+// switches windows, which resets the frame, and leaves in a `finally`, so the
+// next step starts at the top page.
+export { frameConflict, enterFrames };
+
+const FINDING_FIELDS = [
+  "selector",
+  "elementText",
+  "elementId",
+  "elementTestId",
+  "elementClass",
+  "elementAttribute",
+  "elementAria",
+];
+
+// Why these fields can't be used with `frame`, or undefined.
+function frameConflict(fields: any, surfaceKind: string): string | undefined {
+  if (fields?.frame === undefined) return undefined;
+  if (surfaceKind !== "browser") return "Couldn't use `frame`: it works only in a browser.";
+  if (fields.elementImage) return "Couldn't use `frame` with `elementImage`. Remove one of them.";
+  if (!FINDING_FIELDS.some((field) => fields[field])) {
+    return "Couldn't use `frame`: set `selector`, `elementText`, or another finding field.";
+  }
+  return undefined;
+}
+
+type Entered = {
+  error?: undefined;
+  // What to search and run scripts with: the driver, or Chrome's frame handle.
+  scope: any;
+  // What's left of the step's timeout for finding the element.
+  timeout: number;
+  // Goes back to the top page. Never throws, and is safe to call again.
+  leave: () => Promise<void>;
+};
+
+type NotEntered = { error: string; scope?: undefined; timeout?: undefined; leave?: undefined };
+
+async function enterFrames({
+  driver,
+  frame,
+  timeout = 5000,
+}: {
+  driver: any;
+  frame?: string | string[];
+  timeout?: number;
+}): Promise<Entered | NotEntered> {
+  if (frame === undefined) return { scope: driver, timeout, leave: async () => {} };
+
+  const deadline = Date.now() + timeout;
+  const leave = async () => {
+    try {
+      await driver.switchToFrame(null);
+    } catch {
+      // The step closed the window, so there's no frame left to leave.
+    }
+  };
+  const selectors = [frame].flat();
+  let scope = driver;
+  for (const [i, selector] of selectors.entries()) {
+    let entered: any;
+    // do/while so `timeout: 0` checks once, now (ADR 01090).
+    do {
+      try {
+        const [element] = await scope.$$(selector);
+        if (element) {
+          if (!/^i?frame$/i.test(await element.getTagName())) {
+            await leave();
+            return { error: `Couldn't use \`${selector}\` as a frame: it isn't an iframe.` };
+          }
+          // Classic WebDriver searches and runs scripts in the frame it
+          // switched to. A BiDi session does both at the top page, so it needs
+          // the frame's handle. It still needs the classic switch to compute an
+          // accessible name.
+          const handle = driver.isBidi ? await (i === 0 ? await topContext(driver) : scope).frame(element) : driver;
+          await driver.switchToFrame(element);
+          entered = handle;
+        }
+      } catch {
+        // The page replaced the frame while the step entered it. Look again.
+      }
+      if (entered || Date.now() >= deadline) break;
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    } while (Date.now() < deadline);
+    if (!entered) {
+      await leave();
+      return { error: `Couldn't find frame \`${selector}\`${i > 0 ? ` inside \`${selectors[i - 1]}\`` : ""}.` };
+    }
+    scope = entered;
+  }
+  return { scope, timeout: Math.max(0, deadline - Date.now()), leave };
+}
+
+async function topContext(driver: any): Promise<any> {
+  const handle = await driver.getWindowHandle();
+  return (await driver.browsingContexts()).find((context: any) => context.contextId === handle);
+}

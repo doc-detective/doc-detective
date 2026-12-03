@@ -37,6 +37,7 @@ async function dereferenceSchemas() {
     "dragAndDrop_v3.schema.json",
     "elementImage_v3.schema.json",
     "find_v3.schema.json",
+    "frame_v3.schema.json",
     "goTo_v3.schema.json",
     "loadCookie_v3.schema.json",
     "loadState_v3.schema.json",

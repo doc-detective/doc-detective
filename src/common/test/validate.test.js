@@ -3352,7 +3352,7 @@ import { schemas } from "../dist/index.js";
         expect(result.errors).to.include('/find/click must be equal to one of the allowed values ({"allowedValues":["left","right","middle"]})');
       });
 
-      for (const locator of ["selector", "elementText", "elementId", "elementTestId", "elementClass", "elementAttribute", "elementAria", "elementImage"]) {
+      for (const locator of ["selector", "elementText", "elementId", "elementTestId", "elementClass", "elementAttribute", "elementAria", "elementImage", "frame"]) {
         it(`rejects find.type with its own ${locator}, and names it`, function () {
           const value = locator === "elementAttribute" ? { a: "b" } : "x";
           const object = { find: { selector: "#a", type: { keys: "x", [locator]: value } } };
@@ -7371,6 +7371,48 @@ import { schemas } from "../dist/index.js";
         expect(validate({ schemaKey, object: wrap([" \t"]) }).valid).to.be.false;
       });
     }
+  });
+
+  // ADR 01255.
+  describe("frame", function () {
+    const steps = (frame) => [
+      { find: { elementText: "Pay", frame } },
+      { click: { selector: "#pay", frame } },
+      { type: { keys: "4242", selector: "#card", frame } },
+      { upload: { selector: "#receipt", path: "a.pdf", frame } },
+    ];
+
+    it("accepts one selector or a list, and keeps it as authored", function () {
+      for (const frame of ["#checkout", ["#outer", "iframe[name=inner]"]]) {
+        for (const step of steps(frame)) {
+          const result = validate({ schemaKey: "step_v3", object: step });
+          expect(result.valid, `expected valid: ${JSON.stringify(step)}: ${result.errors}`).to.be.true;
+          expect(Object.values(result.object)[0].frame).to.deep.equal(frame);
+        }
+      }
+    });
+
+    it("rejects other types, empty selectors, and an empty list", function () {
+      for (const frame of [5, true, {}, "", " ", [], [""], ["#outer", 5]]) {
+        for (const step of steps(frame)) {
+          const result = validate({ schemaKey: "step_v3", object: step });
+          expect(result.valid, `expected invalid: ${JSON.stringify(step)}`).to.be.false;
+        }
+      }
+    });
+
+    it("needs a finding field in find and click, and stays out of other element targets", function () {
+      for (const step of [
+        { find: { frame: "#checkout" } },
+        { click: { frame: "#checkout" } },
+        { dragAndDrop: { source: { selector: "#a", frame: "#checkout" }, target: "#b" } },
+        { goTo: { url: "https://example.com", waitUntil: { find: { selector: "#a", frame: "#checkout" } } } },
+        { screenshot: { path: "a.png", crop: { selector: "#a", frame: "#checkout" } } },
+      ]) {
+        const result = validate({ schemaKey: "step_v3", object: step });
+        expect(result.valid, `expected invalid: ${JSON.stringify(step)}`).to.be.false;
+      }
+    });
   });
 
   describe("elementImage", function () {

@@ -1,0 +1,16 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Iframe grandchild</title>
+  </head>
+  <body>
+    <button id="confirm">Confirm in the inner frame</button>
+    <p id="confirm-echo">Not confirmed</p>
+    <script>
+      document.getElementById("confirm").onclick = () => {
+        document.getElementById("confirm-echo").textContent = "Confirmed in the inner frame";
+      };
+    </script>
+  </body>
+</html>
