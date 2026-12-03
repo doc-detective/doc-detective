@@ -1,11 +1,15 @@
 {
   "specId": "recording-autorecord-defaults",
-  "description": "The autoRecord default per context (ADR 01177). The group config sets autoRecord false (DA8), and a spec can't unset a key, so each test runs one case of cli/auto-capture.cjs: a nested doc-detective run with no auto-capture keys, in .tmp/fac/<case>/. Headed Chrome and Firefox record with ffmpeg where the host can capture, and a host that can't adds no step and still passes; headless Firefox runs headed where the host can capture; headless Chrome with an authored record keeps only the author's; false records nothing.",
+  "description": "The autoRecord default per context (ADR 01177). The group config sets autoRecord false (DA8), and a spec can't unset a key, so each test runs one case of cli/auto-capture.cjs: a nested doc-detective run with no auto-capture keys, in .tmp/fac/<case>/. Headed Chrome and Firefox record with ffmpeg where the host can capture, and a host that can't adds no step and still passes; headless Firefox runs headed where the host can capture; headless Chrome with an authored record keeps only the author's; false records nothing. The three tests whose nested run records the screen open a page first: in a run of the whole group, which has screen recordings of its own, that makes the scheduler run them one at a time and apart from those, because macOS gives frames to only one of two screen captures started together.",
   "tests": [
     {
       "testId": "headed-chrome",
       "description": "Unset in a headed Chrome context: an ffmpeg MP4 where the host can capture.",
       "steps": [
+        {
+          "description": "Hold the display: see the spec's description.",
+          "goTo": "http://localhost:8092"
+        },
         {
           "runShell": {
             "command": "node test/core-artifacts/cli/auto-capture.cjs headed-chrome-record",
@@ -20,6 +24,10 @@
       "description": "Unset in a headed Firefox context: an ffmpeg MP4 where the host can capture.",
       "steps": [
         {
+          "description": "Hold the display: see the spec's description.",
+          "goTo": "http://localhost:8092"
+        },
+        {
           "runShell": {
             "command": "node test/core-artifacts/cli/auto-capture.cjs headed-firefox-record",
             "workingDirectory": "../../..",
@@ -32,6 +40,10 @@
       "testId": "headless-firefox",
       "description": "Unset in a headless Firefox context: run headed and recorded where the host can capture.",
       "steps": [
+        {
+          "description": "Hold the display: see the spec's description.",
+          "goTo": "http://localhost:8092"
+        },
         {
           "runShell": {
             "command": "node test/core-artifacts/cli/auto-capture.cjs headless-firefox",

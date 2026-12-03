@@ -36,6 +36,10 @@ const authored = (report) => steps(report).filter((s) => uiSteps.some((u) => u.s
 const autoRecording = (report) => contexts(report)[0]?.autoRecording;
 const savedRecording = (report, rec) =>
   /\.mp4$/i.test(rec?.recordingPath ?? "") && fs.existsSync(path.join(report.runDir, rec.recordingPath));
+// What the automatic recording reported, for the case's output: a SKIPPED one
+// passes some cases, and its reason is nowhere else in the job log.
+const describeRecording = (rec) =>
+  rec ? JSON.stringify({ result: rec.result, resultDescription: rec.resultDescription, recordingPath: rec.recordingPath }) : "none";
 
 // Every authored UI step has an image in the run folder, and the first is 01-….
 // The step's field is autoScreenshotPath; the pre-5.0 name is gone (ADR 01184).
@@ -376,7 +380,8 @@ try {
 if (report) c.check(report, check, dir, String(run.stderr));
 if (failures.length > 0) {
   console.error(`Case ${name} failed:\n- ${failures.join("\n- ")}`);
+  if (report) console.error(`autoRecording: ${describeRecording(autoRecording(report))}`);
   console.error(`stderr: ${String(run.stderr).slice(-3000)}`);
   process.exit(1);
 }
-console.log(`Case ${name}: passed.`);
+console.log(`Case ${name}: passed. autoRecording: ${describeRecording(autoRecording(report))}`);
