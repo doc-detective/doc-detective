@@ -17,7 +17,8 @@ function isFileInput(el: any): boolean {
   return el.localName === "input" && el.type === "file";
 }
 
-// The file input for an element: itself, or the control of the label around it.
+// The file input for an element: itself, or the control of the label it is or
+// is inside.
 function findFileInput(el: any): any {
   const isFile = (node: any) => node?.localName === "input" && node.type === "file";
   if (isFile(el)) return el;
@@ -71,11 +72,17 @@ async function upload({
   // The file is on this host, not on the device.
   if (isDeviceWebContext(driver)) return end("SKIPPED", "Skipped: `upload` can't run in a mobile browser.");
 
-  // Detection resolved relative paths against the spec. A step from getRunner()
+  // Resolving the spec's paths made them absolute. A step from getRunner()
   // has none, so resolve against the working directory.
   const files: string[] = [paths].flat().map((file: string) => path.resolve(file));
   for (const file of files) {
-    const stats = fs.statSync(file, { throwIfNoEntry: false });
+    let stats: fs.Stats | undefined;
+    try {
+      stats = fs.statSync(file, { throwIfNoEntry: false });
+    } catch {
+      // Such as a folder on the way that this user can't open.
+      return end("FAIL", `Couldn't upload \`${file}\`: the file can't be read.`);
+    }
     if (!stats) return end("FAIL", `Couldn't upload \`${file}\`: the file doesn't exist.`);
     if (stats.isDirectory()) return end("FAIL", `Couldn't upload \`${file}\`: it's a folder.`);
   }

@@ -8589,6 +8589,14 @@
       "page": "/reference/docs-as-tests/navigation-interaction#type-hello"
     },
     {
+      "example": "nav-upload-array",
+      "page": "/reference/docs-as-tests/navigation-interaction#path-receipttxt-invoicetxt"
+    },
+    {
+      "example": "nav-upload-string",
+      "page": "/reference/docs-as-tests/navigation-interaction#path-receipttxt"
+    },
+    {
       "example": "nav-wait-false",
       "page": "/reference/docs-as-tests/navigation-interaction#wait-false"
     },
@@ -9483,6 +9491,14 @@
       "page": "/reference/docs-as-tests/navigation-interaction#type-hello"
     },
     {
+      "example": "nav-upload-array",
+      "page": "/reference/docs-as-tests/navigation-interaction#path-receipttxt-invoicetxt"
+    },
+    {
+      "example": "nav-upload-string",
+      "page": "/reference/docs-as-tests/navigation-interaction#path-receipttxt"
+    },
+    {
       "example": "nav-wait-false",
       "page": "/reference/docs-as-tests/navigation-interaction#wait-false"
     },
@@ -10349,6 +10365,14 @@
     {
       "example": "nav-type-string",
       "page": "/reference/docs-as-tests/navigation-interaction#type-hello"
+    },
+    {
+      "example": "nav-upload-array",
+      "page": "/reference/docs-as-tests/navigation-interaction#path-receipttxt-invoicetxt"
+    },
+    {
+      "example": "nav-upload-string",
+      "page": "/reference/docs-as-tests/navigation-interaction#path-receipttxt"
     },
     {
       "example": "nav-wait-false",
@@ -11873,6 +11897,14 @@
     {
       "example": "nav-type-string",
       "page": "/reference/docs-as-tests/navigation-interaction#type-hello"
+    },
+    {
+      "example": "nav-upload-array",
+      "page": "/reference/docs-as-tests/navigation-interaction#path-receipttxt-invoicetxt"
+    },
+    {
+      "example": "nav-upload-string",
+      "page": "/reference/docs-as-tests/navigation-interaction#path-receipttxt"
     },
     {
       "example": "nav-wait-false",
@@ -13687,6 +13719,14 @@
       "page": "/reference/docs-as-tests/navigation-interaction#type-hello"
     },
     {
+      "example": "nav-upload-array",
+      "page": "/reference/docs-as-tests/navigation-interaction#path-receipttxt-invoicetxt"
+    },
+    {
+      "example": "nav-upload-string",
+      "page": "/reference/docs-as-tests/navigation-interaction#path-receipttxt"
+    },
+    {
       "example": "nav-wait-false",
       "page": "/reference/docs-as-tests/navigation-interaction#wait-false"
     },
@@ -15379,6 +15419,14 @@
       "page": "/reference/docs-as-tests/navigation-interaction#type-hello"
     },
     {
+      "example": "nav-upload-array",
+      "page": "/reference/docs-as-tests/navigation-interaction#path-receipttxt-invoicetxt"
+    },
+    {
+      "example": "nav-upload-string",
+      "page": "/reference/docs-as-tests/navigation-interaction#path-receipttxt"
+    },
+    {
       "example": "nav-wait-false",
       "page": "/reference/docs-as-tests/navigation-interaction#wait-false"
     },
@@ -16995,6 +17043,14 @@
     {
       "example": "nav-type-string",
       "page": "/reference/docs-as-tests/navigation-interaction#type-hello"
+    },
+    {
+      "example": "nav-upload-array",
+      "page": "/reference/docs-as-tests/navigation-interaction#path-receipttxt-invoicetxt"
+    },
+    {
+      "example": "nav-upload-string",
+      "page": "/reference/docs-as-tests/navigation-interaction#path-receipttxt"
     },
     {
       "example": "nav-wait-false",
@@ -18693,6 +18749,14 @@
     {
       "example": "nav-type-string",
       "page": "/reference/docs-as-tests/navigation-interaction#type-hello"
+    },
+    {
+      "example": "nav-upload-array",
+      "page": "/reference/docs-as-tests/navigation-interaction#path-receipttxt-invoicetxt"
+    },
+    {
+      "example": "nav-upload-string",
+      "page": "/reference/docs-as-tests/navigation-interaction#path-receipttxt"
     },
     {
       "example": "nav-wait-false",
@@ -20515,6 +20579,14 @@
     {
       "example": "nav-type-string",
       "page": "/reference/docs-as-tests/navigation-interaction#type-hello"
+    },
+    {
+      "example": "nav-upload-array",
+      "page": "/reference/docs-as-tests/navigation-interaction#path-receipttxt-invoicetxt"
+    },
+    {
+      "example": "nav-upload-string",
+      "page": "/reference/docs-as-tests/navigation-interaction#path-receipttxt"
     },
     {
       "example": "nav-wait-false",
@@ -22489,6 +22561,14 @@
     {
       "example": "nav-type-string",
       "page": "/reference/docs-as-tests/navigation-interaction#type-hello"
+    },
+    {
+      "example": "nav-upload-array",
+      "page": "/reference/docs-as-tests/navigation-interaction#path-receipttxt-invoicetxt"
+    },
+    {
+      "example": "nav-upload-string",
+      "page": "/reference/docs-as-tests/navigation-interaction#path-receipttxt"
     },
     {
       "example": "nav-wait-false",
@@ -28119,6 +28199,10 @@
       "page": "/reference/docs-as-tests/navigation-interaction#search-with-toolbar-icons"
     },
     {
+      "example": "nav-upload-array",
+      "page": "/reference/docs-as-tests/navigation-interaction#path-receipttxt-invoicetxt"
+    },
+    {
       "example": "nav-wait-load",
       "page": "/reference/docs-as-tests/navigation-interaction#wait-for-a-slow-page-to-load"
     },
@@ -28307,6 +28391,10 @@
     {
       "example": "nav-type-selector",
       "page": "/reference/docs-as-tests/navigation-interaction#selector"
+    },
+    {
+      "example": "nav-upload-string",
+      "page": "/reference/docs-as-tests/navigation-interaction#path-receipttxt"
     },
     {
       "example": "nav-wait-load",
@@ -30473,6 +30561,14 @@
       "page": "/reference/docs-as-tests/navigation-interaction#type-hello"
     },
     {
+      "example": "nav-upload-array",
+      "page": "/reference/docs-as-tests/navigation-interaction#path-receipttxt-invoicetxt"
+    },
+    {
+      "example": "nav-upload-string",
+      "page": "/reference/docs-as-tests/navigation-interaction#path-receipttxt"
+    },
+    {
       "example": "nav-wait-false",
       "page": "/reference/docs-as-tests/navigation-interaction#wait-false"
     },
@@ -31909,6 +32005,14 @@
       "page": "/reference/docs-as-tests/navigation-interaction#type-hello"
     },
     {
+      "example": "nav-upload-array",
+      "page": "/reference/docs-as-tests/navigation-interaction#path-receipttxt-invoicetxt"
+    },
+    {
+      "example": "nav-upload-string",
+      "page": "/reference/docs-as-tests/navigation-interaction#path-receipttxt"
+    },
+    {
       "example": "nav-wait-false",
       "page": "/reference/docs-as-tests/navigation-interaction#wait-false"
     },
@@ -33155,6 +33259,14 @@
       "page": "/reference/docs-as-tests/navigation-interaction#type-hello"
     },
     {
+      "example": "nav-upload-array",
+      "page": "/reference/docs-as-tests/navigation-interaction#path-receipttxt-invoicetxt"
+    },
+    {
+      "example": "nav-upload-string",
+      "page": "/reference/docs-as-tests/navigation-interaction#path-receipttxt"
+    },
+    {
       "example": "nav-wait-false",
       "page": "/reference/docs-as-tests/navigation-interaction#wait-false"
     },
@@ -34057,6 +34169,14 @@
     {
       "example": "nav-type-string",
       "page": "/reference/docs-as-tests/navigation-interaction#type-hello"
+    },
+    {
+      "example": "nav-upload-array",
+      "page": "/reference/docs-as-tests/navigation-interaction#path-receipttxt-invoicetxt"
+    },
+    {
+      "example": "nav-upload-string",
+      "page": "/reference/docs-as-tests/navigation-interaction#path-receipttxt"
     },
     {
       "example": "nav-wait-false",
@@ -36229,6 +36349,16 @@
       "page": "/reference/docs-as-tests/http-code#run-code-blocks"
     }
   ],
+  "step.upload": [
+    {
+      "example": "nav-upload-array",
+      "page": "/reference/docs-as-tests/navigation-interaction#path-receipttxt-invoicetxt"
+    },
+    {
+      "example": "nav-upload-string",
+      "page": "/reference/docs-as-tests/navigation-interaction#path-receipttxt"
+    }
+  ],
   "step.variables": [
     {
       "example": "data-api-token",
@@ -38237,6 +38367,14 @@
     {
       "example": "nav-type-string",
       "page": "/reference/docs-as-tests/navigation-interaction#type-hello"
+    },
+    {
+      "example": "nav-upload-array",
+      "page": "/reference/docs-as-tests/navigation-interaction#path-receipttxt-invoicetxt"
+    },
+    {
+      "example": "nav-upload-string",
+      "page": "/reference/docs-as-tests/navigation-interaction#path-receipttxt"
     },
     {
       "example": "nav-wait-false",
@@ -40531,6 +40669,14 @@
       "page": "/reference/docs-as-tests/navigation-interaction#type-hello"
     },
     {
+      "example": "nav-upload-array",
+      "page": "/reference/docs-as-tests/navigation-interaction#path-receipttxt-invoicetxt"
+    },
+    {
+      "example": "nav-upload-string",
+      "page": "/reference/docs-as-tests/navigation-interaction#path-receipttxt"
+    },
+    {
       "example": "nav-wait-false",
       "page": "/reference/docs-as-tests/navigation-interaction#wait-false"
     },
@@ -42337,6 +42483,14 @@
       "page": "/reference/docs-as-tests/navigation-interaction#type-hello"
     },
     {
+      "example": "nav-upload-array",
+      "page": "/reference/docs-as-tests/navigation-interaction#path-receipttxt-invoicetxt"
+    },
+    {
+      "example": "nav-upload-string",
+      "page": "/reference/docs-as-tests/navigation-interaction#path-receipttxt"
+    },
+    {
       "example": "nav-wait-false",
       "page": "/reference/docs-as-tests/navigation-interaction#wait-false"
     },
@@ -42775,6 +42929,18 @@
     {
       "example": "sessions-surface-process",
       "page": "/reference/docs-as-tests/sessions-surfaces#process-descriptor-closed-by-name"
+    }
+  ],
+  "upload.path (array)": [
+    {
+      "example": "nav-upload-array",
+      "page": "/reference/docs-as-tests/navigation-interaction#path-receipttxt-invoicetxt"
+    }
+  ],
+  "upload.path (string)": [
+    {
+      "example": "nav-upload-string",
+      "page": "/reference/docs-as-tests/navigation-interaction#path-receipttxt"
     }
   ],
   "waitUntil#app.delayMs": [

@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE task PUBLIC "-//OASIS//DTD DITA Task//EN" "task.dtd">
+<task id="nav-upload-array">
+  <title>Choose several files</title>
+  <taskbody>
+    <data name="doc-detective" value='test {"testId":"nav-upload-array","detectSteps":true}'/>
+    <steps>
+      <step><cmd>Go to <xref href="http://localhost:8092/upload.html" scope="external" format="html">the upload page</xref>.</cmd>
+        <info><data name="doc-detective" value='step {"goTo":"http://localhost:8092/upload.html"}'/></info></step>
+      <step><cmd>For <b>Choose files</b>, select the receipt and the invoice.</cmd>
+        <info><data name="doc-detective" value='step {"upload":{"elementText":"Choose files","path":["receipt.txt","invoice.txt"]}}'/></info></step>
+      <step><cmd>Check that <b>Got receipt.txt and invoice.txt</b> appears.</cmd></step>
+    </steps>
+    <data name="doc-detective" value="test end"/>
+  </taskbody>
+</task>

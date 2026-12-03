@@ -95,6 +95,23 @@ describe("upload", function () {
     });
   }
 
+  it("fails for a file it can't check, and sends nothing", async function () {
+    const driver = fakeDriver(input());
+    const { statSync } = fs;
+    fs.statSync = () => {
+      throw Object.assign(new Error("EACCES: permission denied"), { code: "EACCES" });
+    };
+    let result;
+    try {
+      result = await run(driver, { path: a });
+    } finally {
+      fs.statSync = statSync;
+    }
+    assert.equal(result.status, "FAIL");
+    assert.equal(result.description, `Couldn't upload \`${a}\`: the file can't be read.`);
+    assert.deepEqual(driver.sent, []);
+  });
+
   it("fails when no element matches", async function () {
     const result = await run(fakeDriver(null), { path: a });
     assert.equal(result.status, "FAIL");

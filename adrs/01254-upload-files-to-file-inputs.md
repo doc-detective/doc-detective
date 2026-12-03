@@ -62,6 +62,7 @@ A FAIL makes the run exit `1`. A run where every spec is skipped exits `2`
 | One file | PASS | ``Uploaded `/abs/avatar.png`.`` |
 | Several files | PASS | `Uploaded 2 files.` |
 | File missing | FAIL | ``Couldn't upload `/abs/avatar.png`: the file doesn't exist.`` |
+| File can't be checked, such as in a folder you can't open | FAIL | ``Couldn't upload `/abs/avatar.png`: the file can't be read.`` |
 | Path is a folder | FAIL | ``Couldn't upload `/abs/dir`: it's a folder.`` |
 | Not a file input or its label | FAIL | ``Couldn't upload: the element isn't a file input. Set `selector` to the `<input type="file">`.`` |
 | Several files, single-file input | FAIL | ``Couldn't upload 2 files: the file input accepts one. Set `path` to one file.`` |

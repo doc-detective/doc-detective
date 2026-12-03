@@ -364,6 +364,22 @@ Each example drags a widget onto a drop zone. See [`dragAndDrop`](/docs/actions/
 
 <Markdown src="examples/nav-draganddrop-objects/_variants.mdx" />
 
+## `upload` permutations
+
+Each example sets the files of a file input, then checks that the page received them. The files sit next to the example. See [`upload`](/docs/actions/upload).
+
+### `path: "receipt.txt"`
+
+**Varies:** `upload.path` · **Value:** `"receipt.txt"` · **Effect:** the step sets one file on the input it finds by selector.
+
+<Markdown src="examples/nav-upload-string/_variants.mdx" />
+
+### `path: ["receipt.txt", "invoice.txt"]`
+
+**Varies:** `upload.path` · **Value:** `["receipt.txt", "invoice.txt"]` · **Effect:** the step sets both files, in order, on the input that belongs to the label it finds by text.
+
+<Markdown src="examples/nav-upload-array/_variants.mdx" />
+
 ## `swipe` permutations
 
 Each example swipes a browser page, then checks that the page still responds. See [`swipe`](/docs/actions/swipe).
