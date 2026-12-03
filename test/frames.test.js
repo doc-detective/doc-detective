@@ -6,6 +6,7 @@ import { findElement } from "../dist/core/tests/findElement.js";
 import { clickElement } from "../dist/core/tests/click.js";
 import { typeKeys } from "../dist/core/tests/typeKeys.js";
 import { upload } from "../dist/core/tests/upload.js";
+import { registerEnvValue, resetMasking } from "../dist/core/masking.js";
 
 // A page is { selector: element }. An element is { tag } plus `page` when it's a
 // frame. `switches` records each frame switch, as "top" or the frame's selector.
@@ -187,6 +188,22 @@ for (const bidi of [false, true]) {
       });
     }
 
+    it("leaves the frame when an alert makes the first try fail", async function () {
+      const driver = fakeDriver(page, { bidi });
+      const { switchToFrame } = driver;
+      let alert = true;
+      driver.switchToFrame = async (element) => {
+        if (element === null && alert) {
+          alert = false;
+          throw new Error("unexpected alert open");
+        }
+        await switchToFrame(element);
+      };
+      const result = await find(driver, { selector: "#pay", frame: "#checkout" });
+      assert.equal(result.status, "PASS", result.description);
+      assert.deepEqual(driver.switches, ["#checkout", "top"]);
+    });
+
     it("type needs an element field", async function () {
       const result = await actions.type(fakeDriver(page, { bidi }), { frame: "#checkout" });
       assert.equal(result.status, "FAIL");
@@ -194,3 +211,37 @@ for (const bidi of [false, true]) {
     });
   });
 }
+
+describe("a `type` inside a `find`", function () {
+  afterEach(() => resetMasking());
+
+  for (const [where, tab, hiddenIn] of [
+    ["the page `find` searched", 0, "found page"],
+    ["another tab", 1, "typed page"],
+  ]) {
+    it(`hides a typed secret in ${where}`, async function () {
+      resetMasking();
+      registerEnvValue("PASSWORD", "hunter-2222");
+      const hidden = [];
+      let current = "t0";
+      const driver = {
+        state: { engine: "chrome" },
+        getWindowHandles: async () => ["t0", "t1"],
+        getWindowHandle: async () => current,
+        switchToWindow: async (handle) => (current = handle),
+        getTitle: async () => "",
+        getUrl: async () => "",
+        execute: async () => hidden.push("typed page"),
+        keys: async () => {},
+      };
+      const result = await typeKeys({
+        config: { logLevel: "silent" },
+        step: { type: { keys: "hunter-2222", surface: { browser: "chrome", tab } } },
+        driver,
+        scope: { execute: async () => hidden.push("found page") },
+      });
+      assert.equal(result.status, "PASS", result.description);
+      assert.deepEqual([...new Set(hidden)], [hiddenIn]);
+    });
+  }
+});

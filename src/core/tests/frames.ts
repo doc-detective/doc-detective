@@ -51,10 +51,12 @@ async function enterFrames({
 
   const deadline = Date.now() + timeout;
   const leave = async () => {
-    try {
-      await driver.switchToFrame(null);
-    } catch {
-      // The step closed the window, so there's no frame left to leave.
+    // An open alert makes the first try fail, and dismisses the alert. If both
+    // fail, the step closed the window, so there's no frame left to leave.
+    for (let tries = 0; tries < 2; tries++) {
+      try {
+        return await driver.switchToFrame(null);
+      } catch {}
     }
   };
   const selectors = [frame].flat();

@@ -625,12 +625,15 @@ async function typeKeys({
         "Process readiness conditions (stdio/delayMs) don't apply to a browser surface.";
       return result;
     }
+    const before = scope && (await driver.getWindowHandle().catch(() => undefined));
     const switched = await switchToSurface(driver, target.surface);
     if (!switched.ok) {
       result.status = "FAIL";
       result.description = switched.message;
       return result;
     }
+    // The scope `find` passed belongs to the page it searched, not to this one.
+    if (switched.driver !== driver || switched.handle !== before) scope = undefined;
     driver = switched.driver ?? driver;
   }
 
