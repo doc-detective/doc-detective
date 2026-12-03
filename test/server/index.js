@@ -101,16 +101,18 @@ function createServer(options = {}) {
     // Loaded here, so the server still starts before the first build.
     const { totp } = await import("../../dist/core/totp.js");
     const secret = "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ";
-    // Like most real services, accept the previous 30-second window too.
-    const codes = [totp(secret), totp(secret, Date.now() - 30_000)];
-    if (!pending.has(readCookie(req, "dd_pending")) || !codes.includes(req.body?.code)) {
+    // A CI runner can freeze for up to a minute before it sends the code, so
+    // the last four 30-second windows count.
+    const codes = [0, 1, 2, 3].map((age) => totp(secret, Date.now() - age * 30_000));
+    const id = readCookie(req, "dd_pending");
+    if (!pending.has(id) || !codes.includes(req.body?.code)) {
       return res.status(401).send(page("<p>Wrong code.</p>"));
     }
-    pending.delete(readCookie(req, "dd_pending"));
-    const id = randomUUID();
-    sessions.add(id);
+    pending.delete(id);
+    const session = randomUUID();
+    sessions.add(session);
     res.clearCookie("dd_pending", cookieOptions);
-    res.cookie("dd_session", id, cookieOptions);
+    res.cookie("dd_session", session, cookieOptions);
     res.redirect(303, "/account");
   });
   app.get("/account", (req, res) => {
