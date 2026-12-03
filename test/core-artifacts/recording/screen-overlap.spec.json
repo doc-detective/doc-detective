@@ -1,6 +1,6 @@
 {
   "specId": "recording-screen-overlap",
-  "description": "Screen captures that would overlap (ADR 01253). macOS gives frames to the first of two screen captures only, so Doc Detective never lets one starve a recording it reported as started. Each test runs one case of cli/auto-capture.cjs, a nested doc-detective run. Each opens a page first, which makes the scheduler of a run that has screen recordings of its own hold the display for it, so the nested run's captures overlap only each other.",
+  "description": "Screen captures that would overlap (ADR 01253). macOS can leave the second of two screen captures without frames, so Doc Detective never lets one starve a recording it reported as started. Each test runs one case of cli/auto-capture.cjs, a nested doc-detective run. Each opens a page first, which makes the scheduler of a run that has screen recordings of its own hold the display for it, so the nested run's captures overlap only each other.",
   "tests": [
     {
       "testId": "parallel-contexts",
