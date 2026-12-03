@@ -1209,6 +1209,43 @@ describe("buildAutoRecordStep", function () {
       expect(buildAutoRecordStep({ config, spec, test, context })).to.equal(null);
     });
 
+    // macOS gives frames to the first of two screen captures only, and the
+    // automatic one starts first (ADR 01253).
+    describe("beside an authored screen recording", function () {
+      const firefox = { name: "firefox", headless: false };
+      const chrome = { name: "chrome", headless: false };
+      const on = (platform, browser, ...records) => ({ ...ctx(browser, [goTo, ...records]), platform });
+      const build = (context, extra) =>
+        buildAutoRecordStep({ config: { ...config, ...extra }, spec, test, context });
+
+      it("adds nothing on macOS: the author's recording wins", function () {
+        for (const extra of [{}, { autoRecord: true }]) {
+          expect(build(on("mac", firefox, { record: true }), extra)).to.equal(null);
+          expect(build(on("mac", chrome, { record: { engine: "ffmpeg" } }), extra)).to.equal(null);
+          // The second of two overlapping browser recordings falls back to ffmpeg.
+          expect(build(on("mac", chrome, { record: true }, { record: true }), extra)).to.equal(null);
+        }
+      });
+
+      it("still records on macOS when the authored recording doesn't capture the screen", function () {
+        expect(build(on("mac", firefox)).record.engine).to.equal("ffmpeg");
+        expect(build(on("mac", firefox, { record: false })).record.engine).to.equal("ffmpeg");
+        expect(build(on("mac", chrome, { record: true })).record.engine).to.equal("ffmpeg");
+      });
+
+      it("ignores the synthetic step of an earlier preparation", function () {
+        const context = on("mac", firefox);
+        context.steps = [build(context), ...context.steps];
+        expect(build(context).record.engine).to.equal("ffmpeg");
+      });
+
+      it("records beside it on Windows and Linux", function () {
+        for (const platform of ["windows", "linux"]) {
+          expect(build(on(platform, firefox, { record: true })).record.engine, platform).to.equal("ffmpeg");
+        }
+      });
+    });
+
     it("records headed Chrome, Firefox, and Safari with ffmpeg", function () {
       for (const browser of [
         { name: "chrome", headless: false },

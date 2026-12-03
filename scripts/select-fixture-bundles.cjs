@@ -49,6 +49,7 @@ const BUNDLES = [
       "above-variation.spec.json",
       "annotate-timeout.spec.json",
       "recording-permutations.spec.json",
+      "screen-overlap.spec.json",
       "stale-headless.spec.json",
     ],
   },
