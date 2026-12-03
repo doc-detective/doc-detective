@@ -89,6 +89,7 @@ import { stopRecording, defaultedStopSkip } from "./tests/stopRecording.js";
 import {
   browserCaptureTitle,
   jobIsFfmpegRecording,
+  isFfmpegRecordingForScheduling,
   computeEffectiveConcurrency,
   jobExclusiveResources,
   checkSystemBinary,
@@ -4034,18 +4035,27 @@ function resolveAutoRecord({
 // browser engine for headless Chrome (whose tab it captures), and ffmpeg for
 // everything else on a desktop. Headless Chrome with an authored `record`
 // gets none — the browser engine allows one recording per context, and the
-// author's wins. `context.browser` is already the default browser when the
-// context names none (prepareContextSlot).
+// author's wins. So does a macOS context with an authored screen recording:
+// only the first of two screen captures there gets frames, and the automatic
+// one starts first (ADR 01253). `context.browser` is already the default
+// browser when the context names none (prepareContextSlot).
 function autoRecordEngine(context: any): "device" | "browser" | "ffmpeg" | null {
   if (isMobileTargetPlatform(context?.platform)) return "device";
   const browser = context?.browser;
+  const authored = (Array.isArray(context?.steps) ? context.steps : []).filter(
+    (s: any) => !s?.__autoRecord
+  );
   if (browser?.name === "chrome" && browser.headless !== false) {
-    const authored = (Array.isArray(context?.steps) ? context.steps : []).some(
-      (s: any) => !s?.__autoRecord && s?.record !== undefined && s.record !== false
-    );
-    return authored ? null : "browser";
+    return authored.some((s: any) => s?.record !== undefined && s.record !== false)
+      ? null
+      : "browser";
   }
-  return "ffmpeg";
+  const onMac = context?.platform
+    ? context.platform === "mac"
+    : process.platform === "darwin";
+  return onMac && isFfmpegRecordingForScheduling({ context: { ...context, steps: authored } })
+    ? null
+    : "ffmpeg";
 }
 
 // Build the synthetic full-context recording step for an autoRecord run, or

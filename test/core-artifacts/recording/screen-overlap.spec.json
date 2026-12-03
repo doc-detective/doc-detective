@@ -1,0 +1,57 @@
+{
+  "specId": "recording-screen-overlap",
+  "description": "Screen captures that would overlap (ADR 01253). macOS gives frames to the first of two screen captures only, so Doc Detective never lets one starve a recording it reported as started. Each test runs one case of cli/auto-capture.cjs, a nested doc-detective run. Each opens a page first, which makes the scheduler of a run that has screen recordings of its own hold the display for it, so the nested run's captures overlap only each other.",
+  "tests": [
+    {
+      "testId": "parallel-contexts",
+      "description": "Two contexts at once with `autoRecord: true`: both videos are saved.",
+      "steps": [
+        {
+          "description": "Hold the display: see the spec's description.",
+          "goTo": "http://localhost:8092"
+        },
+        {
+          "runShell": {
+            "command": "node test/core-artifacts/cli/auto-capture.cjs overlap-contexts",
+            "workingDirectory": "../../..",
+            "timeout": 300000
+          }
+        }
+      ]
+    },
+    {
+      "testId": "authored-record",
+      "description": "An authored ffmpeg `record` with `autoRecord` unset: the author's video is saved, and on macOS there's no automatic one.",
+      "steps": [
+        {
+          "description": "Hold the display: see the spec's description.",
+          "goTo": "http://localhost:8092"
+        },
+        {
+          "runShell": {
+            "command": "node test/core-artifacts/cli/auto-capture.cjs overlap-authored",
+            "workingDirectory": "../../..",
+            "timeout": 300000
+          }
+        }
+      ]
+    },
+    {
+      "testId": "nested-records",
+      "description": "Two authored ffmpeg recordings at once: the outer one is saved whole. On macOS the inner one is SKIPPED when it gets no frames.",
+      "steps": [
+        {
+          "description": "Hold the display: see the spec's description.",
+          "goTo": "http://localhost:8092"
+        },
+        {
+          "runShell": {
+            "command": "node test/core-artifacts/cli/auto-capture.cjs overlap-nested",
+            "workingDirectory": "../../..",
+            "timeout": 300000
+          }
+        }
+      ]
+    }
+  ]
+}
