@@ -1,0 +1,320 @@
+{
+  "specId": "sign-in-mfa",
+  "description": "A password and authenticator-app (TOTP) sign-in against the 8092 test server, then three separate ways to reuse it: the whole session (saveState and loadState), one cookie through a file, and one cookie through an environment variable. Logging out between them proves each one signs the browser back in. The user, password, and secret are public test values.",
+  "tests": [
+    {
+      "testId": "sign-in-mfa-firefox",
+      "description": "Sign in with a password and a TOTP code, then reuse the session three ways, in firefox.",
+      "runOn": [
+        {
+          "browsers": [
+            {
+              "name": "firefox",
+              "headless": true
+            }
+          ]
+        }
+      ],
+      "steps": [
+        {
+          "goTo": "http://localhost:8092/login"
+        },
+        {
+          "type": {
+            "selector": "#user",
+            "keys": "reader"
+          }
+        },
+        {
+          "type": {
+            "selector": "#password",
+            "keys": "test-password"
+          }
+        },
+        {
+          "click": {
+            "selector": "#sign-in"
+          }
+        },
+        {
+          "description": "The second factor is asked for.",
+          "find": {
+            "selector": "#code"
+          }
+        },
+        {
+          "description": "Generate a code from the RFC 6238 test secret, as late as possible.",
+          "runShell": "echo code",
+          "variables": {
+            "DD_MFA_CODE_FIREFOX": "totp(\"GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ\")"
+          }
+        },
+        {
+          "type": {
+            "selector": "#code",
+            "keys": "$DD_MFA_CODE_FIREFOX"
+          }
+        },
+        {
+          "click": {
+            "selector": "#verify"
+          }
+        },
+        {
+          "find": "Signed in"
+        },
+        {
+          "description": "Save the whole session.",
+          "saveState": {
+            "path": "dd_mfa_firefox.json",
+            "directory": "../../../.tmp/fixture-state",
+            "overwrite": true
+          }
+        },
+        {
+          "description": "Save only the session cookie, to a file.",
+          "saveCookie": {
+            "name": "dd_session",
+            "path": "dd_mfa_firefox.txt",
+            "directory": "../../../.tmp/fixture-state",
+            "overwrite": true
+          }
+        },
+        {
+          "description": "Save only the session cookie, to an environment variable.",
+          "saveCookie": {
+            "name": "dd_session",
+            "variable": "DD_MFA_COOKIE_FIREFOX"
+          }
+        },
+        {
+          "description": "Drop the session cookie from the browser.",
+          "goTo": "http://localhost:8092/logout"
+        },
+        {
+          "description": "The account page is closed again.",
+          "find": "Signed out"
+        },
+        {
+          "description": "Restore the whole session.",
+          "loadState": {
+            "path": "dd_mfa_firefox.json",
+            "directory": "../../../.tmp/fixture-state"
+          }
+        },
+        {
+          "description": "Open the account page with the restored session.",
+          "goTo": "http://localhost:8092/account"
+        },
+        {
+          "description": "The session still works.",
+          "find": "Signed in"
+        },
+        {
+          "description": "Drop the session cookie from the browser.",
+          "goTo": "http://localhost:8092/logout"
+        },
+        {
+          "description": "The account page is closed again.",
+          "find": "Signed out"
+        },
+        {
+          "description": "Restore the cookie from the file.",
+          "loadCookie": {
+            "name": "dd_session",
+            "path": "dd_mfa_firefox.txt",
+            "directory": "../../../.tmp/fixture-state"
+          }
+        },
+        {
+          "description": "Open the account page with the restored session.",
+          "goTo": "http://localhost:8092/account"
+        },
+        {
+          "description": "The session still works.",
+          "find": "Signed in"
+        },
+        {
+          "description": "Drop the session cookie from the browser.",
+          "goTo": "http://localhost:8092/logout"
+        },
+        {
+          "description": "The account page is closed again.",
+          "find": "Signed out"
+        },
+        {
+          "description": "Restore the cookie from the environment variable.",
+          "loadCookie": {
+            "name": "dd_session",
+            "variable": "DD_MFA_COOKIE_FIREFOX"
+          }
+        },
+        {
+          "description": "Open the account page with the restored session.",
+          "goTo": "http://localhost:8092/account"
+        },
+        {
+          "description": "The session still works.",
+          "find": "Signed in"
+        }
+      ]
+    },
+    {
+      "testId": "sign-in-mfa-chrome",
+      "description": "Sign in with a password and a TOTP code, then reuse the session three ways, in chrome.",
+      "runOn": [
+        {
+          "browsers": [
+            {
+              "name": "chrome",
+              "headless": true
+            }
+          ]
+        }
+      ],
+      "steps": [
+        {
+          "goTo": "http://localhost:8092/login"
+        },
+        {
+          "type": {
+            "selector": "#user",
+            "keys": "reader"
+          }
+        },
+        {
+          "type": {
+            "selector": "#password",
+            "keys": "test-password"
+          }
+        },
+        {
+          "click": {
+            "selector": "#sign-in"
+          }
+        },
+        {
+          "description": "The second factor is asked for.",
+          "find": {
+            "selector": "#code"
+          }
+        },
+        {
+          "description": "Generate a code from the RFC 6238 test secret, as late as possible.",
+          "runShell": "echo code",
+          "variables": {
+            "DD_MFA_CODE_CHROME": "totp(\"GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ\")"
+          }
+        },
+        {
+          "type": {
+            "selector": "#code",
+            "keys": "$DD_MFA_CODE_CHROME"
+          }
+        },
+        {
+          "click": {
+            "selector": "#verify"
+          }
+        },
+        {
+          "find": "Signed in"
+        },
+        {
+          "description": "Save the whole session.",
+          "saveState": {
+            "path": "dd_mfa_chrome.json",
+            "directory": "../../../.tmp/fixture-state",
+            "overwrite": true
+          }
+        },
+        {
+          "description": "Save only the session cookie, to a file.",
+          "saveCookie": {
+            "name": "dd_session",
+            "path": "dd_mfa_chrome.txt",
+            "directory": "../../../.tmp/fixture-state",
+            "overwrite": true
+          }
+        },
+        {
+          "description": "Save only the session cookie, to an environment variable.",
+          "saveCookie": {
+            "name": "dd_session",
+            "variable": "DD_MFA_COOKIE_CHROME"
+          }
+        },
+        {
+          "description": "Drop the session cookie from the browser.",
+          "goTo": "http://localhost:8092/logout"
+        },
+        {
+          "description": "The account page is closed again.",
+          "find": "Signed out"
+        },
+        {
+          "description": "Restore the whole session.",
+          "loadState": {
+            "path": "dd_mfa_chrome.json",
+            "directory": "../../../.tmp/fixture-state"
+          }
+        },
+        {
+          "description": "Open the account page with the restored session.",
+          "goTo": "http://localhost:8092/account"
+        },
+        {
+          "description": "The session still works.",
+          "find": "Signed in"
+        },
+        {
+          "description": "Drop the session cookie from the browser.",
+          "goTo": "http://localhost:8092/logout"
+        },
+        {
+          "description": "The account page is closed again.",
+          "find": "Signed out"
+        },
+        {
+          "description": "Restore the cookie from the file.",
+          "loadCookie": {
+            "name": "dd_session",
+            "path": "dd_mfa_chrome.txt",
+            "directory": "../../../.tmp/fixture-state"
+          }
+        },
+        {
+          "description": "Open the account page with the restored session.",
+          "goTo": "http://localhost:8092/account"
+        },
+        {
+          "description": "The session still works.",
+          "find": "Signed in"
+        },
+        {
+          "description": "Drop the session cookie from the browser.",
+          "goTo": "http://localhost:8092/logout"
+        },
+        {
+          "description": "The account page is closed again.",
+          "find": "Signed out"
+        },
+        {
+          "description": "Restore the cookie from the environment variable.",
+          "loadCookie": {
+            "name": "dd_session",
+            "variable": "DD_MFA_COOKIE_CHROME"
+          }
+        },
+        {
+          "description": "Open the account page with the restored session.",
+          "goTo": "http://localhost:8092/account"
+        },
+        {
+          "description": "The session still works.",
+          "find": "Signed in"
+        }
+      ]
+    }
+  ]
+}
