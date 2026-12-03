@@ -1,6 +1,7 @@
 import express from "express";
 import bodyParser from "body-parser";
 import fs from "node:fs";
+import { randomUUID } from "node:crypto";
 
 /**
  * Creates an echo server that can serve static content and echo back API requests
@@ -53,6 +54,74 @@ function createServer(options = {}) {
   });
   app.get("/cookies", (req, res) => {
     res.type("text").send(req.headers.cookie || "");
+  });
+
+  // Sign-in fixture: a password page, then an authenticator-app (TOTP) page, then
+  // an account page behind an `httpOnly` session cookie. The user, password, and
+  // RFC 6238 test secret are public test values. `/logout` drops the browser's
+  // cookie but keeps the session, so a spec can prove that a reloaded cookie signs
+  // it back in.
+  const pending = new Set();
+  const sessions = new Set();
+  const readCookie = (req, name) =>
+    (req.headers.cookie || "")
+      .split("; ")
+      .find((pair) => pair.startsWith(`${name}=`))
+      ?.slice(name.length + 1);
+  const page = (body) => `<!doctype html><html lang="en"><title>Sign-in fixture</title><body>${body}</body></html>`;
+  const cookieOptions = { path: "/", httpOnly: true, sameSite: "lax" };
+
+  app.get("/login", (req, res) => {
+    res.send(
+      page(
+        '<form method="post" action="/login"><label>User <input id="user" name="user"></label>' +
+          '<label>Password <input id="password" name="password" type="password"></label>' +
+          '<button id="sign-in">Sign in</button></form>'
+      )
+    );
+  });
+  app.post("/login", (req, res) => {
+    if (req.body?.user !== "reader" || req.body?.password !== "test-password") {
+      return res.status(401).send(page("<p>Wrong user or password.</p>"));
+    }
+    const id = randomUUID();
+    pending.add(id);
+    res.cookie("dd_pending", id, cookieOptions);
+    res.redirect(303, "/mfa");
+  });
+  app.get("/mfa", (req, res) => {
+    res.send(
+      page(
+        '<form method="post" action="/mfa"><label>Code <input id="code" name="code"></label>' +
+          '<button id="verify">Verify</button></form>'
+      )
+    );
+  });
+  app.post("/mfa", async (req, res) => {
+    // Loaded here, so the server still starts before the first build.
+    const { totp } = await import("../../dist/core/totp.js");
+    const secret = "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ";
+    // Like most real services, accept the previous 30-second window too.
+    const codes = [totp(secret), totp(secret, Date.now() - 30_000)];
+    if (!pending.has(readCookie(req, "dd_pending")) || !codes.includes(req.body?.code)) {
+      return res.status(401).send(page("<p>Wrong code.</p>"));
+    }
+    pending.delete(readCookie(req, "dd_pending"));
+    const id = randomUUID();
+    sessions.add(id);
+    res.clearCookie("dd_pending", cookieOptions);
+    res.cookie("dd_session", id, cookieOptions);
+    res.redirect(303, "/account");
+  });
+  app.get("/account", (req, res) => {
+    if (!sessions.has(readCookie(req, "dd_session"))) {
+      return res.status(401).send(page("<p>Signed out</p>"));
+    }
+    res.send(page("<p>Signed in</p>"));
+  });
+  app.get("/logout", (req, res) => {
+    res.clearCookie("dd_session", cookieOptions);
+    res.redirect(303, "/account");
   });
 
   // Slow page (ADR 01252): answers after a fixed 8 s, so a goTo can outlive
