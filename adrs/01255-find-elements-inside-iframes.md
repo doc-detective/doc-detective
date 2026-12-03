@@ -90,12 +90,12 @@ Checked 1 file: 0 valid, 1 invalid.
 step enters after it switches windows, because a window switch resets the frame.
 
 Every browser gets the classic WebDriver frame switch. Chrome's BiDi session ignores that switch when it
-searches and runs scripts, so there the step also searches through WebdriverIO's handle for the frame.
+searches and runs scripts. There, the step also searches through WebdriverIO's handle for the frame.
 Chrome still needs the classic switch to compute an accessible name for `elementAria`, because BiDi has no
 command for it.
 
 Entering a frame scrolls it into view when it's off screen. Firefox scrolls the pages around a cross-origin
-frame too late for a click in that frame, so without the scroll the click misses and still reports success.
+frame too late for a click in that frame. Without the scroll, the click misses and still reports success.
 
 ### Consequences
 
