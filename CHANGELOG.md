@@ -1,3 +1,21 @@
+## [5.11.0](https://github.com/doc-detective/doc-detective/compare/v5.10.0...v5.11.0) (2026-12-04)
+
+### Features
+
+* **find:** act on elements inside iframes with a frame field ([8601a1d](https://github.com/doc-detective/doc-detective/commit/8601a1d7104d3ee6ca1e8e7ec66e44e91cc9770e))
+* **find:** show an off-screen frame before entering it ([8f78932](https://github.com/doc-detective/doc-detective/commit/8f78932541918fcc4bdba33ab2c871cfc2d01461))
+* **upload:** set a file input's files with an upload action ([c89587e](https://github.com/doc-detective/doc-detective/commit/c89587efca357f54473ce612ba6758e3abd69a68)), closes [#957](https://github.com/doc-detective/doc-detective/issues/957)
+
+### Bug Fixes
+
+* **audit:** keep code text, read tables, and match encoded image paths ([ec4193c](https://github.com/doc-detective/doc-detective/commit/ec4193cfbba3623a2d66adf11c6eeccbe57936b8))
+* **audit:** read an item's text one Markdown block at a time ([3ba4a47](https://github.com/doc-detective/doc-detective/commit/3ba4a47fe0a79b9dd502d0879984ad8b089f10e9))
+* **audit:** read code spans and image paths the way authors write them ([5a569eb](https://github.com/doc-detective/doc-detective/commit/5a569eb17804e47e630312a2c7385b597baa0a97))
+* **find:** hide a secret in the page that receives it ([d34ec3b](https://github.com/doc-detective/doc-detective/commit/d34ec3b494c0cc91cbc2932fe3bdfbe4d39544ea))
+* **find:** print why the browser couldn't enter a frame ([f7dd111](https://github.com/doc-detective/doc-detective/commit/f7dd111e9c0d6d970f670cefa77267eac2941f34))
+* **recording:** run one screen capture at a time on macOS ([454be7a](https://github.com/doc-detective/doc-detective/commit/454be7aad701d5f67b1f4b54aaee25bb043934c4))
+* **upload:** fail the step when a file can't be checked ([4831ff8](https://github.com/doc-detective/doc-detective/commit/4831ff82a5004c2d294bcc0dc987b617be8532e2))
+
 ## [5.10.0](https://github.com/doc-detective/doc-detective/compare/v5.9.0...v5.10.0) (2026-12-03)
 
 ### Features
