@@ -85,9 +85,9 @@ wherever a browser step takes it: `find`, `click`, `type`, `dragAndDrop`,
 | `{ "find": { "elementText": "/^Get started$/" } }` | Fails | Fails |
 
 The table holds for Chrome and Firefox. Safari's driver reports the source text
-as the element's text, so there `Get started` passes in every form, before and
-after this change, and `GET STARTED` doesn't match by text. The source text is
-the spelling that works in every browser.
+as the element's text. There, `Get started` already passed in every form, and
+`GET STARTED` still doesn't match by text. The source text is the spelling that
+works in every browser.
 
 ### When several elements match
 
