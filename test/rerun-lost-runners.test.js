@@ -1,0 +1,90 @@
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import { createRequire } from "node:module";
+import { fileURLToPath } from "node:url";
+import { parse as parseYaml } from "yaml";
+
+const require = createRequire(import.meta.url);
+const { decide } = require("../scripts/rerun-lost-runners.cjs");
+const workflows = path.resolve(
+  path.dirname(fileURLToPath(import.meta.url)),
+  "../.github/workflows"
+);
+const readWorkflow = (file) =>
+  parseYaml(fs.readFileSync(path.join(workflows, file), "utf8"));
+
+const passed = { name: "test / Test (ubuntu-latest)", conclusion: "success" };
+const lost = { name: "fixtures / apps (macos-latest)", conclusion: "cancelled" };
+const red = { name: "fixtures / general (windows-latest)", conclusion: "failure" };
+const releaseSkipped = { name: "release", conclusion: "skipped" };
+
+describe("rerun-lost-runners", function () {
+  describe("Test runs", function () {
+    const test = (jobs) => decide({ workflow: "Test", jobs, isLatestRun: false }).rerun;
+
+    it("reruns when the only reds are cancelled jobs, latest run or not", function () {
+      assert.equal(test([passed, lost]), true);
+    });
+
+    it("leaves a run with a real failure or timeout red", function () {
+      assert.equal(test([lost, red]), false);
+      assert.equal(test([lost, { ...red, conclusion: "timed_out" }]), false);
+    });
+
+    it("leaves a run with no cancelled job alone", function () {
+      assert.equal(test([passed]), false);
+    });
+  });
+
+  describe("Release runs", function () {
+    const release = (jobs, isLatestRun = true) =>
+      decide({ workflow: "Release", jobs, isLatestRun }).rerun;
+
+    it("reruns the branch's latest run when publishing never started", function () {
+      assert.equal(release([passed, lost, releaseSkipped]), true);
+    });
+
+    it("leaves a real failure red", function () {
+      assert.equal(release([lost, red, releaseSkipped]), false);
+    });
+
+    it("doesn't rerun when a newer run exists", function () {
+      assert.equal(release([lost, releaseSkipped], false), false);
+    });
+
+    it("doesn't rerun once the release job has started", function () {
+      for (const conclusion of ["cancelled", "success"]) {
+        assert.equal(release([lost, { name: "release", conclusion }]), false);
+      }
+    });
+
+    it("doesn't rerun when the release job is missing", function () {
+      assert.equal(release([lost]), false);
+    });
+  });
+
+  describe("workflow wiring", function () {
+    it("watches both workflows by their current names", function () {
+      const { on } = readWorkflow("rerun-lost-runners.yml");
+      assert.deepEqual(on.workflow_run.workflows, [
+        readWorkflow("npm-test.yaml").name,
+        readWorkflow("release.yml").name,
+      ]);
+    });
+
+    it("gates on a job release.yml still has, with no display name", function () {
+      // The API reports a job by `name:` when set, so a rename would make every
+      // Release run look unsafe to rerun.
+      const job = readWorkflow("release.yml").jobs.release;
+      assert.ok(job);
+      assert.equal(job.name, undefined);
+    });
+
+    it("reruns first attempts of failed runs only", function () {
+      const condition = readWorkflow("rerun-lost-runners.yml").jobs.rerun.if;
+      assert.match(condition, /conclusion == 'failure'/);
+      assert.match(condition, /run_attempt == 1/);
+    });
+  });
+});

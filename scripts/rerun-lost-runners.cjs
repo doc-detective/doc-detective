@@ -1,0 +1,94 @@
+#!/usr/bin/env node
+// Decides whether a failed Test or Release run lost its hosted runners, and
+// reruns its failed jobs once if so. Called by
+// .github/workflows/rerun-lost-runners.yml. See ADR 01054 and ADR 01256.
+//
+// Set DRY_RUN=1 to print the decision without rerunning anything.
+
+const fs = require("node:fs");
+const { execFileSync } = require("node:child_process");
+
+// The caller has already checked that the run concluded `failure` on its first
+// attempt. `isLatestRun` matters only for Release runs.
+function decide({ workflow, jobs, isLatestRun }) {
+  const lost = jobs.filter((job) => job.conclusion === "cancelled");
+  const real = jobs.filter((job) =>
+    ["failure", "timed_out"].includes(job.conclusion)
+  );
+  const no = (reason) => ({ rerun: false, reason, lost });
+
+  if (real.length > 0) return no(`${real.length} job(s) really failed`);
+  if (lost.length === 0) return no("no job was cancelled");
+  if (workflow === "Release") {
+    // A release job that started may have tagged or published. A second attempt
+    // would find nothing to release, skip promotion, and turn the run green.
+    const release = jobs.find((job) => job.name === "release");
+    if (release?.conclusion !== "skipped") {
+      return no("the release job wasn't skipped, so it may have published");
+    }
+    // semantic-release won't publish from a commit behind the branch, and a
+    // rerun could displace the newer run waiting in the concurrency group.
+    if (!isLatestRun) return no("a newer Release run covers this commit");
+  }
+  return { rerun: true, reason: "only lost runners", lost };
+}
+
+function main() {
+  const { REPO, RUN_ID, WORKFLOW, WORKFLOW_ID, BRANCH, DRY_RUN } = process.env;
+  const gh = (...args) =>
+    execFileSync("gh", ["api", ...args], {
+      encoding: "utf8",
+      maxBuffer: 64 * 1024 * 1024,
+    });
+  // The jobs endpoint answers 502 for large runs often enough to matter.
+  const read = (...args) => {
+    for (let attempt = 1; ; attempt++) {
+      try {
+        return gh(...args);
+      } catch (error) {
+        if (attempt === 5) throw error;
+        Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, attempt * 3000);
+      }
+    }
+  };
+
+  const jobs = read(
+    `repos/${REPO}/actions/runs/${RUN_ID}/jobs?filter=latest&per_page=30`,
+    "--paginate",
+    "--jq",
+    ".jobs[] | {name, conclusion} | tojson"
+  )
+    .split("\n")
+    .filter(Boolean)
+    .map((line) => JSON.parse(line));
+  const isLatestRun =
+    WORKFLOW !== "Release" ||
+    read(
+      `repos/${REPO}/actions/workflows/${WORKFLOW_ID}/runs?branch=${encodeURIComponent(BRANCH)}&per_page=1`,
+      "--jq",
+      ".workflow_runs[0].id"
+    ).trim() === RUN_ID;
+
+  const { rerun, reason, lost } = decide({ workflow: WORKFLOW, jobs, isLatestRun });
+  console.log(`${rerun ? "Rerunning" : "Not rerunning"} ${WORKFLOW} run ${RUN_ID}: ${reason}.`);
+  for (const job of lost) console.log(`- ${job.name}`);
+  if (!rerun || DRY_RUN) return;
+
+  gh("-X", "POST", `repos/${REPO}/actions/runs/${RUN_ID}/rerun-failed-jobs`);
+  // Written after the POST, so a failed rerun never leaves a summary claiming one.
+  fs.appendFileSync(
+    process.env.GITHUB_STEP_SUMMARY,
+    [
+      "### Auto-rerun: lost runners",
+      `Re-ran ${WORKFLOW} run \`${RUN_ID}\` once. ${lost.length} cancelled job(s), no real failures:`,
+      ...lost.map((job) => `- ${job.name}`),
+      "",
+      "_If this recurs on one OS pool, the pool may be degrading. Investigate rather than leaning on the rerun._",
+      "",
+    ].join("\n")
+  );
+}
+
+module.exports = { decide };
+
+if (require.main === module) main();
