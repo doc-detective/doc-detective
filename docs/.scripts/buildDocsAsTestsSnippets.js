@@ -71,7 +71,12 @@ function renderVariants(files) {
     lines.push("    </Tabs>", "  </Tab>");
   }
   lines.push("</Tabs>", "");
-  return lines.join("\n");
+  // Fern inserts the snippet with `page.replace(tag, snippet)`, which reads
+  // `$$`, `$&`, "$`", and `$'` as replacement patterns. One "$`" pasted 5 MB of
+  // the page into itself, and Fern then kept serving its last good build.
+  // Double the `$` so the replacement gives back the original text.
+  // ponytail: if Fern fixes its replace, readers see `$$` here. Drop this then.
+  return lines.join("\n").replace(/\$(?=[$&`'])/g, () => "$$");
 }
 
 function main() {
