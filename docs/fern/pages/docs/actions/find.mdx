@@ -64,6 +64,8 @@ single space. Three consequences follow from this:
   find it, but another mix of case, such as `get STARTED`, doesn't. If your string fits
   several elements, `elementText` prefers one that the CSS doesn't change. A regular
   expression and `elementAria` match only the displayed form, `GET STARTED`.
+  Safari on macOS reports the HTML text as the element's text, so use `Get started`
+  in tests that run there.
 
 ## Elements inside an iframe
 

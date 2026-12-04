@@ -15,14 +15,6 @@
             "chrome",
             "firefox"
           ]
-        },
-        {
-          "platforms": [
-            "mac"
-          ],
-          "browsers": [
-            "safari"
-          ]
         }
       ],
       "steps": [
@@ -259,6 +251,78 @@
             "frame": "#framed"
           },
           "assertions": "$$outputs.element.text == \"FRAMED LABEL\""
+        }
+      ]
+    },
+    {
+      "testId": "find-text-transform-safari",
+      "description": "Safari's driver reports the source text as the element's text, so only the source text matches there.",
+      "runOn": [
+        {
+          "platforms": [
+            "mac"
+          ],
+          "browsers": [
+            "safari"
+          ]
+        }
+      ],
+      "steps": [
+        {
+          "goTo": "http://localhost:8092/find-text-transform.html"
+        },
+        {
+          "stepId": "safari-shorthand-source",
+          "find": "Get started"
+        },
+        {
+          "stepId": "safari-object-source",
+          "find": {
+            "elementText": "Get started"
+          }
+        },
+        {
+          "stepId": "safari-selector-source",
+          "find": {
+            "selector": "button",
+            "elementText": "Get started"
+          }
+        },
+        {
+          "stepId": "safari-click-shorthand-source",
+          "click": "Get started"
+        },
+        {
+          "stepId": "safari-click-object-source",
+          "click": {
+            "elementText": "Get started"
+          }
+        },
+        {
+          "stepId": "safari-every-click-landed",
+          "find": {
+            "selector": "#clicks",
+            "elementText": "xx"
+          }
+        },
+        {
+          "stepId": "safari-part-source",
+          "find": {
+            "elementText": "Read the fine print"
+          }
+        },
+        {
+          "stepId": "safari-greek-source",
+          "find": {
+            "elementText": "Έναρξη"
+          }
+        },
+        {
+          "stepId": "safari-frame-source",
+          "find": {
+            "elementText": "Framed label",
+            "frame": "#framed"
+          }
         }
       ]
     },

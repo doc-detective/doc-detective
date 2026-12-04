@@ -34,7 +34,7 @@ Which text should a plain string match?
 * Authors copy text from the page they see, or from the HTML or a Markdown
   source. Both are reasonable, and neither author can tell which one the tool
   wants.
-* The shorthand and the object form accept the same strings, in every browser.
+* The shorthand and the object form accept the same strings.
 * A spec that passes today keeps its target.
 * ADR 01061's rules hold: whole-element text, normalized whitespace, and the
   innermost element. An element with no displayed text still isn't an
@@ -84,6 +84,11 @@ wherever a browser step takes it: `find`, `click`, `type`, `dragAndDrop`,
 | `{ "find": { "elementText": "/^GET STARTED$/" } }` | Passes | Passes |
 | `{ "find": { "elementText": "/^Get started$/" } }` | Fails | Fails |
 
+The table holds for Chrome and Firefox. Safari's driver reports the source text
+as the element's text, so there `Get started` passes in every form, before and
+after this change, and `GET STARTED` doesn't match by text. The source text is
+the spelling that works in every browser.
+
 ### When several elements match
 
 * **Object form.** An element that today's rules find wins over one that only
@@ -119,7 +124,8 @@ stay cheap.
 
 ### Consequences
 
-* Good, because both spellings work, in both forms, in every browser.
+* Good, because both spellings work, in both forms, in Chrome and Firefox, and
+  the source text works in every browser.
 * Good, because specs that pass today keep their targets in the object form.
 * Neutral, because a hit in the object form costs one more round trip, about
   5 ms. A shorthand pass costs one more query.
@@ -127,6 +133,9 @@ stay cheap.
   accessible name, ID, test ID, or selector. A spec whose string names both gets
   the text one. That's the documented order, which the source-only check
   couldn't honor.
+* Bad, because the displayed text still doesn't match in Safari. Doc Detective
+  would have to work out the transformed text itself, for the element and each
+  descendant, and the source text already works.
 * Bad, because the query maps one letter to one letter. Displayed text whose
   length changes with case, such as `STRASSE` for `Straße`, doesn't match
   without a `selector`. Nor does an uppercase `Σ` whose source is a final `ς`.
@@ -138,8 +147,9 @@ stay cheap.
   both spellings, the preference order, `all`, the hidden-text and letter-case
   rules, and the query, with fake drivers.
 * [find-text-transform.spec.json](../test/core-artifacts/interactions/find-text-transform.spec.json)
-  runs `find` and `click` with both spellings in Chrome, Firefox, and Safari,
-  and the `screenshot` crop in the default browser. The page is
+  runs `find` and `click` with both spellings in Chrome and Firefox, and with
+  the source text in Safari. It runs the `screenshot` crop in the default
+  browser. The page is
   [find-text-transform.html](../test/server/public/find-text-transform.html).
 
 ## Pros and Cons of the Options

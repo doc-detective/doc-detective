@@ -496,7 +496,7 @@ function xpathLiteral(value: string) {
 // letter case, or null when `text` has no letters to fold. CSS `text-transform`
 // is invisible to XPath, so this only collects candidates: the caller compares
 // the displayed text. The length check keeps translate() off big containers.
-// ponytail: maps one letter to one letter, so displayed text that changes
+// It maps one letter to one letter, so displayed text that changes
 // length with case (ß → SS) or a final ς isn't collected. The source text is.
 function foldedTextCondition(text: string): string | null {
   const from = [...new Set(text.toLowerCase())].filter(
