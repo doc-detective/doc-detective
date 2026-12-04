@@ -39,7 +39,8 @@ The report leads with procedure steps, because those are what readers follow. Th
 ## Before you begin
 
 - Docs in a [supported format](/docs/test-docs/input-formats/overview), such as Markdown, MDX, AsciiDoc, HTML, or DITA.
-- Doc Detective 5 or later. `audit` reads the same `input`, `fileTypes`, `detectSteps`, `allowUnsafeSteps`, and `origin` settings as a run.
+- Doc Detective 5.10.0 or later. If your project installs an earlier version, `npx doc-detective audit` runs that install and fails with `unknown command 'audit'`. Update it with `npm install doc-detective@^5.10.0`, or run `npx "doc-detective@^5.10.0" audit`.
+- `audit` reads the same `input`, `fileTypes`, `detectSteps`, `allowUnsafeSteps`, and `origin` settings as a run.
 
 ## Run an audit
 
@@ -187,3 +188,4 @@ The guidance checks each template against the file's own file type. A custom fil
 - [CLI reference: `audit`](/reference/reference/cli#audit)
 - [Detected tests](/docs/test-docs/detected)
 - [Last verified on](/docs/test-docs/last-verified-on)
+- [Agent tools](/ai/ai-agents/overview), whose `/doc-detective-audit` skill has your coding assistant run `audit` and choose what to test first
