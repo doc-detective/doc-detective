@@ -8,9 +8,14 @@ on:
       - "docs/fern/**"
   workflow_dispatch:
 
+# One publish at a time, so the live check below can't pass on another run's build.
+concurrency:
+  group: publish-docs
+
 jobs:
   publish:
     runs-on: ubuntu-latest
+    timeout-minutes: 40
     permissions:
       contents: read
     steps:
@@ -20,9 +25,33 @@ jobs:
       - name: Set up Fern CLI
         uses: fern-api/setup-fern-cli@d07601425e9c9ede8745d71ca75c4c462d98755d #v1
 
-      - name: Publish docs
+      # `fern generate` succeeds once Fern accepts the upload. Fern builds the
+      # site after that. If that build fails, Fern keeps serving the old one and
+      # reports nothing here, so wait for the live site's build ID to change.
+      - name: Publish docs and wait for the new build
         env:
           FERN_TOKEN: ${{ secrets.FERN_TOKEN }}
+          SITE: https://docs.doc-detective.com
         run: |
-          cd docs
-          fern generate --docs --log-level debug
+          live_build() {
+            curl -fsS --max-time 30 --retry 5 "$SITE/" | sed -n 's/.*buildId&quot;:&quot;\([^&]*\)&quot;.*/\1/p'
+          }
+          PREVIOUS=$(live_build || true)
+          echo "Live build before publishing: ${PREVIOUS:-unknown}"
+
+          (cd docs && fern generate --docs --log-level debug)
+
+          if [ -z "$PREVIOUS" ]; then
+            echo "::error::Couldn't read the build ID from $SITE before publishing, so this run can't tell whether the new docs are live."
+            exit 1
+          fi
+          for _ in $(seq 60); do
+            BUILD=$(live_build || true)
+            if [ -n "$BUILD" ] && [ "$BUILD" != "$PREVIOUS" ]; then
+              echo "Live build: $BUILD"
+              exit 0
+            fi
+            sleep 20
+          done
+          echo "::error::Fern accepted the docs, but $SITE still serves build ${BUILD:-unknown} after 20 minutes. Check the build in the Fern dashboard, and look for a page that doesn't load in the docs preview."
+          exit 1
