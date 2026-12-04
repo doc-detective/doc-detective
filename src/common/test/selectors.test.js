@@ -193,6 +193,57 @@ describe("selectors", function () {
       expect(nodes.filter((n) => n.kind === "text").map((n) => n.text)).to.deep.equal(["Before ", " after."]);
     });
 
+    describe("statements in inline code", function () {
+      const comments = (content, mdx) => parseMarkdown(content, mdx).filter((n) => n.kind === "comment").map((n) => n.content);
+      const sample = '{/* step {"find": "sample"} */}';
+      const body = 'step {"find": "real"}';
+      const real = `{/* ${body} */}`;
+
+      for (const [name, wrap] of Object.entries({
+        paragraph: (s) => `Write ${s} here.`,
+        heading: (s) => `## The ${s} comment`,
+        "list item": (s) => `- Write ${s}.`,
+        "table cell": (s) => `| Form | Use |\n| --- | --- |\n| ${s} | Steps |`,
+        "formatted link": (s) => `Write **[the ${s} form](u)**.`,
+      })) {
+        it(`skips {/* */} in a ${name}, and reads one beside it`, function () {
+          expect(comments(wrap("`" + sample + "`"))).to.deep.equal([]);
+          expect(comments(wrap("`" + sample + "` " + real + " `" + sample + "`"))).to.deep.equal([body]);
+        });
+      }
+
+      it("skips {/* */} in a code span with several backticks", function () {
+        expect(comments("Write `` a ` " + sample + " `` here. " + real)).to.deep.equal([body]);
+      });
+
+      it("reads a statement that follows an opening marker in inline code", function () {
+        expect(comments("Open with `{/*` and close with `*/}`. " + real)).to.deep.equal([body]);
+      });
+
+      it("reads statements whose JSON holds backticks", function () {
+        const pair = 'step {"find": "a `b` c"}';
+        const lone = 'step {"find": "`"}';
+        expect(comments(`{/* ${pair} */} and {/* ${lone} */} and {/* ${lone} */}`)).to.deep.equal([pair, lone, lone]);
+        expect(comments(`Text\n[comment]: # (${lone})\n{/* ${lone} */}`)).to.deep.equal([lone, lone]);
+      });
+
+      it("reads past an opening marker with no close", function () {
+        expect(comments(`An open {/* marker.\n[comment]: # (${body})`)).to.deep.equal([body]);
+      });
+
+      for (const mdx of [false, true]) {
+        it(`skips [comment]: # on a line of inline code in ${mdx ? ".mdx" : ".md"}`, function () {
+          expect(comments("Write `a\n[comment]: # (step x)\nb` here.\n[comment]: # (step y)", mdx)).to.deep.equal(["step y"]);
+        });
+      }
+
+      it("scans many code spans in linear time", function () {
+        const start = Date.now();
+        expect(comments("`{/*` ".repeat(20000) + real)).to.deep.equal([body]);
+        expect(Date.now() - start).to.be.below(2000);
+      });
+    });
+
     it("finds nothing inside code", function () {
       const nodes = parseMarkdown('```md\n<!-- test -->\n**bold**\n```\n\nSee `<!-- step -->` and `**x**`.');
       expect(kinds(nodes)).to.deep.equal(["codeBlock", "text", "text", "text"]);
