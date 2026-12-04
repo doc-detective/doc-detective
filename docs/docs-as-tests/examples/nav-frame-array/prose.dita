@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE task PUBLIC "-//OASIS//DTD DITA Task//EN" "task.dtd">
+<task id="nav-frame-array">
+  <title>Confirm in a nested frame</title>
+  <taskbody>
+    <steps>
+      <step><cmd>Go to <xref href="http://localhost:8092/iframe-parent.html" scope="external" format="html">the checkout page</xref>.</cmd></step>
+      <step><cmd>In the innermost frame, enter Thanks as the note.</cmd></step>
+      <step><cmd>Attach your receipt as proof.</cmd></step>
+      <step><cmd>Click the confirm button in the innermost frame.</cmd></step>
+      <step><cmd>Check that the innermost frame shows the confirmation.</cmd></step>
+    </steps>
+  </taskbody>
+</task>

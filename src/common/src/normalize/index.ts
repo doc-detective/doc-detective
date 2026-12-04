@@ -40,6 +40,7 @@ import startSurface from "./startSurface.js";
 import stopRecord from "./stopRecord.js";
 import swipe from "./swipe.js";
 import typeAction from "./type.js";
+import upload from "./upload.js";
 import wait from "./wait.js";
 
 import { isWholeVariable } from "./helpers.js";
@@ -73,6 +74,7 @@ export const normalizers: Record<string, (value: any, path: string, literal: boo
   stopRecord,
   swipe,
   type: typeAction,
+  upload,
   wait,
 };
 

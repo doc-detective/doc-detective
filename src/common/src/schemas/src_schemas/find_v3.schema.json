@@ -118,6 +118,9 @@
           "elementImage": {
             "$ref": "elementImage_v3.schema.json#"
           },
+          "frame": {
+            "$ref": "frame_v3.schema.json#"
+          },
           "elementAria": {
             "type": "string",
             "description": "Computed accessible name of the element per ARIA specification. Supports exact match or regex pattern using /pattern/ syntax."
@@ -252,6 +255,17 @@
                 },
                 "errorMessage": {
                   "not": "must not set `elementImage` (`find` already locates the element)"
+                }
+              },
+              {
+                "not": {
+                  "type": "object",
+                  "required": [
+                    "frame"
+                  ]
+                },
+                "errorMessage": {
+                  "not": "must not set `frame` (`find` already locates the element)"
                 }
               }
             ]

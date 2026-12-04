@@ -37,6 +37,7 @@ async function dereferenceSchemas() {
     "dragAndDrop_v3.schema.json",
     "elementImage_v3.schema.json",
     "find_v3.schema.json",
+    "frame_v3.schema.json",
     "goTo_v3.schema.json",
     "loadCookie_v3.schema.json",
     "loadState_v3.schema.json",
@@ -64,6 +65,7 @@ async function dereferenceSchemas() {
     "swipe_v3.schema.json",
     "test_v3.schema.json",
     "type_v3.schema.json",
+    "upload_v3.schema.json",
     "wait_v3.schema.json",
     "waitUntil_v3.schema.json",
     // v2 schemas

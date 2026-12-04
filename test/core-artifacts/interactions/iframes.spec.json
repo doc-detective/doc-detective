@@ -1,0 +1,419 @@
+{
+  "specId": "iframes",
+  "description": "The `frame` field (ADR 01255) in real browsers: `find`, `click`, `type`, and `upload` act inside iframes, and the next step starts at the top page again. FAIL messages are asserted in test/frames.test.js, because a fixture can't end in FAIL.",
+  "tests": [
+    {
+      "testId": "frame-in-every-action",
+      "description": "One frame as a string. The top page has its own `#pay`, so a step that ignored `frame` would click the wrong button, and a frame that leaked would hide the top page.",
+      "runOn": [
+        {
+          "platforms": [
+            "linux",
+            "windows",
+            "mac"
+          ],
+          "browsers": [
+            "chrome",
+            "firefox"
+          ]
+        },
+        {
+          "platforms": [
+            "mac"
+          ],
+          "browsers": [
+            "safari"
+          ]
+        }
+      ],
+      "steps": [
+        {
+          "goTo": "http://localhost:8092/iframe-parent.html"
+        },
+        {
+          "find": {
+            "elementText": "Pay in the frame",
+            "frame": "#checkout"
+          }
+        },
+        {
+          "click": {
+            "selector": "#pay",
+            "frame": "#checkout"
+          }
+        },
+        {
+          "find": {
+            "elementText": "Paid in the frame",
+            "frame": "#checkout"
+          }
+        },
+        {
+          "find": "Top page not paid"
+        },
+        {
+          "type": {
+            "keys": "4242",
+            "selector": "#card",
+            "frame": "#checkout"
+          }
+        },
+        {
+          "find": {
+            "selector": "#card-echo",
+            "elementText": "Card 4242",
+            "frame": "#checkout"
+          }
+        },
+        {
+          "upload": {
+            "selector": "#receipt",
+            "path": "iframes.spec.json",
+            "frame": "#checkout"
+          }
+        },
+        {
+          "find": {
+            "elementText": "Got iframes.spec.json",
+            "frame": "#checkout"
+          }
+        },
+        {
+          "click": "#pay"
+        },
+        {
+          "find": "Top page paid"
+        }
+      ]
+    },
+    {
+      "testId": "frame-with-every-finding-field",
+      "description": "The other ways to find an element, and the effects of `find`, inside a frame.",
+      "runOn": [
+        {
+          "platforms": [
+            "linux",
+            "windows",
+            "mac"
+          ],
+          "browsers": [
+            "chrome",
+            "firefox"
+          ]
+        }
+      ],
+      "steps": [
+        {
+          "goTo": "http://localhost:8092/iframe-parent.html"
+        },
+        {
+          "find": {
+            "elementId": "pay",
+            "frame": "#checkout"
+          }
+        },
+        {
+          "find": {
+            "elementAria": "Card",
+            "frame": "#checkout"
+          }
+        },
+        {
+          "find": {
+            "elementText": "/^Pay in/",
+            "elementAttribute": {
+              "id": "pay"
+            },
+            "frame": "#checkout"
+          }
+        },
+        {
+          "find": {
+            "selector": "//button[@id='pay']",
+            "frame": "//iframe[@id='checkout']"
+          }
+        },
+        {
+          "find": {
+            "selector": "#card",
+            "frame": "#checkout",
+            "moveTo": true,
+            "click": true,
+            "type": "77"
+          }
+        },
+        {
+          "find": {
+            "elementText": "Card 77",
+            "frame": "#checkout"
+          }
+        },
+        {
+          "click": {
+            "selector": "#pay",
+            "duration": 100,
+            "frame": "#checkout"
+          }
+        },
+        {
+          "find": {
+            "elementText": "Paid in the frame",
+            "frame": "#checkout"
+          }
+        }
+      ]
+    },
+    {
+      "testId": "nested-frames",
+      "description": "A list goes from the outer frame to the inner one.",
+      "runOn": [
+        {
+          "platforms": [
+            "linux",
+            "windows",
+            "mac"
+          ],
+          "browsers": [
+            "chrome",
+            "firefox"
+          ]
+        }
+      ],
+      "steps": [
+        {
+          "goTo": "http://localhost:8092/iframe-parent.html"
+        },
+        {
+          "click": {
+            "selector": "#confirm",
+            "frame": [
+              "#checkout",
+              "iframe[name=inner]"
+            ]
+          }
+        },
+        {
+          "find": {
+            "elementText": "Confirmed in the inner frame",
+            "frame": [
+              "#checkout",
+              "iframe[name=inner]"
+            ]
+          }
+        },
+        {
+          "find": {
+            "elementText": "Not paid",
+            "frame": [
+              "#checkout"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "testId": "cross-origin-frame",
+      "description": "A frame from another origin, with another frame inside it.",
+      "runOn": [
+        {
+          "platforms": [
+            "linux",
+            "windows",
+            "mac"
+          ],
+          "browsers": [
+            "chrome",
+            "firefox"
+          ]
+        }
+      ],
+      "steps": [
+        {
+          "goTo": "http://localhost:8092/iframe-parent.html"
+        },
+        {
+          "type": {
+            "keys": "11",
+            "elementAria": "Card",
+            "frame": "#other-origin"
+          }
+        },
+        {
+          "find": {
+            "elementText": "Card 11",
+            "frame": "#other-origin"
+          }
+        },
+        {
+          "click": {
+            "elementText": "Confirm in the inner frame",
+            "frame": [
+              "#other-origin",
+              "iframe[name=inner]"
+            ]
+          }
+        },
+        {
+          "find": {
+            "elementText": "Confirmed in the inner frame",
+            "frame": [
+              "#other-origin",
+              "iframe[name=inner]"
+            ]
+          }
+        },
+        {
+          "find": {
+            "elementText": "Not paid",
+            "frame": "#checkout"
+          }
+        }
+      ]
+    },
+    {
+      "testId": "frame-in-another-tab-chrome",
+      "description": "`surface` picks the tab, then `frame` picks the frame in it.",
+      "runOn": [
+        {
+          "platforms": [
+            "linux",
+            "windows",
+            "mac"
+          ],
+          "browsers": [
+            "chrome"
+          ]
+        }
+      ],
+      "steps": [
+        {
+          "goTo": "http://localhost:8092/click-shorthand.html"
+        },
+        {
+          "goTo": {
+            "url": "http://localhost:8092/iframe-parent.html",
+            "newTab": "shop"
+          }
+        },
+        {
+          "find": {
+            "elementText": "Reveal by text",
+            "surface": {
+              "browser": "chrome",
+              "tab": 0
+            }
+          }
+        },
+        {
+          "click": {
+            "selector": "#pay",
+            "frame": "#checkout",
+            "surface": {
+              "browser": "chrome",
+              "tab": "shop"
+            }
+          }
+        },
+        {
+          "find": {
+            "elementText": "Paid in the frame",
+            "frame": "#checkout"
+          }
+        }
+      ]
+    },
+    {
+      "testId": "frame-in-another-tab-firefox",
+      "description": "`surface` picks the tab, then `frame` picks the frame in it.",
+      "runOn": [
+        {
+          "platforms": [
+            "linux",
+            "windows",
+            "mac"
+          ],
+          "browsers": [
+            "firefox"
+          ]
+        }
+      ],
+      "steps": [
+        {
+          "goTo": "http://localhost:8092/click-shorthand.html"
+        },
+        {
+          "goTo": {
+            "url": "http://localhost:8092/iframe-parent.html",
+            "newTab": "shop"
+          }
+        },
+        {
+          "find": {
+            "elementText": "Reveal by text",
+            "surface": {
+              "browser": "firefox",
+              "tab": 0
+            }
+          }
+        },
+        {
+          "click": {
+            "selector": "#pay",
+            "frame": "#checkout",
+            "surface": {
+              "browser": "firefox",
+              "tab": "shop"
+            }
+          }
+        },
+        {
+          "find": {
+            "elementText": "Paid in the frame",
+            "frame": "#checkout"
+          }
+        }
+      ]
+    },
+    {
+      "testId": "typed-secret-shows-dots-in-a-frame",
+      "description": "A field in a frame that receives a typed secret hides its text, as one on the top page does (ADR 01178). The frame has the page's origin, so the check can read it from the top page.",
+      "runOn": [
+        {
+          "platforms": [
+            "linux",
+            "windows",
+            "mac"
+          ],
+          "browsers": [
+            "chrome",
+            "firefox"
+          ]
+        }
+      ],
+      "steps": [
+        {
+          "runShell": "echo typed-secret-8642",
+          "variables": {
+            "DD_FIXTURE_SECRET": "$$stdio.stdout"
+          }
+        },
+        {
+          "goTo": "http://localhost:8092/iframe-parent.html"
+        },
+        {
+          "type": {
+            "keys": "$DD_FIXTURE_SECRET",
+            "selector": "#card",
+            "frame": "#checkout"
+          }
+        },
+        {
+          "runBrowserScript": {
+            "script": "const doc = document.querySelector('#checkout').contentDocument; const el = doc.querySelector('#card'); const s = doc.defaultView.getComputedStyle(el); const hidden = s.getPropertyValue('-webkit-text-security') === 'disc' || s.color === 'rgba(0, 0, 0, 0)'; return String(hidden) + ':' + String(el.value === 'typed-secret-8642');",
+            "output": "true:true"
+          }
+        }
+      ]
+    }
+  ]
+}

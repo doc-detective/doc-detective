@@ -1,0 +1,22 @@
+{
+  "$schema": "https://raw.githubusercontent.com/doc-detective/doc-detective/main/src/common/dist/schemas/spec_v3.schema.json",
+  "tests": [
+    {
+      "testId": "nav-upload-string",
+      "steps": [
+        {
+          "goTo": "http://localhost:8092/upload.html"
+        },
+        {
+          "upload": {
+            "selector": "#single",
+            "path": "receipt.txt"
+          }
+        },
+        {
+          "find": "Got receipt.txt"
+        }
+      ]
+    }
+  ]
+}

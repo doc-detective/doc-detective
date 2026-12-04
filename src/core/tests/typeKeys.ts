@@ -6,6 +6,8 @@ import { loadHeavyDep } from "../../runtime/loader.js";
 import { isRecordingActive } from "./ffmpegRecorder.js";
 import { log, waitForOutputMatch, invalidStepMessage } from "../utils.js";
 import { hideTypedSecret } from "./hideSecrets.js";
+import { isFileInput } from "./upload.js";
+import { frameConflict, enterFrames } from "./frames.js";
 import {
   parseSurfaceRef,
   switchToSurface,
@@ -378,6 +380,7 @@ async function typeKeys({
   processRegistry,
   appSession,
   surfaceTracker,
+  scope,
 }: {
   config: any;
   step: any;
@@ -385,6 +388,8 @@ async function typeKeys({
   processRegistry?: Map<string, any>;
   appSession?: any;
   surfaceTracker?: ActiveSurfaceTracker;
+  // The frame that `find` already entered, when its `type` runs here.
+  scope?: any;
 }) {
   // `assertions` starts empty: the no-criteria (active-element) path types into
   // the focused element with no existence check, so zero applicable specs roll
@@ -428,6 +433,12 @@ async function typeKeys({
   if (target.kind === "error") {
     result.status = "FAIL";
     result.description = target.message;
+    return result;
+  }
+  const conflict = frameConflict(step.type, target.kind);
+  if (conflict) {
+    result.status = "FAIL";
+    result.description = conflict;
     return result;
   }
   // App-surface path (native app phase A1): type into an element on the
@@ -614,14 +625,68 @@ async function typeKeys({
         "Process readiness conditions (stdio/delayMs) don't apply to a browser surface.";
       return result;
     }
+    const before = scope && (await driver.getWindowHandle().catch(() => undefined));
     const switched = await switchToSurface(driver, target.surface);
     if (!switched.ok) {
       result.status = "FAIL";
       result.description = switched.message;
       return result;
     }
+    // The scope `find` passed belongs to the page it searched, not to this one.
+    if (switched.driver !== driver || switched.handle !== before) scope = undefined;
     driver = switched.driver ?? driver;
   }
+
+  const entered = await enterFrames({ driver, frame: step.type.frame, timeout: step.type.timeout });
+  try {
+    await typeInBrowser({ config, step, driver, scope, entered, result });
+  } finally {
+    await entered.leave?.();
+  }
+  if (result.status !== "PASS") return result;
+
+  // Browser readiness (Phase 3): after typing into an EXPLICITLY referenced
+  // browser surface, wait on the requested page conditions. Unlike goTo,
+  // nothing applies by default — only the conditions the author names run,
+  // all bounded by `timeout`. (Surface-less types never ran these
+  // pre-ADR-01081 and still don't.)
+  if (target.surface !== undefined && step.type.waitUntil) {
+    const readiness = await waitForBrowserReadiness({
+      driver,
+      waitUntil: step.type.waitUntil,
+      timeout: step.type.timeout,
+      cacheDir: config?.cacheDir,
+    });
+    if (!readiness.ok) {
+      result.status = "FAIL";
+      result.description = `Typed keys, but readiness conditions weren't met: ${readiness.message}`;
+      return result;
+    }
+    result.description = "Typed keys; readiness conditions met.";
+  }
+
+  // PASS
+  return result;
+}
+
+// Focuses the element, if the step names one, and types. `scope` is the page or
+// the frame that holds it. The keys go through `driver`, to whatever is focused.
+async function typeInBrowser({
+  config,
+  step,
+  driver,
+  scope,
+  entered,
+  result,
+}: {
+  config: any;
+  step: any;
+  driver: any;
+  scope?: any;
+  entered: Awaited<ReturnType<typeof enterFrames>>;
+  result: any;
+}) {
+  scope ??= entered.scope ?? driver;
 
   // Find element to type into if any criteria are specified
   let element: any = null;
@@ -631,20 +696,22 @@ async function typeKeys({
                              step.type.elementAria || step.type.elementImage;
 
   if (hasElementCriteria) {
-    const { element: foundElement, error } = await findElementByCriteria({
-      selector: step.type.selector,
-      elementText: step.type.elementText,
-      elementId: step.type.elementId,
-      elementTestId: step.type.elementTestId,
-      elementClass: step.type.elementClass,
-      elementAttribute: step.type.elementAttribute,
-      elementAria: step.type.elementAria,
-      elementImage: step.type.elementImage,
-      // The step's own timeout bounds the search, so `0` checks once (ADR 01188).
-      timeout: step.type.timeout,
-      driver,
-      cacheDir: config?.cacheDir,
-    });
+    const { element: foundElement, error } = entered.error !== undefined
+      ? { element: null, error: entered.error }
+      : await findElementByCriteria({
+          selector: step.type.selector,
+          elementText: step.type.elementText,
+          elementId: step.type.elementId,
+          elementTestId: step.type.elementTestId,
+          elementClass: step.type.elementClass,
+          elementAttribute: step.type.elementAttribute,
+          elementAria: step.type.elementAria,
+          elementImage: step.type.elementImage,
+          // The step's own timeout bounds the search, so `0` checks once (ADR 01188).
+          timeout: entered.timeout,
+          driver: scope,
+          cacheDir: config?.cacheDir,
+        });
 
     // Compute the existence output and evaluate the implicit assertion through
     // the shared engine: found→PASS, not-found→FAIL.
@@ -671,6 +738,11 @@ async function typeKeys({
       await element.click();
     } catch (error: any) {
       result.status = "FAIL";
+      // WebDriver refuses to click a file input (ADR 01254).
+      if (await scope.execute(isFileInput, element).catch(() => false)) {
+        result.description = "Couldn't type into a file input. Use `upload` to set its file.";
+        return result;
+      }
       result.description = `Couldn't focus on element: ${error.message}`;
       return result;
     }
@@ -725,7 +797,7 @@ async function typeKeys({
   // clicked it above, and without criteria `driver.keys` types into whatever
   // is focused. A page that rejects the style doesn't fail the step.
   try {
-    await hideTypedSecret(driver, step.type.keys);
+    await hideTypedSecret(scope, step.type.keys);
   } catch (error: any) {
     log(config, "debug", `Couldn't hide the field that receives a secret: ${error?.message ?? error}`);
   }
@@ -749,26 +821,6 @@ async function typeKeys({
     result.status = "FAIL";
     result.description = `Couldn't type keys: ${error.message}.`;
     return result;
-  }
-
-  // Browser readiness (Phase 3): after typing into an EXPLICITLY referenced
-  // browser surface, wait on the requested page conditions. Unlike goTo,
-  // nothing applies by default — only the conditions the author names run,
-  // all bounded by `timeout`. (Surface-less types never ran these
-  // pre-ADR-01081 and still don't.)
-  if (target.surface !== undefined && step.type.waitUntil) {
-    const readiness = await waitForBrowserReadiness({
-      driver,
-      waitUntil: step.type.waitUntil,
-      timeout: step.type.timeout,
-      cacheDir: config?.cacheDir,
-    });
-    if (!readiness.ok) {
-      result.status = "FAIL";
-      result.description = `Typed keys, but readiness conditions weren't met: ${readiness.message}`;
-      return result;
-    }
-    result.description = "Typed keys; readiness conditions met.";
   }
 
   // PASS
