@@ -3,6 +3,7 @@ tests:
   - testId: http-mock-responses
     runOn:
       - platforms:
+          - windows
           - mac
           - linux
         browsers:

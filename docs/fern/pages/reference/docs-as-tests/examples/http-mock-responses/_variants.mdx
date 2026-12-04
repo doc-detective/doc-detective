@@ -95,7 +95,7 @@ Fetch ``/api/jobs/1`` five times. Each request gets the next response. The fifth
       <Tab title="Markdown">
 
 ```markdown title="detected.md"
-<!-- test {"testId":"http-mock-responses","detectSteps":true,"runOn":[{"platforms":["mac","linux"],"browsers":[{"name":"chrome","headless":true}]}]} -->
+<!-- test {"testId":"http-mock-responses","detectSteps":true,"runOn":[{"platforms":["windows","mac","linux"],"browsers":[{"name":"chrome","headless":true}]}]} -->
 
 # Stub a job that changes state
 
@@ -118,7 +118,7 @@ Fetch `/api/jobs/1` five times. Each request gets the next response. The fifth r
       <Tab title="MDX">
 
 ```mdx title="detected.mdx"
-{/* test {"testId":"http-mock-responses","detectSteps":true,"runOn":[{"platforms":["mac","linux"],"browsers":[{"name":"chrome","headless":true}]}]} */}
+{/* test {"testId":"http-mock-responses","detectSteps":true,"runOn":[{"platforms":["windows","mac","linux"],"browsers":[{"name":"chrome","headless":true}]}]} */}
 
 # Stub a job that changes state
 
@@ -143,7 +143,7 @@ Fetch `/api/jobs/1` five times. Each request gets the next response. The fifth r
 ```asciidoc title="detected.adoc"
 = Stub a job that changes state
 
-// (test {"testId":"http-mock-responses","detectSteps":true,"runOn":[{"platforms":["mac","linux"],"browsers":[{"name":"chrome","headless":true}]}]})
+// (test {"testId":"http-mock-responses","detectSteps":true,"runOn":[{"platforms":["windows","mac","linux"],"browsers":[{"name":"chrome","headless":true}]}]})
 
 Stub the job endpoint with four responses, sent in order. The first is `queued`, with status `202` and a `retry-after` header. The others are the list of finished stages, the `running` status, and the `done` status in `job.json`.
 
@@ -168,7 +168,7 @@ Fetch `/api/jobs/1` five times. Each request gets the next response. The fifth r
 <html lang="en">
 <head><title>Stub a job that changes state</title></head>
 <body>
-<!-- test {"testId":"http-mock-responses","detectSteps":true,"runOn":[{"platforms":["mac","linux"],"browsers":[{"name":"chrome","headless":true}]}]} -->
+<!-- test {"testId":"http-mock-responses","detectSteps":true,"runOn":[{"platforms":["windows","mac","linux"],"browsers":[{"name":"chrome","headless":true}]}]} -->
 <h1>Stub a job that changes state</h1>
 <p>Stub the job endpoint with four responses, sent in order. The first is <code>queued</code>, with status <code>202</code> and a <code>retry-after</code> header. The others are the list of finished stages, the <code>running</code> status, and the <code>done</code> status in <code>job.json</code>.</p>
 <!-- step {"mockRequest":{"url":"**/api/jobs/1","responses":[{"statusCode":202,"headers":{"retry-after":"1"},"body":"queued"},{"statusCode":202,"body":["build"]},{"body":{"status":"running"}},{"bodyPath":"job.json"}]}} -->
@@ -188,7 +188,7 @@ Fetch `/api/jobs/1` five times. Each request gets the next response. The fifth r
 Stub a job that changes state
 =============================
 
-.. test {"testId":"http-mock-responses","detectSteps":true,"runOn":[{"platforms":["mac","linux"],"browsers":[{"name":"chrome","headless":true}]}]}
+.. test {"testId":"http-mock-responses","detectSteps":true,"runOn":[{"platforms":["windows","mac","linux"],"browsers":[{"name":"chrome","headless":true}]}]}
 
 Stub the job endpoint with four responses, sent in order. The first is ``queued``, with status ``202`` and a ``retry-after`` header. The others are the list of finished stages, the ``running`` status, and the ``done`` status in ``job.json``.
 
@@ -214,7 +214,7 @@ Fetch ``/api/jobs/1`` five times. Each request gets the next response. The fifth
 <topic id="http-mock-responses">
   <title>Stub a job that changes state</title>
   <body>
-    <data name="doc-detective" value='test {"testId":"http-mock-responses","detectSteps":true,"runOn":[{"platforms":["mac","linux"],"browsers":[{"name":"chrome","headless":true}]}]}'/>
+    <data name="doc-detective" value='test {"testId":"http-mock-responses","detectSteps":true,"runOn":[{"platforms":["windows","mac","linux"],"browsers":[{"name":"chrome","headless":true}]}]}'/>
     <p>Stub the job endpoint with four responses, sent in order. The first is <codeph>queued</codeph>, with status <codeph>202</codeph> and a <codeph>retry-after</codeph> header. The others are the list of finished stages, the <codeph>running</codeph> status, and the <codeph>done</codeph> status in <codeph>job.json</codeph>.</p>
     <data name="doc-detective" value='step {"mockRequest":{"url":"**/api/jobs/1","responses":[{"statusCode":202,"headers":{"retry-after":"1"},"body":"queued"},{"statusCode":202,"body":["build"]},{"body":{"status":"running"}},{"bodyPath":"job.json"}]}}'/>
     <p>Open the test site at <codeph>http://localhost:8092/</codeph>.</p>
@@ -234,7 +234,7 @@ Fetch ``/api/jobs/1`` five times. Each request gets the next response. The fifth
       <Tab title="Markdown">
 
 ```markdown title="inline.md"
-<!-- test {"testId":"http-mock-responses","detectSteps":false,"runOn":[{"platforms":["mac","linux"],"browsers":[{"name":"chrome","headless":true}]}]} -->
+<!-- test {"testId":"http-mock-responses","detectSteps":false,"runOn":[{"platforms":["windows","mac","linux"],"browsers":[{"name":"chrome","headless":true}]}]} -->
 
 # Stub a job that changes state
 
@@ -257,7 +257,7 @@ Fetch `/api/jobs/1` five times. Each request gets the next response. The fifth r
       <Tab title="MDX">
 
 ```mdx title="inline.mdx"
-{/* test {"testId":"http-mock-responses","detectSteps":false,"runOn":[{"platforms":["mac","linux"],"browsers":[{"name":"chrome","headless":true}]}]} */}
+{/* test {"testId":"http-mock-responses","detectSteps":false,"runOn":[{"platforms":["windows","mac","linux"],"browsers":[{"name":"chrome","headless":true}]}]} */}
 
 # Stub a job that changes state
 
@@ -282,7 +282,7 @@ Fetch `/api/jobs/1` five times. Each request gets the next response. The fifth r
 ```asciidoc title="inline.adoc"
 = Stub a job that changes state
 
-// (test {"testId":"http-mock-responses","detectSteps":false,"runOn":[{"platforms":["mac","linux"],"browsers":[{"name":"chrome","headless":true}]}]})
+// (test {"testId":"http-mock-responses","detectSteps":false,"runOn":[{"platforms":["windows","mac","linux"],"browsers":[{"name":"chrome","headless":true}]}]})
 
 Stub the job endpoint with four responses, sent in order. The first is `queued`, with status `202` and a `retry-after` header. The others are the list of finished stages, the `running` status, and the `done` status in `job.json`.
 
@@ -307,7 +307,7 @@ Fetch `/api/jobs/1` five times. Each request gets the next response. The fifth r
 <html lang="en">
 <head><title>Stub a job that changes state</title></head>
 <body>
-<!-- test {"testId":"http-mock-responses","detectSteps":false,"runOn":[{"platforms":["mac","linux"],"browsers":[{"name":"chrome","headless":true}]}]} -->
+<!-- test {"testId":"http-mock-responses","detectSteps":false,"runOn":[{"platforms":["windows","mac","linux"],"browsers":[{"name":"chrome","headless":true}]}]} -->
 <h1>Stub a job that changes state</h1>
 <p>Stub the job endpoint with four responses, sent in order. The first is <code>queued</code>, with status <code>202</code> and a <code>retry-after</code> header. The others are the list of finished stages, the <code>running</code> status, and the <code>done</code> status in <code>job.json</code>.</p>
 <!-- step {"mockRequest":{"url":"**/api/jobs/1","responses":[{"statusCode":202,"headers":{"retry-after":"1"},"body":"queued"},{"statusCode":202,"body":["build"]},{"body":{"status":"running"}},{"bodyPath":"job.json"}]}} -->
@@ -327,7 +327,7 @@ Fetch `/api/jobs/1` five times. Each request gets the next response. The fifth r
 Stub a job that changes state
 =============================
 
-.. test {"testId":"http-mock-responses","detectSteps":false,"runOn":[{"platforms":["mac","linux"],"browsers":[{"name":"chrome","headless":true}]}]}
+.. test {"testId":"http-mock-responses","detectSteps":false,"runOn":[{"platforms":["windows","mac","linux"],"browsers":[{"name":"chrome","headless":true}]}]}
 
 Stub the job endpoint with four responses, sent in order. The first is ``queued``, with status ``202`` and a ``retry-after`` header. The others are the list of finished stages, the ``running`` status, and the ``done`` status in ``job.json``.
 
@@ -353,7 +353,7 @@ Fetch ``/api/jobs/1`` five times. Each request gets the next response. The fifth
 <topic id="http-mock-responses">
   <title>Stub a job that changes state</title>
   <body>
-    <data name="doc-detective" value='test {"testId":"http-mock-responses","detectSteps":false,"runOn":[{"platforms":["mac","linux"],"browsers":[{"name":"chrome","headless":true}]}]}'/>
+    <data name="doc-detective" value='test {"testId":"http-mock-responses","detectSteps":false,"runOn":[{"platforms":["windows","mac","linux"],"browsers":[{"name":"chrome","headless":true}]}]}'/>
     <p>Stub the job endpoint with four responses, sent in order. The first is <codeph>queued</codeph>, with status <codeph>202</codeph> and a <codeph>retry-after</codeph> header. The others are the list of finished stages, the <codeph>running</codeph> status, and the <codeph>done</codeph> status in <codeph>job.json</codeph>.</p>
     <data name="doc-detective" value='step {"mockRequest":{"url":"**/api/jobs/1","responses":[{"statusCode":202,"headers":{"retry-after":"1"},"body":"queued"},{"statusCode":202,"body":["build"]},{"body":{"status":"running"}},{"bodyPath":"job.json"}]}}'/>
     <p>Open the test site at <codeph>http://localhost:8092/</codeph>.</p>
@@ -381,6 +381,7 @@ Fetch ``/api/jobs/1`` five times. Each request gets the next response. The fifth
       "runOn": [
         {
           "platforms": [
+            "windows",
             "mac",
             "linux"
           ],
@@ -445,6 +446,7 @@ tests:
   - testId: http-mock-responses
     runOn:
       - platforms:
+          - windows
           - mac
           - linux
         browsers:
