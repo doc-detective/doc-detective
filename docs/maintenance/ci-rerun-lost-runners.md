@@ -22,7 +22,8 @@ counts, because a runner can be reaped after running many steps.
 
 A job that hits its `timeout-minutes` also concludes `cancelled`. If timeouts are
 the only problem, the whole run concludes `cancelled` and isn't rerun. Rerun it
-yourself with `gh run rerun <runId> --failed`.
+yourself with `gh run rerun <runId> --failed`. For a `Release` run, first check
+that it meets the three conditions below.
 
 A `Release` run must also meet all of these:
 
