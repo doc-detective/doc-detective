@@ -3,6 +3,7 @@ tests:
   - testId: http-mock-method
     runOn:
       - platforms:
+          - windows
           - mac
           - linux
         browsers:
