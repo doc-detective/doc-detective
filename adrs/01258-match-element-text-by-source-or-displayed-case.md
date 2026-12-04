@@ -138,9 +138,9 @@ stay cheap.
   both spellings, the preference order, `all`, the hidden-text and letter-case
   rules, and the query, with fake drivers.
 * [find-text-transform.spec.json](../test/core-artifacts/interactions/find-text-transform.spec.json)
-  runs `find`, `click`, and `screenshot` crop against
-  [find-text-transform.html](../test/server/public/find-text-transform.html) in
-  Chrome and Firefox, with both spellings.
+  runs `find` and `click` with both spellings in Chrome, Firefox, and Safari,
+  and the `screenshot` crop in the default browser. The page is
+  [find-text-transform.html](../test/server/public/find-text-transform.html).
 
 ## Pros and Cons of the Options
 
