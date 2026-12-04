@@ -4,64 +4,66 @@ import os from "node:os";
 import path from "node:path";
 
 import { mockRequest, restoreMocks } from "../dist/core/tests/mockRequest.js";
+import { cdpUrlPattern, connectDevTools } from "../dist/core/tests/requestInterceptor.js";
 import { resolvePaths } from "../dist/core/files.js";
 import { hasBidi } from "../dist/core/tests.js";
-import { harToMocks } from "../dist/core/utils.js";
+import { harToMocks, urlGlobToPattern } from "../dist/core/utils.js";
 
-// ADR 01225: hermetic coverage for the mockRequest action. The driver is a fake
-// with webdriverio's `mock()` shape; no browser, no BiDi socket.
+// ADR 01225 and ADR 01257: hermetic coverage for the mockRequest action. The
+// DevTools connection is a fake that pauses requests the way Chrome does: by the
+// CDP patterns it was given. No browser, no socket.
 
 const config = { logLevel: "silent" };
 
-function fakeMock() {
-  const handlers = {};
-  const mock = {
-    responds: [],
-    restored: false,
-    respond(body, params) {
-      mock.responds.push({ body, params });
-      return mock;
+// base::MatchPattern, which Chrome applies to a CDP `urlPattern`.
+const cdpMatches = (pattern, url) =>
+  new RegExp(`^${pattern.replace(/[.+^${}()|[\]\\]/g, "\\$&").replace(/\*/g, ".*").replace(/\?/g, ".?")}$`, "s").test(url);
+
+function fakeDevTools({ targets = [], failOn } = {}) {
+  const cdp = {
+    sent: [], // [method, params, sessionId]
+    closed: false,
+    patterns: new Map(), // sessionId (undefined for the browser) → url patterns
+    onPaused: undefined,
+    async send(method, params = {}, sessionId) {
+      cdp.sent.push([method, params, sessionId]);
+      if (failOn?.(method, params, sessionId)) throw new Error(`${method} failed`);
+      if (method === "Fetch.enable") cdp.patterns.set(sessionId, params.patterns);
+      if (method === "Target.getTargets") return { targetInfos: targets };
+      if (method === "Target.attachToTarget") return { sessionId: `s-${params.targetId}` };
+      return {};
     },
-    on(event, handler) {
-      handlers[event] = handler;
-      return mock;
+    close() {
+      cdp.closed = true;
     },
-    async restore() {
-      mock.restored = true;
-      return mock;
-    },
-    // Simulate the browser answering one request. Like webdriverio, read the
-    // latest respond() call: body first, then headers, then status.
-    answer() {
-      const last = mock.responds.at(-1);
-      const call = (v) => (typeof v === "function" ? v({}) : v);
-      const answered = last && {
-        body: call(last.body),
-        headers: call(last.params.headers),
-        statusCode: call(last.params.statusCode),
+    // One browser request. Resolves to "not paused", "continued", "failed", or the answer.
+    async request(url, { method = "GET", sessionId } = {}) {
+      const paused = (cdp.patterns.get(sessionId) ?? []).some((p) => cdpMatches(p.urlPattern, url));
+      if (!paused) return "not paused";
+      const from = cdp.sent.length;
+      const [bare, fragment] = url.split("#");
+      const request = { url: bare, method, ...(fragment ? { urlFragment: `#${fragment}` } : {}) };
+      await cdp.onPaused({ requestId: "r1", request }, sessionId);
+      const last = cdp.sent.slice(from).at(-1);
+      assert.equal(last[1].requestId, "r1");
+      assert.equal(last[2], sessionId, "answered on the session that paused it");
+      if (last[0] === "Fetch.continueRequest") return "continued";
+      if (last[0] === "Fetch.failRequest") return "failed";
+      const { responseCode, responseHeaders, body } = last[1];
+      return {
+        statusCode: responseCode,
+        headers: Object.fromEntries((responseHeaders ?? []).map(({ name, value }) => [name, value])),
+        body: Buffer.from(body ?? "", "base64").toString(),
       };
-      handlers.overwrite?.({});
-      return answered;
     },
   };
-  return mock;
+  return cdp;
 }
 
-function fakeDriver() {
-  const driver = { isBidi: true, state: {}, mocks: [], mockCalls: [] };
-  driver.mock = async (url, filter) => {
-    driver.mockCalls.push({ url, filter });
-    const mock = fakeMock();
-    driver.mocks.push(mock);
-    return mock;
-  };
-  // webdriverio's command overrides and the two BiDi release commands.
-  driver.overrides = {};
-  driver.overwriteCommand = (name, fn) => {
-    driver.overrides[name] = fn;
-  };
-  driver.sent = [];
-  driver.networkContinueResponse = async (params) => driver.sent.push(["continueResponse", params]);
+function fakeDriver(options) {
+  const driver = { isBidi: true, state: {}, cdp: fakeDevTools(options), connects: 0 };
+  // webdriverio's own mocks make Chrome pause every request (ADR 01257).
+  driver.mock = () => assert.fail("mockRequest must not use webdriverio's mock()");
   return driver;
 }
 
@@ -73,9 +75,14 @@ const run = (mockRequestValue, { driver = fakeDriver(), ...opts } = {}) =>
     driver,
     browserName: "browserName" in opts ? opts.browserName : "chrome",
     hasBidi,
-  }).then(
-    (result) => ({ result, driver })
-  );
+    connect: async (d) => {
+      d.connects += 1;
+      if (opts.connectError) throw new Error(opts.connectError);
+      return d.cdp;
+    },
+  }).then((result) => ({ result, driver }));
+
+const HOST = "http://localhost:8092";
 
 describe("mockRequest action", function () {
   let dir;
@@ -105,7 +112,7 @@ describe("mockRequest action", function () {
     const { result, driver } = await run({ url: "**/x" }, { browserName: "firefox" });
     assert.equal(result.status, "SKIPPED");
     assert.equal(result.description, "Skipped: `firefox` can't mock requests.");
-    assert.equal(driver.mockCalls.length, 0);
+    assert.equal(driver.connects, 0);
   });
 
   it("names Safari, not its webkit runtime name, when it skips", async function () {
@@ -114,40 +121,62 @@ describe("mockRequest action", function () {
     assert.equal(result.description, "Skipped: `safari` can't mock requests.");
   });
 
+  // The bug this guards: a mock used to pause every request, page loads
+  // included, and Chrome sometimes never continued the page load.
+  it("never pauses a page load its mock can't match", async function () {
+    for (const url of ["**/api/plans*", `${HOST}/api/plans`, "/api/plans", "**/api/:id"]) {
+      const { driver } = await run({ url });
+      assert.equal(await driver.cdp.request(`${HOST}/`), "not paused", url);
+      assert.equal(await driver.cdp.request(`${HOST}/find-click.html`), "not paused", url);
+    }
+  });
+
+  it("pauses requests only, never responses", async function () {
+    const { driver } = await run({ url: "**/x" });
+    for (const patterns of driver.cdp.patterns.values()) {
+      assert.deepEqual(patterns.map((p) => p.requestStage), ["Request"]);
+    }
+  });
+
   it("answers with a JSON body and a 200 status by default", async function () {
     const { result, driver } = await run({ url: "**/api/invoices*", response: { body: { next: "2026-12-03" } } });
     assert.equal(result.status, "PASS", result.description);
-    assert.deepEqual(driver.mockCalls, [{ url: "**/api/invoices*", filter: {} }]);
-    const [{ body, params }] = driver.mocks[0].responds;
-    assert.deepEqual(body, { next: "2026-12-03" });
-    assert.equal(params.statusCode, 200);
-    assert.equal(params.fetchResponse, false);
-    assert.equal("headers" in params, false);
+    assert.deepEqual(await driver.cdp.request(`${HOST}/api/invoices?page=1#top`), {
+      statusCode: 200,
+      headers: {},
+      body: '{"next":"2026-12-03"}',
+    });
     assert.equal(result.outputs.matched, 0);
   });
 
   it("filters on the method and sends the status code and headers", async function () {
+    const url = "https://api.example.com/user";
     const { driver } = await run({
-      url: "https://api.example.com/user",
+      url,
       method: "POST",
       response: { statusCode: 201, headers: { "x-a": "1" }, body: "made" },
     });
-    assert.deepEqual(driver.mockCalls[0].filter, { method: "POST" });
-    const [{ body, params }] = driver.mocks[0].responds;
-    assert.equal(body, "made");
-    assert.equal(params.statusCode, 201);
-    assert.deepEqual(params.headers, { "x-a": "1" });
+    assert.deepEqual(await driver.cdp.request(url, { method: "POST" }), {
+      statusCode: 201,
+      headers: { "x-a": "1" },
+      body: "made",
+    });
+    assert.equal(await driver.cdp.request(url), "continued");
+  });
+
+  it("continues a paused request the exact pattern doesn't match", async function () {
+    const { driver } = await run({ url: "**/api/x" });
+    assert.equal(await driver.cdp.request(`${HOST}/api/xylophone`), "continued");
   });
 
   it("sends a bodyPath file's bytes", async function () {
-    const file = path.join(dir, "user.json");
-    fs.writeFileSync(file, '{"name":"Ada"}');
-    const { result, driver } = await run({ url: "**/user", response: { bodyPath: file } });
+    const bytes = Buffer.from([0x89, 0x50, 0xff, 0x00]);
+    const file = path.join(dir, "logo.png");
+    fs.writeFileSync(file, bytes);
+    const { result, driver } = await run({ url: "**/logo.png", response: { bodyPath: file } });
     assert.equal(result.status, "PASS", result.description);
-    const [{ body }] = driver.mocks[0].responds;
-    // Bytes, which webdriverio sends as base64, so a binary file survives.
-    assert.ok(Buffer.isBuffer(body));
-    assert.equal(body.toString(), '{"name":"Ada"}');
+    await driver.cdp.request(`${HOST}/logo.png`);
+    assert.equal(driver.cdp.sent.at(-1)[1].body, bytes.toString("base64"));
   });
 
   it("fails on a missing bodyPath, naming its absolute path", async function () {
@@ -155,7 +184,7 @@ describe("mockRequest action", function () {
     const { result, driver } = await run({ url: "**/user", response: { bodyPath: missing } });
     assert.equal(result.status, "FAIL");
     assert.equal(result.description, `Couldn't read \`bodyPath\` \`${missing}\`.`);
-    assert.equal(driver.mockCalls.length, 0);
+    assert.equal(driver.connects, 0);
   });
 
   it("fails when the session has no BiDi socket", async function () {
@@ -167,28 +196,39 @@ describe("mockRequest action", function () {
     assert.doesNotMatch(result.description, /bidi/i);
   });
 
-  it("names the cause, not the driver's error, when the browser rejects the mock", async function () {
+  it("names the cause, not the protocol's error, when the browser rejects the mock", async function () {
+    const refusal = "Couldn't mock requests to `**/x` in `chrome`. The browser refused the request intercept.";
+    const refused = fakeDriver({ failOn: (method) => method === "Fetch.enable" });
+    const { result } = await run({ url: "**/x" }, { driver: refused });
+    assert.equal(result.status, "FAIL");
+    assert.equal(result.description, refusal);
+
+    // A connection that fails isn't kept, so a later step connects again.
     const driver = fakeDriver();
-    driver.mock = async () => {
-      throw new Error("WebDriver Bidi command network.addIntercept failed");
-    };
-    const { result } = await run({ url: "**/x" }, { driver });
+    const failed = await run({ url: "**/x" }, { driver, connectError: "ECONNREFUSED" });
+    assert.equal(failed.result.description, refusal);
+    const retried = await run({ url: "**/x" }, { driver });
+    assert.equal(retried.result.status, "PASS", retried.result.description);
+  });
+
+  it("fails on a `url` that isn't a valid pattern", async function () {
+    const { result } = await run({ url: "**/api/(" });
     assert.equal(result.status, "FAIL");
     assert.equal(
       result.description,
-      "Couldn't mock requests to `**/x` in `chrome`. The browser refused the request intercept."
+      "Couldn't mock requests to `**/api/(` in `chrome`. The browser refused the request intercept."
     );
-    assert.doesNotMatch(result.description, /bidi|webdriver/i);
   });
 
   it("counts answered requests per url and method, across a replacement", async function () {
     const driver = fakeDriver();
+    const x = () => driver.cdp.request(`${HOST}/x`);
     await run({ url: "**/x", response: { body: "a" } }, { driver });
-    driver.mocks[0].answer();
-    driver.mocks[0].answer();
+    await x();
+    await x();
     const { result } = await run({ url: "**/x", response: { body: "b" } }, { driver });
     assert.equal(result.outputs.matched, 2);
-    driver.mocks[1].answer();
+    assert.equal((await x()).body, "b");
     // A different method is a different mock with its own count.
     const other = await run({ url: "**/x", method: "GET" }, { driver });
     assert.equal(other.result.outputs.matched, 0);
@@ -196,45 +236,101 @@ describe("mockRequest action", function () {
     assert.equal(again.result.outputs.matched, 3);
   });
 
-  // webdriverio 10.2.0 releases a response no mock answers with a bare
-  // network.provideResponse, which makes Chrome drop the response's headers.
-  it("releases a pass-through response with continueResponse, keeping its headers", async function () {
+  // webdriverio's order, which ADR 01225 shipped with.
+  it("lets the oldest matching mock answer, and counts a replacement as the newest", async function () {
     const driver = fakeDriver();
-    await run({ url: "**/api/mocked", response: { body: "x" } }, { driver });
-    const override = driver.overrides.networkProvideResponse;
-    assert.equal(typeof override, "function");
-    const orig = async (params) => driver.sent.push(["provideResponse", params]);
-    await override(orig, { request: "r1" });
-    await override(orig, { request: "r2", statusCode: 200, body: { type: "string", value: "x" } });
-    assert.deepEqual(driver.sent, [
-      ["continueResponse", { request: "r1" }],
-      ["provideResponse", { request: "r2", statusCode: 200, body: { type: "string", value: "x" } }],
-    ]);
+    const x = async () => (await driver.cdp.request(`${HOST}/api/x`)).body;
+    await run({ url: "**/api/*", response: { body: "wide" } }, { driver });
+    await run({ url: "**/api/x", response: { body: "exact" } }, { driver });
+    assert.equal(await x(), "wide");
+    await run({ url: "**/api/*", response: { body: "wide 2" } }, { driver });
+    assert.equal(await x(), "exact");
   });
 
-  it("installs the release override once per session", async function () {
-    const driver = fakeDriver();
-    let installs = 0;
-    const overwrite = driver.overwriteCommand;
-    driver.overwriteCommand = (...args) => {
-      installs += 1;
-      return overwrite(...args);
-    };
-    await run({ url: "**/a" }, { driver });
-    await run({ url: "**/b" }, { driver });
-    assert.equal(installs, 1);
+  it("covers the browser and every open page, frame and service worker, over one connection", async function () {
+    const targets = ["page", "iframe", "service_worker", "worker", "browser_ui"].map((type) => ({ type, targetId: type }));
+    const driver = fakeDriver({ targets });
+    await run({ url: "**/a", response: { body: "a" } }, { driver });
+    await run({ url: "**/b", response: { body: "b" } }, { driver });
+    assert.equal(driver.connects, 1);
+    assert.equal(driver.cdp.sent.filter(([method]) => method === "Target.attachToTarget").length, 3);
+    for (const sessionId of [undefined, "s-page", "s-iframe", "s-service_worker"]) {
+      assert.equal((await driver.cdp.request(`${HOST}/a`, { sessionId })).body, "a");
+      assert.equal((await driver.cdp.request(`${HOST}/b`, { sessionId })).body, "b");
+    }
   });
 
-  it("restoreMocks restores every live mock and forgets them", async function () {
+  it("still mocks when a target closes while the mock registers", async function () {
+    const driver = fakeDriver({
+      targets: [{ type: "page", targetId: "gone" }, { type: "page", targetId: "live" }],
+      failOn: (method, params) => method === "Target.attachToTarget" && params.targetId === "gone",
+    });
+    const { result } = await run({ url: "**/a", response: { body: "a" } }, { driver });
+    assert.equal(result.status, "PASS", result.description);
+    assert.equal((await driver.cdp.request(`${HOST}/a`, { sessionId: "s-live" })).body, "a");
+  });
+
+  it("fails a request whose answer Chrome rejects, so it never stays paused", async function () {
+    const driver = fakeDriver({ failOn: (method) => method === "Fetch.fulfillRequest" });
+    await run({ url: "**/a" }, { driver });
+    assert.equal(await driver.cdp.request(`${HOST}/a`), "failed");
+  });
+
+  it("restoreMocks closes the connection and forgets every mock", async function () {
     const driver = fakeDriver();
     await run({ url: "**/a" }, { driver });
-    await run({ url: "**/b" }, { driver });
     await restoreMocks(driver);
-    assert.ok(driver.mocks.every((m) => m.restored));
-    assert.equal(driver.state.mocks.size, 0);
+    assert.equal(driver.cdp.closed, true);
+    // A later mock starts over: a new connection and a new count.
+    const { result } = await run({ url: "**/a" }, { driver });
+    assert.equal(driver.connects, 2);
+    assert.equal(result.outputs.matched, 0);
     // No driver, or a driver that never mocked: a no-op.
     await restoreMocks(undefined);
     await restoreMocks({ state: {} });
+  });
+});
+
+describe("connectDevTools", function () {
+  it("rejects when the session reports no DevTools address", async function () {
+    await assert.rejects(connectDevTools({ capabilities: {} }), /debuggerAddress/);
+  });
+
+  it("rejects when nothing listens on the address", async function () {
+    const driver = { capabilities: { "goog:chromeOptions": { debuggerAddress: "127.0.0.1:1" } } };
+    await assert.rejects(connectDevTools(driver));
+  });
+});
+
+// A CDP pattern must cover everything its mock matches, or the mock is missed.
+describe("cdpUrlPattern", function () {
+  const cases = [
+    ["**/api/plans*", `${HOST}/api/plans`, `${HOST}/v2/api/plans/1?x=1`],
+    [`${HOST}/api/plans`, `${HOST}/api/plans?x=1`],
+    [`${HOST}/api/x?page=1`, `${HOST}/api/x?page=1`],
+    ["https://*.example.com/**", "https://a.example.com/", "https://a.b.example.com/q?z"],
+    ["**/api/:id", `${HOST}/api/7`],
+    ["/api/:id?", `${HOST}/api`, `${HOST}/api/7`],
+    ["**/a/*?", `${HOST}/a`, `${HOST}/a/b`],
+    ["/(foo|bar)/x", `${HOST}/foo/x`, `${HOST}/bar/x`],
+    [`${HOST}/api/{x}?`, `${HOST}/api/`, `${HOST}/api/x`],
+    ["http{s}?://example.com/a", "http://example.com/a", "https://example.com/a"],
+    ["**/caf\u00e9", `${HOST}/caf%C3%A9`],
+    ["**", `${HOST}/`, "https://example.com/a?b"],
+  ];
+  for (const [glob, ...urls] of cases) {
+    it(`covers what \`${glob}\` matches`, function () {
+      const pattern = urlGlobToPattern(glob);
+      for (const url of urls) {
+        assert.ok(pattern.test(url), `${glob} should match ${url}`);
+        assert.ok(cdpMatches(cdpUrlPattern(pattern), url), `${cdpUrlPattern(pattern)} should cover ${url}`);
+      }
+    });
+  }
+
+  it("keeps the host and the path", function () {
+    assert.equal(cdpUrlPattern(urlGlobToPattern(`${HOST}/api/plans`)), "*localhost*/api/plans*");
+    assert.equal(cdpUrlPattern(urlGlobToPattern("**/api/plans*")), "*/api/plans*");
   });
 });
 
@@ -256,22 +352,18 @@ describe("mockRequest responses sequence", function () {
       ],
     });
     assert.equal(result.status, "PASS", result.description);
-    assert.equal(driver.mocks.length, 1);
-    const mock = driver.mocks[0];
-    const answers = [mock.answer(), mock.answer(), mock.answer(), mock.answer()];
-    assert.deepEqual(answers[0], { body: { status: "running" }, headers: {}, statusCode: 200 });
+    const ask = () => driver.cdp.request(`${HOST}/jobs/1`);
+    const answers = [await ask(), await ask(), await ask(), await ask()];
+    assert.deepEqual(answers[0], { body: '{"status":"running"}', headers: {}, statusCode: 200 });
     assert.deepEqual(answers[1], { body: "second", headers: { "x-n": "2" }, statusCode: 202 });
     assert.deepEqual(answers[2], { body: "", headers: {}, statusCode: 404 });
     assert.deepEqual(answers[3], answers[2]);
-    assert.equal(mock.responds.at(-1).params.fetchResponse, false);
   });
 
   it("counts a sequence's answers in outputs.matched", async function () {
     const driver = fakeDriver();
     await run({ url: "**/x", responses: [{ body: "a" }, { body: "b" }] }, { driver });
-    driver.mocks[0].answer();
-    driver.mocks[0].answer();
-    driver.mocks[0].answer();
+    for (let i = 0; i < 3; i++) await driver.cdp.request(`${HOST}/x`);
     const { result } = await run({ url: "**/x", response: { body: "c" } }, { driver });
     assert.equal(result.outputs.matched, 3);
   });
@@ -280,14 +372,14 @@ describe("mockRequest responses sequence", function () {
     const file = path.join(dir, "done.json");
     fs.writeFileSync(file, '{"status":"done"}');
     const { driver } = await run({ url: "**/x", responses: [{ body: "a" }, { bodyPath: file }] });
-    driver.mocks[0].answer();
-    assert.equal(driver.mocks[0].answer().body.toString(), '{"status":"done"}');
+    await driver.cdp.request(`${HOST}/x`);
+    assert.equal((await driver.cdp.request(`${HOST}/x`)).body, '{"status":"done"}');
 
     const missing = path.join(dir, "nope.json");
     const failed = await run({ url: "**/x", responses: [{ body: "a" }, { bodyPath: missing }] });
     assert.equal(failed.result.status, "FAIL");
     assert.equal(failed.result.description, `Couldn't read \`bodyPath\` \`${missing}\`.`);
-    assert.equal(failed.driver.mockCalls.length, 0);
+    assert.equal(failed.driver.connects, 0);
   });
 });
 
@@ -375,11 +467,10 @@ describe("mockRequest harPath", function () {
     const file = writeHar(har([harEntry("GET", recorded, { text: "items" })]));
     const { result, driver } = await run({ harPath: file });
     assert.equal(result.status, "PASS", result.description);
-    const [{ url }] = driver.mockCalls;
     // The browser sends brackets percent-encoded or as recorded; both must match.
-    assert.ok(url.test(recorded));
-    assert.ok(url.test(new URL(recorded).href));
-    assert.equal(url.test("http://localhost:8092/api/items?ids=1"), false);
+    assert.equal((await driver.cdp.request(recorded)).body, "items");
+    assert.equal((await driver.cdp.request(new URL(recorded).href)).body, "items");
+    assert.equal(await driver.cdp.request("http://localhost:8092/api/items?ids=1"), "continued");
   });
 
   it("mocks each recorded url and method with a literal pattern", async function () {
@@ -392,22 +483,19 @@ describe("mockRequest harPath", function () {
     );
     const { result, driver } = await run({ harPath: file });
     assert.equal(result.status, "PASS", result.description);
-    assert.equal(driver.mockCalls.length, 2);
-    const [a, b] = driver.mockCalls;
-    assert.ok(a.url.test("http://localhost:8092/api/a?x=1"));
-    assert.equal(a.url.test("http://localhost:8092/api/a?x=2"), false);
-    assert.deepEqual(a.filter, { method: "GET" });
-    assert.deepEqual(b.filter, { method: "POST" });
-    assert.deepEqual([driver.mocks[0].answer().body, driver.mocks[0].answer().body], ["one", "two"]);
-    assert.equal(driver.mocks[1].answer().statusCode, 201);
+    const a = () => driver.cdp.request(`${HOST}/api/a?x=1`);
+    assert.deepEqual([(await a()).body, (await a()).body], ["one", "two"]);
+    assert.equal(await driver.cdp.request(`${HOST}/api/a?x=2`), "continued");
+    assert.equal((await driver.cdp.request(`${HOST}/api/b`, { method: "POST" })).statusCode, 201);
+    assert.equal(await driver.cdp.request(`${HOST}/api/b`), "continued");
   });
 
   it("reports the total answered across the HAR's mocks", async function () {
     const file = writeHar(har([harEntry("GET", "https://x.test/a"), harEntry("GET", "https://x.test/b")]));
     const driver = fakeDriver();
     await run({ harPath: file }, { driver });
-    driver.mocks[0].answer();
-    driver.mocks[1].answer();
+    await driver.cdp.request("https://x.test/a");
+    await driver.cdp.request("https://x.test/b");
     const { result } = await run({ harPath: file }, { driver });
     assert.equal(result.outputs.matched, 2);
   });
@@ -439,7 +527,7 @@ describe("mockRequest harPath", function () {
       result.description,
       `Couldn't find HAR entries matching \`**/api/a\` with method \`POST\` in \`${file}\`.`
     );
-    assert.equal(driver.mockCalls.length, 0);
+    assert.equal(driver.connects, 0);
   });
 
   it("fails, mocking nothing, on a `url` filter that isn't a valid pattern", async function () {
@@ -447,7 +535,7 @@ describe("mockRequest harPath", function () {
     const { result, driver } = await run({ harPath: file, url: "**/api/(" });
     assert.equal(result.status, "FAIL");
     assert.equal(result.description, "Couldn't parse `url` pattern `**/api/(`.");
-    assert.equal(driver.mockCalls.length, 0);
+    assert.equal(driver.connects, 0);
   });
 
   it("fails, mocking nothing, on a relative or malformed recorded URL", async function () {
@@ -456,18 +544,18 @@ describe("mockRequest harPath", function () {
       const { result, driver } = await run({ harPath: file });
       assert.equal(result.status, "FAIL");
       assert.equal(result.description, `Couldn't parse a URL in \`harPath\` \`${file}\`.`);
-      assert.equal(driver.mockCalls.length, 0);
+      assert.equal(driver.connects, 0);
     }
   });
 
-  it("counts answers that arrive while later HAR mocks register", async function () {
+  it("counts answers that arrive while the mocks register", async function () {
     const file = writeHar(har([harEntry("GET", "https://x.test/a"), harEntry("GET", "https://x.test/b")]));
-    const driver = fakeDriver();
-    const mock = driver.mock;
-    driver.mock = async (...args) => {
-      // The first mock answers a request while the second registers.
-      driver.mocks[0]?.answer();
-      return mock(...args);
+    const driver = fakeDriver({ targets: [{ type: "page", targetId: "p" }] });
+    const { send } = driver.cdp;
+    driver.cdp.send = async (method, ...args) => {
+      // The browser is armed: it answers a request before the page is.
+      if (method === "Target.attachToTarget") await driver.cdp.request("https://x.test/a");
+      return send(method, ...args);
     };
     const { result } = await run({ harPath: file }, { driver });
     assert.equal(result.outputs.matched, 1);
