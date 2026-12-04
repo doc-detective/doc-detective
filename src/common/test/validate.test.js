@@ -2035,6 +2035,49 @@ import { schemas } from "../dist/index.js";
       });
     });
 
+    // ADR 01254.
+    describe("upload", function () {
+      it("accepts one path or a list, with any element-finding field", function () {
+        for (const value of [
+          { selector: "#avatar", path: "a.png" },
+          { selector: "#avatar", path: ["a.png", "b.png"] },
+          { elementText: "Choose files", path: "a.png", timeout: 0 },
+          { elementId: "avatar", path: "a.png" },
+          { elementTestId: "avatar", path: "a.png" },
+          { elementClass: ["file"], path: "a.png" },
+          { elementAttribute: { accept: "image/*" }, path: "a.png" },
+          { elementAria: "Avatar", path: "a.png" },
+          { selector: "#avatar", path: "a.png", surface: { browser: "chrome", tab: "profile" } },
+        ]) {
+          const result = validate({ schemaKey: "step_v3", object: { upload: value } });
+          expect(result.valid, `expected valid: ${JSON.stringify(value)}: ${result.errors}`).to.be.true;
+        }
+      });
+
+      it("rejects shorthand, a missing or empty path, no element field, and unknown keys", function () {
+        for (const value of [
+          "a.png",
+          { selector: "#avatar" },
+          { selector: "#avatar", path: "" },
+          { selector: "#avatar", path: " " },
+          { selector: "#avatar", path: [] },
+          { selector: "#avatar", path: ["a.png", ""] },
+          { path: "a.png" },
+          { selector: "#avatar", path: "a.png", timeout: -1 },
+          { elementImage: "icon.png", path: "a.png" },
+          { selector: "#avatar", path: "a.png", directory: "files" },
+        ]) {
+          const result = validate({ schemaKey: "step_v3", object: { upload: value } });
+          expect(result.valid, `expected invalid: ${JSON.stringify(value)}`).to.be.false;
+        }
+      });
+
+      it("fills timeout, and lists elementClass as find does", function () {
+        const result = validate({ schemaKey: "step_v3", object: { upload: { elementClass: "file", path: "a.png" } } });
+        expect(result.object.upload).to.deep.equal({ elementClass: ["file"], path: "a.png", timeout: 5000 });
+      });
+    });
+
     describe("annotations", function () {
       const TYPES = ["outline", "arrow", "badge", "callout", "blur", "text"];
 
@@ -3309,7 +3352,7 @@ import { schemas } from "../dist/index.js";
         expect(result.errors).to.include('/find/click must be equal to one of the allowed values ({"allowedValues":["left","right","middle"]})');
       });
 
-      for (const locator of ["selector", "elementText", "elementId", "elementTestId", "elementClass", "elementAttribute", "elementAria", "elementImage"]) {
+      for (const locator of ["selector", "elementText", "elementId", "elementTestId", "elementClass", "elementAttribute", "elementAria", "elementImage", "frame"]) {
         it(`rejects find.type with its own ${locator}, and names it`, function () {
           const value = locator === "elementAttribute" ? { a: "b" } : "x";
           const object = { find: { selector: "#a", type: { keys: "x", [locator]: value } } };
@@ -7328,6 +7371,48 @@ import { schemas } from "../dist/index.js";
         expect(validate({ schemaKey, object: wrap([" \t"]) }).valid).to.be.false;
       });
     }
+  });
+
+  // ADR 01255.
+  describe("frame", function () {
+    const steps = (frame) => [
+      { find: { elementText: "Pay", frame } },
+      { click: { selector: "#pay", frame } },
+      { type: { keys: "4242", selector: "#card", frame } },
+      { upload: { selector: "#receipt", path: "a.pdf", frame } },
+    ];
+
+    it("accepts one selector or a list, and keeps it as authored", function () {
+      for (const frame of ["#checkout", ["#outer", "iframe[name=inner]"]]) {
+        for (const step of steps(frame)) {
+          const result = validate({ schemaKey: "step_v3", object: step });
+          expect(result.valid, `expected valid: ${JSON.stringify(step)}: ${result.errors}`).to.be.true;
+          expect(Object.values(result.object)[0].frame).to.deep.equal(frame);
+        }
+      }
+    });
+
+    it("rejects an object, empty selectors, and an empty list", function () {
+      for (const frame of [{}, "", " ", [], [""], ["#outer", {}]]) {
+        for (const step of steps(frame)) {
+          const result = validate({ schemaKey: "step_v3", object: step });
+          expect(result.valid, `expected invalid: ${JSON.stringify(step)}`).to.be.false;
+        }
+      }
+    });
+
+    it("needs a finding field in find and click, and stays out of other element targets", function () {
+      for (const step of [
+        { find: { frame: "#checkout" } },
+        { click: { frame: "#checkout" } },
+        { dragAndDrop: { source: { selector: "#a", frame: "#checkout" }, target: "#b" } },
+        { goTo: { url: "https://example.com", waitUntil: { find: { selector: "#a", frame: "#checkout" } } } },
+        { screenshot: { path: "a.png", crop: { selector: "#a", frame: "#checkout" } } },
+      ]) {
+        const result = validate({ schemaKey: "step_v3", object: step });
+        expect(result.valid, `expected invalid: ${JSON.stringify(step)}`).to.be.false;
+      }
+    });
   });
 
   describe("elementImage", function () {

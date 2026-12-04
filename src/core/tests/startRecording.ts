@@ -35,7 +35,7 @@ import { randomUUID } from "node:crypto";
 import path from "node:path";
 import fs from "node:fs";
 import os from "node:os";
-import { RECORDER_SETTLE_MS } from "./timing.js";
+import { FIRST_FRAME_TIMEOUT_MS, RECORDER_SETTLE_MS } from "./timing.js";
 
 const NO_SESSION_SKIP =
   "Skipped: the context has no browser, app, or device session to record. Set `autoRecord: false` to turn off automatic recording.";
@@ -86,6 +86,18 @@ function preflightSkip(context: any, engine: string): string | null {
     : null;
 }
 
+// Whether a screen capture is running in this context, on the recording's own
+// session or on another browser session of the context. Only ffmpeg recordings
+// count: the `browser` engine doesn't use the macOS screen-capture device.
+function hasActiveScreenCapture(host: any): boolean {
+  const sessions = [...(host?.state?.sessionRegistry?.sessions?.values?.() ?? [])];
+  return [host, ...sessions.map((entry: any) => entry?.driver)].some(
+    (owner: any) =>
+      Array.isArray(owner?.state?.recordings) &&
+      owner.state.recordings.some((r: any) => r?.type === "ffmpeg")
+  );
+}
+
 async function beginRecording({
   config,
   context,
@@ -104,6 +116,8 @@ async function beginRecording({
   deps?: {
     spawn?: typeof spawn;
     getFfmpegPath?: (ctx: { cacheDir?: string }) => Promise<string>;
+    platform?: string;
+    firstFrameTimeoutMs?: number;
   };
 }) {
   let result: any = {
@@ -219,10 +233,12 @@ async function beginRecording({
   // baselines and stopRecord reports staleness read-only — no video, no writes.
   // `skipReason` travels to stopRecord so a stale verdict can name the right
   // remedy: a headless skip needs a headed re-run, an existing target needs
-  // `overwrite` (or the file removed).
+  // `overwrite` (or the file removed), and a screen in use needs the other
+  // recording stopped. That last one always leaves a handle, or the author's
+  // untargeted `stopRecord` would end the other recording early.
   const phantomRecordingResult = (
     skipDescription: string,
-    skipReason: "headless" | "targetExists" = "headless"
+    skipReason: "headless" | "targetExists" | "screenInUse" = "headless"
   ) => {
     result.status = "SKIPPED";
     if (recordingCheckpointsEnabled(step.record)) {
@@ -230,6 +246,9 @@ async function beginRecording({
       result.recording = { type: "phantom", targetPath: filePath, skipReason };
     } else {
       result.description = skipDescription;
+      if (skipReason === "screenInUse") {
+        result.recording = { type: "phantom", targetPath: filePath, skipReason };
+      }
     }
     return result;
   };
@@ -771,6 +790,29 @@ async function beginRecording({
   // Give ffmpeg a moment to initialize, then make sure it didn't immediately
   // fail (e.g. missing display, permission denied).
   await new Promise((r) => setTimeout(r, RECORDER_SETTLE_MS));
+  // macOS can give frames to the first of two screen captures only, and the
+  // other never gets one, even after the first stops (ADR 01253). ffmpeg
+  // creates the file with its first frame, so wait for it.
+  let starved = false;
+  if (
+    (deps.platform ?? process.platform) === "darwin" &&
+    hasActiveScreenCapture(stateHolder)
+  ) {
+    const deadline = Date.now() + (deps.firstFrameTimeoutMs ?? FIRST_FRAME_TIMEOUT_MS);
+    const running = () => !spawnError && proc.exitCode === null;
+    while (running() && !fs.existsSync(tempPath) && Date.now() < deadline) {
+      await new Promise((r) => setTimeout(r, 100));
+    }
+    starved = running() && !fs.existsSync(tempPath);
+  }
+  if (starved) {
+    // It ignores "q" too, so kill it.
+    proc.kill("SIGKILL");
+    return phantomRecordingResult(
+      "Skipped: macOS gave this recording no frames, because another screen recording is running in this context. Stop that one with `stopRecord` first.",
+      "screenInUse"
+    );
+  }
   if (spawnError || proc.exitCode !== null) {
     result.status = "FAIL";
     result.description = `Couldn't start ffmpeg recording.${

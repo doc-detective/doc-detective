@@ -36,6 +36,10 @@ const authored = (report) => steps(report).filter((s) => uiSteps.some((u) => u.s
 const autoRecording = (report) => contexts(report)[0]?.autoRecording;
 const savedRecording = (report, rec) =>
   /\.mp4$/i.test(rec?.recordingPath ?? "") && fs.existsSync(path.join(report.runDir, rec.recordingPath));
+// What the automatic recording reported, for the case's output: a SKIPPED one
+// passes some cases, and its reason is nowhere else in the job log.
+const describeRecording = (rec) =>
+  rec ? JSON.stringify({ result: rec.result, resultDescription: rec.resultDescription, recordingPath: rec.recordingPath }) : "none";
 
 // Every authored UI step has an image in the run folder, and the first is 01-….
 // The step's field is autoScreenshotPath; the pre-5.0 name is gone (ADR 01184).
@@ -95,6 +99,31 @@ function expectProcessContextPasses(report, check) {
     check(/^Skipped: .+\.$/.test(rec.resultDescription ?? ""), `it says why (${rec.resultDescription})`);
   }
 }
+// Run the nested CLI as if in CI.
+function inCI(env) {
+  env.CI = "true";
+}
+// Headless Chrome's tab was recorded and saved.
+function expectTabRecording(report, check) {
+  check(contexts(report).length === 1 && contexts(report)[0].result === "PASS", "the context passed");
+  const rec = autoRecording(report);
+  check(rec?.result === "PASS", `the context's autoRecording passed (${rec?.result})`);
+  check(savedRecording(report, rec), "its MP4 exists under runDir");
+}
+// Two screen captures that would overlap (ADR 01253). `spec` is in headed
+// Firefox, which records with ffmpeg on every host.
+const headedFirefox = [{ platforms: everywhere, browsers: { name: "firefox", headless: false } }];
+const overlapSpec = (id, steps, keys = {}) => ({
+  specId: id,
+  ...keys,
+  tests: [{ testId: `${id}-t`, runOn: headedFirefox, steps: [uiSteps[0], ...steps] }],
+});
+const screenRecord = (stepId) => ({
+  stepId,
+  record: { path: `${stepId}.mp4`, engine: "ffmpeg", overwrite: "true" },
+});
+const stepResult = (report, stepId) => steps(report).find((s) => s.stepId === stepId && s.result !== undefined);
+const pause = (stepId) => ({ stepId, wait: 3000 });
 function expectNoScreenshots(report, check) {
   check(steps(report).every((s) => !s.autoScreenshotPath && !s.autoScreenshot), "no step has an autoScreenshotPath");
 }
@@ -102,6 +131,8 @@ function expectNoScreenshots(report, check) {
 // cli/auto-capture-defaults.spec.json runs the cases through junit-run-folder,
 // plus junit-both-false. recording/autorecord-defaults.spec.json runs
 // headless-firefox and the cases from headed-chrome-record to process-surface-strict.
+// recording/autorecord-ci.spec.json runs the ci-* cases.
+// recording/screen-overlap.spec.json runs the overlap-* cases.
 const cases = {
   // Headless Chrome with no keys: a screenshot per step, and a tab recording.
   "headless-chrome": {
@@ -270,6 +301,100 @@ const cases = {
   // SKIPPED (or, where the host can't capture, never added) and the context passes.
   "process-surface-unset": { spec: processSpec("psu"), check: expectProcessContextPasses },
   "process-surface-strict": { spec: processSpec("pss", { autoRecord: true }), check: expectProcessContextPasses },
+  // In CI, unset autoRecord is off, and any explicit `true` wins (ADR 01251,
+  // recording/autorecord-ci.spec.json). Headless Chrome records its tab on
+  // every host, so a missing recording means the default turned it off.
+  "ci-unset": {
+    spec: uiSpec("ciu", "chrome"),
+    env: inCI,
+    check(report, check) {
+      check(contexts(report).length === 1 && contexts(report)[0].result === "PASS", "the context passed");
+      check(!autoRecording(report), "there's no autoRecording");
+      expectScreenshots(report, check);
+    },
+  },
+  "ci-config-true": {
+    spec: uiSpec("cict", "chrome"),
+    env(env) {
+      inCI(env);
+      env.DOC_DETECTIVE_CONFIG = JSON.stringify({ ...JSON.parse(env.DOC_DETECTIVE_CONFIG), autoRecord: true });
+    },
+    check: expectTabRecording,
+  },
+  "ci-flag-true": { spec: uiSpec("cift", "chrome"), args: ["--auto-record"], env: inCI, check: expectTabRecording },
+  "ci-spec-true": { spec: uiSpec("cist", "chrome", { autoRecord: true }), env: inCI, check: expectTabRecording },
+  "ci-test-true-under-spec-false": {
+    spec: uiSpec("citt", "chrome", { autoRecord: false }, { autoRecord: true }),
+    env: inCI,
+    check: expectTabRecording,
+  },
+  // Two contexts at once with `autoRecord: true`: each keeps its video. On
+  // macOS they take turns; elsewhere the captures may overlap.
+  "overlap-contexts": {
+    spec: {
+      specId: "ovc",
+      autoRecord: true,
+      tests: ["ovc-a", "ovc-b"].map((testId) => ({ testId, runOn: headedFirefox, steps: [...uiSteps, pause("pause")] })),
+    },
+    env(env) {
+      env.DOC_DETECTIVE_CONFIG = JSON.stringify({ ...JSON.parse(env.DOC_DETECTIVE_CONFIG), concurrentRunners: 2 });
+    },
+    check(report, check) {
+      const ran = contexts(report);
+      check(ran.length === 2 && ran.every((c) => c.result === "PASS"), `both contexts passed (${ran.map((c) => c.result)})`);
+      for (const { autoRecording: rec } of ran) {
+        // A host that can't capture the screen at all skips both.
+        if (/^Skipped: .+ To record, /.test(rec?.resultDescription ?? "")) continue;
+        check(rec?.result === "PASS" && savedRecording(report, rec), `its MP4 exists under runDir (${JSON.stringify(rec)})`);
+      }
+    },
+  },
+  // An authored screen recording with autoRecord unset: the author's video is
+  // saved. On macOS it's the only one.
+  "overlap-authored": {
+    spec: overlapSpec("ova", [screenRecord("authored"), pause("pause"), { stepId: "stop", stopRecord: true }]),
+    check(report, check, dir) {
+      check(contexts(report).length === 1 && contexts(report)[0].result === "PASS", "the context passed");
+      const started = stepResult(report, "authored");
+      if (started?.result === "PASS") check(fs.existsSync(path.join(dir, "authored.mp4")), "the authored recording exists");
+      else check(/ To record, /.test(started?.resultDescription ?? ""), `only a host that can't capture skips it (${started?.resultDescription})`);
+      if (process.platform === "darwin") check(!autoRecording(report), "there's no autoRecording on macOS");
+    },
+  },
+  // Two authored screen recordings at once, with untargeted stops. The outer
+  // one is always saved whole. A host that gives the inner one no frames skips
+  // it and its stop, and the outer one's stop still finds the outer one.
+  "overlap-nested": {
+    spec: overlapSpec(
+      "ovn",
+      [
+        screenRecord("outer"),
+        pause("before"),
+        screenRecord("inner"),
+        pause("during"),
+        { stepId: "stop-inner", stopRecord: true },
+        pause("after"),
+        { stepId: "stop-outer", stopRecord: true },
+      ],
+      { autoRecord: false }
+    ),
+    check(report, check, dir) {
+      check(contexts(report).length === 1 && contexts(report)[0].result === "PASS", "the context passed");
+      const [outer, inner, stopInner, stopOuter] = ["outer", "inner", "stop-inner", "stop-outer"].map((id) => stepResult(report, id));
+      if (outer?.result !== "PASS") {
+        check(/ To record, /.test(outer?.resultDescription ?? ""), `only a host that can't capture skips it (${outer?.resultDescription})`);
+        return;
+      }
+      check(stopOuter?.result === "PASS" && fs.existsSync(path.join(dir, "outer.mp4")), `the outer recording was saved (${stopOuter?.resultDescription})`);
+      if (inner?.result === "PASS") {
+        check(stopInner?.result === "PASS" && fs.existsSync(path.join(dir, "inner.mp4")), `the inner recording was saved (${stopInner?.resultDescription})`);
+      } else {
+        check(process.platform === "darwin", "only macOS skips the inner recording");
+        check(/^Skipped: macOS gave this recording no frames/.test(inner?.resultDescription ?? ""), `it says why (${inner?.resultDescription})`);
+        check(stopInner?.result === "SKIPPED", `its stop was SKIPPED (${stopInner?.result})`);
+      }
+    },
+  },
   "junit-both-false": {
     spec: shellSpec,
     args: ["-r", "junit", "--no-auto-screenshot", "--no-auto-record"],
@@ -308,6 +433,9 @@ const env = {
   DOC_DETECTIVE_SKIP_AUTO_UPDATE: "1",
 };
 delete env.DOC_DETECTIVE;
+// Cases model a run outside CI unless they set CI themselves: the fixture job
+// runs in CI, where unset autoRecord is off (ADR 01251).
+delete env.CI;
 c.env?.(env, dir);
 const run = spawnSync(
   process.execPath,
@@ -334,7 +462,8 @@ try {
 if (report) c.check(report, check, dir, String(run.stderr));
 if (failures.length > 0) {
   console.error(`Case ${name} failed:\n- ${failures.join("\n- ")}`);
+  if (report) console.error(`autoRecording: ${describeRecording(autoRecording(report))}`);
   console.error(`stderr: ${String(run.stderr).slice(-3000)}`);
   process.exit(1);
 }
-console.log(`Case ${name}: passed.`);
+console.log(`Case ${name}: passed. autoRecording: ${describeRecording(autoRecording(report))}`);

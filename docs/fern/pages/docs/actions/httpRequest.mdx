@@ -30,9 +30,9 @@ You can specify a basic GET request using a string shorthand or use an object fo
     - `operationId`: (Required) The ID of the operation to use.
     - `server`: (Optional) Base server URL for the request. If omitted, Doc Detective uses the first server defined in the OpenAPI description.
     - `validateAgainstSchema`: (Optional) Which parts of the request and response to validate against the OpenAPI schema (`request`, `response`, `both`, or `none`). The step fails on a mismatch. Defaults to `both`.
-    - `mockResponse`: (Optional) When `true`, skips the HTTP request and uses the response example or schema from the OpenAPI description as the response data. Useful for testing an API that isn't fully implemented yet. If `statusCode` isn't set, Doc Detective uses the first response code defined for the operation.
+    - `mockResponse`: (Optional) When `true`, skips the HTTP request and uses the response example or schema from the OpenAPI description as the response data. When it builds the data from the schema, a field with a `default` gets that value. Useful for testing an API that isn't fully implemented yet. If `statusCode` isn't set, Doc Detective uses the first response code defined for the operation.
     - `statusCode`: (Optional) Response code to use for validation, examples, and status-code checking. Doc Detective adds this code to the step's accepted `statusCodes`. Without `statusCode` or `statusCodes`, the step accepts the operation's `2xx` response codes instead of `[200, 201]`.
-    - `useExample`: (Optional) Which parts of the request and response to populate with example data from the OpenAPI description (`request`, `response`, `both`, or `none`). Defaults to `none`.
+    - `useExample`: (Optional) Which parts of the request and response to populate with example data from the OpenAPI description (`request`, `response`, `both`, or `none`). Defaults to `none`. When the operation has no example, Doc Detective builds one from the schema, and a field with a `default` gets that value.
     - `exampleKey`: (Optional) Key of the specific example to use if multiple exist.
     - `headers`: (Optional) Request headers to add to every request built from the definition, such as an `Authorization` header, in the same two forms as `request.headers`. A step-level value overrides a matching header set in your configuration, and `request.headers` override these by name.
     *Note: Properties like `request.headers`, `request.parameters`, `request.body` can override values from the OpenAPI definition or example.*
@@ -636,7 +636,7 @@ Use `response.schema` when a value changes every run but must still have the rig
 {/* step {"stepId":"httprequest-response-schema","description":"Check types, formats, and a pattern (the local echo API returns what's sent, so the values are in the request body)","httpRequest":{"url":"http://localhost:8092/api/invoices","method":"post","request":{"body":{"id":"3f2b8c1e-9a4d-4e6f-8b1a-2c3d4e5f6a7b","created":"2026-11-26T10:00:00Z","code":"INV-1042"}},"response":{"schema":{"type":"object","required":["id","created","code"],"properties":{"id":{"type":"string","format":"uuid"},"created":{"type":"string","format":"date-time"},"code":{"type":"string","pattern":"^INV-\\d+$"}}}},"statusCodes":[200]}} */}
 {/* test end */}
 
-Doc Detective enforces every [`ajv-formats`](https://ajv.js.org/packages/ajv-formats.html) format, both in `response.schema` and in OpenAPI response schemas. When a step sets `response.schema` and also validates against an OpenAPI response schema, Doc Detective checks only `response.schema`.
+Doc Detective enforces every [`ajv-formats`](https://ajv.js.org/packages/ajv-formats.html) format, both in `response.schema` and in OpenAPI response schemas. When a step sets `response.schema` and also validates against an OpenAPI response schema, Doc Detective checks only `response.schema`. When Doc Detective validates a response, it doesn't apply schema `default` values, so a default doesn't satisfy `required`.
 
 ### Reject unexpected response fields
 

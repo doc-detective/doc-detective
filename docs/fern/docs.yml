@@ -158,6 +158,9 @@ navigation:
           - page: Last verified on
             path: pages/docs/test-docs/last-verified-on.mdx
             slug: last-verified-on
+          - page: Audit test coverage
+            path: pages/docs/test-docs/audit-test-coverage.mdx
+            slug: audit-test-coverage
           # Surface sub-sections are visual groupers only (skip-slug keeps page
           # URLs flat under /docs/test-docs/…). See docs/content-strategy/
           # information-architecture.md — one "Test your docs" track, split by
@@ -171,9 +174,30 @@ navigation:
               - page: Find elements by image
                 path: pages/docs/test-docs/find-elements-by-image.mdx
                 slug: find-elements-by-image
-              - page: Pages behind a sign-in
-                path: pages/docs/test-docs/sign-in.mdx
-                slug: sign-in
+              - section: Pages behind a sign-in
+                skip-slug: true
+                contents:
+                  - page: Find a testable sign-in
+                    path: pages/docs/test-docs/sign-in.mdx
+                    slug: sign-in
+                  - page: Reuse a session
+                    path: pages/docs/test-docs/sign-in-reuse-session.mdx
+                    slug: reuse-a-session
+                  - page: Reuse a cookie
+                    path: pages/docs/test-docs/sign-in-reuse-cookie.mdx
+                    slug: reuse-a-cookie
+                  - page: Authenticator app (TOTP)
+                    path: pages/docs/test-docs/sign-in-authenticator-app.mdx
+                    slug: authenticator-app-sign-in
+                  - page: Single sign-on (SSO)
+                    path: pages/docs/test-docs/sign-in-sso.mdx
+                    slug: sso-sign-in
+                  - page: Protect sign-in secrets
+                    path: pages/docs/test-docs/sign-in-secrets.mdx
+                    slug: sign-in-secrets
+                  - page: Troubleshoot sign-in
+                    path: pages/docs/test-docs/sign-in-troubleshooting.mdx
+                    slug: sign-in-troubleshooting
               - section: Screenshots
                 skip-slug: true
                 contents:
@@ -240,6 +264,9 @@ navigation:
               - page: HTTP & APIs
                 path: pages/docs/test-code/http-and-api.mdx
                 slug: http-and-api
+              - page: API authentication
+                path: pages/docs/test-code/api-authentication.mdx
+                slug: api-authentication
               - page: Mock backend
                 path: pages/docs/test-code/mock-backend.mdx
                 slug: mock-backend
@@ -500,6 +527,13 @@ navigation:
           - page: Privacy policy (Companion app)
             path: pages/legal/privacy-policy-companion.mdx
             slug: /legal/privacy-policy-companion
+      # Fern changelog section: one YYYY-MM-DD.mdx per release day, and each
+      # `## vX.Y.Z` heading is one release entry. Keep the folder named
+      # `changelog`. Fern doesn't recognize a changelog folder by any other name:
+      # https://buildwithfern.com/learn/docs/configuration/changelogs
+      - changelog: ./changelog
+        title: Changelog
+        slug: changelog
 
 ###########
 # Redirects
