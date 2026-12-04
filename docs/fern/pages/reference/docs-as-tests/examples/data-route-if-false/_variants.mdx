@@ -133,7 +133,7 @@ Fall back to the default route
    ```shell
    node --version
    ```
-   <!-- step {"runShell":"node --version","onPass":[{"if":"$$outputs.exitCode != 0","stop":"test"}]} -->
+   <!-- step {"runShell":"node --version","onPass":[{"if":"$$$outputs.exitCode != 0","stop":"test"}]} -->
 2. Print the npm version:
 
    ```shell
@@ -157,7 +157,7 @@ Fall back to the default route
    ```shell
    node --version
    ```
-   {/* step {"runShell":"node --version","onPass":[{"if":"$$outputs.exitCode != 0","stop":"test"}]} */}
+   {/* step {"runShell":"node --version","onPass":[{"if":"$$$outputs.exitCode != 0","stop":"test"}]} */}
 2. Print the npm version:
 
    ```shell
@@ -183,7 +183,7 @@ Fall back to the default route
 node --version
 ----
 +
-// (step {"runShell":"node --version","onPass":[{"if":"$$outputs.exitCode != 0","stop":"test"}]})
+// (step {"runShell":"node --version","onPass":[{"if":"$$$outputs.exitCode != 0","stop":"test"}]})
 . Print the npm version:
 +
 [source,shell]
@@ -209,7 +209,7 @@ npm --version
 <ol>
   <li>Print the Node.js version:
     <pre><code class="language-shell">node --version</code></pre>
-    <!-- step {"runShell":"node --version","onPass":[{"if":"$$outputs.exitCode != 0","stop":"test"}]} --></li>
+    <!-- step {"runShell":"node --version","onPass":[{"if":"$$$outputs.exitCode != 0","stop":"test"}]} --></li>
   <li>Print the npm version:
     <pre><code class="language-shell">npm --version</code></pre>
     <!-- step {"stepId":"npm","runShell":"npm --version"} --></li>
@@ -234,7 +234,7 @@ Fall back to the default route
 
       node --version
 
-   .. step {"runShell":"node --version","onPass":[{"if":"$$outputs.exitCode != 0","stop":"test"}]}
+   .. step {"runShell":"node --version","onPass":[{"if":"$$$outputs.exitCode != 0","stop":"test"}]}
 
 #. Print the npm version:
 
@@ -260,7 +260,7 @@ Fall back to the default route
     <steps>
       <step><cmd>Print the Node.js version:</cmd>
         <info><codeblock outputclass="language-shell">node --version</codeblock>
-          <data name="doc-detective" value='step {"runShell":"node --version","onPass":[{"if":"$$outputs.exitCode != 0","stop":"test"}]}'/></info></step>
+          <data name="doc-detective" value='step {"runShell":"node --version","onPass":[{"if":"$$$outputs.exitCode != 0","stop":"test"}]}'/></info></step>
       <step><cmd>Print the npm version:</cmd>
         <info><codeblock outputclass="language-shell">npm --version</codeblock>
           <data name="doc-detective" value='step {"stepId":"npm","runShell":"npm --version"}'/></info></step>
@@ -287,7 +287,7 @@ Fall back to the default route
    ```shell
    node --version
    ```
-   <!-- step {"runShell":"node --version","onPass":[{"if":"$$outputs.exitCode != 0","stop":"test"}]} -->
+   <!-- step {"runShell":"node --version","onPass":[{"if":"$$$outputs.exitCode != 0","stop":"test"}]} -->
 2. Print the npm version:
 
    ```shell
@@ -311,7 +311,7 @@ Fall back to the default route
    ```shell
    node --version
    ```
-   {/* step {"runShell":"node --version","onPass":[{"if":"$$outputs.exitCode != 0","stop":"test"}]} */}
+   {/* step {"runShell":"node --version","onPass":[{"if":"$$$outputs.exitCode != 0","stop":"test"}]} */}
 2. Print the npm version:
 
    ```shell
@@ -337,7 +337,7 @@ Fall back to the default route
 node --version
 ----
 +
-// (step {"runShell":"node --version","onPass":[{"if":"$$outputs.exitCode != 0","stop":"test"}]})
+// (step {"runShell":"node --version","onPass":[{"if":"$$$outputs.exitCode != 0","stop":"test"}]})
 . Print the npm version:
 +
 [source,shell]
@@ -363,7 +363,7 @@ npm --version
 <ol>
   <li>Print the Node.js version:
     <pre><code class="language-shell">node --version</code></pre>
-    <!-- step {"runShell":"node --version","onPass":[{"if":"$$outputs.exitCode != 0","stop":"test"}]} --></li>
+    <!-- step {"runShell":"node --version","onPass":[{"if":"$$$outputs.exitCode != 0","stop":"test"}]} --></li>
   <li>Print the npm version:
     <pre><code class="language-shell">npm --version</code></pre>
     <!-- step {"stepId":"npm","runShell":"npm --version"} --></li>
@@ -388,7 +388,7 @@ Fall back to the default route
 
       node --version
 
-   .. step {"runShell":"node --version","onPass":[{"if":"$$outputs.exitCode != 0","stop":"test"}]}
+   .. step {"runShell":"node --version","onPass":[{"if":"$$$outputs.exitCode != 0","stop":"test"}]}
 
 #. Print the npm version:
 
@@ -414,7 +414,7 @@ Fall back to the default route
     <steps>
       <step><cmd>Print the Node.js version:</cmd>
         <info><codeblock outputclass="language-shell">node --version</codeblock>
-          <data name="doc-detective" value='step {"runShell":"node --version","onPass":[{"if":"$$outputs.exitCode != 0","stop":"test"}]}'/></info></step>
+          <data name="doc-detective" value='step {"runShell":"node --version","onPass":[{"if":"$$$outputs.exitCode != 0","stop":"test"}]}'/></info></step>
       <step><cmd>Print the npm version:</cmd>
         <info><codeblock outputclass="language-shell">npm --version</codeblock>
           <data name="doc-detective" value='step {"stepId":"npm","runShell":"npm --version"}'/></info></step>
@@ -442,7 +442,7 @@ Fall back to the default route
           "runShell": "node --version",
           "onPass": [
             {
-              "if": "$$outputs.exitCode != 0",
+              "if": "$$$outputs.exitCode != 0",
               "stop": "test"
             }
           ]
@@ -467,7 +467,7 @@ tests:
     steps:
       - runShell: node --version
         onPass:
-          - if: $$outputs.exitCode != 0
+          - if: $$$outputs.exitCode != 0
             stop: test
       - stepId: npm
         runShell: npm --version
