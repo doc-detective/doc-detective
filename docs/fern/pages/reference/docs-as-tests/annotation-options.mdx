@@ -1,0 +1,147 @@
+---
+title: Annotation options, written as tests
+sidebar-title: Annotation options
+description: Short procedures that each vary one annotation type, `annotate` operation, or `annotationDefaults` level, in every supported format.
+---
+
+Each example on this page varies one setting in a short procedure, shown as prose, detected tests, inline tests, and a standalone spec. For what each tab holds, see [Navigation and interaction](/reference/docs-as-tests/navigation-interaction).
+
+The examples write their images and videos to a `.dd-output` folder next to the example files. For full procedures, see [Screenshots and recordings](/reference/docs-as-tests/capture).
+
+## Annotation permutations
+
+Each example draws one annotation on a screenshot of the sample form.
+
+### `outline` on a selector string
+
+**Varies:** `screenshot.annotations[]` · **Value:** `{ "outline": "#username-input" }` · **Effect:** draws a box around the username field.
+
+<Markdown src="examples/capture-annotation-outline-string/_variants.mdx" />
+
+### `outline` on an element object
+
+**Varies:** `screenshot.annotations[]` · **Value:** `{ "outline": { "elementTestId": "username-field" } }` · **Effect:** finds the field by its test ID, then draws a box around it.
+
+<Markdown src="examples/capture-annotation-outline-object/_variants.mdx" />
+
+### `arrow` on a selector string
+
+**Varies:** `screenshot.annotations[]` · **Value:** `{ "arrow": "#username-input" }` · **Effect:** points an arrow at the username field.
+
+<Markdown src="examples/capture-annotation-arrow-string/_variants.mdx" />
+
+### `arrow` at a point
+
+**Varies:** `screenshot.annotations[]` · **Value:** `{ "arrow": { "position": { "x": 200, "y": 150 } } }` · **Effect:** points an arrow at a spot in the image, with no element.
+
+<Markdown src="examples/capture-annotation-arrow-point/_variants.mdx" />
+
+### `badge` on a selector string
+
+**Varies:** `screenshot.annotations[]` · **Value:** `{ "badge": "#username-input", "label": "1" }` · **Effect:** marks the field with the number 1.
+
+<Markdown src="examples/capture-annotation-badge-string/_variants.mdx" />
+
+### `badge` on an element object with `timeout`
+
+**Varies:** `screenshot.annotations[]` · **Value:** `{ "badge": { "elementTestId": "password-field", "timeout": 10000 }, "label": "2" }` · **Effect:** waits up to 10 seconds for the field, then marks it with 2.
+
+<Markdown src="examples/capture-annotation-badge-object/_variants.mdx" />
+
+### `callout` with a named `position`
+
+**Varies:** `screenshot.annotations[]` · **Value:** `{ "callout": "#username-input", "position": "right" }` · **Effect:** labels the field with a text box to its right.
+
+<Markdown src="examples/capture-annotation-callout-position-region/_variants.mdx" />
+
+### `callout` with a `position` offset
+
+**Varies:** `screenshot.annotations[]` · **Value:** `{ "position": { "offset": { "x": 0, "y": 20 } } }` · **Effect:** moves the label 20 pixels down from where it would go.
+
+<Markdown src="examples/capture-annotation-callout-position-offset/_variants.mdx" />
+
+### `blur` on a selector string
+
+**Varies:** `screenshot.annotations[]` · **Value:** `{ "blur": "#contact-email" }` · **Effect:** blurs the first match only.
+
+<Markdown src="examples/capture-annotation-blur-string/_variants.mdx" />
+
+### `blur` with `all`
+
+**Varies:** `screenshot.annotations[]` · **Value:** `{ "blur": { "selector": ".form-control" }, "all": true }` · **Effect:** blurs every field that matches, not only the first.
+
+<Markdown src="examples/capture-annotation-blur-all/_variants.mdx" />
+
+### `text` in a named region
+
+**Varies:** `screenshot.annotations[]` · **Value:** `{ "text": { "position": "top-right" } }` · **Effect:** places a text box in the top-right corner of the image.
+
+<Markdown src="examples/capture-annotation-text-region/_variants.mdx" />
+
+### `text` on a selector with a `position` point
+
+**Varies:** `screenshot.annotations[]` · **Value:** `{ "text": "#username-input", "position": { "x": 40, "y": 40 } }` · **Effect:** anchors the text to the field, then places it at a fixed point.
+
+<Markdown src="examples/capture-annotation-text-string-point/_variants.mdx" />
+
+## `annotate` permutations
+
+Each example draws into the page with `annotate`, then takes a screenshot that shows the result.
+
+### `add`
+
+**Varies:** `annotate.add` · **Value:** `[{ "id": "step", "badge": "#username-input" }]` · **Effect:** draws a badge into the page, where it stays until something clears it.
+
+<Markdown src="examples/capture-annotate-add/_variants.mdx" />
+
+### `update`
+
+**Varies:** `annotate.update` · **Value:** `[{ "id": "step", "badge": "#submit-button" }]` · **Effect:** replaces the annotation with the same `id`, so the badge moves to the button.
+
+<Markdown src="examples/capture-annotate-update/_variants.mdx" />
+
+### `clear` with ids
+
+**Varies:** `annotate.clear` · **Value:** `["hint"]` · **Effect:** removes only the annotations with those ids.
+
+<Markdown src="examples/capture-annotate-clear-ids/_variants.mdx" />
+
+### `clear: true`
+
+**Varies:** `annotate.clear` · **Value:** `true` · **Effect:** removes every annotation on the page.
+
+<Markdown src="examples/capture-annotate-clear-true/_variants.mdx" />
+
+## `annotationDefaults` precedence
+
+A test's theme wins over the spec's, which wins over the config's. An annotation's own `style` wins over all of them. The config-level examples keep a `doc-detective.json` in their folder.
+
+### In the config
+
+**Varies:** `config.annotationDefaults` · **Value:** `{ "color": "#E11D48", "strokeWidth": 3 }` · **Effect:** every annotation in the run uses the red theme unless a spec or test sets its own.
+
+<Markdown src="examples/capture-annotationdefaults-config/_variants.mdx" />
+
+### On the spec
+
+**Varies:** `spec.annotationDefaults` · **Value:** `{ "color": "#0EA5E9", "strokeWidth": 4 }` · **Effect:** every test in the spec uses the blue theme. Inline statements can't set spec fields, so the inline and detected variants set it on the test.
+
+<Markdown src="examples/capture-annotationdefaults-spec/_variants.mdx" />
+
+### On the test
+
+**Varies:** `test.annotationDefaults` · **Value:** `{ "color": "#0EA5E9", "strokeWidth": 4 }` · **Effect:** this test's annotations use the blue theme.
+
+<Markdown src="examples/capture-annotationdefaults-test/_variants.mdx" />
+
+### Test over config
+
+**Varies:** `test.annotationDefaults over config.annotationDefaults` · **Value:** `blue over red` · **Effect:** the test's blue theme wins over the config's red one.
+
+<Markdown src="examples/capture-annotationdefaults-test-over-config/_variants.mdx" />
+
+### Annotation `style` over test
+
+**Varies:** `annotation.style over test.annotationDefaults` · **Value:** `{ "color": "#7C3AED" }` · **Effect:** the annotation's own purple `style` wins over the test's blue theme.
+
+<Markdown src="examples/capture-annotationdefaults-style-over-test/_variants.mdx" />

@@ -443,18 +443,33 @@ navigation:
           - page: Navigation and interaction
             path: pages/reference/docs-as-tests/navigation-interaction.mdx
             slug: navigation-interaction
+          - page: Interaction options
+            path: pages/reference/docs-as-tests/interaction-options.mdx
+            slug: interaction-options
           - page: HTTP and code
             path: pages/reference/docs-as-tests/http-code.mdx
             slug: http-code
           - page: Screenshots and recordings
             path: pages/reference/docs-as-tests/capture.mdx
             slug: capture
+          - page: Annotation options
+            path: pages/reference/docs-as-tests/annotation-options.mdx
+            slug: annotation-options
+          - page: Recording options
+            path: pages/reference/docs-as-tests/recording-options.mdx
+            slug: recording-options
           - page: Sessions and surfaces
             path: pages/reference/docs-as-tests/sessions-surfaces.mdx
             slug: sessions-surfaces
           - page: Data and control flow
             path: pages/reference/docs-as-tests/data-control-flow.mdx
             slug: data-control-flow
+          - page: Step routing
+            path: pages/reference/docs-as-tests/step-routing.mdx
+            slug: step-routing
+          - page: Test routing
+            path: pages/reference/docs-as-tests/test-routing.mdx
+            slug: test-routing
           - page: Test structure
             path: pages/reference/docs-as-tests/structure.mdx
             slug: structure

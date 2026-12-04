@@ -25,9 +25,9 @@ jobs:
       - name: Set up Fern CLI
         uses: fern-api/setup-fern-cli@d07601425e9c9ede8745d71ca75c4c462d98755d #v1
 
-      # `fern generate` succeeds once Fern accepts the upload. Fern builds the
-      # site after that. If that build fails, Fern keeps serving the old one and
-      # reports nothing here, so wait for the live site's build ID to change.
+      # Fern CLI 5 waits for Fern's static build and prints its errors. CLI 4
+      # returned once Fern accepted the upload, so a failed build left the old
+      # site live with a green run. Wait for the live build ID to change too.
       - name: Publish docs and wait for the new build
         env:
           FERN_TOKEN: ${{ secrets.FERN_TOKEN }}
