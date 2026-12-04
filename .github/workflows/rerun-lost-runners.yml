@@ -14,8 +14,8 @@
 #   - A genuine job failure leaves a `failure` job, and real reds must stay red.
 #     `fail-fast` on a release run cancels siblings only after such a failure.
 #   - So a run that concludes `failure` with no failed job and >=1 `cancelled`
-#     job lost its runners, or hit a job's `timeout-minutes`, which GitHub can
-#     also report as `cancelled`. Both get the one rerun.
+#     job lost a runner. A job that hits `timeout-minutes` is `cancelled` too,
+#     but a run with only timeouts concludes `cancelled`, so it isn't rerun.
 #
 # Reruns exactly once: `rerun-failed-jobs` bumps run_attempt to 2, and the
 # re-triggered workflow_run event carries run_attempt == 2, which the guard

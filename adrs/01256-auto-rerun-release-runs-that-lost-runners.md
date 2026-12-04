@@ -56,8 +56,9 @@ GitHub's jobs endpoint often answers 502 for runs this large.
 * Good: a release survives one round of lost runners with no one watching.
 * Bad: it reruns once. A shortage that outlasts the second attempt still blocks the release.
 * Bad: a docs-only merge during a failing run still leaves the release to a person, who starts a new run.
-* Neutral: a job that hits `timeout-minutes` can also conclude `cancelled`, so it gets the one rerun too. This
-  corrects ADR 01054, which expected `timed_out`. Release run 46474240776 shows it.
+* Neutral: a job that hits `timeout-minutes` concludes `cancelled`, not `timed_out` as ADR 01054 expected. A
+  run with both a timeout and a lost runner still concludes `failure`, like run 46474240776, so it's rerun. A
+  run whose only problem is a timeout concludes `cancelled`, like run 47248438018, so a person reruns it.
 * Neutral: a run with both a lost runner and a failed job stays red.
 
 ### Confirmation

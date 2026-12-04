@@ -17,9 +17,13 @@ On a completed `Test` or `Release` run, it reruns exactly when **all** hold:
 - **no** job concluded `failure` or `timed_out` (a genuine red stays red);
 - **at least one** job concluded `cancelled`.
 
-That combination means lost infrastructure, or a job that hit its
-`timeout-minutes`, which GitHub can also report as `cancelled`. It does **not**
-key on step counts, because a runner can be reaped after running many steps.
+That combination means at least one lost runner. It does **not** key on step
+counts, because a runner can be reaped after running many steps.
+
+A job that hits its `timeout-minutes` also concludes `cancelled`. If timeouts are
+the only problem, the whole run concludes `cancelled` and isn't rerun. Rerun it
+yourself with `gh run rerun <runId> --failed`. For a `Release` run, first check
+that it meets the three conditions below.
 
 A `Release` run must also meet all of these:
 
