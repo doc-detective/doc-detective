@@ -237,9 +237,12 @@ export function parseMarkdown(content: string, mdx = false): Node[] {
       const end = pattern.lastIndex;
       while (next < code.length && code[next][0] < end) next++;
       // A lone backtick in the comment paired with one after it, which shifted
-      // every later pair. Pair the rest again with the comment masked.
+      // every later pair. Pair the rest again with the comment masked, on one
+      // line, so an indented or quoted line can't start a block of its own.
+      // Each such comment costs one parse of its paragraph, and few paragraphs hold more than one.
       if (next > 0 && code[next - 1][1] > end) {
-        code = inlineCode(fromMarkdown("x".repeat(end) + source.slice(end)));
+        const rest = source.slice(end).replace(/[\r\n][\s>]*/g, (s) => " ".repeat(s.length));
+        code = inlineCode(fromMarkdown("x".repeat(end) + rest));
         next = 0;
       }
       taken.push([offset + m.index, offset + end]);

@@ -232,6 +232,10 @@ describe("selectors", function () {
         const samples = "Show `" + sample + "` and `" + sample + "`.";
         expect(comments(`{/* ${lone} */} ${samples} ${real}`)).to.deep.equal([lone, body]);
         expect(comments(`> Text\n> {/* ${lone} */}\n> ${samples} ${real}`)).to.deep.equal([lone, body]);
+        // An indented line continues the paragraph. It isn't a code block.
+        for (const newline of ["\n", "\r\n"]) {
+          expect(comments(`> {/* ${lone} */}${newline}>     ${samples} ${real}`)).to.deep.equal([lone, body]);
+        }
       });
 
       it("reads past an opening marker with no close", function () {
