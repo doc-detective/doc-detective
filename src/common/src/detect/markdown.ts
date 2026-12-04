@@ -54,9 +54,10 @@ function inlineText(node: any): string {
   return (node.children ?? []).map(inlineText).join("");
 }
 
-/** The inline code nodes under a node, in document order. */
-function inlineCode(node: any): any[] {
-  return node.type === "inlineCode" ? [node] : (node.children ?? []).flatMap(inlineCode);
+/** The spans of the inline code under a node, in document order. */
+function inlineCode(node: any): Array<[number, number]> {
+  if (node.type === "inlineCode") return [[node.position.start.offset, node.position.end.offset]];
+  return (node.children ?? []).flatMap(inlineCode);
 }
 
 /** Parses Markdown, or MDX when `mdx` is true. Invalid MDX throws. */
@@ -215,7 +216,7 @@ export function parseMarkdown(content: string, mdx = false): Node[] {
   const scanComments = (block: any) => {
     const offset = startOf(block);
     const source = content.slice(offset, endOf(block));
-    const code = inlineCode(block).map((n) => [startOf(n) - offset, endOf(n) - offset]);
+    let code = inlineCode(block).map(([s, e]) => [s - offset, e - offset]);
     let next = 0;
     // In .mdx, {/* */} is already an expression node, so only .md scans for it.
     const pattern = new RegExp(mdx ? REFERENCE_COMMENT : JSX_OR_REFERENCE_COMMENT);
@@ -235,6 +236,12 @@ export function parseMarkdown(content: string, mdx = false): Node[] {
       }
       const end = pattern.lastIndex;
       while (next < code.length && code[next][0] < end) next++;
+      // A lone backtick in the comment paired with one after it, which shifted
+      // every later pair. Pair the rest again with the comment masked.
+      if (next > 0 && code[next - 1][1] > end) {
+        code = inlineCode(fromMarkdown("x".repeat(end) + source.slice(end)));
+        next = 0;
+      }
       taken.push([offset + m.index, offset + end]);
       addComment(offset + m.index, offset + end, body);
     }

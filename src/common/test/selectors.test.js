@@ -227,6 +227,13 @@ describe("selectors", function () {
         expect(comments(`Text\n[comment]: # (${lone})\n{/* ${lone} */}`)).to.deep.equal([lone, lone]);
       });
 
+      it("skips a sample after a statement with a lone backtick", function () {
+        const lone = 'step {"find": "`"}';
+        const samples = "Show `" + sample + "` and `" + sample + "`.";
+        expect(comments(`{/* ${lone} */} ${samples} ${real}`)).to.deep.equal([lone, body]);
+        expect(comments(`> Text\n> {/* ${lone} */}\n> ${samples} ${real}`)).to.deep.equal([lone, body]);
+      });
+
       it("reads past an opening marker with no close", function () {
         expect(comments(`An open {/* marker.\n[comment]: # (${body})`)).to.deep.equal([body]);
       });
@@ -238,9 +245,10 @@ describe("selectors", function () {
       }
 
       it("scans many code spans in linear time", function () {
-        const start = Date.now();
+        // CPU time, because a CI host can pause for longer than the limit.
+        const start = process.cpuUsage();
         expect(comments("`{/*` ".repeat(20000) + real)).to.deep.equal([body]);
-        expect(Date.now() - start).to.be.below(2000);
+        expect(process.cpuUsage(start).user / 1000).to.be.below(2000);
       });
     });
 
