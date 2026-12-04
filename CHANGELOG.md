@@ -1,3 +1,9 @@
+## [5.11.1](https://github.com/doc-detective/doc-detective/compare/v5.11.0...v5.11.1) (2026-12-04)
+
+### Bug Fixes
+
+* **mockRequest:** pause only the requests a mock can match in Chrome ([7e573b3](https://github.com/doc-detective/doc-detective/commit/7e573b3143c5f66b015996d75d5ec784263985a7))
+
 ## [5.11.0](https://github.com/doc-detective/doc-detective/compare/v5.10.0...v5.11.0) (2026-12-04)
 
 ### Features
