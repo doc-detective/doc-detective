@@ -329,9 +329,9 @@ Open your PRs and carry them through approval and merge.
 - **Get there by fixing.** Fix its findings and push. The bot reviews again after each push.
 - **Other bots don't count,** including CodeRabbit. Still fix CodeRabbit's valid findings, though. They're
   often real bugs, even when its verdict doesn't gate the merge.
-- **Keep a watch running while you wait.** Whenever you wait on a review, an approval, or a CI result, keep a
-  background poll, a monitor, or the app's own PR watch running. Report when the state changes. Don't wait
-  silently and check only when asked.
+- **Keep a watch running while you wait** on a review, an approval, or a CI result. Use a background poll, a
+  monitor, or the app's own PR watch. Report when the state changes. Don't wait silently and check only when
+  asked.
 
 For how to merge past the `main` ruleset, see [release-operations.md](docs/maintenance/release-operations.md).
 
