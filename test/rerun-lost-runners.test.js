@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { createRequire } from "node:module";
@@ -6,7 +7,8 @@ import { fileURLToPath } from "node:url";
 import { parse as parseYaml } from "yaml";
 
 const require = createRequire(import.meta.url);
-const { decide } = require("../scripts/rerun-lost-runners.cjs");
+const script = require.resolve("../scripts/rerun-lost-runners.cjs");
+const { decide } = require(script);
 const workflows = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
   "../.github/workflows"
@@ -71,8 +73,19 @@ describe("rerun-lost-runners", function () {
       }
     });
 
+    it("says which variables a manual run is missing", function () {
+      const { status, stderr } = spawnSync(process.execPath, [script], {
+        encoding: "utf8",
+        env: { WORKFLOW: "Release", REPO: "o/r", RUN_ID: "1" },
+      });
+      assert.equal(status, 2);
+      assert.match(stderr, /set WORKFLOW_ID, BRANCH, HEAD_SHA\./);
+    });
+
     it("doesn't rerun when the release job is missing", function () {
-      assert.equal(release([lost]), false);
+      const { rerun, reason } = decide({ workflow: "Release", jobs: [lost] });
+      assert.equal(rerun, false);
+      assert.match(reason, /no `release` job/);
     });
   });
 

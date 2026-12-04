@@ -23,7 +23,8 @@ function decide({ workflow, jobs, isLatestRun, isBranchHead }) {
     // A release job that started may have tagged or published. A second attempt
     // would find nothing to release, skip promotion, and turn the run green.
     const release = jobs.find((job) => job.name === "release");
-    if (release?.conclusion !== "skipped") {
+    if (!release) return no("the run has no `release` job to check");
+    if (release.conclusion !== "skipped") {
       return no("the release job wasn't skipped, so it may have published");
     }
     // A rerun could displace the newer run waiting in the concurrency group.
@@ -39,12 +40,21 @@ function decide({ workflow, jobs, isLatestRun, isBranchHead }) {
 
 function main() {
   const { REPO, RUN_ID, WORKFLOW, WORKFLOW_ID, BRANCH, HEAD_SHA, DRY_RUN } = process.env;
+  const required = { REPO, RUN_ID, WORKFLOW };
+  if (WORKFLOW === "Release") Object.assign(required, { WORKFLOW_ID, BRANCH, HEAD_SHA });
+  const missing = Object.keys(required).filter((name) => !required[name]);
+  if (missing.length > 0) {
+    console.error(`Couldn't check the run: set ${missing.join(", ")}.`);
+    process.exit(2);
+  }
+
   const gh = (...args) =>
     execFileSync("gh", ["api", ...args], {
       encoding: "utf8",
       maxBuffer: 64 * 1024 * 1024,
     });
-  // The jobs endpoint answers 502 for large runs often enough to matter.
+  // The jobs endpoint often answers 502 for large runs. Asking for 30 jobs a page
+  // failed less than 100 when ADR 01256 was written, so keep the pages small.
   const read = (...args) => {
     for (let attempt = 1; ; attempt++) {
       try {
@@ -66,7 +76,7 @@ function main() {
     .filter(Boolean)
     .map((line) => JSON.parse(line));
   const isRelease = WORKFLOW === "Release";
-  const branch = encodeURIComponent(BRANCH ?? "");
+  const branch = isRelease && encodeURIComponent(BRANCH);
   const isLatestRun =
     isRelease &&
     read(
