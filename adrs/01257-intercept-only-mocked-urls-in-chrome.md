@@ -91,6 +91,9 @@ A DevTools connection or an intercept that fails reports the existing message: `
 * Spike on Chrome 158.0.8127.107, through `getRunner()`. With browser-level and target-level patterns, mocks answered a
   loaded page, a popup, a cross-origin iframe and a worker, each opened before and after the mock, and a page document.
   With the browser-level pattern alone, the loaded page's request reached the server.
+* A before-and-after run on `windows-latest` with Chrome 158: 40 copies of the nine existing Chrome mock tests, 360 in
+  all, on two runners. Before (run 47257377443), 30 page loads hung and 9 tests failed both attempts. After (run
+  47257405071), none hung and all 360 passed.
 * `test/mockRequest.test.js`: an unrelated page URL matches no pattern, every pattern covers what its mock matches, and
   the answer, continue, order, replacement, failure and cleanup paths.
 * `test/core-artifacts/http/mock-request.spec.json`: a mock set after the page loaded, a mocked page document, and
