@@ -171,6 +171,7 @@ export {
   applyVerifiedMarkers,
   applyBadgeAnchoredTests,
   harToMocks,
+  urlGlobToPattern,
 };
 
 export type { BackgroundProcess, ResourceRegistry };
@@ -179,10 +180,19 @@ export type { BackgroundProcess, ResourceRegistry };
 const HAR_WIRE_HEADERS = new Set(["content-length", "content-encoding", "transfer-encoding"]);
 
 /**
- * Turn a HAR 1.2 log into mocks, one per exact URL and method, each with its
- * responses in file order (ADR 01242). `url` is a webdriverio-style glob: `**`
+ * Parse a `mockRequest` URL glob with webdriverio's rules (ADR 01225): `**`
  * collapses to `*`, a pattern starting `http` matches the whole URL, any other
- * pattern matches the path. Returns `undefined` when `har` isn't HAR JSON.
+ * pattern matches the path. Throws on a malformed pattern.
+ */
+function urlGlobToPattern(url: string) {
+  const glob = url.replace(/(?<!\\)\*{2,}/g, "*");
+  return glob.startsWith("http") ? new URLPattern(glob) : new URLPattern({ pathname: glob });
+}
+
+/**
+ * Turn a HAR 1.2 log into mocks, one per exact URL and method, each with its
+ * responses in file order (ADR 01242). `url` is a glob for `urlGlobToPattern`.
+ * Returns `undefined` when `har` isn't HAR JSON.
  */
 function harToMocks(
   har: any,
@@ -190,11 +200,7 @@ function harToMocks(
 ): { url: string; method: string; responses: { statusCode: number; headers: Record<string, string>; body: string | Buffer }[] }[] | undefined {
   const entries = har?.log?.entries;
   if (!Array.isArray(entries)) return undefined;
-  let pattern: any;
-  if (url) {
-    const glob = url.replace(/(?<!\\)\*{2,}/g, "*");
-    pattern = glob.startsWith("http") ? new URLPattern(glob) : new URLPattern({ pathname: glob });
-  }
+  const pattern = url ? urlGlobToPattern(url) : undefined;
   const mocks = new Map<string, { url: string; method: string; responses: any[] }>();
   for (const entry of entries) {
     const entryUrl = entry?.request?.url;
