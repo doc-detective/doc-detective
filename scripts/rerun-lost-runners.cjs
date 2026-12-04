@@ -9,8 +9,8 @@ const fs = require("node:fs");
 const { execFileSync } = require("node:child_process");
 
 // The caller has already checked that the run concluded `failure` on its first
-// attempt. `isLatestRun` matters only for Release runs.
-function decide({ workflow, jobs, isLatestRun }) {
+// attempt. `isLatestRun` and `isBranchHead` matter only for Release runs.
+function decide({ workflow, jobs, isLatestRun, isBranchHead }) {
   const lost = jobs.filter((job) => job.conclusion === "cancelled");
   const real = jobs.filter((job) =>
     ["failure", "timed_out"].includes(job.conclusion)
@@ -26,15 +26,19 @@ function decide({ workflow, jobs, isLatestRun }) {
     if (release?.conclusion !== "skipped") {
       return no("the release job wasn't skipped, so it may have published");
     }
-    // semantic-release won't publish from a commit behind the branch, and a
-    // rerun could displace the newer run waiting in the concurrency group.
+    // A rerun could displace the newer run waiting in the concurrency group.
     if (!isLatestRun) return no("a newer Release run covers this commit");
+    // semantic-release exits green without publishing when its commit is behind
+    // the branch. A docs-only merge gets there without starting a newer run.
+    if (!isBranchHead) {
+      return no("the branch has moved on, so start a new Release run instead");
+    }
   }
   return { rerun: true, reason: "only lost runners", lost };
 }
 
 function main() {
-  const { REPO, RUN_ID, WORKFLOW, WORKFLOW_ID, BRANCH, DRY_RUN } = process.env;
+  const { REPO, RUN_ID, WORKFLOW, WORKFLOW_ID, BRANCH, HEAD_SHA, DRY_RUN } = process.env;
   const gh = (...args) =>
     execFileSync("gh", ["api", ...args], {
       encoding: "utf8",
@@ -61,15 +65,25 @@ function main() {
     .split("\n")
     .filter(Boolean)
     .map((line) => JSON.parse(line));
+  const isRelease = WORKFLOW === "Release";
+  const branch = encodeURIComponent(BRANCH ?? "");
   const isLatestRun =
-    WORKFLOW !== "Release" ||
+    isRelease &&
     read(
-      `repos/${REPO}/actions/workflows/${WORKFLOW_ID}/runs?branch=${encodeURIComponent(BRANCH)}&per_page=1`,
+      `repos/${REPO}/actions/workflows/${WORKFLOW_ID}/runs?branch=${branch}&per_page=1`,
       "--jq",
       ".workflow_runs[0].id"
     ).trim() === RUN_ID;
+  const isBranchHead =
+    isRelease &&
+    read(`repos/${REPO}/commits/${branch}`, "--jq", ".sha").trim() === HEAD_SHA;
 
-  const { rerun, reason, lost } = decide({ workflow: WORKFLOW, jobs, isLatestRun });
+  const { rerun, reason, lost } = decide({
+    workflow: WORKFLOW,
+    jobs,
+    isLatestRun,
+    isBranchHead,
+  });
   console.log(`${rerun ? "Rerunning" : "Not rerunning"} ${WORKFLOW} run ${RUN_ID}: ${reason}.`);
   for (const job of lost) console.log(`- ${job.name}`);
   if (!rerun || DRY_RUN) return;

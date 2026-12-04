@@ -21,13 +21,17 @@ That combination means lost infrastructure, or a job that hit its
 `timeout-minutes`, which GitHub can also report as `cancelled`. It does **not**
 key on step counts, because a runner can be reaped after running many steps.
 
-A `Release` run must also meet both of these:
+A `Release` run must also meet all of these:
 
 - its `release` job was **skipped**. If that job started, it may have published,
   and a rerun could turn an incomplete release green. Recover it by following
   [release-operations.md](release-operations.md) instead;
 - it's the **newest** Release run on its branch. A newer run ships the same
-  changes.
+  changes;
+- its commit is still the **head** of its branch. Otherwise `semantic-release`
+  exits green without publishing. A docs-only merge causes this, because it moves
+  the branch without starting a Release run. Start a new run instead, with
+  `gh workflow run release.yml --ref <branch>`.
 
 ## What a maintainer sees
 
@@ -49,8 +53,8 @@ A `Release` run must also meet both of these:
   branch, so changes to this file can't be validated from a PR. The first live
   exercise is after merge. Validate a change by replaying a known run before
   you merge it. `DRY_RUN=1` prints the decision without rerunning anything. Set
-  `REPO`, `RUN_ID`, and `WORKFLOW`, plus `WORKFLOW_ID` and `BRANCH` for a
-  `Release` run, then run `node scripts/rerun-lost-runners.cjs`.
+  `REPO`, `RUN_ID`, and `WORKFLOW`, plus `WORKFLOW_ID`, `BRANCH`, and
+  `HEAD_SHA` for a `Release` run, then run `node scripts/rerun-lost-runners.cjs`.
 - **A genuine failure plus a lost runner in the same sweep** is left red on
   purpose, when `real > 0`. A human reruns after confirming the real failure
   was the infra event, not a code bug.

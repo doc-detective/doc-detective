@@ -60,4 +60,5 @@ jobs:
           WORKFLOW: ${{ github.event.workflow.name }}
           WORKFLOW_ID: ${{ github.event.workflow.id }}
           BRANCH: ${{ github.event.workflow_run.head_branch }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
         run: node scripts/rerun-lost-runners.cjs

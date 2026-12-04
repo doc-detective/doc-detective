@@ -31,20 +31,21 @@ holds one running and one pending run per branch.
 
 ## Considered Options
 
-* **A. Watch `Release` too, with two extra guards** (chosen).
+* **A. Watch `Release` too, with extra guards** (chosen).
 * **B. Watch `Release` with the `Test` rules unchanged.**
 * **C. Drop the macOS jobs from the release gate.**
 
 ## Decision Outcome
 
 Chosen option: **A**. The workflow watches both `Test` and `Release`. A Release run must meet ADR 01054's rules
-and both of these:
+and all of these:
 
 * **The `release` job was skipped.** If it started, it may have tagged or published. A second attempt would
   then find nothing to release, skip promotion, and turn the run green.
-* **It's the newest Release run on its branch.** `semantic-release` doesn't publish from a commit that's behind
-  its branch, so the newer run ships the same changes. Rerunning the older one would waste runners and could
-  replace the pending run.
+* **It's the newest Release run on its branch.** The newer run ships the same changes. Rerunning the older one
+  would waste runners and could replace the pending run.
+* **Its commit is still the head of its branch.** `semantic-release` exits green without publishing when its
+  commit is behind. A docs-only merge causes this, because it moves the branch without starting a Release run.
 
 The decision moves from inline shell to `scripts/rerun-lost-runners.cjs`, so tests can cover it. The job checks
 out the default branch to run it, never the code of the run it's judging. The script retries reads, because
@@ -54,6 +55,7 @@ GitHub's jobs endpoint often answers 502 for runs this large.
 
 * Good: a release survives one round of lost runners with no one watching.
 * Bad: it reruns once. A shortage that outlasts the second attempt still blocks the release.
+* Bad: a docs-only merge during a failing run still leaves the release to a person, who starts a new run.
 * Neutral: a job that hits `timeout-minutes` can also conclude `cancelled`, so it gets the one rerun too. This
   corrects ADR 01054, which expected `timed_out`. Release run 46474240776 shows it.
 * Neutral: a run with both a lost runner and a failed job stays red.
@@ -68,10 +70,10 @@ GitHub's jobs endpoint often answers 502 for runs this large.
 
 ## Pros and Cons of the Options
 
-### A. Watch `Release` with two extra guards
+### A. Watch `Release` with extra guards
 
 * Good: covers the common case without touching a run that may have published.
-* Bad: one more API call, and a checkout.
+* Bad: two more API calls, and a checkout.
 
 ### B. Watch `Release` with the `Test` rules unchanged
 

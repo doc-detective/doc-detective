@@ -21,9 +21,9 @@ const releaseSkipped = { name: "release", conclusion: "skipped" };
 
 describe("rerun-lost-runners", function () {
   describe("Test runs", function () {
-    const test = (jobs) => decide({ workflow: "Test", jobs, isLatestRun: false }).rerun;
+    const test = (jobs) => decide({ workflow: "Test", jobs }).rerun;
 
-    it("reruns when the only reds are cancelled jobs, latest run or not", function () {
+    it("reruns when the only reds are cancelled jobs", function () {
       assert.equal(test([passed, lost]), true);
     });
 
@@ -38,8 +38,14 @@ describe("rerun-lost-runners", function () {
   });
 
   describe("Release runs", function () {
-    const release = (jobs, isLatestRun = true) =>
-      decide({ workflow: "Release", jobs, isLatestRun }).rerun;
+    const release = (jobs, state = {}) =>
+      decide({
+        workflow: "Release",
+        jobs,
+        isLatestRun: true,
+        isBranchHead: true,
+        ...state,
+      }).rerun;
 
     it("reruns the branch's latest run when publishing never started", function () {
       assert.equal(release([passed, lost, releaseSkipped]), true);
@@ -50,7 +56,13 @@ describe("rerun-lost-runners", function () {
     });
 
     it("doesn't rerun when a newer run exists", function () {
-      assert.equal(release([lost, releaseSkipped], false), false);
+      assert.equal(release([lost, releaseSkipped], { isLatestRun: false }), false);
+    });
+
+    it("doesn't rerun a commit the branch has moved past", function () {
+      // A docs-only merge moves main without starting a Release run, and
+      // semantic-release then exits green without publishing.
+      assert.equal(release([lost, releaseSkipped], { isBranchHead: false }), false);
     });
 
     it("doesn't rerun once the release job has started", function () {
