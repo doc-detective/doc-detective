@@ -116,6 +116,7 @@ export {
   waitForOutputMatch,
   inContainer,
   cleanTemp,
+  makeRunTempDir,
   calculateFractionalDifference,
   serializeBrowserResult,
   matchesExpectedOutput,
@@ -170,6 +171,7 @@ export {
   applyVerifiedMarkers,
   applyBadgeAnchoredTests,
   harToMocks,
+  urlGlobToPattern,
 };
 
 export type { BackgroundProcess, ResourceRegistry };
@@ -178,10 +180,19 @@ export type { BackgroundProcess, ResourceRegistry };
 const HAR_WIRE_HEADERS = new Set(["content-length", "content-encoding", "transfer-encoding"]);
 
 /**
- * Turn a HAR 1.2 log into mocks, one per exact URL and method, each with its
- * responses in file order (ADR 01242). `url` is a webdriverio-style glob: `**`
+ * Parse a `mockRequest` URL glob with webdriverio's rules (ADR 01225): `**`
  * collapses to `*`, a pattern starting `http` matches the whole URL, any other
- * pattern matches the path. Returns `undefined` when `har` isn't HAR JSON.
+ * pattern matches the path. Throws on a malformed pattern.
+ */
+function urlGlobToPattern(url: string) {
+  const glob = url.replace(/(?<!\\)\*{2,}/g, "*");
+  return glob.startsWith("http") ? new URLPattern(glob) : new URLPattern({ pathname: glob });
+}
+
+/**
+ * Turn a HAR 1.2 log into mocks, one per exact URL and method, each with its
+ * responses in file order (ADR 01242). `url` is a glob for `urlGlobToPattern`.
+ * Returns `undefined` when `har` isn't HAR JSON.
  */
 function harToMocks(
   har: any,
@@ -189,11 +200,7 @@ function harToMocks(
 ): { url: string; method: string; responses: { statusCode: number; headers: Record<string, string>; body: string | Buffer }[] }[] | undefined {
   const entries = har?.log?.entries;
   if (!Array.isArray(entries)) return undefined;
-  let pattern: any;
-  if (url) {
-    const glob = url.replace(/(?<!\\)\*{2,}/g, "*");
-    pattern = glob.startsWith("http") ? new URLPattern(glob) : new URLPattern({ pathname: glob });
-  }
+  const pattern = url ? urlGlobToPattern(url) : undefined;
   const mocks = new Map<string, { url: string; method: string; responses: any[] }>();
   for (const entry of entries) {
     const entryUrl = entry?.request?.url;
@@ -1212,7 +1219,11 @@ function guardBlankDocumentNavigation(runner: any, config: any): void {
   );
 }
 
-export type ContextRetryReason = "session-died" | "page-broken" | "unnavigated";
+export type ContextRetryReason =
+  | "session-died"
+  | "page-broken"
+  | "unnavigated"
+  | "navigation-timed-out";
 
 // The retry DECISION for a FAILed context, composed from the three probes above.
 // Returns the reason to retry on a fresh session, or null to let the FAIL stand.
@@ -1257,6 +1268,9 @@ async function classifyContextRetry(
     aboutBlankIsInitial = false,
   }: { navigated?: boolean; aboutBlankIsInitial?: boolean } = {}
 ): Promise<ContextRetryReason | null> {
+  // A goTo whose navigation outlived its `timeout` (ADR 01252). Its probes
+  // would queue behind the stuck navigate command, so none run.
+  if (probeDrivers.some((d) => d?.state?.navigationTimedOut)) return "navigation-timed-out";
   for (const probeDriver of probeDrivers) {
     if (!(await isSessionAlive(probeDriver))) return "session-died";
     if (await isPageBroken(probeDriver)) return "page-broken";
@@ -1809,7 +1823,20 @@ const PRESERVED_TEMP_ENTRIES = new Set([
   "ios",
 ]);
 
+// Folders only this run uses, outside the shared root every run's cleanTemp()
+// sweeps. A file a run reads after an `await` belongs here, or a concurrent run
+// finishing can delete it first.
+const runTempDirs: string[] = [];
+function makeRunTempDir(): string {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "doc-detective-run-"));
+  runTempDirs.push(dir);
+  return dir;
+}
+
 function cleanTemp() {
+  for (const dir of runTempDirs.splice(0)) {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
   const tempDir = path.join(os.tmpdir(), "doc-detective");
   if (!fs.existsSync(tempDir)) return;
   for (const entry of fs.readdirSync(tempDir)) {
@@ -2231,10 +2258,21 @@ async function fetchFile(
     if (!fs.existsSync(ddTempDir)) {
       fs.mkdirSync(ddTempDir, { recursive: true });
     }
-    if (!fs.existsSync(filePath)) {
-      fs.writeFileSync(filePath, data);
+    // Write aside, then rename: a concurrent run fetching the same URL never
+    // sees a half-written file at `filePath`.
+    const partPath = `${filePath}.${process.pid}.${crypto.randomUUID()}.part`;
+    fs.writeFileSync(partPath, data);
+    try {
+      fs.renameSync(partPath, filePath);
+    } catch (error) {
+      // Windows refuses to replace a file another process has open. That file
+      // was itself renamed into place, so it's complete: keep it.
+      fs.rmSync(partPath, { force: true });
+      if (!fs.existsSync(filePath)) throw error;
     }
-    return { result: "success", path: filePath };
+    // `data` too: the temp file is shared with every run's cleanTemp() sweep,
+    // so a caller that reads it later can find it gone.
+    return { result: "success", path: filePath, data };
   } catch (error) {
     return { result: "error", message: error };
   }

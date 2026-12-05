@@ -59,7 +59,7 @@ Skipped: there's no display to capture. To record, install Xvfb or set DISPLAY, 
 
 For every check, see [Before you record](/docs/test-docs/automatic-recording#before-you-record).
 
-Headless Firefox and Safari can't be recorded, so their `record` steps are SKIPPED. To record them, set `headless: false`. Firefox has one exception. While [`autoRecord`](/docs/test-docs/automatic-recording) is on, which is the default, Doc Detective runs headless Firefox headed when the host can record the screen. Its `record` steps then record too. On a Linux host with no display, Doc Detective runs a headed context on Xvfb, so install Xvfb to record there.
+Headless Firefox and Safari can't be recorded, so their `record` steps are SKIPPED. To record them, set `headless: false`. Firefox has one exception. While [`autoRecord`](/docs/test-docs/automatic-recording) is on, which is the default outside CI, Doc Detective runs headless Firefox headed when the host can record the screen. Its `record` steps then record too. On a Linux host with no display, Doc Detective runs a headed context on Xvfb, so install Xvfb to record there.
 
 ## Recording app surfaces
 
@@ -118,9 +118,13 @@ Names must be unique among recordings that are active at the same time. Suppose 
 
 The `browser` engine can own only one recorder per context. So when two recordings overlap and both would use it, the second falls back to the `ffmpeg` engine with a `viewport` target and emits a warning. See [Recording engines](#recording-engines) for details on engine selection.
 
+<Note>
+macOS can give frames to only one screen capture at a time. If a second `ffmpeg` recording in the same context gets none within 10 seconds, Doc Detective skips it and its `stopRecord`, and says why. The first recording keeps running. Stop the first one before you start another, or use the `browser` engine for one of them.
+</Note>
+
 ## Automatic recordings
 
-By default, Doc Detective records every context that drives a browser, a native app, or a device, from start to finish, with no `record` steps. That's useful for:
+Outside CI, Doc Detective records every context that drives a browser, a native app, or a device by default. It records each one from start to finish, with no `record` steps. That's useful for:
 
 - Building a video archive of every run
 - Replaying exactly what happened when a test fails
@@ -148,10 +152,10 @@ Automatic recordings wrap the whole context. Recording starts before the first s
                             └── <contextId>.mp4
 ```
 
-An automatic recording coexists with any explicit `record` and `stopRecord` steps in the same context. An untargeted `stopRecord` never stops the automatic recording, so a stray `stopRecord: true` can't cut the full-context video short. Doc Detective finalizes it during end-of-context cleanup.
+An automatic recording coexists with any explicit `record` and `stopRecord` steps in the same context, with two exceptions. In headless Chrome, and on macOS when a `record` step uses the `ffmpeg` engine, your `record` step replaces it. An untargeted `stopRecord` never stops the automatic recording, so a stray `stopRecord: true` can't cut the full-context video short. Doc Detective finalizes it during end-of-context cleanup.
 
 <Note>
-On Linux, each runner records its own virtual display with Xvfb, so automatic recordings stay isolated even when runs are concurrent. On Windows and macOS, concurrent automatic recordings share the same physical display and overlap. Doc Detective warns when a run records concurrently on those platforms.
+On Linux, each runner records its own virtual display with Xvfb, so automatic recordings stay isolated even when runs are concurrent. On Windows, concurrent automatic recordings with `autoRecord` set to `true` share the same physical display and overlap, and Doc Detective warns when that happens. On macOS, contexts that record the screen take turns, because macOS can give frames to only one screen capture at a time.
 </Note>
 
 ## Recording checkpoints

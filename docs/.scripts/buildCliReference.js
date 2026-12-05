@@ -101,7 +101,7 @@ const REFERENCE_DESCRIPTIONS = {
   "verification": "What to write back into source files after a run: `existing` (default) fills only the verified-by entries and badge tests a page declares, `true` also declares them on passing pages and inline tests, `false` writes nothing back. Overrides `verification.write`.",
   "overwrite-screenshots": "Set `overwrite` for every `screenshot` step in the run, including automatic screenshots that compare against a reference: `true` replaces every reference, `false` never replaces one, and `aboveVariation` replaces a reference only when the capture differs by more than `maxVariation`, or `maxDiffPixels` when set. Given with no value, it means `true`. Beats config `overwriteScreenshots`, which beats each step's own `overwrite`. Any other value exits `2` with `error: option '--overwrite-screenshots [mode]' argument 'maybe' is invalid. Allowed choices are true, false, aboveVariation.`",
   "auto-screenshot": "On by default. Capture a screenshot after every step that drives a browser, native app, or device. Images are saved in the per-run artifact folder (<output>/.doc-detective/runs/<runId>/) under the nested resource tree specs/<specId>/tests/<testId>/contexts/<contextId>/screenshots/, named with each step's order, action, and ID, so the same step lands on the same relative path in every run's folder for run-over-run comparison. While it's on, the runFolder reporter runs even if --reporters leaves it out. Use --no-auto-screenshot to turn it off; it sets the config level, so a spec's or test's autoScreenshot: true still wins.",
-  "auto-record": "On by default. Record a video of every context that drives a browser, native app, or device, in addition to any explicit record steps: headless Chrome with the browser engine, headed browsers and desktop apps with the ffmpeg engine, and Android and iOS devices on the device. Headless Firefox runs headed so it can be recorded, when the host can capture the screen. Passing --auto-record makes it strict: a recording the host can't make is SKIPPED, and one that fails to start fails. Videos are saved in the per-run artifact folder (<output>/.doc-detective/runs/<runId>/) under specs/<specId>/tests/<testId>/contexts/<contextId>/recordings/. While it's on, the runFolder reporter runs even if --reporters leaves it out. Use --no-auto-record to turn it off; it sets the config level, so a spec's or test's autoRecord: true still wins.",
+  "auto-record": "On by default, and off by default in CI (when the CI environment variable is non-empty). Record a video of every context that drives a browser, native app, or device, in addition to any explicit record steps: headless Chrome with the browser engine, headed browsers and desktop apps with the ffmpeg engine, and Android and iOS devices on the device. Headless Firefox runs headed so it can be recorded, when the host can capture the screen. Passing --auto-record makes it strict: a recording the host can't make is SKIPPED, and one that fails to start fails. Videos are saved in the per-run artifact folder (<output>/.doc-detective/runs/<runId>/) under specs/<specId>/tests/<testId>/contexts/<contextId>/recordings/. While it's on, the runFolder reporter runs even if --reporters leaves it out. Use --no-auto-record to turn it off; it sets the config level, so a spec's or test's autoRecord: true still wins.",
   "auto-update": "Check the npm registry on startup for a newer doc-detective and self-update before running. Use --no-auto-update (or set autoUpdate: false in config) to pin to the installed version.",
   "cache-dir": "Directory for lazy-installed runtime assets (heavy npm packages, browser binaries, ffmpeg). Beats `DOC_DETECTIVE_CACHE_DIR` and config `cacheDir`. Defaults to `$XDG_CACHE_HOME/doc-detective` (`%LOCALAPPDATA%\\doc-detective` on Windows), or an existing `~/.doc-detective`.",
   "concurrent-runners": "Number of test contexts to run concurrently (default 1). Pass a number (for example, --concurrent-runners 4), or `auto` (or `true`, as in config) to use the CPU core count (capped at 4). With more than 1 runner, log lines from different contexts interleave and cross-context variable dependencies are unsupported.",
@@ -284,7 +284,7 @@ function installSummary(subcommands) {
 }
 
 function buildPage(data) {
-  const { runFlags, lsp, debug, installSubcommands, configSchema } = data;
+  const { runFlags, audit, lsp, debug, installSubcommands, configSchema } = data;
 
   const negatable = negatableFlags(runFlags);
 
@@ -320,7 +320,7 @@ function buildPage(data) {
     "npx doc-detective [command] [options]",
     "```",
     "",
-    "A bare invocation with no command runs tests; the available commands are `run`, `install`, `validate`, `lsp`, `debug`, and `help`. Use `--version` to print the installed version, and `--help` or `-h` to print usage. For one command's usage, add `--help` after it or name it after `help`, including nested commands (for example, `npx doc-detective help install browsers`). The CLI is strict: unknown flags cause an error instead of being ignored.",
+    "A bare invocation with no command runs tests; the available commands are `run`, `audit`, `install`, `validate`, `lsp`, `debug`, and `help`. Use `--version` to print the installed version, and `--help` or `-h` to print usage. For one command's usage, add `--help` after it or name it after `help`, including nested commands (for example, `npx doc-detective help install browsers`). The CLI is strict: unknown flags cause an error instead of being ignored.",
     ""
   );
 
@@ -392,6 +392,25 @@ function buildPage(data) {
     "```bash",
     "npx doc-detective run ./docs a.spec.json",
     "cat a.spec.json | npx doc-detective run -",
+    "```",
+    ""
+  );
+
+  // audit.
+  parts.push(
+    "### audit",
+    "",
+    escapeMdxBraces(audit.describe),
+    "",
+    "`audit` takes files and folders as arguments, like `run`, with `-` to read a document from stdin. It also accepts `--config`, `--input`, `--no-env-file`, and the global flags. It exits 0 whenever it prints a report, and 2 for bad usage, a bad config, or no files to audit. For what it counts, see [Audit test coverage](/docs/test-docs/audit-test-coverage).",
+    ""
+  );
+  if (audit.options.length > 0) {
+    parts.push(optionTable(audit.options), "");
+  }
+  parts.push(
+    "```bash",
+    "npx doc-detective audit docs/ --json",
     "```",
     ""
   );
@@ -614,12 +633,19 @@ async function main() {
     options: readOptions(debugCommand, { except: runFlagNames }),
   };
 
+  const auditCommand = subcommand(program, "audit");
+  const audit = {
+    describe: prose(auditCommand.description()),
+    options: readOptions(auditCommand, { except: runFlagNames }),
+  };
+
   const installSubcommands = subcommand(program, "install")
     .commands.map((command) => ({ name: command.name() }));
 
   const content =
     buildPage({
       runFlags,
+      audit,
       lsp,
       debug,
       installSubcommands,

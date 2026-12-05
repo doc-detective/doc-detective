@@ -3,7 +3,7 @@ title: saveState
 description: Save the open site's cookies and localStorage to a file, so later tests can reuse a sign-in.
 ---
 
-The `saveState` action saves the open site's cookies and `localStorage` to a JSON file. Load the file in a later test with [`loadState`](/docs/actions/loadstate), so you sign in once instead of in every test. For the whole pattern, see [Sign in once, reuse it](/docs/test-docs/sign-in).
+The `saveState` action saves the open site's cookies and `localStorage` to a JSON file. Load the file in a later test with [`loadState`](/docs/actions/loadstate), so you sign in once instead of in every test. For the whole pattern, see [Sign in once and reuse the session](/docs/test-docs/reuse-a-session).
 
 The file uses Playwright's `storageState` format, so a file Playwright wrote works with `loadState`, and Playwright can read a file `saveState` wrote.
 

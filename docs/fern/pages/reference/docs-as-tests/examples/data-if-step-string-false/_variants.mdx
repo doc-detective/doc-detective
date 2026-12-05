@@ -139,7 +139,7 @@ Show help only when Node.js fails
    ```shell
    node --help
    ```
-   <!-- step {"if":"$$steps.version.outputs.exitCode != 0","runShell":"node --help"} -->
+   <!-- step {"if":"$$$steps.version.outputs.exitCode != 0","runShell":"node --help"} -->
 
 <!-- test end -->
 ````
@@ -163,7 +163,7 @@ Show help only when Node.js fails
    ```shell
    node --help
    ```
-   {/* step {"if":"$$steps.version.outputs.exitCode != 0","runShell":"node --help"} */}
+   {/* step {"if":"$$$steps.version.outputs.exitCode != 0","runShell":"node --help"} */}
 
 {/* test end */}
 ````
@@ -191,7 +191,7 @@ node --version
 node --help
 ----
 +
-// (step {"if":"$$steps.version.outputs.exitCode != 0","runShell":"node --help"})
+// (step {"if":"$$$steps.version.outputs.exitCode != 0","runShell":"node --help"})
 
 // (test end)
 ```
@@ -212,7 +212,7 @@ node --help
     <!-- step {"runShell":"node --version","stepId":"version"} --></li>
   <li>If that failed, print the help for <code>node</code>:
     <pre><code class="language-shell">node --help</code></pre>
-    <!-- step {"if":"$$steps.version.outputs.exitCode != 0","runShell":"node --help"} --></li>
+    <!-- step {"if":"$$$steps.version.outputs.exitCode != 0","runShell":"node --help"} --></li>
 </ol>
 <!-- test end -->
 </body>
@@ -242,7 +242,7 @@ Show help only when Node.js fails
 
       node --help
 
-   .. step {"if":"$$steps.version.outputs.exitCode != 0","runShell":"node --help"}
+   .. step {"if":"$$$steps.version.outputs.exitCode != 0","runShell":"node --help"}
 
 .. test end
 ```
@@ -263,7 +263,7 @@ Show help only when Node.js fails
           <data name="doc-detective" value='step {"runShell":"node --version","stepId":"version"}'/></info></step>
       <step><cmd>If that failed, print the help for <codeph>node</codeph>:</cmd>
         <info><codeblock outputclass="language-shell">node --help</codeblock>
-          <data name="doc-detective" value='step {"if":"$$steps.version.outputs.exitCode != 0","runShell":"node --help"}'/></info></step>
+          <data name="doc-detective" value='step {"if":"$$$steps.version.outputs.exitCode != 0","runShell":"node --help"}'/></info></step>
     </steps>
     <data name="doc-detective" value="test end"/>
   </taskbody>
@@ -293,7 +293,7 @@ Show help only when Node.js fails
    ```shell
    node --help
    ```
-   <!-- step {"if":"$$steps.version.outputs.exitCode != 0","runShell":"node --help"} -->
+   <!-- step {"if":"$$$steps.version.outputs.exitCode != 0","runShell":"node --help"} -->
 
 <!-- test end -->
 ````
@@ -317,7 +317,7 @@ Show help only when Node.js fails
    ```shell
    node --help
    ```
-   {/* step {"if":"$$steps.version.outputs.exitCode != 0","runShell":"node --help"} */}
+   {/* step {"if":"$$$steps.version.outputs.exitCode != 0","runShell":"node --help"} */}
 
 {/* test end */}
 ````
@@ -345,7 +345,7 @@ node --version
 node --help
 ----
 +
-// (step {"if":"$$steps.version.outputs.exitCode != 0","runShell":"node --help"})
+// (step {"if":"$$$steps.version.outputs.exitCode != 0","runShell":"node --help"})
 
 // (test end)
 ```
@@ -366,7 +366,7 @@ node --help
     <!-- step {"runShell":"node --version","stepId":"version"} --></li>
   <li>If that failed, print the help for <code>node</code>:
     <pre><code class="language-shell">node --help</code></pre>
-    <!-- step {"if":"$$steps.version.outputs.exitCode != 0","runShell":"node --help"} --></li>
+    <!-- step {"if":"$$$steps.version.outputs.exitCode != 0","runShell":"node --help"} --></li>
 </ol>
 <!-- test end -->
 </body>
@@ -396,7 +396,7 @@ Show help only when Node.js fails
 
       node --help
 
-   .. step {"if":"$$steps.version.outputs.exitCode != 0","runShell":"node --help"}
+   .. step {"if":"$$$steps.version.outputs.exitCode != 0","runShell":"node --help"}
 
 .. test end
 ```
@@ -417,7 +417,7 @@ Show help only when Node.js fails
           <data name="doc-detective" value='step {"runShell":"node --version","stepId":"version"}'/></info></step>
       <step><cmd>If that failed, print the help for <codeph>node</codeph>:</cmd>
         <info><codeblock outputclass="language-shell">node --help</codeblock>
-          <data name="doc-detective" value='step {"if":"$$steps.version.outputs.exitCode != 0","runShell":"node --help"}'/></info></step>
+          <data name="doc-detective" value='step {"if":"$$$steps.version.outputs.exitCode != 0","runShell":"node --help"}'/></info></step>
     </steps>
     <data name="doc-detective" value="test end"/>
   </taskbody>
@@ -443,7 +443,7 @@ Show help only when Node.js fails
           "stepId": "version"
         },
         {
-          "if": "$$steps.version.outputs.exitCode != 0",
+          "if": "$$$steps.version.outputs.exitCode != 0",
           "runShell": "node --help"
         }
       ]
@@ -462,7 +462,7 @@ tests:
     steps:
       - runShell: node --version
         stepId: version
-      - if: $$steps.version.outputs.exitCode != 0
+      - if: $$$steps.version.outputs.exitCode != 0
         runShell: node --help
 ```
 

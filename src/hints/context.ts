@@ -540,6 +540,7 @@ export const SURFACE_SENSITIVE_HINT_KEYS = [
   "screenshot",
   "swipe",
   "type",
+  "upload",
 ];
 
 // Test/step routing handler keys.

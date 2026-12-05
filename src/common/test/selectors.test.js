@@ -109,6 +109,8 @@ describe("selectors", function () {
       expect(parseStatementText("test ignore start")).to.deep.equal({ type: "ignoreStart", payload: "" });
       expect(parseStatementText("test ignore end")).to.deep.equal({ type: "ignoreEnd", payload: "" });
       expect(parseStatementText('step {"find": "x"}')).to.deep.equal({ type: "step", payload: '{"find": "x"}' });
+      expect(parseStatementText(" procedure ")).to.deep.equal({ type: "procedure", payload: "" });
+      expect(parseStatementText("procedures to follow")).to.equal(null);
     });
 
     it("dedents a multi-line body as a block", function () {
@@ -189,6 +191,69 @@ describe("selectors", function () {
     it("keeps comment syntax out of the surrounding text", function () {
       const nodes = parseMarkdown('Before {/* step {"type": "x"} */} after.');
       expect(nodes.filter((n) => n.kind === "text").map((n) => n.text)).to.deep.equal(["Before ", " after."]);
+    });
+
+    describe("statements in inline code", function () {
+      const comments = (content, mdx) => parseMarkdown(content, mdx).filter((n) => n.kind === "comment").map((n) => n.content);
+      const sample = '{/* step {"find": "sample"} */}';
+      const body = 'step {"find": "real"}';
+      const real = `{/* ${body} */}`;
+
+      for (const [name, wrap] of Object.entries({
+        paragraph: (s) => `Write ${s} here.`,
+        heading: (s) => `## The ${s} comment`,
+        "list item": (s) => `- Write ${s}.`,
+        "table cell": (s) => `| Form | Use |\n| --- | --- |\n| ${s} | Steps |`,
+        "formatted link": (s) => `Write **[the ${s} form](u)**.`,
+      })) {
+        it(`skips {/* */} in a ${name}, and reads one beside it`, function () {
+          expect(comments(wrap("`" + sample + "`"))).to.deep.equal([]);
+          expect(comments(wrap("`" + sample + "` " + real + " `" + sample + "`"))).to.deep.equal([body]);
+        });
+      }
+
+      it("skips {/* */} in a code span with several backticks", function () {
+        expect(comments("Write `` a ` " + sample + " `` here. " + real)).to.deep.equal([body]);
+      });
+
+      it("reads a statement that follows an opening marker in inline code", function () {
+        expect(comments("Open with `{/*` and close with `*/}`. " + real)).to.deep.equal([body]);
+      });
+
+      it("reads statements whose JSON holds backticks", function () {
+        const pair = 'step {"find": "a `b` c"}';
+        const lone = 'step {"find": "`"}';
+        expect(comments(`{/* ${pair} */} and {/* ${lone} */} and {/* ${lone} */}`)).to.deep.equal([pair, lone, lone]);
+        expect(comments(`Text\n[comment]: # (${lone})\n{/* ${lone} */}`)).to.deep.equal([lone, lone]);
+      });
+
+      it("skips a sample after a statement with a lone backtick", function () {
+        const lone = 'step {"find": "`"}';
+        const samples = "Show `" + sample + "` and `" + sample + "`.";
+        expect(comments(`{/* ${lone} */} ${samples} ${real}`)).to.deep.equal([lone, body]);
+        expect(comments(`> Text\n> {/* ${lone} */}\n> ${samples} ${real}`)).to.deep.equal([lone, body]);
+        // An indented line continues the paragraph. It isn't a code block.
+        for (const newline of ["\n", "\r\n"]) {
+          expect(comments(`> {/* ${lone} */}${newline}>     ${samples} ${real}`)).to.deep.equal([lone, body]);
+        }
+      });
+
+      it("reads past an opening marker with no close", function () {
+        expect(comments(`An open {/* marker.\n[comment]: # (${body})`)).to.deep.equal([body]);
+      });
+
+      for (const mdx of [false, true]) {
+        it(`skips [comment]: # on a line of inline code in ${mdx ? ".mdx" : ".md"}`, function () {
+          expect(comments("Write `a\n[comment]: # (step x)\nb` here.\n[comment]: # (step y)", mdx)).to.deep.equal(["step y"]);
+        });
+      }
+
+      it("scans many code spans in linear time", function () {
+        // CPU time, because a CI host can pause for longer than the limit.
+        const start = process.cpuUsage();
+        expect(comments("`{/*` ".repeat(20000) + real)).to.deep.equal([body]);
+        expect(process.cpuUsage(start).user / 1000).to.be.below(2000);
+      });
     });
 
     it("finds nothing inside code", function () {
@@ -294,6 +359,14 @@ describe("selectors", function () {
       const fromMarkdown = await detect(markdown, defaultFileTypes.markdown);
       expect(fromMarkdown.tests.map((t) => t.testId)).to.deep.equal(["y"]);
       expect(strip(fromMarkdown.steps)).to.deep.equal([{ find: "a" }]);
+    });
+
+    it("leaves a procedure marker out of tests and steps", async function () {
+      const content = '<!-- procedure -->\n1. Click **a**\n\n<!-- step {"find": "b"} -->\n';
+      const { tests, steps, warnings } = await detect(content, md({ inlineStatements: { in: ["comment"] }, markup: [{ strong: {}, actions: ["find"] }] }));
+      expect(tests).to.have.length(1);
+      expect(strip(steps)).to.deep.equal([{ find: "a" }, { find: "b" }]);
+      expect(warnings).to.deep.equal([]);
     });
 
     it("honors ignore statements from containers", async function () {
