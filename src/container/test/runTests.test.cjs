@@ -1,5 +1,6 @@
 const path = require("path");
 const fs = require("fs");
+const assert = require("assert");
 const { assertRunOutcome } = require("./runOutcome.cjs");
 const artifactPath = path.resolve(__dirname, "./artifacts");
 const outputFile = path.resolve(artifactPath, "results.json");
@@ -167,6 +168,37 @@ async function waitForTestServer(timeoutMs = 30_000, pollMs = 500) {
       "-c",
       "command -v Xvfb",
     ]);
+  });
+});
+
+// Every built-in runCode language runs from the toolchains the image bakes in
+// (ADR 01260). No network, so a toolchain missing from the image fails rather
+// than downloading.
+describe("Image runCode languages", function () {
+  this.timeout(0);
+
+  it("runs every built-in language offline", function () {
+    const dir = path.resolve(__dirname, "./languages");
+    const outputFile = path.join(dir, "results.json");
+    fs.rmSync(outputFile, { force: true });
+    const spec = JSON.parse(fs.readFileSync(path.join(dir, "runCode-languages.spec.json"), "utf8"));
+    try {
+      runDocker(
+        [
+          "run", "--rm", "--network", "none",
+          "-v", `${dir}:${internalPath}`,
+          `docdetective/docdetective:${version}-${os}`,
+          "-c", "./config.json", "-i", "./runCode-languages.spec.json", "-o", "./results.json",
+        ],
+        { stdio: ["ignore", "inherit", "inherit"] }
+      );
+    } catch (error) {
+      // A failed step exits non-zero; the results below name it.
+      if (!fs.existsSync(outputFile)) throw error;
+    }
+    const tests = JSON.parse(fs.readFileSync(outputFile, "utf8")).summary.tests;
+    fs.rmSync(outputFile, { force: true });
+    assert.deepEqual({ pass: tests.pass, fail: tests.fail }, { pass: spec.tests.length, fail: 0 });
   });
 });
 
