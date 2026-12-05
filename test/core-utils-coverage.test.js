@@ -103,6 +103,10 @@ describe("classifyStepFailure", function () {
       "The browser never left its initial blank document (data:,): navigation didn't take.",
       "Couldn't find `go`, which `go` code needs. Install Go and add it to your PATH.",
       "Couldn't run `csharp` code. It needs the .NET SDK 10 or later, and `dotnet` is 8.0.100. Update it.",
+      "Couldn't download Go 1.27.4 from `https://go.dev/dl/go.tar.gz`: the connection timed out. Check your network, or install Go and add it to your PATH.",
+      "Couldn't install Go 1.27.4. The download's checksum doesn't match the expected one, so Doc Detective deleted it.",
+      "Couldn't install `lua@5.4` with mise: lua not found in mise tool registry.",
+      "Couldn't find `cc`, which Rust needs on macOS to link programs. Install the Xcode command line tools with `xcode-select --install`.",
     ]) {
       assert.deepEqual(classifyStepFailure({ result: "FAIL", resultDescription }), { resultCode: "environment" }, resultDescription);
     }

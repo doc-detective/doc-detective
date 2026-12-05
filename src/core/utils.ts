@@ -993,7 +993,7 @@ function isRetryableSessionError(
 // these lands in `assertion`. Move to error codes carried on the step result if
 // it misclassifies.
 const ENVIRONMENT_FAILURE =
-  /ENOTFOUND|EAI_AGAIN|getaddrinfo|ETIMEDOUT|EHOSTUNREACH|ENETUNREACH|net::ERR_|no such window|blank document|, which `[^`]+` code needs\.|code\. It needs .+ or later/i;
+  /ENOTFOUND|EAI_AGAIN|getaddrinfo|ETIMEDOUT|EHOSTUNREACH|ENETUNREACH|net::ERR_|no such window|blank document|, which `[^`]+` code needs\.|code\. It needs .+ or later|^Couldn't download |checksum doesn't match the expected one|` with mise: |Xcode command line tools/i;
 
 // The structured failure fields on a FAIL step report (ADR 01194): `resultCode`
 // says what kind of failure it was, and near matches become `resultHint`.
