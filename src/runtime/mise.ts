@@ -40,7 +40,7 @@ function errorLine(stderr: string): string | undefined {
  */
 export function miseEnv(tools: string[], options: ToolchainOptions = {}): Promise<MiseEnv> {
   const cacheDir = getCacheDir(options.cacheDir ? { cacheDir: options.cacheDir } : {});
-  const key = `${cacheDir}|${tools.join(" ")}`;
+  const key = `${cacheDir}|${[...tools].sort().join(" ")}`;
   let pending = memo.get(key);
   if (!pending) {
     pending = load(tools, { ...options, cacheDir });

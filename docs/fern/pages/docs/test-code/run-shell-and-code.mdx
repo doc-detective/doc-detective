@@ -12,7 +12,7 @@ Use `runShell` for native shell commands, `runCode` for inline snippets in langu
 Make sure you have the following:
 
 - [Doc Detective installed](/docs/get-started/installation).
-- The toolchain for any language you test, such as Python for `python` or Go for `go`. `typescript` runs on the Node.js that runs Doc Detective. See [Languages](/docs/actions/runcode#languages) for what each language needs. On Windows, Doc Detective runs `bash` steps through Git Bash. It downloads a portable copy the first time a test needs one, so you don't have to install Bash yourself.
+- A toolchain for each language you test, or network access so Doc Detective can download one. See [Where toolchains come from](/docs/actions/runcode#where-toolchains-come-from). `typescript` runs on the Node.js that runs Doc Detective. See [Languages](/docs/actions/runcode#languages) for what each language needs. On Windows, Doc Detective runs `bash` steps through Git Bash. It downloads a portable copy the first time a test needs one, so you don't have to install Bash yourself.
 - A directory where you can create a `.spec.json` file.
 
 ## Step 1: Test a documented command
@@ -91,7 +91,7 @@ When your docs embed a code sample instead of a shell command, use `runCode`. Se
 }
 ```
 
-`runCode` runs Bash, Python, JavaScript, TypeScript, Go, Java, C#, Ruby, PHP, Rust, PowerShell, Kotlin, C, and C++. It uses the toolchain installed on the machine, and compiles the compiled languages first. Short names such as `py` and `ts` work too. For the full list, see [Languages](/docs/actions/runcode#languages).
+`runCode` runs Bash, Python, JavaScript, TypeScript, Go, Java, C#, Ruby, PHP, Rust, PowerShell, Kotlin, C, and C++. It uses the toolchain on your `PATH`, downloads one when it's missing, and compiles the compiled languages first. Short names such as `py` and `ts` work too. For the full list, see [Languages](/docs/actions/runcode#languages).
 
 {/* step {"stepId":"runcode-guide-python","description":"Run the documented Python snippet and check its output","runCode":{"language":"python","code":"print('hello from the docs')","stdio":"hello from the docs"}} */}
 {/* test end */}
