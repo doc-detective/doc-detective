@@ -4,9 +4,6 @@
 // A command template uses `{file}`, `{dir}`, `{output}`, and one placeholder
 // per tool. Each tool lists the commands to try, first found wins.
 
-export { BUILT_IN_LANGUAGES, TOOL_NAMES, PROBE_ARGS, resolveLanguage, expandCommand, prepareSource };
-export type { Language };
-
 type Language = {
   name: string;
   file: string;
@@ -133,3 +130,6 @@ function prepareSource(language: Language, code: string): { file: string; code: 
   if (language.name === "powershell") code = `﻿${code}`;
   return { file, code };
 }
+
+export { BUILT_IN_LANGUAGES, TOOL_NAMES, PROBE_ARGS, resolveLanguage, expandCommand, prepareSource };
+export type { Language };
