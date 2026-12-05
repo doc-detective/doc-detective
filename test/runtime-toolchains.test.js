@@ -197,6 +197,14 @@ describe("runtime/toolchains", function () {
     assert.equal(calls.run.length, runs);
   });
 
+  it("remembers a toolchain whose commands carry arguments, as Zig's do", async function () {
+    const { deps, calls } = makeDeps();
+    await resolveToolchain("zig", opts(deps));
+    const runs = calls.run.length;
+    await resolveToolchain("zig", opts(deps));
+    assert.equal(calls.run.length, runs);
+  });
+
   it("shares one download between concurrent resolves", async function () {
     const { deps, calls } = makeDeps();
     const [a, b] = await Promise.all([resolveToolchain("go", opts(deps)), resolveToolchain("go", opts(deps))]);

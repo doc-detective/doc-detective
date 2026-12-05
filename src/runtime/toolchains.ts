@@ -475,7 +475,9 @@ async function obtain(tool: ToolchainName, options: ToolchainOptions, force: boo
   if (!force) {
     const hit = memo.get(key);
     // Cheap check that the cache wasn't wiped mid-run, Kotlin's Java included.
-    if (hit && Object.values(hit.commands).every((c) => fs.existsSync(c))) return hit;
+    // (Commands can carry arguments, as Zig's do, so check paths, not them.)
+    const alive = hit && fs.existsSync(toolDir(ctx, hit.version)) && (tool !== "kotlin" || fs.existsSync(hit.commands.java));
+    if (alive) return hit;
     memo.delete(key);
   }
   let pending = inFlight.get(key);
