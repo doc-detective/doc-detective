@@ -8,7 +8,7 @@
         {
           "runCode": {
             "language": "c",
-            "code": "#include <stdio.h>\n\nint main(int argc, char **argv) {\n    printf(\"hello %s\n\", argv[1]);\n    return 0;\n}\n",
+            "code": "#include <stdio.h>\n\nint main(int argc, char **argv) {\n    printf(\"hello %s\\n\", argv[1]);\n    return 0;\n}\n",
             "args": [
               "docs"
             ],
@@ -39,7 +39,7 @@
         {
           "runCode": {
             "language": "c",
-            "code": "#include <stdio.h>\n#include <time.h>\n\nint main(void) {\n    printf(\"ready\n\");\n    fflush(stdout);\n    time_t end = time(NULL) + 60;\n    while (time(NULL) < end) {}\n    return 0;\n}\n",
+            "code": "#include <stdio.h>\n#include <time.h>\n\nint main(void) {\n    printf(\"ready\\n\");\n    fflush(stdout);\n    time_t end = time(NULL) + 60;\n    while (time(NULL) < end) {}\n    return 0;\n}\n",
             "timeout": 180000,
             "background": {
               "name": "runcode-c-bg",

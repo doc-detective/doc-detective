@@ -861,7 +861,7 @@ export interface Config {
      */
     bash?: {
       /**
-       * File name to save the code under, with its extension and no folder, like `main.lua`.
+       * File name to save the code under, with its extension and no folder, like `main.lua`. Letters, digits, `.`, `_`, `-`, and `+` only.
        */
       file?: string;
       /**
@@ -878,7 +878,7 @@ export interface Config {
      */
     c?: {
       /**
-       * File name to save the code under, with its extension and no folder, like `main.lua`.
+       * File name to save the code under, with its extension and no folder, like `main.lua`. Letters, digits, `.`, `_`, `-`, and `+` only.
        */
       file?: string;
       /**
@@ -895,7 +895,7 @@ export interface Config {
      */
     cpp?: {
       /**
-       * File name to save the code under, with its extension and no folder, like `main.lua`.
+       * File name to save the code under, with its extension and no folder, like `main.lua`. Letters, digits, `.`, `_`, `-`, and `+` only.
        */
       file?: string;
       /**
@@ -912,7 +912,7 @@ export interface Config {
      */
     csharp?: {
       /**
-       * File name to save the code under, with its extension and no folder, like `main.lua`.
+       * File name to save the code under, with its extension and no folder, like `main.lua`. Letters, digits, `.`, `_`, `-`, and `+` only.
        */
       file?: string;
       /**
@@ -929,7 +929,7 @@ export interface Config {
      */
     go?: {
       /**
-       * File name to save the code under, with its extension and no folder, like `main.lua`.
+       * File name to save the code under, with its extension and no folder, like `main.lua`. Letters, digits, `.`, `_`, `-`, and `+` only.
        */
       file?: string;
       /**
@@ -946,7 +946,7 @@ export interface Config {
      */
     java?: {
       /**
-       * File name to save the code under, with its extension and no folder, like `main.lua`.
+       * File name to save the code under, with its extension and no folder, like `main.lua`. Letters, digits, `.`, `_`, `-`, and `+` only.
        */
       file?: string;
       /**
@@ -963,7 +963,7 @@ export interface Config {
      */
     javascript?: {
       /**
-       * File name to save the code under, with its extension and no folder, like `main.lua`.
+       * File name to save the code under, with its extension and no folder, like `main.lua`. Letters, digits, `.`, `_`, `-`, and `+` only.
        */
       file?: string;
       /**
@@ -980,7 +980,7 @@ export interface Config {
      */
     kotlin?: {
       /**
-       * File name to save the code under, with its extension and no folder, like `main.lua`.
+       * File name to save the code under, with its extension and no folder, like `main.lua`. Letters, digits, `.`, `_`, `-`, and `+` only.
        */
       file?: string;
       /**
@@ -997,7 +997,7 @@ export interface Config {
      */
     php?: {
       /**
-       * File name to save the code under, with its extension and no folder, like `main.lua`.
+       * File name to save the code under, with its extension and no folder, like `main.lua`. Letters, digits, `.`, `_`, `-`, and `+` only.
        */
       file?: string;
       /**
@@ -1014,7 +1014,7 @@ export interface Config {
      */
     powershell?: {
       /**
-       * File name to save the code under, with its extension and no folder, like `main.lua`.
+       * File name to save the code under, with its extension and no folder, like `main.lua`. Letters, digits, `.`, `_`, `-`, and `+` only.
        */
       file?: string;
       /**
@@ -1031,7 +1031,7 @@ export interface Config {
      */
     python?: {
       /**
-       * File name to save the code under, with its extension and no folder, like `main.lua`.
+       * File name to save the code under, with its extension and no folder, like `main.lua`. Letters, digits, `.`, `_`, `-`, and `+` only.
        */
       file?: string;
       /**
@@ -1048,7 +1048,7 @@ export interface Config {
      */
     ruby?: {
       /**
-       * File name to save the code under, with its extension and no folder, like `main.lua`.
+       * File name to save the code under, with its extension and no folder, like `main.lua`. Letters, digits, `.`, `_`, `-`, and `+` only.
        */
       file?: string;
       /**
@@ -1065,7 +1065,7 @@ export interface Config {
      */
     rust?: {
       /**
-       * File name to save the code under, with its extension and no folder, like `main.lua`.
+       * File name to save the code under, with its extension and no folder, like `main.lua`. Letters, digits, `.`, `_`, `-`, and `+` only.
        */
       file?: string;
       /**
@@ -1082,7 +1082,7 @@ export interface Config {
      */
     typescript?: {
       /**
-       * File name to save the code under, with its extension and no folder, like `main.lua`.
+       * File name to save the code under, with its extension and no folder, like `main.lua`. Letters, digits, `.`, `_`, `-`, and `+` only.
        */
       file?: string;
       /**
@@ -1097,7 +1097,7 @@ export interface Config {
     [k: string]:
       | ({
           /**
-           * File name to save the code under, with its extension and no folder, like `main.lua`.
+           * File name to save the code under, with its extension and no folder, like `main.lua`. Letters, digits, `.`, `_`, `-`, and `+` only.
            */
           file?: string;
           /**
@@ -1113,7 +1113,7 @@ export interface Config {
         })
       | {
           /**
-           * File name to save the code under, with its extension and no folder, like `main.lua`.
+           * File name to save the code under, with its extension and no folder, like `main.lua`. Letters, digits, `.`, `_`, `-`, and `+` only.
            */
           file?: string;
           /**

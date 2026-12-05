@@ -4125,8 +4125,8 @@
               "properties": {
                 "file": {
                   "type": "string",
-                  "description": "File name to save the code under, with its extension and no folder, like `main.lua`.",
-                  "pattern": "^[^/\\\\]*[^/\\\\\\s][^/\\\\]*$"
+                  "description": "File name to save the code under, with its extension and no folder, like `main.lua`. Letters, digits, `.`, `_`, `-`, and `+` only.",
+                  "pattern": "^[A-Za-z0-9_][A-Za-z0-9._+-]*$"
                 },
                 "run": {
                   "type": "string",
@@ -4152,8 +4152,8 @@
               "properties": {
                 "file": {
                   "type": "string",
-                  "description": "File name to save the code under, with its extension and no folder, like `main.lua`.",
-                  "pattern": "^[^/\\\\]*[^/\\\\\\s][^/\\\\]*$"
+                  "description": "File name to save the code under, with its extension and no folder, like `main.lua`. Letters, digits, `.`, `_`, `-`, and `+` only.",
+                  "pattern": "^[A-Za-z0-9_][A-Za-z0-9._+-]*$"
                 },
                 "run": {
                   "type": "string",
@@ -4179,8 +4179,8 @@
               "properties": {
                 "file": {
                   "type": "string",
-                  "description": "File name to save the code under, with its extension and no folder, like `main.lua`.",
-                  "pattern": "^[^/\\\\]*[^/\\\\\\s][^/\\\\]*$"
+                  "description": "File name to save the code under, with its extension and no folder, like `main.lua`. Letters, digits, `.`, `_`, `-`, and `+` only.",
+                  "pattern": "^[A-Za-z0-9_][A-Za-z0-9._+-]*$"
                 },
                 "run": {
                   "type": "string",
@@ -4206,8 +4206,8 @@
               "properties": {
                 "file": {
                   "type": "string",
-                  "description": "File name to save the code under, with its extension and no folder, like `main.lua`.",
-                  "pattern": "^[^/\\\\]*[^/\\\\\\s][^/\\\\]*$"
+                  "description": "File name to save the code under, with its extension and no folder, like `main.lua`. Letters, digits, `.`, `_`, `-`, and `+` only.",
+                  "pattern": "^[A-Za-z0-9_][A-Za-z0-9._+-]*$"
                 },
                 "run": {
                   "type": "string",
@@ -4233,8 +4233,8 @@
               "properties": {
                 "file": {
                   "type": "string",
-                  "description": "File name to save the code under, with its extension and no folder, like `main.lua`.",
-                  "pattern": "^[^/\\\\]*[^/\\\\\\s][^/\\\\]*$"
+                  "description": "File name to save the code under, with its extension and no folder, like `main.lua`. Letters, digits, `.`, `_`, `-`, and `+` only.",
+                  "pattern": "^[A-Za-z0-9_][A-Za-z0-9._+-]*$"
                 },
                 "run": {
                   "type": "string",
@@ -4260,8 +4260,8 @@
               "properties": {
                 "file": {
                   "type": "string",
-                  "description": "File name to save the code under, with its extension and no folder, like `main.lua`.",
-                  "pattern": "^[^/\\\\]*[^/\\\\\\s][^/\\\\]*$"
+                  "description": "File name to save the code under, with its extension and no folder, like `main.lua`. Letters, digits, `.`, `_`, `-`, and `+` only.",
+                  "pattern": "^[A-Za-z0-9_][A-Za-z0-9._+-]*$"
                 },
                 "run": {
                   "type": "string",
@@ -4287,8 +4287,8 @@
               "properties": {
                 "file": {
                   "type": "string",
-                  "description": "File name to save the code under, with its extension and no folder, like `main.lua`.",
-                  "pattern": "^[^/\\\\]*[^/\\\\\\s][^/\\\\]*$"
+                  "description": "File name to save the code under, with its extension and no folder, like `main.lua`. Letters, digits, `.`, `_`, `-`, and `+` only.",
+                  "pattern": "^[A-Za-z0-9_][A-Za-z0-9._+-]*$"
                 },
                 "run": {
                   "type": "string",
@@ -4314,8 +4314,8 @@
               "properties": {
                 "file": {
                   "type": "string",
-                  "description": "File name to save the code under, with its extension and no folder, like `main.lua`.",
-                  "pattern": "^[^/\\\\]*[^/\\\\\\s][^/\\\\]*$"
+                  "description": "File name to save the code under, with its extension and no folder, like `main.lua`. Letters, digits, `.`, `_`, `-`, and `+` only.",
+                  "pattern": "^[A-Za-z0-9_][A-Za-z0-9._+-]*$"
                 },
                 "run": {
                   "type": "string",
@@ -4341,8 +4341,8 @@
               "properties": {
                 "file": {
                   "type": "string",
-                  "description": "File name to save the code under, with its extension and no folder, like `main.lua`.",
-                  "pattern": "^[^/\\\\]*[^/\\\\\\s][^/\\\\]*$"
+                  "description": "File name to save the code under, with its extension and no folder, like `main.lua`. Letters, digits, `.`, `_`, `-`, and `+` only.",
+                  "pattern": "^[A-Za-z0-9_][A-Za-z0-9._+-]*$"
                 },
                 "run": {
                   "type": "string",
@@ -4368,8 +4368,8 @@
               "properties": {
                 "file": {
                   "type": "string",
-                  "description": "File name to save the code under, with its extension and no folder, like `main.lua`.",
-                  "pattern": "^[^/\\\\]*[^/\\\\\\s][^/\\\\]*$"
+                  "description": "File name to save the code under, with its extension and no folder, like `main.lua`. Letters, digits, `.`, `_`, `-`, and `+` only.",
+                  "pattern": "^[A-Za-z0-9_][A-Za-z0-9._+-]*$"
                 },
                 "run": {
                   "type": "string",
@@ -4395,8 +4395,8 @@
               "properties": {
                 "file": {
                   "type": "string",
-                  "description": "File name to save the code under, with its extension and no folder, like `main.lua`.",
-                  "pattern": "^[^/\\\\]*[^/\\\\\\s][^/\\\\]*$"
+                  "description": "File name to save the code under, with its extension and no folder, like `main.lua`. Letters, digits, `.`, `_`, `-`, and `+` only.",
+                  "pattern": "^[A-Za-z0-9_][A-Za-z0-9._+-]*$"
                 },
                 "run": {
                   "type": "string",
@@ -4422,8 +4422,8 @@
               "properties": {
                 "file": {
                   "type": "string",
-                  "description": "File name to save the code under, with its extension and no folder, like `main.lua`.",
-                  "pattern": "^[^/\\\\]*[^/\\\\\\s][^/\\\\]*$"
+                  "description": "File name to save the code under, with its extension and no folder, like `main.lua`. Letters, digits, `.`, `_`, `-`, and `+` only.",
+                  "pattern": "^[A-Za-z0-9_][A-Za-z0-9._+-]*$"
                 },
                 "run": {
                   "type": "string",
@@ -4449,8 +4449,8 @@
               "properties": {
                 "file": {
                   "type": "string",
-                  "description": "File name to save the code under, with its extension and no folder, like `main.lua`.",
-                  "pattern": "^[^/\\\\]*[^/\\\\\\s][^/\\\\]*$"
+                  "description": "File name to save the code under, with its extension and no folder, like `main.lua`. Letters, digits, `.`, `_`, `-`, and `+` only.",
+                  "pattern": "^[A-Za-z0-9_][A-Za-z0-9._+-]*$"
                 },
                 "run": {
                   "type": "string",
@@ -4476,8 +4476,8 @@
               "properties": {
                 "file": {
                   "type": "string",
-                  "description": "File name to save the code under, with its extension and no folder, like `main.lua`.",
-                  "pattern": "^[^/\\\\]*[^/\\\\\\s][^/\\\\]*$"
+                  "description": "File name to save the code under, with its extension and no folder, like `main.lua`. Letters, digits, `.`, `_`, `-`, and `+` only.",
+                  "pattern": "^[A-Za-z0-9_][A-Za-z0-9._+-]*$"
                 },
                 "run": {
                   "type": "string",
@@ -4506,8 +4506,8 @@
                 "properties": {
                   "file": {
                     "type": "string",
-                    "description": "File name to save the code under, with its extension and no folder, like `main.lua`.",
-                    "pattern": "^[^/\\\\]*[^/\\\\\\s][^/\\\\]*$"
+                    "description": "File name to save the code under, with its extension and no folder, like `main.lua`. Letters, digits, `.`, `_`, `-`, and `+` only.",
+                    "pattern": "^[A-Za-z0-9_][A-Za-z0-9._+-]*$"
                   },
                   "run": {
                     "type": "string",
@@ -4593,8 +4593,8 @@
             "properties": {
               "file": {
                 "type": "string",
-                "description": "File name to save the code under, with its extension and no folder, like `main.lua`.",
-                "pattern": "^[^/\\\\]*[^/\\\\\\s][^/\\\\]*$"
+                "description": "File name to save the code under, with its extension and no folder, like `main.lua`. Letters, digits, `.`, `_`, `-`, and `+` only.",
+                "pattern": "^[A-Za-z0-9_][A-Za-z0-9._+-]*$"
               },
               "run": {
                 "type": "string",

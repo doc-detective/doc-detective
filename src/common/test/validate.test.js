@@ -3478,6 +3478,8 @@ import { schemas } from "../dist/index.js";
         "compile without run": { go: { compile: "go build" } },
         "a short name as a key": { ts: { run: "npx tsx {file}" } },
         "a file with a folder": { lua: { file: "src/main.lua", run: "lua {file}" } },
+        "a file with a shell character": { lua: { file: "main;x.lua", run: "lua {file}" } },
+        "a file with a space": { lua: { file: "my main.lua", run: "lua {file}" } },
         "an empty run": { lua: { file: "main.lua", run: " " } },
         "an unknown key": { lua: { file: "main.lua", run: "lua {file}", command: "lua" } },
         "a bad name": { "1lua": { file: "main.lua", run: "lua {file}" } },

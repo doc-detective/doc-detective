@@ -51,7 +51,7 @@ This allows tests to continue while flagging output changes that exceed your acc
 | `javascript` | `js` | `node` | |
 | `typescript` | `ts` | Nothing | Runs on the Node.js that runs Doc Detective. Node.js strips the types without checking them, so TypeScript-only runtime syntax, such as `enum`, isn't supported. |
 | `go` | | `go` | Compiled. |
-| `java` | | `javac` and `java`, from JDK 11 or later | Compiled. Doc Detective names the file after the code's public class, or `Main.java` when there isn't one. |
+| `java` | | `javac` and `java`, from a JDK | Compiled. Doc Detective names the file after the code's public class, or `Main.java` when there isn't one, and runs the class that declares `main`. |
 | `csharp` | `cs` | `dotnet`, from the .NET SDK 10 or later | Compiled. |
 | `ruby` | `rb` | `ruby` | |
 | `php` | | `php` | Doc Detective adds `<?php` to code that has no `<?` tag. |
@@ -111,7 +111,7 @@ To run a language that isn't built in, or to change how a built-in language runs
 
 Each entry takes these keys:
 
-- `file`: The file name to save the code under, with its extension and no folder, such as `main.lua`. Required for a new language.
+- `file`: The file name to save the code under, with its extension and no folder, such as `main.lua`. It takes letters, digits, `.`, `_`, `-`, and `+`. Required for a new language.
 - `run`: The command that runs the code. The step's `args` follow it. Required for a new language.
 - `compile`: (Optional) A command to run before `run`. It works like a built-in language's [compile step](#compiled-languages): if it exits with a non-zero code, the step fails and `run` doesn't run. It needs `run`.
 

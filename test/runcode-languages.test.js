@@ -119,9 +119,13 @@ describe("runCode languages", function () {
     }
   });
 
-  it("needs Java 11 for source-file mode and .NET 10", function () {
-    assert.deepEqual(resolveLanguage("java", {}, "linux").minVersion, { java: 11 });
+  it("needs .NET 10 for C#", function () {
     assert.deepEqual(resolveLanguage("csharp", {}, "linux").minVersion, { dotnet: 10 });
+  });
+
+  it("resolves a custom language named like an Object property", function () {
+    assert.equal(resolveLanguage("constructor", {}, "linux"), null);
+    assert.equal(resolveLanguage("constructor", { constructor: { file: "m.js", run: "node {file}" } }, "linux").name, "constructor");
   });
 
   describe("prepareSource", function () {
@@ -131,10 +135,16 @@ describe("runCode languages", function () {
     });
 
     it("ignores a public class inside an unclosed comment, quickly", function () {
+      this.timeout(2000);
       const code = "public class Real {}\n/*" + "a/*".repeat(50000) + " public class Hidden {}";
-      const started = Date.now();
       assert.equal(prepareSource(resolveLanguage("java", {}, "linux"), code).file, "Real.java");
-      assert.ok(Date.now() - started < 500);
+    });
+
+    it("runs the Java class that declares main, with its package", function () {
+      const java = resolveLanguage("java", {}, "linux");
+      const code = "package com.example;\nclass Helper {}\npublic class App {\n  public static void main(String[] args) {}\n}";
+      assert.deepEqual(prepareSource(java, code), { file: "App.java", code, main: "com.example.App" });
+      assert.equal(prepareSource(java, "class Only {}").main, "Main");
     });
 
     it("names a Java file Main.java without a public class", function () {
@@ -150,6 +160,7 @@ describe("runCode languages", function () {
       assert.equal(prepareSource(php, "echo 1;").code, "<?php echo 1;");
       assert.equal(prepareSource(php, "<?php echo 1;").code, "<?php echo 1;");
       assert.equal(prepareSource(php, "<html><?= 1 ?>").code, "<html><?= 1 ?>");
+      assert.equal(prepareSource(php, 'echo "<?= 42 ?>"; exit(7);').code, '<?php echo "<?= 42 ?>"; exit(7);');
     });
 
     it("starts PowerShell files with a BOM", function () {

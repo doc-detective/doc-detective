@@ -48,7 +48,7 @@ const cases = {
   },
   "compile-errors": {
     status: 1,
-    spec: spec(Object.entries(broken).map(([language, code]) => ({ runCode: { language, code, exitCodes: [1], timeout: 180000 } }))),
+    spec: spec(Object.entries(broken).map(([language, code]) => ({ runCode: { language, code, exitCodes: [1], timeout: 180000 }, onFail: [{ continue: true }] }))),
     check: (report, check) => {
       for (const [i, language] of Object.keys(broken).entries()) {
         const step = steps(report)[i];

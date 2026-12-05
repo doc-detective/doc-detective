@@ -33,15 +33,13 @@ function builtIns(platform: string): Record<string, Omit<Language, "name">> {
     // The Node running Doc Detective strips types; runCode fills in `{node}`.
     typescript: { file: "main.ts", run: "{node} --disable-warning=ExperimentalWarning {file}", tools: {}, shell: native },
     go: { file: "main.go", compile: "{go} build -o {output} {file}", run: "{output}", tools: { go: ["go"] }, shell: native },
-    // `javac` only reports compile errors; its classes go unused. `java <file>`
-    // runs the source itself (JEP 330), which needs Java 11.
+    // `{main}` is the class that declares main, so a helper class may come first.
     java: {
       file: "Main.java",
       compile: "{javac} -d {dir} {file}",
-      run: "{java} {file}",
+      run: "{java} -cp {dir} {main}",
       tools: { javac: ["javac"], java: ["java"] },
       shell: native,
-      minVersion: { java: 11 },
     },
     csharp: {
       file: "main.cs",
@@ -90,11 +88,11 @@ const PROBE_ARGS: Record<string, string[]> = {
 
 // The language a step names, with any codeLanguages entry applied, or null.
 function resolveLanguage(language: string, codeLanguages: Record<string, any> = {}, platform: string = process.platform): Language | null {
-  const name = SHORT_NAMES[language] ?? language;
-  const builtIn = builtIns(platform)[name];
+  const name = Object.hasOwn(SHORT_NAMES, language) ? SHORT_NAMES[language] : language;
+  const table = builtIns(platform);
+  const builtIn = Object.hasOwn(table, name) ? table[name] : undefined;
   const custom = Object.hasOwn(codeLanguages, name) ? codeLanguages[name] : undefined;
-  if (!builtIn && !custom) return null;
-  if (!custom) return { name, ...builtIn };
+  if (!custom) return builtIn ? { name, ...builtIn } : null;
   if (!builtIn) return { name, file: custom.file, compile: custom.compile, run: custom.run, tools: {}, shell: "bash" };
   // A built-in changed by config. A new `run` replaces the built-in's commands.
   if (custom.run === undefined) return { name, ...builtIn, file: custom.file ?? builtIn.file };
@@ -132,20 +130,27 @@ function majorVersion(text: string): number {
 }
 
 // The file name and contents to write for a step's code.
-function prepareSource(language: Language, code: string): { file: string; code: string } {
+// For Java, also the class to run: the one that declares `main`, with its package.
+function prepareSource(language: Language, code: string): { file: string; code: string; main?: string } {
   let file = language.file;
-  if (language.name === "java" && file === "Main.java") {
+  let main: string | undefined;
+  if (language.name === "java") {
     // Splitting on `//` also cuts URLs in strings. That only matters when one
-    // precedes the class name, and then the file falls back to Main.java.
+    // precedes a declaration, and then the names fall back to Main.
     const bare = stripBlockComments(code).split("\n").map((line) => line.split("//")[0]).join("\n");
     const publicClass = bare.match(/\bpublic\s+(?:(?:final|abstract|static|sealed|non-sealed)\s+)*(?:class|interface|enum|record)\s+([A-Za-z_$][\w$]*)/);
-    if (publicClass) file = `${publicClass[1]}.java`;
+    if (publicClass && file === "Main.java") file = `${publicClass[1]}.java`;
+    const mainAt = bare.search(/\bstatic\s+void\s+main\s*\(/);
+    const owners = [...bare.slice(0, mainAt === -1 ? 0 : mainAt).matchAll(/\b(?:class|interface|enum|record)\s+([A-Za-z_$][\w$]*)/g)];
+    const pkg = bare.match(/^\s*package\s+([\w.]+)\s*;/m);
+    main = `${pkg ? `${pkg[1]}.` : ""}${owners.at(-1)?.[1] ?? "Main"}`;
   }
   // PHP prints code with no opening tag instead of running it, and passes.
-  if (language.name === "php" && !code.includes("<?")) code = `<?php ${code}`;
+  // Code that starts with markup is a template, and stays as written.
+  if (language.name === "php" && !code.trimStart().startsWith("<")) code = `<?php ${code}`;
   // Windows PowerShell 5.1 reads a file without a BOM as ANSI.
   if (language.name === "powershell") code = `﻿${code}`;
-  return { file, code };
+  return main ? { file, code, main } : { file, code };
 }
 
 export { BUILT_IN_LANGUAGES, TOOL_NAMES, PROBE_ARGS, resolveLanguage, expandCommand, prepareSource, majorVersion };

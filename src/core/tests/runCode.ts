@@ -166,8 +166,9 @@ async function runCode({
       file: path.join(dir, source.file),
       dir,
       output: path.join(dir, platform === "win32" ? "main.exe" : "main"),
-      // Internal to the built-in Kotlin commands; not a documented placeholder.
+      // Internal to the built-in Kotlin and Java commands; not documented placeholders.
       jar: path.join(dir, "main.jar"),
+      ...(source.main ? { main: source.main } : {}),
     };
     fs.writeFileSync(values.file, source.code);
     log(config, "debug", `Wrote the ${language.name} code to ${values.file}`);
