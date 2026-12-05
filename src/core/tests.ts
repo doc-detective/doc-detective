@@ -965,6 +965,8 @@ async function resolveContextRequirements({
     if (failures.has(tool)) return [`${entry} (${failures.get(tool)})`];
     return commandOnPath(command!, { PATH: binDirs.join(path.delimiter), PATHEXT: process.env.PATHEXT }, existsSync) ? [] : [entry];
   });
+  // Only the toolchain folders: every spawn merges `env` through
+  // mergeSpawnEnv(), which puts this PATH in front of the system PATH.
   const env = binDirs.length ? { ...vars, PATH: binDirs.join(path.delimiter) } : undefined;
   return {
     skip: still.length ? `Skipped: unmet requirements: ${still.join(", ")}.` : null,

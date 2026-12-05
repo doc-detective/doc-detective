@@ -46,8 +46,9 @@ export function unknownLanguageMessage(name: string): string {
 
 /**
  * Install the toolchains for `names`, or for every built-in language that
- * has one. Rejects nothing: an unknown name comes back in `unknown`, and a
- * failed install as a `failed` report.
+ * has one. Never throws. Any unknown name means nothing is installed: the
+ * names come back in `unknown`, for the CLI's usage error. A failed install
+ * comes back as a `failed` report.
  */
 export async function installLanguages(
   options: InstallLanguagesOptions = {}
