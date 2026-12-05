@@ -93,7 +93,7 @@ See [Reporters and artifacts](/docs/ci/reporters-and-artifacts#step-6-fail-ci-wh
 
 ### Fail only on new failures
 
-In a project with known failures, every pull request can stay red, and a new break goes unnoticed. The action compares each run with the last results of the same job and marks each failure new or already failing. To fail the job only on new failures, set `fail_on` to `new`:
+In a project with known failures, every pull request can stay red, and a new break goes unnoticed. The action compares each run with the last results of the same job and marks each failure new or already failing. Comparison needs action `v2.3.0` or later, which `@v2` uses, and Doc Detective 5.9.0 or later. If you pin the action to an exact version, use `v2.3.0` or later. To fail the job only on new failures, set `fail_on` to `new`:
 
 ```yaml
 - uses: doc-detective/github-action@v2
@@ -101,7 +101,7 @@ In a project with known failures, every pull request can stay red, and a new bre
     fail_on: new
 ```
 
-Comparison needs action `v2.3.0` or later and Doc Detective 5.9.0 or later. When `version` resolves to an earlier Doc Detective version, the action logs a warning, skips the comparison, and ignores `fail_on: new`.
+When `version` resolves to an earlier Doc Detective version, the action logs a warning, skips the comparison, and ignores `fail_on: new`.
 
 A pull request run compares with the last results on its base branch. Pull request runs don't save their results, so run the job on pushes to the base branch too, as the [Step 1](#step-1-add-the-action-to-a-workflow) workflow does. When there's nothing to compare with, every failure counts as new, and the job fails as usual. That happens on the first run, in a workflow that runs only on pull requests, and after GitHub evicts an unused cache entry.
 
