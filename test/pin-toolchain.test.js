@@ -17,6 +17,7 @@ const {
   parseRustManifest,
   rustAssets,
   checkPins,
+  formatCheck,
 } = require("../scripts/pin-toolchain.cjs");
 
 const gh = (name, digest = "sha256:" + "a".repeat(64)) => ({
@@ -201,5 +202,13 @@ describe("pin-toolchain", function () {
     assert.deepEqual(checkPins(pins, { go: "1.27.5", zig: "0.17.1" }), [
       { tool: "go", pinned: "1.27.4", newest: "1.27.5" },
     ]);
+  });
+
+  it("prints the check for people, or as JSON with --json", function () {
+    const stale = [{ tool: "go", pinned: "1.27.4", newest: "1.27.5" }];
+    assert.equal(formatCheck(stale, false), "go: 1.27.4 -> 1.27.5");
+    assert.equal(formatCheck([], false), "Every pin is current.");
+    assert.deepEqual(JSON.parse(formatCheck(stale, true)), stale);
+    assert.deepEqual(JSON.parse(formatCheck([], true)), []);
   });
 });

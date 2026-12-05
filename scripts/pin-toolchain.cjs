@@ -3,7 +3,7 @@
 // (ADR 01260). Zero dependencies.
 //
 // Usage:
-//   node scripts/pin-toolchain.cjs --check          list pins with a newer release in their line
+//   node scripts/pin-toolchain.cjs --check [--json] list pins with a newer release in their line
 //   node scripts/pin-toolchain.cjs <tool> [version] pin one tool (newest in its line by default)
 //   node scripts/pin-toolchain.cjs                  refresh every tool
 //
@@ -244,6 +244,14 @@ function checkPins(pins, newest) {
     .map((tool) => ({ tool, pinned: pins[tool].version, newest: newest[tool] }));
 }
 
+// `--check` output: a line per stale pin, or with `--json` an array of
+// `{ tool, pinned, newest }` for the toolchain-pins workflow.
+function formatCheck(stale, json) {
+  if (json) return JSON.stringify(stale);
+  if (stale.length === 0) return "Every pin is current.";
+  return stale.map((s) => `${s.tool}: ${s.pinned} -> ${s.newest}`).join("\n");
+}
+
 // --- Network ------------------------------------------------------------------
 
 /* c8 ignore start — network and disk; the pickers above carry the logic. */
@@ -387,9 +395,7 @@ async function main(argv) {
     for (const tool of Object.keys(pins)) {
       if (RESOLVERS[tool]) newest[tool] = (await RESOLVERS[tool]()).version;
     }
-    const stale = checkPins(pins, newest);
-    for (const s of stale) console.log(`${s.tool}: ${s.pinned} -> ${s.newest}`);
-    if (stale.length === 0) console.log("Every pin is current.");
+    console.log(formatCheck(checkPins(pins, newest), argv.includes("--json")));
     return;
   }
   const [tool, version] = argv;
@@ -424,4 +430,5 @@ module.exports = {
   parseRustManifest,
   rustAssets,
   checkPins,
+  formatCheck,
 };
