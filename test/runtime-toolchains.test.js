@@ -283,6 +283,14 @@ describe("runtime/toolchains", function () {
     assert.equal(fs.readFileSync(path.join(goDir(), "bin", "go"), "utf8"), "");
   });
 
+  it("forces Kotlin's Java too", async function () {
+    const { deps } = makeDeps();
+    await resolveToolchain("kotlin", opts(deps));
+    const forced = makeDeps();
+    await installToolchain("kotlin", opts(forced.deps, { force: true }));
+    assert.ok(forced.calls.download.includes("https://x/jdk.tar.gz"));
+  });
+
   it("uses Windows file names on Windows", async function () {
     const { deps } = makeDeps();
     const go = await resolveToolchain("go", opts(deps, { platform: "win32" }));

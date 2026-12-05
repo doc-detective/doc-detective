@@ -277,7 +277,9 @@ function quarantine(dir: string): string {
   try {
     fs.renameSync(dir, broken);
   } catch {
+    // Couldn't move it, so it's deleted: name where it was.
     fs.rmSync(dir, { recursive: true, force: true });
+    return dir;
   }
   return broken;
 }
@@ -481,7 +483,7 @@ async function obtain(tool: ToolchainName, options: ToolchainOptions, force: boo
     pending = (async () => {
       pinFor(ctx); // NO_PIN before any download
       await checkCc(ctx);
-      const dep = tool === "kotlin" ? await obtain("java", { ...options, command: "java" }, false) : undefined;
+      const dep = tool === "kotlin" ? await obtain("java", { ...options, command: "java" }, force) : undefined;
       const own = await locked(ctx, async () => {
         if (force) {
           const dir = toolDir(ctx, pinFor(ctx).version);
