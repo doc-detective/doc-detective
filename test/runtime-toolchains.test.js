@@ -301,6 +301,14 @@ describe("runtime/toolchains", function () {
     assert.equal(fs.readFileSync(path.join(goDir(), "bin", "go"), "utf8"), "");
   });
 
+  it("reinstalls Java when only its `java` is gone, though `javac` still runs", async function () {
+    const { deps, calls } = makeDeps();
+    const kotlin = await resolveToolchain("kotlin", opts(deps));
+    fs.rmSync(kotlin.commands.java);
+    await resolveToolchain("kotlin", opts(deps));
+    assert.equal(calls.download.filter((u) => u === "https://x/jdk.tar.gz").length, 2);
+  });
+
   it("doesn't reuse a remembered Kotlin whose Java is gone", async function () {
     const { deps, calls } = makeDeps();
     await resolveToolchain("kotlin", opts(deps));

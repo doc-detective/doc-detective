@@ -413,7 +413,9 @@ async function cached(ctx: Context, extra: Toolchain | undefined): Promise<Toolc
     return undefined;
   }
   const l = layout(ctx, dir);
-  if (await runs(ctx, l, extra)) return toolchainFrom(ctx, version, l);
+  // The version check runs one command; the others must at least be there.
+  const complete = Object.values(l.commands).every((c) => fs.existsSync(executable(c)));
+  if (complete && (await runs(ctx, l, extra))) return toolchainFrom(ctx, version, l);
   const broken = quarantine(dir);
   ctx.deps.logger(`${DISPLAY_NAMES[ctx.tool]} ${version} in the cache doesn't run, so Doc Detective set it aside at \`${broken}\` and will download it again.`, "warning");
   return undefined;
