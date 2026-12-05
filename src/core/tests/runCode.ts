@@ -166,6 +166,7 @@ async function runCode({
       file: path.join(dir, source.file),
       dir,
       output: path.join(dir, platform === "win32" ? "main.exe" : "main"),
+      // Internal to the built-in Kotlin commands; not a documented placeholder.
       jar: path.join(dir, "main.jar"),
     };
     fs.writeFileSync(values.file, source.code);

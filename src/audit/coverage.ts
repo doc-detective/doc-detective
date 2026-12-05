@@ -15,9 +15,9 @@ import { resolveLanguage } from "../core/tests/runCodeLanguages.js";
 /** Steps that check nothing, so they never cover an item. */
 const NON_CHECKING = new Set(["wait", "loadVariables", "saveCookie", "loadCookie", "record", "stopRecord", "closeSurface"]);
 const NAVIGATION = new Set(["goTo", "checkLink"]);
-// Shell aliases and `http`, which runCode doesn't know. runCode's own
+// Fence tags that aren't runCode languages but run as shell or HTTP. runCode's
 // languages, and `codeLanguages` keys, count through resolveLanguage().
-export const RUNNABLE_LANGUAGES =new Set(["bash", "sh", "shell", "console", "zsh", "powershell", "pwsh", "python", "py", "javascript", "js", "http"]);
+export const RUNNABLE_LANGUAGES = new Set(["sh", "shell", "console", "zsh", "http"]);
 
 export type State = "hasStep" | "ignored" | "inTest" | "skipped" | "untested";
 
