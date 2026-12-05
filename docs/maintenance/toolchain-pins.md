@@ -30,9 +30,9 @@ The PR's own CI verifies it. Merge it once that CI is green.
 - The pins file sits outside every fixture group, so the full fixture matrix
   runs.
 - The `toolchains` fixture bundle caches `<cacheDir>/tools` under a key that
-  includes the pins file's hash. A new pin misses that cache, so every leg
-  downloads the new build, checks its sha256, and runs code on it on Windows,
-  macOS, and Linux.
+  includes the pins file's hash. A new pin misses that cache. So every leg
+  downloads the new build, checks its sha256, and runs code on it. The legs
+  cover Windows, macOS, and Linux.
 
 ## Running the script by hand
 
