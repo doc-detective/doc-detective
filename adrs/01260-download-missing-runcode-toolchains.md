@@ -10,7 +10,7 @@ decision-makers: hawkeyexl
 
 ADR 01259 lets `runCode` run fourteen languages, but each one needs its
 toolchain on `PATH`. A docs team rarely has Go, a JDK, .NET, Rust, and PHP on
-every laptop and CI runner, so most of those steps would fail with "Couldn't
+every laptop and CI runner. Most of those steps would fail with "Couldn't
 find …". Doc Detective already installs what it needs on first use: browsers,
 drivers, ffmpeg, the Android SDK, and Git Bash.
 
@@ -34,9 +34,9 @@ Where should a missing toolchain come from, and what should a user control?
 
 ## Decision Outcome
 
-Chosen option: pinned downloads first, mise for everything else, because pins
-are small, checksummed, and tested on every OS, and mise covers the long tail
-without a pin per language.
+Chosen option: pinned downloads first, mise for everything else. Pins are
+small, checksummed, and tested on every OS. mise covers the long tail without
+a pin per language.
 
 ### Lookup order, for `codeToolchains: "auto"`
 
@@ -94,11 +94,15 @@ before.
 
 ### Pins
 
-Windows x64, macOS arm64, Linux x64, and Linux arm64 (glibc). Python from
-python-build-standalone, PHP from static-php, Go from go.dev, Temurin JDK 21,
-Kotlin from JetBrains, .NET SDK 10, PowerShell (not on Windows, which has
-one), Ruby from `jdx/ruby` (not on Windows), Zig for C and C++, and Rust from
-rust-lang.org. TypeScript and JavaScript use the Node running Doc Detective.
+Windows x64, macOS arm64, Linux x64, and Linux arm64 (glibc).
+
+- Python from python-build-standalone, and PHP from static-php.
+- Go from go.dev, Temurin JDK 21, and Kotlin from JetBrains.
+- .NET SDK 10, and PowerShell (not on Windows, which has one).
+- Ruby from `jdx/ruby` (not on Windows).
+- Zig for C and C++, and Rust from rust-lang.org.
+
+TypeScript and JavaScript use the Node running Doc Detective.
 
 Rust links without a system linker on Windows (the GNU target with
 `rust-mingw`) and Linux (the musl target with `rust-lld`). On macOS it uses

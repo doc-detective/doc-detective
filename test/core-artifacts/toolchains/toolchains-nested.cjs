@@ -26,13 +26,22 @@ const steps = (report) => contexts(report).flatMap((c) => c.steps ?? []);
 // One context, on this OS.
 const here = (extra = {}) => [{ platforms: [{ win32: "windows", darwin: "mac" }[process.platform] ?? "linux"], ...extra }];
 
-// PATH without the folders that hold `command`, so a case can't find it there.
+// PATH on which `command` can't be found. On Windows, the folders that hold
+// it are dropped. Elsewhere such a folder may be /usr/bin, which also holds
+// `tar`, so it's replaced by a folder of links to everything else in it.
 function pathWithout(command) {
   const key = Object.keys(process.env).find((k) => k.toUpperCase() === "PATH") ?? "PATH";
-  const exts = process.platform === "win32" ? ["", ".exe", ".cmd", ".bat"] : [""];
-  const dirs = (process.env[key] ?? "")
-    .split(path.delimiter)
-    .filter((dir) => !exts.some((ext) => fs.existsSync(path.join(dir, command + ext))));
+  const win = process.platform === "win32";
+  const exts = win ? ["", ".exe", ".cmd", ".bat"] : [""];
+  const dirs = (process.env[key] ?? "").split(path.delimiter).flatMap((dir) => {
+    if (!exts.some((ext) => fs.existsSync(path.join(dir, command + ext)))) return [dir];
+    if (win) return [];
+    const shadow = fs.mkdtempSync(path.join(os.tmpdir(), "dd-path-"));
+    for (const name of fs.readdirSync(dir)) {
+      if (name !== command) fs.symlinkSync(path.join(dir, name), path.join(shadow, name));
+    }
+    return [shadow];
+  });
   return { [key]: dirs.join(path.delimiter) };
 }
 
