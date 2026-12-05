@@ -1269,7 +1269,13 @@ import { schemas } from "../dist/index.js";
     });
 
     describe("runCode language", function () {
-      for (const language of ["python", "py", "bash", "javascript", "js"]) {
+      const builtIns = [
+        "python", "py", "bash", "javascript", "js", "typescript", "ts", "go", "java",
+        "csharp", "cs", "ruby", "rb", "php", "rust", "rs", "powershell", "pwsh",
+        "kotlin", "kt", "c", "cpp", "c++",
+      ];
+      // A codeLanguages key: any name matching the pattern.
+      for (const language of [...builtIns, "lua", "Python", "f#", "objective-c", "x.y_z"]) {
         it(`accepts ${language}`, function () {
           const result = validate({
             schemaKey: "step_v3",
@@ -1281,7 +1287,7 @@ import { schemas } from "../dist/index.js";
         });
       }
 
-      for (const language of ["node", "Python", "ruby"]) {
+      for (const language of ["", "1c", "-x", "py thon", "a/b", "$lang"]) {
         it(`rejects ${language}`, function () {
           const result = validate({
             schemaKey: "step_v3",
@@ -3448,6 +3454,41 @@ import { schemas } from "../dist/index.js";
         expect(result.valid, result.errors).to.be.true;
         expect(result.object).to.not.have.property("compareTo");
       });
+    });
+
+    describe("config_v3 codeLanguages", function () {
+      const accepts = {
+        "a new language": { lua: { file: "main.lua", run: "lua {file}" } },
+        "a compile command": { zig: { file: "main.zig", compile: "zig build-exe {file}", run: "{output}" } },
+        "a built-in with only run": { typescript: { run: "npx tsx {file}" } },
+        "a built-in with only file": { go: { file: "app.go" } },
+        "an empty built-in entry": { python: {} },
+      };
+      for (const [name, codeLanguages] of Object.entries(accepts)) {
+        it(`should accept ${name}`, function () {
+          const result = validate({ schemaKey: "config_v3", object: { codeLanguages } });
+          expect(result.valid, result.errors).to.be.true;
+          expect(result.object.codeLanguages).to.deep.equal(codeLanguages);
+        });
+      }
+
+      const rejects = {
+        "a new language without run": { lua: { file: "main.lua" } },
+        "a new language without file": { lua: { run: "lua {file}" } },
+        "compile without run": { go: { compile: "go build" } },
+        "a short name as a key": { ts: { run: "npx tsx {file}" } },
+        "a file with a folder": { lua: { file: "src/main.lua", run: "lua {file}" } },
+        "an empty run": { lua: { file: "main.lua", run: " " } },
+        "an unknown key": { lua: { file: "main.lua", run: "lua {file}", command: "lua" } },
+        "a bad name": { "1lua": { file: "main.lua", run: "lua {file}" } },
+      };
+      for (const [name, codeLanguages] of Object.entries(rejects)) {
+        it(`should reject ${name}`, function () {
+          const result = validate({ schemaKey: "config_v3", object: { codeLanguages } });
+          expect(result.valid).to.be.false;
+          expect(result.errors).to.include("codeLanguages");
+        });
+      }
     });
 
     describe("config_v3 failOn", function () {
