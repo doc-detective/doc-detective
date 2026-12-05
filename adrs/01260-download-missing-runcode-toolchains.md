@@ -72,12 +72,14 @@ languages. `install status` lists them.
 
 ### `requires`
 
-A `requires` command that a pinned toolchain ships (`python`, `python3`,
-`pip`, `php`, `go`, `gofmt`, `java`, `javac`, `kotlinc`, `dotnet`, `pwsh`,
-`ruby`, `gem`, `rustc`, `cargo`, `zig`) and that's missing from `PATH` is
-installed, unless `codeToolchains` is `installed`. That toolchain goes first
-on `PATH` for every step in the test. A failed download keeps the test
-SKIPPED, with the reason added.
+A `requires` command that a pinned toolchain ships (`python`, `php`, `go`,
+`gofmt`, `java`, `javac`, `kotlinc`, `dotnet`, `pwsh`, `ruby`, `gem`,
+`rustc`, `zig`, and on macOS and Linux `python3`) and that's missing from
+`PATH` is installed, unless `codeToolchains` is `installed`. That toolchain
+goes first on `PATH` for every step in the test. A failed download keeps the
+test SKIPPED, with the reason added. The Rust pin has no `cargo`, and the
+Windows Python pin has no `pip` or `python3`, so those commands skip as
+before.
 
 ### Messages
 
