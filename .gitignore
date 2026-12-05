@@ -118,6 +118,7 @@ testSuggestions*
 
 # Container test outputs
 src/container/test/artifacts/results*.json
+src/container/test/languages/results*.json
 src/container/test/artifacts/output/
 src/container/test/artifacts/*.png
 
