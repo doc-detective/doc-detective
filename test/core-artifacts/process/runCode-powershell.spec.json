@@ -1,0 +1,53 @@
+{
+  "specId": "runCode-powershell",
+  "description": "Runs `powershell` code: output and `args`, a non-zero exit code, the short name `pwsh` (ADR 01259). Runs on every OS. CI installs the toolchain.",
+  "tests": [
+    {
+      "testId": "runCode-powershell-output",
+      "steps": [
+        {
+          "runCode": {
+            "language": "powershell",
+            "code": "Write-Output \"hello $($args[0])\"\n",
+            "args": [
+              "docs"
+            ],
+            "stdio": "hello docs",
+            "timeout": 180000
+          }
+        }
+      ]
+    },
+    {
+      "testId": "runCode-powershell-exit-code",
+      "steps": [
+        {
+          "runCode": {
+            "language": "powershell",
+            "code": "exit 3\n",
+            "exitCodes": [
+              3
+            ],
+            "timeout": 180000
+          }
+        }
+      ]
+    },
+    {
+      "testId": "runCode-powershell-short-name",
+      "steps": [
+        {
+          "runCode": {
+            "language": "pwsh",
+            "code": "Write-Output \"hello $($args[0])\"\n",
+            "args": [
+              "docs"
+            ],
+            "stdio": "hello docs",
+            "timeout": 180000
+          }
+        }
+      ]
+    }
+  ]
+}
