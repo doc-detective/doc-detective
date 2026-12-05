@@ -491,7 +491,7 @@ Compared with run `2026-11-06T02-33-28-631Z`: 1 new, 1 already failing, 1 fixed.
 
 The Markdown summary shows the same tags in its Failures table, a Fixed list, and the same line under the counts. The HTML report shows the line and the fixed tests under the verdict, and tags each context. `--plain` output and the `junit` report don't change.
 
-A fresh checkout or a CI runner without a cached `outputDir` has no earlier run. Then Doc Detective compares nothing, and the run looks the same as before. To compare across CI jobs, keep `outputDir` between jobs with your CI system's cache, or point `compareTo` at a results file you download.
+A fresh checkout or a CI runner without a cached `outputDir` has no earlier run. Then Doc Detective compares nothing, and the run looks the same as before. To compare across CI jobs, keep `outputDir` between jobs with your CI system's cache, or point `compareTo` at a results file you download. The GitHub Action keeps each job's results in the Actions cache for you. See [Fail only on new failures](/docs/ci/github-action#fail-only-on-new-failures).
 
 Choose what to compare with in `compareTo`, or with `--compare-to` and `--no-compare-to`:
 
