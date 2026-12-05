@@ -13,7 +13,7 @@ import fs from "node:fs";
 // skip on a CI runner, and a hard compile-time type reference would otherwise
 // turn that skipped install into an intermittent build failure.
 import { loadHeavyDep, prefetchHeavyDep, resolveHeavyDepPath, type Logger } from "../runtime/loader.js";
-import { REQUIRES_TOOLCHAINS, resolveToolchain } from "../runtime/toolchains.js";
+import { requiresToolchain, resolveToolchain } from "../runtime/toolchains.js";
 import { resolveTheme } from "./annotations/model.js";
 import { annotate, pruneExpired, renderLayer } from "./tests/annotate.js";
 import type { WdioModule } from "./tests/wdioTypes.js";
@@ -942,7 +942,7 @@ async function resolveContextRequirements({
   const tried = new Set<string>();
   for (const entry of missing) {
     const command = /^command `(.+)`$/.exec(entry)?.[1];
-    const tool = command ? REQUIRES_TOOLCHAINS[command] : undefined;
+    const tool = command ? requiresToolchain(command) : undefined;
     if (!tool || tried.has(tool)) continue;
     tried.add(tool);
     try {
@@ -960,7 +960,7 @@ async function resolveContextRequirements({
   const existsSync = deps.requirements?.existsSync ?? fs.existsSync;
   const still = missing.flatMap((entry) => {
     const command = /^command `(.+)`$/.exec(entry)?.[1];
-    const tool = command ? REQUIRES_TOOLCHAINS[command] : undefined;
+    const tool = command ? requiresToolchain(command) : undefined;
     if (!tool) return [entry];
     if (failures.has(tool)) return [`${entry} (${failures.get(tool)})`];
     return commandOnPath(command!, { PATH: binDirs.join(path.delimiter), PATHEXT: process.env.PATHEXT }, existsSync) ? [] : [entry];

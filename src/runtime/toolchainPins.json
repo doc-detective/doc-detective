@@ -357,6 +357,13 @@
           "size": 53220967
         }
       ],
+      "darwin-x64": [
+        {
+          "url": "https://github.com/jdx/mise/releases/download/v2026.12.3/mise-v2026.12.3-macos-x64.tar.gz",
+          "sha256": "cc9e11554fc3ea92e6613087759d96eb34220868df14121784d8ae2018e000c4",
+          "size": 70910196
+        }
+      ],
       "linux-x64": [
         {
           "url": "https://github.com/jdx/mise/releases/download/v2026.12.3/mise-v2026.12.3-linux-x64.tar.gz",

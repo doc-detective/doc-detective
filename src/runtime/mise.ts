@@ -38,9 +38,11 @@ function errorLine(stderr: string): string | undefined {
  * Install `tools` (`name@version`) with mise and return the environment that
  * puts them first. Memoized per tool list for the process.
  */
-export function miseEnv(tools: string[], options: ToolchainOptions = {}): Promise<MiseEnv> {
+export function miseEnv(tools: string[], options: ToolchainOptions & { force?: boolean } = {}): Promise<MiseEnv> {
   const cacheDir = getCacheDir(options.cacheDir ? { cacheDir: options.cacheDir } : {});
   const key = `${cacheDir}|${[...tools].sort().join(" ")}`;
+  // A forced install always runs, and its result replaces the remembered one.
+  if (options.force) memo.delete(key);
   let pending = memo.get(key);
   if (!pending) {
     pending = load(tools, { ...options, cacheDir });
@@ -51,7 +53,7 @@ export function miseEnv(tools: string[], options: ToolchainOptions = {}): Promis
   return pending;
 }
 
-async function load(tools: string[], options: ToolchainOptions & { cacheDir: string }): Promise<MiseEnv> {
+async function load(tools: string[], options: ToolchainOptions & { cacheDir: string; force?: boolean }): Promise<MiseEnv> {
   const mise = (await resolveToolchain("mise", { ...options, command: "mise" })).commands.mise;
   const run = options.deps?.run ?? runToolchainCommand;
   const data = path.join(options.cacheDir, "tools", "mise-data");
@@ -69,7 +71,7 @@ async function load(tools: string[], options: ToolchainOptions & { cacheDir: str
   const fail = (detail: string) =>
     new ToolchainError("MISE", `Couldn't install ${tools.map((t) => `\`${t}\``).join(", ")} with mise: ${detail}.`);
 
-  const installed = await run(mise, ["install", ...tools], env);
+  const installed = await run(mise, ["install", ...(options.force ? ["--force"] : []), ...tools], env);
   if (installed.code !== 0) throw fail(errorLine(installed.stderr) ?? `mise exited with code ${installed.code}`);
 
   const printed = await run(mise, ["env", "--json", ...tools], env);
@@ -80,10 +82,14 @@ async function load(tools: string[], options: ToolchainOptions & { cacheDir: str
   } catch {
     throw fail(errorLine(printed.stderr) ?? "`mise env` didn't print an environment");
   }
-  const before = new Set((env[pathKey(env)] ?? "").split(path.delimiter));
+  const inherited = env[pathKey(env)] ?? "";
   const { [pathKey(parsed)]: misePath = "", ...rest } = parsed;
-  return {
-    binDirs: misePath.split(path.delimiter).filter((p) => p && !before.has(p)),
-    env: rest,
-  };
+  // mise puts its folders ahead of the inherited PATH. Take everything before
+  // the inherited PATH starts, so a folder it already holds further back
+  // still comes first.
+  const before = inherited.split(path.delimiter);
+  const parts = misePath.split(path.delimiter);
+  const start = before[0] ? parts.indexOf(before[0]) : -1;
+  const binDirs = (start >= 0 ? parts.slice(0, start) : parts.filter((p) => !before.includes(p))).filter(Boolean);
+  return { binDirs, env: rest };
 }

@@ -76,6 +76,31 @@ describe("runtime/mise", function () {
     assert.equal(calls.length, 2);
   });
 
+  it("keeps a mise folder first even when the inherited PATH already holds it", async function () {
+    const prior = process.env.PATH;
+    process.env.PATH = ["/sys/bin", "/m/installs/go/1/bin"].join(path.delimiter);
+    try {
+      const { deps } = makeDeps((args, env) =>
+        args[0] === "install"
+          ? { code: 0, stdout: "", stderr: "" }
+          : { code: 0, stdout: JSON.stringify({ PATH: ["/m/installs/go/1/bin", pathOf(env)].join(path.delimiter) }), stderr: "" }
+      );
+      const result = await miseEnv(["go@1"], opts(deps));
+      assert.deepEqual(result.binDirs, ["/m/installs/go/1/bin"]);
+    } finally {
+      process.env.PATH = prior;
+    }
+  });
+
+  it("passes --force to mise install, and doesn't reuse a remembered environment", async function () {
+    const { deps, calls } = makeDeps((args, env) =>
+      args[0] === "install" ? { code: 0, stdout: "", stderr: "" } : { code: 0, stdout: JSON.stringify({ PATH: pathOf(env) }), stderr: "" }
+    );
+    await miseEnv(["lua@5.3"], opts(deps));
+    await miseEnv(["lua@5.3"], { ...opts(deps), force: true });
+    assert.deepEqual(calls.map((c) => c.args)[2], ["install", "--force", "lua@5.3"]);
+  });
+
   it("names mise's error line when an install fails", async function () {
     const stderr = [
       "mise ✗ nosuchtool@1  0ms · failed: nosuchtool not found in mise tool registry",

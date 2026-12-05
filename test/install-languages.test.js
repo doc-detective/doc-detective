@@ -15,8 +15,9 @@ function fakes() {
         calls.install.push({ tool, force: options.force });
         return { tool, version: "1.0.0", binDirs: [], env: {}, commands: {} };
       },
-      miseEnv: async (tools) => {
+      miseEnv: async (tools, options) => {
         calls.mise.push(...tools);
+        calls.miseForce = options?.force;
         return { binDirs: [], env: {} };
       },
     },
@@ -71,6 +72,19 @@ describe("installLanguages", function () {
     const { calls, deps } = fakes();
     await installLanguages({ names: ["go"], force: true, cacheDir, deps });
     expect(calls.install).to.deep.equal([{ tool: "go", force: true }]);
+  });
+
+  it("passes --force through to mise tools", async function () {
+    const { calls, deps } = fakes();
+    const { reports } = await installLanguages({
+      names: ["lua"],
+      force: true,
+      cacheDir,
+      codeLanguages: { lua: { file: "main.lua", run: "lua {file}", tools: ["lua@5.4"] } },
+      deps,
+    });
+    expect(calls.miseForce).to.equal(true);
+    expect(reports).to.deep.equal([{ kind: "tool", assetId: "lua@5.4", action: "forced" }]);
   });
 
   it("falls back to mise where there's no pin, and reports other failures", async function () {

@@ -403,6 +403,14 @@ describe("runCode toolchains", function () {
     assert.deepEqual(calls.mise, [["ruby@4.0"]]);
   });
 
+  it("fails under managed when there's no pin and no mise fallback, rather than using PATH", async function () {
+    const error = Object.assign(new Error("Couldn't download PHP: Doc Detective has no PHP build for darwin-x64."), { code: "NO_PIN" });
+    const { deps } = harness({ resolveError: error, found: { php: node } });
+    const result = await run({ language: "php", code: print }, { codeToolchains: "managed" }, deps);
+    assert.equal(result.status, "FAIL");
+    assert.match(result.description, /no PHP build for darwin-x64/);
+  });
+
   it("puts codeLanguages tools first and finds the language's tools there", async function () {
     const { deps, calls } = harness({ found: { python: node } });
     const result = await run(

@@ -229,9 +229,10 @@ async function runCode({
           stepEnv.add(toolchain.binDirs, toolchain.env);
           found = toolchain.commands[key];
         } catch (error: any) {
-          if (error?.code !== "NO_PIN") throw error;
-          // No pin for this platform: mise at a version we set, else PATH.
+          // No pin for this platform: mise at a version we set, else PATH,
+          // which `managed` rules out.
           const fallback = MISE_FALLBACKS[tool];
+          if (error?.code !== "NO_PIN" || (!fallback && mode === "managed")) throw error;
           if (fallback) {
             const mise = await d.miseEnv([fallback], toolchainOptions);
             stepEnv.add(mise.binDirs, mise.env);

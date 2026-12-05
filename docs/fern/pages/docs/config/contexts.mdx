@@ -478,7 +478,7 @@ You don't need `requires` for browsers or drivers, because Doc Detective's own p
 
 Some required commands come from a language toolchain that Doc Detective pins for [`runCode`](/docs/actions/runcode#where-toolchains-come-from). When one of these commands is missing from your `PATH`, Doc Detective downloads its toolchain instead of skipping the context:
 
-`python`, `php`, `go`, `gofmt`, `java`, `javac`, `kotlinc`, `dotnet`, `pwsh`, `ruby`, `gem`, `rustc`, and `zig`, plus `python3` on macOS and Linux.
+`python`, `php`, `go`, `gofmt`, `java`, `javac`, `kotlinc`, `dotnet`, `pwsh`, `ruby`, `gem`, and `zig`, plus `rustc` on Windows and macOS, and `python3` on macOS and Linux.
 
 The toolchain goes first on `PATH` for every step in the context, `runShell` steps included. Other contexts don't see it. A command already on your `PATH` meets the requirement, whatever `codeToolchains` says. Any other command, such as `gcc` or `docker`, still skips the context when it's missing.
 

@@ -79,8 +79,10 @@ describe("pin-toolchain", function () {
 
     it("takes the newest stable tag in the line and its latest rebuild", function () {
       const picked = pickGithubRelease(releases, "4");
-      assert.equal(picked.version, "4.0.10");
+      assert.equal(picked.version, "4.0.10-2");
+      assert.equal(picked.base, "4.0.10");
       assert.equal(picked.release.tag_name, "4.0.10-2");
+      assert.equal(pickGithubRelease(releases, "4", "4.0.10-2").release.tag_name, "4.0.10-2");
       assert.equal(pickGithubRelease(releases, "3").version, "3.4.8");
     });
 
@@ -198,9 +200,10 @@ describe("pin-toolchain", function () {
   });
 
   it("lists tools whose newest release in the line is newer than the pin", function () {
-    const pins = { go: { version: "1.27.4" }, zig: { version: "0.17.1" } };
-    assert.deepEqual(checkPins(pins, { go: "1.27.5", zig: "0.17.1" }), [
+    const pins = { go: { version: "1.27.4" }, zig: { version: "0.17.1" }, ruby: { version: "4.0.10" } };
+    assert.deepEqual(checkPins(pins, { go: "1.27.5", zig: "0.17.1", ruby: "4.0.10-2" }), [
       { tool: "go", pinned: "1.27.4", newest: "1.27.5" },
+      { tool: "ruby", pinned: "4.0.10", newest: "4.0.10-2" },
     ]);
   });
 

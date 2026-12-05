@@ -82,11 +82,19 @@ export class ToolchainError extends Error {
 }
 
 // `requires` commands a pinned toolchain ships, by command (ADR 01260).
-export const REQUIRES_TOOLCHAINS: Record<string, ToolchainName> = {
+const REQUIRES_TOOLCHAINS: Record<string, ToolchainName> = {
   python: "python", python3: "python", php: "php", go: "go", gofmt: "go",
   java: "java", javac: "java", kotlinc: "kotlin", dotnet: "dotnet",
   pwsh: "powershell", ruby: "ruby", gem: "ruby", rustc: "rust", zig: "zig",
 };
+
+// The toolchain that ships a `requires` command on `platform`, if any.
+// Windows Python has no python3.exe, and a bare Linux rustc targets glibc,
+// whose standard library the musl-based pin doesn't ship.
+export function requiresToolchain(command: string, platform: string = process.platform): ToolchainName | undefined {
+  if ((platform === "win32" && command === "python3") || (platform === "linux" && command === "rustc")) return undefined;
+  return Object.hasOwn(REQUIRES_TOOLCHAINS, command) ? REQUIRES_TOOLCHAINS[command] : undefined;
+}
 
 // Which toolchain provides each runCode placeholder.
 export const PLACEHOLDER_TOOLCHAINS: Record<string, ToolchainName> = {
@@ -366,7 +374,7 @@ async function install(ctx: Context, extra: Toolchain | undefined): Promise<Tool
     try {
       const record = readInstalledRecord({ cacheDir: ctx.cacheDir });
       record.tools = record.tools ?? {};
-      record.tools[ctx.tool] = { installedVersion: version, installedAt: new Date().toISOString() };
+      record.tools[ctx.tool] = { installedVersion: version, installedAt: new Date().toISOString(), sha256: assets[0].sha256 };
       writeInstalledRecord(record, { cacheDir: ctx.cacheDir });
     } catch {
       // best-effort: a record write must not fail a working install
@@ -380,9 +388,16 @@ async function install(ctx: Context, extra: Toolchain | undefined): Promise<Tool
 
 // The cache copy if it runs. A copy that doesn't run is set aside.
 async function cached(ctx: Context, extra: Toolchain | undefined): Promise<Toolchain | undefined> {
-  const { version } = pinFor(ctx);
+  const { version, assets } = pinFor(ctx);
   const dir = toolDir(ctx, version);
   if (!fs.existsSync(dir)) return undefined;
+  // A re-pin can change the build and keep the version. An older install
+  // that recorded no checksum is kept.
+  const recorded = readInstalledRecord({ cacheDir: ctx.cacheDir }).tools?.[ctx.tool]?.sha256;
+  if (recorded && recorded !== assets[0].sha256) {
+    quarantine(dir);
+    return undefined;
+  }
   const l = layout(ctx, dir);
   if (await runs(ctx, l, extra)) return toolchainFrom(ctx, version, l);
   const broken = quarantine(dir);
@@ -442,7 +457,7 @@ const inFlight = new Map<string, Promise<Toolchain>>();
 
 async function obtain(tool: ToolchainName, options: ToolchainOptions, force: boolean): Promise<Toolchain> {
   const ctx = contextFor(tool, options);
-  const key = [ctx.cacheDir, tool, ctx.platform, ctx.arch].join("|");
+  const key = [ctx.cacheDir, tool, ctx.platform, ctx.arch, ctx.deps.pins[tool]?.platforms[`${ctx.platform}-${ctx.arch}`]?.[0]?.sha256].join("|");
   if (!force) {
     const hit = memo.get(key);
     // Cheap check that the cache wasn't wiped mid-run.

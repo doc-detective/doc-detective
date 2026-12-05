@@ -81,8 +81,8 @@ export async function installLanguages(
   const viaMise = async (tool: string) => {
     if (options.dryRun) return reports.push({ kind: "tool", assetId: tool, action: "dry-run" });
     try {
-      await mise([tool], { cacheDir: options.cacheDir, deps: { logger: toolLogger } });
-      reports.push({ kind: "tool", assetId: tool, action: "installed" });
+      await mise([tool], { cacheDir: options.cacheDir, force: options.force, deps: { logger: toolLogger } });
+      reports.push({ kind: "tool", assetId: tool, action: options.force ? "forced" : "installed" });
     } catch (error) {
       reports.push(failed(tool, error));
     }

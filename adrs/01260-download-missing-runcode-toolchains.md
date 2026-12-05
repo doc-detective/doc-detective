@@ -74,12 +74,13 @@ languages. `install status` lists them.
 
 A `requires` command that a pinned toolchain ships (`python`, `php`, `go`,
 `gofmt`, `java`, `javac`, `kotlinc`, `dotnet`, `pwsh`, `ruby`, `gem`,
-`rustc`, `zig`, and on macOS and Linux `python3`) and that's missing from
+`zig`, `rustc` on Windows and macOS, and `python3` on macOS and Linux) and that's missing from
 `PATH` is installed, unless `codeToolchains` is `installed`. That toolchain
 goes first on `PATH` for every step in the test. A failed download keeps the
-test SKIPPED, with the reason added. The Rust pin has no `cargo`, and the
-Windows Python pin has no `pip` or `python3`, so those commands skip as
-before.
+test SKIPPED, with the reason added. Some commands skip as before. The Rust
+pin has no `cargo`, and the Windows Python pin has no `pip` or `python3`. A
+bare Linux `rustc` targets glibc, and the musl-based pin has no glibc
+standard library.
 
 ### Messages
 
@@ -102,7 +103,8 @@ Windows x64, macOS arm64, Linux x64, and Linux arm64 (glibc).
 - Ruby from `jdx/ruby` (not on Windows).
 - Zig for C and C++, and Rust from rust-lang.org.
 
-TypeScript and JavaScript use the Node running Doc Detective.
+TypeScript uses the Node running Doc Detective. JavaScript uses `node` from
+`PATH`, and the Node running Doc Detective under `managed`.
 
 Rust links without a system linker on Windows (the GNU target with
 `rust-mingw`) and Linux (the musl target with `rust-lld`). On macOS it uses

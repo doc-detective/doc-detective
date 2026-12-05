@@ -77,7 +77,7 @@ function printReports(reports: any[], logger: Logger) {
   for (const r of reports) {
     const ver = r.installedVersion ? ` @ ${r.installedVersion}` : "";
     const notes = r.notes && r.notes.length > 0 ? ` (${r.notes.join("; ")})` : "";
-    logger(`  [${r.kind}] ${r.assetId} — ${r.action}${ver}${notes}`, "info");
+    logger(`  [${r.kind}] ${r.assetId} — ${r.action}${ver}${notes}`, r.action === "failed" ? "error" : "info");
   }
 }
 
@@ -277,7 +277,7 @@ const languagesSubcommand: InstallSubcommand = {
   configure: (command) => {
     command.argument(
       "[names...]",
-      "Built-in languages (`go`, `py`, �) or `codeLanguages` keys that set `tools` [every built-in with a toolchain]"
+      "Built-in languages (`go`, `py`, …) or `codeLanguages` keys that set `tools` [every built-in with a toolchain]"
     );
   },
   handler: async (argv: any) => {

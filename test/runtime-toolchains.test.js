@@ -10,6 +10,7 @@ import {
   installToolchain,
   ToolchainError,
   PLACEHOLDER_TOOLCHAINS,
+  requiresToolchain,
 } from "../dist/runtime/toolchains.js";
 
 const sha = (text) => crypto.createHash("sha256").update(text).digest("hex");
@@ -99,6 +100,17 @@ function makeDeps(overrides = {}) {
 }
 
 describe("runtime/toolchains", function () {
+  it("maps a `requires` command to the toolchain that ships it on that platform", function () {
+    assert.equal(requiresToolchain("go", "linux"), "go");
+    assert.equal(requiresToolchain("python3", "darwin"), "python");
+    // Windows Python has no python3.exe; Linux rustc can't link std on its own.
+    assert.equal(requiresToolchain("python3", "win32"), undefined);
+    assert.equal(requiresToolchain("rustc", "linux"), undefined);
+    assert.equal(requiresToolchain("rustc", "win32"), "rust");
+    assert.equal(requiresToolchain("docker", "linux"), undefined);
+    assert.equal(requiresToolchain("constructor", "linux"), undefined);
+  });
+
   let cacheDir;
   beforeEach(function () {
     cacheDir = fs.mkdtempSync(path.join(os.tmpdir(), "dd-toolchains-"));
@@ -140,6 +152,17 @@ describe("runtime/toolchains", function () {
     const go = await resolveToolchain("go", opts(deps));
     assert.equal(go.commands.go, path.join(goDir(), "bin", "go"));
     assert.deepEqual(calls.run, [[path.join(goDir(), "bin", "go"), "version"]]);
+  });
+
+  it("downloads again when the pin changes builds but keeps its version", async function () {
+    const first = makeDeps();
+    await resolveToolchain("go", opts(first.deps));
+    const rebuilt = "https://x/go.tar.gz?build=2";
+    LAYOUTS[rebuilt] = LAYOUTS["https://x/go.tar.gz"];
+    const pins = { ...PINS, go: { version: "1.27.4", platforms: { "linux-x64": [asset(rebuilt)] } } };
+    const second = makeDeps({ pins });
+    await resolveToolchain("go", opts(second.deps));
+    assert.deepEqual(second.calls.download, [rebuilt]);
   });
 
   it("remembers a resolved toolchain for the rest of the process", async function () {

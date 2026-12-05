@@ -41,8 +41,9 @@ const LINES = {
 // --- Pure helpers (unit-tested) ---------------------------------------------
 
 function compareVersions(a, b) {
-  const pa = String(a).split(/[.+]/).map(Number);
-  const pb = String(b).split(/[.+]/).map(Number);
+  // `-N` is a rebuild, as in Ruby's `4.0.10-2`.
+  const pa = String(a).split(/[.+-]/).map(Number);
+  const pb = String(b).split(/[.+-]/).map(Number);
   for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
     if (pa[i] === undefined) return -1;
     if (pb[i] === undefined) return 1;
@@ -93,10 +94,11 @@ function pickGithubRelease(releases, line, version) {
   const candidates = releases
     .filter((r) => !r.prerelease && !r.draft)
     .map((release) => ({ release, ...parseTag(release.tag_name) }))
-    .filter((c) => c.version && (version ? c.version === version : inLine(c.version, line)))
+    .filter((c) => c.version && (version ? [c.version, `${c.version}-${c.build}`].includes(version) : inLine(c.version, line)))
     .sort((a, b) => compareVersions(a.version, b.version) || a.build - b.build);
   const best = need(candidates.at(-1), `a release for ${version ?? `line ${line}`}`);
-  return { version: best.version, release: best.release };
+  // A rebuild keeps its suffix, so `--check` sees it and its cache copy is new.
+  return { version: best.build ? `${best.version}-${best.build}` : best.version, base: best.version, release: best.release };
 }
 
 const PYTHON_TRIPLES = {
@@ -268,9 +270,9 @@ const github = (repo, rest) => getJson(`https://api.github.com/repos/${repo}/${r
 
 async function githubPick(repo, tool, version, names) {
   const releases = await github(repo, "releases?per_page=100");
-  const { version: v, release } = pickGithubRelease(releases, LINES[tool], version);
+  const { version: v, base, release } = pickGithubRelease(releases, LINES[tool], version);
   const platforms = {};
-  for (const [key, name] of Object.entries(names(v))) platforms[key] = [ghAsset(release, name)];
+  for (const [key, name] of Object.entries(names(base))) platforms[key] = [ghAsset(release, name)];
   return { version: v, platforms };
 }
 
@@ -315,12 +317,17 @@ const RESOLVERS = {
     return pickZig(await getJson("https://pypi.org/pypi/ziglang/json"), LINES.zig, version);
   },
   async rust(version) {
-    return rustAssets(parseRustManifest(await getJson(`https://static.rust-lang.org/dist/channel-rust-${version ?? "stable"}.toml`)));
+    const picked = rustAssets(parseRustManifest(await getJson(`https://static.rust-lang.org/dist/channel-rust-${version ?? "stable"}.toml`)));
+    // A new major line is a decision for a person, not the weekly workflow.
+    if (!version && !inLine(picked.version, LINES.rust)) throw new Error(`Couldn't pin rust: stable is ${picked.version}, outside line ${LINES.rust}.`);
+    return picked;
   },
   mise: (version) =>
     githubPick("jdx/mise", "mise", version, (v) => ({
       "win32-x64": `mise-v${v}-windows-x64.zip`,
       "darwin-arm64": `mise-v${v}-macos-arm64.tar.gz`,
+      // Intel Macs have no other pins, so mise is how they get toolchains.
+      "darwin-x64": `mise-v${v}-macos-x64.tar.gz`,
       "linux-x64": `mise-v${v}-linux-x64.tar.gz`,
       "linux-arm64": `mise-v${v}-linux-arm64.tar.gz`,
     })),
@@ -377,8 +384,8 @@ function writePins(pins) {
 async function pinTool(tool, version) {
   const picked = await RESOLVERS[tool](version);
   const platforms = {};
-  for (const key of PLATFORMS) {
-    if (!picked.platforms[key]) continue;
+  // Every platform the resolver names: PLATFORMS, plus darwin-x64 for mise.
+  for (const key of Object.keys(picked.platforms)) {
     platforms[key] = await Promise.all(picked.platforms[key].map((asset) => pinAsset(tool, picked.version, asset)));
   }
   const pins = readPins();
