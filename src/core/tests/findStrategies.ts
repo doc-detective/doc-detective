@@ -296,9 +296,13 @@ async function findElementByShorthand({ string, timeout = 5000, driver }: { stri
   // finds anything returns the highest-precedence match present on it. A
   // per-strategy `waitForExist({ timeout })` would make every strategy that
   // never matches burn the whole timeout before precedence could be applied.
-  const textLiteral = xpathLiteral(normalizeText(string));
-  // Listed in lookup order; `precedence` below decides the winner.
-  const strategies: { foundBy: string; query: string; dropped?: boolean }[] = [
+  const text = normalizeText(string);
+  const textLiteral = xpathLiteral(text);
+  const foldedText = foldedTextCondition(text);
+  // Listed in lookup order; `precedence` below decides the winner. A strategy
+  // with `displayed` looks up every candidate and keeps the first whose
+  // displayed text is that string.
+  const strategies: { foundBy: string; query: string; displayed?: string; dropped?: boolean }[] = [
     { foundBy: "selector", query: string },
     {
       foundBy: "elementText",
@@ -319,12 +323,31 @@ async function findElementByShorthand({ string, timeout = 5000, driver }: { stri
   // Indexes into `strategies`, highest first: elementText > elementAria >
   // elementId > elementTestId > selector.
   const precedence = [1, 2, 3, 4, 0];
+  if (foldedText) {
+    // The text that CSS `text-transform` displays, right after the source text
+    // (ADR 01258). The strategy above already covers an equal source text.
+    const condition = `${foldedText} and not(normalize-space(.)=${textLiteral})`;
+    strategies.push({
+      foundBy: "elementText",
+      query: `//*[${condition} and not(.//*[${condition}])]`,
+      displayed: text,
+    });
+    precedence.splice(1, 0, strategies.length - 1);
+  }
   // wdio's `$` resolves an element without an `elementId` when nothing matches
   // yet; that strategy is polled again. A lookup that throws gives that
   // strategy up for the rest of the call, as the old per-strategy `.catch`
   // did.
   const lookup = async (strategy: (typeof strategies)[number]) => {
     try {
+      if (strategy.displayed !== undefined) {
+        for (const el of await driver.$$(strategy.query)) {
+          // An element that went stale isn't a match on this pass.
+          const displayed = await el.getText().catch(() => "");
+          if (normalizeText(displayed) === strategy.displayed) return el;
+        }
+        return null;
+      }
       const el = await driver.$(strategy.query);
       return el.elementId ? el : null;
     } catch {
@@ -467,6 +490,49 @@ function xpathLiteral(value: string) {
   if (!value.includes("'")) return `'${value}'`;
   const parts = value.split('"').map((p) => `"${p}"`);
   return `concat(${parts.join(', \'"\', ')})`;
+}
+
+// An XPath condition for elements whose whole text equals `text` apart from
+// letter case, or null when `text` has no letters to fold. CSS `text-transform`
+// is invisible to XPath, so this only collects candidates: the caller compares
+// the displayed text. The length check keeps translate() off big containers.
+// It maps one letter to one letter, so displayed text that changes
+// length with case (ß → SS) or a final ς isn't collected. The source text is.
+function foldedTextCondition(text: string): string | null {
+  const from = [...new Set(text.toLowerCase())].filter(
+    (c) => c.length === 1 && c.toUpperCase().length === 1 && c.toUpperCase() !== c
+  );
+  if (from.length === 0) return null;
+  const to = from.map((c) => c.toUpperCase());
+  const folded = [...text].map((c) => to[from.indexOf(c)] ?? c).join("");
+  return (
+    `string-length(normalize-space(.))=${text.length} and ` +
+    `translate(normalize-space(.),"${from.join("")}","${to.join("")}")=${xpathLiteral(folded)}`
+  );
+}
+
+// How an element matches a plain-string `elementText` (ADR 01258): "full" when
+// its displayed and source text both do, "partial" when only one does. The
+// source counts only if the two differ just in letter case, which is what CSS
+// `text-transform` does, so hidden text never matches. A selector's candidates
+// weren't collected by source text, so there the displayed text is enough.
+async function matchElementText(
+  element: any,
+  displayedText: any,
+  wanted: string,
+  hasSelector: boolean
+): Promise<"full" | "partial" | null> {
+  const displayed = normalizeText(displayedText);
+  const text = normalizeText(wanted);
+  if (!displayed || displayed.toUpperCase() !== text.toUpperCase()) return null;
+  if (displayed === text && hasSelector) return "full";
+  // A source that can't be read doesn't cost the element its displayed match.
+  let source: string | undefined;
+  try {
+    source = normalizeText(await element.getProperty("textContent"));
+  } catch {}
+  if (displayed === text) return source === text ? "full" : "partial";
+  return source === text ? "partial" : null;
 }
 
 // Match a driver-reported TEXT value (element text or accessible name) against a
@@ -729,10 +795,13 @@ async function findElementByCriteria({
           // `not(.//*[…])` keeps the INNERMOST match so a single-child wrapper
           // whose whole text also equals the string doesn't shadow the leaf
           // (which would mis-target click/type sub-effects and outputs.element).
-          const lit = xpathLiteral(normalizeText(elementText));
-          xpathConditions.push(
-            `(normalize-space(.)=${lit} and not(.//*[normalize-space(.)=${lit}]))`
-          );
+          // The text may instead be what CSS `text-transform` displays, so
+          // collect elements that differ only in letter case too (ADR 01258).
+          const text = normalizeText(elementText);
+          const folded = foldedTextCondition(text);
+          const exact = `normalize-space(.)=${xpathLiteral(text)}`;
+          const condition = folded ? `(${exact} or (${folded}))` : exact;
+          xpathConditions.push(`(${condition} and not(.//*[${condition}]))`);
         } else if (elementText) {
           // Regex can't be expressed in XPath: collect elements with a non-empty
           // DIRECT text node (includes framework-fragmented elements, excludes
@@ -767,6 +836,9 @@ async function findElementByCriteria({
 
       // Filter candidates by all criteria - check elements sequentially to avoid hangs
       const matchedElements: any[] = [];
+      // Elements whose displayed or source text matches, but not both. Any full
+      // match ranks above them, so a spec keeps its target (ADR 01258).
+      const partialMatches: any[] = [];
       let matchedCriteria: string[] = [];
 
       for (const element of candidates) {
@@ -832,6 +904,7 @@ async function findElementByCriteria({
           // Track criteria matched for this element
           const elementCriteriaUsed: string[] = [];
           let allChecksPassed = true;
+          let partial = false;
 
           // Validate all check results
           for (let i = 0; i < checkResults.length; i++) {
@@ -865,9 +938,16 @@ async function findElementByCriteria({
               const isTextCriterion =
                 checkType.type === "elementText" ||
                 checkType.type === "elementAria";
-              const matched = isTextCriterion
-                ? matchesText(actualValue, checkType.value)
-                : matchesPattern(actualValue, checkType.value);
+              let matched: boolean;
+              if (checkType.type === "elementText" && !isRegexPattern(elementText)) {
+                const match = await matchElementText(element, actualValue, elementText, Boolean(selector));
+                matched = match !== null;
+                partial = match === "partial";
+              } else {
+                matched = isTextCriterion
+                  ? matchesText(actualValue, checkType.value)
+                  : matchesPattern(actualValue, checkType.value);
+              }
               if (!actualValue || !matched) {
                 allChecksPassed = false;
                 break;
@@ -883,10 +963,13 @@ async function findElementByCriteria({
           // an `all: true` scan with n matches O(n²) (#757).
           if (allChecksPassed) {
             if (!(await stillExists(driver, element))) continue;
+            // Every match passes the same criteria.
+            matchedCriteria = elementCriteriaUsed;
+            if (partial) {
+              partialMatches.push(element);
+              continue; // A full match may follow.
+            }
             matchedElements.push(element);
-            // `foundBy` describes the FIRST match, so it means the same thing
-            // whether or not `all` was set — later matches must not rewrite it.
-            if (matchedElements.length === 1) matchedCriteria = elementCriteriaUsed;
             if (!all) break; // Found a match, stop searching
           }
         } catch {
@@ -896,6 +979,7 @@ async function findElementByCriteria({
       }
 
       // Check if we found a match
+      matchedElements.push(...partialMatches);
       if (matchedElements.length > 0) {
         const allCriteria = selector
           ? ["selector", ...matchedCriteria]

@@ -46,7 +46,7 @@ Specify the target element directly with a string for basic text or selector loo
 `elementText` (and the string shorthand's text form) matches an element's
 **full visible text** with whitespace normalized. Doc Detective trims leading and
 trailing whitespace and collapses internal runs of spaces, tabs, and newlines to a
-single space. Two consequences follow from this:
+single space. Three consequences follow from this:
 
 - **Framework-rendered text just works.** Frameworks like React and Svelte often
   split an element's text across several DOM text nodes, sometimes with an empty
@@ -59,6 +59,13 @@ single space. Two consequences follow from this:
   `body` combined with `elementText` therefore won't match, since the body's text
   is the whole page. Target a tighter element, or match a substring with
   a regular expression by wrapping the value in slashes: `"elementText": "/Garden companion API/"`.
+- **Text that CSS restyles matches either way.** With `text-transform: uppercase`, a
+  button written as `Get started` in the HTML displays `GET STARTED`. Both strings
+  find it, but another mix of case, such as `get STARTED`, doesn't. If your string fits
+  several elements, `elementText` prefers one that the CSS doesn't change. A regular
+  expression and `elementAria` match only the displayed form, `GET STARTED`.
+  Safari on macOS reports the HTML text as the element's text, so use `Get started`
+  in tests that run there.
 
 ## Elements inside an iframe
 
