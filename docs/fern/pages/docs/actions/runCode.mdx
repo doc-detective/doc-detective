@@ -51,7 +51,7 @@ This allows tests to continue while flagging output changes that exceed your acc
 | `javascript` | `js` | `node` | |
 | `typescript` | `ts` | Nothing | Runs on the Node.js that runs Doc Detective. Node.js strips the types without checking them, so TypeScript-only runtime syntax, such as `enum`, isn't supported. |
 | `go` | | `go` | Compiled. |
-| `java` | | `javac` and `java`, from a JDK | Compiled. Doc Detective names the file after the code's public class, or `Main.java` when there isn't one. |
+| `java` | | `javac` and `java`, from JDK 11 or later | Compiled. Doc Detective names the file after the code's public class, or `Main.java` when there isn't one. |
 | `csharp` | `cs` | `dotnet`, from the .NET SDK 10 or later | Compiled. |
 | `ruby` | `rb` | `ruby` | |
 | `php` | | `php` | Doc Detective adds `<?php` to code that has no `<?` tag. |
@@ -121,7 +121,7 @@ In `compile` and `run`, these placeholders become absolute paths, quoted when th
 - `{dir}`: The step's temporary folder.
 - `{output}`: Where to write a compiled program. On Windows, it ends in `.exe`.
 
-The placeholders use braces because config values replace `$NAME` with environment variables. The commands run in `bash` on every platform, Git Bash on Windows. Doc Detective doesn't check that a command exists first, so a missing command fails the step with `bash`'s exit code, `127`.
+These are the only placeholders. Write tools by name, such as `go build`, not `{go} build`. The placeholders use braces because config values replace `$NAME` with environment variables. The commands run in `bash` on every platform, Git Bash on Windows. Doc Detective doesn't check that a command exists first, so a missing command fails the step with `bash`'s exit code, `127`.
 
 A key that's a built-in language's name changes that language. Set only `file` to rename the file. Setting `run` replaces the built-in language's commands, compile command included, so the `typescript` entry above runs TypeScript with `tsx` and no compile step. Keys must be full names, such as `typescript` rather than `ts`. A step's `ts` still reaches your `typescript` entry.
 

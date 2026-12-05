@@ -9,6 +9,7 @@ import {
   resolveLanguage,
   expandCommand,
   prepareSource,
+  majorVersion,
 } from "./runCodeLanguages.js";
 import fs from "node:fs";
 import path from "node:path";
@@ -144,8 +145,8 @@ async function runCode({
   }
   for (const [key, min] of Object.entries(language.minVersion ?? {})) {
     const probe = await spawnCommand(tools[key], ["--version"]);
-    const version = probe.exitCode === 0 ? probe.stdout.trim() : "";
-    if (!(parseInt(version, 10) >= min)) {
+    const version = probe.exitCode === 0 ? probe.stdout.trim().split("\n")[0].trim() : "";
+    if (!(majorVersion(version) >= min)) {
       result.status = "FAIL";
       result.description = `Couldn't run \`${language.name}\` code. It needs ${TOOL_NAMES[key] ?? key} ${min} or later, and \`${tools[key]}\` is ${version || "an unknown version"}. Update it.`;
       return result;
@@ -240,6 +241,7 @@ async function runCode({
 
     result.status = shellResult.status;
     result.description = shellResult.description;
+    // `compiled` holds the compile assertions, set only when there was a compile step.
     result.outputs = { ...(compiled ? { compiled: true } : {}), ...shellResult.outputs };
     if (compiled || typeof shellResult.assertions !== "undefined")
       result.assertions = [...(compiled?.assertions ?? []), ...(shellResult.assertions ?? [])];

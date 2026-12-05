@@ -6,6 +6,7 @@ import {
   resolveLanguage,
   expandCommand,
   prepareSource,
+  majorVersion,
 } from "../dist/core/tests/runCodeLanguages.js";
 
 describe("runCode languages", function () {
@@ -100,6 +101,20 @@ describe("runCode languages", function () {
     it("leaves unknown braces alone", function () {
       assert.equal(expandCommand("echo {nope} {}", {}, "linux"), "echo {nope} {}");
     });
+  });
+
+  describe("majorVersion", function () {
+    it("reads the major version from a version command's output", function () {
+      assert.equal(majorVersion("10.0.100\n"), 10);
+      assert.equal(majorVersion("openjdk 21.0.5 2024-10-15 LTS\nOpenJDK Runtime Environment"), 21);
+      assert.equal(majorVersion("java 25 2025-09-16 LTS"), 25);
+      assert.ok(Number.isNaN(majorVersion("")));
+    });
+  });
+
+  it("needs Java 11 for source-file mode and .NET 10", function () {
+    assert.deepEqual(resolveLanguage("java", {}, "linux").minVersion, { java: 11 });
+    assert.deepEqual(resolveLanguage("csharp", {}, "linux").minVersion, { dotnet: 10 });
   });
 
   describe("prepareSource", function () {

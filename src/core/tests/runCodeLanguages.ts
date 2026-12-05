@@ -33,7 +33,16 @@ function builtIns(platform: string): Record<string, Omit<Language, "name">> {
     // The Node running Doc Detective strips types; runCode fills in `{node}`.
     typescript: { file: "main.ts", run: "{node} --disable-warning=ExperimentalWarning {file}", tools: {}, shell: native },
     go: { file: "main.go", compile: "{go} build -o {output} {file}", run: "{output}", tools: { go: ["go"] }, shell: native },
-    java: { file: "Main.java", compile: "{javac} -d {dir} {file}", run: "{java} {file}", tools: { javac: ["javac"], java: ["java"] }, shell: native },
+    // `javac` only reports compile errors; its classes go unused. `java <file>`
+    // runs the source itself (JEP 330), which needs Java 11.
+    java: {
+      file: "Main.java",
+      compile: "{javac} -d {dir} {file}",
+      run: "{java} {file}",
+      tools: { javac: ["javac"], java: ["java"] },
+      shell: native,
+      minVersion: { java: 11 },
+    },
     csharp: {
       file: "main.cs",
       compile: "{dotnet} build {file} -o {dir} -p:PublishAot=false --nologo -v q",
@@ -116,6 +125,12 @@ function stripBlockComments(code: string): string {
   return out + code.slice(i);
 }
 
+// The major version in a `--version` output, such as 21 in "openjdk 21.0.5".
+function majorVersion(text: string): number {
+  const match = /(\d+)\.\d+/.exec(text) ?? /(\d+)/.exec(text);
+  return match ? Number(match[1]) : NaN;
+}
+
 // The file name and contents to write for a step's code.
 function prepareSource(language: Language, code: string): { file: string; code: string } {
   let file = language.file;
@@ -133,5 +148,5 @@ function prepareSource(language: Language, code: string): { file: string; code: 
   return { file, code };
 }
 
-export { BUILT_IN_LANGUAGES, TOOL_NAMES, PROBE_ARGS, resolveLanguage, expandCommand, prepareSource };
+export { BUILT_IN_LANGUAGES, TOOL_NAMES, PROBE_ARGS, resolveLanguage, expandCommand, prepareSource, majorVersion };
 export type { Language };

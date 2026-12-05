@@ -45,7 +45,7 @@ It works on every OS our CI tests.
 |---|---|---|---|---|
 | `typescript` | `ts` | `main.ts` | none | `node`, which strips types (no `enum`) |
 | `go` | none | `main.go` | `go build -o` | the binary |
-| `java` | none | `<PublicClass>.java`, else `Main.java` | `javac -d` | `java <file>` |
+| `java` | none | `<PublicClass>.java`, else `Main.java` | `javac -d` | `java <file>` (JDK 11+) |
 | `csharp` | `cs` | `main.cs` | `dotnet build -p:PublishAot=false` (SDK 10+) | the binary |
 | `ruby` | `rb` | `main.rb` | none | `ruby` |
 | `php` | none | `main.php`, with `<?php` added when there's no opening tag | none | `php` |
