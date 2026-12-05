@@ -67,6 +67,8 @@ describe("runtime/mise", function () {
     assert.equal(env.MISE_NO_CONFIG, "1");
     assert.equal(env.MISE_YES, "1");
     assert.equal(env.MISE_ALL_COMPILE, "false");
+    assert.equal(env.CARGO_HOME, path.join(data, "data", "cargo"));
+    assert.equal(env.RUSTUP_HOME, path.join(data, "data", "rustup"));
   });
 
   it("remembers the environment for the same tool list", async function () {

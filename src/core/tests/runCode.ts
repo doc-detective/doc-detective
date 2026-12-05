@@ -239,7 +239,8 @@ async function runCode({
             const mise = await d.miseEnv([fallback], toolchainOptions);
             stepEnv.add(mise.binDirs, mise.env);
           }
-          found = await d.findTool(alternatives, probeEnv());
+          // `managed` takes the OS's own copy, not a `pwsh` someone installed.
+          found = await d.findTool(osShips && mode === "managed" ? ["powershell"] : alternatives, probeEnv());
         }
       }
       if (!found) {

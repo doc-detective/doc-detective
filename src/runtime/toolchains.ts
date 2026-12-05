@@ -474,8 +474,8 @@ async function obtain(tool: ToolchainName, options: ToolchainOptions, force: boo
   const key = [ctx.cacheDir, tool, ctx.platform, ctx.arch, fingerprint(ctx.deps.pins[tool]?.platforms[`${ctx.platform}-${ctx.arch}`] ?? [])].join("|");
   if (!force) {
     const hit = memo.get(key);
-    // Cheap check that the cache wasn't wiped mid-run.
-    if (hit && fs.existsSync(toolDir(ctx, hit.version))) return hit;
+    // Cheap check that the cache wasn't wiped mid-run, Kotlin's Java included.
+    if (hit && Object.values(hit.commands).every((c) => fs.existsSync(c))) return hit;
     memo.delete(key);
   }
   let pending = inFlight.get(key);

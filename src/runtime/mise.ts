@@ -67,6 +67,10 @@ async function load(tools: string[], options: ToolchainOptions & { cacheDir: str
     MISE_YES: "1",
     // Prefer prebuilt binaries over compiling from source.
     MISE_ALL_COMPILE: "false",
+    // Rust through mise installs into these. Inside the data folder, its
+    // bin folders count as mise's, and the user's own `~/.cargo` is untouched.
+    CARGO_HOME: path.join(data, "data", "cargo"),
+    RUSTUP_HOME: path.join(data, "data", "rustup"),
   };
   const fail = (detail: string) =>
     new ToolchainError("MISE", `Couldn't install ${tools.map((t) => `\`${t}\``).join(", ")} with mise: ${detail}.`);

@@ -414,9 +414,11 @@ describe("runCode toolchains", function () {
   it("uses Windows' own PowerShell under managed, since there's no pin for it", async function () {
     if (process.platform !== "win32") this.skip();
     const error = Object.assign(new Error("Couldn't download PowerShell: Doc Detective has no PowerShell build for win32-x64."), { code: "NO_PIN" });
-    const { deps } = harness({ resolveError: error, found: { pwsh: node } });
+    const { deps, calls } = harness({ resolveError: error, found: { pwsh: node } });
     const result = await run({ language: "powershell", code: print }, { codeToolchains: "managed" }, deps);
     assert.doesNotMatch(result.description ?? "", /no PowerShell build/);
+    // Only the built-in `powershell`, never a `pwsh` someone installed.
+    assert.deepEqual(calls.find.at(-1).alternatives, ["powershell"]);
   });
 
   it("puts codeLanguages tools first and finds the language's tools there", async function () {
