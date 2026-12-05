@@ -157,9 +157,10 @@ function prepareSource(language: Language, code: string): { file: string; code: 
   let file = language.file;
   let main: string | undefined;
   if (language.name === "java") {
-    // Splitting on `//` also cuts URLs in strings. That only matters when one
-    // precedes a declaration, and then the names fall back to Main.
-    const bare = stripBlockComments(code).split("\n").map((line) => line.split("//")[0]).join("\n");
+    // Empty string and char literals first, so their `{`, `/*`, `//`, or
+    // `void main(` can't pass for code. Text blocks aren't handled.
+    const literals = code.replace(/"(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)'/g, '""');
+    const bare = stripBlockComments(literals).split("\n").map((line) => line.split("//")[0]).join("\n");
     const publicClass = bare.match(/\bpublic\s+(?:(?:final|abstract|static|sealed|non-sealed)\s+)*(?:class|interface|enum|record)\s+([A-Za-z_$][\w$]*)/);
     if (publicClass && file === "Main.java") file = `${publicClass[1]}.java`;
     // The top-level class whose body holds `main`, static or instance (Java

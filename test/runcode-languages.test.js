@@ -149,6 +149,8 @@ describe("runCode languages", function () {
       assert.equal(prepareSource(java, nested).main, "App");
       assert.equal(prepareSource(java, "class Helper {}\nclass App { void main() {} }").main, "App");
       assert.equal(prepareSource(java, "void main() { IO.println(1); }").main, "Main");
+      const quoted = 'class Helper { String note = "void main( { /* //"; char c = \'{\'; }\npublic class App { void main() {} }';
+      assert.deepEqual(prepareSource(java, quoted), { file: "App.java", code: quoted, main: "App" });
     });
 
     it("names a Java file Main.java without a public class", function () {
