@@ -8993,6 +8993,15 @@
           ],
           "default": "bash"
         },
+        "codeToolchains": {
+          "type": "string",
+          "enum": [
+            "auto",
+            "installed",
+            "managed"
+          ],
+          "default": "auto"
+        },
         "codeLanguages": {
           "type": "object",
           "propertyNames": {
@@ -9121,6 +9130,14 @@
               "compile": {
                 "type": "string",
                 "pattern": "\\S"
+              },
+              "tools": {
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                  "type": "string",
+                  "pattern": "^[^@\\s]+@[^@\\s]+$"
+                }
               }
             }
           },
@@ -18275,6 +18292,14 @@
             "powershell"
           ]
         },
+        "codeToolchains": {
+          "type": "string",
+          "enum": [
+            "auto",
+            "installed",
+            "managed"
+          ]
+        },
         "codeLanguages": {
           "type": "object",
           "propertyNames": {
@@ -18401,6 +18426,14 @@
               "compile": {
                 "type": "string",
                 "pattern": "\\S"
+              },
+              "tools": {
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                  "type": "string",
+                  "pattern": "^[^@\\s]+@[^@\\s]+$"
+                }
               }
             }
           },

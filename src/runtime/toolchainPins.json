@@ -1,0 +1,376 @@
+{
+  "python": {
+    "version": "3.13.18",
+    "platforms": {
+      "win32-x64": [
+        {
+          "url": "https://github.com/astral-sh/python-build-standalone/releases/download/20261201/cpython-3.13.18%2B20261201-x86_64-pc-windows-msvc-install_only.tar.gz",
+          "sha256": "f8d22ea1ca7274e0f48910911c0082b5b0562b1dd254d1aafa56887a2b4eee10",
+          "size": 48616498
+        }
+      ],
+      "darwin-arm64": [
+        {
+          "url": "https://github.com/astral-sh/python-build-standalone/releases/download/20261201/cpython-3.13.18%2B20261201-aarch64-apple-darwin-install_only.tar.gz",
+          "sha256": "2b0c3a141c5af9ea19383ecfc42fd52158e9ef74cfdaf5a18050534436bf27b1",
+          "size": 25660261
+        }
+      ],
+      "linux-x64": [
+        {
+          "url": "https://github.com/astral-sh/python-build-standalone/releases/download/20261201/cpython-3.13.18%2B20261201-x86_64-unknown-linux-gnu-install_only.tar.gz",
+          "sha256": "74476ed07c13f985dec8d55715c71154c1b2e88c9bcd0ef3c3ed39e8e14fef0c",
+          "size": 77344379
+        }
+      ],
+      "linux-arm64": [
+        {
+          "url": "https://github.com/astral-sh/python-build-standalone/releases/download/20261201/cpython-3.13.18%2B20261201-aarch64-unknown-linux-gnu-install_only.tar.gz",
+          "sha256": "2607b2f0e8ba0147d54cd84ae1f046d5acaadf3f0450322fac9e03b35e87d283",
+          "size": 59088217
+        }
+      ]
+    }
+  },
+  "php": {
+    "version": "8.5.5",
+    "platforms": {
+      "win32-x64": [
+        {
+          "url": "https://dl.static-php.dev/static-php-cli/windows/spc-max/php-8.5.5-cli-win.zip",
+          "sha256": "1eaacf3a0c91069a596cd9ce59d2931216c56cd575034514ac4bfb30cf8e1892",
+          "size": 10010638
+        }
+      ],
+      "darwin-arm64": [
+        {
+          "url": "https://dl.static-php.dev/static-php-cli/common/php-8.5.5-cli-macos-aarch64.tar.gz",
+          "sha256": "7f072385de34fe31970f82981e841b24d69c590d31d9e0664295b6787a86b689",
+          "size": 15063475
+        }
+      ],
+      "linux-x64": [
+        {
+          "url": "https://dl.static-php.dev/static-php-cli/common/php-8.5.5-cli-linux-x86_64.tar.gz",
+          "sha256": "82a341840708fde1079a565079f93c894ab6028b20dbd0c74378ccfc4e99365d",
+          "size": 12899193
+        }
+      ],
+      "linux-arm64": [
+        {
+          "url": "https://dl.static-php.dev/static-php-cli/common/php-8.5.5-cli-linux-aarch64.tar.gz",
+          "sha256": "b0a018898a3daa913faa1d760ae4d12f4fa339a1ef10294f423b8a57af9a54c7",
+          "size": 13538706
+        }
+      ]
+    }
+  },
+  "go": {
+    "version": "1.27.4",
+    "platforms": {
+      "win32-x64": [
+        {
+          "url": "https://go.dev/dl/go1.27.4.windows-amd64.zip",
+          "sha256": "178ab98950ac69ab25069307dc6ade79f3816e414cce95b4da166a115cde1e7e",
+          "size": 79077744
+        }
+      ],
+      "darwin-arm64": [
+        {
+          "url": "https://go.dev/dl/go1.27.4.darwin-arm64.tar.gz",
+          "sha256": "91a44a2b8a716600ad94a4f143e156116620db8828086a6e3602291be9bd0bb4",
+          "size": 68231011
+        }
+      ],
+      "linux-x64": [
+        {
+          "url": "https://go.dev/dl/go1.27.4.linux-amd64.tar.gz",
+          "sha256": "7226736c2339719cda28fbf3a54d71aa63bcefe376e98cef00034268dab24840",
+          "size": 70680823
+        }
+      ],
+      "linux-arm64": [
+        {
+          "url": "https://go.dev/dl/go1.27.4.linux-arm64.tar.gz",
+          "sha256": "3392582988a273a87ab5043ee1b2c9c17a2c3c00580bf9326c47a2e0aaaeac92",
+          "size": 67129258
+        }
+      ]
+    }
+  },
+  "java": {
+    "version": "21.0.13.1+2",
+    "platforms": {
+      "win32-x64": [
+        {
+          "url": "https://github.com/adoptium/temurin21-binaries/releases/download/jdk-21.0.13.1%2B2/OpenJDK21U-jdk_x64_windows_hotspot_21.0.13.1_2.zip",
+          "sha256": "bbebea1469996b276683c9299c227b294f85c847039c82633218186a4ad4fbf2",
+          "size": 205447663
+        }
+      ],
+      "darwin-arm64": [
+        {
+          "url": "https://github.com/adoptium/temurin21-binaries/releases/download/jdk-21.0.13.1%2B2/OpenJDK21U-jdk_aarch64_mac_hotspot_21.0.13.1_2.tar.gz",
+          "sha256": "48067f2b7c958ed104a9d8a5749be7d25220b0a356b4d2d1bcfaab3e16ad0b14",
+          "size": 199772678
+        }
+      ],
+      "linux-x64": [
+        {
+          "url": "https://github.com/adoptium/temurin21-binaries/releases/download/jdk-21.0.13.1%2B2/OpenJDK21U-jdk_x64_linux_hotspot_21.0.13.1_2.tar.gz",
+          "sha256": "bb8a93f9ae6e7a693b2b721e85dbeff26ae1a77447985a8d7afcdd9c7cf6222e",
+          "size": 207869899
+        }
+      ],
+      "linux-arm64": [
+        {
+          "url": "https://github.com/adoptium/temurin21-binaries/releases/download/jdk-21.0.13.1%2B2/OpenJDK21U-jdk_aarch64_linux_hotspot_21.0.13.1_2.tar.gz",
+          "sha256": "8c72816a6b308842d5ed1f13e5826b69c567da4784f7238d7e800efa71fe54b1",
+          "size": 206031041
+        }
+      ]
+    }
+  },
+  "kotlin": {
+    "version": "2.5.0",
+    "platforms": {
+      "win32-x64": [
+        {
+          "url": "https://github.com/JetBrains/kotlin/releases/download/v2.5.0/kotlin-compiler-2.5.0.zip",
+          "sha256": "eed3e0c994d7588d27f74e80c5623a97118006d78ed2c5bb756af97903815a27",
+          "size": 91490731
+        }
+      ],
+      "darwin-arm64": [
+        {
+          "url": "https://github.com/JetBrains/kotlin/releases/download/v2.5.0/kotlin-compiler-2.5.0.zip",
+          "sha256": "eed3e0c994d7588d27f74e80c5623a97118006d78ed2c5bb756af97903815a27",
+          "size": 91490731
+        }
+      ],
+      "linux-x64": [
+        {
+          "url": "https://github.com/JetBrains/kotlin/releases/download/v2.5.0/kotlin-compiler-2.5.0.zip",
+          "sha256": "eed3e0c994d7588d27f74e80c5623a97118006d78ed2c5bb756af97903815a27",
+          "size": 91490731
+        }
+      ],
+      "linux-arm64": [
+        {
+          "url": "https://github.com/JetBrains/kotlin/releases/download/v2.5.0/kotlin-compiler-2.5.0.zip",
+          "sha256": "eed3e0c994d7588d27f74e80c5623a97118006d78ed2c5bb756af97903815a27",
+          "size": 91490731
+        }
+      ]
+    }
+  },
+  "dotnet": {
+    "version": "10.0.404",
+    "platforms": {
+      "win32-x64": [
+        {
+          "url": "https://builds.dotnet.microsoft.com/dotnet/Sdk/10.0.404/dotnet-sdk-10.0.404-win-x64.zip",
+          "sha256": "f94f02eb8451605a893164bbd9c14e7f00ac8914c370c322822e6ac91b106bcc",
+          "size": 303618098
+        }
+      ],
+      "darwin-arm64": [
+        {
+          "url": "https://builds.dotnet.microsoft.com/dotnet/Sdk/10.0.404/dotnet-sdk-10.0.404-osx-arm64.tar.gz",
+          "sha256": "acf7ebe726a030fa3d2bd03b06196971bd9ef123c579b9345d380bc0ef0d4e44",
+          "size": 233588093
+        }
+      ],
+      "linux-x64": [
+        {
+          "url": "https://builds.dotnet.microsoft.com/dotnet/Sdk/10.0.404/dotnet-sdk-10.0.404-linux-x64.tar.gz",
+          "sha256": "c0610757a818fde4b960d27a0ac421f273068a05dc5ec7abafc01dbf84e9cb4d",
+          "size": 243138887
+        }
+      ],
+      "linux-arm64": [
+        {
+          "url": "https://builds.dotnet.microsoft.com/dotnet/Sdk/10.0.404/dotnet-sdk-10.0.404-linux-arm64.tar.gz",
+          "sha256": "dcc820a4277ab6bb3f648c609d86f2a7912ba9a3d166545e7b95dff419c12f0f",
+          "size": 235410674
+        }
+      ]
+    }
+  },
+  "powershell": {
+    "version": "7.7.0",
+    "platforms": {
+      "darwin-arm64": [
+        {
+          "url": "https://github.com/PowerShell/PowerShell/releases/download/v7.7.0/powershell-7.7.0-osx-arm64.tar.gz",
+          "sha256": "76449f078f30193fce9cdf6610b77fda14f4224cafcbdf230245ec0dab9ef10d",
+          "size": 71559982
+        }
+      ],
+      "linux-x64": [
+        {
+          "url": "https://github.com/PowerShell/PowerShell/releases/download/v7.7.0/powershell-7.7.0-linux-x64.tar.gz",
+          "sha256": "c89d9c682d2c403dfe726f3df948e359675235a5bd6fab535776de69729ca0cb",
+          "size": 76881682
+        }
+      ],
+      "linux-arm64": [
+        {
+          "url": "https://github.com/PowerShell/PowerShell/releases/download/v7.7.0/powershell-7.7.0-linux-arm64.tar.gz",
+          "sha256": "e59c89776eaa59790d44b3edd14277435225ab08b6e7603763101b89de83d935",
+          "size": 72815139
+        }
+      ]
+    }
+  },
+  "ruby": {
+    "version": "4.0.10",
+    "platforms": {
+      "darwin-arm64": [
+        {
+          "url": "https://github.com/jdx/ruby/releases/download/4.0.10-2/ruby-4.0.10.macos.tar.gz",
+          "sha256": "e25646145e6502c64a6c95531e2e04ad0e75b0a1aa0efa444ba741a7601b0dab",
+          "size": 38609851
+        }
+      ],
+      "linux-x64": [
+        {
+          "url": "https://github.com/jdx/ruby/releases/download/4.0.10-2/ruby-4.0.10.x86_64_linux.tar.gz",
+          "sha256": "d3d209d2369105c59423c838e9c9942e65ebf491ba4a4f8da5dfaea6c2fce5c2",
+          "size": 99023559
+        }
+      ],
+      "linux-arm64": [
+        {
+          "url": "https://github.com/jdx/ruby/releases/download/4.0.10-2/ruby-4.0.10.arm64_linux.tar.gz",
+          "sha256": "7fc0d41eeb2224105a9ec6d4376f6e3d0cf84889eb5e65916f3876ccb234e4f2",
+          "size": 96995469
+        }
+      ]
+    }
+  },
+  "zig": {
+    "version": "0.17.1",
+    "platforms": {
+      "win32-x64": [
+        {
+          "url": "https://files.pythonhosted.org/packages/c8/6c/2013114fa780f0cf490cdc98bdd5bf7dce706a5dbd86e50ec4132cf7d4b1/ziglang-0.17.1-py3-none-win_amd64.whl",
+          "sha256": "69c3dfc3aff6a297ec4017aa904782c0e450eb988982d7f675d83edce27526fb",
+          "size": 101924940
+        }
+      ],
+      "darwin-arm64": [
+        {
+          "url": "https://files.pythonhosted.org/packages/ea/e1/4a9a97324fcf2d292c14a2e0121ea0df86c01d0c307ea24fa35aebaccd15/ziglang-0.17.1-py3-none-macosx_13_0_arm64.whl",
+          "sha256": "09953b6af7f64168b915180a42774f520f92d86ef6331b28e33915c7e1f0bb23",
+          "size": 100390379
+        }
+      ],
+      "linux-x64": [
+        {
+          "url": "https://files.pythonhosted.org/packages/59/e3/2a34676370a11c36b7cd04ffb2439c1089c0530cf4b01408c77cf7f8d9c3/ziglang-0.17.1-py3-none-manylinux_2_12_x86_64.manylinux2010_x86_64.musllinux_1_1_x86_64.whl",
+          "sha256": "ea6cc5d87b033cf0aedfbc8f9549a908cae6c50ac31f1698188fa48a74524b54",
+          "size": 101083562
+        }
+      ],
+      "linux-arm64": [
+        {
+          "url": "https://files.pythonhosted.org/packages/91/72/bb7c4f098ba3e535fa2ebefd9f26327ba63fb0672562959255cb5dd37aff/ziglang-0.17.1-py3-none-manylinux_2_17_aarch64.manylinux2014_aarch64.musllinux_1_1_aarch64.whl",
+          "sha256": "b7c5f02fccd40f89b999ee16a1f5ddced56e6182370f8affe494bcf8a28cf07e",
+          "size": 98063064
+        }
+      ]
+    }
+  },
+  "rust": {
+    "version": "1.100.1",
+    "platforms": {
+      "win32-x64": [
+        {
+          "url": "https://static.rust-lang.org/dist/2026-11-27/rustc-1.100.1-x86_64-pc-windows-gnu.tar.gz",
+          "sha256": "3e84b041b5b76875d43338a2cb995cf3e1fdf6f304b924b4ee7511cec29df7fd",
+          "size": 163302098
+        },
+        {
+          "url": "https://static.rust-lang.org/dist/2026-11-27/rust-std-1.100.1-x86_64-pc-windows-gnu.tar.gz",
+          "sha256": "49923c3f324b2aec63e5bfc0da27f7c8481b07ea08814eb06ace468e5ad55915",
+          "size": 44776478
+        },
+        {
+          "url": "https://static.rust-lang.org/dist/2026-11-27/rust-mingw-1.100.1-x86_64-pc-windows-gnu.tar.gz",
+          "sha256": "3bceb0ec7f1082542dab7e746446f3c7d9e441f9a252894dd335bb20faac5421",
+          "size": 9594897
+        }
+      ],
+      "darwin-arm64": [
+        {
+          "url": "https://static.rust-lang.org/dist/2026-11-27/rustc-1.100.1-aarch64-apple-darwin.tar.gz",
+          "sha256": "587b18cf659f0e559485c4cf37eae773bba70b416b6cb9d5a5ce54dcd128fd20",
+          "size": 87069816
+        },
+        {
+          "url": "https://static.rust-lang.org/dist/2026-11-27/rust-std-1.100.1-aarch64-apple-darwin.tar.gz",
+          "sha256": "ef8d90d82e0b10592f1408c5626be69db3b2f84d08cd2ad972d86393eb63df99",
+          "size": 48374772
+        }
+      ],
+      "linux-x64": [
+        {
+          "url": "https://static.rust-lang.org/dist/2026-11-27/rustc-1.100.1-x86_64-unknown-linux-gnu.tar.gz",
+          "sha256": "11c38d8d8e935a7ad871227d51053eb7f8d0a9e3c998b6f500d7ad35eb4120d9",
+          "size": 143618378
+        },
+        {
+          "url": "https://static.rust-lang.org/dist/2026-11-27/rust-std-1.100.1-x86_64-unknown-linux-musl.tar.gz",
+          "sha256": "5cd530036c54266a16d25ced0bc4ee3e7ceb8fafddff22086b353f9542339673",
+          "size": 69730043
+        }
+      ],
+      "linux-arm64": [
+        {
+          "url": "https://static.rust-lang.org/dist/2026-11-27/rustc-1.100.1-aarch64-unknown-linux-gnu.tar.gz",
+          "sha256": "c7d99abaedc213b0d0f2671d1fab706547e54f88f1682d62d777f2cca80fd751",
+          "size": 108684152
+        },
+        {
+          "url": "https://static.rust-lang.org/dist/2026-11-27/rust-std-1.100.1-aarch64-unknown-linux-musl.tar.gz",
+          "sha256": "0ad9f0797298bf3d6fbaab5b09fcfd84416dc183465291b87ebfc9a9a69cfb09",
+          "size": 47713088
+        }
+      ]
+    }
+  },
+  "mise": {
+    "version": "2026.12.3",
+    "platforms": {
+      "win32-x64": [
+        {
+          "url": "https://github.com/jdx/mise/releases/download/v2026.12.3/mise-v2026.12.3-windows-x64.zip",
+          "sha256": "14195a01066b788a4535d6eb698d2a3ca37fdba155131f865ab9a5d78dab0161",
+          "size": 95677608
+        }
+      ],
+      "darwin-arm64": [
+        {
+          "url": "https://github.com/jdx/mise/releases/download/v2026.12.3/mise-v2026.12.3-macos-arm64.tar.gz",
+          "sha256": "133fb88f530eb3a3e2a7637f5a568c7ea5b683c7a49f391be39fcb8f4b3e98c7",
+          "size": 53220967
+        }
+      ],
+      "linux-x64": [
+        {
+          "url": "https://github.com/jdx/mise/releases/download/v2026.12.3/mise-v2026.12.3-linux-x64.tar.gz",
+          "sha256": "6bf81f3b5697e84af967aa94ebce9cc848ef5f1975216f19c1f211c6f476a172",
+          "size": 64888550
+        }
+      ],
+      "linux-arm64": [
+        {
+          "url": "https://github.com/jdx/mise/releases/download/v2026.12.3/mise-v2026.12.3-linux-arm64.tar.gz",
+          "sha256": "a6233fc2a0bec749f10c578c565c1c5a6418b34e905724b671288f69ab3dd21d",
+          "size": 66197608
+        }
+      ]
+    }
+  }
+}

@@ -32,11 +32,15 @@ async function runShell({
   step,
   driver,
   processRegistry,
+  env,
 }: {
   config: any;
   step: any;
   driver?: any;
   processRegistry?: Map<string, any>;
+  // Internal, not in the schema: variables for the command, merged over
+  // process.env, with PATH entries put first (a toolchain's, ADR 01260).
+  env?: Record<string, string>;
 }) {
   // Promisify and execute command
   const result: any = {
@@ -98,6 +102,7 @@ async function runShell({
         tty: background.tty,
         waitUntil: background.waitUntil,
         timeout: step.runShell.timeout,
+        env,
       },
       processRegistry,
       driver,
@@ -110,7 +115,7 @@ async function runShell({
 
   // Execute command
   const timeout = step.runShell.timeout;
-  const options: any = { shell: shellExecutable };
+  const options: any = { shell: shellExecutable, env };
   if (step.runShell.workingDirectory)
     options.cwd = step.runShell.workingDirectory;
   const commandPromise = spawnCommand(

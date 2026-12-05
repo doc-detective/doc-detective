@@ -601,6 +601,12 @@
       ],
       "default": "bash"
     },
+    "codeToolchains": {
+      "description": "Where `runCode` gets a language's toolchain, such as Go or a JDK. `auto` uses the one on `PATH`, and when it's missing or too old, uses Doc Detective's copy, downloading it into the cache the first time. `installed` uses only what's on `PATH` and never downloads. `managed` ignores `PATH` and always uses Doc Detective's copy, so every machine runs the same version. `bash`, and languages from `codeLanguages` without `tools`, still come from the machine. Unless this is `installed`, a missing `requires` command that a Doc Detective toolchain provides is downloaded too.",
+      "type": "string",
+      "enum": ["auto", "installed", "managed"],
+      "default": "auto"
+    },
     "codeLanguages": {
       "description": "Languages `runCode` can run, by name. A key that's a built-in language's name changes how that language runs. Any other key adds a language, and needs `file` and `run`.",
       "type": "object",
@@ -698,6 +704,15 @@
             "type": "string",
             "description": "Command to run before `run`. If it returns a non-zero exit code, the step fails and `run` doesn't run.",
             "pattern": "\\S"
+          },
+          "tools": {
+            "type": "array",
+            "description": "Tools Doc Detective installs with mise for this language, as `name@version`, like `lua@5.4`. They go first on `PATH` for the language's steps, ahead of any other version. Ignored when `codeToolchains` is `installed`.",
+            "minItems": 1,
+            "items": {
+              "type": "string",
+              "pattern": "^[^@\\s]+@[^@\\s]+$"
+            }
           }
         }
       },
