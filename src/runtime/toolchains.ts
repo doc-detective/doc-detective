@@ -71,12 +71,22 @@ export type ToolchainErrorCode = "NO_PIN" | "DOWNLOAD" | "CHECKSUM" | "VERIFY" |
 
 export class ToolchainError extends Error {
   code: ToolchainErrorCode;
-  constructor(code: ToolchainErrorCode, message: string) {
+  // A short lowercase form for a parenthetical, like a `requires` skip reason.
+  reason: string;
+  constructor(code: ToolchainErrorCode, message: string, reason?: string) {
     super(message);
     this.name = "ToolchainError";
     this.code = code;
+    this.reason = reason ?? message.split(/\.(\s|$)/)[0].replace(/^Couldn't/, "couldn't");
   }
 }
+
+// `requires` commands a pinned toolchain ships, by command (ADR 01260).
+export const REQUIRES_TOOLCHAINS: Record<string, ToolchainName> = {
+  python: "python", python3: "python", php: "php", go: "go", gofmt: "go",
+  java: "java", javac: "java", kotlinc: "kotlin", dotnet: "dotnet",
+  pwsh: "powershell", ruby: "ruby", gem: "ruby", rustc: "rust", zig: "zig",
+};
 
 // Which toolchain provides each runCode placeholder.
 export const PLACEHOLDER_TOOLCHAINS: Record<string, ToolchainName> = {
@@ -321,7 +331,8 @@ async function install(ctx: Context, extra: Toolchain | undefined): Promise<Tool
       } catch (error) {
         throw new ToolchainError(
           "DOWNLOAD",
-          `Couldn't download ${name} from \`${asset.url}\`: ${describeCause(error)}. Check your network, or install ${DISPLAY_NAMES[ctx.tool]} and add it to your PATH.`
+          `Couldn't download ${name} from \`${asset.url}\`: ${describeCause(error)}. Check your network, or install ${DISPLAY_NAMES[ctx.tool]} and add it to your PATH.`,
+          `couldn't download ${name}: ${describeCause(error)}`
         );
       }
       if ((await sha256File(archive)) !== asset.sha256) {

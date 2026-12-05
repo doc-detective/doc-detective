@@ -110,6 +110,7 @@ export {
   resolveShellExecutable,
   shellSpawnEnv,
   mergeSpawnEnv,
+  commandOnPath,
   waitForReady,
   waitForPort,
   waitForHttp,

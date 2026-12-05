@@ -183,6 +183,7 @@ describe("runtime/toolchains", function () {
         error.message,
         "Couldn't download Go 1.27.4 from `https://x/go.tar.gz`: the server answered HTTP 404. Check your network, or install Go and add it to your PATH."
       );
+      assert.equal(error.reason, "couldn't download Go 1.27.4: the server answered HTTP 404");
       return true;
     });
   });
@@ -221,6 +222,7 @@ describe("runtime/toolchains", function () {
       assert.ok(error instanceof ToolchainError);
       assert.equal(error.code, "NO_PIN");
       assert.equal(error.message, "Couldn't download Go: Doc Detective has no Go build for darwin-arm64.");
+      assert.equal(error.reason, "couldn't download Go: Doc Detective has no Go build for darwin-arm64");
       return true;
     });
   });
