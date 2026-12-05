@@ -205,6 +205,16 @@ describe("runtime/toolchains", function () {
     assert.equal(calls.run.length, runs);
   });
 
+  it("doesn't reuse a remembered toolchain whose executable is gone", async function () {
+    const { deps, calls } = makeDeps();
+    const go = await resolveToolchain("go", opts(deps));
+    fs.rmSync(go.commands.go);
+    const runs = calls.run.length;
+    await resolveToolchain("go", opts(deps));
+    // The cache copy is checked again, which sets it aside if it doesn't run.
+    assert.ok(calls.run.length > runs);
+  });
+
   it("shares one download between concurrent resolves", async function () {
     const { deps, calls } = makeDeps();
     const [a, b] = await Promise.all([resolveToolchain("go", opts(deps)), resolveToolchain("go", opts(deps))]);

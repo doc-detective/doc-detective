@@ -456,6 +456,9 @@ async function checkCc(ctx: Context): Promise<void> {
 }
 
 // Kotlin runs on the JDK, so its toolchain carries Java's.
+// A command is a path, or a quoted path followed by arguments, as Zig's are.
+const executable = (command: string) => (command.startsWith('"') ? command.slice(1, command.indexOf('"', 1)) : command);
+
 function withDependency(own: Toolchain, dep: Toolchain | undefined): Toolchain {
   if (!dep) return own;
   return {
@@ -475,9 +478,7 @@ async function obtain(tool: ToolchainName, options: ToolchainOptions, force: boo
   if (!force) {
     const hit = memo.get(key);
     // Cheap check that the cache wasn't wiped mid-run, Kotlin's Java included.
-    // (Commands can carry arguments, as Zig's do, so check paths, not them.)
-    const alive = hit && fs.existsSync(toolDir(ctx, hit.version)) && (tool !== "kotlin" || fs.existsSync(hit.commands.java));
-    if (alive) return hit;
+    if (hit && Object.values(hit.commands).every((c) => fs.existsSync(executable(c)))) return hit;
     memo.delete(key);
   }
   let pending = inFlight.get(key);
