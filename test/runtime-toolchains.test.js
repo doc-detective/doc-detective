@@ -146,8 +146,13 @@ describe("runtime/toolchains", function () {
     assert.match(calls.logs[0][1], /^Couldn't find `gofmt` on your PATH\./);
   });
 
+  // What an install leaves beside the toolchain: its pin's asset checksums.
+  const stamp = (dir, assets) => write(path.join(dir, ".doc-detective-pin"), assets.map((a) => a.sha256).join(","));
+  const stampGo = () => stamp(goDir(), PINS.go.platforms["linux-x64"]);
+
   it("uses a verified cache copy without downloading", async function () {
     write(path.join(goDir(), "bin", "go"));
+    stampGo();
     const { deps, calls } = makeDeps({ download: async () => assert.fail("no download") });
     const go = await resolveToolchain("go", opts(deps));
     assert.equal(go.commands.go, path.join(goDir(), "bin", "go"));
@@ -165,14 +170,12 @@ describe("runtime/toolchains", function () {
     assert.deepEqual(second.calls.download, [rebuilt]);
   });
 
-  it("keeps a cache copy when the record is for another version", async function () {
-    write(path.join(goDir(), "bin", "go"));
-    fs.writeFileSync(
-      path.join(cacheDir, "installed.json"),
-      JSON.stringify({ tools: { go: { installedVersion: "1.28.0", installedAt: "x", sha256: "other" } } })
-    );
-    const { deps } = makeDeps({ download: async () => assert.fail("no download") });
-    await resolveToolchain("go", opts(deps));
+  it("downloads again when a cache copy has no pin stamp", async function () {
+    write(path.join(goDir(), "bin", "go"), "unstamped");
+    const { deps, calls } = makeDeps();
+    const go = await resolveToolchain("go", opts(deps));
+    assert.equal(calls.download.length, 1);
+    assert.equal(fs.readFileSync(go.commands.go, "utf8"), "");
   });
 
   it("downloads again when only a later asset of the pin changes", async function () {
@@ -234,6 +237,7 @@ describe("runtime/toolchains", function () {
 
   it("quarantines a broken cache copy and installs a fresh one", async function () {
     write(path.join(goDir(), "bin", "go"), "broken");
+    stampGo();
     let first = true;
     const { deps, calls } = makeDeps({
       run: async () => {

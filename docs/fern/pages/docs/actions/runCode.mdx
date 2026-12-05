@@ -105,7 +105,7 @@ To choose where toolchains come from, set `codeToolchains` in your [config](/ref
 
 To download toolchains ahead of time, such as in a container image, run [`doc-detective install languages`](/reference/reference/cli/install#install-languages). In CI, cache `<cacheDir>/tools` between runs. See [Cache language toolchains](/docs/ci/github-action#cache-language-toolchains).
 
-These are the pinned toolchains and their approximate download sizes. Pins cover Windows x64, macOS on Apple silicon, and Linux x64 and Arm64. On Intel Macs, Python, Go, Java, C#, Ruby, and Rust download through mise, as Ruby does on Windows. The other languages need the toolchain on your `PATH` there. On any other platform, such as Windows on Arm, every language needs its toolchain on your `PATH`.
+These are the pinned toolchains and their approximate download sizes. Pins cover Windows x64, macOS on Apple silicon, and Linux x64 and Arm64. On Intel Macs, Python, Go, Java, C#, Ruby, and Rust download through mise, as Ruby does on Windows. The other languages need the toolchain on your `PATH` there. On any other platform, such as Windows on Arm, every language needs its toolchain on your `PATH`. `managed` never reads your `PATH` for those languages, so use `auto` or `installed` there.
 
 | Language | Toolchain | Download |
 |---|---|---|

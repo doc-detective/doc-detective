@@ -164,6 +164,9 @@ function pinFor(ctx: Context): { version: string; assets: PinnedAsset[] } {
 // Every asset's checksum, so a change to any of them, such as Rust's
 // standard library alone, counts as a new build.
 const fingerprint = (assets: PinnedAsset[]) => assets.map((a) => a.sha256).join(",");
+// Written beside each installed toolchain, so a copy whose pin changed, or
+// that has no stamp, isn't trusted.
+const STAMP = ".doc-detective-pin";
 
 const toolDir = (ctx: Context, version: string) => path.join(ctx.cacheDir, "tools", ctx.tool, version);
 
@@ -373,12 +376,13 @@ async function install(ctx: Context, extra: Toolchain | undefined): Promise<Tool
         `Couldn't install ${name}. \`${path.basename(l.verify[0])} ${l.verify[1].join(" ")}\` failed after the download, so Doc Detective set the copy aside at \`${broken}\`.`
       );
     }
+    fs.writeFileSync(path.join(root, STAMP), fingerprint(assets));
     fs.rmSync(dir, { recursive: true, force: true });
     fs.renameSync(root, dir);
     try {
       const record = readInstalledRecord({ cacheDir: ctx.cacheDir });
       record.tools = record.tools ?? {};
-      record.tools[ctx.tool] = { installedVersion: version, installedAt: new Date().toISOString(), sha256: fingerprint(assets) };
+      record.tools[ctx.tool] = { installedVersion: version, installedAt: new Date().toISOString() };
       writeInstalledRecord(record, { cacheDir: ctx.cacheDir });
     } catch {
       // best-effort: a record write must not fail a working install
@@ -395,11 +399,14 @@ async function cached(ctx: Context, extra: Toolchain | undefined): Promise<Toolc
   const { version, assets } = pinFor(ctx);
   const dir = toolDir(ctx, version);
   if (!fs.existsSync(dir)) return undefined;
-  // A re-pin can change the build and keep the version. The record holds
-  // the last install of any version, so it only speaks for its own; an
-  // install that recorded no fingerprint is kept.
-  const recorded = readInstalledRecord({ cacheDir: ctx.cacheDir }).tools?.[ctx.tool];
-  if (recorded?.sha256 && recorded.installedVersion === version && recorded.sha256 !== fingerprint(assets)) {
+  // A re-pin can change the build and keep the version.
+  let stamped = "";
+  try {
+    stamped = fs.readFileSync(path.join(dir, STAMP), "utf8");
+  } catch {
+    // no stamp: unverified
+  }
+  if (stamped !== fingerprint(assets)) {
     quarantine(dir);
     return undefined;
   }
