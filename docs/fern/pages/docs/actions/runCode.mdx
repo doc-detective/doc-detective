@@ -87,7 +87,7 @@ The first download prints a line such as this one, then puts the toolchain in `<
 Couldn't find `go` on your PATH. Downloading Go 1.27.4 (about 65 MB) into the Doc Detective cache. This happens once.
 ```
 
-Doc Detective checks each download against the checksum it pins, and runs the toolchain once before it uses it. The download doesn't count toward the step's `timeout`. The toolchain goes first on `PATH` only while the step runs, so your own `PATH` and later steps don't change. `typescript` always runs on the Node.js that runs Doc Detective, so it needs no download. `javascript` uses `node` from your `PATH`. Under `managed`, it uses the Node.js that runs Doc Detective. `bash` comes from your `PATH`, or Git Bash on Windows.
+Doc Detective checks each toolchain it downloads itself against the checksum it pins, and runs it once before it uses it. Tools that come through mise are checked by mise, not against a Doc Detective checksum. The download doesn't count toward the step's `timeout`. The toolchain goes first on `PATH` only while the step runs, so your own `PATH` and later steps don't change. `typescript` always runs on the Node.js that runs Doc Detective, so it needs no download. `javascript` uses `node` from your `PATH`. Under `managed`, it uses the Node.js that runs Doc Detective, unless the language's `codeLanguages` entry sets `tools`. `bash` comes from your `PATH`, or Git Bash on Windows.
 
 To choose where toolchains come from, set `codeToolchains` in your [config](/reference/schemas/config):
 
@@ -105,7 +105,7 @@ To choose where toolchains come from, set `codeToolchains` in your [config](/ref
 
 To download toolchains ahead of time, such as in a container image, run [`doc-detective install languages`](/reference/reference/cli/install#install-languages). In CI, cache `<cacheDir>/tools` between runs. See [Cache language toolchains](/docs/ci/github-action#cache-language-toolchains).
 
-These are the pinned toolchains and their approximate download sizes. Pins cover Windows x64, macOS on Apple silicon, and Linux x64 and Arm64. On other platforms, such as Intel Macs, Python, Go, Java, C#, Ruby, and Rust download through mise. The other languages need the toolchain on your `PATH` there.
+These are the pinned toolchains and their approximate download sizes. Pins cover Windows x64, macOS on Apple silicon, and Linux x64 and Arm64. On Intel Macs, Python, Go, Java, C#, Ruby, and Rust download through mise, as Ruby does on Windows. The other languages need the toolchain on your `PATH` there. On any other platform, such as Windows on Arm, every language needs its toolchain on your `PATH`.
 
 | Language | Toolchain | Download |
 |---|---|---|

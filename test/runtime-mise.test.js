@@ -43,15 +43,17 @@ describe("runtime/mise", function () {
   });
 
   const opts = (deps) => ({ cacheDir, platform: "linux", arch: "x64", deps });
+  // A folder mise installed into, under the data folder Doc Detective gives it.
+  const inst = (rel) => path.join(cacheDir, "tools", "mise-data", "data", "installs", ...rel.split("/"));
 
   it("installs the tools, then returns the PATH entries and variables mise adds", async function () {
     const { deps, calls } = makeDeps((args, env) => {
       if (args[0] === "install") return { code: 0, stdout: "", stderr: "" };
-      const PATH = ["/m/installs/lua/5.4/bin", "/m/installs/x/1/bin", pathOf(env)].join(path.delimiter);
+      const PATH = [inst("lua/5.4/bin"), inst("x/1/bin"), pathOf(env)].join(path.delimiter);
       return { code: 0, stdout: JSON.stringify({ PATH, LUA_INIT: "x" }), stderr: "" };
     });
     const result = await miseEnv(["lua@5.4", "x@1"], opts(deps));
-    assert.deepEqual(result, { binDirs: ["/m/installs/lua/5.4/bin", "/m/installs/x/1/bin"], env: { LUA_INIT: "x" } });
+    assert.deepEqual(result, { binDirs: [inst("lua/5.4/bin"), inst("x/1/bin")], env: { LUA_INIT: "x" } });
     assert.deepEqual(calls.map((c) => c.args), [
       ["install", "lua@5.4", "x@1"],
       ["env", "--json", "lua@5.4", "x@1"],
@@ -78,15 +80,31 @@ describe("runtime/mise", function () {
 
   it("keeps a mise folder first even when the inherited PATH already holds it", async function () {
     const prior = process.env.PATH;
-    process.env.PATH = ["/sys/bin", "/m/installs/go/1/bin"].join(path.delimiter);
+    process.env.PATH = ["/sys/bin", inst("go/1/bin")].join(path.delimiter);
     try {
       const { deps } = makeDeps((args, env) =>
         args[0] === "install"
           ? { code: 0, stdout: "", stderr: "" }
-          : { code: 0, stdout: JSON.stringify({ PATH: ["/m/installs/go/1/bin", pathOf(env)].join(path.delimiter) }), stderr: "" }
+          : { code: 0, stdout: JSON.stringify({ PATH: [inst("go/1/bin"), "/sys/bin"].join(path.delimiter) }), stderr: "" }
       );
       const result = await miseEnv(["go@1"], opts(deps));
-      assert.deepEqual(result.binDirs, ["/m/installs/go/1/bin"]);
+      assert.deepEqual(result.binDirs, [inst("go/1/bin")]);
+    } finally {
+      process.env.PATH = prior;
+    }
+  });
+
+  it("keeps every mise folder when the inherited PATH starts with one of them", async function () {
+    const prior = process.env.PATH;
+    process.env.PATH = [inst("go/1/bin"), "/sys/bin"].join(path.delimiter);
+    try {
+      const { deps } = makeDeps((args) =>
+        args[0] === "install"
+          ? { code: 0, stdout: "", stderr: "" }
+          : { code: 0, stdout: JSON.stringify({ PATH: [inst("go/1/bin"), inst("lua/5.4/bin"), "/sys/bin"].join(path.delimiter) }), stderr: "" }
+      );
+      const result = await miseEnv(["go@1", "lua@5.4"], opts(deps));
+      assert.deepEqual(result.binDirs, [inst("go/1/bin"), inst("lua/5.4/bin")]);
     } finally {
       process.env.PATH = prior;
     }

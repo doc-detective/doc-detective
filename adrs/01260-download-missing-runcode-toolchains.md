@@ -104,7 +104,8 @@ Windows x64, macOS arm64, Linux x64, and Linux arm64 (glibc).
 - Zig for C and C++, and Rust from rust-lang.org.
 
 TypeScript uses the Node running Doc Detective. JavaScript uses `node` from
-`PATH`, and the Node running Doc Detective under `managed`.
+`PATH`, and the Node running Doc Detective under `managed`. A `tools` entry
+for JavaScript, such as `node@20`, puts mise's Node first instead.
 
 Rust links without a system linker on Windows (the GNU target with
 `rust-mingw`) and Linux (the musl target with `rust-lld`). On macOS it uses

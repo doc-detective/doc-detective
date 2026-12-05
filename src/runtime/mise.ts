@@ -82,14 +82,11 @@ async function load(tools: string[], options: ToolchainOptions & { cacheDir: str
   } catch {
     throw fail(errorLine(printed.stderr) ?? "`mise env` didn't print an environment");
   }
-  const inherited = env[pathKey(env)] ?? "";
   const { [pathKey(parsed)]: misePath = "", ...rest } = parsed;
-  // mise puts its folders ahead of the inherited PATH. Take everything before
-  // the inherited PATH starts, so a folder it already holds further back
-  // still comes first.
-  const before = inherited.split(path.delimiter);
-  const parts = misePath.split(path.delimiter);
-  const start = before[0] ? parts.indexOf(before[0]) : -1;
-  const binDirs = (start >= 0 ? parts.slice(0, start) : parts.filter((p) => !before.includes(p))).filter(Boolean);
+  // The folders mise adds are the ones in its data folder, in mise's order,
+  // wherever the inherited PATH already had them.
+  const installs = env.MISE_DATA_DIR + path.sep;
+  const norm = (p: string) => (process.platform === "win32" ? p.toLowerCase() : p);
+  const binDirs = misePath.split(path.delimiter).filter((p) => norm(p).startsWith(norm(installs)));
   return { binDirs, env: rest };
 }

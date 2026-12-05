@@ -66,6 +66,8 @@ export async function installLanguages(
   for (const name of options.names?.length ? options.names : BUILT_IN_LANGUAGES) {
     const language = resolveLanguage(name, codeLanguages);
     if (language?.miseTools) language.miseTools.forEach((t) => miseTools.add(t));
+    // A built-in changed without `tools` still gets its pinned toolchain,
+    // which `codeToolchains` may use for it.
     else if (language && BUILT_IN_LANGUAGES.includes(language.name)) toolchainsFor(language.name).forEach((t) => toolchains.add(t));
     else unknown.push(name);
   }

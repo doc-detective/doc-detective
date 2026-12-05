@@ -230,9 +230,11 @@ async function runCode({
           found = toolchain.commands[key];
         } catch (error: any) {
           // No pin for this platform: mise at a version we set, else PATH,
-          // which `managed` rules out.
+          // which `managed` rules out unless the OS ships the tool, as
+          // Windows ships PowerShell.
           const fallback = MISE_FALLBACKS[tool];
-          if (error?.code !== "NO_PIN" || (!fallback && mode === "managed")) throw error;
+          const osShips = tool === "powershell" && platform === "win32";
+          if (error?.code !== "NO_PIN" || (!fallback && mode === "managed" && !osShips)) throw error;
           if (fallback) {
             const mise = await d.miseEnv([fallback], toolchainOptions);
             stepEnv.add(mise.binDirs, mise.env);

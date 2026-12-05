@@ -411,6 +411,14 @@ describe("runCode toolchains", function () {
     assert.match(result.description, /no PHP build for darwin-x64/);
   });
 
+  it("uses Windows' own PowerShell under managed, since there's no pin for it", async function () {
+    if (process.platform !== "win32") this.skip();
+    const error = Object.assign(new Error("Couldn't download PowerShell: Doc Detective has no PowerShell build for win32-x64."), { code: "NO_PIN" });
+    const { deps } = harness({ resolveError: error, found: { pwsh: node } });
+    const result = await run({ language: "powershell", code: print }, { codeToolchains: "managed" }, deps);
+    assert.doesNotMatch(result.description ?? "", /no PowerShell build/);
+  });
+
   it("puts codeLanguages tools first and finds the language's tools there", async function () {
     const { deps, calls } = harness({ found: { python: node } });
     const result = await run(

@@ -12,7 +12,7 @@ Use `runShell` for native shell commands, `runCode` for inline snippets in langu
 Make sure you have the following:
 
 - [Doc Detective installed](/docs/get-started/installation).
-- A toolchain for each language you test, or network access so Doc Detective can download one. See [Where toolchains come from](/docs/actions/runcode#where-toolchains-come-from). Rust on macOS also needs the Xcode command line tools. `typescript` runs on the Node.js that runs Doc Detective. See [Languages](/docs/actions/runcode#languages) for what each language needs. On Windows, Doc Detective runs `bash` steps through Git Bash. It downloads a portable copy the first time a test needs one, so you don't have to install Bash yourself.
+- A toolchain for each language you test. On Windows x64, macOS, and Linux, Doc Detective can download most toolchains instead, given network access, unless `codeToolchains` is `installed`. See [Where toolchains come from](/docs/actions/runcode#where-toolchains-come-from). Rust on macOS also needs the Xcode command line tools. `typescript` runs on the Node.js that runs Doc Detective. See [Languages](/docs/actions/runcode#languages) for what each language needs. On Windows, Doc Detective runs `bash` steps through Git Bash. It downloads a portable copy the first time a test needs one, so you don't have to install Bash yourself.
 - A directory where you can create a `.spec.json` file.
 
 ## Step 1: Test a documented command

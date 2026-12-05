@@ -165,6 +165,27 @@ describe("runtime/toolchains", function () {
     assert.deepEqual(second.calls.download, [rebuilt]);
   });
 
+  it("keeps a cache copy when the record is for another version", async function () {
+    write(path.join(goDir(), "bin", "go"));
+    fs.writeFileSync(
+      path.join(cacheDir, "installed.json"),
+      JSON.stringify({ tools: { go: { installedVersion: "1.28.0", installedAt: "x", sha256: "other" } } })
+    );
+    const { deps } = makeDeps({ download: async () => assert.fail("no download") });
+    await resolveToolchain("go", opts(deps));
+  });
+
+  it("downloads again when only a later asset of the pin changes", async function () {
+    const first = makeDeps();
+    await resolveToolchain("rust", opts(first.deps));
+    const std = "https://x/rust-std.tar.gz?build=2";
+    LAYOUTS[std] = LAYOUTS["https://x/rust-std.tar.gz"];
+    const pins = { ...PINS, rust: { version: "1.100.1", platforms: { "linux-x64": [asset("https://x/rustc.tar.gz"), asset(std)] } } };
+    const second = makeDeps({ pins });
+    await resolveToolchain("rust", opts(second.deps));
+    assert.ok(second.calls.download.includes(std));
+  });
+
   it("remembers a resolved toolchain for the rest of the process", async function () {
     const { deps, calls } = makeDeps();
     await resolveToolchain("go", opts(deps));

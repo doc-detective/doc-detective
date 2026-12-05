@@ -161,6 +161,10 @@ function pinFor(ctx: Context): { version: string; assets: PinnedAsset[] } {
   return { version: pin.version, assets };
 }
 
+// Every asset's checksum, so a change to any of them, such as Rust's
+// standard library alone, counts as a new build.
+const fingerprint = (assets: PinnedAsset[]) => assets.map((a) => a.sha256).join(",");
+
 const toolDir = (ctx: Context, version: string) => path.join(ctx.cacheDir, "tools", ctx.tool, version);
 
 // Where things are inside an installed copy, and how to check it runs.
@@ -374,7 +378,7 @@ async function install(ctx: Context, extra: Toolchain | undefined): Promise<Tool
     try {
       const record = readInstalledRecord({ cacheDir: ctx.cacheDir });
       record.tools = record.tools ?? {};
-      record.tools[ctx.tool] = { installedVersion: version, installedAt: new Date().toISOString(), sha256: assets[0].sha256 };
+      record.tools[ctx.tool] = { installedVersion: version, installedAt: new Date().toISOString(), sha256: fingerprint(assets) };
       writeInstalledRecord(record, { cacheDir: ctx.cacheDir });
     } catch {
       // best-effort: a record write must not fail a working install
@@ -391,10 +395,11 @@ async function cached(ctx: Context, extra: Toolchain | undefined): Promise<Toolc
   const { version, assets } = pinFor(ctx);
   const dir = toolDir(ctx, version);
   if (!fs.existsSync(dir)) return undefined;
-  // A re-pin can change the build and keep the version. An older install
-  // that recorded no checksum is kept.
-  const recorded = readInstalledRecord({ cacheDir: ctx.cacheDir }).tools?.[ctx.tool]?.sha256;
-  if (recorded && recorded !== assets[0].sha256) {
+  // A re-pin can change the build and keep the version. The record holds
+  // the last install of any version, so it only speaks for its own; an
+  // install that recorded no fingerprint is kept.
+  const recorded = readInstalledRecord({ cacheDir: ctx.cacheDir }).tools?.[ctx.tool];
+  if (recorded?.sha256 && recorded.installedVersion === version && recorded.sha256 !== fingerprint(assets)) {
     quarantine(dir);
     return undefined;
   }
@@ -457,7 +462,7 @@ const inFlight = new Map<string, Promise<Toolchain>>();
 
 async function obtain(tool: ToolchainName, options: ToolchainOptions, force: boolean): Promise<Toolchain> {
   const ctx = contextFor(tool, options);
-  const key = [ctx.cacheDir, tool, ctx.platform, ctx.arch, ctx.deps.pins[tool]?.platforms[`${ctx.platform}-${ctx.arch}`]?.[0]?.sha256].join("|");
+  const key = [ctx.cacheDir, tool, ctx.platform, ctx.arch, fingerprint(ctx.deps.pins[tool]?.platforms[`${ctx.platform}-${ctx.arch}`] ?? [])].join("|");
   if (!force) {
     const hit = memo.get(key);
     // Cheap check that the cache wasn't wiped mid-run.
@@ -530,7 +535,7 @@ async function runCommand(cmd: string, args: string[], env: Record<string, strin
     let stdout = "";
     let stderr = "";
     const child = viaShell
-      ? spawn(`"${cmd}" ${args.join(" ")}`, { env, shell: true, windowsHide: true })
+      ? spawn(`"${cmd}" ${args.map((a) => `"${a}"`).join(" ")}`, { env, shell: true, windowsHide: true })
       : spawn(cmd, args, { env, windowsHide: true });
     const timer = setTimeout(() => child.kill(), 120_000);
     timer.unref?.();

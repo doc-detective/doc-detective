@@ -42,7 +42,7 @@ export interface InstalledIos {
 export interface InstalledTool {
   installedVersion: string;
   installedAt: string;
-  // A runCode toolchain's first pinned asset, so a re-pinned build is noticed.
+  // A runCode toolchain's pinned asset checksums, so a re-pinned build is noticed.
   sha256?: string;
 }
 
