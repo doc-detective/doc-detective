@@ -221,7 +221,7 @@ async function runCode({
           found = undefined;
         }
       }
-      if (!found && key === "node" && mode !== "installed") found = process.execPath;
+      if (!found && key === "node" && mode === "managed") found = process.execPath;
       if (!found && !pathOnly && PLACEHOLDER_TOOLCHAINS[key]) {
         const tool = PLACEHOLDER_TOOLCHAINS[key];
         try {
