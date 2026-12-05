@@ -48,7 +48,7 @@ It works on every OS our CI tests.
 | `java` | none | `<PublicClass>.java`, else `Main.java` | `javac -d` | `java -cp <dir> <class with main>` |
 | `csharp` | `cs` | `main.cs` | `dotnet build -p:PublishAot=false` (SDK 10+) | the binary |
 | `ruby` | `rb` | `main.rb` | none | `ruby` |
-| `php` | none | `main.php`, with `<?php` added when there's no opening tag | none | `php` |
+| `php` | none | `main.php`, with `<?php` added unless the code starts with `<` | none | `php` |
 | `rust` | `rs` | `main.rs` | `rustc --edition 2021` | the binary |
 | `powershell` | `pwsh` | `main.ps1`, with a BOM | none | `pwsh`, else `powershell` on Windows |
 | `kotlin` | `kt` | `main.kt` | `kotlinc -include-runtime -d main.jar` | `java -jar` |

@@ -54,7 +54,7 @@ This allows tests to continue while flagging output changes that exceed your acc
 | `java` | | `javac` and `java`, from a JDK | Compiled. Doc Detective names the file after the code's public class, or `Main.java` when there isn't one, and runs the class that declares `main`. |
 | `csharp` | `cs` | `dotnet`, from the .NET SDK 10 or later | Compiled. |
 | `ruby` | `rb` | `ruby` | |
-| `php` | | `php` | Doc Detective adds `<?php` to code that has no `<?` tag. |
+| `php` | | `php` | Doc Detective adds `<?php` unless the code starts with `<`, such as an opening `<?php` tag or HTML. Code that starts with markup runs as written. |
 | `rust` | `rs` | `rustc` | Compiled, with the 2021 edition. |
 | `powershell` | `pwsh` | `pwsh`, or `powershell` on Windows | |
 | `kotlin` | `kt` | `kotlinc` and `java` | Compiled to a JAR. |
