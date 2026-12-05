@@ -11,6 +11,13 @@ import {
   prepareSource,
   majorVersion,
 } from "./runCodeLanguages.js";
+import {
+  MISE_FALLBACKS,
+  PLACEHOLDER_TOOLCHAINS,
+  resolveToolchain as defaultResolveToolchain,
+  ToolchainError,
+} from "../../runtime/toolchains.js";
+import { miseEnv as defaultMiseEnv } from "../../runtime/mise.js";
 import fs from "node:fs";
 import path from "node:path";
 import os from "node:os";
@@ -77,13 +84,48 @@ function pathNodeIsCurrentNode(
 
 // The first of a tool's commands that runs, or undefined. A `node` that is
 // the running Node needs no probe.
-async function findTool(alternatives: string[]): Promise<string | undefined> {
+async function findTool(alternatives: string[], env?: Record<string, string>): Promise<string | undefined> {
   for (const command of alternatives) {
-    if (command === "node" && pathNodeIsCurrentNode()) return command;
-    const probe = await spawnCommand(command, PROBE_ARGS[command] ?? ["--version"]);
+    if (command === "node" && !env && pathNodeIsCurrentNode()) return command;
+    const probe = await spawnCommand(command, PROBE_ARGS[command] ?? ["--version"], { env });
     if (probe.exitCode === 0) return command;
   }
   return undefined;
+}
+
+// What `<tool> --version` prints, or "" when it doesn't run.
+async function toolVersion(command: string, env?: Record<string, string>): Promise<string> {
+  const probe = await spawnCommand(command, ["--version"], { env });
+  return probe.exitCode === 0 ? probe.stdout.trim().split("\n")[0].trim() : "";
+}
+
+type RunCodeDeps = {
+  findTool: typeof findTool;
+  toolVersion: typeof toolVersion;
+  resolveToolchain: typeof defaultResolveToolchain;
+  miseEnv: typeof defaultMiseEnv;
+};
+
+// Toolchain folders and variables gathered for one step. PATH entries are
+// kept apart, so each new one can go first.
+class StepEnv {
+  binDirs: string[] = [];
+  vars: Record<string, string> = {};
+  add(binDirs: string[], vars: Record<string, string>) {
+    this.binDirs.unshift(...binDirs);
+    Object.assign(this.vars, vars);
+  }
+  // The env for runShell: the step's toolchains, then the test's (`requires`).
+  merged(outer?: Record<string, string>): Record<string, string> | undefined {
+    if (!this.binDirs.length && !Object.keys(this.vars).length) return outer;
+    const env: Record<string, string> = { ...outer, ...this.vars };
+    const pathKey = Object.keys(outer ?? {}).find((k) => k.toUpperCase() === "PATH");
+    const outerPath = pathKey ? outer![pathKey] : undefined;
+    if (pathKey) delete env[pathKey];
+    const entries = [...this.binDirs, ...(outerPath ? [outerPath] : [])];
+    if (entries.length) env.PATH = entries.join(path.delimiter);
+    return env;
+  }
 }
 
 function orList(items: string[]): string {
@@ -101,12 +143,24 @@ async function runCode({
   step,
   driver,
   processRegistry,
+  env,
+  deps = {},
 }: {
   config: any;
   step: any;
   driver?: any;
   processRegistry?: Map<string, any>;
+  // Internal: the test's toolchain env, from `requires` (ADR 01260).
+  env?: Record<string, string>;
+  deps?: Partial<RunCodeDeps>;
 }) {
+  const d: RunCodeDeps = {
+    findTool,
+    toolVersion,
+    resolveToolchain: defaultResolveToolchain,
+    miseEnv: defaultMiseEnv,
+    ...deps,
+  };
   const result: any = {
     status: "PASS",
     description: "Executed code.",
@@ -132,26 +186,73 @@ async function runCode({
     return result;
   }
 
-  // Find each tool the language needs. TypeScript runs on this Node.
+  // Find each tool the language needs (ADR 01260). Downloads happen here,
+  // before runShell, so they don't count toward the step's `timeout`.
+  // TypeScript runs on this Node.
+  const mode = config?.codeToolchains ?? "auto";
+  const stepEnv = new StepEnv();
+  const toolchainOptions = {
+    cacheDir: config?.cacheDir,
+    deps: { logger: (message: string, level?: any) => log(config, level ?? "info", message) },
+  };
   const tools: Record<string, string> = { node: process.execPath };
-  for (const [key, alternatives] of Object.entries(language.tools)) {
-    const found = await findTool(alternatives);
-    if (!found) {
-      result.status = "FAIL";
-      result.description = `Couldn't find ${orList(alternatives)}, which \`${language.name}\` code needs. Install ${TOOL_NAMES[key] ?? key} and add it to your PATH.`;
-      return result;
+  try {
+    // codeLanguages `tools` lead PATH. The language's own tools then come from
+    // PATH, where mise's copies are now first.
+    const pathOnly = mode === "installed" || Boolean(language.miseTools);
+    if (mode !== "installed" && language.miseTools) {
+      const mise = await d.miseEnv(language.miseTools, toolchainOptions);
+      stepEnv.add(mise.binDirs, mise.env);
     }
-    tools[key] = found;
-  }
-  for (const [key, min] of Object.entries(language.minVersion ?? {})) {
-    const probe = await spawnCommand(tools[key], ["--version"]);
-    const version = probe.exitCode === 0 ? probe.stdout.trim().split("\n")[0].trim() : "";
-    if (!(majorVersion(version) >= min)) {
-      result.status = "FAIL";
-      result.description = `Couldn't run \`${language.name}\` code. It needs ${TOOL_NAMES[key] ?? key} ${min} or later, and \`${tools[key]}\` is ${version || "an unknown version"}. Update it.`;
-      return result;
+    for (const [key, alternatives] of Object.entries(language.tools)) {
+      const probeEnv = () => stepEnv.merged(env);
+      let found = mode === "managed" && !pathOnly ? undefined : await d.findTool(alternatives, probeEnv());
+      let tooOld = "";
+      const min = language.minVersion?.[key];
+      if (found && min !== undefined) {
+        const version = await d.toolVersion(found, probeEnv());
+        if (!(majorVersion(version) >= min)) {
+          tooOld = version || "an unknown version";
+          if (pathOnly) {
+            result.status = "FAIL";
+            result.description = `Couldn't run \`${language.name}\` code. It needs ${TOOL_NAMES[key] ?? key} ${min} or later, and \`${found}\` is ${tooOld}. Update it${mode === "installed" ? ", or set \`codeToolchains\` to \`auto\`" : ""}.`;
+            return result;
+          }
+          found = undefined;
+        }
+      }
+      if (!found && key === "node" && mode !== "installed") found = process.execPath;
+      if (!found && !pathOnly && PLACEHOLDER_TOOLCHAINS[key]) {
+        const tool = PLACEHOLDER_TOOLCHAINS[key];
+        try {
+          const toolchain = await d.resolveToolchain(tool, { ...toolchainOptions, command: alternatives[0] });
+          stepEnv.add(toolchain.binDirs, toolchain.env);
+          found = toolchain.commands[key];
+        } catch (error: any) {
+          if (error?.code !== "NO_PIN") throw error;
+          // No pin for this platform: mise at a version we set, else PATH.
+          const fallback = MISE_FALLBACKS[tool];
+          if (fallback) {
+            const mise = await d.miseEnv([fallback], toolchainOptions);
+            stepEnv.add(mise.binDirs, mise.env);
+          }
+          found = await d.findTool(alternatives, probeEnv());
+        }
+      }
+      if (!found) {
+        result.status = "FAIL";
+        result.description = `Couldn't find ${orList(alternatives)}, which \`${language.name}\` code needs. Install ${TOOL_NAMES[key] ?? key} and add it to your PATH${mode === "installed" ? ", or set \`codeToolchains\` to \`auto\` to let Doc Detective download it" : ""}.`;
+        return result;
+      }
+      tools[key] = found;
     }
+  } catch (error: any) {
+    // A ToolchainError's message already says what failed and what to do.
+    result.status = "FAIL";
+    result.description = error instanceof ToolchainError ? error.message : `Couldn't get a toolchain for \`${language.name}\` code: ${error?.message}`;
+    return result;
   }
+  const shellEnv = stepEnv.merged(env);
 
   const shell = language.shell === "bash" || platform !== "win32" ? "bash" : "cmd";
   let dir: string | undefined;
@@ -190,6 +291,7 @@ async function runCode({
             exitCodes: [0],
           },
         },
+        env: shellEnv,
       });
       if (compileResult.status !== "PASS") {
         // Only the tools are filled in: `{file}` and `{output}` stay as
@@ -240,6 +342,7 @@ async function runCode({
       step: { runShell: runShellOptions },
       driver,
       processRegistry,
+      env: shellEnv,
     });
 
     result.status = shellResult.status;

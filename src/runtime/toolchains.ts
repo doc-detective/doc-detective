@@ -85,6 +85,13 @@ export const PLACEHOLDER_TOOLCHAINS: Record<string, ToolchainName> = {
   cc: "zig", cxx: "zig", rustc: "rust",
 };
 
+// The mise tool to use where a toolchain has no pin for the platform, such
+// as Ruby on Windows or any tool on an Intel Mac. Others fall back to PATH.
+export const MISE_FALLBACKS: Partial<Record<ToolchainName, string>> = {
+  python: "python@3.13", go: "go@1.27", java: "java@temurin-21",
+  dotnet: "dotnet@10", ruby: "ruby@4.0", rust: "rust@1.100",
+};
+
 const DISPLAY_NAMES: Record<ToolchainName, string> = {
   python: "Python", php: "PHP", go: "Go", java: "Java", kotlin: "Kotlin",
   dotnet: ".NET SDK", powershell: "PowerShell", ruby: "Ruby", zig: "Zig",
