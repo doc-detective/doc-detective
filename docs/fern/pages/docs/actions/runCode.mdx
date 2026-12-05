@@ -87,7 +87,7 @@ The first download prints a line such as this one, then puts the toolchain in `<
 Couldn't find `go` on your PATH. Downloading Go 1.27.4 (about 65 MB) into the Doc Detective cache. This happens once.
 ```
 
-Doc Detective checks each toolchain it downloads itself against the checksum it pins, and runs it once before it uses it. Tools that come through mise are checked by mise, not against a Doc Detective checksum. The download doesn't count toward the step's `timeout`. The toolchain goes first on `PATH` only while the step runs, so your own `PATH` and later steps don't change. `typescript` always runs on the Node.js that runs Doc Detective, so it needs no download. `javascript` uses `node` from your `PATH`. Under `managed`, it uses the Node.js that runs Doc Detective, unless the language's `codeLanguages` entry sets `tools`. `bash` comes from your `PATH`, or Git Bash on Windows.
+Doc Detective checks each toolchain it downloads itself against the checksum it pins, and runs it once before it uses it. Doc Detective doesn't check tools that come through mise against its checksums. mise verifies them where the tool's publisher provides a way to. The download doesn't count toward the step's `timeout`. The toolchain goes first on `PATH` only while the step runs, so your own `PATH` and later steps don't change. `typescript` always runs on the Node.js that runs Doc Detective, so it needs no download. `javascript` uses `node` from your `PATH`. Under `managed`, it uses the Node.js that runs Doc Detective, unless the language's `codeLanguages` entry sets `tools`. `bash` comes from your `PATH`, or Git Bash on Windows.
 
 To choose where toolchains come from, set `codeToolchains` in your [config](/reference/schemas/config):
 
