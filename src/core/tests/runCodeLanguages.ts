@@ -110,17 +110,31 @@ function expandCommand(template: string, values: Record<string, string>, platfor
   });
 }
 
-// Removes /* */ comments in one linear pass (a lazy regex backtracks on unclosed ones).
-function stripBlockComments(code: string): string {
+// Java code without comments, and with each "string" and 'c' literal as "",
+// so their text can't pass for code. One linear pass, reading left to right
+// as javac does: whichever of a comment or a quote opens first wins. An
+// unclosed comment runs to the end; an unclosed quote, to the end of its line.
+// Text blocks aren't handled.
+function stripJava(code: string): string {
   let out = "";
   let i = 0;
-  for (let start = code.indexOf("/*"); start !== -1; start = code.indexOf("/*", i)) {
-    out += code.slice(i, start);
-    const end = code.indexOf("*/", start + 2);
-    if (end === -1) return out;
-    i = end + 2;
+  while (i < code.length) {
+    const two = code.slice(i, i + 2);
+    if (two === "//" || two === "/*") {
+      const end = two === "//" ? code.indexOf("\n", i) : code.indexOf("*/", i + 2);
+      if (end === -1) break;
+      i = two === "//" ? end : end + 2;
+      out += " ";
+    } else if (code[i] === '"' || code[i] === "'") {
+      let j = i + 1;
+      while (j < code.length && code[j] !== code[i] && code[j] !== "\n") j += code[j] === "\\" ? 2 : 1;
+      out += '""';
+      i = code[j] === code[i] ? j + 1 : j;
+    } else {
+      out += code[i++];
+    }
   }
-  return out + code.slice(i);
+  return out;
 }
 
 // Java's top-level type declarations and where their bodies end, by brace
@@ -157,10 +171,7 @@ function prepareSource(language: Language, code: string): { file: string; code: 
   let file = language.file;
   let main: string | undefined;
   if (language.name === "java") {
-    // Empty string and char literals first, so their `{`, `/*`, `//`, or
-    // `void main(` can't pass for code. Text blocks aren't handled.
-    const literals = code.replace(/"(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)'/g, '""');
-    const bare = stripBlockComments(literals).split("\n").map((line) => line.split("//")[0]).join("\n");
+    const bare = stripJava(code);
     const publicClass = bare.match(/\bpublic\s+(?:(?:final|abstract|static|sealed|non-sealed)\s+)*(?:class|interface|enum|record)\s+([A-Za-z_$][\w$]*)/);
     if (publicClass && file === "Main.java") file = `${publicClass[1]}.java`;
     // The top-level class whose body holds `main`, static or instance (Java

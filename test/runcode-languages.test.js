@@ -153,6 +153,24 @@ describe("runCode languages", function () {
       assert.deepEqual(prepareSource(java, quoted), { file: "App.java", code: quoted, main: "App" });
     });
 
+    it("reads quotes inside Java comments as comment text", function () {
+      const java = resolveLanguage("java", {}, "linux");
+      for (const code of [
+        '/* " */ public class App { String value = "x"; void main() {} }',
+        "/* it's */ public class App { void main() {} }",
+        "// it's\npublic class App { void main() {} }",
+        'class Url { String u = "http://x"; }\npublic class App { void main() {} }',
+      ]) {
+        assert.deepEqual(prepareSource(java, code), { file: "App.java", code, main: "App" }, code);
+      }
+    });
+
+    it("scans unclosed Java quotes quickly", function () {
+      this.timeout(2000);
+      const code = '"' + '\\"'.repeat(50000) + "\npublic class App { void main() {} }";
+      assert.equal(prepareSource(resolveLanguage("java", {}, "linux"), code).main, "App");
+    });
+
     it("names a Java file Main.java without a public class", function () {
       assert.equal(prepareSource(resolveLanguage("java", {}, "linux"), "class X {}").file, "Main.java");
     });
