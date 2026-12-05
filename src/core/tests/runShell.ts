@@ -17,7 +17,10 @@ import { maskString } from "../masking.js";
 import fs from "node:fs";
 import path from "node:path";
 
-export { runShell };
+// Starts the description of a command that ran past its timeout.
+const TIMED_OUT = "Command timed out";
+
+export { runShell, TIMED_OUT };
 
 // Run a shell command. When `step.runShell.background` is set (an object with a
 // `name` and optional `waitUntil`), the command is started as a long-running
@@ -118,7 +121,7 @@ async function runShell({
   let timeoutId;
   const timeoutPromise = new Promise<any>((resolve, reject) => {
     timeoutId = setTimeout(() => {
-      reject(new Error(`Command timed out after ${timeout} milliseconds`));
+      reject(new Error(`${TIMED_OUT} after ${timeout} milliseconds`));
     }, timeout);
   });
 

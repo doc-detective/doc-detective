@@ -1,0 +1,53 @@
+{
+  "specId": "runCode-typescript",
+  "description": "Runs `typescript` code: output and `args`, a non-zero exit code, the short name `ts` (ADR 01259). Runs on every OS. CI installs the toolchain.",
+  "tests": [
+    {
+      "testId": "runCode-typescript-output",
+      "steps": [
+        {
+          "runCode": {
+            "language": "typescript",
+            "code": "const who: string = process.argv[2];\nconsole.log(`hello ${who}`);",
+            "args": [
+              "docs"
+            ],
+            "stdio": "hello docs",
+            "timeout": 180000
+          }
+        }
+      ]
+    },
+    {
+      "testId": "runCode-typescript-exit-code",
+      "steps": [
+        {
+          "runCode": {
+            "language": "typescript",
+            "code": "process.exit(3 as number);",
+            "exitCodes": [
+              3
+            ],
+            "timeout": 180000
+          }
+        }
+      ]
+    },
+    {
+      "testId": "runCode-typescript-short-name",
+      "steps": [
+        {
+          "runCode": {
+            "language": "ts",
+            "code": "const who: string = process.argv[2];\nconsole.log(`hello ${who}`);",
+            "args": [
+              "docs"
+            ],
+            "stdio": "hello docs",
+            "timeout": 180000
+          }
+        }
+      ]
+    }
+  ]
+}

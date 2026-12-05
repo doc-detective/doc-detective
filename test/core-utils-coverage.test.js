@@ -101,6 +101,8 @@ describe("classifyStepFailure", function () {
       "connect ECONNREFUSED 127.0.0.1:4723",
       "invalid session id",
       "The browser never left its initial blank document (data:,): navigation didn't take.",
+      "Couldn't find `go`, which `go` code needs. Install Go and add it to your PATH.",
+      "Couldn't run `csharp` code. It needs the .NET SDK 10 or later, and `dotnet` is 8.0.100. Update it.",
     ]) {
       assert.deepEqual(classifyStepFailure({ result: "FAIL", resultDescription }), { resultCode: "environment" }, resultDescription);
     }

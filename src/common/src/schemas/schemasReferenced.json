@@ -6944,12 +6944,38 @@
             "properties": {
               "language": {
                 "type": "string",
-                "enum": [
-                  "python",
-                  "py",
-                  "bash",
-                  "javascript",
-                  "js"
+                "pattern": "^[A-Za-z][A-Za-z0-9+#._-]*$",
+                "anyOf": [
+                  {
+                    "enum": [
+                      "bash",
+                      "c",
+                      "c++",
+                      "cpp",
+                      "cs",
+                      "csharp",
+                      "go",
+                      "java",
+                      "javascript",
+                      "js",
+                      "kotlin",
+                      "kt",
+                      "php",
+                      "powershell",
+                      "pwsh",
+                      "py",
+                      "python",
+                      "rb",
+                      "rs",
+                      "ruby",
+                      "rust",
+                      "ts",
+                      "typescript"
+                    ]
+                  },
+                  {
+                    "type": "string"
+                  }
                 ]
               },
               "code": {
@@ -8967,6 +8993,83 @@
           ],
           "default": "bash"
         },
+        "codeLanguages": {
+          "type": "object",
+          "propertyNames": {
+            "pattern": "^[A-Za-z][A-Za-z0-9+#._-]*$",
+            "not": {
+              "enum": [
+                "py",
+                "js",
+                "ts",
+                "cs",
+                "rb",
+                "rs",
+                "pwsh",
+                "kt",
+                "c++"
+              ]
+            },
+            "errorMessage": "Use a language's full name, not a short name like `ts`, as a `codeLanguages` key."
+          },
+          "properties": {
+            "bash": {
+              "$ref": "#/components/schemas/codeLanguage"
+            },
+            "c": {
+              "$ref": "#/components/schemas/codeLanguage"
+            },
+            "cpp": {
+              "$ref": "#/components/schemas/codeLanguage"
+            },
+            "csharp": {
+              "$ref": "#/components/schemas/codeLanguage"
+            },
+            "go": {
+              "$ref": "#/components/schemas/codeLanguage"
+            },
+            "java": {
+              "$ref": "#/components/schemas/codeLanguage"
+            },
+            "javascript": {
+              "$ref": "#/components/schemas/codeLanguage"
+            },
+            "kotlin": {
+              "$ref": "#/components/schemas/codeLanguage"
+            },
+            "php": {
+              "$ref": "#/components/schemas/codeLanguage"
+            },
+            "powershell": {
+              "$ref": "#/components/schemas/codeLanguage"
+            },
+            "python": {
+              "$ref": "#/components/schemas/codeLanguage"
+            },
+            "ruby": {
+              "$ref": "#/components/schemas/codeLanguage"
+            },
+            "rust": {
+              "$ref": "#/components/schemas/codeLanguage"
+            },
+            "typescript": {
+              "$ref": "#/components/schemas/codeLanguage"
+            }
+          },
+          "additionalProperties": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/codeLanguage"
+              },
+              {
+                "required": [
+                  "file",
+                  "run"
+                ]
+              }
+            ]
+          }
+        },
         "cacheDir": {
           "type": "string",
           "minLength": 1,
@@ -8998,6 +9101,29 @@
       },
       "components": {
         "schemas": {
+          "codeLanguage": {
+            "type": "object",
+            "additionalProperties": false,
+            "dependencies": {
+              "compile": [
+                "run"
+              ]
+            },
+            "properties": {
+              "file": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9_][A-Za-z0-9._+-]*$"
+              },
+              "run": {
+                "type": "string",
+                "pattern": "\\S"
+              },
+              "compile": {
+                "type": "string",
+                "pattern": "\\S"
+              }
+            }
+          },
           "environment": {
             "type": "object",
             "readOnly": true,
@@ -16188,12 +16314,38 @@
             "properties": {
               "language": {
                 "type": "string",
-                "enum": [
-                  "python",
-                  "py",
-                  "bash",
-                  "javascript",
-                  "js"
+                "pattern": "^[A-Za-z][A-Za-z0-9+#._-]*$",
+                "anyOf": [
+                  {
+                    "enum": [
+                      "bash",
+                      "c",
+                      "c++",
+                      "cpp",
+                      "cs",
+                      "csharp",
+                      "go",
+                      "java",
+                      "javascript",
+                      "js",
+                      "kotlin",
+                      "kt",
+                      "php",
+                      "powershell",
+                      "pwsh",
+                      "py",
+                      "python",
+                      "rb",
+                      "rs",
+                      "ruby",
+                      "rust",
+                      "ts",
+                      "typescript"
+                    ]
+                  },
+                  {
+                    "type": "string"
+                  }
                 ]
               },
               "code": {
@@ -18123,6 +18275,83 @@
             "powershell"
           ]
         },
+        "codeLanguages": {
+          "type": "object",
+          "propertyNames": {
+            "pattern": "^[A-Za-z][A-Za-z0-9+#._-]*$",
+            "not": {
+              "enum": [
+                "py",
+                "js",
+                "ts",
+                "cs",
+                "rb",
+                "rs",
+                "pwsh",
+                "kt",
+                "c++"
+              ]
+            },
+            "errorMessage": "Use a language's full name, not a short name like `ts`, as a `codeLanguages` key."
+          },
+          "properties": {
+            "bash": {
+              "$ref": "config_v3.nodefaults.schema.json#/components/schemas/codeLanguage"
+            },
+            "c": {
+              "$ref": "config_v3.nodefaults.schema.json#/components/schemas/codeLanguage"
+            },
+            "cpp": {
+              "$ref": "config_v3.nodefaults.schema.json#/components/schemas/codeLanguage"
+            },
+            "csharp": {
+              "$ref": "config_v3.nodefaults.schema.json#/components/schemas/codeLanguage"
+            },
+            "go": {
+              "$ref": "config_v3.nodefaults.schema.json#/components/schemas/codeLanguage"
+            },
+            "java": {
+              "$ref": "config_v3.nodefaults.schema.json#/components/schemas/codeLanguage"
+            },
+            "javascript": {
+              "$ref": "config_v3.nodefaults.schema.json#/components/schemas/codeLanguage"
+            },
+            "kotlin": {
+              "$ref": "config_v3.nodefaults.schema.json#/components/schemas/codeLanguage"
+            },
+            "php": {
+              "$ref": "config_v3.nodefaults.schema.json#/components/schemas/codeLanguage"
+            },
+            "powershell": {
+              "$ref": "config_v3.nodefaults.schema.json#/components/schemas/codeLanguage"
+            },
+            "python": {
+              "$ref": "config_v3.nodefaults.schema.json#/components/schemas/codeLanguage"
+            },
+            "ruby": {
+              "$ref": "config_v3.nodefaults.schema.json#/components/schemas/codeLanguage"
+            },
+            "rust": {
+              "$ref": "config_v3.nodefaults.schema.json#/components/schemas/codeLanguage"
+            },
+            "typescript": {
+              "$ref": "config_v3.nodefaults.schema.json#/components/schemas/codeLanguage"
+            }
+          },
+          "additionalProperties": {
+            "allOf": [
+              {
+                "$ref": "config_v3.nodefaults.schema.json#/components/schemas/codeLanguage"
+              },
+              {
+                "required": [
+                  "file",
+                  "run"
+                ]
+              }
+            ]
+          }
+        },
         "cacheDir": {
           "type": "string",
           "minLength": 1,
@@ -18152,6 +18381,29 @@
       },
       "components": {
         "schemas": {
+          "codeLanguage": {
+            "type": "object",
+            "additionalProperties": false,
+            "dependencies": {
+              "compile": [
+                "run"
+              ]
+            },
+            "properties": {
+              "file": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9_][A-Za-z0-9._+-]*$"
+              },
+              "run": {
+                "type": "string",
+                "pattern": "\\S"
+              },
+              "compile": {
+                "type": "string",
+                "pattern": "\\S"
+              }
+            }
+          },
           "environment": {
             "type": "object",
             "readOnly": true,

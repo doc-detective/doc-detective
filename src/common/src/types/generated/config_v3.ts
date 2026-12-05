@@ -853,6 +853,281 @@ export interface Config {
    */
   shell?: "bash" | "cmd" | "powershell";
   /**
+   * Languages `runCode` can run, by name. A key that's a built-in language's name changes how that language runs. Any other key adds a language, and needs `file` and `run`.
+   */
+  codeLanguages?: {
+    /**
+     * How `runCode` runs a language. In `compile` and `run`, `{file}` is the code's file, `{dir}` is its temporary folder, and `{output}` is where to write a program, with `.exe` on Windows. Each is an absolute path, quoted when needed. The commands run in `bash`, Git Bash on Windows.
+     */
+    bash?: {
+      /**
+       * File name to save the code under, with its extension and no folder, like `main.lua`. Letters, digits, `.`, `_`, `-`, and `+` only.
+       */
+      file?: string;
+      /**
+       * Command that runs the code. The step's `args` follow it. On a built-in language, it replaces the built-in's compile command too.
+       */
+      run?: string;
+      /**
+       * Command to run before `run`. If it returns a non-zero exit code, the step fails and `run` doesn't run.
+       */
+      compile?: string;
+    };
+    /**
+     * How `runCode` runs a language. In `compile` and `run`, `{file}` is the code's file, `{dir}` is its temporary folder, and `{output}` is where to write a program, with `.exe` on Windows. Each is an absolute path, quoted when needed. The commands run in `bash`, Git Bash on Windows.
+     */
+    c?: {
+      /**
+       * File name to save the code under, with its extension and no folder, like `main.lua`. Letters, digits, `.`, `_`, `-`, and `+` only.
+       */
+      file?: string;
+      /**
+       * Command that runs the code. The step's `args` follow it. On a built-in language, it replaces the built-in's compile command too.
+       */
+      run?: string;
+      /**
+       * Command to run before `run`. If it returns a non-zero exit code, the step fails and `run` doesn't run.
+       */
+      compile?: string;
+    };
+    /**
+     * How `runCode` runs a language. In `compile` and `run`, `{file}` is the code's file, `{dir}` is its temporary folder, and `{output}` is where to write a program, with `.exe` on Windows. Each is an absolute path, quoted when needed. The commands run in `bash`, Git Bash on Windows.
+     */
+    cpp?: {
+      /**
+       * File name to save the code under, with its extension and no folder, like `main.lua`. Letters, digits, `.`, `_`, `-`, and `+` only.
+       */
+      file?: string;
+      /**
+       * Command that runs the code. The step's `args` follow it. On a built-in language, it replaces the built-in's compile command too.
+       */
+      run?: string;
+      /**
+       * Command to run before `run`. If it returns a non-zero exit code, the step fails and `run` doesn't run.
+       */
+      compile?: string;
+    };
+    /**
+     * How `runCode` runs a language. In `compile` and `run`, `{file}` is the code's file, `{dir}` is its temporary folder, and `{output}` is where to write a program, with `.exe` on Windows. Each is an absolute path, quoted when needed. The commands run in `bash`, Git Bash on Windows.
+     */
+    csharp?: {
+      /**
+       * File name to save the code under, with its extension and no folder, like `main.lua`. Letters, digits, `.`, `_`, `-`, and `+` only.
+       */
+      file?: string;
+      /**
+       * Command that runs the code. The step's `args` follow it. On a built-in language, it replaces the built-in's compile command too.
+       */
+      run?: string;
+      /**
+       * Command to run before `run`. If it returns a non-zero exit code, the step fails and `run` doesn't run.
+       */
+      compile?: string;
+    };
+    /**
+     * How `runCode` runs a language. In `compile` and `run`, `{file}` is the code's file, `{dir}` is its temporary folder, and `{output}` is where to write a program, with `.exe` on Windows. Each is an absolute path, quoted when needed. The commands run in `bash`, Git Bash on Windows.
+     */
+    go?: {
+      /**
+       * File name to save the code under, with its extension and no folder, like `main.lua`. Letters, digits, `.`, `_`, `-`, and `+` only.
+       */
+      file?: string;
+      /**
+       * Command that runs the code. The step's `args` follow it. On a built-in language, it replaces the built-in's compile command too.
+       */
+      run?: string;
+      /**
+       * Command to run before `run`. If it returns a non-zero exit code, the step fails and `run` doesn't run.
+       */
+      compile?: string;
+    };
+    /**
+     * How `runCode` runs a language. In `compile` and `run`, `{file}` is the code's file, `{dir}` is its temporary folder, and `{output}` is where to write a program, with `.exe` on Windows. Each is an absolute path, quoted when needed. The commands run in `bash`, Git Bash on Windows.
+     */
+    java?: {
+      /**
+       * File name to save the code under, with its extension and no folder, like `main.lua`. Letters, digits, `.`, `_`, `-`, and `+` only.
+       */
+      file?: string;
+      /**
+       * Command that runs the code. The step's `args` follow it. On a built-in language, it replaces the built-in's compile command too.
+       */
+      run?: string;
+      /**
+       * Command to run before `run`. If it returns a non-zero exit code, the step fails and `run` doesn't run.
+       */
+      compile?: string;
+    };
+    /**
+     * How `runCode` runs a language. In `compile` and `run`, `{file}` is the code's file, `{dir}` is its temporary folder, and `{output}` is where to write a program, with `.exe` on Windows. Each is an absolute path, quoted when needed. The commands run in `bash`, Git Bash on Windows.
+     */
+    javascript?: {
+      /**
+       * File name to save the code under, with its extension and no folder, like `main.lua`. Letters, digits, `.`, `_`, `-`, and `+` only.
+       */
+      file?: string;
+      /**
+       * Command that runs the code. The step's `args` follow it. On a built-in language, it replaces the built-in's compile command too.
+       */
+      run?: string;
+      /**
+       * Command to run before `run`. If it returns a non-zero exit code, the step fails and `run` doesn't run.
+       */
+      compile?: string;
+    };
+    /**
+     * How `runCode` runs a language. In `compile` and `run`, `{file}` is the code's file, `{dir}` is its temporary folder, and `{output}` is where to write a program, with `.exe` on Windows. Each is an absolute path, quoted when needed. The commands run in `bash`, Git Bash on Windows.
+     */
+    kotlin?: {
+      /**
+       * File name to save the code under, with its extension and no folder, like `main.lua`. Letters, digits, `.`, `_`, `-`, and `+` only.
+       */
+      file?: string;
+      /**
+       * Command that runs the code. The step's `args` follow it. On a built-in language, it replaces the built-in's compile command too.
+       */
+      run?: string;
+      /**
+       * Command to run before `run`. If it returns a non-zero exit code, the step fails and `run` doesn't run.
+       */
+      compile?: string;
+    };
+    /**
+     * How `runCode` runs a language. In `compile` and `run`, `{file}` is the code's file, `{dir}` is its temporary folder, and `{output}` is where to write a program, with `.exe` on Windows. Each is an absolute path, quoted when needed. The commands run in `bash`, Git Bash on Windows.
+     */
+    php?: {
+      /**
+       * File name to save the code under, with its extension and no folder, like `main.lua`. Letters, digits, `.`, `_`, `-`, and `+` only.
+       */
+      file?: string;
+      /**
+       * Command that runs the code. The step's `args` follow it. On a built-in language, it replaces the built-in's compile command too.
+       */
+      run?: string;
+      /**
+       * Command to run before `run`. If it returns a non-zero exit code, the step fails and `run` doesn't run.
+       */
+      compile?: string;
+    };
+    /**
+     * How `runCode` runs a language. In `compile` and `run`, `{file}` is the code's file, `{dir}` is its temporary folder, and `{output}` is where to write a program, with `.exe` on Windows. Each is an absolute path, quoted when needed. The commands run in `bash`, Git Bash on Windows.
+     */
+    powershell?: {
+      /**
+       * File name to save the code under, with its extension and no folder, like `main.lua`. Letters, digits, `.`, `_`, `-`, and `+` only.
+       */
+      file?: string;
+      /**
+       * Command that runs the code. The step's `args` follow it. On a built-in language, it replaces the built-in's compile command too.
+       */
+      run?: string;
+      /**
+       * Command to run before `run`. If it returns a non-zero exit code, the step fails and `run` doesn't run.
+       */
+      compile?: string;
+    };
+    /**
+     * How `runCode` runs a language. In `compile` and `run`, `{file}` is the code's file, `{dir}` is its temporary folder, and `{output}` is where to write a program, with `.exe` on Windows. Each is an absolute path, quoted when needed. The commands run in `bash`, Git Bash on Windows.
+     */
+    python?: {
+      /**
+       * File name to save the code under, with its extension and no folder, like `main.lua`. Letters, digits, `.`, `_`, `-`, and `+` only.
+       */
+      file?: string;
+      /**
+       * Command that runs the code. The step's `args` follow it. On a built-in language, it replaces the built-in's compile command too.
+       */
+      run?: string;
+      /**
+       * Command to run before `run`. If it returns a non-zero exit code, the step fails and `run` doesn't run.
+       */
+      compile?: string;
+    };
+    /**
+     * How `runCode` runs a language. In `compile` and `run`, `{file}` is the code's file, `{dir}` is its temporary folder, and `{output}` is where to write a program, with `.exe` on Windows. Each is an absolute path, quoted when needed. The commands run in `bash`, Git Bash on Windows.
+     */
+    ruby?: {
+      /**
+       * File name to save the code under, with its extension and no folder, like `main.lua`. Letters, digits, `.`, `_`, `-`, and `+` only.
+       */
+      file?: string;
+      /**
+       * Command that runs the code. The step's `args` follow it. On a built-in language, it replaces the built-in's compile command too.
+       */
+      run?: string;
+      /**
+       * Command to run before `run`. If it returns a non-zero exit code, the step fails and `run` doesn't run.
+       */
+      compile?: string;
+    };
+    /**
+     * How `runCode` runs a language. In `compile` and `run`, `{file}` is the code's file, `{dir}` is its temporary folder, and `{output}` is where to write a program, with `.exe` on Windows. Each is an absolute path, quoted when needed. The commands run in `bash`, Git Bash on Windows.
+     */
+    rust?: {
+      /**
+       * File name to save the code under, with its extension and no folder, like `main.lua`. Letters, digits, `.`, `_`, `-`, and `+` only.
+       */
+      file?: string;
+      /**
+       * Command that runs the code. The step's `args` follow it. On a built-in language, it replaces the built-in's compile command too.
+       */
+      run?: string;
+      /**
+       * Command to run before `run`. If it returns a non-zero exit code, the step fails and `run` doesn't run.
+       */
+      compile?: string;
+    };
+    /**
+     * How `runCode` runs a language. In `compile` and `run`, `{file}` is the code's file, `{dir}` is its temporary folder, and `{output}` is where to write a program, with `.exe` on Windows. Each is an absolute path, quoted when needed. The commands run in `bash`, Git Bash on Windows.
+     */
+    typescript?: {
+      /**
+       * File name to save the code under, with its extension and no folder, like `main.lua`. Letters, digits, `.`, `_`, `-`, and `+` only.
+       */
+      file?: string;
+      /**
+       * Command that runs the code. The step's `args` follow it. On a built-in language, it replaces the built-in's compile command too.
+       */
+      run?: string;
+      /**
+       * Command to run before `run`. If it returns a non-zero exit code, the step fails and `run` doesn't run.
+       */
+      compile?: string;
+    };
+    [k: string]:
+      | ({
+          /**
+           * File name to save the code under, with its extension and no folder, like `main.lua`. Letters, digits, `.`, `_`, `-`, and `+` only.
+           */
+          file?: string;
+          /**
+           * Command that runs the code. The step's `args` follow it. On a built-in language, it replaces the built-in's compile command too.
+           */
+          run?: string;
+          /**
+           * Command to run before `run`. If it returns a non-zero exit code, the step fails and `run` doesn't run.
+           */
+          compile?: string;
+        } & {
+          [k: string]: unknown;
+        })
+      | {
+          /**
+           * File name to save the code under, with its extension and no folder, like `main.lua`. Letters, digits, `.`, `_`, `-`, and `+` only.
+           */
+          file?: string;
+          /**
+           * Command that runs the code. The step's `args` follow it. On a built-in language, it replaces the built-in's compile command too.
+           */
+          run?: string;
+          /**
+           * Command to run before `run`. If it returns a non-zero exit code, the step fails and `run` doesn't run.
+           */
+          compile?: string;
+        }
+      | undefined;
+  };
+  /**
    * Directory for lazy-installed runtime assets (heavy npm packages, browser binaries, ffmpeg). Defaults to `$XDG_CACHE_HOME/doc-detective` (`%LOCALAPPDATA%\doc-detective` on Windows), or `~/.cache/doc-detective`. An existing `~/.doc-detective` keeps being used. A relative path resolves against the config file. `DOC_DETECTIVE_CACHE_DIR` and `--cache-dir` override it, in that order.
    */
   cacheDir?: string;

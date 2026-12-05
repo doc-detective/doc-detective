@@ -2207,7 +2207,7 @@ async function runSpecs({ resolvedTests }: { resolvedTests: any }) {
         }
         if (entry?.tempPath) {
           try {
-            fs.unlinkSync(entry.tempPath);
+            fs.rmSync(entry.tempPath, { recursive: true, force: true });
           } catch {
             // best-effort
           }
