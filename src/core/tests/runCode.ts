@@ -1,6 +1,15 @@
 import { validate } from "../../common/src/validate.js";
-import { spawnCommand, log, resolveShellExecutable, invalidStepMessage } from "../utils.js";
+import { spawnCommand, log, invalidStepMessage } from "../utils.js";
 import { runShell } from "./runShell.js";
+import { buildConditionContext, evaluateImplicitAssertions } from "../routing.js";
+import {
+  BUILT_IN_LANGUAGES,
+  TOOL_NAMES,
+  PROBE_ARGS,
+  resolveLanguage,
+  expandCommand,
+  prepareSource,
+} from "./runCodeLanguages.js";
 import fs from "node:fs";
 import path from "node:path";
 import os from "node:os";
@@ -65,44 +74,27 @@ function pathNodeIsCurrentNode(
   return false;
 }
 
-// Create a temporary script file
-function createTempScript(code: string, language: string) {
-  let extension;
-  switch (language) {
-    case "python":
-    case "py":
-      extension = ".py";
-      break;
-    case "javascript":
-    case "js":
-    case "node":
-      extension = ".js";
-      break;
-    case "bash":
-      extension = ".sh";
-      break;
-    // The runCode_v3 schema restricts `language` to python/py/bash/javascript/js, all
-    // handled above, so this default is unreachable through validated input
-    // (ADR 01017).
-    /* c8 ignore next 2 */
-    default:
-      extension = "";
+// The first of a tool's commands that runs, or undefined. A `node` that is
+// the running Node needs no probe.
+async function findTool(alternatives: string[]): Promise<string | undefined> {
+  for (const command of alternatives) {
+    if (command === "node" && pathNodeIsCurrentNode()) return command;
+    const probe = await spawnCommand(command, PROBE_ARGS[command] ?? ["--version"]);
+    if (probe.exitCode === 0) return command;
   }
-  const tmpDir = os.tmpdir();
-  const tmpFile = path.join(tmpDir, `doc-detective-${Date.now()}${extension}`);
-  try {
-    fs.writeFileSync(tmpFile, code);
-  } catch (error: any) {
-    throw new Error(`Failed to create temporary script: ${error.message}`);
-  }
-  return tmpFile;
+  return undefined;
 }
 
-// Run gather, compile, and run code. When `step.runCode.background` is set (an
-// object with a `name` and optional `waitUntil`), the script is started as a
-// long-running process via runShell and the temp script
-// is kept on disk (deletion deferred to teardown) so the interpreter can keep
-// reading it.
+function orList(items: string[]): string {
+  const quoted = items.map((item) => `\`${item}\``);
+  if (quoted.length < 3) return quoted.join(" or ");
+  return `${quoted.slice(0, -1).join(", ")}, or ${quoted.at(-1)}`;
+}
+
+// Write the step's code to its own temp folder, compile it if the language
+// compiles, then run it through runShell (ADR 01259). When
+// `step.runCode.background` is set, the program starts as a background process
+// and its folder is kept until teardown (closeSurface or the run-end sweep).
 async function runCode({
   config,
   step,
@@ -129,178 +121,143 @@ async function runCode({
   }
   // The effective step: defaults filled (ADR 01167).
   step = isValidStep.object;
+  const code = step.runCode;
+  const platform = os.platform();
 
-  // Create temporary script file
-  let scriptPath;
-  try {
-    scriptPath = createTempScript(step.runCode.code, step.runCode.language);
-  } catch (error: any) {
+  const language = resolveLanguage(code.language, config?.codeLanguages, platform);
+  if (!language) {
     result.status = "FAIL";
-    result.description = error.message;
+    result.description = `Couldn't run \`${code.language}\` code. Use a built-in language (${BUILT_IN_LANGUAGES.map((name) => `\`${name}\``).join(", ")}) or define \`${code.language}\` in \`codeLanguages\`.`;
     return result;
   }
-  log(config, "debug", `Created temporary script at: ${scriptPath}`);
 
-  // When the script is started in the background it is still being read by the
-  // interpreter after runShell returns, so its temp file must outlive this
-  // call. Teardown (closeSurface / run-end sweep) deletes it instead.
+  // Find each tool the language needs. TypeScript runs on this Node.
+  const tools: Record<string, string> = { node: process.execPath };
+  for (const [key, alternatives] of Object.entries(language.tools)) {
+    const found = await findTool(alternatives);
+    if (!found) {
+      result.status = "FAIL";
+      result.description = `Couldn't find ${orList(alternatives)}, which \`${language.name}\` code needs. Install ${TOOL_NAMES[key] ?? key} and add it to your PATH.`;
+      return result;
+    }
+    tools[key] = found;
+  }
+  for (const [key, min] of Object.entries(language.minVersion ?? {})) {
+    const probe = await spawnCommand(tools[key], ["--version"]);
+    const version = probe.stdout.trim();
+    if (!(parseInt(version, 10) >= min)) {
+      result.status = "FAIL";
+      result.description = `Couldn't run \`${language.name}\` code. It needs ${TOOL_NAMES[key] ?? key} ${min} or later, and \`${tools[key]}\` is ${version || "an unknown version"}. Update it.`;
+      return result;
+    }
+  }
+
+  const shell = language.shell === "bash" || platform !== "win32" ? "bash" : "cmd";
+  let dir: string | undefined;
+  // A background program still runs after this returns, so teardown removes
+  // its folder instead.
   let deferTempCleanup = false;
-
   try {
-    if (!step.runCode.command) {
-      const lang = step.runCode.language.toLowerCase();
-      switch (lang) {
-        case "python":
-        case "py":
-          step.runCode.command = "python";
-          break;
-        case "javascript":
-        case "js":
-        case "node":
-          step.runCode.command = "node";
-          break;
-        case "bash":
-        default:
-          step.runCode.command = "bash";
-          break;
-      }
-    }
-    let command = step.runCode.command;
-    // runCode's contract is "run this code with its interpreter" — the
-    // config-level `shell` default must not change how the interpreter is
-    // invoked, so the generated runShell step pins its shell explicitly:
-    //   - bash scripts run THROUGH the bash shell (on Windows that resolves
-    //     Git Bash and prepends its toolbox to PATH, so the script sees the
-    //     same environment runShell's default gives it);
-    //   - other interpreters (python/node) pin the platform-native shell on
-    //     Windows so a Git-less host never pays a bash install for a step
-    //     that doesn't need bash, and bash elsewhere (the runner default).
-    const wantsBash =
-      command === "bash" || step.runCode.language?.toLowerCase() === "bash";
-    const interpreterShell =
-      wantsBash ? "bash" : os.platform() === "win32" ? "cmd" : "bash";
-    // When the interpreter itself is bash on Windows, resolve the same Git
-    // Bash runShell's `bash` shell uses (never `System32\bash.exe` — the WSL
-    // launcher), lazily installing it when absent. The resolver verifies the
-    // binary by execution, so the generic `--version` probe below is
-    // redundant for this path.
-    let commandPreverified = false;
-    if (os.platform() === "win32" && command === "bash") {
-      try {
-        command = await resolveShellExecutable("bash", {
-          cacheDir: config?.cacheDir,
-        });
-        commandPreverified = true;
-      } catch (error: any) {
-        result.status = "FAIL";
-        result.description = `Couldn't resolve bash on Windows: ${error.message}`;
-        return result;
-      }
-    }
-    // The interpreter command travels through a bash command string on this
-    // branch (resolved above OR a user-supplied Windows path via
-    // `runCode.command`): bash strips unquoted backslashes, so hand it the
-    // separator every shell accepts, and quote paths containing spaces so
-    // `C:/Program Files/...` stays one token.
-    if (os.platform() === "win32" && interpreterShell === "bash") {
-      command = command.replace(/\\/g, "/");
-      if (/\s/.test(command) && !command.startsWith('"')) {
-        command = `"${command}"`;
-      }
-    }
-    // Make sure the command is available. A bare `node` that resolves to the
-    // running Node needs no probe: it's this process's own binary.
-    if (!commandPreverified && command === "node" && pathNodeIsCurrentNode()) {
-      commandPreverified = true;
-    }
-    if (!commandPreverified) {
-      const commandExists = await spawnCommand(command, ["--version"]);
-      if (commandExists.exitCode !== 0) {
-        result.status = "FAIL";
-        result.description = `Command ${command} is unavailable. Make sure it's installed and in your PATH.`;
-        return result;
-      }
-    }
-
-    // Prepare shell command using the resolved command.
-    // BUG #1 FIX: previously only {command,args} were forwarded, so the
-    // runCode-level exitCodes/stdio/maxVariation/overwrite/path/timeout/
-    // workingDirectory options were silently DROPPED (e.g. `exitCodes:[1]` had
-    // no effect and the step FAILed on a non-zero exit). Forward every option
-    // runShell honors so they actually take effect. Spec path resolution
-    // (resolvePaths) already folded `directory` into an absolute `path`, as it
-    // does for runShell, so an absolute `path` is forwarded as-is. A relative
-    // one (programmatic runStep skips resolvePaths) is joined onto `directory`.
-    // The script path travels through a shell as part of the command string
-    // (runShell joins command + args with spaces): use the separator every
-    // shell accepts on Windows (bash strips unquoted backslashes), and quote
-    // it so a temp dir containing spaces stays one token.
-    let scriptArg = scriptPath;
-    if (os.platform() === "win32") scriptArg = scriptArg.replace(/\\/g, "/");
-    if (/\s/.test(scriptArg)) scriptArg = `"${scriptArg}"`;
-    const runShellOptions: any = {
-      command,
-      args: [scriptArg, ...step.runCode.args],
-      shell: interpreterShell,
-      exitCodes: step.runCode.exitCodes,
-      workingDirectory: step.runCode.workingDirectory,
-      maxVariation: step.runCode.maxVariation,
-      overwrite: step.runCode.overwrite,
-      timeout: step.runCode.timeout,
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), "doc-detective-"));
+    const source = prepareSource(language, code.code);
+    const values: Record<string, string> = {
+      ...tools,
+      file: path.join(dir, source.file),
+      dir,
+      output: path.join(dir, platform === "win32" ? "main.exe" : "main"),
     };
-    if (typeof step.runCode.stdio !== "undefined")
-      runShellOptions.stdio = step.runCode.stdio;
-    if (typeof step.runCode.path !== "undefined")
-      runShellOptions.path =
-        step.runCode.directory && !path.isAbsolute(step.runCode.path)
-          ? path.join(step.runCode.directory, step.runCode.path)
-          : step.runCode.path;
-    // Forward the background object (name + waitUntil) so runShell starts and
-    // registers the process.
-    if (step.runCode.background) {
-      runShellOptions.background = step.runCode.background;
-    }
-    const shellStep: any = { runShell: runShellOptions };
+    fs.writeFileSync(values.file, source.code);
+    log(config, "debug", `Wrote the ${language.name} code to ${values.file}`);
 
-    // Execute script using runShell
+    const shellOptions = {
+      shell,
+      timeout: code.timeout,
+      workingDirectory: code.workingDirectory,
+    };
+
+    let compiled: any;
+    if (language.compile) {
+      const compileResult = await runShell({
+        config,
+        step: {
+          runShell: {
+            ...shellOptions,
+            command: expandCommand(language.compile, values, platform),
+            exitCodes: [0],
+          },
+        },
+      });
+      if (compileResult.status !== "PASS") {
+        const shown = expandCommand(language.compile, tools, platform);
+        result.status = "FAIL";
+        result.outputs = { compiled: false, exitCode: compileResult.outputs.exitCode, stdio: compileResult.outputs.stdio };
+        result.description = /^Command timed out/.test(compileResult.description)
+          ? `Couldn't compile the \`${language.name}\` code within ${code.timeout} ms. To allow more time, raise \`timeout\`.`
+          : typeof compileResult.outputs.exitCode === "number"
+          ? `Couldn't compile the \`${language.name}\` code. \`${shown}\` returned exit code ${compileResult.outputs.exitCode}. Its output is in \`outputs.stdio\`.`
+          : compileResult.description;
+        const specs: any[] = [
+          { statement: "$$outputs.compiled == true", severity: "fail" },
+          { statement: `$$outputs.exitCode oneOf ${JSON.stringify(code.exitCodes)}`, severity: "fail" },
+        ];
+        if (code.stdio) specs.push({ statement: "$$outputs.stdioMatches == true", severity: "fail" });
+        const evaluated = await evaluateImplicitAssertions(specs, buildConditionContext({ outputs: result.outputs }));
+        result.assertions = evaluated.assertions;
+        return result;
+      }
+      compiled = await evaluateImplicitAssertions(
+        [{ statement: "$$outputs.compiled == true", severity: "fail" }],
+        buildConditionContext({ outputs: { compiled: true } })
+      );
+    }
+
+    // Forward every option runShell honors. Spec path resolution already made
+    // `path` absolute; a relative one (programmatic runStep) joins `directory`.
+    const runShellOptions: any = {
+      ...shellOptions,
+      command: expandCommand(language.run, values, platform),
+      args: code.args,
+      exitCodes: code.exitCodes,
+      maxVariation: code.maxVariation,
+      overwrite: code.overwrite,
+    };
+    if (typeof code.stdio !== "undefined") runShellOptions.stdio = code.stdio;
+    if (typeof code.path !== "undefined")
+      runShellOptions.path =
+        code.directory && !path.isAbsolute(code.path)
+          ? path.join(code.directory, code.path)
+          : code.path;
+    if (code.background) runShellOptions.background = code.background;
+
     const shellResult = await runShell({
-      config: config,
-      step: shellStep,
+      config,
+      step: { runShell: runShellOptions },
       driver,
       processRegistry,
     });
 
-    // Copy results, including the articulated assertion records so runCode
-    // reports the same implicit assertions runShell produces.
     result.status = shellResult.status;
     result.description = shellResult.description;
-    result.outputs = {...result.outputs, ...shellResult.outputs};
-    if (typeof shellResult.assertions !== "undefined")
-      result.assertions = shellResult.assertions;
+    result.outputs = { ...(compiled ? { compiled: true } : {}), ...shellResult.outputs };
+    if (compiled || typeof shellResult.assertions !== "undefined")
+      result.assertions = [...(compiled?.assertions ?? []), ...(shellResult.assertions ?? [])];
 
-    // On a successful background start, keep the temp script and hand its path
-    // to the registry entry so teardown removes it after the process is killed.
-    if (step.runCode.background && shellResult.status === "PASS") {
+    if (code.background && shellResult.status === "PASS") {
       deferTempCleanup = true;
-      const entry = processRegistry?.get(step.runCode.background.name);
-      if (entry) entry.tempPath = scriptPath;
+      const entry = processRegistry?.get(code.background.name);
+      if (entry) entry.tempPath = dir;
     }
-    // Defensive catch around the command dispatch + runShell call. runShell
-    // surfaces its own failures as a FAIL result rather than throwing, and the
-    // dispatch above is pure string work, so no hermetic input drives execution
-    // into this catch; it guards against an unexpected throw only (ADR 01017).
-    /* c8 ignore next 4 */
+    // runShell reports its own failures as a FAIL result, so this guards only
+    // against an unexpected throw, such as a temp folder that can't be written.
   } catch (error: any) {
     result.status = "FAIL";
-    result.description = error.message;
+    result.description = `Couldn't run the \`${language.name}\` code: ${error.message}`;
   } finally {
-    // Clean up temporary script file unless a background process still needs it.
-    if (!deferTempCleanup) {
+    if (dir && !deferTempCleanup) {
       try {
-        fs.unlinkSync(scriptPath!);
-        log(config, "debug", `Removed temporary script: ${scriptPath}`);
-      } catch (error: any) {
-        log(config, "warning", `Failed to remove temporary script: ${scriptPath}`);
+        fs.rmSync(dir, { recursive: true, force: true });
+      } catch {
+        log(config, "warning", `Couldn't remove the temporary folder ${dir}.`);
       }
     }
   }

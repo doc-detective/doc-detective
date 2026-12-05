@@ -132,3 +132,91 @@ describe("runCode languages", function () {
     });
   });
 });
+
+describe("runCode runner", function () {
+  this.timeout(60000);
+  const config = { logLevel: "silent" };
+  const run = (runCode, extra = {}) =>
+    import("../dist/core/tests/runCode.js").then((m) =>
+      m.runCode({ config: { ...config, ...extra }, step: { runCode } })
+    );
+  const find = (assertions, token) => (assertions || []).find((a) => a.statement.includes(token));
+
+  it("fails an unknown language at run time", async function () {
+    const result = await run({ language: "kotln", code: "x" });
+    assert.equal(result.status, "FAIL");
+    assert.match(result.description, /^Couldn't run `kotln` code\. Use a built-in language \(`bash`, `c`, .*\) or define `kotln` in `codeLanguages`\.$/);
+  });
+
+  it("runs TypeScript on the running Node", async function () {
+    const result = await run({ language: "ts", code: "const n: number = 2;\nconsole.log(`two ${n}`);", stdio: "two 2" });
+    assert.equal(result.status, "PASS", result.description);
+  });
+
+  it("runs a codeLanguages language", async function () {
+    const result = await run(
+      { language: "echoer", code: "hi from file", args: ["x"], stdio: "hi from file x" },
+      { codeLanguages: { echoer: { file: "in.txt", run: "echo \"$(cat {file})\"" } } }
+    );
+    assert.equal(result.status, "PASS", result.description);
+  });
+
+  it("compiles, then runs, and asserts the compile first", async function () {
+    const result = await run(
+      { language: "built", code: "x", stdio: "ran" },
+      { codeLanguages: { built: { file: "a.txt", compile: "cp {file} {dir}/b.txt", run: "test -f {dir}/b.txt && echo ran" } } }
+    );
+    assert.equal(result.status, "PASS", result.description);
+    assert.equal(result.outputs.compiled, true);
+    assert.equal(result.assertions[0].statement, "$$outputs.compiled == true");
+    assert.equal(result.assertions[0].result, "PASS");
+    assert.ok(find(result.assertions, "exitCode"));
+  });
+
+  it("fails a compile error whatever exitCodes says, and doesn't run", async function () {
+    const result = await run(
+      { language: "broken", code: "x", exitCodes: [4], stdio: "ran" },
+      { codeLanguages: { broken: { file: "a.txt", compile: "echo nope >&2; exit 4", run: "echo ran" } } }
+    );
+    assert.equal(result.status, "FAIL");
+    assert.equal(result.description, "Couldn't compile the `broken` code. `echo nope >&2; exit 4` returned exit code 4. Its output is in `outputs.stdio`.");
+    assert.equal(result.outputs.compiled, false);
+    assert.equal(result.outputs.exitCode, 4);
+    assert.match(result.outputs.stdio.stderr, /nope/);
+    assert.equal(result.assertions[0].result, "FAIL");
+    assert.ok(result.assertions.slice(1).every((a) => a.result === "SKIPPED"));
+  });
+
+  it("fails a compile that runs past timeout", async function () {
+    const result = await run(
+      { language: "slow", code: "x", timeout: 300 },
+      { codeLanguages: { slow: { file: "a.txt", compile: "sleep 5", run: "echo ran" } } }
+    );
+    assert.equal(result.status, "FAIL");
+    assert.equal(result.description, "Couldn't compile the `slow` code within 300 ms. To allow more time, raise `timeout`.");
+  });
+
+  it("fails a missing toolchain with an environment message", async function () {
+    const saved = process.env.PATH;
+    process.env.PATH = "";
+    try {
+      const result = await run({ language: "go", code: "package main" });
+      assert.equal(result.status, "FAIL");
+      assert.equal(result.description, "Couldn't find `go`, which `go` code needs. Install Go and add it to your PATH.");
+    } finally {
+      process.env.PATH = saved;
+    }
+  });
+
+  it("gives each step its own temp folder and removes it", async function () {
+    const result = await run(
+      { language: "where", code: "x" },
+      { codeLanguages: { where: { file: "a.txt", run: "cd {dir} && pwd -W 2>/dev/null || pwd" } } }
+    );
+    assert.equal(result.status, "PASS", result.description);
+    const dir = result.outputs.stdio.stdout.trim();
+    assert.match(dir, /doc-detective-/);
+    const fs = await import("node:fs");
+    assert.equal(fs.existsSync(dir), false);
+  });
+});

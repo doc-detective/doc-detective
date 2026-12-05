@@ -4,7 +4,7 @@
 // A command template uses `{file}`, `{dir}`, `{output}`, and one placeholder
 // per tool. Each tool lists the commands to try, first found wins.
 
-export { BUILT_IN_LANGUAGES, resolveLanguage, expandCommand, prepareSource };
+export { BUILT_IN_LANGUAGES, TOOL_NAMES, PROBE_ARGS, resolveLanguage, expandCommand, prepareSource };
 export type { Language };
 
 type Language = {
@@ -66,7 +66,21 @@ function builtIns(platform: string): Record<string, Omit<Language, "name">> {
   };
 }
 
-const BUILT_IN_LANGUAGES = Object.keys(builtIns("linux"));
+const BUILT_IN_LANGUAGES = Object.keys(builtIns("linux")).sort();
+
+// What to tell someone to install, by placeholder.
+const TOOL_NAMES: Record<string, string> = {
+  python: "Python", node: "Node.js", go: "Go", javac: "a JDK", java: "Java",
+  dotnet: "the .NET SDK", ruby: "Ruby", php: "PHP", rustc: "Rust",
+  pwsh: "PowerShell", kotlinc: "the Kotlin compiler", cc: "a C compiler", cxx: "a C++ compiler",
+};
+
+// Arguments that make a command print its version and exit 0.
+const PROBE_ARGS: Record<string, string[]> = {
+  go: ["version"],
+  kotlinc: ["-version"],
+  powershell: ["-NoProfile", "-Command", "exit 0"],
+};
 
 // The language a step names, with any codeLanguages entry applied, or null.
 function resolveLanguage(language: string, codeLanguages: Record<string, any> = {}, platform: string = process.platform): Language | null {
