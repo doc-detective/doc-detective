@@ -62,8 +62,8 @@ function builtIns(platform: string): Record<string, Omit<Language, "name">> {
     },
     kotlin: {
       file: "main.kt",
-      compile: "{kotlinc} {file} -include-runtime -d {dir}/main.jar",
-      run: "{java} -jar {dir}/main.jar",
+      compile: "{kotlinc} {file} -include-runtime -d {jar}",
+      run: "{java} -jar {jar}",
       tools: { kotlinc: ["kotlinc"], java: ["java"] },
       shell: native,
     },

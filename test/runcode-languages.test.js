@@ -112,6 +112,13 @@ describe("runCode languages", function () {
     });
   });
 
+  it("keeps every path a whole placeholder, so quoting a path with spaces holds", function () {
+    for (const name of BUILT_IN_LANGUAGES) {
+      const { compile = "", run } = resolveLanguage(name, {}, "win32");
+      assert.doesNotMatch(`${compile} ${run}`, /\}[/\\]/, name);
+    }
+  });
+
   it("needs Java 11 for source-file mode and .NET 10", function () {
     assert.deepEqual(resolveLanguage("java", {}, "linux").minVersion, { java: 11 });
     assert.deepEqual(resolveLanguage("csharp", {}, "linux").minVersion, { dotnet: 10 });

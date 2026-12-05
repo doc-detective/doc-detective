@@ -166,6 +166,7 @@ async function runCode({
       file: path.join(dir, source.file),
       dir,
       output: path.join(dir, platform === "win32" ? "main.exe" : "main"),
+      jar: path.join(dir, "main.jar"),
     };
     fs.writeFileSync(values.file, source.code);
     log(config, "debug", `Wrote the ${language.name} code to ${values.file}`);
