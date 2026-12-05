@@ -120,6 +120,8 @@ function stripBlockComments(code: string): string {
 function prepareSource(language: Language, code: string): { file: string; code: string } {
   let file = language.file;
   if (language.name === "java" && file === "Main.java") {
+    // Splitting on `//` also cuts URLs in strings. That only matters when one
+    // precedes the class name, and then the file falls back to Main.java.
     const bare = stripBlockComments(code).split("\n").map((line) => line.split("//")[0]).join("\n");
     const publicClass = bare.match(/\bpublic\s+(?:(?:final|abstract|static|sealed|non-sealed)\s+)*(?:class|interface|enum|record)\s+([A-Za-z_$][\w$]*)/);
     if (publicClass) file = `${publicClass[1]}.java`;

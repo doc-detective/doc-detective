@@ -1,6 +1,6 @@
 import { validate } from "../../common/src/validate.js";
 import { spawnCommand, log, invalidStepMessage } from "../utils.js";
-import { runShell } from "./runShell.js";
+import { runShell, TIMED_OUT } from "./runShell.js";
 import { buildConditionContext, evaluateImplicitAssertions } from "../routing.js";
 import {
   BUILT_IN_LANGUAGES,
@@ -144,7 +144,7 @@ async function runCode({
   }
   for (const [key, min] of Object.entries(language.minVersion ?? {})) {
     const probe = await spawnCommand(tools[key], ["--version"]);
-    const version = probe.stdout.trim();
+    const version = probe.exitCode === 0 ? probe.stdout.trim() : "";
     if (!(parseInt(version, 10) >= min)) {
       result.status = "FAIL";
       result.description = `Couldn't run \`${language.name}\` code. It needs ${TOOL_NAMES[key] ?? key} ${min} or later, and \`${tools[key]}\` is ${version || "an unknown version"}. Update it.`;
@@ -188,10 +188,12 @@ async function runCode({
         },
       });
       if (compileResult.status !== "PASS") {
+        // Only the tools are filled in: `{file}` and `{output}` stay as
+        // placeholders, so the message doesn't carry long temp paths.
         const shown = expandCommand(language.compile, tools, platform);
         result.status = "FAIL";
         result.outputs = { compiled: false, exitCode: compileResult.outputs.exitCode, stdio: compileResult.outputs.stdio };
-        result.description = /^Command timed out/.test(compileResult.description)
+        result.description = String(compileResult.description).startsWith(TIMED_OUT)
           ? `Couldn't compile the \`${language.name}\` code within ${code.timeout} ms. To allow more time, raise \`timeout\`.`
           : typeof compileResult.outputs.exitCode === "number"
           ? `Couldn't compile the \`${language.name}\` code. \`${shown}\` returned exit code ${compileResult.outputs.exitCode}. Its output is in \`outputs.stdio\`.`
