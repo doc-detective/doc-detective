@@ -71259,6 +71259,10 @@
                                                   "type": "string",
                                                   "description": "Language of the code to run: a built-in language or a key in the config's `codeLanguages`. `py`, `js`, `ts`, `cs`, `rb`, `rs`, `pwsh`, `kt`, and `c++` are short names.",
                                                   "pattern": "^[A-Za-z][A-Za-z0-9+#._-]*$",
+                                                  "examples": [
+                                                    "python",
+                                                    "go"
+                                                  ],
                                                   "$comment": "The anyOf only offers the built-in names to editors. Any name matching the pattern is valid, because `codeLanguages` can define it (ADR 01259).",
                                                   "anyOf": [
                                                     {
@@ -71457,6 +71461,10 @@
                                                     "type": "string",
                                                     "description": "Language of the code to run: a built-in language or a key in the config's `codeLanguages`. `py`, `js`, `ts`, `cs`, `rb`, `rs`, `pwsh`, `kt`, and `c++` are short names.",
                                                     "pattern": "^[A-Za-z][A-Za-z0-9+#._-]*$",
+                                                    "examples": [
+                                                      "python",
+                                                      "go"
+                                                    ],
                                                     "$comment": "The anyOf only offers the built-in names to editors. Any name matching the pattern is valid, because `codeLanguages` can define it (ADR 01259).",
                                                     "anyOf": [
                                                       {
@@ -141798,6 +141806,10 @@
                                                         "type": "string",
                                                         "description": "Language of the code to run: a built-in language or a key in the config's `codeLanguages`. `py`, `js`, `ts`, `cs`, `rb`, `rs`, `pwsh`, `kt`, and `c++` are short names.",
                                                         "pattern": "^[A-Za-z][A-Za-z0-9+#._-]*$",
+                                                        "examples": [
+                                                          "python",
+                                                          "go"
+                                                        ],
                                                         "$comment": "The anyOf only offers the built-in names to editors. Any name matching the pattern is valid, because `codeLanguages` can define it (ADR 01259).",
                                                         "anyOf": [
                                                           {
@@ -141996,6 +142008,10 @@
                                                           "type": "string",
                                                           "description": "Language of the code to run: a built-in language or a key in the config's `codeLanguages`. `py`, `js`, `ts`, `cs`, `rb`, `rs`, `pwsh`, `kt`, and `c++` are short names.",
                                                           "pattern": "^[A-Za-z][A-Za-z0-9+#._-]*$",
+                                                          "examples": [
+                                                            "python",
+                                                            "go"
+                                                          ],
                                                           "$comment": "The anyOf only offers the built-in names to editors. Any name matching the pattern is valid, because `codeLanguages` can define it (ADR 01259).",
                                                           "anyOf": [
                                                             {
@@ -217876,6 +217892,10 @@
                                                   "type": "string",
                                                   "description": "Language of the code to run: a built-in language or a key in the config's `codeLanguages`. `py`, `js`, `ts`, `cs`, `rb`, `rs`, `pwsh`, `kt`, and `c++` are short names.",
                                                   "pattern": "^[A-Za-z][A-Za-z0-9+#._-]*$",
+                                                  "examples": [
+                                                    "python",
+                                                    "go"
+                                                  ],
                                                   "$comment": "The anyOf only offers the built-in names to editors. Any name matching the pattern is valid, because `codeLanguages` can define it (ADR 01259).",
                                                   "anyOf": [
                                                     {
@@ -218074,6 +218094,10 @@
                                                     "type": "string",
                                                     "description": "Language of the code to run: a built-in language or a key in the config's `codeLanguages`. `py`, `js`, `ts`, `cs`, `rb`, `rs`, `pwsh`, `kt`, and `c++` are short names.",
                                                     "pattern": "^[A-Za-z][A-Za-z0-9+#._-]*$",
+                                                    "examples": [
+                                                      "python",
+                                                      "go"
+                                                    ],
                                                     "$comment": "The anyOf only offers the built-in names to editors. Any name matching the pattern is valid, because `codeLanguages` can define it (ADR 01259).",
                                                     "anyOf": [
                                                       {
@@ -288415,6 +288439,10 @@
                                                         "type": "string",
                                                         "description": "Language of the code to run: a built-in language or a key in the config's `codeLanguages`. `py`, `js`, `ts`, `cs`, `rb`, `rs`, `pwsh`, `kt`, and `c++` are short names.",
                                                         "pattern": "^[A-Za-z][A-Za-z0-9+#._-]*$",
+                                                        "examples": [
+                                                          "python",
+                                                          "go"
+                                                        ],
                                                         "$comment": "The anyOf only offers the built-in names to editors. Any name matching the pattern is valid, because `codeLanguages` can define it (ADR 01259).",
                                                         "anyOf": [
                                                           {
@@ -288613,6 +288641,10 @@
                                                           "type": "string",
                                                           "description": "Language of the code to run: a built-in language or a key in the config's `codeLanguages`. `py`, `js`, `ts`, `cs`, `rb`, `rs`, `pwsh`, `kt`, and `c++` are short names.",
                                                           "pattern": "^[A-Za-z][A-Za-z0-9+#._-]*$",
+                                                          "examples": [
+                                                            "python",
+                                                            "go"
+                                                          ],
                                                           "$comment": "The anyOf only offers the built-in names to editors. Any name matching the pattern is valid, because `codeLanguages` can define it (ADR 01259).",
                                                           "anyOf": [
                                                             {
@@ -337539,6 +337571,10 @@
             "type": "string",
             "description": "Language of the code to run: a built-in language or a key in the config's `codeLanguages`. `py`, `js`, `ts`, `cs`, `rb`, `rs`, `pwsh`, `kt`, and `c++` are short names.",
             "pattern": "^[A-Za-z][A-Za-z0-9+#._-]*$",
+            "examples": [
+              "python",
+              "go"
+            ],
             "$comment": "The anyOf only offers the built-in names to editors. Any name matching the pattern is valid, because `codeLanguages` can define it (ADR 01259).",
             "anyOf": [
               {
@@ -337737,6 +337773,10 @@
               "type": "string",
               "description": "Language of the code to run: a built-in language or a key in the config's `codeLanguages`. `py`, `js`, `ts`, `cs`, `rb`, `rs`, `pwsh`, `kt`, and `c++` are short names.",
               "pattern": "^[A-Za-z][A-Za-z0-9+#._-]*$",
+              "examples": [
+                "python",
+                "go"
+              ],
               "$comment": "The anyOf only offers the built-in names to editors. Any name matching the pattern is valid, because `codeLanguages` can define it (ADR 01259).",
               "anyOf": [
                 {
@@ -379144,6 +379184,10 @@
                                         "type": "string",
                                         "description": "Language of the code to run: a built-in language or a key in the config's `codeLanguages`. `py`, `js`, `ts`, `cs`, `rb`, `rs`, `pwsh`, `kt`, and `c++` are short names.",
                                         "pattern": "^[A-Za-z][A-Za-z0-9+#._-]*$",
+                                        "examples": [
+                                          "python",
+                                          "go"
+                                        ],
                                         "$comment": "The anyOf only offers the built-in names to editors. Any name matching the pattern is valid, because `codeLanguages` can define it (ADR 01259).",
                                         "anyOf": [
                                           {
@@ -379342,6 +379386,10 @@
                                           "type": "string",
                                           "description": "Language of the code to run: a built-in language or a key in the config's `codeLanguages`. `py`, `js`, `ts`, `cs`, `rb`, `rs`, `pwsh`, `kt`, and `c++` are short names.",
                                           "pattern": "^[A-Za-z][A-Za-z0-9+#._-]*$",
+                                          "examples": [
+                                            "python",
+                                            "go"
+                                          ],
                                           "$comment": "The anyOf only offers the built-in names to editors. Any name matching the pattern is valid, because `codeLanguages` can define it (ADR 01259).",
                                           "anyOf": [
                                             {
@@ -449683,6 +449731,10 @@
                                               "type": "string",
                                               "description": "Language of the code to run: a built-in language or a key in the config's `codeLanguages`. `py`, `js`, `ts`, `cs`, `rb`, `rs`, `pwsh`, `kt`, and `c++` are short names.",
                                               "pattern": "^[A-Za-z][A-Za-z0-9+#._-]*$",
+                                              "examples": [
+                                                "python",
+                                                "go"
+                                              ],
                                               "$comment": "The anyOf only offers the built-in names to editors. Any name matching the pattern is valid, because `codeLanguages` can define it (ADR 01259).",
                                               "anyOf": [
                                                 {
@@ -449881,6 +449933,10 @@
                                                 "type": "string",
                                                 "description": "Language of the code to run: a built-in language or a key in the config's `codeLanguages`. `py`, `js`, `ts`, `cs`, `rb`, `rs`, `pwsh`, `kt`, and `c++` are short names.",
                                                 "pattern": "^[A-Za-z][A-Za-z0-9+#._-]*$",
+                                                "examples": [
+                                                  "python",
+                                                  "go"
+                                                ],
                                                 "$comment": "The anyOf only offers the built-in names to editors. Any name matching the pattern is valid, because `codeLanguages` can define it (ADR 01259).",
                                                 "anyOf": [
                                                   {
@@ -522206,6 +522262,10 @@
                         "type": "string",
                         "description": "Language of the code to run: a built-in language or a key in the config's `codeLanguages`. `py`, `js`, `ts`, `cs`, `rb`, `rs`, `pwsh`, `kt`, and `c++` are short names.",
                         "pattern": "^[A-Za-z][A-Za-z0-9+#._-]*$",
+                        "examples": [
+                          "python",
+                          "go"
+                        ],
                         "$comment": "The anyOf only offers the built-in names to editors. Any name matching the pattern is valid, because `codeLanguages` can define it (ADR 01259).",
                         "anyOf": [
                           {
@@ -522404,6 +522464,10 @@
                           "type": "string",
                           "description": "Language of the code to run: a built-in language or a key in the config's `codeLanguages`. `py`, `js`, `ts`, `cs`, `rb`, `rs`, `pwsh`, `kt`, and `c++` are short names.",
                           "pattern": "^[A-Za-z][A-Za-z0-9+#._-]*$",
+                          "examples": [
+                            "python",
+                            "go"
+                          ],
                           "$comment": "The anyOf only offers the built-in names to editors. Any name matching the pattern is valid, because `codeLanguages` can define it (ADR 01259).",
                           "anyOf": [
                             {
@@ -597072,6 +597136,10 @@
                               "type": "string",
                               "description": "Language of the code to run: a built-in language or a key in the config's `codeLanguages`. `py`, `js`, `ts`, `cs`, `rb`, `rs`, `pwsh`, `kt`, and `c++` are short names.",
                               "pattern": "^[A-Za-z][A-Za-z0-9+#._-]*$",
+                              "examples": [
+                                "python",
+                                "go"
+                              ],
                               "$comment": "The anyOf only offers the built-in names to editors. Any name matching the pattern is valid, because `codeLanguages` can define it (ADR 01259).",
                               "anyOf": [
                                 {
@@ -597270,6 +597338,10 @@
                                 "type": "string",
                                 "description": "Language of the code to run: a built-in language or a key in the config's `codeLanguages`. `py`, `js`, `ts`, `cs`, `rb`, `rs`, `pwsh`, `kt`, and `c++` are short names.",
                                 "pattern": "^[A-Za-z][A-Za-z0-9+#._-]*$",
+                                "examples": [
+                                  "python",
+                                  "go"
+                                ],
                                 "$comment": "The anyOf only offers the built-in names to editors. Any name matching the pattern is valid, because `codeLanguages` can define it (ADR 01259).",
                                 "anyOf": [
                                   {
@@ -667611,6 +667683,10 @@
                                     "type": "string",
                                     "description": "Language of the code to run: a built-in language or a key in the config's `codeLanguages`. `py`, `js`, `ts`, `cs`, `rb`, `rs`, `pwsh`, `kt`, and `c++` are short names.",
                                     "pattern": "^[A-Za-z][A-Za-z0-9+#._-]*$",
+                                    "examples": [
+                                      "python",
+                                      "go"
+                                    ],
                                     "$comment": "The anyOf only offers the built-in names to editors. Any name matching the pattern is valid, because `codeLanguages` can define it (ADR 01259).",
                                     "anyOf": [
                                       {
@@ -667809,6 +667885,10 @@
                                       "type": "string",
                                       "description": "Language of the code to run: a built-in language or a key in the config's `codeLanguages`. `py`, `js`, `ts`, `cs`, `rb`, `rs`, `pwsh`, `kt`, and `c++` are short names.",
                                       "pattern": "^[A-Za-z][A-Za-z0-9+#._-]*$",
+                                      "examples": [
+                                        "python",
+                                        "go"
+                                      ],
                                       "$comment": "The anyOf only offers the built-in names to editors. Any name matching the pattern is valid, because `codeLanguages` can define it (ADR 01259).",
                                       "anyOf": [
                                         {

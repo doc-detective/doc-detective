@@ -4,22 +4,20 @@ description: Assemble and run code snippets in various languages.
 ---
 
 
-The `runCode` action executes a code snippet in a specified language (like JavaScript, Python, Bash, etc.) on the local machine and evaluates the results. This allows embedding executable code directly within your tests.
+The `runCode` action executes a code snippet in a specified language, such as Python, TypeScript, Go, or Java, on the local machine and evaluates the results. This allows embedding executable code directly within your tests.
 
-`runCode` executes the code using the appropriate interpreter available on the machine.
-
-`runCode` writes your snippet to a temporary file and runs it with the interpreter directly. That avoids the shell-quoting problems of embedding code in a [`runShell`](/docs/actions/runshell) command. Your snippet's contents never pass through a shell-quoting step, so nested quotes and parentheses stay intact. For a JavaScript, Python, or Bash snippet with nested quotes, parentheses, or multiple lines, reach for `runCode` instead of a `runShell` one-liner like `node -e "..."`.
+`runCode` writes your snippet to a file in its own temporary folder and runs it with the language's toolchain on the machine. For a compiled language, it compiles the file first. That avoids the shell-quoting problems of embedding code in a [`runShell`](/docs/actions/runshell) command. Your snippet's contents never pass through a shell-quoting step, so nested quotes and parentheses stay intact. For a snippet with nested quotes, parentheses, or multiple lines, reach for `runCode` instead of a `runShell` one-liner like `node -e "..."`.
 
 You must specify the `runCode` action using an object format with the following properties:
 
 - **Object Format:**
-  - `language`: (Required) The programming language of the code snippet: `javascript` or `js`, `python` or `py`, or `bash`. `js` and `py` run the same as `javascript` and `python`.
+  - `language`: (Required) The programming language of the code snippet: a [built-in language](#languages), such as `python` or `go`, or a language you define in [`codeLanguages`](#add-or-change-a-language). Short names, such as `py` and `ts`, run the same as the full names.
 
     > Note: `bash` works on every platform, Windows included. Doc Detective uses Git Bash there. Without Git for Windows installed, it downloads a portable copy into its cache the first time a test needs one. See [Shell selection](/docs/actions/runshell#shell-selection).
 
   - `code`: (Required) The code snippet to execute as a string.
   - `workingDirectory`: (Optional) The folder to run the code in. Omit it to run in the folder you ran Doc Detective from. A relative path resolves against the spec file, so `.` is the spec's folder. When [`relativePathBase`](/reference/schemas/config) is `cwd`, it resolves against the current directory instead.
-  - `timeout`: (Optional) Maximum duration in milliseconds, `1` or more, to wait for the code execution to complete (default: `60000`).
+  - `timeout`: (Optional) Maximum duration in milliseconds, `1` or more, to wait for the code execution to complete (default: `60000`). For a compiled language, compiling gets this long, and so does running.
   - `exitCodes`: (Optional) An array of acceptable exit codes. If the code execution's exit code is not in this list, the step fails (default: `[0]`).
   - `stdio`: (Optional) A string or regular expression to validate against the code's combined stdout and stderr. If the output doesn't match, the step fails. Regex must start and end with `/` (for example, `/^hello world.*/`).
   - `background`: (Optional) An object that starts the code as a long-running background process. The step returns as soon as the process is ready, instead of waiting for it to exit. Including this object enables background mode. Omit it for a normal blocking run. See [Background processes](#background-processes).
@@ -41,6 +39,93 @@ This allows tests to continue while flagging output changes that exceed your acc
 **Secrets in output:** Logs and reports show environment variable values in the code and its output as `***NAME***`. The `stdio` check and `variables` expressions still use the real values, so write expected output with the real value. Code inherits the whole environment, so it can print a variable that no step substitutes. Doc Detective masks that variable when a `.env` or [`loadVariables`](/docs/actions/loadvariables) file sets it. It also masks a variable whose name contains a word such as `TOKEN`, `SECRET`, or `PASSWORD`. The name rule applies only to variables present when the run started, such as CI secrets, and to variables a step set with `variables`. See [Keep secrets out of logs, reports, and captures](/docs/ci/secrets).
 
 > For comprehensive options, see the [`runCode`](/reference/schemas/runcode) reference.
+
+## Languages
+
+`runCode` runs these languages with no configuration, as long as the commands each one needs are on your `PATH`. Where a row lists several commands, Doc Detective uses the first one it finds.
+
+| `language` | Short name | Needs on `PATH` | Notes |
+|---|---|---|---|
+| `bash` | | `bash` | On Windows, Git Bash. See the note on `language` above. |
+| `python` | `py` | `python` or `python3` | |
+| `javascript` | `js` | `node` | |
+| `typescript` | `ts` | Nothing | Runs on the Node.js that runs Doc Detective. Node.js strips the types without checking them, so TypeScript-only runtime syntax, such as `enum`, isn't supported. |
+| `go` | | `go` | Compiled. |
+| `java` | | `javac` and `java`, from a JDK | Compiled. Doc Detective names the file after the code's public class, or `Main.java` when there isn't one. |
+| `csharp` | `cs` | `dotnet`, from the .NET SDK 10 or later | Compiled. |
+| `ruby` | `rb` | `ruby` | |
+| `php` | | `php` | Doc Detective adds `<?php` to code that has no `<?` tag. |
+| `rust` | `rs` | `rustc` | Compiled, with the 2021 edition. |
+| `powershell` | `pwsh` | `pwsh`, or `powershell` on Windows | |
+| `kotlin` | `kt` | `kotlinc` and `java` | Compiled to a JAR. |
+| `c` | | `cc`, `gcc`, or `clang` | Compiled. |
+| `cpp` | `c++` | `c++`, `g++`, or `clang++` | Compiled. |
+
+Each step's code is a whole program, so a compiled language's snippet needs its entry point, such as `func main()` in Go. The step's `args` reach the program as its arguments.
+
+### Compiled languages
+
+For a compiled language, `runCode` compiles the code first and runs the program only when compiling succeeds.
+
+- When compiling succeeds, the step's `outputs.compiled` is `true`, and `$$outputs.compiled == true` is the step's first assertion. The rest of the step, including `exitCodes` and `stdio`, checks the program's run.
+- When compiling fails, the step fails, whatever `exitCodes` says, and the program doesn't run. `outputs.compiled` is `false`, and `outputs.exitCode` and `outputs.stdio` hold the compiler's exit code and output, so you can read the compiler's errors in the report. The step's description names the compile command and its exit code, such as ``Couldn't compile the `go` code. `go build …` returned exit code 1. Its output is in `outputs.stdio`.``
+- If compiling takes longer than `timeout`, the step fails with ``Couldn't compile the `rust` code within 60000 ms. To allow more time, raise `timeout`.``
+
+### When a language can't run
+
+If a command the language needs isn't on your `PATH`, the step fails and names what to install:
+
+```text
+Couldn't find `go`, which `go` code needs. Install Go and add it to your PATH.
+```
+
+If the .NET SDK is older than 10, a `csharp` step fails and names the version it found. Update the SDK.
+
+If `language` isn't a built-in language or a `codeLanguages` key, the step fails when it runs. Check the spelling, or [add the language](#add-or-change-a-language):
+
+```text
+Couldn't run `kotln` code. Use a built-in language (`bash`, `c`, `cpp`, …) or define `kotln` in `codeLanguages`.
+```
+
+### Packages and local files
+
+Each step writes its code to its own temporary folder, then runs it with `workingDirectory` as the current directory. So code can read files relative to `workingDirectory`. For `javascript` and `typescript`, though, Node.js looks for packages next to the code file, in the temporary folder. It doesn't find the packages installed in your project. To test code that imports your project's packages, save it as a file in the project and run it with [`runShell`](/docs/actions/runshell).
+
+## Add or change a language
+
+To run a language that isn't built in, or to change how a built-in language runs, add it to `codeLanguages` in your [config](/reference/schemas/config). Each key is a language name that a step's `language` can use:
+
+```json title=".doc-detective.json"
+{
+  "codeLanguages": {
+    "lua": { "file": "main.lua", "run": "lua {file}" },
+    "zig": {
+      "file": "main.zig",
+      "compile": "zig build-exe {file} -femit-bin={output}",
+      "run": "{output}"
+    },
+    "typescript": { "run": "npx tsx {file}" }
+  }
+}
+```
+
+Each entry takes these keys:
+
+- `file`: The file name to save the code under, with its extension and no folder, such as `main.lua`. Required for a new language.
+- `run`: The command that runs the code. The step's `args` follow it. Required for a new language.
+- `compile`: (Optional) A command to run before `run`. It works like a built-in language's [compile step](#compiled-languages): if it exits with a non-zero code, the step fails and `run` doesn't run. It needs `run`.
+
+In `compile` and `run`, these placeholders become absolute paths, quoted when they contain spaces:
+
+- `{file}`: The code's file.
+- `{dir}`: The step's temporary folder.
+- `{output}`: Where to write a compiled program. On Windows, it ends in `.exe`.
+
+The placeholders use braces because config values replace `$NAME` with environment variables. The commands run in `bash` on every platform, Git Bash on Windows. Doc Detective doesn't check that a command exists first, so a missing command fails the step with `bash`'s exit code, `127`.
+
+A key that's a built-in language's name changes that language. Set only `file` to rename the file. Setting `run` replaces the built-in language's commands, compile command included, so the `typescript` entry above runs TypeScript with `tsx` and no compile step. Keys must be full names, such as `typescript` rather than `ts`. A step's `ts` still reaches your `typescript` entry.
+
+For recipes for languages such as Swift, R, and Dart, see [Run other languages](/docs/test-docs/run-shell-and-code#run-other-languages).
 
 ## Background processes
 
@@ -134,6 +219,36 @@ This example runs a short Node.js script and checks the output.
 ```
 
 {/* step {"stepId":"runcode-js","description":"Run JS code and check the output","runCode":{"language":"javascript","code":"console.log('Hello from Node!');","stdio":"Hello from Node!"}} */}
+{/* test end */}
+
+### Run a TypeScript snippet with arguments
+
+This example runs TypeScript, which needs nothing beyond the Node.js that runs Doc Detective. The short name `ts` works too. It passes `args` to the program and checks the output.
+
+{/* test {"testId":"runcode-typescript-args","detectSteps":false} */}
+
+```json
+{
+  "tests": [
+    {
+      "steps": [
+        {
+          "description": "Run a typed TypeScript snippet.",
+          "runCode": {
+            "language": "typescript",
+            "code": "const name: string = process.argv[2];\nconsole.log(`Hello, ${name}!`);",
+            "args": ["docs"],
+            "stdio": "Hello, docs!"
+          }
+        }
+      ]
+    }
+  ]
+}
+```
+
+{/* step {"stepId":"runcode-ts","description":"Run a typed TypeScript snippet with an argument","runCode":{"language":"typescript","code":"const name: string = process.argv[2];\nconsole.log(`Hello, ${name}!`);","args":["docs"],"stdio":"Hello, docs!"}} */}
+{/* step {"stepId":"runcode-ts-short","description":"Run TypeScript through its short name and expect a non-zero exit code","runCode":{"language":"ts","code":"process.exit(3 as number);","exitCodes":[3]}} */}
 {/* test end */}
 
 ### Test a failure condition using exit codes (Bash)
