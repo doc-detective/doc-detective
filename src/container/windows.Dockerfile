@@ -79,6 +79,18 @@ RUN Set-ExecutionPolicy Bypass -Scope Process -Force; \
       $global:LASTEXITCODE = 0 \
     }
 
+# Every built-in language's pinned toolchain, so `runCode` runs with no
+# download (ADR 01260). Ruby has no Windows pin and comes through mise. A
+# version without `install languages` skips it.
+RUN $help = (doc-detective install --help 2>&1 | Out-String); \
+    if ($help -match '(?m)^\s*languages\s') { \
+      doc-detective install languages --yes; \
+      if ($LASTEXITCODE -ne 0) { throw "doc-detective install languages failed with exit code $LASTEXITCODE" } \
+    } else { \
+      Write-Host '[build] doc-detective install languages unavailable in installed version. Skipping.'; \
+      $global:LASTEXITCODE = 0 \
+    }
+
 WORKDIR /app
 
 ENTRYPOINT ["C:\\Program Files\\nodejs\\npx.cmd", "doc-detective"]
