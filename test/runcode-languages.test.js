@@ -108,6 +108,13 @@ describe("runCode languages", function () {
       assert.equal(prepareSource(resolveLanguage("java", {}, "linux"), code).file, "Hello.java");
     });
 
+    it("ignores a public class inside an unclosed comment, quickly", function () {
+      const code = "public class Real {}\n/*" + "a/*".repeat(50000) + " public class Hidden {}";
+      const started = Date.now();
+      assert.equal(prepareSource(resolveLanguage("java", {}, "linux"), code).file, "Real.java");
+      assert.ok(Date.now() - started < 500);
+    });
+
     it("names a Java file Main.java without a public class", function () {
       assert.equal(prepareSource(resolveLanguage("java", {}, "linux"), "class X {}").file, "Main.java");
     });

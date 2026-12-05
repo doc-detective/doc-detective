@@ -35,9 +35,9 @@ compiled languages, unknown languages, and code blocks it detects?
 
 ## Decision Outcome
 
-Chosen option: built-in definitions plus `codeLanguages`, because it covers
-the common languages with no install, lets users add the rest in a few lines,
-and works on every OS our CI tests.
+Chosen option: built-in definitions plus `codeLanguages`. It covers the
+common languages with no extra engine, and users add the rest in a few lines.
+It works on every OS our CI tests.
 
 ### Built-in languages
 
@@ -121,9 +121,9 @@ The built-in Markdown rule still matches only `bash`, `python`, `py`,
 
 ### Confirmation
 
-Unit tests for the language table on all three platforms, schema tests,
-and one fixture per built-in in `test/core-artifacts/process/`, required to
-pass on Ubuntu, Windows, and macOS.
+Unit tests cover the language table on all three platforms, and schema tests
+cover both keys. Each built-in has a fixture in `test/core-artifacts/process/`
+that must pass on Ubuntu, Windows, and macOS.
 
 ## Pros and Cons of the Options
 

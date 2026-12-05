@@ -106,11 +106,24 @@ function expandCommand(template: string, values: Record<string, string>, platfor
   });
 }
 
+// Removes /* */ comments in one linear pass (a lazy regex backtracks on unclosed ones).
+function stripBlockComments(code: string): string {
+  let out = "";
+  let i = 0;
+  for (let start = code.indexOf("/*"); start !== -1; start = code.indexOf("/*", i)) {
+    out += code.slice(i, start);
+    const end = code.indexOf("*/", start + 2);
+    if (end === -1) return out;
+    i = end + 2;
+  }
+  return out + code.slice(i);
+}
+
 // The file name and contents to write for a step's code.
 function prepareSource(language: Language, code: string): { file: string; code: string } {
   let file = language.file;
   if (language.name === "java" && file === "Main.java") {
-    const bare = code.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "");
+    const bare = stripBlockComments(code).replace(/\/\/.*$/gm, "");
     const publicClass = bare.match(/\bpublic\s+(?:(?:final|abstract|static|sealed|non-sealed)\s+)*(?:class|interface|enum|record)\s+([A-Za-z_$][\w$]*)/);
     if (publicClass) file = `${publicClass[1]}.java`;
   }
