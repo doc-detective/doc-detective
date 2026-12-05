@@ -3463,6 +3463,8 @@ import { schemas } from "../dist/index.js";
         "a built-in with only run": { typescript: { run: "npx tsx {file}" } },
         "a built-in with only file": { go: { file: "app.go" } },
         "an empty built-in entry": { python: {} },
+        "tools on a new language": { lua: { file: "main.lua", run: "lua {file}", tools: ["lua@5.4"] } },
+        "tools on a built-in": { python: { tools: ["python@3.12", "uv@latest"] } },
       };
       for (const [name, codeLanguages] of Object.entries(accepts)) {
         it(`should accept ${name}`, function () {
@@ -3483,12 +3485,38 @@ import { schemas } from "../dist/index.js";
         "an empty run": { lua: { file: "main.lua", run: " " } },
         "an unknown key": { lua: { file: "main.lua", run: "lua {file}", command: "lua" } },
         "a bad name": { "1lua": { file: "main.lua", run: "lua {file}" } },
+        "empty tools": { python: { tools: [] } },
+        "a tool without a version": { python: { tools: ["python"] } },
+        "a tool with a space": { python: { tools: ["python @3.12"] } },
+        "tools as a string": { python: { tools: "python@3.12" } },
       };
       for (const [name, codeLanguages] of Object.entries(rejects)) {
         it(`should reject ${name}`, function () {
           const result = validate({ schemaKey: "config_v3", object: { codeLanguages } });
           expect(result.valid).to.be.false;
           expect(result.errors).to.include("codeLanguages");
+        });
+      }
+    });
+
+    describe("config_v3 codeToolchains", function () {
+      it("should default to auto", function () {
+        const result = validate({ schemaKey: "config_v3", object: {} });
+        expect(result.valid, result.errors).to.be.true;
+        expect(result.object.codeToolchains).to.equal("auto");
+      });
+      for (const value of ["auto", "installed", "managed"]) {
+        it(`should accept codeToolchains ${JSON.stringify(value)}`, function () {
+          const result = validate({ schemaKey: "config_v3", object: { codeToolchains: value } });
+          expect(result.valid, result.errors).to.be.true;
+          expect(result.object.codeToolchains).to.equal(value);
+        });
+      }
+      for (const value of ["download", "", true]) {
+        it(`should reject codeToolchains ${JSON.stringify(value)}`, function () {
+          const result = validate({ schemaKey: "config_v3", object: { codeToolchains: value } });
+          expect(result.valid).to.be.false;
+          expect(result.errors).to.include("codeToolchains");
         });
       }
     });
