@@ -51,7 +51,7 @@ This allows tests to continue while flagging output changes that exceed your acc
 | `javascript` | `js` | `node` | |
 | `typescript` | `ts` | Nothing | Runs on the Node.js that runs Doc Detective. Node.js strips the types without checking them, so TypeScript-only runtime syntax, such as `enum`, isn't supported. |
 | `go` | | `go` | Compiled. |
-| `java` | | `javac` and `java`, from a JDK | Compiled. Doc Detective names the file after the code's public class, or `Main.java` when there isn't one, and runs the class that declares `main`. |
+| `java` | | `javac` and `java`, from a JDK | Compiled. Doc Detective names the file after the code's public class, or `Main.java` when there isn't one, and runs the top-level class that declares `main`. On JDK 25 or later, code with no class, such as a lone `void main()` method, runs as a compact source file. |
 | `csharp` | `cs` | `dotnet`, from the .NET SDK 10 or later | Compiled. |
 | `ruby` | `rb` | `ruby` | |
 | `php` | | `php` | Doc Detective adds `<?php` unless the code starts with `<`, such as an opening `<?php` tag or HTML. Code that starts with markup runs as written. |
