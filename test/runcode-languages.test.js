@@ -145,6 +145,10 @@ describe("runCode languages", function () {
       const code = "package com.example;\nclass Helper {}\npublic class App {\n  public static void main(String[] args) {}\n}";
       assert.deepEqual(prepareSource(java, code), { file: "App.java", code, main: "com.example.App" });
       assert.equal(prepareSource(java, "class Only {}").main, "Main");
+      const nested = "public class App {\n  static class Helper {}\n  public static void main(String[] args) {}\n}";
+      assert.equal(prepareSource(java, nested).main, "App");
+      assert.equal(prepareSource(java, "class Helper {}\nclass App { void main() {} }").main, "App");
+      assert.equal(prepareSource(java, "void main() { IO.println(1); }").main, "Main");
     });
 
     it("names a Java file Main.java without a public class", function () {

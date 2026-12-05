@@ -123,6 +123,28 @@ function stripBlockComments(code: string): string {
   return out + code.slice(i);
 }
 
+// Java's top-level type declarations and where their bodies end, by brace
+// depth. Braces inside strings can throw it off; then the class falls back to Main.
+function topLevelTypes(code: string): { name: string; start: number; end: number }[] {
+  const types: { name: string; start: number; end: number }[] = [];
+  const declaration = /\b(?:class|interface|enum|record)\s+([A-Za-z_$][\w$]*)/y;
+  let depth = 0;
+  for (let i = 0; i < code.length; i++) {
+    if (depth === 0) {
+      declaration.lastIndex = i;
+      const match = declaration.exec(code);
+      if (match) {
+        types.push({ name: match[1], start: i, end: code.length });
+        i += match[0].length - 1;
+        continue;
+      }
+    }
+    if (code[i] === "{") depth++;
+    else if (code[i] === "}" && --depth === 0 && types.length > 0) types[types.length - 1].end = i;
+  }
+  return types;
+}
+
 // The major version in a `--version` output, such as 21 in "openjdk 21.0.5".
 function majorVersion(text: string): number {
   const match = /(\d+)\.\d+/.exec(text) ?? /(\d+)/.exec(text);
@@ -140,10 +162,12 @@ function prepareSource(language: Language, code: string): { file: string; code: 
     const bare = stripBlockComments(code).split("\n").map((line) => line.split("//")[0]).join("\n");
     const publicClass = bare.match(/\bpublic\s+(?:(?:final|abstract|static|sealed|non-sealed)\s+)*(?:class|interface|enum|record)\s+([A-Za-z_$][\w$]*)/);
     if (publicClass && file === "Main.java") file = `${publicClass[1]}.java`;
-    const mainAt = bare.search(/\bstatic\s+void\s+main\s*\(/);
-    const owners = [...bare.slice(0, mainAt === -1 ? 0 : mainAt).matchAll(/\b(?:class|interface|enum|record)\s+([A-Za-z_$][\w$]*)/g)];
+    // The top-level class whose body holds `main`, static or instance (Java
+    // 25). Code with no class runs as the file's implicit class, Main.
+    const mainAt = bare.search(/\bvoid\s+main\s*\(/);
+    const owner = mainAt === -1 ? undefined : topLevelTypes(bare).find((t) => t.start < mainAt && mainAt < t.end)?.name;
     const pkg = bare.match(/^\s*package\s+([\w.]+)\s*;/m);
-    main = `${pkg ? `${pkg[1]}.` : ""}${owners.at(-1)?.[1] ?? "Main"}`;
+    main = `${pkg ? `${pkg[1]}.` : ""}${owner ?? "Main"}`;
   }
   // PHP prints code with no opening tag instead of running it, and passes.
   // Code that starts with markup is a template, and stays as written.
