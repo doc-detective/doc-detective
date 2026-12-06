@@ -24,9 +24,9 @@ function makeDeps(onMise) {
         fs.mkdirSync(path.join(dest, "mise", "bin"), { recursive: true });
         fs.writeFileSync(path.join(dest, "mise", "bin", "mise"), "");
       },
-      run: async (cmd, args, env) => {
+      run: async (cmd, args, env, timeoutMs) => {
         if (args[0] === "--version") return { code: 0, stdout: "2026.12.3", stderr: "" };
-        calls.push({ args, env });
+        calls.push({ args, env, timeoutMs });
         return onMise(args, env);
       },
     },
@@ -91,6 +91,26 @@ describe("runtime/mise", function () {
     // A longer version that only shares the prefix isn't a match.
     await miseEnv(["go@1.27"], opts(deps));
     assert.deepEqual(calls.map((c) => c.args[0]), ["env", "install", "env"]);
+  });
+
+  it("gives mise install more time than a version check", async function () {
+    const { deps, calls } = makeDeps((args, env) =>
+      args[0] === "install" ? { code: 0, stdout: "", stderr: "" } : { code: 0, stdout: JSON.stringify({ PATH: pathOf(env) }), stderr: "" }
+    );
+    await miseEnv(["lua@5.4"], opts(deps));
+    assert.ok(calls[0].timeoutMs >= 30 * 60_000);
+  });
+
+  it("installs online when the offline environment fails, as after an interrupted install", async function () {
+    fs.mkdirSync(inst("lua/5.4.7"), { recursive: true });
+    const { deps, calls } = makeDeps((args, env) => {
+      if (args[0] === "env" && env.MISE_OFFLINE) return { code: 1, stdout: "", stderr: "mise ERROR lua@5.4 is not installed" };
+      if (args[0] === "install") return { code: 0, stdout: "", stderr: "" };
+      return { code: 0, stdout: JSON.stringify({ PATH: [inst("lua/5.4.7/bin"), pathOf(env)].join(path.delimiter) }), stderr: "" };
+    });
+    const result = await miseEnv(["lua@5.4"], opts(deps));
+    assert.deepEqual(calls.map((c) => c.args[0]), ["env", "install", "env"]);
+    assert.deepEqual(result.binDirs, [inst("lua/5.4.7/bin")]);
   });
 
   it("remembers the environment for the same tool list", async function () {

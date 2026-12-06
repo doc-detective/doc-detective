@@ -54,6 +54,8 @@ export function miseEnv(tools: string[], options: ToolchainOptions & { force?: b
   return pending;
 }
 
+const INSTALL_TIMEOUT_MS = 30 * 60_000;
+
 async function load(tools: string[], options: ToolchainOptions & { cacheDir: string; force?: boolean }): Promise<MiseEnv> {
   const mise = (await resolveToolchain("mise", { ...options, command: "mise" })).commands.mise;
   const run = options.deps?.run ?? runToolchainCommand;
@@ -86,13 +88,15 @@ async function load(tools: string[], options: ToolchainOptions & { cacheDir: str
     if (!version || !fs.existsSync(dir)) return false;
     return fs.readdirSync(dir).some((v) => v === version || v.startsWith(`${version}.`));
   };
-  const ready = !options.force && tools.every(isInstalled);
-  if (!ready) {
-    const installed = await run(mise, ["install", ...(options.force ? ["--force"] : []), ...tools], env);
+  const envArgs = ["env", "--json", ...tools];
+  // An offline failure, as from an interrupted install, falls back to installing.
+  let printed = !options.force && tools.every(isInstalled) ? await run(mise, envArgs, { ...env, MISE_OFFLINE: "1" }) : undefined;
+  if (printed?.code !== 0) {
+    // A download, or a build from source, can take far longer than a version check.
+    const installed = await run(mise, ["install", ...(options.force ? ["--force"] : []), ...tools], env, INSTALL_TIMEOUT_MS);
     if (installed.code !== 0) throw fail(errorLine(installed.stderr) ?? `mise exited with code ${installed.code}`);
+    printed = await run(mise, envArgs, env);
   }
-
-  const printed = await run(mise, ["env", "--json", ...tools], ready ? { ...env, MISE_OFFLINE: "1" } : env);
   let parsed: Record<string, string>;
   try {
     if (printed.code !== 0) throw new Error();

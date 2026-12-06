@@ -52,7 +52,7 @@ export interface ToolchainDeps {
   pins?: ToolchainPins;
   download?: (url: string, dest: string) => Promise<void>;
   extract?: (archive: string, destDir: string) => Promise<void>;
-  run?: (cmd: string, args: string[], env: Record<string, string>) => Promise<RunResult>;
+  run?: (cmd: string, args: string[], env: Record<string, string>, timeoutMs?: number) => Promise<RunResult>;
   logger?: Logger;
   // How long to wait for another process's install of the same tool.
   lockWaitMs?: number;
@@ -552,7 +552,7 @@ async function extractArchive(archive: string, destDir: string): Promise<void> {
 }
 
 // No shell, except for a Windows .bat/.cmd, which Node won't spawn without one.
-async function runCommand(cmd: string, args: string[], env: Record<string, string>): Promise<RunResult> {
+async function runCommand(cmd: string, args: string[], env: Record<string, string>, timeoutMs = 120_000): Promise<RunResult> {
   const viaShell = process.platform === "win32" && /\.(bat|cmd)$/i.test(cmd);
   return await new Promise((resolve) => {
     let stdout = "";
@@ -560,7 +560,7 @@ async function runCommand(cmd: string, args: string[], env: Record<string, strin
     const child = viaShell
       ? spawn(`"${cmd}" ${args.map((a) => `"${a}"`).join(" ")}`, { env, shell: true, windowsHide: true })
       : spawn(cmd, args, { env, windowsHide: true });
-    const timer = setTimeout(() => child.kill(), 120_000);
+    const timer = setTimeout(() => child.kill(), timeoutMs);
     timer.unref?.();
     child.stdout?.on("data", (d) => (stdout += d));
     child.stderr?.on("data", (d) => (stderr += d));
