@@ -4,6 +4,7 @@
 // every mise config file, so the user's own mise setup is never read or
 // changed.
 
+import fs from "node:fs";
 import path from "node:path";
 import { getCacheDir } from "./cacheDir.js";
 import {
@@ -72,17 +73,23 @@ async function load(tools: string[], options: ToolchainOptions & { cacheDir: str
     CARGO_HOME: path.join(data, "data", "cargo"),
     RUSTUP_HOME: path.join(data, "data", "rustup"),
   };
-  // An installed tool then resolves from mise's cached version list, however
-  // old, so it runs offline, as in the Docker images. --force fetches anew.
-  if (options.force) delete env.MISE_PREFER_OFFLINE;
-  else env.MISE_PREFER_OFFLINE = "1";
   const fail = (detail: string) =>
     new ToolchainError("MISE", `Couldn't install ${tools.map((t) => `\`${t}\``).join(", ")} with mise: ${detail}.`);
 
-  const installed = await run(mise, ["install", ...(options.force ? ["--force"] : []), ...tools], env);
-  if (installed.code !== 0) throw fail(errorLine(installed.stderr) ?? `mise exited with code ${installed.code}`);
+  // mise makes a folder for each version it installs, and one for each
+  // prefix, such as `ruby/4.0`. When every tool has one, skip `mise install`,
+  // which looks the version up online, and run offline, as in the Docker images.
+  const isInstalled = (t: string) => {
+    const [name, version] = t.split("@");
+    return !!version && fs.existsSync(path.join(env.MISE_DATA_DIR, "installs", name, version));
+  };
+  const ready = !options.force && tools.every(isInstalled);
+  if (!ready) {
+    const installed = await run(mise, ["install", ...(options.force ? ["--force"] : []), ...tools], env);
+    if (installed.code !== 0) throw fail(errorLine(installed.stderr) ?? `mise exited with code ${installed.code}`);
+  }
 
-  const printed = await run(mise, ["env", "--json", ...tools], env);
+  const printed = await run(mise, ["env", "--json", ...tools], ready ? { ...env, MISE_OFFLINE: "1" } : env);
   let parsed: Record<string, string>;
   try {
     if (printed.code !== 0) throw new Error();
