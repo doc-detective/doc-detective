@@ -76,12 +76,15 @@ async function load(tools: string[], options: ToolchainOptions & { cacheDir: str
   const fail = (detail: string) =>
     new ToolchainError("MISE", `Couldn't install ${tools.map((t) => `\`${t}\``).join(", ")} with mise: ${detail}.`);
 
-  // mise makes a folder for each version it installs, and one for each
-  // prefix, such as `ruby/4.0`. When every tool has one, skip `mise install`,
-  // which looks the version up online, and run offline, as in the Docker images.
+  // mise makes a folder for each version it installs, named in full, such as
+  // `ruby/4.0.10`, and for some tools one per prefix too. When every tool has
+  // one matching its version, skip `mise install`, which looks the version up
+  // online, and run offline, as in the Docker images.
   const isInstalled = (t: string) => {
     const [name, version] = t.split("@");
-    return !!version && fs.existsSync(path.join(env.MISE_DATA_DIR, "installs", name, version));
+    const dir = path.join(env.MISE_DATA_DIR, "installs", name);
+    if (!version || !fs.existsSync(dir)) return false;
+    return fs.readdirSync(dir).some((v) => v === version || v.startsWith(`${version}.`));
   };
   const ready = !options.force && tools.every(isInstalled);
   if (!ready) {
