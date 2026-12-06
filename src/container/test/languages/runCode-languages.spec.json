@@ -1,0 +1,188 @@
+{
+  "specId": "runCode-languages",
+  "description": "Every built-in runCode language runs from the toolchains baked into the image. The harness runs this with no network, so a missing toolchain fails instead of downloading (ADR 01260).",
+  "tests": [
+    {
+      "testId": "runCode-bash",
+      "steps": [
+        {
+          "runCode": {
+            "language": "bash",
+            "code": "echo \"hello bash\"\n",
+            "stdio": "hello bash",
+            "timeout": 300000
+          }
+        }
+      ]
+    },
+    {
+      "testId": "runCode-python",
+      "steps": [
+        {
+          "runCode": {
+            "language": "python",
+            "code": "print(\"hello python\")\n",
+            "stdio": "hello python",
+            "timeout": 300000
+          }
+        }
+      ]
+    },
+    {
+      "testId": "runCode-javascript",
+      "steps": [
+        {
+          "runCode": {
+            "language": "javascript",
+            "code": "console.log(\"hello javascript\");\n",
+            "stdio": "hello javascript",
+            "timeout": 300000
+          }
+        }
+      ]
+    },
+    {
+      "testId": "runCode-typescript",
+      "steps": [
+        {
+          "runCode": {
+            "language": "typescript",
+            "code": "const who: string = \"typescript\";\nconsole.log(`hello ${who}`);\n",
+            "stdio": "hello typescript",
+            "timeout": 300000
+          }
+        }
+      ]
+    },
+    {
+      "testId": "runCode-php",
+      "steps": [
+        {
+          "runCode": {
+            "language": "php",
+            "code": "<?php echo \"hello php\n\";\n",
+            "stdio": "hello php",
+            "timeout": 300000
+          }
+        }
+      ]
+    },
+    {
+      "testId": "runCode-go",
+      "steps": [
+        {
+          "runCode": {
+            "language": "go",
+            "code": "package main\n\nimport \"fmt\"\n\nfunc main() { fmt.Println(\"hello go\") }\n",
+            "stdio": "hello go",
+            "timeout": 300000
+          }
+        }
+      ]
+    },
+    {
+      "testId": "runCode-java",
+      "steps": [
+        {
+          "runCode": {
+            "language": "java",
+            "code": "class Main { public static void main(String[] a) { System.out.println(\"hello java\"); } }\n",
+            "stdio": "hello java",
+            "timeout": 300000
+          }
+        }
+      ]
+    },
+    {
+      "testId": "runCode-kotlin",
+      "steps": [
+        {
+          "runCode": {
+            "language": "kotlin",
+            "code": "fun main() { println(\"hello kotlin\") }\n",
+            "stdio": "hello kotlin",
+            "timeout": 300000
+          }
+        }
+      ]
+    },
+    {
+      "testId": "runCode-csharp",
+      "steps": [
+        {
+          "runCode": {
+            "language": "csharp",
+            "code": "System.Console.WriteLine(\"hello csharp\");\n",
+            "stdio": "hello csharp",
+            "timeout": 300000
+          }
+        }
+      ]
+    },
+    {
+      "testId": "runCode-powershell",
+      "steps": [
+        {
+          "runCode": {
+            "language": "powershell",
+            "code": "Write-Output \"hello powershell\"\n",
+            "stdio": "hello powershell",
+            "timeout": 300000
+          }
+        }
+      ]
+    },
+    {
+      "testId": "runCode-ruby",
+      "steps": [
+        {
+          "runCode": {
+            "language": "ruby",
+            "code": "puts \"hello ruby\"\n",
+            "stdio": "hello ruby",
+            "timeout": 300000
+          }
+        }
+      ]
+    },
+    {
+      "testId": "runCode-rust",
+      "steps": [
+        {
+          "runCode": {
+            "language": "rust",
+            "code": "fn main() { println!(\"hello rust\"); }\n",
+            "stdio": "hello rust",
+            "timeout": 300000
+          }
+        }
+      ]
+    },
+    {
+      "testId": "runCode-c",
+      "steps": [
+        {
+          "runCode": {
+            "language": "c",
+            "code": "#include <stdio.h>\nint main(void) { puts(\"hello c\"); return 0; }\n",
+            "stdio": "hello c",
+            "timeout": 300000
+          }
+        }
+      ]
+    },
+    {
+      "testId": "runCode-cpp",
+      "steps": [
+        {
+          "runCode": {
+            "language": "cpp",
+            "code": "#include <iostream>\nint main() { std::cout << \"hello cpp\" << std::endl; return 0; }\n",
+            "stdio": "hello cpp",
+            "timeout": 300000
+          }
+        }
+      ]
+    }
+  ]
+}
