@@ -69,6 +69,8 @@ describe("runtime/mise", function () {
     assert.equal(env.MISE_ALL_COMPILE, "false");
     assert.equal(env.CARGO_HOME, path.join(data, "data", "cargo"));
     assert.equal(env.RUSTUP_HOME, path.join(data, "data", "rustup"));
+    // An installed tool resolves from the cached version list, however old, so it runs offline.
+    assert.equal(env.MISE_PREFER_OFFLINE, "1");
   });
 
   it("remembers the environment for the same tool list", async function () {
@@ -119,6 +121,8 @@ describe("runtime/mise", function () {
     await miseEnv(["lua@5.3"], opts(deps));
     await miseEnv(["lua@5.3"], { ...opts(deps), force: true });
     assert.deepEqual(calls.map((c) => c.args)[2], ["install", "--force", "lua@5.3"]);
+    // --force fetches a fresh version list.
+    assert.equal(calls[2].env.MISE_PREFER_OFFLINE, undefined);
   });
 
   it("names mise's error line when an install fails", async function () {
