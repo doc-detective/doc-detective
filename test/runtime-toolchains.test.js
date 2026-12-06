@@ -222,6 +222,12 @@ describe("runtime/toolchains", function () {
     assert.equal(calls.download.length, 1);
   });
 
+  it("doesn't let a forced install join a resolve already under way", async function () {
+    const { deps, calls } = makeDeps();
+    await Promise.all([resolveToolchain("go", opts(deps)), installToolchain("go", opts(deps, { force: true }))]);
+    assert.equal(calls.download.length, 2);
+  });
+
   it("deletes a download whose checksum doesn't match", async function () {
     const { deps } = makeDeps({ download: async (url, dest) => fs.writeFileSync(dest, "tampered") });
     await assert.rejects(resolveToolchain("go", opts(deps)), (error) => {

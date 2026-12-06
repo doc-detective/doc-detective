@@ -488,7 +488,9 @@ async function obtain(tool: ToolchainName, options: ToolchainOptions, force: boo
     if (hit && Object.values(hit.commands).every((c) => fs.existsSync(executable(c)))) return hit;
     memo.delete(key);
   }
-  let pending = inFlight.get(key);
+  // A forced install never joins an unforced one, which might reuse the cache.
+  const flight = force ? `${key}|force` : key;
+  let pending = inFlight.get(flight);
   if (!pending) {
     pending = (async () => {
       pinFor(ctx); // NO_PIN before any download
@@ -508,8 +510,8 @@ async function obtain(tool: ToolchainName, options: ToolchainOptions, force: boo
       memo.set(key, result);
       return result;
     })();
-    inFlight.set(key, pending);
-    pending.finally(() => inFlight.delete(key)).catch(() => {});
+    inFlight.set(flight, pending);
+    pending.finally(() => inFlight.delete(flight)).catch(() => {});
   }
   return pending;
 }
