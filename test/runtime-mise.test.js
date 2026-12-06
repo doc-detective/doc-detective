@@ -69,8 +69,15 @@ describe("runtime/mise", function () {
     assert.equal(env.MISE_ALL_COMPILE, "false");
     assert.equal(env.CARGO_HOME, path.join(data, "data", "cargo"));
     assert.equal(env.RUSTUP_HOME, path.join(data, "data", "rustup"));
-    // An installed tool resolves from the cached version list, however old, so it runs offline.
-    assert.equal(env.MISE_PREFER_OFFLINE, "1");
+  });
+
+  it("skips mise install and stays offline when every tool is already installed", async function () {
+    fs.mkdirSync(inst("ruby/4.0"), { recursive: true });
+    const { deps, calls } = makeDeps((args, env) => ({ code: 0, stdout: JSON.stringify({ PATH: [inst("ruby/4.0/bin"), pathOf(env)].join(path.delimiter) }), stderr: "" }));
+    const result = await miseEnv(["ruby@4.0"], opts(deps));
+    assert.deepEqual(calls.map((c) => c.args), [["env", "--json", "ruby@4.0"]]);
+    assert.equal(calls[0].env.MISE_OFFLINE, "1");
+    assert.deepEqual(result.binDirs, [inst("ruby/4.0/bin")]);
   });
 
   it("remembers the environment for the same tool list", async function () {
@@ -121,8 +128,6 @@ describe("runtime/mise", function () {
     await miseEnv(["lua@5.3"], opts(deps));
     await miseEnv(["lua@5.3"], { ...opts(deps), force: true });
     assert.deepEqual(calls.map((c) => c.args)[2], ["install", "--force", "lua@5.3"]);
-    // --force fetches a fresh version list.
-    assert.equal(calls[2].env.MISE_PREFER_OFFLINE, undefined);
   });
 
   it("names mise's error line when an install fails", async function () {
