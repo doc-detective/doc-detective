@@ -88,7 +88,7 @@ RUN if ls /tmp/local-package/*.tgz >/dev/null 2>&1; then \
 # Every built-in language's pinned toolchain, so `runCode` runs with no
 # download (ADR 01260). Its own layer, so it's cached apart from the npm
 # install. A version without `install languages` skips it.
-RUN if doc-detective install --help 2>&1 | grep -qE "^[[:space:]]*languages "; then \
+RUN if doc-detective install --help 2>&1 | grep -qE "^[[:space:]]*languages([[:space:]]|$)"; then \
       doc-detective install languages --yes; \
     else \
       echo "[build] doc-detective install languages unavailable in $(doc-detective --version 2>/dev/null || echo 'unknown'); skipping."; \
