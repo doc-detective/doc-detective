@@ -3,6 +3,19 @@
   "description": "Every built-in runCode language runs from the toolchains baked into the image. The harness runs this with no network, so a missing toolchain fails instead of downloading (ADR 01260).",
   "tests": [
     {
+      "testId": "runCode-bash",
+      "steps": [
+        {
+          "runCode": {
+            "language": "bash",
+            "code": "echo \"hello bash\"\n",
+            "stdio": "hello bash",
+            "timeout": 300000
+          }
+        }
+      ]
+    },
+    {
       "testId": "runCode-python",
       "steps": [
         {
