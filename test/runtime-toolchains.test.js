@@ -419,4 +419,9 @@ describe("MISE_FALLBACKS", function () {
       dotnet: "dotnet@11", ruby: "ruby@4.1", rust: "rust@1.101",
     });
   });
+
+  it("leaves out a tool the pins don't have", async function () {
+    const { miseFallbacks } = await import("../dist/runtime/toolchains.js");
+    assert.deepEqual(miseFallbacks({ go: { version: "1.28.0", platforms: {} } }), { go: "go@1.28" });
+  });
 });
