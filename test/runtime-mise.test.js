@@ -80,6 +80,19 @@ describe("runtime/mise", function () {
     assert.deepEqual(result.binDirs, [inst("ruby/4.0/bin")]);
   });
 
+  it("counts a tool as installed from its full version folder alone", async function () {
+    fs.mkdirSync(inst("java/temurin-21.0.6+7"), { recursive: true });
+    fs.mkdirSync(inst("go/1.270.1"), { recursive: true });
+    const { deps, calls } = makeDeps((args, env) =>
+      args[0] === "install" ? { code: 0, stdout: "", stderr: "" } : { code: 0, stdout: JSON.stringify({ PATH: pathOf(env) }), stderr: "" }
+    );
+    await miseEnv(["java@temurin-21"], opts(deps));
+    assert.deepEqual(calls.map((c) => c.args[0]), ["env"]);
+    // A longer version that only shares the prefix isn't a match.
+    await miseEnv(["go@1.27"], opts(deps));
+    assert.deepEqual(calls.map((c) => c.args[0]), ["env", "install", "env"]);
+  });
+
   it("remembers the environment for the same tool list", async function () {
     const { deps, calls } = makeDeps((args, env) =>
       args[0] === "install" ? { code: 0, stdout: "", stderr: "" } : { code: 0, stdout: JSON.stringify({ PATH: pathOf(env) }), stderr: "" }
