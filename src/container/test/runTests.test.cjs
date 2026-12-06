@@ -206,6 +206,7 @@ describe("Image runCode languages", function () {
     }
     const tests = JSON.parse(fs.readFileSync(outputFile, "utf8")).summary.tests;
     fs.rmSync(outputFile, { force: true });
+    // Every language passes on every image: a skip counts against it too.
     assert.deepEqual({ pass: tests.pass, fail: tests.fail }, { pass: spec.tests.length, fail: 0 });
   });
 });
