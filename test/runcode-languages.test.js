@@ -61,6 +61,13 @@ describe("runCode languages", function () {
     );
   });
 
+  it("carries codeLanguages tools as miseTools", function () {
+    assert.deepEqual(resolveLanguage("py", { python: { tools: ["python@3.12"] } }, "linux").miseTools, ["python@3.12"]);
+    assert.deepEqual(resolveLanguage("python", { python: { tools: ["python@3.12"] } }, "linux").tools.python, ["python", "python3"]);
+    assert.deepEqual(resolveLanguage("lua", { lua: { file: "a.lua", run: "lua {file}", tools: ["lua@5.4"] } }, "linux").miseTools, ["lua@5.4"]);
+    assert.equal(resolveLanguage("go", {}, "linux").miseTools, undefined);
+  });
+
   it("replaces a built-in's run, and its compile with it", function () {
     const go = resolveLanguage("go", { go: { run: "go run {file}" } }, "linux");
     assert.equal(go.run, "go run {file}");
@@ -264,9 +271,12 @@ describe("runCode runner", function () {
     const saved = process.env.PATH;
     process.env.PATH = "";
     try {
-      const result = await run({ language: "go", code: "package main" });
+      const result = await run({ language: "go", code: "package main" }, { codeToolchains: "installed" });
       assert.equal(result.status, "FAIL");
-      assert.equal(result.description, "Couldn't find `go`, which `go` code needs. Install Go and add it to your PATH.");
+      assert.equal(
+        result.description,
+        "Couldn't find `go`, which `go` code needs. Install Go and add it to your PATH, or set `codeToolchains` to `auto` to let Doc Detective download it."
+      );
     } finally {
       process.env.PATH = saved;
     }
@@ -282,5 +292,174 @@ describe("runCode runner", function () {
     assert.match(dir, /doc-detective-/);
     const fs = await import("node:fs");
     assert.equal(fs.existsSync(dir), false);
+  });
+});
+
+// Where runCode gets a toolchain (ADR 01260). PATH probes, the pinned
+// resolver, and mise are injected; the program itself really runs, on this
+// Node, standing in for each language's tool.
+describe("runCode toolchains", function () {
+  this.timeout(60000);
+  const node = `"${process.execPath}"`;
+  const print = "console.log([process.env.DD_TC, process.env.DD_REQ, (process.env.PATH || process.env.Path).includes('dd-tc-bin')].join(' '))";
+
+  function harness({ found = {}, version = "99", resolved, resolveError, mise } = {}) {
+    const calls = { find: [], resolve: [], mise: [] };
+    const deps = {
+      findTool: async (alternatives, env) => {
+        calls.find.push({ alternatives, env });
+        return typeof found === "function" ? found(alternatives, env) : found[alternatives[0]];
+      },
+      toolVersion: async () => version,
+      resolveToolchain: async (tool, options) => {
+        calls.resolve.push({ tool, options });
+        if (resolveError) throw resolveError;
+        return resolved ?? { tool, version: "1", binDirs: ["/x/dd-tc-bin"], env: { DD_TC: "tc" }, commands: { python: node, ruby: node, dotnet: node } };
+      },
+      miseEnv: async (tools) => {
+        calls.mise.push(tools);
+        return mise ?? { binDirs: ["/m/dd-tc-bin"], env: { DD_TC: "mise" } };
+      },
+    };
+    return { deps, calls };
+  }
+
+  const run = (runCode, config, deps, env) =>
+    import("../dist/core/tests/runCode.js").then((m) =>
+      m.runCode({ config: { logLevel: "silent", cacheDir: "/cache", ...config }, step: { runCode }, deps, env })
+    );
+
+  it("uses the PATH tool in auto mode", async function () {
+    const { deps, calls } = harness({ found: { python: node } });
+    const result = await run({ language: "python", code: print }, { codeToolchains: "auto" }, deps);
+    assert.equal(result.status, "PASS", result.description);
+    assert.equal(calls.resolve.length, 0);
+  });
+
+  it("downloads a missing tool in auto mode and puts it on PATH for the step", async function () {
+    const { deps, calls } = harness();
+    const result = await run({ language: "python", code: print, stdio: "tc  true" }, { codeToolchains: "auto" }, deps);
+    assert.equal(result.status, "PASS", result.description);
+    assert.deepEqual(calls.resolve.map((c) => [c.tool, c.options.cacheDir, c.options.command]), [["python", "/cache", "python"]]);
+  });
+
+  it("treats a missing codeToolchains as auto", async function () {
+    const { deps, calls } = harness();
+    await run({ language: "python", code: print }, {}, deps);
+    assert.equal(calls.resolve.length, 1);
+  });
+
+  it("replaces a too-old PATH tool in auto mode", async function () {
+    const { deps, calls } = harness({ found: { dotnet: "dotnet" }, version: "8.0.100" });
+    const result = await run({ language: "csharp", code: "x" }, { codeToolchains: "auto" }, deps);
+    assert.deepEqual(calls.resolve.map((c) => c.tool), ["dotnet"]);
+    assert.notEqual(result.description, undefined);
+  });
+
+  it("skips PATH in managed mode", async function () {
+    const { deps, calls } = harness({ found: { python: node } });
+    const result = await run({ language: "python", code: print, stdio: "tc  true" }, { codeToolchains: "managed" }, deps);
+    assert.equal(result.status, "PASS", result.description);
+    assert.equal(calls.find.length, 0);
+  });
+
+  it("names codeToolchains when a tool is missing in installed mode", async function () {
+    const { deps, calls } = harness();
+    const result = await run({ language: "go", code: "package main" }, { codeToolchains: "installed" }, deps);
+    assert.equal(result.status, "FAIL");
+    assert.equal(
+      result.description,
+      "Couldn't find `go`, which `go` code needs. Install Go and add it to your PATH, or set `codeToolchains` to `auto` to let Doc Detective download it."
+    );
+    assert.equal(calls.resolve.length, 0);
+  });
+
+  it("names codeToolchains when a tool is too old in installed mode", async function () {
+    const { deps } = harness({ found: { dotnet: "dotnet" }, version: "7.0.306" });
+    const result = await run({ language: "csharp", code: "x" }, { codeToolchains: "installed" }, deps);
+    assert.equal(
+      result.description,
+      "Couldn't run `csharp` code. It needs the .NET SDK 10 or later, and `dotnet` is 7.0.306. Update it, or set `codeToolchains` to `auto`."
+    );
+  });
+
+  it("fails the step with a toolchain error's message", async function () {
+    const { ToolchainError } = await import("../dist/runtime/toolchains.js");
+    const error = new ToolchainError("CHECKSUM", "Couldn't install Go 1.27.4. The download's checksum doesn't match the expected one, so Doc Detective deleted it.");
+    const { deps } = harness({ resolveError: error });
+    const result = await run({ language: "go", code: "x" }, { codeToolchains: "managed" }, deps);
+    assert.equal(result.status, "FAIL");
+    assert.equal(result.description, error.message);
+  });
+
+  it("falls back to mise when there's no pin for the platform", async function () {
+    const error = Object.assign(new Error("Couldn't download Ruby: Doc Detective has no Ruby build for win32-x64."), { code: "NO_PIN" });
+    const { deps, calls } = harness({
+      resolveError: error,
+      found: (alternatives, env) => (JSON.stringify(env ?? {}).includes("dd-tc-bin") ? node : undefined),
+    });
+    const result = await run({ language: "ruby", code: print, stdio: "mise  true" }, { codeToolchains: "managed" }, deps);
+    assert.equal(result.status, "PASS", result.description);
+    assert.deepEqual(calls.mise, [["ruby@4.0"]]);
+  });
+
+  it("fails under managed when there's no pin and no mise fallback, rather than using PATH", async function () {
+    const error = Object.assign(new Error("Couldn't download PHP: Doc Detective has no PHP build for darwin-x64."), { code: "NO_PIN" });
+    const { deps } = harness({ resolveError: error, found: { php: node } });
+    const result = await run({ language: "php", code: print }, { codeToolchains: "managed" }, deps);
+    assert.equal(result.status, "FAIL");
+    assert.match(result.description, /no PHP build for darwin-x64/);
+  });
+
+  it("uses Windows' own PowerShell under managed, since there's no pin for it", async function () {
+    if (process.platform !== "win32") this.skip();
+    const error = Object.assign(new Error("Couldn't download PowerShell: Doc Detective has no PowerShell build for win32-x64."), { code: "NO_PIN" });
+    const { deps, calls } = harness({ resolveError: error, found: { pwsh: node, powershell: node } });
+    const result = await run({ language: "powershell", code: print }, { codeToolchains: "managed" }, deps);
+    assert.doesNotMatch(result.description ?? "", /no PowerShell build/);
+    // Windows' own copy by its path, never a `pwsh` or `powershell` from PATH.
+    assert.deepEqual(calls.find, []);
+  });
+
+  it("puts codeLanguages tools first and finds the language's tools there", async function () {
+    const { deps, calls } = harness({ found: { python: node } });
+    const result = await run(
+      { language: "python", code: print, stdio: "mise  true" },
+      { codeToolchains: "managed", codeLanguages: { python: { tools: ["python@3.12"] } } },
+      deps
+    );
+    assert.equal(result.status, "PASS", result.description);
+    assert.deepEqual(calls.mise, [["python@3.12"]]);
+    assert.equal(calls.resolve.length, 0);
+    assert.match(JSON.stringify(calls.find[0].env), /dd-tc-bin/);
+  });
+
+  it("runs a custom language with tools in mise's environment", async function () {
+    const { deps } = harness();
+    const result = await run(
+      { language: "luaish", code: print, stdio: "mise  true" },
+      { codeLanguages: { luaish: { file: "main.js", run: `${node.replace(/\\/g, "/")} {file}`, tools: ["lua@5.4"] } } },
+      deps
+    );
+    assert.equal(result.status, "PASS", result.description);
+  });
+
+  it("ignores codeLanguages tools in installed mode", async function () {
+    const { deps, calls } = harness({ found: { python: node } });
+    await run({ language: "python", code: print }, { codeToolchains: "installed", codeLanguages: { python: { tools: ["python@3.12"] } } }, deps);
+    assert.equal(calls.mise.length, 0);
+  });
+
+  it("passes the test's toolchain env to the program", async function () {
+    const { deps } = harness({ found: { python: node } });
+    const result = await run({ language: "python", code: print, stdio: " req false" }, { codeToolchains: "auto" }, deps, { DD_REQ: "req" });
+    assert.equal(result.status, "PASS", result.description);
+  });
+
+  it("runs JavaScript on the running Node in managed mode", async function () {
+    const { deps, calls } = harness();
+    const result = await run({ language: "javascript", code: "console.log('js')", stdio: "js" }, { codeToolchains: "managed" }, deps);
+    assert.equal(result.status, "PASS", result.description);
+    assert.equal(calls.resolve.length + calls.find.length, 0);
   });
 });

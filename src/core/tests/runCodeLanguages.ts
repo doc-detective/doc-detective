@@ -17,6 +17,8 @@ type Language = {
   shell: "native" | "bash";
   // Placeholder -> minimum major version, checked with `<tool> --version`.
   minVersion?: Record<string, number>;
+  // codeLanguages `tools`: mise tools, as `name@version`, put first on PATH.
+  miseTools?: string[];
 };
 
 const SHORT_NAMES: Record<string, string> = {
@@ -93,10 +95,11 @@ function resolveLanguage(language: string, codeLanguages: Record<string, any> = 
   const builtIn = Object.hasOwn(table, name) ? table[name] : undefined;
   const custom = Object.hasOwn(codeLanguages, name) ? codeLanguages[name] : undefined;
   if (!custom) return builtIn ? { name, ...builtIn } : null;
-  if (!builtIn) return { name, file: custom.file, compile: custom.compile, run: custom.run, tools: {}, shell: "bash" };
+  const miseTools = custom.tools?.length ? { miseTools: custom.tools } : {};
+  if (!builtIn) return { name, file: custom.file, compile: custom.compile, run: custom.run, tools: {}, shell: "bash", ...miseTools };
   // A built-in changed by config. A new `run` replaces the built-in's commands.
-  if (custom.run === undefined) return { name, ...builtIn, file: custom.file ?? builtIn.file };
-  return { name, file: custom.file ?? builtIn.file, compile: custom.compile, run: custom.run, tools: {}, shell: "bash" };
+  if (custom.run === undefined) return { name, ...builtIn, file: custom.file ?? builtIn.file, ...miseTools };
+  return { name, file: custom.file ?? builtIn.file, compile: custom.compile, run: custom.run, tools: {}, shell: "bash", ...miseTools };
 }
 
 // Fill `{name}` placeholders. Paths use forward slashes on Windows, which cmd

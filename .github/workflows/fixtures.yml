@@ -249,6 +249,16 @@ jobs:
       - name: Install PHP
         if: matrix.bundle.name == 'general' && runner.os == 'macOS'
         run: brew install php
+      # The toolchains bundle downloads every pinned runCode toolchain (ADR
+      # 01260) into its own cacheDir, outside the shared dd-cache entry, and
+      # caches that cacheDir's tools/ folder until the pins change.
+      # toolchains-nested.cjs reads DD_TOOLCHAINS_CACHE_DIR.
+      - name: Cache the pinned toolchains
+        if: matrix.bundle.name == 'toolchains'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/dd-toolchains/tools
+          key: toolchains-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('src/runtime/toolchainPins.json') }}
       - name: Check runCode toolchains
         if: matrix.bundle.name == 'general'
         shell: bash
@@ -394,6 +404,7 @@ jobs:
         # real install/boot coverage lives in the KVM jobs below.
         env:
           DOC_DETECTIVE_NO_ANDROID_AUTOINSTALL: ${{ matrix.bundle.android && '1' || '' }}
+          DD_TOOLCHAINS_CACHE_DIR: ${{ matrix.bundle.name == 'toolchains' && format('{0}/dd-toolchains', runner.temp) || '' }}
         with:
           version: ''
           working_directory: .
@@ -421,7 +432,7 @@ jobs:
           # The first-use leg (ADR 01214) exists to prove one spec, so that spec
           # must PASS. One PASS elsewhere in the bundle isn't enough. So must
           # every runCode language on every OS (ADR 01259).
-          DD_FIXTURES_REQUIRE_PASS_SPECS: ${{ matrix.bundle.name == 'general' && 'runCode-typescript,runCode-go,runCode-java,runCode-csharp,runCode-ruby,runCode-php,runCode-rust,runCode-powershell,runCode-kotlin,runCode-c,runCode-cpp,runCode-custom,runCode-guards' || (matrix.os == 'macos-latest' && matrix.bundle.wdaFirstUse && 'ios-wda-first-use' || '') }}
+          DD_FIXTURES_REQUIRE_PASS_SPECS: ${{ matrix.bundle.name == 'general' && 'runCode-typescript,runCode-go,runCode-java,runCode-csharp,runCode-ruby,runCode-php,runCode-rust,runCode-powershell,runCode-kotlin,runCode-c,runCode-cpp,runCode-custom,runCode-guards' || (matrix.bundle.name == 'toolchains' && 'toolchains,requires-toolchains' || (matrix.os == 'macos-latest' && matrix.bundle.wdaFirstUse && 'ios-wda-first-use' || '')) }}
         run: |
           cp "$RUNNER_TEMP/doc-detective-output.json" "dd-output-${{ matrix.bundle.name }}.json"
           node scripts/check-fixture-results.cjs "dd-output-${{ matrix.bundle.name }}.json"

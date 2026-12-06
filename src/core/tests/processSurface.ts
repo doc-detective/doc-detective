@@ -66,6 +66,8 @@ interface ProcessSurfaceDescriptor {
   waitUntil?: any;
   // Readiness ceiling in milliseconds. Callers pass the effective step's value.
   timeout: number;
+  // Variables merged over process.env; PATH entries go first (ADR 01260).
+  env?: Record<string, string>;
 }
 
 async function startBackgroundProcessSurface({
@@ -121,6 +123,7 @@ async function startBackgroundProcessSurface({
   const bgOptions: any = {};
   if (descriptor.workingDirectory) bgOptions.cwd = descriptor.workingDirectory;
   if (descriptor.shell) bgOptions.shell = descriptor.shell;
+  if (descriptor.env) bgOptions.env = descriptor.env;
   const { args, timeout: timeoutMs } = descriptor;
 
   // Kill a spawned handle so a half-started/crashed process doesn't leak.
