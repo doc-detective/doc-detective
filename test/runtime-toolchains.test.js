@@ -402,3 +402,15 @@ describe("runtime/toolchains", function () {
     assert.equal(PLACEHOLDER_TOOLCHAINS.kotlinc, "kotlin");
   });
 });
+
+describe("MISE_FALLBACKS", function () {
+  it("follows each pin's version line, so a pin bump moves mise too", async function () {
+    const { miseFallbacks } = await import("../dist/runtime/toolchains.js");
+    const v = (version) => ({ version, platforms: {} });
+    const pins = { python: v("3.14.1"), go: v("1.28.0"), java: v("25.0.1+8"), dotnet: v("11.0.100"), ruby: v("4.1.0"), rust: v("1.101.0") };
+    assert.deepEqual(miseFallbacks(pins), {
+      python: "python@3.14", go: "go@1.28", java: "java@temurin-25",
+      dotnet: "dotnet@11", ruby: "ruby@4.1", rust: "rust@1.101",
+    });
+  });
+});

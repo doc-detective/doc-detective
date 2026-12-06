@@ -105,10 +105,15 @@ export const PLACEHOLDER_TOOLCHAINS: Record<string, ToolchainName> = {
 
 // The mise tool to use where a toolchain has no pin for the platform, such
 // as Ruby on Windows or any tool on an Intel Mac. Others fall back to PATH.
-export const MISE_FALLBACKS: Partial<Record<ToolchainName, string>> = {
-  python: "python@3.13", go: "go@1.27", java: "java@temurin-21",
-  dotnet: "dotnet@10", ruby: "ruby@4.0", rust: "rust@1.100",
-};
+// Each follows its pin's version line, so a pin bump moves it too.
+export function miseFallbacks(pins: Record<string, { version: string }>): Partial<Record<ToolchainName, string>> {
+  const line = (tool: string, parts: number) => pins[tool].version.split(".").slice(0, parts).join(".");
+  return {
+    python: `python@${line("python", 2)}`, go: `go@${line("go", 2)}`, java: `java@temurin-${line("java", 1)}`,
+    dotnet: `dotnet@${line("dotnet", 1)}`, ruby: `ruby@${line("ruby", 2)}`, rust: `rust@${line("rust", 2)}`,
+  };
+}
+export const MISE_FALLBACKS = miseFallbacks(defaultPins);
 
 const DISPLAY_NAMES: Record<ToolchainName, string> = {
   python: "Python", php: "PHP", go: "Go", java: "Java", kotlin: "Kotlin",

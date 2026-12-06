@@ -182,13 +182,21 @@ describe("Image runCode languages", function () {
     const outputFile = path.join(dir, "results.json");
     fs.rmSync(outputFile, { force: true });
     const spec = JSON.parse(fs.readFileSync(path.join(dir, "runCode-languages.spec.json"), "utf8"));
+    // mise's cache goes first, so its version lists are gone: a tool mise
+    // installed, such as Ruby on Windows, must resolve from what's installed.
+    const run = "npx doc-detective -c ./config.json -i ./runCode-languages.spec.json -o ./results.json";
+    const shell =
+      os === "windows"
+        ? ["powershell", "-Command", `Remove-Item -Recurse -Force -ErrorAction SilentlyContinue C:/ProgramData/doc-detective/tools/mise-data/cache; ${run}; exit $LASTEXITCODE`]
+        : ["sh", "-c", `rm -rf /opt/doc-detective/tools/mise-data/cache && ${run}`];
     try {
       runDocker(
         [
           "run", "--rm", "--network", "none",
           "-v", `${dir}:${internalPath}`,
+          "--entrypoint", shell[0],
           `docdetective/docdetective:${version}-${os}`,
-          "-c", "./config.json", "-i", "./runCode-languages.spec.json", "-o", "./results.json",
+          ...shell.slice(1),
         ],
         { stdio: ["ignore", "inherit", "inherit"] }
       );
@@ -198,6 +206,7 @@ describe("Image runCode languages", function () {
     }
     const tests = JSON.parse(fs.readFileSync(outputFile, "utf8")).summary.tests;
     fs.rmSync(outputFile, { force: true });
+    // Every language passes on every image: a skip counts against it too.
     assert.deepEqual({ pass: tests.pass, fail: tests.fail }, { pass: spec.tests.length, fail: 0 });
   });
 });

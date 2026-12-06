@@ -113,6 +113,25 @@ describe("installLanguages", function () {
     ]);
   });
 
+  it("reports a mise tool already in the cache as up to date", async function () {
+    const { deps } = fakes();
+    const installs = path.join(cacheDir, "tools", "mise-data", "data", "installs", "lua");
+    deps.miseEnv = async () => {
+      fs.mkdirSync(path.join(installs, "5.4.7"), { recursive: true });
+      return { binDirs: [], env: {} };
+    };
+    const codeLanguages = { lua: { file: "main.lua", run: "lua {file}", tools: ["lua@5.4"] } };
+    const first = await installLanguages({ names: ["lua"], codeLanguages, cacheDir, deps });
+    const second = await installLanguages({ names: ["lua"], codeLanguages, cacheDir, deps });
+    expect([first, second].map((r) => r.reports[0].action)).to.deep.equal(["installed", "already-up-to-date"]);
+  });
+
+  it("reports a pinned toolchain as installed when its install record couldn't be written", async function () {
+    const { deps } = fakes();
+    const { reports } = await installLanguages({ names: ["go"], cacheDir, deps });
+    expect(reports[0].action).to.equal("installed");
+  });
+
   it("names every built-in in the unknown-language message", function () {
     expect(unknownLanguageMessage("kotln")).to.match(
       /^Couldn't install `kotln`\. Use a built-in language \(`bash`, `c`, .*`typescript`\) or a `codeLanguages` key that sets `tools`\.$/

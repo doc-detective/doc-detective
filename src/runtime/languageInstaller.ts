@@ -2,7 +2,9 @@
 // run (ADR 01260).
 
 import { BUILT_IN_LANGUAGES, resolveLanguage } from "../core/tests/runCodeLanguages.js";
-import { readInstalledRecord } from "./cacheDir.js";
+import fs from "node:fs";
+import path from "node:path";
+import { getCacheDir, readInstalledRecord } from "./cacheDir.js";
 import type { Logger } from "./loader.js";
 import { miseEnv } from "./mise.js";
 import {
@@ -84,9 +86,14 @@ export async function installLanguages(
   });
   const viaMise = async (tool: string) => {
     if (options.dryRun) return reports.push({ kind: "tool", assetId: tool, action: "dry-run" });
+    // A new folder in mise's installs for the tool means mise downloaded it.
+    const installs = path.join(getCacheDir(ctx), "tools", "mise-data", "data", "installs", tool.split("@")[0]);
+    const list = () => (fs.existsSync(installs) ? fs.readdirSync(installs) : undefined);
+    const before = list();
     try {
       await mise([tool], { cacheDir: options.cacheDir, force: options.force, deps: { logger: toolLogger } });
-      reports.push({ kind: "tool", assetId: tool, action: options.force ? "forced" : "installed" });
+      const added = !before || (list() ?? []).some((v) => !before.includes(v));
+      reports.push({ kind: "tool", assetId: tool, action: options.force ? "forced" : added ? "installed" : "already-up-to-date" });
     } catch (error) {
       reports.push(failed(tool, error));
     }
@@ -101,7 +108,8 @@ export async function installLanguages(
     try {
       const toolchain = await install(tool, { cacheDir: options.cacheDir, force: options.force, deps: { logger: toolLogger } });
       const after = readInstalledRecord(ctx).tools?.[tool]?.installedAt;
-      const action = after && after !== before ? (options.force ? "forced" : "installed") : "already-up-to-date";
+      // No record before means it was just installed, even if writing the record failed.
+      const action = !before || after !== before ? (options.force ? "forced" : "installed") : "already-up-to-date";
       reports.push({ kind: "tool", assetId: tool, action, installedVersion: toolchain.version });
     } catch (error) {
       // No pinned build for this platform: mise gets it, where it can.
