@@ -86,7 +86,7 @@ RUN Set-ExecutionPolicy Bypass -Scope Process -Force; \
 # Docker passes this command to PowerShell as one argument, and Windows
 # strips the double quotes inside it, so messages use single quotes.
 RUN $help = (doc-detective install --help 2>&1 | Out-String); \
-    if ($help -match '(?m)^\s*languages\s') { \
+    if ($help -match '(?m)^\s*languages(\s|$)') { \
       doc-detective install languages --yes; \
       if ($LASTEXITCODE -ne 0) { throw ('doc-detective install languages failed with exit code ' + $LASTEXITCODE) } \
     } else { \
