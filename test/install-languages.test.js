@@ -101,6 +101,18 @@ describe("installLanguages", function () {
     ]);
   });
 
+  it("counts the PowerShell Windows ships, which has no pin there, as installed", async function () {
+    const { deps } = fakes();
+    deps.platform = "win32";
+    deps.installToolchain = async () => {
+      throw new ToolchainError("NO_PIN", "Doc Detective has no PowerShell build for win32-x64.");
+    };
+    const { reports } = await installLanguages({ names: ["powershell"], cacheDir, deps });
+    expect(reports).to.deep.equal([
+      { kind: "tool", assetId: "powershell", action: "already-up-to-date", notes: ["Windows ships PowerShell."] },
+    ]);
+  });
+
   it("names every built-in in the unknown-language message", function () {
     expect(unknownLanguageMessage("kotln")).to.match(
       /^Couldn't install `kotln`\. Use a built-in language \(`bash`, `c`, .*`typescript`\) or a `codeLanguages` key that sets `tools`\.$/

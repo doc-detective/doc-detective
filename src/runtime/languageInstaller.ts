@@ -31,6 +31,7 @@ export interface InstallLanguagesOptions {
     logger?: Logger;
     installToolchain?: typeof installToolchain;
     miseEnv?: typeof miseEnv;
+    platform?: NodeJS.Platform;
   };
 }
 
@@ -104,7 +105,11 @@ export async function installLanguages(
       reports.push({ kind: "tool", assetId: tool, action, installedVersion: toolchain.version });
     } catch (error) {
       // No pinned build for this platform: mise gets it, where it can.
-      if (error instanceof ToolchainError && error.code === "NO_PIN" && MISE_FALLBACKS[tool]) {
+      const noPin = error instanceof ToolchainError && error.code === "NO_PIN";
+      // Windows ships PowerShell, which runCode uses there without a pin.
+      if (noPin && tool === "powershell" && (options.deps?.platform ?? process.platform) === "win32") {
+        reports.push({ kind: "tool", assetId: tool, action: "already-up-to-date", notes: ["Windows ships PowerShell."] });
+      } else if (noPin && MISE_FALLBACKS[tool]) {
         await viaMise(MISE_FALLBACKS[tool]!);
       } else {
         reports.push(failed(tool, error));

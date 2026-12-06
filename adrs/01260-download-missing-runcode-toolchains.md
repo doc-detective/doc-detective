@@ -120,7 +120,7 @@ major line and opens one PR.
 Both images run `doc-detective install languages --yes` in a layer of its
 own, so every built-in language runs with no download. The toolchains live in
 the image's cache, not on `PATH`. A `runShell` step that calls one lists it in
-`requires`. On Linux the layer adds about 3.2 GB, or about 1.3 GB compressed.
+`requires`, which covers the commands above, so not `rustc` on Linux. On Linux the layer adds about 3.2 GB, or about 1.3 GB compressed.
 A container test runs every language with no network.
 
 ### Consequences

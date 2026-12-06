@@ -72,6 +72,10 @@ async function load(tools: string[], options: ToolchainOptions & { cacheDir: str
     CARGO_HOME: path.join(data, "data", "cargo"),
     RUSTUP_HOME: path.join(data, "data", "rustup"),
   };
+  // An installed tool then resolves from mise's cached version list, however
+  // old, so it runs offline, as in the Docker images. --force fetches anew.
+  if (options.force) delete env.MISE_PREFER_OFFLINE;
+  else env.MISE_PREFER_OFFLINE = "1";
   const fail = (detail: string) =>
     new ToolchainError("MISE", `Couldn't install ${tools.map((t) => `\`${t}\``).join(", ")} with mise: ${detail}.`);
 
