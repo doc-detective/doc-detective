@@ -11,8 +11,8 @@ decision-makers: hawkeyexl
 The official Linux image (`docdetective/docdetective:linux`) preinstalls browsers and drivers with
 `doc-detective install all`. That command leaves out the Android toolchain on purpose, because the
 download is several GB (ADR 01024). A run inside the image that targets `android` installs the
-toolchain on first use: a portable JRE if needed, the command-line tools, platform-tools, the
-emulator, a system image, and the default AVD (ADRs 01025 and 01026).
+toolchain on first use (ADRs 01025 and 01026). That's a portable JRE if needed, the command-line
+tools, platform-tools, the emulator, a system image, and the default AVD.
 
 A container is usually thrown away after one run. So every containerized Android run paid that
 multi-GB download again, which made the image a poor home for Android tests.
@@ -101,17 +101,17 @@ Invocation ladder:
 
 ### Confirmation
 
-[src/container/test/runTests.test.cjs](../src/container/test/runTests.test.cjs) checks, on the amd64
-image, that the emulator, `adb`, an `x86_64` system image, and the default AVD are present. When the
+[src/container/test/runTests.test.cjs](../src/container/test/runTests.test.cjs) checks the amd64
+image. The emulator, `adb`, an `x86_64` system image, and the default AVD must be present. When the
 host has `/dev/kvm`, it also runs
 [src/container/test/android/android.spec.json](../src/container/test/android/android.spec.json) in the
-image with `--device /dev/kvm`, which boots the emulator and opens Settings, and requires it to pass.
-GitHub's Linux amd64 runners expose `/dev/kvm` to Docker, so the boot test runs in the image job
-of [.github/workflows/docker-build.yml](../.github/workflows/docker-build.yml). That job frees disk
+image with `--device /dev/kvm`. That spec boots the emulator and opens Settings, and must pass.
+GitHub's Linux amd64 runners expose `/dev/kvm` to Docker. So the boot test runs in CI, in
+[docker-build.yml](../.github/workflows/docker-build.yml). That job frees disk
 space first, because it can build the larger image twice.
 
-Measured locally: the toolchain layer is 5.7 GB uncompressed, and the boot test took 75 s with it
-against 293 s without it, when the run downloaded the toolchain.
+Measured locally, the toolchain layer is 5.7 GB uncompressed. The boot test took 75 s with it, and
+293 s without it, when the run downloaded the toolchain.
 
 ## Pros and Cons of the Options
 
