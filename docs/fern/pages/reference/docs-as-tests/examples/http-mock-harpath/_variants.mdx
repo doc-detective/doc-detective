@@ -95,7 +95,7 @@ Fetch ``/api/plans``. The response is the recorded list, ``pro`` and ``team``.
       <Tab title="Markdown">
 
 ```markdown title="detected.md"
-<!-- test {"testId":"http-mock-harpath","detectSteps":true,"runOn":[{"platforms":["mac","linux"],"browsers":[{"name":"chrome","headless":true}]}]} -->
+<!-- test {"testId":"http-mock-harpath","detectSteps":true,"runOn":[{"platforms":["windows","mac","linux"],"browsers":[{"name":"chrome","headless":true}]}]} -->
 
 # Replay recorded API responses
 
@@ -118,7 +118,7 @@ Fetch `/api/plans`. The response is the recorded list, `pro` and `team`.
       <Tab title="MDX">
 
 ```mdx title="detected.mdx"
-{/* test {"testId":"http-mock-harpath","detectSteps":true,"runOn":[{"platforms":["mac","linux"],"browsers":[{"name":"chrome","headless":true}]}]} */}
+{/* test {"testId":"http-mock-harpath","detectSteps":true,"runOn":[{"platforms":["windows","mac","linux"],"browsers":[{"name":"chrome","headless":true}]}]} */}
 
 # Replay recorded API responses
 
@@ -143,7 +143,7 @@ Fetch `/api/plans`. The response is the recorded list, `pro` and `team`.
 ```asciidoc title="detected.adoc"
 = Replay recorded API responses
 
-// (test {"testId":"http-mock-harpath","detectSteps":true,"runOn":[{"platforms":["mac","linux"],"browsers":[{"name":"chrome","headless":true}]}]})
+// (test {"testId":"http-mock-harpath","detectSteps":true,"runOn":[{"platforms":["windows","mac","linux"],"browsers":[{"name":"chrome","headless":true}]}]})
 
 Answer requests with the responses recorded in `plans.har`.
 
@@ -168,7 +168,7 @@ Fetch `/api/plans`. The response is the recorded list, `pro` and `team`.
 <html lang="en">
 <head><title>Replay recorded API responses</title></head>
 <body>
-<!-- test {"testId":"http-mock-harpath","detectSteps":true,"runOn":[{"platforms":["mac","linux"],"browsers":[{"name":"chrome","headless":true}]}]} -->
+<!-- test {"testId":"http-mock-harpath","detectSteps":true,"runOn":[{"platforms":["windows","mac","linux"],"browsers":[{"name":"chrome","headless":true}]}]} -->
 <h1>Replay recorded API responses</h1>
 <p>Answer requests with the responses recorded in <code>plans.har</code>.</p>
 <!-- step {"mockRequest":{"harPath":"plans.har"}} -->
@@ -188,7 +188,7 @@ Fetch `/api/plans`. The response is the recorded list, `pro` and `team`.
 Replay recorded API responses
 =============================
 
-.. test {"testId":"http-mock-harpath","detectSteps":true,"runOn":[{"platforms":["mac","linux"],"browsers":[{"name":"chrome","headless":true}]}]}
+.. test {"testId":"http-mock-harpath","detectSteps":true,"runOn":[{"platforms":["windows","mac","linux"],"browsers":[{"name":"chrome","headless":true}]}]}
 
 Answer requests with the responses recorded in ``plans.har``.
 
@@ -214,7 +214,7 @@ Fetch ``/api/plans``. The response is the recorded list, ``pro`` and ``team``.
 <topic id="http-mock-harpath">
   <title>Replay recorded API responses</title>
   <body>
-    <data name="doc-detective" value='test {"testId":"http-mock-harpath","detectSteps":true,"runOn":[{"platforms":["mac","linux"],"browsers":[{"name":"chrome","headless":true}]}]}'/>
+    <data name="doc-detective" value='test {"testId":"http-mock-harpath","detectSteps":true,"runOn":[{"platforms":["windows","mac","linux"],"browsers":[{"name":"chrome","headless":true}]}]}'/>
     <p>Answer requests with the responses recorded in <codeph>plans.har</codeph>.</p>
     <data name="doc-detective" value='step {"mockRequest":{"harPath":"plans.har"}}'/>
     <p>Open the test site at <codeph>http://localhost:8092/</codeph>.</p>
@@ -234,7 +234,7 @@ Fetch ``/api/plans``. The response is the recorded list, ``pro`` and ``team``.
       <Tab title="Markdown">
 
 ```markdown title="inline.md"
-<!-- test {"testId":"http-mock-harpath","detectSteps":false,"runOn":[{"platforms":["mac","linux"],"browsers":[{"name":"chrome","headless":true}]}]} -->
+<!-- test {"testId":"http-mock-harpath","detectSteps":false,"runOn":[{"platforms":["windows","mac","linux"],"browsers":[{"name":"chrome","headless":true}]}]} -->
 
 # Replay recorded API responses
 
@@ -257,7 +257,7 @@ Fetch `/api/plans`. The response is the recorded list, `pro` and `team`.
       <Tab title="MDX">
 
 ```mdx title="inline.mdx"
-{/* test {"testId":"http-mock-harpath","detectSteps":false,"runOn":[{"platforms":["mac","linux"],"browsers":[{"name":"chrome","headless":true}]}]} */}
+{/* test {"testId":"http-mock-harpath","detectSteps":false,"runOn":[{"platforms":["windows","mac","linux"],"browsers":[{"name":"chrome","headless":true}]}]} */}
 
 # Replay recorded API responses
 
@@ -282,7 +282,7 @@ Fetch `/api/plans`. The response is the recorded list, `pro` and `team`.
 ```asciidoc title="inline.adoc"
 = Replay recorded API responses
 
-// (test {"testId":"http-mock-harpath","detectSteps":false,"runOn":[{"platforms":["mac","linux"],"browsers":[{"name":"chrome","headless":true}]}]})
+// (test {"testId":"http-mock-harpath","detectSteps":false,"runOn":[{"platforms":["windows","mac","linux"],"browsers":[{"name":"chrome","headless":true}]}]})
 
 Answer requests with the responses recorded in `plans.har`.
 
@@ -307,7 +307,7 @@ Fetch `/api/plans`. The response is the recorded list, `pro` and `team`.
 <html lang="en">
 <head><title>Replay recorded API responses</title></head>
 <body>
-<!-- test {"testId":"http-mock-harpath","detectSteps":false,"runOn":[{"platforms":["mac","linux"],"browsers":[{"name":"chrome","headless":true}]}]} -->
+<!-- test {"testId":"http-mock-harpath","detectSteps":false,"runOn":[{"platforms":["windows","mac","linux"],"browsers":[{"name":"chrome","headless":true}]}]} -->
 <h1>Replay recorded API responses</h1>
 <p>Answer requests with the responses recorded in <code>plans.har</code>.</p>
 <!-- step {"mockRequest":{"harPath":"plans.har"}} -->
@@ -327,7 +327,7 @@ Fetch `/api/plans`. The response is the recorded list, `pro` and `team`.
 Replay recorded API responses
 =============================
 
-.. test {"testId":"http-mock-harpath","detectSteps":false,"runOn":[{"platforms":["mac","linux"],"browsers":[{"name":"chrome","headless":true}]}]}
+.. test {"testId":"http-mock-harpath","detectSteps":false,"runOn":[{"platforms":["windows","mac","linux"],"browsers":[{"name":"chrome","headless":true}]}]}
 
 Answer requests with the responses recorded in ``plans.har``.
 
@@ -353,7 +353,7 @@ Fetch ``/api/plans``. The response is the recorded list, ``pro`` and ``team``.
 <topic id="http-mock-harpath">
   <title>Replay recorded API responses</title>
   <body>
-    <data name="doc-detective" value='test {"testId":"http-mock-harpath","detectSteps":false,"runOn":[{"platforms":["mac","linux"],"browsers":[{"name":"chrome","headless":true}]}]}'/>
+    <data name="doc-detective" value='test {"testId":"http-mock-harpath","detectSteps":false,"runOn":[{"platforms":["windows","mac","linux"],"browsers":[{"name":"chrome","headless":true}]}]}'/>
     <p>Answer requests with the responses recorded in <codeph>plans.har</codeph>.</p>
     <data name="doc-detective" value='step {"mockRequest":{"harPath":"plans.har"}}'/>
     <p>Open the test site at <codeph>http://localhost:8092/</codeph>.</p>
@@ -381,6 +381,7 @@ Fetch ``/api/plans``. The response is the recorded list, ``pro`` and ``team``.
       "runOn": [
         {
           "platforms": [
+            "windows",
             "mac",
             "linux"
           ],
@@ -422,6 +423,7 @@ tests:
   - testId: http-mock-harpath
     runOn:
       - platforms:
+          - windows
           - mac
           - linux
         browsers:
