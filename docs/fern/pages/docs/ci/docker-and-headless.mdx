@@ -74,6 +74,18 @@ docker run -v .:/app \
 
 `docker run` returns the container's exit code, so the step fails whenever any spec's result is `FAIL`, or whenever nothing valid was tested. For the full list of exit codes and other ways to gate the build, see [Reporters and artifacts](/docs/ci/reporters-and-artifacts#step-6-fail-ci-when-tests-fail).
 
+## Run Android app tests in the container
+
+The `linux/amd64` image includes the Android toolchain: the SDK, the emulator, a Google APIs system image, and the default virtual device. The emulator needs KVM, so pass the host's `/dev/kvm` into the container:
+
+```bash
+docker run --device /dev/kvm -v .:/app docdetective/docdetective:linux --input /app/android.spec.json
+```
+
+The emulator boots headless from the included device, and nothing downloads. Each new container cold-boots the device once to take its clean boot snapshot. See [How the emulator boots](/docs/actions/startsurface#how-the-emulator-boots).
+
+Without `--device /dev/kvm`, Android tests are skipped with a reason rather than failed. The host needs KVM too: on a GitHub-hosted Linux runner it's available, and on Docker Desktop it depends on the virtualization settings. The `linux/arm64` image doesn't include the toolchain, because there's no Linux arm64 Android emulator. For writing the tests themselves, see [Android apps](/docs/test-docs/native-apps/android).
+
 ## Provide credentials from files
 
 Containers and CI systems often mount secrets as files. Doc Detective can read credentials from a file, so they stay out of your config file and the environment:
@@ -119,6 +131,12 @@ On a runner that executes specs you don't control, set `DOC_DETECTIVE_BLOCK_LOCA
 **Cause:** The context is headless Firefox or Safari, or it uses the `ffmpeg` engine on a headless browser. A headless browser draws nothing on a display, so there's nothing to capture.
 
 **Solution:** Record in Chrome, which the `browser` engine records headless. Otherwise run the context headed: install Xvfb on a Linux runner, or move the test to a macOS or Windows runner. The official Linux image already includes Xvfb. See [Record video](/docs/test-docs/record-video).
+
+### Android tests are skipped in the container
+
+**Cause:** The container can't reach KVM, so the emulator can't run.
+
+**Solution:** Start the container with `--device /dev/kvm` on a Linux host with KVM, and use the `linux/amd64` image. See [Run Android app tests in the container](#run-android-app-tests-in-the-container).
 
 ### Runs are slow because assets download every time
 

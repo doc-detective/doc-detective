@@ -93,7 +93,7 @@ Invocation ladder:
 
 * Good, because a containerized Android run no longer downloads the SDK and a system image.
 * Good, because opting in is one standard Docker flag.
-* Bad, because the amd64 image grows by about 3 GB.
+* Bad, because the amd64 image grows by about 5.7 GB uncompressed.
 * Bad, because the system image is whatever was newest at build time. The image tag pins it, as it
   pins the browsers.
 * Neutral, because each fresh container still cold-boots the AVD once to take the clean boot
@@ -106,8 +106,12 @@ image, that the emulator, `adb`, an `x86_64` system image, and the default AVD a
 host has `/dev/kvm`, it also runs
 [src/container/test/android/android.spec.json](../src/container/test/android/android.spec.json) in the
 image with `--device /dev/kvm`, which boots the emulator and opens Settings, and requires it to pass.
-The Linux amd64 job in [.github/workflows/docker-build.yml](../.github/workflows/docker-build.yml)
-enables KVM so that test runs in CI.
+GitHub's Linux amd64 runners expose `/dev/kvm` to Docker, so the boot test runs in the image job
+of [.github/workflows/docker-build.yml](../.github/workflows/docker-build.yml). That job frees disk
+space first, because it can build the larger image twice.
+
+Measured locally: the toolchain layer is 5.7 GB uncompressed, and the boot test took 75 s with it
+against 293 s without it, when the run downloaded the toolchain.
 
 ## Pros and Cons of the Options
 
@@ -115,7 +119,7 @@ enables KVM so that test runs in CI.
 
 * Good, because Android runs start warm.
 * Good, because it reuses `install android`, which every other host uses.
-* Bad, because the image is about 3 GB larger for users who never test Android.
+* Bad, because the image is about 5.7 GB larger for users who never test Android.
 
 ### B. Libraries and docs only
 

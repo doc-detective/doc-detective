@@ -1,0 +1,20 @@
+{
+  "specId": "container-android",
+  "description": "The amd64 image boots its preinstalled emulator when the container gets `/dev/kvm` (ADR 01259). Opens Settings on the default AVD and closes it.",
+  "tests": [
+    {
+      "testId": "container-android-settings",
+      "runOn": [{ "platforms": "android" }],
+      "steps": [
+        {
+          "startSurface": {
+            "app": "com.android.settings",
+            "timeout": 300000,
+            "waitUntil": { "delayMs": 2000 }
+          }
+        },
+        { "closeSurface": { "app": "settings" } }
+      ]
+    }
+  ]
+}

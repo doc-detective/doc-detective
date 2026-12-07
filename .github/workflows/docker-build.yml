@@ -196,6 +196,14 @@ jobs:
           printf 'tarball=%s\n' "$full" >> "$GITHUB_OUTPUT"
           echo "Packed $tarball from $(git rev-parse --short HEAD) at $full"
 
+      - name: Free disk space
+        # The amd64 image carries the ~5.7 GB Android toolchain (ADR 01259),
+        # and a release run builds it twice (test load + digest push).
+        if: matrix.arch == 'amd64'
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          df -h /
+
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v4
 

@@ -108,6 +108,19 @@ RUN DD=/usr/local/lib/node_modules/doc-detective; \
       ( cd "$DD" && node -e "const s=require('sharp'); console.log('[sharp] verified OK, libvips', s.versions.vips)" ); \
     fi
 
+# Preinstall the Android toolchain on amd64: SDK, emulator, the newest Google
+# APIs x86_64 system image, and the default AVD (ADR 01259). Users boot it with
+# `docker run --device /dev/kvm`. Google publishes no Linux arm64 emulator, so
+# arm64 skips it, as do older versions without `install android`.
+ARG TARGETARCH
+RUN if [ "$TARGETARCH" != "amd64" ]; then \
+      echo "[android] no Linux $TARGETARCH emulator; skipping the Android toolchain."; \
+    elif doc-detective install --help 2>&1 | grep -qE "^[[:space:]]*android"; then \
+      doc-detective install android --yes; \
+    else \
+      echo "[android] doc-detective install android unavailable in $(doc-detective --version 2>/dev/null || echo 'unknown'); skipping."; \
+    fi
+
 # Install DITA-OT
 ARG DITA_OT_VERSION=4.3.4
 RUN curl -fSL https://github.com/dita-ot/dita-ot/releases/download/${DITA_OT_VERSION}/dita-ot-${DITA_OT_VERSION}.zip -o /tmp/dita-ot.zip \

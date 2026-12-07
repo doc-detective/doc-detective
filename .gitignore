@@ -162,3 +162,4 @@ src/common/node_modules/
 # Locally packed doc-detective tarballs staged for a container build
 # (src/container/scripts/localPackage.cjs). The directory itself is tracked.
 src/container/.local-package/*.tgz
+src/container/test/android/results*.json

@@ -170,6 +170,51 @@ async function waitForTestServer(timeoutMs = 30_000, pollMs = 500) {
   });
 });
 
+// The amd64 image ships the Android toolchain and default AVD (ADR 01259).
+// There's no Linux arm64 emulator package, so the arm64 image skips both.
+(os === "linux" ? describe : describe.skip)("Linux image Android", function () {
+  this.timeout(0);
+  const image = `docdetective/docdetective:${version}-${os}`;
+  const androidDir = path.resolve(__dirname, "./android");
+  let amd64;
+
+  before(function () {
+    amd64 = runDocker(["run", "--rm", "--entrypoint", "uname", image, "-m"]).trim() === "x86_64";
+  });
+
+  it("has the emulator, adb, an x86_64 system image, and the default AVD", function () {
+    if (!amd64) this.skip();
+    runDocker([
+      "run",
+      "--rm",
+      "--entrypoint",
+      "sh",
+      image,
+      "-c",
+      "set -e; S=/opt/doc-detective/android-sdk; test -x $S/emulator/emulator; test -x $S/platform-tools/adb; ls $S/system-images/*/*/x86_64/system.img; test -f /root/.android/avd/doc-detective.ini",
+    ]);
+  });
+
+  // Needs the daemon's host to have KVM; the probe asks Docker, not this OS,
+  // because Docker Desktop's VM can have /dev/kvm when Windows/macOS can't.
+  it("boots the preinstalled emulator with --device /dev/kvm", function () {
+    if (!amd64 || tryDocker(["run", "--rm", "--device", "/dev/kvm", "--entrypoint", "true", image]) === null) {
+      this.skip();
+    }
+    const results = path.join(androidDir, "results.json");
+    fs.rmSync(results, { force: true });
+    try {
+      runDocker(
+        ["run", "--rm", "--device", "/dev/kvm", "-v", `${androidDir}:/app`, image, "-i", ".", "-o", "./results.json"],
+        { stdio: ["ignore", "inherit", "inherit"] }
+      );
+      assertRunOutcome(JSON.parse(fs.readFileSync(results, "utf8")));
+    } finally {
+      fs.rmSync(results, { force: true });
+    }
+  });
+});
+
 // Run tests in Docker container
 describe("Run tests successfully", function () {
   // Set indefinite timeout

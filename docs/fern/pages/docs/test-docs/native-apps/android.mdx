@@ -24,6 +24,8 @@ doc-detective install android --yes
 
 This installs the SDK, a system image, and the emulator. The download is multi-GB and opt-in, so it isn't part of `install all`. On a capable host, the toolchain installs on demand the first time a run needs it, and the automation driver installs lazily on first use. See [`install android`](/reference/reference/cli/install#install-android).
 
+The official `linux/amd64` Docker image already includes the toolchain. Run it with `--device /dev/kvm`. See [Run Android app tests in the container](/docs/ci/docker-and-headless#run-android-app-tests-in-the-container).
+
 ## Run your first Android test
 
 This test targets the `android` platform and launches the Settings app by its package name on the context's default emulator. It opens a settings category, confirms the screen opened, and takes a screenshot of the window. It then returns to the top-level screen and closes the app. Settings ships with Android, so the test needs nothing else installed.
