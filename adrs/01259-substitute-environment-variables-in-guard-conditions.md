@@ -16,8 +16,8 @@ spec guards are never substituted at all. So `"if": "$RECORD_STATE == missing"`
 compared the literal text `$RECORD_STATE` and always skipped, even when the
 variable held `missing`.
 
-A spike showed the cost: "create the record only if it's missing" worked inside
-one test through `$$steps.<id>.outputs`, but a setup test couldn't hand that
+A spike showed the cost. "Create the record only if it's missing" worked inside
+one test through `$$steps.<id>.outputs`. A setup test couldn't hand that
 decision to a later test. The skip looked deliberate in the report, so nothing
 flagged it.
 
