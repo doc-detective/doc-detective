@@ -6,7 +6,7 @@
 // `nextRetryDelay` here for routing handlers and retries.
 
 import { evaluateAssertion } from "./expressions.js";
-import { rollUpAssertions } from "./utils.js";
+import { replaceEnvs, rollUpAssertions } from "./utils.js";
 
 /**
  * Shape of a single prior step's recorded data, addressed by stepId.
@@ -289,6 +289,24 @@ async function evaluateCustomAssertions(args: {
  */
 type GuardCondition = string | string[];
 
+// `$VAR` but never the `$name` inside a `$$name` runtime expression.
+const GUARD_ENV_VAR_REGEX = /(?<!\$)\$[a-zA-Z0-9_]+(?![a-zA-Z0-9_$])/g;
+
+/**
+ * Substitute `$VAR` environment variables into a guard condition before it is
+ * evaluated (ADR 01259). Guards run before `runStep`'s own substitution, so
+ * without this a value exported by an earlier test's `variables` could never
+ * gate a later spec, test, step, or routing entry. Each match goes through
+ * `replaceEnvs`, so values are masked in output like any other substitution;
+ * an unset variable stays literal and the condition fails closed.
+ */
+function substituteGuardEnvs(condition: string): string {
+  return condition.replace(GUARD_ENV_VAR_REGEX, (match) => {
+    const value = replaceEnvs(match);
+    return typeof value === "string" ? value : match;
+  });
+}
+
 /**
  * Evaluate a guard `if` against a condition context.
  *
@@ -329,7 +347,7 @@ async function evaluateGuard(
     raw = [];
   }
   const conditions = raw
-    .map((c) => c.trim())
+    .map((c) => substituteGuardEnvs(c.trim()))
     .filter((c) => c.length > 0);
 
   // No usable conditions -> guard absent -> run.

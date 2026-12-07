@@ -128,6 +128,56 @@ describe("routing: evaluateGuard", function () {
 // guardReferencesSteps: authoring-time detector for spec/test `if` that
 // reference `$$steps.*` (only available at step scope) — used to warn that the
 // guard will always fail closed at spec/test scope.
+// Guards substitute $VAR environment variables before evaluating (ADR 01259),
+// so a value exported with a step's `variables` in one test can gate a later
+// test, step, or routing entry. `$$` runtime expressions are never touched.
+describe("routing: evaluateGuard substitutes environment variables", function () {
+  const ctx = buildConditionContext({ platform: "windows" });
+  const saved = {};
+  const setEnv = (k, v) => {
+    if (!(k in saved)) saved[k] = process.env[k];
+    process.env[k] = v;
+  };
+  afterEach(function () {
+    for (const [k, v] of Object.entries(saved)) {
+      if (v === undefined) delete process.env[k];
+      else process.env[k] = v;
+      delete saved[k];
+    }
+  });
+
+  it("$VAR resolves to its value -> true", async function () {
+    setEnv("DD_GUARD_STATE", "missing");
+    assert.equal(await evaluateGuard("$DD_GUARD_STATE == missing", ctx), true);
+  });
+  it("$VAR resolves to a different value -> false", async function () {
+    setEnv("DD_GUARD_STATE", "present");
+    assert.equal(await evaluateGuard("$DD_GUARD_STATE == missing", ctx), false);
+  });
+  it("string[] entries are each substituted", async function () {
+    setEnv("DD_GUARD_STATE", "missing");
+    assert.equal(
+      await evaluateGuard(["$$platform == windows", "$DD_GUARD_STATE == missing"], ctx),
+      true
+    );
+  });
+  it("quoted $VAR with spaces compares as one string", async function () {
+    setEnv("DD_GUARD_NAME", "Bayline Service Division");
+    assert.equal(
+      await evaluateGuard('"$DD_GUARD_NAME" == "Bayline Service Division"', ctx),
+      true
+    );
+  });
+  it("unset $VAR stays literal -> false (fail closed)", async function () {
+    delete process.env.DD_GUARD_UNSET;
+    assert.equal(await evaluateGuard("$DD_GUARD_UNSET == missing", ctx), false);
+  });
+  it("$$ expressions are not substituted even when a same-named env var exists", async function () {
+    setEnv("platform", "linux");
+    assert.equal(await evaluateGuard("$$platform == windows", ctx), true);
+  });
+});
+
 describe("routing: guardReferencesSteps", function () {
   it("string referencing $$steps. -> true", function () {
     assert.equal(

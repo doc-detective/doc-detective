@@ -1,0 +1,112 @@
+{
+  "specId": "guard-if-variables",
+  "description": "Guard `if` conditions substitute `$VAR` environment variables before evaluating (ADR 01259), so a value exported with a step's `variables` can gate a later step or routing entry. Each test exports its own uniquely named variable and gates on it within the same test, because the fixture config runs tests concurrently and cross-test ordering isn't guaranteed. Test- and spec-level guards share the same evaluator and are covered by test/guard-if.test.js. Positive cases end with a step that FAILs unless the gated step ran, so a regression fails the gate instead of silently skipping. Cross-platform `node -e` runShell, so every permutation resolves PASS or SKIPPED on every OS.",
+  "tests": [
+    {
+      "testId": "guard-if-variable-true-runs",
+      "description": "An exported variable that matches the guard runs the gated step.",
+      "steps": [
+        {
+          "description": "Export DD_GUARD_VAR_A=missing.",
+          "runShell": "node -e \"process.stdout.write('missing')\"",
+          "variables": {
+            "DD_GUARD_VAR_A": "$$stdio.stdout"
+          }
+        },
+        {
+          "description": "`$DD_GUARD_VAR_A == missing` is true -> runs and records that it ran.",
+          "if": "$DD_GUARD_VAR_A == missing",
+          "runShell": "node -e \"process.stdout.write('yes')\"",
+          "variables": {
+            "DD_GUARD_RAN_A": "$$stdio.stdout"
+          }
+        },
+        {
+          "description": "Fails unless the gated step ran (a guard that wrongly evaluated false would only SKIP it).",
+          "runShell": "node -e \"process.exit(process.env.DD_GUARD_RAN_A === 'yes' ? 0 : 1)\""
+        }
+      ]
+    },
+    {
+      "testId": "guard-if-variable-false-skips",
+      "description": "An exported variable that doesn't match the guard skips the gated step.",
+      "steps": [
+        {
+          "description": "Export DD_GUARD_VAR_B=present.",
+          "runShell": "node -e \"process.stdout.write('present')\"",
+          "variables": {
+            "DD_GUARD_VAR_B": "$$stdio.stdout"
+          }
+        },
+        {
+          "description": "`$DD_GUARD_VAR_B == missing` is false -> SKIPPED; the failing action never runs.",
+          "if": "$DD_GUARD_VAR_B == missing",
+          "runShell": "node -e \"process.exit(1)\""
+        }
+      ]
+    },
+    {
+      "testId": "guard-if-variable-quoted-with-spaces",
+      "description": "A quoted variable whose value contains spaces compares as one string.",
+      "steps": [
+        {
+          "description": "Export DD_GUARD_VAR_C='Bayline Service Division'.",
+          "runShell": "node -e \"process.stdout.write('Bayline Service Division')\"",
+          "variables": {
+            "DD_GUARD_VAR_C": "$$stdio.stdout"
+          }
+        },
+        {
+          "description": "Quoted comparison is true -> runs and records that it ran.",
+          "if": "\"$DD_GUARD_VAR_C\" == \"Bayline Service Division\"",
+          "runShell": "node -e \"process.stdout.write('yes')\"",
+          "variables": {
+            "DD_GUARD_RAN_C": "$$stdio.stdout"
+          }
+        },
+        {
+          "description": "Fails unless the gated step ran (a guard that wrongly evaluated false would only SKIP it).",
+          "runShell": "node -e \"process.exit(process.env.DD_GUARD_RAN_C === 'yes' ? 0 : 1)\""
+        }
+      ]
+    },
+    {
+      "testId": "guard-if-variable-unset-fails-closed",
+      "description": "An unset variable stays literal, so the guard fails closed and the step is SKIPPED.",
+      "steps": [
+        {
+          "description": "`$DD_GUARD_VAR_NEVER_SET` is unset -> SKIPPED; the failing action never runs.",
+          "if": "$DD_GUARD_VAR_NEVER_SET == missing",
+          "runShell": "node -e \"process.exit(1)\""
+        }
+      ]
+    },
+    {
+      "testId": "guard-if-variable-routing-entry",
+      "description": "A routing entry's `if` also substitutes variables: `onPass` stops the test, so the failing step after it never runs.",
+      "steps": [
+        {
+          "description": "Export DD_GUARD_VAR_D=done, then route stop when it matches.",
+          "runShell": "node -e \"process.stdout.write('done')\"",
+          "variables": {
+            "DD_GUARD_VAR_D": "$$stdio.stdout"
+          }
+        },
+        {
+          "description": "Passes; the onPass entry's `$DD_GUARD_VAR_D == done` is true -> stop test.",
+          "runShell": "node -e \"process.exit(0)\"",
+          "onPass": [
+            {
+              "if": "$DD_GUARD_VAR_D == done",
+              "stop": "test"
+            }
+          ]
+        },
+        {
+          "description": "Never reached -> SKIPPED. Would FAIL if the routing `if` didn't substitute.",
+          "runShell": "node -e \"process.exit(1)\""
+        }
+      ]
+    }
+  ]
+}
