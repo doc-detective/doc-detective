@@ -82,7 +82,7 @@ The `linux/amd64` image includes the Android toolchain: the SDK, the emulator, a
 docker run --device /dev/kvm -v .:/app docdetective/docdetective:linux --input /app/android.spec.json
 ```
 
-The emulator boots headless from the included device, and nothing downloads. Each new container cold-boots the device once to take its clean boot snapshot. See [How the emulator boots](/docs/actions/startsurface#how-the-emulator-boots).
+The emulator boots headless from the included device, so the SDK and system image never download. The first Android run still installs the automation driver. Each new container cold-boots the device once to take its clean boot snapshot. See [How the emulator boots](/docs/actions/startsurface#how-the-emulator-boots).
 
 Without `--device /dev/kvm`, Android tests are skipped with a reason rather than failed. The host needs KVM too: on a GitHub-hosted Linux runner it's available, and on Docker Desktop it depends on the virtualization settings. The `linux/arm64` image doesn't include the toolchain, because there's no Linux arm64 Android emulator. For writing the tests themselves, see [Android apps](/docs/test-docs/native-apps/android).
 

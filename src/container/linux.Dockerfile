@@ -116,7 +116,9 @@ ARG TARGETARCH
 RUN if [ "$TARGETARCH" != "amd64" ]; then \
       echo "[android] no Linux $TARGETARCH emulator; skipping the Android toolchain."; \
     elif doc-detective install --help 2>&1 | grep -qE "^[[:space:]]*android"; then \
-      doc-detective install android --yes; \
+      doc-detective install android --yes \
+        && ls /opt/doc-detective/android-sdk/system-images/*/*/x86_64/system.img \
+        && test -f /root/.android/avd/doc-detective.ini; \
     else \
       echo "[android] doc-detective install android unavailable in $(doc-detective --version 2>/dev/null || echo 'unknown'); skipping."; \
     fi

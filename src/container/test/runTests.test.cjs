@@ -176,14 +176,25 @@ async function waitForTestServer(timeoutMs = 30_000, pollMs = 500) {
   this.timeout(0);
   const image = `docdetective/docdetective:${version}-${os}`;
   const androidDir = path.resolve(__dirname, "./android");
-  let amd64;
+  let hasToolchain;
 
   before(function () {
-    amd64 = runDocker(["run", "--rm", "--entrypoint", "uname", image, "-m"]).trim() === "x86_64";
+    // Older CLIs without `install android` build without the toolchain on
+    // purpose; a manual rebuild of one must still pass.
+    hasToolchain =
+      tryDocker([
+        "run",
+        "--rm",
+        "--entrypoint",
+        "sh",
+        image,
+        "-c",
+        '[ "$(uname -m)" = x86_64 ] && doc-detective install --help 2>&1 | grep -qE "^[[:space:]]*android"',
+      ]) !== null;
   });
 
   it("has the emulator, adb, an x86_64 system image, and the default AVD", function () {
-    if (!amd64) this.skip();
+    if (!hasToolchain) this.skip();
     runDocker([
       "run",
       "--rm",
@@ -198,7 +209,7 @@ async function waitForTestServer(timeoutMs = 30_000, pollMs = 500) {
   // Needs the daemon's host to have KVM; the probe asks Docker, not this OS,
   // because Docker Desktop's VM can have /dev/kvm when Windows/macOS can't.
   it("boots the preinstalled emulator with --device /dev/kvm", function () {
-    if (!amd64 || tryDocker(["run", "--rm", "--device", "/dev/kvm", "--entrypoint", "true", image]) === null) {
+    if (!hasToolchain || tryDocker(["run", "--rm", "--device", "/dev/kvm", "--entrypoint", "true", image]) === null) {
       this.skip();
     }
     const results = path.join(androidDir, "results.json");
