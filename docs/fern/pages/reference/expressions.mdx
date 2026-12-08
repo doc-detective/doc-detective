@@ -108,7 +108,7 @@ A condition is an `if` guard on a spec, test, or step, the `if` of an `onPass`, 
 - A `jq()` query in it fails, for example because of a syntax error in the query.
 - It evaluates to `null`, such as a `jq()` query that finds nothing.
 - It's plain text, with no `$$` reference, operator, or function. Examples are `"1"`, `"yes"`, and an unset environment variable such as `$FEATURE_FLAG`. Doc Detective logs a warning. Write a comparison instead, such as `$FEATURE_FLAG == true` or `$$outputs.exitCode == 0`.
-- It's a lone environment variable that's empty, set to `false` or `null`, or holds a JSON object. A lone variable set to anything else is true, including `no` and `0`, so compare it instead.
+- It's a lone environment variable that's empty, set to `false` or `null`, or holds a JSON object or array. A lone variable set to anything else is true, including `no` and `0`, so compare it instead.
 
 ### Environment variables in conditions
 

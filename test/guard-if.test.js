@@ -169,6 +169,10 @@ describe("routing: evaluateGuard substitutes environment variables", function ()
     setEnv("DD_GUARD_OBJ", '{"a":1}');
     assert.equal(await evaluateGuard("$DD_GUARD_OBJ", ctx), false);
   });
+  it("a lone $VAR holding a JSON array fails closed", async function () {
+    setEnv("DD_GUARD_ARR", "[]");
+    assert.equal(await evaluateGuard("$DD_GUARD_ARR", ctx), false);
+  });
   it("a $VAR set to null compares as null", async function () {
     setEnv("DD_GUARD_NULL", "null");
     assert.equal(await evaluateGuard("$DD_GUARD_NULL == null", ctx), true);
