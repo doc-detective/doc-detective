@@ -107,6 +107,7 @@ describe("waitForFreshTotpWindow()", function () {
       waitForFreshTotpWindow().then(() => (at = Date.now()));
       lag = 1; // The wall clock falls 1 ms behind the timer clock.
       await clock.tickAsync(2_001);
+      assert.notEqual(at, undefined, "the wait never resolved");
       assert.equal(Math.floor(at / 30_000), 2);
     } finally {
       now.restore();
