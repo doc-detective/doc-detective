@@ -53,8 +53,8 @@ all conditions consistent, and `$NAME` already means "environment variable"
 everywhere else in a step.
 
 Values are bound as data, never spliced into the expression text. The evaluator
-compiles conditions with `new Function`, so splicing would let a value saved
-from an external lookup, such as `"+(code)+"`, run as code in the runner. A set
+compiles conditions with `new Function`. Splicing would let a value saved from
+an external lookup, such as `"+(code)+"`, run as code in the runner. A set
 `$NAME` that stands alone, bare or as a whole quoted literal (`"$NAME"`), is
 rewritten to an internal `$$env.NAME` reference. The evaluator inserts that
 value as an escaped string literal, as it does for every `$$` value. The
@@ -95,10 +95,11 @@ These stay as written, so the condition fails closed:
 ### Confirmation
 
 - `test/guard-if.test.js`: unit tests for set, mismatched, array, quoted, and
-  unset variables, a lone `true` and `false` flag, and a `$$platform`
-  condition with a same-named environment variable set. Injection tests check
-  that a value like `"+(code)+"`, bare, quoted, or inside a larger literal,
-  never runs, and that quotes and backslashes in a value compare as data.
+  unset variables, and a lone `true` and `false` flag. Another checks a
+  `$$platform` condition with a same-named environment variable set. Injection
+  tests check that a value like `"+(code)+"` never runs, whether bare, quoted,
+  or inside a larger literal. Others check that quotes and backslashes in a
+  value compare as data.
 - `test/core-artifacts/guards/guard-if-variables.spec.json`: step and routing
   permutations. Positive cases end with a step that fails unless the gated step
   ran, so a regression fails the fixture gate instead of skipping silently.
