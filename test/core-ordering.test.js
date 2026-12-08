@@ -205,7 +205,7 @@ describe("Advanced ordering under concurrentRunners", function () {
     }
   });
 
-  // ADR 01260: inline `after` steps keep the file form's guarantees.
+  // ADR 01261: inline `after` steps keep the file form's guarantees.
   it("inline cleanup steps run after a failed step", async () => {
     const dir = mkTempDir();
     try {

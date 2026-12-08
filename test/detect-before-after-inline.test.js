@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { detectTests, parseTests } from "../dist/core/detectTests.js";
 import { setConfig } from "../dist/core/config.js";
 
-// ADR 01260: a test's `before` and `after` take inline steps as well as a path.
+// ADR 01261: a test's `before` and `after` take inline steps as well as a path.
 // Inline steps merge exactly like a named file's: `before` first, `after` last
 // and marked as cleanup (`_fromAfter`), and the inline arrays leave the test.
 describe("detectTests: inline before and after steps", function () {

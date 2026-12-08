@@ -214,7 +214,7 @@ async function isValidSourceFile({ config, files, source, allowedExtensions }: {
       return false;
     }
     for (const test of content.tests) {
-      // Inline `before`/`after` steps (ADR 01260) have no file to check.
+      // Inline `before`/`after` steps (ADR 01261) have no file to check.
       if (typeof test.before === "string") {
         let beforePath = "";
         if (config.relativePathBase === "file") {
@@ -644,7 +644,7 @@ async function mergeBeforeAfter(config: any, file: string, content: any): Promis
         }
       }
     }
-    // `before` and `after` are a spec path or inline steps (ADR 01260). Inline
+    // `before` and `after` are a spec path or inline steps (ADR 01261). Inline
     // steps merge exactly like a file's, then leave the test so each step
     // appears once.
     const stepsFrom = async (value: any) => {

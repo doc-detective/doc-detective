@@ -102,7 +102,7 @@ Each item gets one state:
 | Untested | No step belongs to the item. |
 
 - **Procedure steps.** A step belongs to the item it sits in. An item runs from its marker to the next item, so put a step statement on the line after the sentence it tests. A test wrapped around a list puts its other items inside a test, but only when the test has a step that runs. An empty test, or one with only `wait`, gives no credit. A test is a region that starts at a `test` statement and ends at `test end`, or at the next `test` statement. Steps that check nothing, such as `wait` and `loadVariables`, don't count.
-- **Code blocks.** Only runnable languages count: shell (`bash`, `sh`, `shell`, `console`, `zsh`, `powershell`, `pwsh`), Python, JavaScript, and `http`. A block has a step when detection finds a step inside it, when a step statement directly follows it, or when its `id` matches an authored `stepId`.
+- **Code blocks.** Only runnable languages count: shell (`bash`, `sh`, `shell`, `console`, `zsh`), `http`, every language [`runCode` runs](/docs/actions/runcode#languages) and its short names, and every language you define in [`codeLanguages`](/docs/actions/runcode#add-or-change-a-language). A block has a step when detection finds a step inside it, when a step statement directly follows it, or when its `id` matches an authored `stepId`.
 - **Links.** Absolute links count, and relative links count when you set `origin`. A link has a step when any `goTo` or `checkLink` step targets the same URL. The comparison ignores fragments and trailing slashes.
 - **Images.** An image has a step when detection finds a `screenshot` step on it, or when a `screenshot` step writes to the same file.
 - **Pages.** A page counts when it has at least one step statement you wrote.

@@ -17,7 +17,10 @@ import { maskString } from "../masking.js";
 import fs from "node:fs";
 import path from "node:path";
 
-export { runShell };
+// Starts the description of a command that ran past its timeout.
+const TIMED_OUT = "Command timed out";
+
+export { runShell, TIMED_OUT };
 
 // Run a shell command. When `step.runShell.background` is set (an object with a
 // `name` and optional `waitUntil`), the command is started as a long-running
@@ -29,11 +32,15 @@ async function runShell({
   step,
   driver,
   processRegistry,
+  env,
 }: {
   config: any;
   step: any;
   driver?: any;
   processRegistry?: Map<string, any>;
+  // Internal, not in the schema: variables for the command, merged over
+  // process.env, with PATH entries put first (a toolchain's, ADR 01260).
+  env?: Record<string, string>;
 }) {
   // Promisify and execute command
   const result: any = {
@@ -95,6 +102,7 @@ async function runShell({
         tty: background.tty,
         waitUntil: background.waitUntil,
         timeout: step.runShell.timeout,
+        env,
       },
       processRegistry,
       driver,
@@ -107,7 +115,7 @@ async function runShell({
 
   // Execute command
   const timeout = step.runShell.timeout;
-  const options: any = { shell: shellExecutable };
+  const options: any = { shell: shellExecutable, env };
   if (step.runShell.workingDirectory)
     options.cwd = step.runShell.workingDirectory;
   const commandPromise = spawnCommand(
@@ -118,7 +126,7 @@ async function runShell({
   let timeoutId;
   const timeoutPromise = new Promise<any>((resolve, reject) => {
     timeoutId = setTimeout(() => {
-      reject(new Error(`Command timed out after ${timeout} milliseconds`));
+      reject(new Error(`${TIMED_OUT} after ${timeout} milliseconds`));
     }, timeout);
   });
 

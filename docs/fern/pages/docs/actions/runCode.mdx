@@ -4,22 +4,20 @@ description: Assemble and run code snippets in various languages.
 ---
 
 
-The `runCode` action executes a code snippet in a specified language (like JavaScript, Python, Bash, etc.) on the local machine and evaluates the results. This allows embedding executable code directly within your tests.
+The `runCode` action executes a code snippet in a specified language, such as Python, TypeScript, Go, or Java, on the local machine and evaluates the results. This allows embedding executable code directly within your tests.
 
-`runCode` executes the code using the appropriate interpreter available on the machine.
-
-`runCode` writes your snippet to a temporary file and runs it with the interpreter directly. That avoids the shell-quoting problems of embedding code in a [`runShell`](/docs/actions/runshell) command. Your snippet's contents never pass through a shell-quoting step, so nested quotes and parentheses stay intact. For a JavaScript, Python, or Bash snippet with nested quotes, parentheses, or multiple lines, reach for `runCode` instead of a `runShell` one-liner like `node -e "..."`.
+`runCode` writes your snippet to a file in its own temporary folder and runs it with the language's toolchain. If the machine doesn't have that toolchain, Doc Detective downloads one. See [Where toolchains come from](#where-toolchains-come-from). For a compiled language, it compiles the file first. That avoids the shell-quoting problems of embedding code in a [`runShell`](/docs/actions/runshell) command. Your snippet's contents never pass through a shell-quoting step, so nested quotes and parentheses stay intact. For a snippet with nested quotes, parentheses, or multiple lines, reach for `runCode` instead of a `runShell` one-liner like `node -e "..."`.
 
 You must specify the `runCode` action using an object format with the following properties:
 
 - **Object Format:**
-  - `language`: (Required) The programming language of the code snippet: `javascript` or `js`, `python` or `py`, or `bash`. `js` and `py` run the same as `javascript` and `python`.
+  - `language`: (Required) The programming language of the code snippet: a [built-in language](#languages), such as `python` or `go`, or a language you define in [`codeLanguages`](#add-or-change-a-language). Short names, such as `py` and `ts`, run the same as the full names.
 
     > Note: `bash` works on every platform, Windows included. Doc Detective uses Git Bash there. Without Git for Windows installed, it downloads a portable copy into its cache the first time a test needs one. See [Shell selection](/docs/actions/runshell#shell-selection).
 
   - `code`: (Required) The code snippet to execute as a string.
   - `workingDirectory`: (Optional) The folder to run the code in. Omit it to run in the folder you ran Doc Detective from. A relative path resolves against the spec file, so `.` is the spec's folder. When [`relativePathBase`](/reference/schemas/config) is `cwd`, it resolves against the current directory instead.
-  - `timeout`: (Optional) Maximum duration in milliseconds, `1` or more, to wait for the code execution to complete (default: `60000`).
+  - `timeout`: (Optional) Maximum duration in milliseconds, `1` or more, to wait for the code execution to complete (default: `60000`). For a compiled language, compiling gets this long, and so does running.
   - `exitCodes`: (Optional) An array of acceptable exit codes. If the code execution's exit code is not in this list, the step fails (default: `[0]`).
   - `stdio`: (Optional) A string or regular expression to validate against the code's combined stdout and stderr. If the output doesn't match, the step fails. Regex must start and end with `/` (for example, `/^hello world.*/`).
   - `background`: (Optional) An object that starts the code as a long-running background process. The step returns as soon as the process is ready, instead of waiting for it to exit. Including this object enables background mode. Omit it for a normal blocking run. See [Background processes](#background-processes).
@@ -41,6 +39,148 @@ This allows tests to continue while flagging output changes that exceed your acc
 **Secrets in output:** Logs and reports show environment variable values in the code and its output as `***NAME***`. The `stdio` check and `variables` expressions still use the real values, so write expected output with the real value. Code inherits the whole environment, so it can print a variable that no step substitutes. Doc Detective masks that variable when a `.env` or [`loadVariables`](/docs/actions/loadvariables) file sets it. It also masks a variable whose name contains a word such as `TOKEN`, `SECRET`, or `PASSWORD`. The name rule applies only to variables present when the run started, such as CI secrets, and to variables a step set with `variables`. See [Keep secrets out of logs, reports, and captures](/docs/ci/secrets).
 
 > For comprehensive options, see the [`runCode`](/reference/schemas/runcode) reference.
+
+## Languages
+
+`runCode` runs these languages with no configuration. Each row lists the commands the language uses. Where a row lists several, Doc Detective uses the first one it finds on your `PATH`. When a command is missing, Doc Detective gets it as [Where toolchains come from](#where-toolchains-come-from) describes.
+
+| `language` | Short name | Commands | Notes |
+|---|---|---|---|
+| `bash` | | `bash` | On Windows, Git Bash. See the note on `language` above. |
+| `python` | `py` | `python` or `python3` | |
+| `javascript` | `js` | `node` | Under `managed`, the Node.js that runs Doc Detective. |
+| `typescript` | `ts` | Nothing | Runs on the Node.js that runs Doc Detective. Node.js strips the types without checking them, so TypeScript-only runtime syntax, such as `enum`, isn't supported. |
+| `go` | | `go` | Compiled. |
+| `java` | | `javac` and `java`, from a JDK | Compiled. Doc Detective names the file after the code's public class, or `Main.java` when there isn't one, and runs the top-level class that declares `main`. On JDK 25 or later, code with no class, such as a lone `void main()` method, runs as a compact source file. |
+| `csharp` | `cs` | `dotnet`, from the .NET SDK 10 or later | Compiled. |
+| `ruby` | `rb` | `ruby` | |
+| `php` | | `php` | Doc Detective adds `<?php` unless the code starts with `<`, such as an opening `<?php` tag or HTML. Code that starts with markup runs as written. |
+| `rust` | `rs` | `rustc` | Compiled, with the 2021 edition. |
+| `powershell` | `pwsh` | `pwsh`, or `powershell` on Windows | |
+| `kotlin` | `kt` | `kotlinc` and `java` | Compiled to a JAR. |
+| `c` | | `cc`, `gcc`, or `clang` | Compiled. A downloaded toolchain compiles with `zig cc`. |
+| `cpp` | `c++` | `c++`, `g++`, or `clang++` | Compiled. A downloaded toolchain compiles with `zig c++`. |
+
+Each step's code is a whole program, so a compiled language's snippet needs its entry point, such as `func main()` in Go. The step's `args` reach the program as its arguments.
+
+### Compiled languages
+
+For a compiled language, `runCode` compiles the code first and runs the program only when compiling succeeds.
+
+- When compiling succeeds, the step's `outputs.compiled` is `true`, and `$$outputs.compiled == true` is the step's first assertion. The rest of the step, including `exitCodes` and `stdio`, checks the program's run.
+- When compiling fails, the step fails, whatever `exitCodes` says, and the program doesn't run. `outputs.compiled` is `false`, and `outputs.exitCode` and `outputs.stdio` hold the compiler's exit code and output, so you can read the compiler's errors in the report. The step's description names the compile command and its exit code, such as ``Couldn't compile the `go` code. `go build …` returned exit code 1. Its output is in `outputs.stdio`.``
+- If compiling takes longer than `timeout`, the step fails with ``Couldn't compile the `rust` code within 60000 ms. To allow more time, raise `timeout`.``
+
+### Where toolchains come from
+
+By default, Doc Detective looks for each command in this order:
+
+1. The mise `tools` the language's [`codeLanguages`](#add-or-change-a-language) entry sets, if it sets any.
+2. Your `PATH`, if the command is there and new enough. C# needs the .NET SDK 10 or later.
+3. Doc Detective's cache, from an earlier download.
+4. A download of the copy Doc Detective pins for the language and platform.
+5. Where there's no pinned copy, a download through [mise](https://mise.jdx.dev), at a version Doc Detective sets.
+
+The first download prints a line such as this one, then puts the toolchain in `<cacheDir>/tools`. Later runs reuse it.
+
+```text
+Couldn't find `go` on your PATH. Downloading Go 1.27.4 (about 65 MB) into the Doc Detective cache. This happens once.
+```
+
+Doc Detective checks each toolchain it downloads itself against the checksum it pins, and runs it once before it uses it. Doc Detective doesn't check tools that come through mise against its checksums. mise verifies them where the tool's publisher provides a way to. The download doesn't count toward the step's `timeout`. The toolchain goes first on `PATH` only while the step runs, so your own `PATH` and later steps don't change. `typescript` always runs on the Node.js that runs Doc Detective, so it needs no download. `javascript` uses `node` from your `PATH`. Under `managed`, it uses the Node.js that runs Doc Detective, unless the language's `codeLanguages` entry sets `tools`. `bash` comes from your `PATH`, or Git Bash on Windows.
+
+To choose where toolchains come from, set `codeToolchains` in your [config](/reference/schemas/config):
+
+```json title=".doc-detective.json"
+{
+  "codeToolchains": "installed"
+}
+```
+
+| `codeToolchains` | Effect |
+|---|---|
+| `auto` (default) | Uses the command on your `PATH`. Downloads a toolchain when the command is missing or too old. |
+| `installed` | Uses only your `PATH`, and never downloads. Use it for offline runs, or to test the toolchains your readers install. |
+| `managed` | Uses Doc Detective's copy even when the command is on your `PATH`, so every run uses the same versions. |
+
+To download toolchains ahead of time, such as in a container image, run [`doc-detective install languages`](/reference/reference/cli/install#install-languages). In CI, cache `<cacheDir>/tools` between runs. See [Cache language toolchains](/docs/ci/github-action#cache-language-toolchains).
+
+These are the pinned toolchains and their approximate download sizes. Pins cover Windows x64, macOS on Apple silicon, and Linux x64 and Arm64. On Intel Macs, Python, Go, Java, C#, Ruby, and Rust download through mise, as Ruby does on Windows. On any other platform, such as Windows on Arm, nothing downloads. Where a language doesn't download, it needs its toolchain on your `PATH`, with three exceptions. TypeScript always uses the Node.js running Doc Detective. Under `managed`, JavaScript does too, and PowerShell on Windows uses the copy Windows ships. `codeToolchains` doesn't apply to Bash: it comes from your `PATH`, or Git Bash on Windows, which Doc Detective downloads when Git for Windows is missing. To fetch Git Bash ahead of time, run [`doc-detective install bash`](/reference/reference/cli/install#install-bash). `managed` never reads your `PATH` for the other languages, so use `auto` or `installed` there.
+
+| Language | Toolchain | Download |
+|---|---|---|
+| `python` | Python 3.13, from python-build-standalone | 25 to 75 MB |
+| `php` | PHP 8.5, from static-php | 10 to 15 MB |
+| `go` | Go 1, from go.dev | About 70 MB |
+| `java` | Temurin JDK 21 | About 195 MB |
+| `kotlin` | Kotlin 2, plus the JDK above | About 90 MB |
+| `csharp` | .NET SDK 10 | 225 to 290 MB |
+| `powershell` | PowerShell 7, on macOS and Linux | About 70 MB |
+| `ruby` | Ruby 4, on macOS and Linux. On Windows, mise installs it. | 35 to 95 MB |
+| `rust` | Rust 1, from rust-lang.org. On macOS, it links with the system `cc`, so install the Xcode command line tools first. | 130 to 210 MB |
+| `c`, `cpp` | Zig | About 95 MB |
+
+A mise download first fetches mise itself, 50 to 90 MB. Doc Detective uses its own copy of mise, with its own data folder in the cache. It doesn't read or change your mise setup.
+
+A downloaded toolchain has only its standard library. It doesn't have the packages your code imports, such as Python's `requests`. If your code needs packages, install the language and its packages yourself. Under `auto`, Doc Detective then uses your copy.
+
+### When a language can't run
+
+If a command is missing and Doc Detective can't download it, the step fails. The description names the cause, such as a network error, and how to fix it. Under `installed`, a missing command fails the step and names what to install:
+
+```text
+Couldn't find `go`, which `go` code needs. Install Go and add it to your PATH, or set `codeToolchains` to `auto` to let Doc Detective download it.
+```
+
+Under `installed`, a .NET SDK older than 10 fails the step and names the version it found. Update it, or set `codeToolchains` to `auto`.
+
+If `language` isn't a built-in language or a `codeLanguages` key, the step fails when it runs. Check the spelling, or [add the language](#add-or-change-a-language):
+
+```text
+Couldn't run `kotln` code. Use a built-in language (`bash`, `c`, `cpp`, …) or define `kotln` in `codeLanguages`.
+```
+
+### Packages and local files
+
+Each step writes its code to its own temporary folder, then runs it with `workingDirectory` as the current directory. So code can read files relative to `workingDirectory`. For `javascript` and `typescript`, though, Node.js looks for packages next to the code file, in the temporary folder. It doesn't find the packages installed in your project. To test code that imports your project's packages, save it as a file in the project and run it with [`runShell`](/docs/actions/runshell).
+
+## Add or change a language
+
+To run a language that isn't built in, or to change how a built-in language runs, add it to `codeLanguages` in your [config](/reference/schemas/config). Each key is a language name that a step's `language` can use:
+
+```json title=".doc-detective.json"
+{
+  "codeLanguages": {
+    "lua": { "file": "main.lua", "run": "lua {file}" },
+    "deno": { "file": "main.ts", "run": "deno run {file}", "tools": ["deno@2"] },
+    "zig": {
+      "file": "main.zig",
+      "compile": "zig build-exe {file} -femit-bin={output}",
+      "run": "{output}"
+    },
+    "typescript": { "run": "npx tsx {file}" }
+  }
+}
+```
+
+Each entry takes these keys:
+
+- `file`: The file name to save the code under, with its extension and no folder, such as `main.lua`. It takes letters, digits, `.`, `_`, `-`, and `+`. Required for a new language.
+- `run`: The command that runs the code. The step's `args` follow it. Required for a new language.
+- `compile`: (Optional) A command to run before `run`. It works like a built-in language's [compile step](#compiled-languages): if it exits with a non-zero code, the step fails and `run` doesn't run. It needs `run`.
+- `tools`: (Optional) Tools for Doc Detective to install with [mise](https://mise.jdx.dev) before the step, each as `name@version`, such as `deno@2`. They go first on `PATH` while the step runs, so `compile` and `run` can call them by name. On a built-in language, they replace the [toolchain lookup](#where-toolchains-come-from): Doc Detective doesn't download its pinned copy. When `codeToolchains` is `installed`, Doc Detective doesn't install `tools`, and the commands come from your `PATH`.
+
+In `compile` and `run`, these placeholders become absolute paths, quoted when they contain spaces:
+
+- `{file}`: The code's file.
+- `{dir}`: The step's temporary folder.
+- `{output}`: Where to write a compiled program. On Windows, it ends in `.exe`.
+
+These are the only placeholders. Write tools by name, such as `go build`, not `{go} build`. The placeholders use braces because config values replace `$NAME` with environment variables. The commands run in `bash` on every platform, Git Bash on Windows. Doc Detective doesn't check that a command exists first, so a missing command fails the step with `bash`'s exit code, `127`.
+
+A key that's a built-in language's name changes that language. Set only `file` to rename the file. Setting `run` replaces the built-in language's commands, compile command included, so the `typescript` entry above runs TypeScript with `tsx` and no compile step. Keys must be full names, such as `typescript` rather than `ts`. A step's `ts` still reaches your `typescript` entry.
+
+For recipes for languages such as Swift, R, and Dart, see [Run other languages](/docs/test-docs/run-shell-and-code#run-other-languages).
 
 ## Background processes
 
@@ -134,6 +274,36 @@ This example runs a short Node.js script and checks the output.
 ```
 
 {/* step {"stepId":"runcode-js","description":"Run JS code and check the output","runCode":{"language":"javascript","code":"console.log('Hello from Node!');","stdio":"Hello from Node!"}} */}
+{/* test end */}
+
+### Run a TypeScript snippet with arguments
+
+This example runs TypeScript, which needs nothing beyond the Node.js that runs Doc Detective. The short name `ts` works too. It passes `args` to the program and checks the output.
+
+{/* test {"testId":"runcode-typescript-args","detectSteps":false} */}
+
+```json
+{
+  "tests": [
+    {
+      "steps": [
+        {
+          "description": "Run a typed TypeScript snippet.",
+          "runCode": {
+            "language": "typescript",
+            "code": "const name: string = process.argv[2];\nconsole.log(`Hello, ${name}!`);",
+            "args": ["docs"],
+            "stdio": "Hello, docs!"
+          }
+        }
+      ]
+    }
+  ]
+}
+```
+
+{/* step {"stepId":"runcode-ts","description":"Run a typed TypeScript snippet with an argument","runCode":{"language":"typescript","code":"const name: string = process.argv[2];\nconsole.log(`Hello, ${name}!`);","args":["docs"],"stdio":"Hello, docs!"}} */}
+{/* step {"stepId":"runcode-ts-short","description":"Run TypeScript through its short name and expect a non-zero exit code","runCode":{"language":"ts","code":"process.exit(3 as number);","exitCodes":[3]}} */}
 {/* test end */}
 
 ### Test a failure condition using exit codes (Bash)

@@ -27868,13 +27868,44 @@
                                             "properties": {
                                               "language": {
                                                 "type": "string",
-                                                "description": "Language of the code to run. `py` runs as `python`, and `js` runs as `javascript`.",
-                                                "enum": [
+                                                "description": "Language of the code to run: a built-in language or a key in the config's `codeLanguages`. `py`, `js`, `ts`, `cs`, `rb`, `rs`, `pwsh`, `kt`, and `c++` are short names.",
+                                                "pattern": "^[A-Za-z][A-Za-z0-9+#._-]*$",
+                                                "examples": [
                                                   "python",
-                                                  "py",
-                                                  "bash",
-                                                  "javascript",
-                                                  "js"
+                                                  "go"
+                                                ],
+                                                "$comment": "The anyOf only offers the built-in names to editors. Any name matching the pattern is valid, because `codeLanguages` can define it (ADR 01259).",
+                                                "anyOf": [
+                                                  {
+                                                    "enum": [
+                                                      "bash",
+                                                      "c",
+                                                      "c++",
+                                                      "cpp",
+                                                      "cs",
+                                                      "csharp",
+                                                      "go",
+                                                      "java",
+                                                      "javascript",
+                                                      "js",
+                                                      "kotlin",
+                                                      "kt",
+                                                      "php",
+                                                      "powershell",
+                                                      "pwsh",
+                                                      "py",
+                                                      "python",
+                                                      "rb",
+                                                      "rs",
+                                                      "ruby",
+                                                      "rust",
+                                                      "ts",
+                                                      "typescript"
+                                                    ]
+                                                  },
+                                                  {
+                                                    "type": "string"
+                                                  }
                                                 ]
                                               },
                                               "code": {
@@ -27942,7 +27973,7 @@
                                               },
                                               "timeout": {
                                                 "type": "integer",
-                                                "description": "Max time in milliseconds the command is allowed to run. If the command runs longer than this, the step fails. When `background` is set, this is instead the max time to wait for `background.waitUntil` to be satisfied before the step fails.",
+                                                "description": "Max time in milliseconds the command is allowed to run. If the command runs longer than this, the step fails. When the language has a compile step, compiling and running each get this long. When `background` is set, this is instead the max time to wait for `background.waitUntil` to be satisfied before the step fails.",
                                                 "minimum": 1,
                                                 "default": 60000
                                               },
@@ -28039,13 +28070,44 @@
                                               "properties": {
                                                 "language": {
                                                   "type": "string",
-                                                  "description": "Language of the code to run. `py` runs as `python`, and `js` runs as `javascript`.",
-                                                  "enum": [
+                                                  "description": "Language of the code to run: a built-in language or a key in the config's `codeLanguages`. `py`, `js`, `ts`, `cs`, `rb`, `rs`, `pwsh`, `kt`, and `c++` are short names.",
+                                                  "pattern": "^[A-Za-z][A-Za-z0-9+#._-]*$",
+                                                  "examples": [
                                                     "python",
-                                                    "py",
-                                                    "bash",
-                                                    "javascript",
-                                                    "js"
+                                                    "go"
+                                                  ],
+                                                  "$comment": "The anyOf only offers the built-in names to editors. Any name matching the pattern is valid, because `codeLanguages` can define it (ADR 01259).",
+                                                  "anyOf": [
+                                                    {
+                                                      "enum": [
+                                                        "bash",
+                                                        "c",
+                                                        "c++",
+                                                        "cpp",
+                                                        "cs",
+                                                        "csharp",
+                                                        "go",
+                                                        "java",
+                                                        "javascript",
+                                                        "js",
+                                                        "kotlin",
+                                                        "kt",
+                                                        "php",
+                                                        "powershell",
+                                                        "pwsh",
+                                                        "py",
+                                                        "python",
+                                                        "rb",
+                                                        "rs",
+                                                        "ruby",
+                                                        "rust",
+                                                        "ts",
+                                                        "typescript"
+                                                      ]
+                                                    },
+                                                    {
+                                                      "type": "string"
+                                                    }
                                                   ]
                                                 },
                                                 "code": {
@@ -28113,7 +28175,7 @@
                                                 },
                                                 "timeout": {
                                                   "type": "integer",
-                                                  "description": "Max time in milliseconds the command is allowed to run. If the command runs longer than this, the step fails. When `background` is set, this is instead the max time to wait for `background.waitUntil` to be satisfied before the step fails.",
+                                                  "description": "Max time in milliseconds the command is allowed to run. If the command runs longer than this, the step fails. When the language has a compile step, compiling and running each get this long. When `background` is set, this is instead the max time to wait for `background.waitUntil` to be satisfied before the step fails.",
                                                   "minimum": 1,
                                                   "default": 60000
                                                 },
@@ -98353,13 +98415,44 @@
                                                   "properties": {
                                                     "language": {
                                                       "type": "string",
-                                                      "description": "Language of the code to run. `py` runs as `python`, and `js` runs as `javascript`.",
-                                                      "enum": [
+                                                      "description": "Language of the code to run: a built-in language or a key in the config's `codeLanguages`. `py`, `js`, `ts`, `cs`, `rb`, `rs`, `pwsh`, `kt`, and `c++` are short names.",
+                                                      "pattern": "^[A-Za-z][A-Za-z0-9+#._-]*$",
+                                                      "examples": [
                                                         "python",
-                                                        "py",
-                                                        "bash",
-                                                        "javascript",
-                                                        "js"
+                                                        "go"
+                                                      ],
+                                                      "$comment": "The anyOf only offers the built-in names to editors. Any name matching the pattern is valid, because `codeLanguages` can define it (ADR 01259).",
+                                                      "anyOf": [
+                                                        {
+                                                          "enum": [
+                                                            "bash",
+                                                            "c",
+                                                            "c++",
+                                                            "cpp",
+                                                            "cs",
+                                                            "csharp",
+                                                            "go",
+                                                            "java",
+                                                            "javascript",
+                                                            "js",
+                                                            "kotlin",
+                                                            "kt",
+                                                            "php",
+                                                            "powershell",
+                                                            "pwsh",
+                                                            "py",
+                                                            "python",
+                                                            "rb",
+                                                            "rs",
+                                                            "ruby",
+                                                            "rust",
+                                                            "ts",
+                                                            "typescript"
+                                                          ]
+                                                        },
+                                                        {
+                                                          "type": "string"
+                                                        }
                                                       ]
                                                     },
                                                     "code": {
@@ -98427,7 +98520,7 @@
                                                     },
                                                     "timeout": {
                                                       "type": "integer",
-                                                      "description": "Max time in milliseconds the command is allowed to run. If the command runs longer than this, the step fails. When `background` is set, this is instead the max time to wait for `background.waitUntil` to be satisfied before the step fails.",
+                                                      "description": "Max time in milliseconds the command is allowed to run. If the command runs longer than this, the step fails. When the language has a compile step, compiling and running each get this long. When `background` is set, this is instead the max time to wait for `background.waitUntil` to be satisfied before the step fails.",
                                                       "minimum": 1,
                                                       "default": 60000
                                                     },
@@ -98524,13 +98617,44 @@
                                                     "properties": {
                                                       "language": {
                                                         "type": "string",
-                                                        "description": "Language of the code to run. `py` runs as `python`, and `js` runs as `javascript`.",
-                                                        "enum": [
+                                                        "description": "Language of the code to run: a built-in language or a key in the config's `codeLanguages`. `py`, `js`, `ts`, `cs`, `rb`, `rs`, `pwsh`, `kt`, and `c++` are short names.",
+                                                        "pattern": "^[A-Za-z][A-Za-z0-9+#._-]*$",
+                                                        "examples": [
                                                           "python",
-                                                          "py",
-                                                          "bash",
-                                                          "javascript",
-                                                          "js"
+                                                          "go"
+                                                        ],
+                                                        "$comment": "The anyOf only offers the built-in names to editors. Any name matching the pattern is valid, because `codeLanguages` can define it (ADR 01259).",
+                                                        "anyOf": [
+                                                          {
+                                                            "enum": [
+                                                              "bash",
+                                                              "c",
+                                                              "c++",
+                                                              "cpp",
+                                                              "cs",
+                                                              "csharp",
+                                                              "go",
+                                                              "java",
+                                                              "javascript",
+                                                              "js",
+                                                              "kotlin",
+                                                              "kt",
+                                                              "php",
+                                                              "powershell",
+                                                              "pwsh",
+                                                              "py",
+                                                              "python",
+                                                              "rb",
+                                                              "rs",
+                                                              "ruby",
+                                                              "rust",
+                                                              "ts",
+                                                              "typescript"
+                                                            ]
+                                                          },
+                                                          {
+                                                            "type": "string"
+                                                          }
                                                         ]
                                                       },
                                                       "code": {
@@ -98598,7 +98722,7 @@
                                                       },
                                                       "timeout": {
                                                         "type": "integer",
-                                                        "description": "Max time in milliseconds the command is allowed to run. If the command runs longer than this, the step fails. When `background` is set, this is instead the max time to wait for `background.waitUntil` to be satisfied before the step fails.",
+                                                        "description": "Max time in milliseconds the command is allowed to run. If the command runs longer than this, the step fails. When the language has a compile step, compiling and running each get this long. When `background` is set, this is instead the max time to wait for `background.waitUntil` to be satisfied before the step fails.",
                                                         "minimum": 1,
                                                         "default": 60000
                                                       },

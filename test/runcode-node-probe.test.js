@@ -111,7 +111,7 @@ describe("runCode javascript availability check", function () {
       step: { runCode: { language: "javascript", code: "console.log('x')" } },
     });
     assert.equal(result.status, "FAIL");
-    assert.match(result.description, /Command node is unavailable/);
+    assert.match(result.description, /^Couldn't find `node`, which `javascript` code needs\. Install Node\.js and add it to your PATH\.$/);
   });
 
   it("runs the step when node is on PATH", async function () {

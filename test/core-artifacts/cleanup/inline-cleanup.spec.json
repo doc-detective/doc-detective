@@ -1,6 +1,6 @@
 {
   "specId": "inline-cleanup",
-  "description": "Inline `before` and `after` steps on a test (ADR 01260). Each test is one permutation. test/core-ordering.test.js runs this spec and checks each cleanup step's status, plus the permutations that FAIL by design: cleanup after a failed step, and a failing cleanup step.",
+  "description": "Inline `before` and `after` steps on a test (ADR 01261). Each test is one permutation. test/core-ordering.test.js runs this spec and checks each cleanup step's status, plus the permutations that FAIL by design: cleanup after a failed step, and a failing cleanup step.",
   "tests": [
     {
       "testId": "inline-after-after-pass",
