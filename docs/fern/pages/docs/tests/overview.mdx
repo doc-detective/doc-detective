@@ -269,7 +269,9 @@ The following step runs only on Linux and macOS. On Windows, Doc Detective skips
 
 ### Reference values in conditions
 
-Spec- and test-level conditions can reference `$$platform` for the current operating system (`linux`, `mac`, or `windows`).
+Spec- and test-level conditions can reference `$$platform` for the current operating system (`linux`, `mac`, or `windows`). They can also reference environment variables set before the run starts, such as from your shell or CI: `$DEPLOY_TARGET == staging`.
+
+Step-level conditions and routing entries read environment variables too, including ones saved earlier in the run with `variables`. An earlier step in the same test or a [`beforeAll`](#set-up-and-tear-down-the-whole-run) spec can save one. An unset variable makes the condition false. For how Doc Detective compares a variable's value, see [When a condition is false](/reference/reference/expressions#when-a-condition-is-false).
 
 Step-level conditions can also read earlier steps' outputs through the `$$steps.<stepId>.outputs.*` namespace, so you can gate a step on what a previous step produced. Give the earlier step a `stepId` to reference it:
 
@@ -523,7 +525,7 @@ When a backward `goToStep` re-runs a step, each report after the first records a
 
 ## Route between tests
 
-Routing handlers work at the test level too. Add an `onPass`, `onFail`, `onWarning`, or `onSkip` handler to a test. Once that test finishes, Doc Detective evaluates the matching handler against the test's overall result to decide whether the spec keeps running. Test-level handlers use the same entry shape as step-level handlers. Each is an array of entries, each with an optional `if` condition and exactly one action, and the first entry whose `if` matches wins. Because tests don't run in sequence relative to one another, only `$$platform` is meaningful in a test-level `if`.
+Routing handlers work at the test level too. Add an `onPass`, `onFail`, `onWarning`, or `onSkip` handler to a test. Once that test finishes, Doc Detective evaluates the matching handler against the test's overall result to decide whether the spec keeps running. Test-level handlers use the same entry shape as step-level handlers. Each is an array of entries, each with an optional `if` condition and exactly one action, and the first entry whose `if` matches wins. Because tests don't run in sequence relative to one another, a test-level `if` can't rely on another test's results. Use `$$platform`, or an environment variable set before the run or saved by a [`beforeAll`](#set-up-and-tear-down-the-whole-run) spec.
 
 At the test level, the available actions are `continue`, `stop`, and `goToTest`. The `retry` and `goToStep` actions don't apply between tests, so a test-level entry that uses either one makes the spec invalid, and the run exits `2`. The `goToTest` action jumps to another test in the spec; see [Jump to another test](#jump-to-another-test).
 
