@@ -92,7 +92,7 @@ These stay as written:
 - The `$name` inside a `$$name` runtime expression.
 
 A bare `$NAME` that's unset or holds a JSON object becomes an unresolved
-reference, so the condition is false, even with a word operator such as
+reference. The condition is then false, even with a word operator such as
 `matches` or `contains`. A quoted or embedded one is compared as its literal
 text, so the result depends on the other operand: `"$NAME" != "x"` is true,
 and `"$NAME" == "$NAME"` is true. The docs tell authors to write variables
