@@ -690,16 +690,25 @@ async function spawnPtyBackgroundCommand(
     }
   }
 
+  const spawnOptions = {
+    name: "xterm-color",
+    // The effective step's `tty` size. A caller that passes none gets 120x30.
+    cols: options.cols ?? 120,
+    rows: options.rows ?? 30,
+    cwd: options.cwd || process.cwd(),
+    env: mergeSpawnEnv(shellSpawnEnv(options.shell), options.env) ?? process.env,
+  };
   let ptyProcess: any;
   try {
-    ptyProcess = pty.spawn(shell, shellArgs, {
-      name: "xterm-color",
-      // The effective step's `tty` size. A caller that passes none gets 120x30.
-      cols: options.cols ?? 120,
-      rows: options.rows ?? 30,
-      cwd: options.cwd || process.cwd(),
-      env: mergeSpawnEnv(shellSpawnEnv(options.shell), options.env) ?? process.env,
-    });
+    try {
+      ptyProcess = pty.spawn(shell, shellArgs, spawnOptions);
+    } catch {
+      // Some failures are transient (Windows `Unsupported fd type: UNKNOWN`
+      // on the ConPTY input pipe), so try once more before skipping
+      // (ADR 01263).
+      await new Promise((resolve) => setTimeout(resolve, 250));
+      ptyProcess = pty.spawn(shell, shellArgs, spawnOptions);
+    }
   } catch (error: any) {
     // node-pty loaded but couldn't create a PTY here (e.g. a prebuilt
     // spawn-helper that doesn't work on this OS/arch — `posix_spawnp failed` on

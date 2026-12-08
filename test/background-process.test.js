@@ -516,6 +516,11 @@ describe("PTY size defaults reach node-pty's spawn (stubbed node-pty)", function
     fs.writeFileSync(
       path.join(pkgDir, "index.js"),
       `exports.spawn = function (file, args, opts) {
+  globalThis.__ddPtyAttempts = (globalThis.__ddPtyAttempts || 0) + 1;
+  if (globalThis.__ddPtyFailures > 0) {
+    globalThis.__ddPtyFailures--;
+    throw new Error("Unsupported fd type: UNKNOWN");
+  }
   (globalThis.__ddPtySpawns = globalThis.__ddPtySpawns || []).push(opts);
   return {
     pid: 4242,
@@ -537,11 +542,35 @@ describe("PTY size defaults reach node-pty's spawn (stubbed node-pty)", function
   after(function () {
     if (savedCacheEnv !== undefined) process.env.DOC_DETECTIVE_CACHE_DIR = savedCacheEnv;
     delete globalThis.__ddPtySpawns;
+    delete globalThis.__ddPtyAttempts;
+    delete globalThis.__ddPtyFailures;
     if (cacheDir) fs.rmSync(cacheDir, { recursive: true, force: true });
   });
 
   beforeEach(function () {
     globalThis.__ddPtySpawns = [];
+    globalThis.__ddPtyAttempts = 0;
+    globalThis.__ddPtyFailures = 0;
+  });
+
+  // ADR 01263: a spawn that throws gets one more attempt before the step SKIPs.
+  it("retries a failed spawn once and runs the process when the retry succeeds", async function () {
+    globalThis.__ddPtyFailures = 1;
+    const bg = await spawnPtyBackgroundCommand("my-tui", [], { cacheDir });
+    await bg.kill();
+    assert.equal(globalThis.__ddPtyAttempts, 2);
+    assert.equal(globalThis.__ddPtySpawns.length, 1);
+  });
+
+  it("rejects as NODE_PTY_UNAVAILABLE after two failed attempts", async function () {
+    globalThis.__ddPtyFailures = 2;
+    await assert.rejects(
+      spawnPtyBackgroundCommand("my-tui", [], { cacheDir }),
+      (err) =>
+        err.code === "NODE_PTY_UNAVAILABLE" &&
+        err.message.includes("Unsupported fd type: UNKNOWN")
+    );
+    assert.equal(globalThis.__ddPtyAttempts, 2);
   });
 
   function lastSize() {
