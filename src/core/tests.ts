@@ -1828,6 +1828,8 @@ async function runSpecs({ resolvedTests }: { resolvedTests: any }) {
             test,
             specGuardSkip,
             platform,
+            // A variable guard can turn true after beforeAll, so size for it.
+            deferEnvGuard: true,
           });
         test.contexts.forEach((context: any, slot: number) => {
           const result = prepareContextSlot({
