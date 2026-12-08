@@ -81,6 +81,9 @@ Adding a second field now buys a naming win at the cost of an ordering rule.
    stays non-enumerable, so it never reaches hashing, step IDs, or the report.
 6. **Inline tests in docs.** A test declared in a Markdown comment can carry `after` steps in its JSON,
    with no new markup.
+7. **`before` has no guarantee.** Inline `before` steps are prepended as ordinary steps. The
+   `_fromBefore` tag only tracks where a step came from. If a `before` step fails, the test fails and
+   the main steps don't run, as with the file form.
 
 ### Out of scope
 
@@ -105,7 +108,8 @@ Adding a second field now buys a naming win at the cost of an ordering rule.
      `outputDir`, not the spec file.
 4. Unit tests: detection appends and tags inline steps, and a forged `_fromAfter` in authored steps is
    still scrubbed.
-5. Fixtures, in `test/core-artifacts/routing/` or a new `cleanup/` group added to the general bundle,
+5. Fixtures, in `test/core-artifacts/routing/` or a new `cleanup/` group added to the general bundle
+   in `scripts/select-fixture-bundles.cjs`,
    one test per permutation:
    - Inline `after` on a passing test runs.
    - Inline `after` after a routing `stop: "test"` runs.

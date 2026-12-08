@@ -59,7 +59,7 @@ What it costs:
 
 1. A short section on the `find` reference page, "Find an element in a table row". Show the
    exact-match XPath, and explain why `contains()` picks the wrong row when one name starts with another.
-2. A matching example in the docs-as-tests examples, so it's tested.
+2. A matching example in `docs/docs-as-tests/examples/`, embedded in that page, so it's tested.
 
 Revisit `within` if a real need appears that XPath can't meet, such as a container inside a shadow root
 or rows in a native app. Revisit too if repeated bug reports show authors can't write the XPath.
