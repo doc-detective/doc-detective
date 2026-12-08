@@ -19,13 +19,12 @@ then reported the whole context as crashed:
 Context 'windows-chrome' crashed: script timeout: the script did not finish within 30000ms. ...
 ```
 
-A crashed context reports no steps (`steps: []`). The test's authored steps never run, context `retries` don't
-apply, and an automatic recording (`autoRecord`) takes down the test it was only meant to film. The recorder tab
-the engine opened is also left open and active.
+A crashed context reports no steps (`steps: []`), so the results of the steps that already ran are lost, and
+context `retries` don't apply. The recorder tab the engine opened is also left open and active.
 
 ## Decision Drivers
 
-- One failed capture shouldn't hide the result of every other step in the context.
+- A recording that can't start should fail like any other step, not erase the context's results.
 - `autoRecord` is evidence, not a test. ADR 01177 already turns a defaulted automatic recording's start `FAIL` into
   `SKIPPED`. A thrown error has to reach that rule.
 - The message follows the repo's message style.
@@ -52,8 +51,10 @@ switches back to the page's tab, and puts the page's title back, each best-effor
 
 The rest follows from existing rules, unchanged:
 
-- An authored `record` step reports that `FAIL`. Its test fails, and the context's other steps run and report.
-- `autoRecord: true` reports the `FAIL` as the context's `autoRecording` (ADR 01179).
+- An authored `record` step reports that `FAIL`, like any failed step. Steps before it keep their results, and
+  the steps after it follow the step's `onFail` routing. The default stops the test, so they report `SKIPPED`.
+- `autoRecord: true` reports the `FAIL` as the context's `autoRecording` (ADR 01179), and the default routing
+  stops the test, as it already did for other start failures.
 - `autoRecord` unset (defaulted, ADR 01177) reports `SKIPPED`:
   ``Skipped: couldn't start the automatic recording: The recorder returned an error: <driver message>. Set `autoRecord: false` to turn it off.``
 
@@ -61,7 +62,7 @@ No config key, flag, or output field changes. Exit codes don't change: a run wit
 
 ### Consequences
 
-- Good: a recorder that can't start costs one step or the `autoRecording`, not the whole context.
+- Good: a recorder that can't start reports like any failed step, and the context keeps its results.
 - Good: a defaulted `autoRecord` no longer fails a test through a thrown error.
 - Neutral: the driver's own message is quoted in the description. It's the only cause the runner has.
 
