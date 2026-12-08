@@ -12,7 +12,7 @@ const TIMEOUT = "script timeout: the script did not finish within 30000ms";
 // A Chrome session whose recorder start (the async execute) times out the
 // first `failures` times, then starts. `urlFailures` makes the recorder tab's
 // navigation throw instead, before the start.
-function chromeDriver(failures = Infinity, { urlFailures = 0 } = {}) {
+function chromeDriver(failures = Infinity, { urlFailures = 0, recorderGone = false } = {}) {
   const calls = [];
   let urls = 0;
   let current = "page-tab";
@@ -40,6 +40,7 @@ function chromeDriver(failures = Infinity, { urlFailures = 0 } = {}) {
     },
     async switchToWindow(handle) {
       calls.push(["switchToWindow", handle]);
+      if (recorderGone && handle === "recorder-tab") throw new Error("no such window");
       current = handle;
     },
     async url() {
@@ -111,6 +112,14 @@ describe("startRecording errors (ADR 01262)", function () {
     // The retry reads the page's tab, not the abandoned recorder tab, and ends there.
     const switches = driver.calls.filter(([name]) => name === "switchToWindow");
     assert.deepEqual(switches.at(-1), ["switchToWindow", "page-tab"]);
+  });
+
+  it("doesn't close the page when the recorder tab is gone", async function () {
+    const driver = chromeDriver(Infinity, { recorderGone: true });
+    const result = await start(driver);
+    assert.equal(result.status, "FAIL");
+    // WebDriver closes the current tab, which is still the page's.
+    assert.equal(driver.calls.filter(([name]) => name === "closeWindow").length, 0);
   });
 
   it("skips a defaulted automatic recording instead", async function () {

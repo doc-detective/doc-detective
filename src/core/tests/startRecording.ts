@@ -518,8 +518,14 @@ async function beginRecording({
     let recorderTab: any;
     const abandonAttempt = async () => {
       if (recorderTab) {
-        await driver.switchToWindow(recorderTab.handle).catch(() => undefined);
-        await driver.closeWindow().catch(() => undefined);
+        // WebDriver closes the current tab, so close only once the switch to
+        // the recorder tab worked: otherwise it would close the page's.
+        try {
+          await driver.switchToWindow(recorderTab.handle);
+          await driver.closeWindow();
+        } catch {
+          /* best-effort */
+        }
         // Drop the closed tab from the window/tab registry so it never carries
         // a dead handle.
         deregisterHandle(driver, recorderTab.handle);
