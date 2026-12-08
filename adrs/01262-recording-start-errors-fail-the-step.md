@@ -87,8 +87,8 @@ No config key, flag, or output field changes. Exit codes don't change: a run wit
 ### Confirmation
 
 `test/recording-start-errors.test.js` drives `startRecording` with a Chrome driver whose recorder `execute`
-rejects. It asserts a start that passes on the retry, the `FAIL` and its description after two failed attempts,
-the cleanup calls, and the `SKIPPED` form for a defaulted automatic recording.
+rejects. It asserts a start that passes on the retry, and the `FAIL` and its description after two failed
+attempts. It also asserts the cleanup calls and the `SKIPPED` form for a defaulted automatic recording.
 
 ## Pros and Cons of the Options
 
