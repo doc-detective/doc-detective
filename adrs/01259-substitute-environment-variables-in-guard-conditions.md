@@ -91,7 +91,7 @@ These stay as written:
 - A variable whose value parses as a JSON object or array.
 - The `$name` inside a `$$name` runtime expression.
 
-A bare `$NAME` that's unset or holds JSON becomes an unresolved
+A bare `$NAME` that's unset or holds a JSON object or array becomes an unresolved
 reference. The condition is then false, even with a word operator such as
 `matches` or `contains`. A quoted or embedded one is compared as its literal
 text, so the result depends on the other operand: `"$NAME" != "x"` is true,
