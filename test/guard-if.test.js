@@ -177,6 +177,15 @@ describe("routing: evaluateGuard substitutes environment variables", function ()
     setEnv("DD_GUARD_CYCLE", "$DD_GUARD_CYCLE");
     assert.equal(await evaluateGuard("$DD_GUARD_CYCLE == missing", ctx), false);
   });
+  it("a quoted $VAR that's set but can't bind fails closed, not as literal text", async function () {
+    setEnv("DD_GUARD_CYCLE", "$DD_GUARD_CYCLE");
+    assert.equal(await evaluateGuard('"$DD_GUARD_CYCLE" != "missing"', ctx), false);
+    setEnv("DD_GUARD_OBJ", '{"a":1}');
+    assert.equal(await evaluateGuard('"$DD_GUARD_OBJ" != "missing"', ctx), false);
+    // An unset quoted variable still compares as its literal text.
+    delete process.env.DD_GUARD_NEVER;
+    assert.equal(await evaluateGuard('"$DD_GUARD_NEVER" != "missing"', ctx), true);
+  });
   it("a $VAR set to null compares as null", async function () {
     setEnv("DD_GUARD_NULL", "null");
     assert.equal(await evaluateGuard("$DD_GUARD_NULL == null", ctx), true);

@@ -86,15 +86,15 @@ More changes keep values as data on every path:
 
 These stay as written:
 
-- An unset variable.
+- A quoted `"$NAME"` that's unset.
 - A `$NAME` inside a larger string literal, such as `"id-$NAME"`.
-- A variable whose value parses as a JSON object or array.
 - The `$name` inside a `$$name` runtime expression.
 
-A bare `$NAME` that's unset or holds a JSON object or array becomes an unresolved
-reference. The condition is then false, even with a word operator such as
-`matches` or `contains`. A quoted or embedded one is compared as its literal
-text, so the result depends on the other operand: `"$NAME" != "x"` is true,
+A bare `$NAME` that's unset becomes an unresolved reference. So does a bare or
+quoted one that's set but can't bind: a JSON object or array, or a value that
+refers to itself and expands without end. The condition is then false, even
+with a word operator such as `matches` or `contains`. A quoted unset or
+embedded one is compared as its literal text. So the result depends on the other operand: `"$NAME" != "x"` is true,
 and `"$NAME" == "$NAME"` is true. The docs tell authors to write variables
 bare.
 
