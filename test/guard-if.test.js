@@ -172,6 +172,31 @@ describe("routing: evaluateGuard substitutes environment variables", function ()
     delete process.env.DD_GUARD_UNSET;
     assert.equal(await evaluateGuard("$DD_GUARD_UNSET == missing", ctx), false);
   });
+  it("a value can't inject code into the expression", async function () {
+    setEnv("DD_GUARD_STATE", '"+(globalThis.__ddGuardInjected=1)+"');
+    delete globalThis.__ddGuardInjected;
+    assert.equal(await evaluateGuard('"$DD_GUARD_STATE" == "missing"', ctx), false);
+    assert.equal(await evaluateGuard("$DD_GUARD_STATE == missing", ctx), false);
+    assert.equal(globalThis.__ddGuardInjected, undefined);
+  });
+  it("a value with quotes and backslashes compares as data", async function () {
+    setEnv("DD_GUARD_NAME", 'O"Reilly \ Co');
+    assert.equal(await evaluateGuard('$DD_GUARD_NAME == "O\\"Reilly \\ Co"', ctx), true);
+  });
+  it("$VAR inside a larger string literal isn't spliced into it", async function () {
+    setEnv("DD_GUARD_STATE", '"+(globalThis.__ddGuardInjected=1)+"');
+    delete globalThis.__ddGuardInjected;
+    await evaluateGuard('"prefix $DD_GUARD_STATE" == "x"', ctx);
+    assert.equal(globalThis.__ddGuardInjected, undefined);
+  });
+  it("a lone $VAR set to true -> true", async function () {
+    setEnv("DD_GUARD_FLAG", "true");
+    assert.equal(await evaluateGuard("$DD_GUARD_FLAG", ctx), true);
+  });
+  it("a lone $VAR set to false -> false", async function () {
+    setEnv("DD_GUARD_FLAG", "false");
+    assert.equal(await evaluateGuard("$DD_GUARD_FLAG", ctx), false);
+  });
   it("$$ expressions are not substituted even when a same-named env var exists", async function () {
     setEnv("platform", "linux");
     assert.equal(await evaluateGuard("$$platform == windows", ctx), true);

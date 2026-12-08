@@ -289,22 +289,61 @@ async function evaluateCustomAssertions(args: {
  */
 type GuardCondition = string | string[];
 
-// `$VAR` but never the `$name` inside a `$$name` runtime expression.
-const GUARD_ENV_VAR_REGEX = /(?<!\$)\$[a-zA-Z0-9_]+(?![a-zA-Z0-9_$])/g;
-
 /**
- * Substitute `$VAR` environment variables into a guard condition before it is
- * evaluated (ADR 01259). Guards run before `runStep`'s own substitution, so
- * without this a value exported by an earlier test's `variables` could never
- * gate a later spec, test, step, or routing entry. Each match goes through
- * `replaceEnvs`, so values are masked in output like any other substitution;
- * an unset variable stays literal and the condition fails closed.
+ * Bind `$VAR` environment variables in a guard condition as data (ADR 01259).
+ * Guards run before `runStep`'s own substitution, so without this a value
+ * exported by an earlier test's `variables` could never gate a later spec,
+ * test, step, or routing entry.
+ *
+ * A set `$NAME` that stands alone, bare or as a whole quoted literal
+ * (`"$NAME"`), becomes the `$$env.NAME` reference, and its value goes into
+ * `env`. The evaluator then inserts it as an escaped string literal, like any
+ * `$$` value, so a value from an external lookup can never become code. A
+ * `$NAME` inside a larger string literal, an unset variable, and the `$name` of
+ * a `$$name` expression stay as written, so the condition fails closed.
+ * `replaceEnvs` reads each value, so it's masked in output like any other
+ * substitution.
  */
-function substituteGuardEnvs(condition: string): string {
-  return condition.replace(GUARD_ENV_VAR_REGEX, (match) => {
-    const value = replaceEnvs(match);
-    return typeof value === "string" ? value : match;
-  });
+function bindGuardEnvs(condition: string, env: Record<string, string>): string {
+  const bind = (name: string): boolean => {
+    if (!(Object.hasOwn(process.env, name) && process.env[name])) return false;
+    const value = replaceEnvs(`$${name}`);
+    if (typeof value !== "string") return false;
+    env[name] = value;
+    return true;
+  };
+  let out = "";
+  let i = 0;
+  while (i < condition.length) {
+    const ch = condition[i];
+    if (ch === '"' || ch === "'" || ch === "`") {
+      // A string literal: bind it only when it's exactly `"$NAME"`.
+      let j = i + 1;
+      while (j < condition.length && condition[j] !== ch) {
+        j += condition[j] === "\\" ? 2 : 1;
+      }
+      const whole = /^\$([a-zA-Z0-9_]+)$/.exec(condition.slice(i + 1, j));
+      out += whole && bind(whole[1]) ? `$$env.${whole[1]}` : condition.slice(i, j + 1);
+      i = j + 1;
+      continue;
+    }
+    if (ch === "$" && condition[i + 1] === "$") {
+      out += "$$";
+      i += 2;
+      continue;
+    }
+    if (ch === "$") {
+      const bare = /^\$([a-zA-Z0-9_]+)(?![a-zA-Z0-9_$])/.exec(condition.slice(i));
+      if (bare && bind(bare[1])) {
+        out += `$$env.${bare[1]}`;
+        i += bare[0].length;
+        continue;
+      }
+    }
+    out += ch;
+    i++;
+  }
+  return out;
 }
 
 /**
@@ -346,8 +385,9 @@ async function evaluateGuard(
   } else {
     raw = [];
   }
+  const env: Record<string, string> = {};
   const conditions = raw
-    .map((c) => substituteGuardEnvs(c.trim()))
+    .map((c) => bindGuardEnvs(c.trim(), env))
     .filter((c) => c.length > 0);
 
   // No usable conditions -> guard absent -> run.
@@ -355,7 +395,7 @@ async function evaluateGuard(
 
   // AND across all conditions; short-circuit on the first falsy one.
   for (const condition of conditions) {
-    const ok = await evaluateAssertion(condition, context);
+    const ok = await evaluateAssertion(condition, { ...context, env });
     if (!ok) return false;
   }
   return true;

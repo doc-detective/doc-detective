@@ -52,10 +52,21 @@ and every routing entry's `if` goes through that function. So one change makes
 all conditions consistent, and `$NAME` already means "environment variable"
 everywhere else in a step.
 
-Each `$NAME` not preceded by `$` goes through the existing `replaceEnvs`, so the
-substituted value is masked like any other substitution. An unset variable stays
-literal and the condition fails closed. A variable whose value parses as a JSON
-object isn't spliced into the condition, which stays literal instead.
+Values are bound as data, never spliced into the expression text. The evaluator
+compiles conditions with `new Function`, so splicing would let a value saved
+from an external lookup, such as `"+(code)+"`, run as code in the runner. A set
+`$NAME` that stands alone, bare or as a whole quoted literal (`"$NAME"`), is
+rewritten to an internal `$$env.NAME` reference. The evaluator inserts that
+value as an escaped string literal, as it does for every `$$` value. The
+existing `replaceEnvs` reads each value, so it's masked like any other
+substitution.
+
+These stay as written, so the condition fails closed:
+
+- An unset variable.
+- A `$NAME` inside a larger string literal, such as `"id-$NAME"`.
+- A variable whose value parses as a JSON object.
+- The `$name` inside a `$$name` runtime expression.
 
 ### Consequences
 
@@ -63,8 +74,12 @@ object isn't spliced into the condition, which stays literal instead.
   that gates later tests, steps, and routing entries.
 - Good, because a step's `if` now behaves the same on the first attempt and on a
   `retry`.
-- Neutral, because a lone `$FLAG` still evaluates as plain text and is false.
-  Authors write `$FLAG == true`, as the docs already advised.
+- Neutral, because a lone `$FLAG` now behaves like a lone `$$` value: it's
+  true when set to anything except `false` or `null`, so `no` and `0` count as
+  true. Before, it was always plain text and false. Authors should still write
+  a comparison, such as `$FLAG == true`.
+- Neutral, because a variable can't be embedded in a larger string, such as
+  `"id-$NAME"`. Authors compare the whole value or use `contains`.
 - Bad, because a condition that contained a literal `$WORD` matching a set
   variable now changes meaning. No fixture or example did, and `$WORD` already
   meant a variable in every action field.
@@ -75,8 +90,10 @@ object isn't spliced into the condition, which stays literal instead.
 ### Confirmation
 
 - `test/guard-if.test.js`: unit tests for set, mismatched, array, quoted, and
-  unset variables, and for a `$$platform` condition with a same-named
-  environment variable set.
+  unset variables, a lone `true` and `false` flag, and a `$$platform`
+  condition with a same-named environment variable set. Injection tests check
+  that a value like `"+(code)+"`, bare, quoted, or inside a larger literal,
+  never runs, and that quotes and backslashes in a value compare as data.
 - `test/core-artifacts/guards/guard-if-variables.spec.json`: step and routing
   permutations. Positive cases end with a step that fails unless the gated step
   ran, so a regression fails the fixture gate instead of skipping silently.
@@ -86,7 +103,8 @@ object isn't spliced into the condition, which stays literal instead.
 ### Option 1: substitute in `evaluateGuard`
 
 - Good, because it's one change at the function every condition uses.
-- Good, because it reuses `replaceEnvs`, including masking.
+- Good, because it reuses `replaceEnvs`, including masking, and the escaping
+  every `$$` value already gets.
 - Bad, because it changes the meaning of a condition with a literal `$WORD`.
 
 ### Option 2: `$$env.NAME`
