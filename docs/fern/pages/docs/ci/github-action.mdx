@@ -467,6 +467,27 @@ jobs:
 
 Because `DOC_DETECTIVE_CACHE_DIR` points to a path under `${{ github.workspace }}`, the cache action can store and restore those assets across runs. Doc Detective 5.3.0 and later replace outdated cached browsers about once a day. The action's default `version`, `5`, installs one of those releases, so use a run-scoped key, as above. A static key keeps restoring the first copy it saved, and each run downloads the newer browser again. A run-scoped key saves a new cache entry on every run. GitHub evicts entries unused for 7 days, and the oldest ones once a repository passes its cache limit.
 
+### Cache language toolchains
+
+When a [`runCode`](/docs/actions/runcode#where-toolchains-come-from) step needs a language the runner doesn't have, Doc Detective downloads its toolchain into `<cacheDir>/tools`. Some toolchains are over 200 MB. The action's cache doesn't keep the `tools` folder, so cache it with its own `actions/cache` step:
+
+```yaml
+jobs:
+  doc-tests:
+    runs-on: ubuntu-latest
+    env:
+      DOC_DETECTIVE_CACHE_DIR: ${{ github.workspace }}/.doc-detective-cache
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with:
+          path: .doc-detective-cache/tools
+          key: doc-detective-tools-${{ runner.os }}-${{ runner.arch }}-v1
+      - uses: doc-detective/github-action@v2
+```
+
+A Doc Detective release can pin a newer toolchain. A fixed key never saves again, so each run then downloads the new toolchain. When that happens, change the key's suffix, such as `v1` to `v2`. To skip downloads and use the runner's own toolchains, set [`codeToolchains`](/docs/actions/runcode#where-toolchains-come-from) to `installed`.
+
 ### Pre-install assets
 
 To control exactly when assets download, install them before the action runs:
