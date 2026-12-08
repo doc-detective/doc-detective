@@ -14,8 +14,14 @@ a test's `after` field, which names a separate spec file:
 The guarantee already works. Detection appends the file's steps and tags them with the internal
 `_fromAfter` marker (`src/core/detectTests.ts`). The runner always runs a tagged step: after a failed
 step, after a routing `stop`, and without skipping later cleanup steps when one fails
-(`src/core/tests.ts`, the `_fromAfter` exceptions). A cleanup step is skipped only when the browser is
-stuck on a navigation it would queue behind (ADR 01252).
+(`src/core/tests.ts`, the `_fromAfter` exceptions). There are three exceptions:
+
+- The browser is stuck on a navigation the step would queue behind (ADR 01252).
+- A `goToStep` loop hits the visit limit. The runner breaks out of the loop before it reaches the
+  cleanup steps.
+- The step is unsafe and unsafe steps aren't allowed. That check comes before the `_fromAfter` one.
+
+This proposal keeps all three. Inline steps get the same guarantee as the file's, no more.
 
 What hurts is the separate file. The cleanup lives away from the procedure it undoes, and a one-step cleanup
 needs its own spec. Only the first test's `steps` in that file are used, which surprises people.
@@ -40,8 +46,9 @@ Let `after` (and `before`, for symmetry) take an array of steps as well as a pat
 }
 ```
 
-Detection treats an inline array exactly like the file's steps: append them and tag each with
-`_fromAfter`. The runner doesn't change.
+Detection treats an inline array like the file's steps. An `after` array is appended, and each step is
+tagged `_fromAfter`. A `before` array is prepended, and each step is tagged `_fromBefore`. The runner
+doesn't change.
 
 ### Why extend `after` instead of adding `finally`
 
@@ -65,7 +72,8 @@ Adding a second field now buys a naming win at the cost of an ordering rule.
 2. **Guarded cleanup.** Cleanup steps honor their own `if`, and can read main steps through
    `$$steps.<stepId>.outputs`. That gives "delete only what this test created". With ADR 01259, they
    can also read `$NAME` variables.
-3. **Results.** A failing cleanup step fails the test, as today. Every cleanup step still runs.
+3. **Results.** A failing cleanup step fails the test, as today. Every cleanup step still runs, apart
+   from the three exceptions under Problem.
 4. **Context retries.** A retried context reruns the whole test, cleanup included, so each attempt
    cleans up after itself.
 5. **Validation.** Inline steps validate against `step_v3` like any step. The `_fromAfter` marker
@@ -87,7 +95,11 @@ Adding a second field now buys a naming win at the cost of an ordering rule.
 2. Schema (`test_v3`): `before` and `after` become `string | step_v3[]` (`minItems: 1`). Run
    `npm run build:common`, and add positive and negative cases to `src/common/test/validate.test.js`.
 3. Detection: in `detectTests.ts`, accept an array where it reads the file. One branch each for
-   `before` and `after`, and the tagging code is shared.
+   `before` and `after`, and the tagging code is shared. Two more places assume a path:
+   - Spec qualification checks that the `before` and `after` files exist. Skip that check for an array.
+   - `resolvePaths` in `files.ts` treats only `steps` items as steps. Inline `before` and `after`
+     items need the same step-aware handling, so a `saveState` path still resolves against
+     `outputDir`, not the spec file.
 4. Unit tests: detection appends and tags inline steps, and a forged `_fromAfter` in authored steps is
    still scrubbed.
 5. Fixtures, in `test/core-artifacts/routing/` or a new `cleanup/` group added to the general bundle,

@@ -10,7 +10,7 @@ and would have prevented a mix-up between "Bayline Service" and "Bayline Service
 
 ## What works today
 
-`selector` is passed to WebdriverIO unchanged, so XPath works there, and XPath can scope to a row by its
+In a browser, `selector` is passed to WebdriverIO unchanged, so XPath works there, and XPath can scope to a row by its
 text. A spike on a table with both rows (in Firefox, headless, on Windows):
 
 | `click.selector` | Clicked |
@@ -32,8 +32,9 @@ substring match won. An exact comparison on the cell fixes it with what ships to
 
 `within` takes the same locator fields as `find`. Doc Detective resolves the container first, then
 searches inside it. The container's text is the whole row, "Bayline Service Edit", so an exact
-`elementText` doesn't match it. Authors need a regular expression or a cell-level container instead,
-and they meet the same substring trap in a different syntax.
+`elementText` doesn't match it. A cell-level container doesn't help, because the Edit button is in a
+sibling cell. Authors need a regular expression instead, and they meet the same substring trap in a
+different syntax.
 
 ## Assessment
 
