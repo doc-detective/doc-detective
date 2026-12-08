@@ -10,8 +10,8 @@ and would have prevented a mix-up between "Bayline Service" and "Bayline Service
 
 ## What works today
 
-In a browser, `selector` is passed to WebdriverIO unchanged, so XPath works there, and XPath can scope to a row by its
-text. A spike on a table with both rows (in Firefox, headless, on Windows):
+In a browser, `selector` is passed to WebdriverIO unchanged, so XPath works there. XPath can scope to a
+row by its text. A spike on a table with both rows (in Firefox, headless, on Windows):
 
 | `click.selector` | Clicked |
 |---|---|

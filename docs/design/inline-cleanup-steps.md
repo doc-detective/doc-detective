@@ -70,12 +70,13 @@ Adding a second field now buys a naming win at the cost of an ordering rule.
    routing `stop` or `goToTest`. A test whose own `if` is false is SKIPPED as a whole, so there's
    nothing to undo and cleanup doesn't run.
 2. **Guarded cleanup.** Cleanup steps honor their own `if`, and can read main steps through
-   `$$steps.<stepId>.outputs`. That gives "delete only what this test created". With ADR 01259, they
-   can also read `$NAME` variables.
+   `$$steps.<stepId>.outputs`. That gives "delete only what this test created". Once `if` substitutes
+   variables (PR #1162), they can also read `$NAME` variables.
 3. **Results.** A failing cleanup step fails the test, as today. Every cleanup step still runs, apart
    from the three exceptions under Problem.
 4. **Context retries.** A retried context reruns the whole test, cleanup included, so each attempt
-   cleans up after itself.
+   cleans up after itself. The file form already does this, and inline steps inherit it, so it needs
+   no new test.
 5. **Validation.** Inline steps validate against `step_v3` like any step. The `_fromAfter` marker
    stays non-enumerable, so it never reaches hashing, step IDs, or the report.
 6. **Inline tests in docs.** A test declared in a Markdown comment can carry `after` steps in its JSON,
@@ -94,6 +95,8 @@ Adding a second field now buys a naming win at the cost of an ordering rule.
 1. ADR: inline `before` and `after` steps.
 2. Schema (`test_v3`): `before` and `after` become `string | step_v3[]` (`minItems: 1`). Run
    `npm run build:common`, and add positive and negative cases to `src/common/test/validate.test.js`.
+   Rewrite the fields' descriptions for both forms. Today's text says only the first test's `steps`
+   are used, which is true of the file form alone.
 3. Detection: in `detectTests.ts`, accept an array where it reads the file. One branch each for
    `before` and `after`, and the tagging code is shared. Two more places assume a path:
    - Spec qualification checks that the `before` and `after` files exist. Skip that check for an array.
@@ -106,6 +109,7 @@ Adding a second field now buys a naming win at the cost of an ordering rule.
    one test per permutation:
    - Inline `after` on a passing test runs.
    - Inline `after` after a routing `stop: "test"` runs.
+   - Inline `after` after a routing `goToTest` runs.
    - A guarded cleanup step (`if` on `$$steps.<id>`) skips when the main step didn't create anything.
    - A test with a false `if` runs no cleanup.
    - Inline `before` runs first.
@@ -113,7 +117,8 @@ Adding a second field now buys a naming win at the cost of an ordering rule.
 
    Two permutations fail the test by design, so they can't be fixtures, which must PASS or SKIP.
    `onFail: [{ "continue": true }]` doesn't help, because it runs the next step but the test still
-   fails. Assert these in mocha (`test/core-ordering.test.js`) by checking each step's status:
+   fails. Assert these in mocha by checking each step's status. Use `test/core-ordering.test.js`,
+   which already holds the file form's cleanup assertions, rather than `test/core-core.test.js`:
    - Inline `after` runs after a failing step.
    - A failing cleanup step doesn't skip the next cleanup step.
 6. Docs: the `test` schema reference for both forms, plus a journey section on cleaning up test data,
