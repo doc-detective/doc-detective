@@ -52,7 +52,13 @@ already ran. When the second attempt also throws, the step returns:
 { "status": "FAIL", "description": "Couldn't start the recording. The recorder returned an error on both attempts: <driver message>." }
 ```
 
-The message quotes the second attempt's error. The retry has no delay of its own, and no config key sets the
+Before the retry, the run logs a warning on stderr:
+
+```text
+Warning: Couldn't start the recording, so it starts again. The recorder returned an error: <driver message>.
+```
+
+The `FAIL` message quotes the second attempt's error. The retry has no delay of its own, and no config key sets the
 number of attempts.
 
 After each failed attempt, the `browser` engine cleans up, each step best-effort. It closes the recorder tab it opened,

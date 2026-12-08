@@ -59,10 +59,10 @@ Skipped: there's no display to capture. To record, install Xvfb or set DISPLAY, 
 
 For every check, see [Before you record](/docs/test-docs/automatic-recording#before-you-record).
 
-A recording can still fail to start after the checks pass, for example when Chrome doesn't answer the capture request in time. The `record` step then fails with the recorder's error. Steps before it keep their results. As after any failed step, the steps after it are SKIPPED unless the step's [`onFail` routing](/reference/schemas/step-routing) says otherwise:
+A recording can still fail to start after the checks pass, for example when Chrome doesn't answer the capture request in time. Doc Detective then warns and starts the recording again, once. If the second attempt fails too, the `record` step fails with the recorder's error. Steps before it keep their results. As after any failed step, the steps after it are SKIPPED unless the step's [`onFail` routing](/reference/schemas/step-routing) says otherwise:
 
 ```text
-Couldn't start the recording. The recorder returned an error: script timeout: the script did not finish within 30000ms.
+Couldn't start the recording. The recorder returned an error on both attempts: script timeout: the script did not finish within 30000ms.
 ```
 
 When `autoRecord` is unset, Doc Detective skips the automatic recording instead, so it never fails a test.

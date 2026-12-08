@@ -1,5 +1,6 @@
-// ADR 01262: a recording whose engine throws while starting fails its step
-// instead of crashing the context, and the browser engine cleans up its tab.
+// ADR 01262: a recording whose engine throws while starting retries once,
+// then fails its step instead of crashing the context. The browser
+// engine cleans up its tab after each failed attempt.
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
@@ -8,11 +9,13 @@ import { startRecording } from "../dist/core/tests/startRecording.js";
 
 const TIMEOUT = "script timeout: the script did not finish within 30000ms";
 
-// A Chrome session whose recorder start (the async execute) times out.
-function chromeDriver() {
+// A Chrome session whose recorder start (the async execute) times out the
+// first `failures` times, then starts.
+function chromeDriver(failures = Infinity) {
   const calls = [];
   return {
     calls,
+    starts: 0,
     state: {},
     async getTitle() {
       return "Page";
@@ -22,7 +25,11 @@ function chromeDriver() {
     },
     async execute(fn, ...args) {
       calls.push(["execute", ...args]);
-      if (fn.constructor.name === "AsyncFunction") throw new Error(TIMEOUT);
+      if (fn.constructor.name === "AsyncFunction") {
+        this.starts++;
+        if (this.starts <= failures) throw new Error(TIMEOUT);
+        return true;
+      }
       return { width: 800, height: 600, dpr: 1 };
     },
     async createWindow() {
@@ -56,16 +63,30 @@ describe("startRecording errors (ADR 01262)", function () {
       recordingHost: driver,
     });
 
-  it("returns FAIL when the browser recorder throws", async function () {
-    const result = await start(chromeDriver());
+  it("starts on the retry when the first attempt throws", async function () {
+    const driver = chromeDriver(1);
+    const result = await start(driver);
+    assert.equal(driver.starts, 2);
+    assert.equal(result.status, "PASS");
+    assert.equal(result.recording.tab, "recorder-tab");
+  });
+
+  it("returns FAIL when both attempts throw", async function () {
+    const driver = chromeDriver();
+    const result = await start(driver);
+    assert.equal(driver.starts, 2);
     assert.equal(result.status, "FAIL");
-    assert.equal(result.description, `Couldn't start the recording. The recorder returned an error: ${TIMEOUT}.`);
+    assert.equal(
+      result.description,
+      `Couldn't start the recording. The recorder returned an error on both attempts: ${TIMEOUT}.`
+    );
     assert.equal(result.recording, undefined);
   });
 
-  it("closes the recorder tab and switches back to the page", async function () {
+  it("closes the recorder tab and switches back to the page after each attempt", async function () {
     const driver = chromeDriver();
     await start(driver);
+    assert.equal(driver.calls.filter(([name]) => name === "closeWindow").length, 2);
     const tail = driver.calls.slice(-3);
     assert.deepEqual(tail.slice(0, 2), [["closeWindow"], ["switchToWindow", "page-tab"]]);
     assert.deepEqual(tail[2], ["execute", "Page"]);
@@ -76,7 +97,7 @@ describe("startRecording errors (ADR 01262)", function () {
     assert.equal(result.status, "SKIPPED");
     assert.equal(
       result.description,
-      `Skipped: couldn't start the automatic recording: The recorder returned an error: ${TIMEOUT}. Set \`autoRecord: false\` to turn it off.`
+      `Skipped: couldn't start the automatic recording: The recorder returned an error on both attempts: ${TIMEOUT}. Set \`autoRecord: false\` to turn it off.`
     );
   });
 });

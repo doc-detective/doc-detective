@@ -42,6 +42,12 @@ const NO_SESSION_SKIP =
 
 export { startRecording, NO_SESSION_SKIP };
 
+// A thrown error's message, trimmed and without its final period, to quote
+// inside a sentence.
+function errorCause(error: any): string {
+  return String(error?.message ?? error).trim().replace(/\.\s*$/, "");
+}
+
 // How a headless browser's name reads in a message. Safari has no headless
 // mode, so it never needs one.
 const BROWSER_DISPLAY_NAMES: Record<string, string> = {
@@ -58,17 +64,28 @@ const BROWSER_DISPLAY_NAMES: Record<string, string> = {
 // test seam for the ffmpeg spawn path (same pattern as startAppSurface's
 // serverDeps); production callers omit it.
 async function startRecording(args: Parameters<typeof beginRecording>[0]) {
+  // An engine throws only for a runtime fault: the user's input comes back as
+  // a FAIL result, which isn't retried. So a throw gets one more clean start,
+  // then fails this step, not the whole context (ADR 01262).
   let result: any;
   try {
     result = await beginRecording(args);
   } catch (error: any) {
-    // An engine that throws fails this step, not the whole context (ADR 01262).
-    const cause = String(error?.message ?? error).trim().replace(/\.\s*$/, "");
-    result = {
-      status: "FAIL",
-      description: `Couldn't start the recording. The recorder returned an error: ${cause}.`,
-    };
-    log(args.config, "error", result.description);
+    log(
+      args.config,
+      "warning",
+      `Couldn't start the recording, so it starts again. The recorder returned an error: ${errorCause(error)}.`
+    );
+    try {
+      result = await beginRecording(args);
+    } catch (retryError: any) {
+      const cause = errorCause(retryError);
+      result = {
+        status: "FAIL",
+        description: `Couldn't start the recording. The recorder returned an error on both attempts: ${cause}.`,
+      };
+      log(args.config, "error", result.description);
+    }
   }
   if (!args.step?.__autoRecordDefaulted) return result;
   // A recording autoRecord added while unset never fails a test: a start
