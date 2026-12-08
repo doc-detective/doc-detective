@@ -79,7 +79,7 @@ With [step detection](/docs/test-docs/detected) on, which is the default, each s
 | `the response status should be <n>`, `the response status is <n>` | Sets the accepted status code of the request step right before it |
 | `the API "<METHOD> <url>" returns "<file>"`, or `returns:` and a doc string | [`mockRequest`](/docs/actions/mockrequest). The method is optional |
 
-`I run:` makes a `runCode` step, which is unsafe, so it runs only with [`allowUnsafeSteps`](/reference/schemas/config).
+`I run:` makes a `runCode` step in the language the doc string's media type names. The step is unsafe, so it runs only with [`allowUnsafeSteps`](/reference/schemas/config). It fails if the language isn't [built in](/docs/actions/runcode#languages) or defined in [`codeLanguages`](/docs/actions/runcode#add-or-change-a-language).
 
 A step that matches no phrase doesn't run, and Doc Detective warns:
 

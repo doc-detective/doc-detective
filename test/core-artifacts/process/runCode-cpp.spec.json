@@ -1,0 +1,74 @@
+{
+  "specId": "runCode-cpp",
+  "description": "Runs `cpp` code: output and `args`, a non-zero exit code, the short name `c++`, and a compiled background process (ADR 01259). Runs on every OS. CI installs the toolchain.",
+  "tests": [
+    {
+      "testId": "runCode-cpp-output",
+      "steps": [
+        {
+          "runCode": {
+            "language": "cpp",
+            "code": "#include <iostream>\n\nint main(int argc, char **argv) {\n    std::cout << \"hello \" << argv[1] << std::endl;\n}\n",
+            "args": [
+              "docs"
+            ],
+            "stdio": "hello docs",
+            "timeout": 180000
+          }
+        }
+      ]
+    },
+    {
+      "testId": "runCode-cpp-exit-code",
+      "steps": [
+        {
+          "runCode": {
+            "language": "cpp",
+            "code": "int main() {\n    return 3;\n}\n",
+            "exitCodes": [
+              3
+            ],
+            "timeout": 180000
+          }
+        }
+      ]
+    },
+    {
+      "testId": "runCode-cpp-short-name",
+      "steps": [
+        {
+          "runCode": {
+            "language": "c++",
+            "code": "#include <iostream>\n\nint main(int argc, char **argv) {\n    std::cout << \"hello \" << argv[1] << std::endl;\n}\n",
+            "args": [
+              "docs"
+            ],
+            "stdio": "hello docs",
+            "timeout": 180000
+          }
+        }
+      ]
+    },
+    {
+      "testId": "runCode-cpp-background",
+      "steps": [
+        {
+          "runCode": {
+            "language": "cpp",
+            "code": "#include <chrono>\n#include <iostream>\n#include <thread>\n\nint main() {\n    std::cout << \"ready\" << std::endl;\n    std::this_thread::sleep_for(std::chrono::seconds(60));\n}\n",
+            "timeout": 180000,
+            "background": {
+              "name": "runcode-cpp-bg",
+              "waitUntil": {
+                "stdio": "ready"
+              }
+            }
+          }
+        },
+        {
+          "closeSurface": "runcode-cpp-bg"
+        }
+      ]
+    }
+  ]
+}

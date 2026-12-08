@@ -329,10 +329,10 @@ describe("select-fixture-bundles", function () {
       );
       // The leg's bundle-wide PASS rule would let this one spec skip, so the
       // gate names it.
-      assert.equal(
-        byName("Gate on results").env.DD_FIXTURES_REQUIRE_PASS_SPECS,
-        "${{ matrix.os == 'macos-latest' && matrix.bundle.wdaFirstUse && 'ios-wda-first-use' || '' }}"
-      );
+      // The general bundle also names its runCode specs (ADR 01259).
+      const requirePass = byName("Gate on results").env.DD_FIXTURES_REQUIRE_PASS_SPECS;
+      assert.match(requirePass, /\(matrix\.os == 'macos-latest' && matrix\.bundle\.wdaFirstUse && 'ios-wda-first-use' \|\| ''\)/);
+      assert.match(requirePass, /^\$\{\{ matrix\.bundle\.name == 'general' && 'runCode-[^']+' \|\| \(/);
       const spec = JSON.parse(
         fs.readFileSync(
           path.join(process.cwd(), "test", "core-artifacts", "mobile-web-ios", "wda-first-use.spec.json"),

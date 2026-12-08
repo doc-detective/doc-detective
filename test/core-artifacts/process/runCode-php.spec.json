@@ -1,0 +1,37 @@
+{
+  "specId": "runCode-php",
+  "description": "Runs `php` code: output and `args`, a non-zero exit code (ADR 01259). Runs on every OS. CI installs the toolchain.",
+  "tests": [
+    {
+      "testId": "runCode-php-output",
+      "steps": [
+        {
+          "runCode": {
+            "language": "php",
+            "code": "echo \"hello \" . $argv[1] . \"\n\";\n",
+            "args": [
+              "docs"
+            ],
+            "stdio": "hello docs",
+            "timeout": 180000
+          }
+        }
+      ]
+    },
+    {
+      "testId": "runCode-php-exit-code",
+      "steps": [
+        {
+          "runCode": {
+            "language": "php",
+            "code": "<?php\nexit(3);\n",
+            "exitCodes": [
+              3
+            ],
+            "timeout": 180000
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -215,6 +215,7 @@ export async function runAudit(args: Record<string, any>): Promise<void> {
       index,
       origin: config.origin,
       allowUnsafe: config.allowUnsafeSteps === true,
+      codeLanguages: config.codeLanguages,
     });
     const { syntax, custom } = syntaxFor(fileType, file);
     files.push({ path: file, fileType: fileType.name, syntax, customSyntax: custom, ...coverage });

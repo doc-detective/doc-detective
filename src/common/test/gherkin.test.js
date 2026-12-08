@@ -205,6 +205,16 @@ describe("gherkin", function () {
       ]);
     });
 
+    // ADR 01259: any language name is a runCode step now, still unsafe.
+    it("turns an `I run:` doc string in a new language into an unsafe runCode step", async function () {
+      const { tests } = await detect(
+        ["Feature: Go", "  Scenario: Run Go", "    When I run:", '      """go', "      package main", '      """'].join("\n")
+      );
+      expect(tests[0].steps.filter((s) => s.runCode)).to.deep.equal([
+        { unsafe: true, runCode: { language: "go", code: "package main" } },
+      ]);
+    });
+
     it("expands an Outline once per Examples row, across Examples blocks", async function () {
       const { tests } = await detect(
         [
