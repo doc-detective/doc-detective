@@ -317,8 +317,30 @@ describe("guardOrphanedPtyAgentCleanup", function () {
       this._inSocket.destroy();
       this._outSocket.destroy();
     };
+    // The only place the command starts (conptyNative.connect).
+    Agent.prototype._completePtyConnection = function () {
+      this.launched = true;
+    };
     return Agent;
   }
+
+  // ADR 01263: a spawn that throws is retried, so the orphan from the failed
+  // attempt must never run the command too.
+  it("keeps an agent whose constructor threw from starting the command", async function () {
+    const { guardOrphanedPtyAgentCleanup } = await import("../dist/core/ptyWatchdog.js");
+    const Agent = makeAgentClass();
+    guardOrphanedPtyAgentCleanup(Agent.prototype);
+
+    const orphan = makeOrphan(Agent);
+    orphan._completePtyConnection();
+    assert.equal(orphan.launched, undefined, "the orphan didn't start the command");
+    assert.equal(orphan._outSocket.destroyed, true, "the orphan was torn down");
+
+    const agent = makeOrphan(Agent);
+    agent._inSocket = { destroy() {} };
+    agent._completePtyConnection();
+    assert.equal(agent.launched, true, "a fully built agent still starts");
+  });
   function makeOrphan(Agent) {
     // The constructor threw before `_inSocket` was assigned.
     const orphan = Object.create(Agent.prototype);

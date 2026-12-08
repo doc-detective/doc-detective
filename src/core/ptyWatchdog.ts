@@ -239,9 +239,10 @@ const ORPHAN_GUARDED = Symbol.for("doc-detective.ptyOrphanGuard");
  * UNKNOWN"), `pty.spawn` throws, but the half-built agent's conout worker
  * still connects and runs the process, and its deferred cleanup later reads
  * `_inSocket` from a timer: an uncaught TypeError that kills the whole run.
- * The caller never gets a reference to that agent, so stub the missing socket
- * at the prototype and let the orphan's own cleanup finish. A fully built
- * agent is untouched.
+ * The caller never gets a reference to that agent, so guard at the prototype:
+ * an orphan (no `_inSocket`) is torn down instead of starting the command, and
+ * any deferred cleanup it still runs gets a stub socket. A fully built agent
+ * is untouched.
  */
 export function guardOrphanedPtyAgentCleanup(proto: any): void {
   if (!proto || proto[ORPHAN_GUARDED]) return;
@@ -249,7 +250,16 @@ export function guardOrphanedPtyAgentCleanup(proto: any): void {
     const original = proto[name];
     if (typeof original !== "function") continue;
     proto[name] = function (this: any, ...args: any[]) {
+      const orphan = !this._inSocket;
       this._inSocket ??= { readable: false, destroy() {} };
+      // `_completePtyConnection` is where node-pty starts the command. An
+      // orphan must not start it: the caller already saw the spawn fail and
+      // may retry it (ADR 01263). Tear the orphan down instead.
+      if (orphan && name === "_completePtyConnection") {
+        return this._failPtyConnection?.(
+          new Error("Couldn't create the PTY.")
+        );
+      }
       return original.apply(this, args);
     };
   }

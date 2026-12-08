@@ -42,9 +42,10 @@ same message as before, naming the second attempt's cause. No config key, flag, 
 
 - Good, because a transient failure like `Unsupported fd type: UNKNOWN` no longer skips the step.
 - Good, because a platform that can't host a PTY still skips, about 250 ms later than before.
-- Neutral, because a failed first attempt on Windows can leave an orphaned agent behind. The guard from
-  the fix in PR #1167 (`guardOrphanedPtyAgentCleanup`) keeps that orphan's cleanup from crashing the
-  run, and it covers every attempt.
+- Neutral, because a failed first attempt on Windows can leave an orphaned agent behind, and node-pty
+  would still start the command from it. The command would then run twice. `guardOrphanedPtyAgentCleanup`
+  (from PR #1167) now tears an orphan down instead of letting it start the command, so only the retry
+  runs it.
 
 ### Confirmation
 
