@@ -222,3 +222,36 @@ export async function assertConptyAllocatable(opts: {
     throw err;
   }
 }
+
+/** WindowsPtyAgent methods that node-pty runs from deferred callbacks (exit
+ * flush timer, connection timeout, conout worker) and that dereference
+ * `_inSocket`. */
+const ORPHAN_CLEANUP_METHODS = [
+  "_cleanUpProcess",
+  "_failPtyConnection",
+  "_completePtyConnection",
+];
+const ORPHAN_GUARDED = Symbol.for("doc-detective.ptyOrphanGuard");
+
+/**
+ * node-pty's `WindowsPtyAgent` constructor assigns `_inSocket` last. When
+ * `new net.Socket({ fd: conin })` throws there ("Unsupported fd type:
+ * UNKNOWN"), `pty.spawn` throws, but the half-built agent's conout worker
+ * still connects and runs the process, and its deferred cleanup later reads
+ * `_inSocket` from a timer: an uncaught TypeError that kills the whole run.
+ * The caller never gets a reference to that agent, so stub the missing socket
+ * at the prototype and let the orphan's own cleanup finish. A fully built
+ * agent is untouched.
+ */
+export function guardOrphanedPtyAgentCleanup(proto: any): void {
+  if (!proto || proto[ORPHAN_GUARDED]) return;
+  for (const name of ORPHAN_CLEANUP_METHODS) {
+    const original = proto[name];
+    if (typeof original !== "function") continue;
+    proto[name] = function (this: any, ...args: any[]) {
+      this._inSocket ??= { readable: false, destroy() {} };
+      return original.apply(this, args);
+    };
+  }
+  proto[ORPHAN_GUARDED] = true;
+}
