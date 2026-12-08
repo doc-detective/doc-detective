@@ -46,8 +46,8 @@ Chosen option: **1**.
 { "status": "FAIL", "description": "Couldn't start the recording. The recorder returned an error: <driver message>." }
 ```
 
-The `browser` engine closes the recorder tab it opened,
-switches back to the page's tab, and puts the page's title back, each best-effort, before returning.
+Before returning, the `browser` engine cleans up, each step best-effort. It closes the recorder tab it opened,
+switches back to the page's tab, and puts the page's title back.
 
 The rest follows from existing rules, unchanged:
 
