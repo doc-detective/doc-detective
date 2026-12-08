@@ -58,7 +58,18 @@ const BROWSER_DISPLAY_NAMES: Record<string, string> = {
 // test seam for the ffmpeg spawn path (same pattern as startAppSurface's
 // serverDeps); production callers omit it.
 async function startRecording(args: Parameters<typeof beginRecording>[0]) {
-  const result = await beginRecording(args);
+  let result: any;
+  try {
+    result = await beginRecording(args);
+  } catch (error: any) {
+    // An engine that throws fails this step, not the whole context (ADR 01262).
+    const cause = String(error?.message ?? error).trim().replace(/\.\s*$/, "");
+    result = {
+      status: "FAIL",
+      description: `Couldn't start the recording. The recorder returned an error: ${cause}.`,
+    };
+    log(args.config, "error", result.description);
+  }
   if (!args.step?.__autoRecordDefaulted) return result;
   // A recording autoRecord added while unset never fails a test: a start
   // failure after a passing preflight is SKIPPED, naming the off switch
@@ -498,6 +509,20 @@ async function beginRecording({
     await driver.switchToWindow(recorderTab.handle);
     await driver.url("chrome://new-tab-page");
     await driver.execute(() => (document.title = "RECORDER"));
+    // Close the recorder tab and give the page back its tab and title, each
+    // best-effort, so a recorder that didn't start leaves nothing behind.
+    const abandonRecorderTab = async () => {
+      await driver.closeWindow().catch(() => undefined);
+      await driver.switchToWindow(originalTab).catch(() => undefined);
+      // Drop the closed tab from the window/tab registry so it never carries
+      // a dead handle.
+      deregisterHandle(driver, recorderTab.handle);
+      await driver
+        .execute((documentTitle: any) => {
+          document.title = documentTitle;
+        }, documentTitle)
+        .catch(() => undefined);
+    };
 
     // Start recording. An `async` function runs through Execute Async Script
     // (webdriverio 10 removed executeAsync); the promise settles once the
@@ -571,7 +596,12 @@ async function beginRecording({
         (window as any).__ddRecording = new Blob(data, { type: "video/webm" });
       }
       captureAndRecord();
-    }), viewportSize);
+    }), viewportSize).catch(async (error: any) => {
+      // A start that throws (a WebDriver `script timeout`, say) still closes
+      // its tab; startRecording turns the error into a FAIL (ADR 01262).
+      await abandonRecorderTab();
+      throw error;
+    });
 
     // Handle recording failure
     if (!recorderStarted) {
@@ -581,15 +611,7 @@ async function beginRecording({
         "On macOS, ensure Chrome has screen recording permission in " +
         "System Preferences > Privacy & Security > Screen Recording.";
       log(config, "error", result.description);
-      await driver.closeWindow();
-      await driver.switchToWindow(originalTab);
-      // Drop the aborted recorder tab from the window/tab registry so it never
-      // carries a dead handle. A direct deregister (not a live re-sync) keeps
-      // this webdriverio-shape-agnostic — the tab is known-closed.
-      deregisterHandle(driver, recorderTab.handle);
-      await driver.execute((documentTitle: any) => {
-        document.title = documentTitle;
-      }, documentTitle);
+      await abandonRecorderTab();
       return result;
     }
 
