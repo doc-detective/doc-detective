@@ -17,8 +17,8 @@ step, after a routing `stop`, and without skipping later cleanup steps when one 
 (`src/core/tests.ts`, the `_fromAfter` exceptions). A cleanup step is skipped only when the browser is
 stuck on a navigation it would queue behind (ADR 01252).
 
-What hurts is the separate file. The cleanup lives away from the procedure it undoes, a one-step cleanup
-needs its own spec, and only the first test's `steps` in that file are used, which surprises people.
+What hurts is the separate file. The cleanup lives away from the procedure it undoes, and a one-step cleanup
+needs its own spec. Only the first test's `steps` in that file are used, which surprises people.
 
 ## Proposal
 
