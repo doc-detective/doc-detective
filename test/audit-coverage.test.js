@@ -24,6 +24,7 @@ async function audit(content, { file = "page.md", fileType, config = {}, index =
     index,
     origin: config.origin,
     allowUnsafe: config.allowUnsafeSteps ?? false,
+    codeLanguages: config.codeLanguages,
   });
 }
 
@@ -161,6 +162,30 @@ describe("audit coverage", function () {
       assert.deepEqual(procedureSteps(result).map((item) => item.text), ["Open the app.", "Close it."]);
     });
 
+    it("keeps comment syntax inside inline code", async function () {
+      const result = await audit("1. Run `echo '<!-- note -->'`. <!-- hidden -->\n2. Close it.\n");
+      assert.deepEqual(procedureSteps(result).map((item) => item.text), ["Run `echo '<!-- note -->'`.", "Close it."]);
+    });
+
+    it("keeps comment syntax in a code span that holds shorter backtick runs", async function () {
+      const result = await audit("1. Run ``echo `date` '<!-- note -->'``.\n2. Close it.\n");
+      assert.equal(procedureSteps(result)[0].text, "Run ``echo `date` '<!-- note -->'``.");
+    });
+
+    it("removes a comment between backticks that aren't code", async function () {
+      const escaped = await audit("1. Open \\`Save <!-- hidden -->\\`.\n2. Close it.\n");
+      assert.equal(procedureSteps(escaped)[0].text, "Open \\`Save \\`.");
+      const unclosed = await audit("1. Press the `` key <!-- hidden -->` now.\n2. Close it.\n");
+      assert.equal(procedureSteps(unclosed)[0].text, "Press the `` key ` now.");
+    });
+
+    it("never pairs backticks across an item's blocks", async function () {
+      for (const rest of ["\n   Continue with `Done`.\n", "   - Continue with `Done`.\n"]) {
+        const result = await audit("1. Open `Save <!-- hidden -->now.\n" + rest + "2. Close it.\n");
+        assert.equal(procedureSteps(result)[0].text, "Open `Save now.");
+      }
+    });
+
     it("keeps an arrow in an item's text", async function () {
       const result = await audit("1. Select File --> Open.\n2. Close it.\n");
       assert.deepEqual(procedureSteps(result).map((item) => item.text), ["Select File --> Open.", "Close it."]);
@@ -241,6 +266,12 @@ describe("audit coverage", function () {
       assert.equal(procedureSteps(result)[0].text, "Run the installer.");
     });
 
+    it("counts every Markdown list inside MDX Steps", async function () {
+      const content = ["<Steps>", "", "1. Open the app.", "", "Then finish up:", "", "1. Close it.", "", "</Steps>", ""].join("\n");
+      const result = await audit(content, { file: "page.mdx" });
+      assert.deepEqual(procedureSteps(result).map((item) => item.text), ["Open the app.", "Close it."]);
+    });
+
     it("counts a Markdown list inside MDX Steps as explicit items", async function () {
       const content = ["<Steps>", "", "1. Release notes", "2. Bug fixes", "", "</Steps>", ""].join("\n");
       const result = await audit(content, { file: "page.mdx" });
@@ -309,6 +340,15 @@ describe("audit coverage", function () {
       assert.equal(blocked.items.find((item) => item.kind === "codeBlock").state, "skipped");
       const allowed = await audit("```bash\nnpm test\n```\n", { config: { allowUnsafeSteps: true } });
       assert.equal(allowed.items.find((item) => item.kind === "codeBlock").state, "hasStep");
+    });
+
+    // ADR 01259: runCode can run these, so their blocks are testable.
+    it("counts runCode's built-in languages and codeLanguages keys as runnable", async function () {
+      const content = ["go", "ts", "c++", "lua", "json"].map((l) => "```" + l + "\nx\n```\n").join("\n");
+      const result = await audit(content, { config: { codeLanguages: { lua: { file: "main.lua", run: "lua {file}" } } } });
+      const blocks = result.items.filter((item) => item.kind === "codeBlock");
+      assert.deepEqual(blocks.map((b) => [b.language, b.state]), [["go", "untested"], ["ts", "untested"], ["c++", "untested"], ["lua", "untested"]]);
+      assert.equal(result.notRunnable, 1);
     });
 
     it("counts other languages as not runnable", async function () {
@@ -381,6 +421,20 @@ describe("audit coverage", function () {
   describe("images", function () {
     it("credits a screenshot image its detected step covers", async function () {
       const result = await audit("![Home](home.png){.screenshot}\n");
+      assert.equal(result.items.find((item) => item.kind === "image").state, "hasStep");
+    });
+
+    it("matches an image with an encoded path to its screenshot", async function () {
+      const index = emptyIndex();
+      index.screenshotFiles.set(path.join(root, "img", "home page.png"), [{ screenshot: "img/home page.png" }]);
+      const result = await audit("![Home](img/home%20page.png)\n\n![Bad](img/100%.png)\n", { index });
+      assert.deepEqual(states(result.items.filter((item) => item.kind === "image")), ["hasStep", "untested"]);
+    });
+
+    it("matches an image whose file name holds a literal percent sequence", async function () {
+      const index = emptyIndex();
+      index.screenshotFiles.set(path.join(root, "img", "a%20b.png"), [{ screenshot: "img/a%20b.png" }]);
+      const result = await audit("image::img/a%20b.png[]\n", { file: "page.adoc", index });
       assert.equal(result.items.find((item) => item.kind === "image").state, "hasStep");
     });
 
@@ -546,6 +600,11 @@ describe("audit coverage", function () {
     it("counts a list after a procedure comment as explicit", async function () {
       const result = await audit("// (procedure)\n. Release notes\n", { file: "page.adoc" });
       assert.equal(procedureSteps(result)[0].source, "explicit");
+    });
+
+    it("never reads a line of a table as an item", async function () {
+      const result = await audit("|===\n|Example\n. Click Save.\n|===\n\n. Open the app.\n. Close it.\n", { file: "page.adoc" });
+      assert.deepEqual(procedureSteps(result).map((item) => item.text), ["Open the app.", "Close it."]);
     });
 
     it("never reads a line of an indented literal paragraph as an item", async function () {

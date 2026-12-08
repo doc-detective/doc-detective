@@ -307,7 +307,8 @@
     "wait": {},
     "annotate": {},
     "saveState": {},
-    "loadState": {}
+    "loadState": {},
+    "upload": {}
   },
   "additionalProperties": false,
   "oneOf": [
@@ -754,6 +755,25 @@
           "$ref": "#/components/schemas/common"
         },
         {
+          "title": "upload",
+          "type": "object",
+          "required": [
+            "upload"
+          ],
+          "properties": {
+            "upload": {
+              "$ref": "upload_v3.schema.json#"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "allOf": [
+        {
+          "$ref": "#/components/schemas/common"
+        },
+        {
           "title": "saveState",
           "type": "object",
           "required": [
@@ -963,6 +983,12 @@
     },
     {
       "loadCookie": "session_token"
+    },
+    {
+      "upload": {
+        "selector": "#avatar",
+        "path": "avatar.png"
+      }
     },
     {
       "saveState": "auth.json"

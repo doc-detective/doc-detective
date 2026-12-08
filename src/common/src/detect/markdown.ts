@@ -6,9 +6,10 @@
  * Every comment form becomes a `comment` node: `<!-- -->`, `[comment]: #`,
  * and `{/* *\/}`. Plain Markdown has no `{/* *\/}` syntax, and a
  * `[comment]: #` whose text holds parentheses isn't a valid definition, so
- * paragraphs are also scanned for both. Docusaurus treats `.md` as MDX, so
- * those pages use them. The `#` or `<>` after `[comment]:` is optional, as
- * in a link reference definition, so `[comment]: (text)` is a comment too.
+ * paragraphs are also scanned for both, outside inline code. Docusaurus
+ * treats `.md` as MDX, so those pages use them. The `#` or `<>` after
+ * `[comment]:` is optional, as in a link reference definition, so
+ * `[comment]: (text)` is a comment too.
  */
 
 import { fromMarkdown } from "mdast-util-from-markdown";
@@ -18,9 +19,9 @@ import type { Kind, Node } from "./selectors.js";
 import { parseMarkup } from "./markup.js";
 
 const EXPRESSION_COMMENT = /^\s*\/\*([\s\S]*?)\*\/\s*$/;
-// MDX parses JSX expression comments itself, so it scans only for link-reference comments.
-const JSX_COMMENT = /\{\/\*([\s\S]*?)\*\/\}/g;
 const REFERENCE_COMMENT = /^[ \t]*\[comment\]:[ \t]*(?:#|<>)?[ \t]*(?:\(([^\n]*)\)|"([^\n]*)"|'([^\n]*)')[ \t]*$/gm;
+// Only the `{/*` marker. The scan finds its close, so a marker in inline code can't take a later comment's.
+const JSX_OR_REFERENCE_COMMENT = new RegExp(`${/\{\/\*/.source}|${REFERENCE_COMMENT.source}`, "gm");
 /** Lowercase JSX tags that read as HTML kinds in `.mdx`. */
 const JSX_KINDS: Record<string, Kind> = { a: "link", img: "image", strong: "strong", b: "strong", em: "emphasis", i: "emphasis" };
 // One name branch with an optional value. Alternatives that share a prefix
@@ -51,6 +52,12 @@ export function parseAttributeList(inner: string): Record<string, string | true>
 function inlineText(node: any): string {
   if (typeof node.value === "string") return node.value;
   return (node.children ?? []).map(inlineText).join("");
+}
+
+/** The spans of the inline code under a node, in document order. */
+function inlineCode(node: any): Array<[number, number]> {
+  if (node.type === "inlineCode") return [[node.position.start.offset, node.position.end.offset]];
+  return (node.children ?? []).flatMap(inlineCode);
 }
 
 /** Parses Markdown, or MDX when `mdx` is true. Invalid MDX throws. */
@@ -201,6 +208,48 @@ export function parseMarkdown(content: string, mdx = false): Node[] {
     }
   };
 
+  /**
+   * Adds the comments that Markdown reads as prose, from left to right. Whichever
+   * opens first wins: a comment that opens in inline code is a sample, and
+   * backticks inside a comment are part of it.
+   */
+  const scanComments = (block: any) => {
+    const offset = startOf(block);
+    const source = content.slice(offset, endOf(block));
+    let code = inlineCode(block).map(([s, e]) => [s - offset, e - offset]);
+    let next = 0;
+    // In .mdx, {/* */} is already an expression node, so only .md scans for it.
+    const pattern = new RegExp(mdx ? REFERENCE_COMMENT : JSX_OR_REFERENCE_COMMENT);
+    for (let m = pattern.exec(source); m; m = pattern.exec(source)) {
+      while (next < code.length && code[next][1] <= m.index) next++;
+      if (next < code.length && code[next][0] <= m.index) {
+        pattern.lastIndex = code[next][1];
+        continue;
+      }
+      // The reference alternatives each hold one group, so a match with none is `{/*`.
+      let body = m[1] ?? m[2] ?? m[3];
+      if (body === undefined) {
+        const close = source.indexOf("*/}", pattern.lastIndex);
+        if (close === -1) continue;
+        body = source.slice(pattern.lastIndex, close);
+        pattern.lastIndex = close + 3;
+      }
+      const end = pattern.lastIndex;
+      while (next < code.length && code[next][0] < end) next++;
+      // A lone backtick in the comment paired with one after it, which shifted
+      // every later pair. Pair the rest again with the comment masked, on one
+      // line, so an indented or quoted line can't start a block of its own.
+      // Each such comment costs one parse of its paragraph, and few paragraphs hold more than one.
+      if (next > 0 && code[next - 1][1] > end) {
+        const rest = source.slice(end).replace(/[\r\n][\s>]*/g, (s) => " ".repeat(s.length));
+        code = inlineCode(fromMarkdown("x".repeat(end) + rest));
+        next = 0;
+      }
+      taken.push([offset + m.index, offset + end]);
+      addComment(offset + m.index, offset + end, body);
+    }
+  };
+
   const walkBlocks = (parent: any) => {
     for (const n of parent.children) {
       blockStart = startOf(n);
@@ -209,16 +258,7 @@ export function parseMarkdown(content: string, mdx = false): Node[] {
       switch (n.type) {
         case "paragraph":
         case "heading": {
-          const source = content.slice(startOf(n), endOf(n));
-          // In .mdx, {/* */} is already an expression node, so only .md scans for it.
-          for (const pattern of mdx ? [REFERENCE_COMMENT] : [JSX_COMMENT, REFERENCE_COMMENT]) {
-            for (const m of source.matchAll(pattern)) {
-              const at = startOf(n) + m.index!;
-              taken.push([at, at + m[0].length]);
-              // The pattern's alternatives each hold one group, so one of them matched.
-              addComment(at, at + m[0].length, (m[1] ?? m[2] ?? m[3])!);
-            }
-          }
+          scanComments(n);
           walkInline(n, false);
           if (html) addHtml(html[0], html[1], true);
           break;

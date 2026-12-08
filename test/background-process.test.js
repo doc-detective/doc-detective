@@ -856,6 +856,32 @@ describe("startBackgroundProcessSurface (Phase 6 shared launcher)", function () 
     });
   }
 
+  // A toolchain's environment (ADR 01260) reaches both background spawns.
+  for (const tty of [false, { cols: 80, rows: 24 }]) {
+    it(`passes the descriptor's env to the ${tty ? "PTY" : "pipe"} spawn`, async function () {
+      const { startBackgroundProcessSurface } = await import(
+        "../dist/core/tests/processSurface.js"
+      );
+      let seen;
+      const capture = (_cmd, _args, options) => {
+        seen = options;
+        return { pid: 1, kill: async () => {} };
+      };
+      const result = await startBackgroundProcessSurface({
+        config: {},
+        descriptor: { command: "x", name: "bg", tty, env: { GOTOOLCHAIN: "local" } },
+        processRegistry: new Map(),
+        deps: {
+          spawnPtyBackgroundCommand: async (...a) => capture(...a),
+          spawnBackgroundCommand: capture,
+          waitForReady: async () => {},
+        },
+      });
+      assert.equal(result.status, "PASS", result.description);
+      assert.deepEqual(seen.env, { GOTOOLCHAIN: "local" });
+    });
+  }
+
   it("fails fast without a process registry", async function () {
     const { startBackgroundProcessSurface } = await import(
       "../dist/core/tests/processSurface.js"

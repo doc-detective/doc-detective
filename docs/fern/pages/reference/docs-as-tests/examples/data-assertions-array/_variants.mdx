@@ -107,7 +107,7 @@ Create an account and check the response
    ```json
    {"name":"Wren","plan":"team"}
    ```
-   <!-- step {"httpRequest":{"url":"http://localhost:8092/api/accounts","method":"post","request":{"body":{"name":"Wren","plan":"team"}}},"assertions":["$$outputs.response.statusCode == 200","$$outputs.response.body.plan == \"team\""]} -->
+   <!-- step {"httpRequest":{"url":"http://localhost:8092/api/accounts","method":"post","request":{"body":{"name":"Wren","plan":"team"}}},"assertions":["$$$outputs.response.statusCode == 200","$$$outputs.response.body.plan == \"team\""]} -->
 
 <!-- test end -->
 ````
@@ -125,7 +125,7 @@ Create an account and check the response
    ```json
    {"name":"Wren","plan":"team"}
    ```
-   {/* step {"httpRequest":{"url":"http://localhost:8092/api/accounts","method":"post","request":{"body":{"name":"Wren","plan":"team"}}},"assertions":["$$outputs.response.statusCode == 200","$$outputs.response.body.plan == \"team\""]} */}
+   {/* step {"httpRequest":{"url":"http://localhost:8092/api/accounts","method":"post","request":{"body":{"name":"Wren","plan":"team"}}},"assertions":["$$$outputs.response.statusCode == 200","$$$outputs.response.body.plan == \"team\""]} */}
 
 {/* test end */}
 ````
@@ -145,7 +145,7 @@ Create an account and check the response
 {"name":"Wren","plan":"team"}
 ----
 +
-// (step {"httpRequest":{"url":"http://localhost:8092/api/accounts","method":"post","request":{"body":{"name":"Wren","plan":"team"}}},"assertions":["$$outputs.response.statusCode == 200","$$outputs.response.body.plan == \"team\""]})
+// (step {"httpRequest":{"url":"http://localhost:8092/api/accounts","method":"post","request":{"body":{"name":"Wren","plan":"team"}}},"assertions":["$$$outputs.response.statusCode == 200","$$$outputs.response.body.plan == \"team\""]})
 
 // (test end)
 ```
@@ -163,7 +163,7 @@ Create an account and check the response
 <ol>
   <li>Create an account. Send a <code>POST</code> request to <code>http://localhost:8092/api/accounts</code> with this body:
     <pre><code class="language-json">{"name":"Wren","plan":"team"}</code></pre>
-    <!-- step {"httpRequest":{"url":"http://localhost:8092/api/accounts","method":"post","request":{"body":{"name":"Wren","plan":"team"}}},"assertions":["$$outputs.response.statusCode == 200","$$outputs.response.body.plan == \"team\""]} --></li>
+    <!-- step {"httpRequest":{"url":"http://localhost:8092/api/accounts","method":"post","request":{"body":{"name":"Wren","plan":"team"}}},"assertions":["$$$outputs.response.statusCode == 200","$$$outputs.response.body.plan == \"team\""]} --></li>
 </ol>
 <!-- test end -->
 </body>
@@ -185,7 +185,7 @@ Create an account and check the response
 
       {"name":"Wren","plan":"team"}
 
-   .. step {"httpRequest":{"url":"http://localhost:8092/api/accounts","method":"post","request":{"body":{"name":"Wren","plan":"team"}}},"assertions":["$$outputs.response.statusCode == 200","$$outputs.response.body.plan == \"team\""]}
+   .. step {"httpRequest":{"url":"http://localhost:8092/api/accounts","method":"post","request":{"body":{"name":"Wren","plan":"team"}}},"assertions":["$$$outputs.response.statusCode == 200","$$$outputs.response.body.plan == \"team\""]}
 
 .. test end
 ```
@@ -203,7 +203,7 @@ Create an account and check the response
     <steps>
       <step><cmd>Create an account. Send a <codeph>POST</codeph> request to <codeph>http://localhost:8092/api/accounts</codeph> with this body:</cmd>
         <info><codeblock outputclass="language-json">{"name":"Wren","plan":"team"}</codeblock>
-          <data name="doc-detective" value='step {"httpRequest":{"url":"http://localhost:8092/api/accounts","method":"post","request":{"body":{"name":"Wren","plan":"team"}}},"assertions":["$$outputs.response.statusCode == 200","$$outputs.response.body.plan == \"team\""]}'/></info></step>
+          <data name="doc-detective" value='step {"httpRequest":{"url":"http://localhost:8092/api/accounts","method":"post","request":{"body":{"name":"Wren","plan":"team"}}},"assertions":["$$$outputs.response.statusCode == 200","$$$outputs.response.body.plan == \"team\""]}'/></info></step>
     </steps>
     <data name="doc-detective" value="test end"/>
   </taskbody>
@@ -227,7 +227,7 @@ Create an account and check the response
    ```json
    {"name":"Wren","plan":"team"}
    ```
-   <!-- step {"httpRequest":{"url":"http://localhost:8092/api/accounts","method":"post","request":{"body":{"name":"Wren","plan":"team"}}},"assertions":["$$outputs.response.statusCode == 200","$$outputs.response.body.plan == \"team\""]} -->
+   <!-- step {"httpRequest":{"url":"http://localhost:8092/api/accounts","method":"post","request":{"body":{"name":"Wren","plan":"team"}}},"assertions":["$$$outputs.response.statusCode == 200","$$$outputs.response.body.plan == \"team\""]} -->
 
 <!-- test end -->
 ````
@@ -245,7 +245,7 @@ Create an account and check the response
    ```json
    {"name":"Wren","plan":"team"}
    ```
-   {/* step {"httpRequest":{"url":"http://localhost:8092/api/accounts","method":"post","request":{"body":{"name":"Wren","plan":"team"}}},"assertions":["$$outputs.response.statusCode == 200","$$outputs.response.body.plan == \"team\""]} */}
+   {/* step {"httpRequest":{"url":"http://localhost:8092/api/accounts","method":"post","request":{"body":{"name":"Wren","plan":"team"}}},"assertions":["$$$outputs.response.statusCode == 200","$$$outputs.response.body.plan == \"team\""]} */}
 
 {/* test end */}
 ````
@@ -265,7 +265,7 @@ Create an account and check the response
 {"name":"Wren","plan":"team"}
 ----
 +
-// (step {"httpRequest":{"url":"http://localhost:8092/api/accounts","method":"post","request":{"body":{"name":"Wren","plan":"team"}}},"assertions":["$$outputs.response.statusCode == 200","$$outputs.response.body.plan == \"team\""]})
+// (step {"httpRequest":{"url":"http://localhost:8092/api/accounts","method":"post","request":{"body":{"name":"Wren","plan":"team"}}},"assertions":["$$$outputs.response.statusCode == 200","$$$outputs.response.body.plan == \"team\""]})
 
 // (test end)
 ```
@@ -283,7 +283,7 @@ Create an account and check the response
 <ol>
   <li>Create an account. Send a <code>POST</code> request to <code>http://localhost:8092/api/accounts</code> with this body:
     <pre><code class="language-json">{"name":"Wren","plan":"team"}</code></pre>
-    <!-- step {"httpRequest":{"url":"http://localhost:8092/api/accounts","method":"post","request":{"body":{"name":"Wren","plan":"team"}}},"assertions":["$$outputs.response.statusCode == 200","$$outputs.response.body.plan == \"team\""]} --></li>
+    <!-- step {"httpRequest":{"url":"http://localhost:8092/api/accounts","method":"post","request":{"body":{"name":"Wren","plan":"team"}}},"assertions":["$$$outputs.response.statusCode == 200","$$$outputs.response.body.plan == \"team\""]} --></li>
 </ol>
 <!-- test end -->
 </body>
@@ -305,7 +305,7 @@ Create an account and check the response
 
       {"name":"Wren","plan":"team"}
 
-   .. step {"httpRequest":{"url":"http://localhost:8092/api/accounts","method":"post","request":{"body":{"name":"Wren","plan":"team"}}},"assertions":["$$outputs.response.statusCode == 200","$$outputs.response.body.plan == \"team\""]}
+   .. step {"httpRequest":{"url":"http://localhost:8092/api/accounts","method":"post","request":{"body":{"name":"Wren","plan":"team"}}},"assertions":["$$$outputs.response.statusCode == 200","$$$outputs.response.body.plan == \"team\""]}
 
 .. test end
 ```
@@ -323,7 +323,7 @@ Create an account and check the response
     <steps>
       <step><cmd>Create an account. Send a <codeph>POST</codeph> request to <codeph>http://localhost:8092/api/accounts</codeph> with this body:</cmd>
         <info><codeblock outputclass="language-json">{"name":"Wren","plan":"team"}</codeblock>
-          <data name="doc-detective" value='step {"httpRequest":{"url":"http://localhost:8092/api/accounts","method":"post","request":{"body":{"name":"Wren","plan":"team"}}},"assertions":["$$outputs.response.statusCode == 200","$$outputs.response.body.plan == \"team\""]}'/></info></step>
+          <data name="doc-detective" value='step {"httpRequest":{"url":"http://localhost:8092/api/accounts","method":"post","request":{"body":{"name":"Wren","plan":"team"}}},"assertions":["$$$outputs.response.statusCode == 200","$$$outputs.response.body.plan == \"team\""]}'/></info></step>
     </steps>
     <data name="doc-detective" value="test end"/>
   </taskbody>
@@ -356,8 +356,8 @@ Create an account and check the response
             }
           },
           "assertions": [
-            "$$outputs.response.statusCode == 200",
-            "$$outputs.response.body.plan == \"team\""
+            "$$$outputs.response.statusCode == 200",
+            "$$$outputs.response.body.plan == \"team\""
           ]
         }
       ]
@@ -382,8 +382,8 @@ tests:
               name: Wren
               plan: team
         assertions:
-          - $$outputs.response.statusCode == 200
-          - $$outputs.response.body.plan == "team"
+          - $$$outputs.response.statusCode == 200
+          - $$$outputs.response.body.plan == "team"
 ```
 
       </Tab>

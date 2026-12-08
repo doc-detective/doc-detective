@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE task PUBLIC "-//OASIS//DTD DITA Task//EN" "task.dtd">
+<task id="nav-frame-string">
+  <title>Pay in an embedded form</title>
+  <taskbody>
+    <data name="doc-detective" value='test {"testId":"nav-frame-string","detectSteps":false}'/>
+    <steps>
+      <step><cmd>Go to <xref href="http://localhost:8092/iframe-parent.html" scope="external" format="html">the checkout page</xref>.</cmd>
+        <info><data name="doc-detective" value='step {"goTo":"http://localhost:8092/iframe-parent.html"}'/></info></step>
+      <step><cmd>In the payment form, enter 4242 as the card number.</cmd>
+        <info><data name="doc-detective" value='step {"type":{"keys":"4242","selector":"#card","frame":"#checkout"}}'/></info></step>
+      <step><cmd>Attach your receipt.</cmd>
+        <info><data name="doc-detective" value='step {"upload":{"selector":"#receipt","path":"receipt.txt","frame":"#checkout"}}'/></info></step>
+      <step><cmd>Click the form's pay button.</cmd>
+        <info><data name="doc-detective" value='step {"click":{"elementText":"Pay in the frame","frame":"#checkout"}}'/></info></step>
+      <step><cmd>Check that the form shows your payment.</cmd>
+        <info><data name="doc-detective" value='step {"find":{"elementText":"Paid in the frame","frame":"#checkout"}}'/></info></step>
+      <step><cmd>Check that <b>Top page not paid</b> still appears below the page's own button.</cmd>
+        <info><data name="doc-detective" value='step {"find":"Top page not paid"}'/></info></step>
+    </steps>
+    <data name="doc-detective" value="test end"/>
+  </taskbody>
+</task>

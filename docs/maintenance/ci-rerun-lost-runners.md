@@ -1,26 +1,45 @@
 # CI auto-rerun for lost runners
 
 The [`Rerun Lost Runners`](../../.github/workflows/rerun-lost-runners.yml)
-workflow re-runs a `Test` run once when its only failures are lost hosted
-runners. An infrastructure hiccup then doesn't need a human to click "Re-run
+workflow re-runs a `Test` or `Release` run once when its only failures are lost
+hosted runners. An infrastructure hiccup then doesn't need a human to click "Re-run
 failed jobs". For the design rationale, see
-[ADR 01054](../../adrs/01054-auto-rerun-lost-runner-jobs.md).
+[ADR 01054](../../adrs/01054-auto-rerun-lost-runner-jobs.md), and
+[ADR 01256](../../adrs/01256-auto-rerun-release-runs-that-lost-runners.md) for
+Release runs. The decision is made in
+[`scripts/rerun-lost-runners.cjs`](../../scripts/rerun-lost-runners.cjs).
 
 ## When it fires
 
-On a completed `Test` run, it reruns exactly when **all** hold:
+On a completed `Test` or `Release` run, it reruns exactly when **all** hold:
 
 - the run concluded `failure` on its **first** attempt (`run_attempt == 1`);
 - **no** job concluded `failure` or `timed_out` (a genuine red stays red);
 - **at least one** job concluded `cancelled`.
 
-With `fail-fast: false` on every matrix, that combination can only mean lost
-infrastructure. It does **not** key on step counts, because a runner can be
-reaped after running many steps.
+That combination means at least one lost runner. It does **not** key on step
+counts, because a runner can be reaped after running many steps.
+
+A job that hits its `timeout-minutes` also concludes `cancelled`. If timeouts are
+the only problem, the whole run concludes `cancelled` and isn't rerun. Rerun it
+yourself with `gh run rerun <runId> --failed`. For a `Release` run, first check
+that it meets the three conditions below.
+
+A `Release` run must also meet all of these:
+
+- its `release` job was **skipped**. If that job started, it may have published,
+  and a rerun could turn an incomplete release green. Recover it by following
+  [release-operations.md](release-operations.md) instead;
+- it's the **newest** Release run on its branch. A newer run ships the same
+  changes;
+- its commit is still the **head** of its branch. Otherwise `semantic-release`
+  exits green without publishing. A docs-only merge causes this, because it moves
+  the branch without starting a Release run. Start a new run instead, with
+  `gh workflow run release.yml --ref <branch>`.
 
 ## What a maintainer sees
 
-- A second `run_attempt` appears on the Test run with **no human trigger**.
+- A second `run_attempt` appears on the run with **no human trigger**.
   This workflow created it. It's not a flaky pipeline or a compromised token.
 - The `Rerun Lost Runners` run's **summary** names the clipped jobs.
 
@@ -36,8 +55,10 @@ reaped after running many steps.
   trend is visible.
 - **Default-branch only.** `workflow_run` workflows run from the default
   branch, so changes to this file can't be validated from a PR. The first live
-  exercise is after merge. Validate the shell and jq logic by replaying a known
-  run's job list before merging changes. See the ADR's Confirmation section.
+  exercise is after merge. Validate a change by replaying a known run before
+  you merge it. `DRY_RUN=1` prints the decision without rerunning anything. Set
+  `REPO`, `RUN_ID`, and `WORKFLOW`, plus `WORKFLOW_ID`, `BRANCH`, and
+  `HEAD_SHA` for a `Release` run, then run `node scripts/rerun-lost-runners.cjs`.
 - **A genuine failure plus a lost runner in the same sweep** is left red on
   purpose, when `real > 0`. A human reruns after confirming the real failure
   was the infra event, not a code bug.

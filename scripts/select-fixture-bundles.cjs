@@ -49,9 +49,13 @@ const BUNDLES = [
       "above-variation.spec.json",
       "annotate-timeout.spec.json",
       "recording-permutations.spec.json",
+      "screen-overlap.spec.json",
       "stale-headless.spec.json",
     ],
   },
+  // Downloads every pinned runCode toolchain (ADR 01260), about 2 GB cold.
+  // fixtures.yml caches them by the pins file, so a warm leg is quick.
+  { name: "toolchains", dirs: ["toolchains"], timeout: 60 },
   { name: "apps", dirs: ["apps"], timeout: 30 },
   { name: "android-skip", dirs: ["apps-android", "mobile-web-android"], android: true },
   // prebootIos is load-bearing beyond the simulator pre-boot: fixtures.yml

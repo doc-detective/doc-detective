@@ -97,6 +97,8 @@ function getEffectiveProperties(schema) {
       if (Array.isArray(sub?.not?.required)) exclusive.push(sub.not.required);
     }
   }
+  // A step that sets both fails when it runs (ADR 01255).
+  exclusive.push(["elementImage", "frame"]);
   return properties ? { properties, required, exclusive } : null;
 }
 
@@ -676,6 +678,7 @@ async function main() {
     "runShell_v3",
     "saveCookie_v3",
     "saveState_v3",
+    "upload_v3",
     "screenshot_v3",
     "spec_v3",
     "step_v3",

@@ -13,6 +13,7 @@ import fs from "node:fs";
 // skip on a CI runner, and a hard compile-time type reference would otherwise
 // turn that skipped install into an intermittent build failure.
 import { loadHeavyDep, prefetchHeavyDep, resolveHeavyDepPath, type Logger } from "../runtime/loader.js";
+import { requiresToolchain, resolveToolchain } from "../runtime/toolchains.js";
 import { resolveTheme } from "./annotations/model.js";
 import { annotate, pruneExpired, renderLayer } from "./tests/annotate.js";
 import type { WdioModule } from "./tests/wdioTypes.js";
@@ -49,6 +50,7 @@ import {
   sanitizeFilesystemName,
   hasVariable,
   evaluateContextRequirements,
+  commandOnPath,
   isRetryableSessionError,
   classifyStepFailure,
   classifyContextRetry,
@@ -89,6 +91,7 @@ import { stopRecording, defaultedStopSkip } from "./tests/stopRecording.js";
 import {
   browserCaptureTitle,
   jobIsFfmpegRecording,
+  isFfmpegRecordingForScheduling,
   computeEffectiveConcurrency,
   jobExclusiveResources,
   checkSystemBinary,
@@ -112,6 +115,7 @@ import { loadCookie } from "./tests/loadCookie.js";
 import { mockRequest, restoreMocks } from "./tests/mockRequest.js";
 import { checkFile } from "./tests/checkFile.js";
 import { saveState } from "./tests/saveState.js";
+import { upload } from "./tests/upload.js";
 import { loadState } from "./tests/loadState.js";
 import { httpRequest } from "./tests/httpRequest.js";
 import { clickElement } from "./tests/click.js";
@@ -294,6 +298,7 @@ export {
   shouldRepairBeforeFallback,
   isSupportedContext,
   contextRequirementsSkipMessage,
+  resolveContextRequirements,
   resolveAutoScreenshot,
   resolveAutoRecord,
   buildAutoRecordStep,
@@ -907,6 +912,66 @@ function contextRequirementsSkipMessage({
   });
   if (met) return null;
   return `Skipped: unmet requirements: ${missing.join(", ")}.`;
+}
+
+// The toolchain env a context's `requires` downloads brought in, for every
+// step in that context: runStep passes it to runShell and runCode (ADR 01260).
+const contextToolchainEnv = new WeakMap<object, Record<string, string>>();
+
+// The `requires` gate, downloading the pinned toolchain for a missing command
+// that one ships, unless `codeToolchains` is `installed` (ADR 01260). Returns
+// the skip message (null when met) and, after a download, the env that puts
+// the toolchains first on PATH. A failed download keeps the skip and adds the
+// reason to that command.
+async function resolveContextRequirements({
+  context,
+  config,
+  deps = {},
+}: {
+  context: any;
+  config: any;
+  deps?: { requirements?: any; resolveToolchain?: typeof resolveToolchain };
+}): Promise<{ skip: string | null; env?: Record<string, string> }> {
+  const skip = contextRequirementsSkipMessage({ context, deps: deps.requirements });
+  if (!skip || (config?.codeToolchains ?? "auto") === "installed") return { skip };
+  const { missing } = evaluateContextRequirements({ requires: context.requires, deps: deps.requirements });
+  const resolve = deps.resolveToolchain ?? resolveToolchain;
+  const binDirs: string[] = [];
+  const vars: Record<string, string> = {};
+  const failures = new Map<string, string>();
+  const tried = new Set<string>();
+  for (const entry of missing) {
+    const command = /^command `(.+)`$/.exec(entry)?.[1];
+    const tool = command ? requiresToolchain(command) : undefined;
+    if (!tool || tried.has(tool)) continue;
+    tried.add(tool);
+    try {
+      const toolchain = await resolve(tool, {
+        cacheDir: config?.cacheDir,
+        command,
+        deps: { logger: (message: string, level?: any) => log(config, level ?? "info", message) },
+      });
+      binDirs.push(...toolchain.binDirs);
+      Object.assign(vars, toolchain.env);
+    } catch (error: any) {
+      failures.set(tool, error?.reason ?? String(error?.message ?? error));
+    }
+  }
+  const existsSync = deps.requirements?.existsSync ?? fs.existsSync;
+  const still = missing.flatMap((entry) => {
+    const command = /^command `(.+)`$/.exec(entry)?.[1];
+    const tool = command ? requiresToolchain(command) : undefined;
+    if (!tool) return [entry];
+    if (failures.has(tool)) return [`${entry} (${failures.get(tool)})`];
+    return commandOnPath(command!, { PATH: binDirs.join(path.delimiter), PATHEXT: process.env.PATHEXT }, existsSync) ? [] : [entry];
+  });
+  // Only the toolchain folders: every spawn merges `env` through
+  // mergeSpawnEnv(), which puts this PATH in front of the system PATH.
+  const env = binDirs.length ? { ...vars, PATH: binDirs.join(path.delimiter) } : undefined;
+  return {
+    skip: still.length ? `Skipped: unmet requirements: ${still.join(", ")}.` : null,
+    ...(env && !still.length ? { env } : {}),
+  };
 }
 
 // The device descriptors a test needs: each APP startSurface descriptor's
@@ -2205,7 +2270,7 @@ async function runSpecs({ resolvedTests }: { resolvedTests: any }) {
         }
         if (entry?.tempPath) {
           try {
-            fs.unlinkSync(entry.tempPath);
+            fs.rmSync(entry.tempPath, { recursive: true, force: true });
           } catch {
             // best-effort
           }
@@ -4034,18 +4099,27 @@ function resolveAutoRecord({
 // browser engine for headless Chrome (whose tab it captures), and ffmpeg for
 // everything else on a desktop. Headless Chrome with an authored `record`
 // gets none — the browser engine allows one recording per context, and the
-// author's wins. `context.browser` is already the default browser when the
-// context names none (prepareContextSlot).
+// author's wins. So does a macOS context with an authored screen recording:
+// only the first of two screen captures there gets frames, and the automatic
+// one starts first (ADR 01253). `context.browser` is already the default
+// browser when the context names none (prepareContextSlot).
 function autoRecordEngine(context: any): "device" | "browser" | "ffmpeg" | null {
   if (isMobileTargetPlatform(context?.platform)) return "device";
   const browser = context?.browser;
+  const authored = (Array.isArray(context?.steps) ? context.steps : []).filter(
+    (s: any) => !s?.__autoRecord
+  );
   if (browser?.name === "chrome" && browser.headless !== false) {
-    const authored = (Array.isArray(context?.steps) ? context.steps : []).some(
-      (s: any) => !s?.__autoRecord && s?.record !== undefined && s.record !== false
-    );
-    return authored ? null : "browser";
+    return authored.some((s: any) => s?.record !== undefined && s.record !== false)
+      ? null
+      : "browser";
   }
-  return "ffmpeg";
+  const onMac = context?.platform
+    ? context.platform === "mac"
+    : process.platform === "darwin";
+  return onMac && isFfmpegRecordingForScheduling({ context: { ...context, steps: authored } })
+    ? null
+    : "ffmpeg";
 }
 
 // Build the synthetic full-context recording step for an autoRecord run, or
@@ -4644,7 +4718,9 @@ async function runContext({
     }
   }
   if (mobileTarget) {
-    const requirementsSkip = contextRequirementsSkipMessage({ context });
+    const requirements = await resolveContextRequirements({ context, config });
+    if (requirements.env) contextToolchainEnv.set(context, requirements.env);
+    const requirementsSkip = requirements.skip;
     if (requirementsSkip) {
       clog("warning", requirementsSkip);
       contextReport.result = "SKIPPED";
@@ -4727,7 +4803,9 @@ async function runContext({
   // targets — a different-platform context keeps its platform skip reason, and
   // requirements are host facts that would be meaningless to probe elsewhere.
   if (context.platform === platform) {
-    const requirementsSkip = contextRequirementsSkipMessage({ context });
+    const requirements = await resolveContextRequirements({ context, config });
+    if (requirements.env) contextToolchainEnv.set(context, requirements.env);
+    const requirementsSkip = requirements.skip;
     if (requirementsSkip) {
       clog("warning", requirementsSkip);
       contextReport.result = "SKIPPED";
@@ -6480,6 +6558,8 @@ async function runStep({
       browserName: context?.browser?.name,
       hasBidi,
     });
+  } else if (typeof step.upload !== "undefined") {
+    actionResult = await upload({ config, step, driver, appSession, processRegistry, surfaceTracker });
   } else if (typeof step.saveState !== "undefined") {
     actionResult = await saveState({ config, step, driver });
   } else if (typeof step.loadState !== "undefined") {
@@ -6573,7 +6653,7 @@ async function runStep({
       delete actionResult.recording;
     }
   } else if (typeof step.runCode !== "undefined") {
-    actionResult = await runCode({ config: config, step: step, driver, processRegistry });
+    actionResult = await runCode({ config: config, step: step, driver, processRegistry, env: contextToolchainEnv.get(context) });
   } else if (typeof step.runBrowserScript !== "undefined") {
     actionResult = await runBrowserScript({
       config: config,
@@ -6581,7 +6661,7 @@ async function runStep({
       driver: driver,
     });
   } else if (typeof step.runShell !== "undefined") {
-    actionResult = await runShell({ config: config, step: step, driver, processRegistry });
+    actionResult = await runShell({ config: config, step: step, driver, processRegistry, env: contextToolchainEnv.get(context) });
   } else if (typeof step.closeSurface !== "undefined") {
     actionResult = await closeSurface({ config: config, step: step, driver, processRegistry, appSession });
   } else if (typeof step.startSurface !== "undefined") {
@@ -6597,6 +6677,7 @@ async function runStep({
         driver,
         processRegistry,
         surfaceTracker,
+        env: contextToolchainEnv.get(context),
         platform: context?.platform ?? "",
         serverDeps: {
           startServer: async (appiumEntry: string, appiumHome: string) => {

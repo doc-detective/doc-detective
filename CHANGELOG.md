@@ -1,3 +1,86 @@
+## [5.11.2](https://github.com/doc-detective/doc-detective/compare/v5.11.1...v5.11.2) (2026-12-08)
+
+### Bug Fixes
+
+* **detection:** keep one paragraph when pairing code spans again ([ca26b9d](https://github.com/doc-detective/doc-detective/commit/ca26b9d90fca8029cedd8a756b0d623534291884))
+* **detection:** pair code spans again after a lone backtick ([e91e0ca](https://github.com/doc-detective/doc-detective/commit/e91e0ca48364c599c70a979538d093709c50eb32))
+* **detection:** skip statements in Markdown inline code ([f64984e](https://github.com/doc-detective/doc-detective/commit/f64984e7eb5cfab8c61475763198d42d3e604792))
+* **find:** match element text that CSS text-transform changes ([c78b84d](https://github.com/doc-detective/doc-detective/commit/c78b84da38a9617da548423238f2a89b022b4d54))
+
+## [5.11.1](https://github.com/doc-detective/doc-detective/compare/v5.11.0...v5.11.1) (2026-12-04)
+
+### Bug Fixes
+
+* **mockRequest:** pause only the requests a mock can match in Chrome ([7e573b3](https://github.com/doc-detective/doc-detective/commit/7e573b3143c5f66b015996d75d5ec784263985a7))
+
+## [5.11.0](https://github.com/doc-detective/doc-detective/compare/v5.10.0...v5.11.0) (2026-12-04)
+
+### Features
+
+* **find:** act on elements inside iframes with a frame field ([8601a1d](https://github.com/doc-detective/doc-detective/commit/8601a1d7104d3ee6ca1e8e7ec66e44e91cc9770e))
+* **find:** show an off-screen frame before entering it ([8f78932](https://github.com/doc-detective/doc-detective/commit/8f78932541918fcc4bdba33ab2c871cfc2d01461))
+* **upload:** set a file input's files with an upload action ([c89587e](https://github.com/doc-detective/doc-detective/commit/c89587efca357f54473ce612ba6758e3abd69a68)), closes [#957](https://github.com/doc-detective/doc-detective/issues/957)
+
+### Bug Fixes
+
+* **audit:** keep code text, read tables, and match encoded image paths ([ec4193c](https://github.com/doc-detective/doc-detective/commit/ec4193cfbba3623a2d66adf11c6eeccbe57936b8))
+* **audit:** read an item's text one Markdown block at a time ([3ba4a47](https://github.com/doc-detective/doc-detective/commit/3ba4a47fe0a79b9dd502d0879984ad8b089f10e9))
+* **audit:** read code spans and image paths the way authors write them ([5a569eb](https://github.com/doc-detective/doc-detective/commit/5a569eb17804e47e630312a2c7385b597baa0a97))
+* **find:** hide a secret in the page that receives it ([d34ec3b](https://github.com/doc-detective/doc-detective/commit/d34ec3b494c0cc91cbc2932fe3bdfbe4d39544ea))
+* **find:** print why the browser couldn't enter a frame ([f7dd111](https://github.com/doc-detective/doc-detective/commit/f7dd111e9c0d6d970f670cefa77267eac2941f34))
+* **recording:** run one screen capture at a time on macOS ([454be7a](https://github.com/doc-detective/doc-detective/commit/454be7aad701d5f67b1f4b54aaee25bb043934c4))
+* **upload:** fail the step when a file can't be checked ([4831ff8](https://github.com/doc-detective/doc-detective/commit/4831ff82a5004c2d294bcc0dc987b617be8532e2))
+
+## [5.10.0](https://github.com/doc-detective/doc-detective/compare/v5.9.0...v5.10.0) (2026-12-03)
+
+### Features
+
+* add audit subcommand ([7f2f6fb](https://github.com/doc-detective/doc-detective/commit/7f2f6fb7d0f1b1affdae350aaa895903fc25f90c))
+* **audit:** count a list as a procedure when half its items are instructions ([3057013](https://github.com/doc-detective/doc-detective/commit/3057013d2ba743c8fe0f086d9cbc01542bcb6de9))
+* **audit:** count a list when a third of its items are instructions ([ee12636](https://github.com/doc-detective/doc-detective/commit/ee12636a95f46f4a9814f9c4ef09c9868526e72d))
+* **audit:** credit procedure steps inside a test that has a step ([d5a94f8](https://github.com/doc-detective/doc-detective/commit/d5a94f85cfe9a299238a421aa0d2ef3ee59c963b))
+* **audit:** tell the reader how to cover a step or flag a false positive ([371e16a](https://github.com/doc-detective/doc-detective/commit/371e16af4303395a6c7fb9d6d683289e5ef1dc99))
+
+### Bug Fixes
+
+* **audit:** apply the unsafe rule to spec link and screenshot matches ([391b8d7](https://github.com/doc-detective/doc-detective/commit/391b8d778dfadb1686fcf9a07e9abd54dc1dc45d))
+* **audit:** check templates once per file type, and lead with custom notes ([1a1276c](https://github.com/doc-detective/doc-detective/commit/1a1276c43f9849ff42883368a71cb732180ac791))
+* **audit:** give each syntax its own key in the guidance ([2ab71ec](https://github.com/doc-detective/doc-detective/commit/2ab71ec601e87adcf4101f3a9832c734015894ff))
+* **audit:** give every syntax in a run a unique key ([db84317](https://github.com/doc-detective/doc-detective/commit/db8431709978cde4a315a00f59fef1bd5121e5b5))
+* **audit:** keep a custom file type custom when it's named like a built-in ([47ab260](https://github.com/doc-detective/doc-detective/commit/47ab260b4920b553ebf20d6b9a6f3f412c954925))
+* **audit:** keep a URL's password when its username is empty ([cdc2ccc](https://github.com/doc-detective/doc-detective/commit/cdc2ccc0be4b7f447abf8a0fa6196dd7887d491f))
+* **audit:** keep arrows in an item's text ([ba69559](https://github.com/doc-detective/doc-detective/commit/ba695598ddbcb2f2cf23d27833fbaba08323d64a))
+* **audit:** keep the reading after each comma opener ([ab59025](https://github.com/doc-detective/doc-detective/commit/ab590258b0b34c3ec2860281d85fcdc9ec77150c))
+* **audit:** keep URL credentials and drop unpaired comment markers ([1b2c910](https://github.com/doc-detective/doc-detective/commit/1b2c9107868bfbed6c705ee6714720328e7f3b37))
+* **audit:** keep verbs and AsciiDoc items the list finder dropped ([714044c](https://github.com/doc-detective/doc-detective/commit/714044ca4589cff94d3ffaaf023b80ccaa8315e1))
+* **audit:** keep word breaks, attached text, and code attributes ([087b5f3](https://github.com/doc-detective/doc-detective/commit/087b5f36b6d9eb54786c8d704c5839bc4ef5d902))
+* **audit:** mask the report, gate ID credit, and exit 2 on spec-only input ([25dde0e](https://github.com/doc-detective/doc-detective/commit/25dde0e2958c69733674f78143c870611613b335))
+* **audit:** match the runner on capture paths and disabled steps ([31a613f](https://github.com/doc-detective/doc-detective/commit/31a613f7aebc0c59f62f7c1601bc6f67f67e53b3))
+* **audit:** read `-` from stdin, as run and validate do ([ae6972c](https://github.com/doc-detective/doc-detective/commit/ae6972c0427517d53db6f4131e2321dbc6508b4f))
+* **audit:** read a bold verb with no label punctuation as the step ([6b8d86c](https://github.com/doc-detective/doc-detective/commit/6b8d86c53ef2908db8b484c78725180b142ef711))
+* **audit:** read a sentence without its adverb after every opener ([fe16ab8](https://github.com/doc-detective/doc-detective/commit/fe16ab884a50e38ffe7892bb6623ae0013804d70))
+* **audit:** read an item's text past a blank title or a code block ([1bcf0e9](https://github.com/doc-detective/doc-detective/commit/1bcf0e9d00bf04fb997d9ccf5444d1a6193809a8))
+* **audit:** read bold-led items as terms and handle adverbs and re- verbs ([b42c12b](https://github.com/doc-detective/doc-detective/commit/b42c12b679d92c800282c7771062cf3389094504))
+* **audit:** render the text report before masking it ([2604b5f](https://github.com/doc-detective/doc-detective/commit/2604b5f7a43cf58b61f9dd175c4eab5548ec6971))
+* **audit:** show only the guidance the report needs ([81f6c7a](https://github.com/doc-detective/doc-detective/commit/81f6c7a87944501dbd94652ea225942198b2228b))
+* **audit:** skip a file audit can't read, and cover AsciiDoc block tags ([8029763](https://github.com/doc-detective/doc-detective/commit/802976398383a234b906855bf281771b628874f8))
+* **audit:** skip AsciiDoc literal paragraphs, and read only <code> inside <pre> ([3063e79](https://github.com/doc-detective/doc-detective/commit/3063e793ff7d650aeb9850f92ee74ecb3e5c4ff1))
+* **audit:** strip a sequence word behind a comma opener ([b94b964](https://github.com/doc-detective/doc-detective/commit/b94b964db7d1e21c3b7f0bc6a720162a3fce1c41))
+* **audit:** strip every comment from an item's text ([d154519](https://github.com/doc-detective/doc-detective/commit/d15451921861f87bb41ece427f9e3c9fc723ffa3))
+* **audit:** strip whole emoji sequences and (Optional) before a bold lead-in ([c49df3c](https://github.com/doc-detective/doc-detective/commit/c49df3cd549132b7cf7263cdd8fa19ebd2bc8c00))
+* **audit:** tighten procedure and link coverage ([22df3ad](https://github.com/doc-detective/doc-detective/commit/22df3adeab089a573b077c2ae7e1445ef8706e37))
+* **autoRecord:** apply the CI default to pre-resolved tests ([3699ef9](https://github.com/doc-detective/doc-detective/commit/3699ef9daeaa32a80007f87cedefdf4ffb7e14a7))
+* **autoRecord:** default to off in CI when unset ([bc163fa](https://github.com/doc-detective/doc-detective/commit/bc163fa7538287ce99f4b2ffde77fea9f91a0caf))
+* **core:** keep fetched files away from concurrent temp sweeps ([568a5b1](https://github.com/doc-detective/doc-detective/commit/568a5b1ba802b78385d506604c715e96034319c6))
+* **core:** keep remote inputs' generated IDs stable ([ef58e98](https://github.com/doc-detective/doc-detective/commit/ef58e989e62acf3ed7f9414a0095181afd83d6c1))
+* **goTo:** bound the navigation by `timeout` and retry a stuck one at once ([cee06ce](https://github.com/doc-detective/doc-detective/commit/cee06ceaa6a38d29dfba0adeaa1f2305b3e2e242))
+* **goTo:** match a cleanup step's browser session the way the browser path does ([48ea92c](https://github.com/doc-detective/doc-detective/commit/48ea92ca8c9fd0a89d6b110064067152695cb112))
+* **goTo:** resolve a cleanup step's target session before skipping it ([f70492e](https://github.com/doc-detective/doc-detective/commit/f70492e9cebb1d87427daa36e7a4012ba93b62ab))
+* **goTo:** skip browser cleanup steps on a stuck navigation ([f95024e](https://github.com/doc-detective/doc-detective/commit/f95024e947caf7280d61b46db4406427c78dfb22))
+* **goTo:** skip only cleanup that drives the stuck browser ([87e46c1](https://github.com/doc-detective/doc-detective/commit/87e46c103d9dd4658d0c14737c3cbc223fcf09df))
+* **goTo:** stop the test on a stuck navigation whatever the routing ([6811212](https://github.com/doc-detective/doc-detective/commit/681121236ef8ec2f1fb9caebe7a5765527fcec9a))
+* **screenshot:** compare URL references from the fetched bytes ([004b99d](https://github.com/doc-detective/doc-detective/commit/004b99d5551a7a69a8b9adb206ac4bd29eebabed))
+
 ## [5.9.0](https://github.com/doc-detective/doc-detective/compare/v5.8.0...v5.9.0) (2026-11-29)
 
 ### Features

@@ -1,0 +1,157 @@
+---
+title: Recording options, written as tests
+sidebar-title: Recording options
+description: Short procedures that each vary one recording option or one automatic capture level, in every supported format.
+---
+
+Each example on this page varies one setting in a short procedure, shown as prose, detected tests, inline tests, and a standalone spec. For what each tab holds, see [Navigation and interaction](/reference/docs-as-tests/navigation-interaction).
+
+The examples write their images and videos to a `.dd-output` folder next to the example files. For full procedures, see [Screenshots and recordings](/reference/docs-as-tests/capture).
+
+## `autoScreenshot` and `autoRecord` precedence
+
+A test's value wins over the spec's, which wins over the config's. The examples config turns both off. The `autoRecord` examples run in headless Chrome, which records its tab.
+
+### `autoScreenshot` on in config
+
+**Varies:** `config.autoScreenshot` · **Value:** `true` · **Effect:** saves a screenshot after every step to the run folder.
+
+<Markdown src="examples/capture-autoscreenshot-config-true/_variants.mdx" />
+
+### `autoScreenshot: true` on the test
+
+**Varies:** `test.autoScreenshot` · **Value:** `true` · **Effect:** turns it on for this test, though the config turns it off.
+
+<Markdown src="examples/capture-autoscreenshot-test-true/_variants.mdx" />
+
+### `autoScreenshot: false` on the test over config
+
+**Varies:** `test.autoScreenshot` · **Value:** `false` · **Effect:** turns it off for this test, though the config turns it on.
+
+<Markdown src="examples/capture-autoscreenshot-test-false/_variants.mdx" />
+
+### `autoScreenshot: false` on the spec over config
+
+**Varies:** `spec.autoScreenshot` · **Value:** `false` · **Effect:** turns it off for every test in the spec. Inline statements can't set spec fields, so the inline and detected variants set it on the test.
+
+<Markdown src="examples/capture-autoscreenshot-spec-false/_variants.mdx" />
+
+### `autoRecord` on in config
+
+**Varies:** `config.autoRecord` · **Value:** `true` · **Effect:** saves a video of the whole test to the run folder.
+
+<Markdown src="examples/capture-autorecord-config-true/_variants.mdx" />
+
+### `autoRecord: true` on the test
+
+**Varies:** `test.autoRecord` · **Value:** `true` · **Effect:** turns it on for this test, though the config turns it off.
+
+<Markdown src="examples/capture-autorecord-test-true/_variants.mdx" />
+
+### `autoRecord: false` on the test over config
+
+**Varies:** `test.autoRecord` · **Value:** `false` · **Effect:** turns it off for this test, though the config turns it on.
+
+<Markdown src="examples/capture-autorecord-test-false/_variants.mdx" />
+
+### `autoRecord: false` on the spec over config
+
+**Varies:** `spec.autoRecord` · **Value:** `false` · **Effect:** turns it off for every test in the spec. Inline statements can't set spec fields, so the inline and detected variants set it on the test.
+
+<Markdown src="examples/capture-autorecord-spec-false/_variants.mdx" />
+
+## `record` and `stopRecord` permutations
+
+Each example records typing in a field. The `browser` engine runs in headless Chrome on Windows, macOS, and Linux. The `ffmpeg` example needs a display, so it runs only in headed Chrome on Windows and macOS.
+
+### String path
+
+**Varies:** `record` · **Value:** `".dd-output/typing.webm"` · **Effect:** records to the path. With no `overwrite`, it skips when the file exists.
+
+<Markdown src="examples/capture-record-form-string/_variants.mdx" />
+
+### `true`
+
+**Varies:** `record` · **Value:** `true` · **Effect:** records to `<stepId>.mp4` in `outputDir` with the engine Doc Detective picks.
+
+<Markdown src="examples/capture-record-form-true/_variants.mdx" />
+
+### Object with `path`, `directory`, and `overwrite`
+
+**Varies:** `record` · **Value:** `{ "path", "directory", "overwrite": "true" }` · **Effect:** records to `record-object.webm` in `.dd-output`, replacing the last run's file.
+
+<Markdown src="examples/capture-record-form-object/_variants.mdx" />
+
+### `engine: "browser"`
+
+**Varies:** `record.engine` · **Value:** `"browser"` · **Effect:** records the Chrome tab in a headed or a headless browser.
+
+<Markdown src="examples/capture-record-engine-browser/_variants.mdx" />
+
+### `engine: "ffmpeg"`
+
+**Varies:** `record.engine` · **Value:** `"ffmpeg"` · **Effect:** records the screen, so the test runs only in headed Chrome on Windows and macOS.
+
+<Markdown src="examples/capture-record-engine-ffmpeg/_variants.mdx" />
+
+### Named recording
+
+**Varies:** `record.name` · **Value:** `"typing"` · **Effect:** gives the recording a name that `stopRecord` can target.
+
+<Markdown src="examples/capture-record-named/_variants.mdx" />
+
+### `verify` with `minDuration` and `maxDuration`
+
+**Varies:** `record.verify` · **Value:** `{ "minDuration": 0.5, "maxDuration": 120 }` · **Effect:** fails the stop step if the video is shorter than half a second or longer than two minutes.
+
+<Markdown src="examples/capture-record-verify-duration/_variants.mdx" />
+
+### `verify` with `notBlack`
+
+**Varies:** `record.verify.notBlack` · **Value:** `true` · **Effect:** fails the stop step if the video is almost all black.
+
+<Markdown src="examples/capture-record-verify-notblack/_variants.mdx" />
+
+### `verify` with `resolution: true`
+
+**Varies:** `record.verify.resolution` · **Value:** `true` · **Effect:** fails the stop step if the video's size doesn't match what Doc Detective expected to record.
+
+<Markdown src="examples/capture-record-verify-resolution/_variants.mdx" />
+
+### `verify` with `resolution` as an object
+
+**Varies:** `record.verify.resolution` · **Value:** `{ "width": 800, "height": 600 }` · **Effect:** fails the stop step unless the video is exactly 800 by 600 pixels, the size of the test's headless Chrome viewport.
+
+<Markdown src="examples/capture-record-verify-resolution-object/_variants.mdx" />
+
+The test's `runOn` runs it on headless Chrome only, where the video matches the viewport. Headed Chrome on a display smaller than the window can record a shorter video, and the run warns.
+
+### `checkpoints: true`
+
+**Varies:** `record.checkpoints` · **Value:** `true` · **Effect:** saves a screenshot after each step and compares it with the last run's, with the default settings.
+
+<Markdown src="examples/capture-record-checkpoints-true/_variants.mdx" />
+
+### `checkpoints` as an object
+
+**Varies:** `record.checkpoints` · **Value:** `{ "maxVariation": 0.5, "directory": ".dd-output/typing-checkpoints" }` · **Effect:** keeps the comparison images in its own folder and tolerates more change before it warns.
+
+<Markdown src="examples/capture-record-checkpoints-object/_variants.mdx" />
+
+### `stopRecord: true`
+
+**Varies:** `stopRecord` · **Value:** `true` · **Effect:** stops the most recent recording.
+
+<Markdown src="examples/capture-record-stoprecord-true/_variants.mdx" />
+
+### `stopRecord` with a name
+
+**Varies:** `stopRecord` · **Value:** `"typing"` · **Effect:** stops the recording named `typing`.
+
+<Markdown src="examples/capture-record-stoprecord-name/_variants.mdx" />
+
+### `stopRecord` as an object
+
+**Varies:** `stopRecord` · **Value:** `{ "name": "typing" }` · **Effect:** stops the recording named `typing`, written as an object.
+
+<Markdown src="examples/capture-record-stoprecord-object/_variants.mdx" />

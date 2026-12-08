@@ -1,0 +1,42 @@
+{
+  "$schema": "https://raw.githubusercontent.com/doc-detective/doc-detective/main/src/common/dist/schemas/spec_v3.schema.json",
+  "tests": [
+    {
+      "testId": "nav-frame-string",
+      "steps": [
+        {
+          "goTo": "http://localhost:8092/iframe-parent.html"
+        },
+        {
+          "type": {
+            "keys": "4242",
+            "selector": "#card",
+            "frame": "#checkout"
+          }
+        },
+        {
+          "upload": {
+            "selector": "#receipt",
+            "path": "receipt.txt",
+            "frame": "#checkout"
+          }
+        },
+        {
+          "click": {
+            "elementText": "Pay in the frame",
+            "frame": "#checkout"
+          }
+        },
+        {
+          "find": {
+            "elementText": "Paid in the frame",
+            "frame": "#checkout"
+          }
+        },
+        {
+          "find": "Top page not paid"
+        }
+      ]
+    }
+  ]
+}

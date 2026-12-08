@@ -34,6 +34,7 @@ export const BROWSER_STEP_KEYS = [
   "stopRecord",
   "swipe",
   "type",
+  "upload",
 ] as const;
 
 /**
@@ -141,6 +142,7 @@ export const SURFACE_SENSITIVE_STEP_KEYS = [
   "screenshot",
   "swipe",
   "type",
+  "upload",
 ] as const;
 
 /**
