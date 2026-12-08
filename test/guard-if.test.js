@@ -173,6 +173,10 @@ describe("routing: evaluateGuard substitutes environment variables", function ()
     setEnv("DD_GUARD_ARR", "[]");
     assert.equal(await evaluateGuard("$DD_GUARD_ARR", ctx), false);
   });
+  it("a self-referencing $VAR fails closed instead of throwing", async function () {
+    setEnv("DD_GUARD_CYCLE", "$DD_GUARD_CYCLE");
+    assert.equal(await evaluateGuard("$DD_GUARD_CYCLE == missing", ctx), false);
+  });
   it("a $VAR set to null compares as null", async function () {
     setEnv("DD_GUARD_NULL", "null");
     assert.equal(await evaluateGuard("$DD_GUARD_NULL == null", ctx), true);

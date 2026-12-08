@@ -315,7 +315,14 @@ function bindGuardEnvs(condition: string, env: Record<string, string>): string {
   const bind = (name: string): boolean => {
     if (!Object.hasOwn(process.env, name)) return false;
     // `replaceEnvs` leaves an empty value unsubstituted; bind it as "".
-    const value = process.env[name] === "" ? "" : replaceEnvs(`$${name}`);
+    let value: any;
+    try {
+      value = process.env[name] === "" ? "" : replaceEnvs(`$${name}`);
+    } catch {
+      // A value that references itself, directly or through others, expands
+      // without end. Leave it unbound, so the condition fails closed.
+      return false;
+    }
     // `replaceEnvs` parses "null" to null; bind it back as text.
     if (value === null) {
       env[name] = "null";
