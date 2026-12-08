@@ -93,14 +93,17 @@ Adding a second field now buys a naming win at the cost of an ordering rule.
 5. Fixtures, in `test/core-artifacts/routing/` or a new `cleanup/` group added to the general bundle,
    one test per permutation:
    - Inline `after` on a passing test runs.
-   - Inline `after` after a failing step runs. Gate the deliberately failing step with
-     `onFail: [{ "continue": true }]` so the fixture still resolves PASS, then assert the cleanup ran.
    - Inline `after` after a routing `stop: "test"` runs.
-   - A failing cleanup step doesn't skip the next cleanup step.
    - A guarded cleanup step (`if` on `$$steps.<id>`) skips when the main step didn't create anything.
    - A test with a false `if` runs no cleanup.
    - Inline `before` runs first.
    - The file form still works.
+
+   Two permutations fail the test by design, so they can't be fixtures, which must PASS or SKIP.
+   `onFail: [{ "continue": true }]` doesn't help, because it runs the next step but the test still
+   fails. Assert these in mocha (`test/core-ordering.test.js`) by checking each step's status:
+   - Inline `after` runs after a failing step.
+   - A failing cleanup step doesn't skip the next cleanup step.
 6. Docs: the `test` schema reference for both forms, plus a journey section on cleaning up test data,
    with the guarded-delete pattern and the `afterAll` leftover sweep. Persona Diego, D2, with a
    pointer from W2.
