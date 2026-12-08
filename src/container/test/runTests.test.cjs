@@ -171,7 +171,7 @@ async function waitForTestServer(timeoutMs = 30_000, pollMs = 500) {
   });
 });
 
-// The amd64 image ships the Android toolchain and default AVD (ADR 01259).
+// The amd64 image ships the Android toolchain and default AVD (ADR 01261).
 // There's no Linux arm64 emulator package, so the arm64 image skips both.
 (os === "linux" ? describe : describe.skip)("Linux image Android", function () {
   this.timeout(0);

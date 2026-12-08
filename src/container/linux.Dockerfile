@@ -118,7 +118,7 @@ RUN DD=/usr/local/lib/node_modules/doc-detective; \
     fi
 
 # Preinstall the Android toolchain on amd64: SDK, emulator, the newest Google
-# APIs x86_64 system image, and the default AVD (ADR 01259). Users boot it with
+# APIs x86_64 system image, and the default AVD (ADR 01261). Users boot it with
 # `docker run --device /dev/kvm`. Google publishes no Linux arm64 emulator, so
 # arm64 skips it, as do older versions without `install android`.
 ARG TARGETARCH
