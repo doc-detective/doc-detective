@@ -139,6 +139,10 @@ The setup and cleanup specs:
 
 `before` and `after` also take a list of steps, so short setup or cleanup stays beside the test instead of in a spec of its own. Inline steps work like a spec file's steps. The `before` steps run first. The `after` steps run however the test ends: after a failed step, after a routing `stop`, and even when an earlier cleanup step fails. A test whose own `if` is false is skipped whole, so its cleanup doesn't run.
 
+This test signs in and out with inline steps instead of the two spec files above:
+
+<Markdown src="examples/structure-before-after-inline/_variants.mdx" />
+
 A cleanup step can have its own `if` and read the test's steps through `$$steps.<stepId>.outputs`. Use that to delete only what the test created:
 
 ```json title="create-invoice.spec.json"

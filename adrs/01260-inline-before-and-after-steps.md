@@ -53,9 +53,10 @@ These hold for inline `after` steps, as they do for file ones:
   `$$steps.<stepId>.outputs`. That allows "delete only what this test made".
 - A failing cleanup step fails the test, and later cleanup steps still run.
 - A retried context reruns the whole test, cleanup included.
-- Each inline step validates as a step once it joins the test's steps, so an
-  invalid one skips the spec. The schema types the array's items only as
-  objects. A `step_v3` reference there would double the dereferenced `spec_v3`
+- Each inline step validates as a step once it joins the test's steps. An
+  invalid one is dropped with a warning, as an invalid step in a file is. The
+  schema types the array's items only as objects. A `step_v3` reference
+  there would double the dereferenced `spec_v3`
   (11 MB to 22 MB). That overflows the stack of any validator that compiles
   it. An authored step can't forge the cleanup marker.
 - Paths inside inline steps resolve against the spec that declares them, like
@@ -80,8 +81,8 @@ These hold for inline `after` steps, as they do for file ones:
   path or a step array, and rejects an empty array or a non-object item.
 - `test/detect-before-after-inline.test.js`: detection prepends inline `before`
   steps and appends inline `after` steps with the cleanup marker. It scrubs
-  forged markers and drops the inline arrays from the resolved test. It skips
-  a spec whose inline step is invalid.
+  forged markers and drops the inline arrays from the resolved test. It drops
+  an invalid inline step.
 - `test/core-ordering.test.js`: inline cleanup runs after a failed step, and a
   failing cleanup step doesn't skip the next one.
 - `test/core-artifacts/cleanup/inline-cleanup.spec.json`: inline cleanup runs

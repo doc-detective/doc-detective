@@ -135,7 +135,7 @@ describe("detectTests: inline before and after steps", function () {
     assert.equal(steps[1]._fromAfter, true);
   });
 
-  it("skips a spec whose inline after holds an invalid step", async function () {
+  it("drops an invalid inline after step, as it does a file's", async function () {
     const spec = write(
       "main.spec.json",
       JSON.stringify({
@@ -145,8 +145,9 @@ describe("detectTests: inline before and after steps", function () {
     const config = await setConfig({
       config: { logLevel: "silent", input: [spec] },
     });
-    // The schema rejects the spec, so detection skips it rather than
-    // silently dropping the cleanup step.
-    assert.equal((await detectTests({ config })).length, 0);
+    // Each merged step is validated as a step; an invalid one is dropped with
+    // a warning, exactly like an invalid step in a before or after file.
+    const specs = await detectTests({ config });
+    assert.deepEqual(specs[0].tests[0].steps.map(label), ["echo main"]);
   });
 });
