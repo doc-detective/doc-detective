@@ -107,6 +107,39 @@
           "runShell": "node -e \"process.exit(1)\""
         }
       ]
+    },
+    {
+      "testId": "guard-if-variable-value-is-data",
+      "description": "A variable's value is bound as data, never run as code, in a step `if`, a routing entry's `if`, and a custom assertion. The env file sets DD_GUARD_EVIL to a value that sets DD_GUARD_PWNED if it's ever spliced into the compiled condition.",
+      "steps": [
+        {
+          "loadVariables": "guard-if-injection.env"
+        },
+        {
+          "description": "Step guard with the hostile value as a quoted operand -> false, SKIPPED.",
+          "if": "\"$DD_GUARD_EVIL\" == \"x\"",
+          "runShell": "node -e \"process.exit(1)\""
+        },
+        {
+          "description": "Routing entry with the hostile value as a quoted operand; the entry doesn't match.",
+          "runShell": "node -e \"process.exit(0)\"",
+          "onPass": [
+            {
+              "if": "\"$DD_GUARD_EVIL\" == \"x\"",
+              "stop": "test"
+            }
+          ]
+        },
+        {
+          "description": "Custom assertion with the hostile value as a quoted operand -> compares as text and PASSes.",
+          "runShell": "node -e \"process.exit(0)\"",
+          "assertions": "\"$DD_GUARD_EVIL\" != \"x\""
+        },
+        {
+          "description": "Fails if any condition ran the value as code.",
+          "runShell": "node -e \"process.exit(process.env.DD_GUARD_PWNED ? 1 : 0)\""
+        }
+      ]
     }
   ]
 }

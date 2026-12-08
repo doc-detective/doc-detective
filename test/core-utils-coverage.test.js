@@ -593,6 +593,11 @@ describe("core/utils coverage", function () {
       if (prevObj === undefined) delete process.env.DD_TEST_OBJ;
       else process.env.DD_TEST_OBJ = prevObj;
     });
+    it("inserts a value with $& / $$ / $` / $' literally", function () {
+      process.env.DD_TEST_VAL = "a$&b$$c$`d$'e";
+      assert.equal(replaceEnvs("$DD_TEST_VAL"), "a$&b$$c$`d$'e");
+      assert.equal(replaceEnvs("x-$DD_TEST_VAL-y"), "x-a$&b$$c$`d$'e-y");
+    });
     it("returns falsy input unchanged", function () {
       assert.equal(replaceEnvs(""), "");
       assert.equal(replaceEnvs(null), null);

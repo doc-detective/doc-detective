@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import {
   buildConditionContext,
   evaluateGuard,
+  guardReferencesEnv,
   guardReferencesSteps,
 } from "../dist/core/routing.js";
 
@@ -189,6 +190,22 @@ describe("routing: evaluateGuard substitutes environment variables", function ()
     await evaluateGuard('"prefix $DD_GUARD_STATE" == "x"', ctx);
     assert.equal(globalThis.__ddGuardInjected, undefined);
   });
+  it("a $VAR set to an empty string binds as empty", async function () {
+    setEnv("DD_GUARD_STATE", "");
+    assert.equal(await evaluateGuard('$DD_GUARD_STATE == ""', ctx), true);
+    assert.equal(await evaluateGuard("$DD_GUARD_STATE", ctx), false);
+  });
+  it("a value with $& binds literally", async function () {
+    setEnv("DD_GUARD_STATE", "a$&b");
+    assert.equal(await evaluateGuard('$DD_GUARD_STATE == "a$&b"', ctx), true);
+  });
+  it("a lone $VAR whose value contains an operator doesn't run it", async function () {
+    setEnv("DD_GUARD_STATE", "(globalThis.__ddGuardInjected = 1) == 1");
+    delete globalThis.__ddGuardInjected;
+    await evaluateGuard("$DD_GUARD_STATE", ctx);
+    await evaluateGuard('"$DD_GUARD_STATE"', ctx);
+    assert.equal(globalThis.__ddGuardInjected, undefined);
+  });
   it("a lone $VAR set to true -> true", async function () {
     setEnv("DD_GUARD_FLAG", "true");
     assert.equal(await evaluateGuard("$DD_GUARD_FLAG", ctx), true);
@@ -228,5 +245,20 @@ describe("routing: guardReferencesSteps", function () {
   it("undefined / non-string entries -> false", function () {
     assert.equal(guardReferencesSteps(undefined), false);
     assert.equal(guardReferencesSteps([{}, 1]), false);
+  });
+});
+
+// A test guard that reads `$VAR` waits for the test to start; a platform-only
+// guard stays at registration (it sizes the pool and warm-up).
+describe("routing: guardReferencesEnv", function () {
+  it("bare, quoted, and array `$VAR` -> true", function () {
+    assert.equal(guardReferencesEnv("$FLAG"), true);
+    assert.equal(guardReferencesEnv("'$NAME' == 'x'"), true);
+    assert.equal(guardReferencesEnv(["$$platform == linux", "$N > 1"]), true);
+  });
+  it("meta values only, or no guard -> false", function () {
+    assert.equal(guardReferencesEnv("$$platform == windows"), false);
+    assert.equal(guardReferencesEnv(["$$env.X == 1", "true"]), false);
+    assert.equal(guardReferencesEnv(undefined), false);
   });
 });

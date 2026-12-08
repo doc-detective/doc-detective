@@ -3115,7 +3115,8 @@ function replaceEnvs(stringOrObject: any): any {
         // Replace match with variable value
         if (typeof value === "string") {
           // Replace match with value. Supports whole- and sub-string matches.
-          stringOrObject = stringOrObject.replace(match, value);
+          // A function replacer inserts `$&`, `$$`, etc. in the value literally.
+          stringOrObject = stringOrObject.replace(match, () => value);
         } else if (typeof value === "object") {
           // If value is an object, replace match with object
           stringOrObject = value;

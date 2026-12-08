@@ -230,6 +230,7 @@ import {
   evaluateCustomAssertions,
   evaluateGuard,
   guardReferencesSteps,
+  guardReferencesEnv,
   customAssertionsReferenceSteps,
   resolveStepRouting,
   resolveTestRouting,
@@ -1869,13 +1870,14 @@ async function runSpecs({ resolvedTests }: { resolvedTests: any }) {
         contexts: new Array(test.contexts.length),
       };
       specReport.tests.push(testReport);
-      const { testGuardSkip, recordingNameConflict, usedContextIds } =
+      const { testGuardSkip, deferredGuard, recordingNameConflict, usedContextIds } =
         await prepareTestPreflight({
           config,
           spec,
           test,
           specGuardSkip,
           platform,
+          deferEnvGuard: true,
         });
       test.contexts.forEach((context: any, slot: number) => {
         const result = prepareContextSlot({
@@ -1899,6 +1901,7 @@ async function runSpecs({ resolvedTests }: { resolvedTests: any }) {
 
           noteContextDone(specReport.specId, testReport.testId, result.contextReport);
         } else {
+          if (deferredGuard) result.job.deferredGuard = true;
           jobs.push(result.job);
         }
       });
@@ -2313,8 +2316,32 @@ async function runSpecs({ resolvedTests }: { resolvedTests: any }) {
     // stay computed over the full `jobs[]`. Untagged jobs (programmatic callers
     // that bypass detection) default to "main". With limit===1 this is identical
     // ordering to a single pool over input-ordered jobs.
+    // A test guard that reads `$VAR` is checked when the test's first context
+    // starts, once per test so every context agrees (ADR 01259).
+    const deferredGuards = new Map<any, Promise<boolean>>();
     const runJob = async (job: any) => {
       try {
+        if (job.deferredGuard) {
+          if (!deferredGuards.has(job.test)) {
+            deferredGuards.set(
+              job.test,
+              evaluateGuard(job.test.if, buildConditionContext({ platform }))
+            );
+          }
+          if (!(await deferredGuards.get(job.test))) {
+            const { context } = job;
+            job.contexts[job.slot] = {
+              contextId: context.contextId,
+              platform: context.platform,
+              browser: context.browser,
+              ...(context.matrix && { matrix: context.matrix }),
+              result: "SKIPPED",
+              resultDescription: "Skipped: test guard `if` condition not met.",
+              steps: [],
+            };
+            return;
+          }
+        }
         job.contexts[job.slot] = await runContextWithRetries({
           config,
           spec: job.spec,
@@ -3722,14 +3749,17 @@ async function prepareTestPreflight({
   test,
   specGuardSkip,
   platform,
+  deferEnvGuard = false,
 }: {
   config: any;
   spec: any;
   test: any;
   specGuardSkip: boolean;
   platform: string | undefined;
+  deferEnvGuard?: boolean;
 }): Promise<{
   testGuardSkip: boolean;
+  deferredGuard: boolean;
   recordingNameConflict: string | null;
   usedContextIds: Set<string>;
 }> {
@@ -3741,6 +3771,7 @@ async function prepareTestPreflight({
   // presence: a test with no `if` is byte-identical (no evaluation,
   // `testGuardSkip` stays false).
   let testGuardSkip = false;
+  let deferredGuard = false;
   if (!specGuardSkip && test.if) {
     if (guardReferencesSteps(test.if)) {
       log(
@@ -3749,11 +3780,17 @@ async function prepareTestPreflight({
         `Test '${test.testId}': 'if' references '$$steps.*', which is not available at test scope — the guard will always fail closed (the test is always skipped). Use '$$steps.*' only in step-level 'if'.`
       );
     }
-    const guardPassed = await evaluateGuard(
-      test.if,
-      buildConditionContext({ platform })
-    );
-    testGuardSkip = !guardPassed;
+    // A guard that reads `$VAR` waits for the test to start (the flat pool's
+    // runJob), so it sees variables earlier phases set (ADR 01259).
+    if (deferEnvGuard && guardReferencesEnv(test.if)) {
+      deferredGuard = true;
+    } else {
+      const guardPassed = await evaluateGuard(
+        test.if,
+        buildConditionContext({ platform })
+      );
+      testGuardSkip = !guardPassed;
+    }
   }
   // Preflight: a `record` step that reuses a recording `name` while one is still
   // active makes a later `stopRecord: "<name>"` ambiguous. Catch it statically
@@ -3785,7 +3822,7 @@ async function prepareTestPreflight({
   const usedContextIds = new Set<string>(
     test.contexts.map((c: any) => c.contextId).filter(Boolean)
   );
-  return { testGuardSkip, recordingNameConflict, usedContextIds };
+  return { testGuardSkip, deferredGuard, recordingNameConflict, usedContextIds };
 }
 
 /**
@@ -6426,8 +6463,21 @@ async function runStep({
   surfaceTracker?: ActiveSurfaceTracker;
 }): Promise<any> {
   let actionResult: any;
-  // Load values from environment variables
+  // Load values from environment variables, except in conditions: the step's
+  // `if` and `assertions`, and its routing entries' `if`. Those bind variables
+  // as data when they're evaluated (ADR 01259); splicing a raw value in here
+  // would let it run as code.
+  const conditions: Array<[any, string, any]> = [];
+  const holdCondition = (owner: any, key: string) => {
+    if (owner && typeof owner === "object" && key in owner) conditions.push([owner, key, owner[key]]);
+  };
+  holdCondition(step, "if");
+  holdCondition(step, "assertions");
+  for (const key of ["onPass", "onFail", "onWarning", "onSkip"]) {
+    if (Array.isArray(step?.[key])) step[key].forEach((entry: any) => holdCondition(entry, "if"));
+  }
   step = replaceEnvs(step);
+  for (const [owner, key, condition] of conditions) owner[key] = condition;
   // Not a redundant re-validation. validate() leaves a whole-variable value such
   // as "goTo": "$URL" as authored, so this pass normalizes it now that it's
   // substituted. It also normalizes the authored steps getRunner() callers pass.

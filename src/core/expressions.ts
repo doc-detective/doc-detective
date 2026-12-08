@@ -84,10 +84,13 @@ async function resolveExpressionOrThrow({ expression, context, allowOperators = 
   // For standalone expressions, replace all meta values
   let resolvedExpression = replaceMetaValues(expression, context, allowOperators);
 
-  // Check if the expression is a single meta value with no operators
+  // An expression with meta values and no operators of its own is data: return
+  // what it resolved to. Check the author's expression, not the resolved one,
+  // so operator-like text inside a value, such as `(x = 1) == 1` from a step's
+  // output or an environment variable, is never compiled and run.
   if (
     resolvedExpression !== expression &&
-    !containsOperators(resolvedExpression, allowOperators)
+    !containsOperators(expression, allowOperators)
   ) {
     return resolvedExpression;
   }

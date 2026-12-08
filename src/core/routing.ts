@@ -140,7 +140,13 @@ async function evaluateImplicitAssertions(
       continue;
     }
 
-    const ok = await evaluateAssertion(spec.statement, context);
+    // Bind `$VAR` as data, as guards do (ADR 01259). The record keeps the
+    // authored statement, so a variable's value never reaches the report.
+    const env: Record<string, string> = {};
+    const ok = await evaluateAssertion(bindGuardEnvs(spec.statement, env), {
+      ...context,
+      env,
+    });
     let result: ImplicitAssertionRecord["result"];
     if (ok) {
       result = "PASS";
@@ -300,14 +306,16 @@ type GuardCondition = string | string[];
  * `env`. The evaluator then inserts it as an escaped string literal, like any
  * `$$` value, so a value from an external lookup can never become code. A
  * `$NAME` inside a larger string literal, an unset variable, and the `$name` of
- * a `$$name` expression stay as written, so the condition fails closed.
+ * a `$$name` expression stay as written. A bare unset `$NAME` is an undefined
+ * name, so the condition is false; quoted, it's compared as literal text.
  * `replaceEnvs` reads each value, so it's masked in output like any other
  * substitution.
  */
 function bindGuardEnvs(condition: string, env: Record<string, string>): string {
   const bind = (name: string): boolean => {
-    if (!(Object.hasOwn(process.env, name) && process.env[name])) return false;
-    const value = replaceEnvs(`$${name}`);
+    if (!Object.hasOwn(process.env, name)) return false;
+    // `replaceEnvs` leaves an empty value unsubstituted; bind it as "".
+    const value = process.env[name] === "" ? "" : replaceEnvs(`$${name}`);
     if (typeof value !== "string") return false;
     env[name] = value;
     return true;
@@ -424,6 +432,20 @@ function guardReferencesSteps(
         : [];
   return conditions.some(
     (c) => typeof c === "string" && c.includes("$$steps.")
+  );
+}
+
+/**
+ * Whether a guard reads an environment variable (`$NAME`, not `$$meta`). Such a
+ * test guard is checked when the test starts, so it sees variables that
+ * earlier work (a `beforeAll` spec) set.
+ */
+function guardReferencesEnv(
+  ifValue: GuardCondition | undefined | null
+): boolean {
+  const conditions = typeof ifValue === "string" ? [ifValue] : Array.isArray(ifValue) ? ifValue : [];
+  return conditions.some(
+    (c) => typeof c === "string" && /(^|[^$])\$[a-zA-Z0-9_]/.test(c)
   );
 }
 
@@ -724,6 +746,7 @@ export {
   evaluateCustomAssertions,
   evaluateGuard,
   guardReferencesSteps,
+  guardReferencesEnv,
   customAssertionsReferenceSteps,
   resolveStepRouting,
   resolveTestRouting,
