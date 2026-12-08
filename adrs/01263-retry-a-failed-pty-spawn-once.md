@@ -4,7 +4,7 @@ date: 2026-12-08
 decision-makers: doc-detective maintainers
 ---
 
-# A PTY that can't be created is retried once before its step skips
+# On Windows, a PTY that can't be created is retried once before its step skips
 
 Amends [ADR 01004](01004-pty-background-processes.md).
 
@@ -34,14 +34,23 @@ would have run. Should a failed spawn get another attempt before the step skips?
 
 ## Decision Outcome
 
-Chosen option: 1. When `pty.spawn` throws, Doc Detective waits 250 ms and calls it once more. If the
-second attempt succeeds, the step runs as if the first had. If it also throws, the step SKIPs with the
-same message as before, naming the second attempt's cause. No config key, flag, or message changes.
+Chosen option: 1, on Windows only. When `pty.spawn` throws there, Doc Detective waits 250 ms and calls
+it once more. If the second attempt succeeds, the step runs as if the first had. If it also throws, the
+step SKIPs with the same message as before, naming the second attempt's cause. No config key, flag, or
+message changes.
+
+A retry is only safe when the failed attempt can't have started the command. On Windows, node-pty
+starts the command asynchronously, after its constructor has finished or thrown. The orphan guard stops
+a failed agent from starting it. So the retry runs only when that guard is installed. On Linux and macOS,
+node-pty forks the command before it can still throw (`Could not set master fd to nonblocking.`). A
+retry there could run the command twice, so a failed spawn SKIPs right away, as before.
 
 ### Consequences
 
 - Good, because a transient failure like `Unsupported fd type: UNKNOWN` no longer skips the step.
-- Good, because a platform that can't host a PTY still skips, about 250 ms later than before.
+- Good, because a platform that can't host a PTY still skips. On Windows it skips about 250 ms later
+  than before; elsewhere, no later.
+- Neutral, because a transient spawn failure on Linux or macOS still skips the step.
 - Neutral, because a failed first attempt on Windows can leave an orphaned agent behind, and node-pty
   would still start the command from it. The command would then run twice. `guardOrphanedPtyAgentCleanup`
   (from PR #1167) now tears an orphan down instead of letting it start the command, so only the retry
@@ -49,9 +58,10 @@ same message as before, naming the second attempt's cause. No config key, flag, 
 
 ### Confirmation
 
-Unit tests in `test/background-process.test.js` drive a stubbed node-pty. One failed attempt followed by
-a success spawns the process. Two failed attempts reject with `NODE_PTY_UNAVAILABLE` after exactly two
-calls.
+Unit tests in `test/background-process.test.js` drive a stubbed node-pty. On Windows, one failed attempt
+followed by a success spawns the process, and two failed attempts reject with `NODE_PTY_UNAVAILABLE`.
+Without the guard, a failed attempt isn't retried. On Linux and macOS, a failed attempt rejects after
+exactly one call. Tests in `test/pty-watchdog.test.js` show an orphaned agent never starts the command.
 
 ## Pros and Cons of the Options
 

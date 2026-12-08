@@ -679,12 +679,15 @@ async function spawnPtyBackgroundCommand(
   // A spawn that throws partway through WindowsPtyAgent's constructor leaves
   // an orphaned agent whose deferred cleanup would crash the run; guard it.
   // Same absolute path as node-pty's own require, so the same module instance.
+  // The guard also keeps a failed attempt from ever starting the command,
+  // which is what makes a retry safe (ADR 01263).
+  let canRetrySpawn = false;
   if (isWin) {
     try {
-      guardOrphanedPtyAgentCleanup(
-        createRequire(ptyModulePath)("./windowsPtyAgent.js").WindowsPtyAgent
-          ?.prototype
-      );
+      const agentProto = createRequire(ptyModulePath)("./windowsPtyAgent.js")
+        .WindowsPtyAgent?.prototype;
+      guardOrphanedPtyAgentCleanup(agentProto);
+      canRetrySpawn = !!agentProto;
     } catch {
       // Different package layout: nothing to guard.
     }
@@ -702,10 +705,12 @@ async function spawnPtyBackgroundCommand(
   try {
     try {
       ptyProcess = pty.spawn(shell, shellArgs, spawnOptions);
-    } catch {
+    } catch (error) {
       // Some failures are transient (Windows `Unsupported fd type: UNKNOWN`
       // on the ConPTY input pipe), so try once more before skipping
-      // (ADR 01263).
+      // (ADR 01263). Not on POSIX: node-pty may have forked the command
+      // before throwing, and a retry would run it twice.
+      if (!canRetrySpawn) throw error;
       await new Promise((resolve) => setTimeout(resolve, 250));
       ptyProcess = pty.spawn(shell, shellArgs, spawnOptions);
     }

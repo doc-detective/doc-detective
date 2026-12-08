@@ -532,6 +532,12 @@ describe("PTY size defaults reach node-pty's spawn (stubbed node-pty)", function
 };
 `
     );
+    // Where the real package keeps WindowsPtyAgent (next to its main file), so
+    // the orphan guard can install on Windows.
+    fs.writeFileSync(
+      path.join(pkgDir, "windowsPtyAgent.js"),
+      "exports.WindowsPtyAgent = class WindowsPtyAgent {};\n"
+    );
     const { resolveHeavyDepPath } = await import("../dist/runtime/loader.js");
     if (resolveHeavyDepPath(PTY, { cacheDir }) !== path.join(pkgDir, "index.js")) {
       // A real node-pty in the package's own node_modules wins over the cache.
@@ -553,24 +559,56 @@ describe("PTY size defaults reach node-pty's spawn (stubbed node-pty)", function
     globalThis.__ddPtyFailures = 0;
   });
 
-  // ADR 01263: a spawn that throws gets one more attempt before the step SKIPs.
-  it("retries a failed spawn once and runs the process when the retry succeeds", async function () {
-    globalThis.__ddPtyFailures = 1;
-    const bg = await spawnPtyBackgroundCommand("my-tui", [], { cacheDir });
-    await bg.kill();
-    assert.equal(globalThis.__ddPtyAttempts, 2);
-    assert.equal(globalThis.__ddPtySpawns.length, 1);
-  });
+  // ADR 01263: on Windows, where the orphan guard guarantees a failed attempt
+  // never starts the command, a spawn that throws gets one more attempt before
+  // the step SKIPs. Elsewhere node-pty may have forked the command before
+  // throwing (`Could not set master fd to nonblocking.`), so it isn't retried.
+  const isWin = process.platform === "win32";
 
-  it("rejects as NODE_PTY_UNAVAILABLE after two failed attempts", async function () {
-    globalThis.__ddPtyFailures = 2;
+  async function expectUnavailable() {
     await assert.rejects(
       spawnPtyBackgroundCommand("my-tui", [], { cacheDir }),
       (err) =>
         err.code === "NODE_PTY_UNAVAILABLE" &&
         err.message.includes("Unsupported fd type: UNKNOWN")
     );
-    assert.equal(globalThis.__ddPtyAttempts, 2);
+  }
+
+  it(isWin
+    ? "retries a failed spawn once and runs the process when the retry succeeds"
+    : "doesn't retry a failed spawn, since the command may already be running",
+  async function () {
+    globalThis.__ddPtyFailures = 1;
+    if (isWin) {
+      const bg = await spawnPtyBackgroundCommand("my-tui", [], { cacheDir });
+      await bg.kill();
+      assert.equal(globalThis.__ddPtyAttempts, 2);
+      assert.equal(globalThis.__ddPtySpawns.length, 1);
+    } else {
+      await expectUnavailable();
+      assert.equal(globalThis.__ddPtyAttempts, 1);
+    }
+  });
+
+  it("rejects as NODE_PTY_UNAVAILABLE when every attempt fails", async function () {
+    globalThis.__ddPtyFailures = 2;
+    await expectUnavailable();
+    assert.equal(globalThis.__ddPtyAttempts, isWin ? 2 : 1);
+  });
+
+  it("doesn't retry on Windows when the orphan guard can't be installed", async function () {
+    if (!isWin) this.skip();
+    const agentFile = path.join(cacheDir, "runtime", "node_modules", PTY, "windowsPtyAgent.js");
+    fs.renameSync(agentFile, agentFile + ".off");
+    // Earlier tests already required it; drop the cached copy.
+    delete require.cache[agentFile];
+    try {
+      globalThis.__ddPtyFailures = 1;
+      await expectUnavailable();
+      assert.equal(globalThis.__ddPtyAttempts, 1);
+    } finally {
+      fs.renameSync(agentFile + ".off", agentFile);
+    }
   });
 
   function lastSize() {
