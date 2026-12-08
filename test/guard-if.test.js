@@ -152,6 +152,23 @@ describe("routing: evaluateGuard substitutes environment variables", function ()
     assert.equal(await evaluateGuard("$DD_GUARD_MISSING matches /.+/", ctx), false);
     assert.equal(await evaluateGuard("$DD_GUARD_MISSING contains 'D'", ctx), false);
   });
+  it("an unset name like $constructor never reads an inherited property", async function () {
+    assert.equal(Object.hasOwn(process.env, "constructor"), false);
+    assert.equal(await evaluateGuard("$constructor", ctx), false);
+  });
+  it("one value that looks like a reference never pulls another value into code", async function () {
+    setEnv("DD_GUARD_REF_A", "$$env.DD_GUARD_REF_B");
+    setEnv("DD_GUARD_REF_B", '+(globalThis.__ddGuardChain=1)+');
+    assert.equal(
+      await evaluateGuard("$DD_GUARD_REF_A != $DD_GUARD_REF_B", ctx),
+      true
+    );
+    assert.equal(globalThis.__ddGuardChain, undefined);
+  });
+  it("a lone $VAR holding a JSON object fails closed", async function () {
+    setEnv("DD_GUARD_OBJ", '{"a":1}');
+    assert.equal(await evaluateGuard("$DD_GUARD_OBJ", ctx), false);
+  });
   it("a $VAR set to null compares as null", async function () {
     setEnv("DD_GUARD_NULL", "null");
     assert.equal(await evaluateGuard("$DD_GUARD_NULL == null", ctx), true);

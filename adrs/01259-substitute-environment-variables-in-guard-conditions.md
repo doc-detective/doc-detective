@@ -65,7 +65,7 @@ substitution. A set variable binds even when its value is empty. A value of
 Custom `assertions` are conditions too, so they bind the same way. The step
 record keeps the authored statement, such as `$SEATS >= 18`, not the value.
 
-Three more changes keep values as data on every path:
+More changes keep values as data on every path:
 
 - `runStep` substitutes environment variables into the whole step. It now
   leaves the step's `if`, its `assertions`, and its routing entries' `if`
@@ -78,6 +78,11 @@ Three more changes keep values as data on every path:
   value containing operator text, such as `(x = 1) == 1`, was compiled and run.
 - `replaceEnvs` inserts values with a function replacer, so `$&`, `$$`, and
   similar sequences in a value stay literal.
+- The evaluator replaces `$$` references in one pass over the author's text.
+  Before, each replacement ran over the partly rewritten text, so a value
+  that looked like a `$$` reference pulled a second value in as code.
+- The bound values live in a map with no prototype, so an unset name such as
+  `$constructor` can't resolve to an inherited property.
 
 These stay as written:
 
@@ -86,10 +91,12 @@ These stay as written:
 - A variable whose value parses as a JSON object.
 - The `$name` inside a `$$name` runtime expression.
 
-A bare unset `$NAME` becomes an unresolved reference, so the condition is
-false, even with a word operator such as `matches` or `contains`. A quoted or embedded one is compared as its literal text.
-That's false for `==` but true for `!=`, so the docs tell authors to write
-variables bare.
+A bare `$NAME` that's unset or holds a JSON object becomes an unresolved
+reference, so the condition is false, even with a word operator such as
+`matches` or `contains`. A quoted or embedded one is compared as its literal
+text, so the result depends on the other operand: `"$NAME" != "x"` is true,
+and `"$NAME" == "$NAME"` is true. The docs tell authors to write variables
+bare.
 
 A test guard that reads a `$NAME` variable is checked when the test starts, not
 when tests are registered. So it sees variables that `beforeAll` specs set. The
@@ -113,7 +120,8 @@ warm-up, and recording concurrency. Spec guards stay at registration.
 - Good, because a step's `if` now behaves the same on the first attempt and on a
   `retry`.
 - Neutral, because a lone `$FLAG` now behaves like a lone `$$` value: it's
-  true when set to anything except empty, `false`, or `null`. So `no` and `0`
+  true when set to anything except empty, `false`, `null`, or a JSON object.
+  So `no` and `0`
   count as true. Before, it was always plain text and false. Authors should
   still write a comparison, such as `$FLAG == true`.
 - Neutral, because a value that's a number, `true`, `false`, or `null` compares

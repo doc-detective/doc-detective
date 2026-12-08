@@ -122,11 +122,12 @@ function replaceMetaValues(expression: string, context: any, allowOperators: boo
   // Shares META_TOKEN_SOURCE with hasUnresolvedMetaReference so they can't drift.
   const metaValueRegex = new RegExp(META_TOKEN_SOURCE, "g");
 
-  let result: any = expression;
-  let match;
   const hasOperators = containsOperators(expression, allowOperators);
 
-  while ((match = metaValueRegex.exec(expression)) !== null) {
+  // One pass over the authored expression: an inserted value is never scanned
+  // again, so a value that looks like a `$$` reference can't pull a second
+  // value into the code (ADR 01259).
+  return expression.replace(metaValueRegex, (...match: any[]) => {
     const metaValuePath = match[1];
     const metaValue = getMetaValue(metaValuePath, context);
 
@@ -169,15 +170,12 @@ function replaceMetaValues(expression: string, context: any, allowOperators: boo
         replaceValue = metaValue.toString();
       }
 
-      // Use a function replacer so "$" sequences in the resolved value (e.g. a
-      // string containing "$$foo" or "$&") are inserted literally rather than
-      // being interpreted as String.replace special replacement patterns.
-      const literalReplacement = replaceValue;
-      result = result.replace(match[0], () => literalReplacement);
+      // The function replacer inserts "$" sequences in the value (e.g. "$$foo"
+      // or "$&") literally rather than as String.replace patterns.
+      return replaceValue;
     }
-  }
-
-  return result;
+    return match[0];
+  });
 }
 
 /**

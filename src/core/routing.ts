@@ -142,7 +142,7 @@ async function evaluateImplicitAssertions(
 
     // Bind `$VAR` as data, as guards do (ADR 01259). The record keeps the
     // authored statement, so a variable's value never reaches the report.
-    const env: Record<string, string> = {};
+    const env: Record<string, string> = Object.create(null);
     const ok = await evaluateAssertion(bindGuardEnvs(spec.statement, env), {
       ...context,
       env,
@@ -402,7 +402,7 @@ async function evaluateGuard(
   } else {
     raw = [];
   }
-  const env: Record<string, string> = {};
+  const env: Record<string, string> = Object.create(null);
   const conditions = raw
     .map((c) => bindGuardEnvs(c.trim(), env))
     .filter((c) => c.length > 0);

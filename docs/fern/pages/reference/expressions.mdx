@@ -108,13 +108,13 @@ A condition is an `if` guard on a spec, test, or step, the `if` of an `onPass`, 
 - A `jq()` query in it fails, for example because of a syntax error in the query.
 - It evaluates to `null`, such as a `jq()` query that finds nothing.
 - It's plain text, with no `$$` reference, operator, or function. Examples are `"1"`, `"yes"`, and an unset environment variable such as `$FEATURE_FLAG`. Doc Detective logs a warning. Write a comparison instead, such as `$FEATURE_FLAG == true` or `$$outputs.exitCode == 0`.
-- It's a lone environment variable that's empty or set to `false` or `null`. A lone variable set to anything else is true, including `no` and `0`, so compare it instead.
+- It's a lone environment variable that's empty, set to `false` or `null`, or holds a JSON object. A lone variable set to anything else is true, including `no` and `0`, so compare it instead.
 
 ### Environment variables in conditions
 
 An `if` condition reads `$NAME` environment variables, including ones an earlier step saved with its `variables` field. Doc Detective inserts each value as data, never as code. Write the variable bare, as a whole operand: `$RECORD_STATE == missing`.
 
-- **Unset:** a bare unset variable makes the condition false. Quoted, as `"$NAME"`, or inside a larger string, such as `"id-$NAME"`, it stays as written. It's compared as that literal text, so `"$NAME" != "x"` is true. Use the bare form.
+- **Unset:** a bare unset variable makes the condition false. Quoted, as `"$NAME"`, or inside a larger string, such as `"id-$NAME"`, it stays as written. It's compared as that literal text, so the result depends on the other side: `"$NAME" != "x"` is true. Use the bare form.
 - **Text:** a value is compared as text, so spaces and quotes are safe: `$COMPANY_NAME == "Bayline Service Division"`.
 - **Numbers and booleans:** a number, `true`, `false`, or `null` is compared as that value. `==` uses JavaScript's loose equality, so when `$FLAG` is `0`, `$FLAG == false` is true. Compare a flag with `$FLAG == true`, not `$FLAG == "true"`.
 
