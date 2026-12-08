@@ -59,7 +59,7 @@ object isn't spliced into the condition, which stays literal instead.
 
 ### Consequences
 
-- Good, because a setup test (usually a `beforeAny` spec) can export a value
+- Good, because a setup test (usually a `beforeAll` spec) can export a value
   that gates later tests, steps, and routing entries.
 - Good, because a step's `if` now behaves the same on the first attempt and on a
   `retry`.
@@ -69,7 +69,7 @@ object isn't spliced into the condition, which stays literal instead.
   variable now changes meaning. No fixture or example did, and `$WORD` already
   meant a variable in every action field.
 - Bad, because passing values between tests through the environment depends on
-  test order. Only `beforeAny` guarantees that order when tests run
+  test order. Only `beforeAll` guarantees that order when tests run
   concurrently.
 
 ### Confirmation

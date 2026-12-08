@@ -109,7 +109,7 @@ A condition is an `if` guard on a spec, test, or step, the `if` of an `onPass`, 
 - It evaluates to `null`, such as a `jq()` query that finds nothing.
 - It's plain text, with no `$$` reference, operator, or function. Examples are `"1"`, `"yes"`, and a lone environment variable reference such as `$FEATURE_FLAG`. Conditions substitute `$NAME` environment variables that are set, so `$FEATURE_FLAG` becomes its value, such as `true`, which is still plain text. An unset variable stays as written. Doc Detective logs a warning. Write a comparison instead, such as `$FEATURE_FLAG == true` or `$$outputs.exitCode == 0`.
 
-Because conditions substitute environment variables, a value one test saves with a step's `variables` field can gate a later test, step, or routing entry. For example, a setup test saves `RECORD_STATE` from a lookup, and a later step runs only when `$RECORD_STATE == missing`. Quote a variable whose value can contain spaces: `"$COMPANY_NAME" == "Bayline Service Division"`.
+Because conditions substitute environment variables, a value one test saves with a step's `variables` field can gate a later test, step, or routing entry. For example, a setup test saves `RECORD_STATE` from a lookup, and a later step runs only when `$RECORD_STATE == missing`. The saving test must finish first. Put it in a [`beforeAll`](/docs/get-started/how-testing-works#set-up-and-tear-down-the-whole-run) spec, which finishes before your other tests no matter how many concurrent runners you configure. Otherwise a later test can check the condition before the variable is set, and the condition is false. Quote a variable whose value can contain spaces: `"$COMPANY_NAME" == "Bayline Service Division"`.
 
 ## Regular expressions in `matches`
 
