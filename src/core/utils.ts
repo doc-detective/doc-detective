@@ -21,6 +21,7 @@ import { ownVersion, packageRoot } from "../runtime/heavyDeps.js";
 import {
   assertConptyAllocatable,
   ensurePtyBackendOnDisk,
+  guardOrphanedPtyAgentCleanup,
 } from "./ptyWatchdog.js";
 import { createRequire } from "node:module";
 import type { AxiosRequestConfig } from "axios";
@@ -674,6 +675,20 @@ async function spawnPtyBackgroundCommand(
   const shellArgs = isCmdShell
     ? `/d /s /c "${fullCommand}"`
     : ["-c", fullCommand];
+
+  // A spawn that throws partway through WindowsPtyAgent's constructor leaves
+  // an orphaned agent whose deferred cleanup would crash the run; guard it.
+  // Same absolute path as node-pty's own require, so the same module instance.
+  if (isWin) {
+    try {
+      guardOrphanedPtyAgentCleanup(
+        createRequire(ptyModulePath)("./windowsPtyAgent.js").WindowsPtyAgent
+          ?.prototype
+      );
+    } catch {
+      // Different package layout: nothing to guard.
+    }
+  }
 
   let ptyProcess: any;
   try {
