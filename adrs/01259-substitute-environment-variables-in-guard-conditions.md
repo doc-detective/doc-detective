@@ -59,7 +59,8 @@ an external lookup, such as `"+(code)+"`, run as code in the runner. A set
 rewritten to an internal `$$env.NAME` reference. The evaluator inserts that
 value as an escaped string literal, as it does for every `$$` value. The
 existing `replaceEnvs` reads each value, so it's masked like any other
-substitution. A set variable binds even when its value is empty.
+substitution. A set variable binds even when its value is empty. A value of
+`null` binds as `null`.
 
 Custom `assertions` are conditions too, so they bind the same way. The step
 record keeps the authored statement, such as `$SEATS >= 18`, not the value.
@@ -68,8 +69,7 @@ Three more changes keep values as data on every path:
 
 - `runStep` substitutes environment variables into the whole step. It now
   leaves the step's `if`, its `assertions`, and its routing entries' `if`
-  alone. Before, routing
-  entries reached the evaluator with raw values already spliced in. So a
+  alone, in string and array form. Before, routing entries reached the evaluator with raw values already spliced in. So a
   quoted `"$NAME"` in a routing entry could run a value as code. That predated
   this ADR, and a fixture now covers it.
 - The evaluator decides whether to compile an expression from the author's
@@ -86,8 +86,8 @@ These stay as written:
 - A variable whose value parses as a JSON object.
 - The `$name` inside a `$$name` runtime expression.
 
-A bare unset `$NAME` isn't a defined name in the compiled condition, so the
-condition is false. A quoted or embedded one is compared as its literal text.
+A bare unset `$NAME` becomes an unresolved reference, so the condition is
+false, even with a word operator such as `matches` or `contains`. A quoted or embedded one is compared as its literal text.
 That's false for `==` but true for `!=`, so the docs tell authors to write
 variables bare.
 
@@ -151,7 +151,7 @@ warm-up, and recording concurrency. Spec guards stay at registration.
   permutations. Positive cases end with a step that fails unless the gated step
   ran, so a regression fails the fixture gate instead of skipping silently. A
   hostile value loaded from `guard-if-injection.env` checks that no step `if`,
-  routing entry's `if`, or assertion runs it.
+  routing entry's `if`, or assertion runs it, in string or array form.
 
 ## Pros and Cons of the Options
 

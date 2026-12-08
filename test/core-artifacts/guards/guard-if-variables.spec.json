@@ -136,7 +136,33 @@
           "assertions": "\"$DD_GUARD_EVIL\" != \"x\""
         },
         {
-          "description": "Fails if any condition ran the value as code.",
+          "description": "Array-form step guard with the hostile value -> false, SKIPPED.",
+          "if": [
+            "\"$DD_GUARD_EVIL\" == \"x\""
+          ],
+          "runShell": "node -e \"process.exit(1)\""
+        },
+        {
+          "description": "Array-form routing entry with the hostile value; the entry doesn't match.",
+          "runShell": "node -e \"process.exit(0)\"",
+          "onPass": [
+            {
+              "if": [
+                "\"$DD_GUARD_EVIL\" == \"x\""
+              ],
+              "stop": "test"
+            }
+          ]
+        },
+        {
+          "description": "Array-form custom assertion with the hostile value -> compares as text and PASSes.",
+          "runShell": "node -e \"process.exit(0)\"",
+          "assertions": [
+            "\"$DD_GUARD_EVIL\" != \"x\""
+          ]
+        },
+        {
+          "description": "Fails if any condition, scalar or array, ran the value as code.",
           "runShell": "node -e \"process.exit(process.env.DD_GUARD_PWNED ? 1 : 0)\""
         }
       ]

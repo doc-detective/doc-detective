@@ -316,6 +316,11 @@ function bindGuardEnvs(condition: string, env: Record<string, string>): string {
     if (!Object.hasOwn(process.env, name)) return false;
     // `replaceEnvs` leaves an empty value unsubstituted; bind it as "".
     const value = process.env[name] === "" ? "" : replaceEnvs(`$${name}`);
+    // `replaceEnvs` parses "null" to null; bind it back as text.
+    if (value === null) {
+      env[name] = "null";
+      return true;
+    }
     if (typeof value !== "string") return false;
     env[name] = value;
     return true;
@@ -342,7 +347,11 @@ function bindGuardEnvs(condition: string, env: Record<string, string>): string {
     }
     if (ch === "$") {
       const bare = /^\$([a-zA-Z0-9_]+)(?![a-zA-Z0-9_$])/.exec(condition.slice(i));
-      if (bare && bind(bare[1])) {
+      if (bare) {
+        // An unbound name (unset, or a JSON object) stays an unresolved
+        // `$$env` reference, so the condition fails closed even when a word
+        // operator would otherwise quote it as text.
+        bind(bare[1]);
         out += `$$env.${bare[1]}`;
         i += bare[0].length;
         continue;

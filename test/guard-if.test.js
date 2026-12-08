@@ -147,6 +147,15 @@ describe("routing: evaluateGuard substitutes environment variables", function ()
     }
   });
 
+  it("a bare unset $VAR fails closed with word operators", async function () {
+    delete process.env.DD_GUARD_MISSING;
+    assert.equal(await evaluateGuard("$DD_GUARD_MISSING matches /.+/", ctx), false);
+    assert.equal(await evaluateGuard("$DD_GUARD_MISSING contains 'D'", ctx), false);
+  });
+  it("a $VAR set to null compares as null", async function () {
+    setEnv("DD_GUARD_NULL", "null");
+    assert.equal(await evaluateGuard("$DD_GUARD_NULL == null", ctx), true);
+  });
   it("$VAR resolves to its value -> true", async function () {
     setEnv("DD_GUARD_STATE", "missing");
     assert.equal(await evaluateGuard("$DD_GUARD_STATE == missing", ctx), true);

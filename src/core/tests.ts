@@ -6469,7 +6469,8 @@ async function runStep({
   // would let it run as code.
   const conditions: Array<[any, string, any]> = [];
   const holdCondition = (owner: any, key: string) => {
-    if (owner && typeof owner === "object" && key in owner) conditions.push([owner, key, owner[key]]);
+    // Snapshot the value: `replaceEnvs` rewrites arrays in place.
+    if (owner && typeof owner === "object" && key in owner) conditions.push([owner, key, structuredClone(owner[key])]);
   };
   holdCondition(step, "if");
   holdCondition(step, "assertions");
