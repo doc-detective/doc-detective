@@ -10,9 +10,12 @@ import { startRecording } from "../dist/core/tests/startRecording.js";
 const TIMEOUT = "script timeout: the script did not finish within 30000ms";
 
 // A Chrome session whose recorder start (the async execute) times out the
-// first `failures` times, then starts.
-function chromeDriver(failures = Infinity) {
+// first `failures` times, then starts. `urlFailures` makes the recorder tab's
+// navigation throw instead, before the start.
+function chromeDriver(failures = Infinity, { urlFailures = 0 } = {}) {
   const calls = [];
+  let urls = 0;
+  let current = "page-tab";
   return {
     calls,
     starts: 0,
@@ -21,7 +24,7 @@ function chromeDriver(failures = Infinity) {
       return "Page";
     },
     async getWindowHandle() {
-      return "page-tab";
+      return current;
     },
     async execute(fn, ...args) {
       calls.push(["execute", ...args]);
@@ -37,8 +40,12 @@ function chromeDriver(failures = Infinity) {
     },
     async switchToWindow(handle) {
       calls.push(["switchToWindow", handle]);
+      current = handle;
     },
-    async url() {},
+    async url() {
+      urls++;
+      if (urls <= urlFailures) throw new Error("no such window");
+    },
     async closeWindow() {
       calls.push(["closeWindow"]);
     },
@@ -87,9 +94,23 @@ describe("startRecording errors (ADR 01262)", function () {
     const driver = chromeDriver();
     await start(driver);
     assert.equal(driver.calls.filter(([name]) => name === "closeWindow").length, 2);
-    const tail = driver.calls.slice(-3);
-    assert.deepEqual(tail.slice(0, 2), [["closeWindow"], ["switchToWindow", "page-tab"]]);
-    assert.deepEqual(tail[2], ["execute", "Page"]);
+    assert.deepEqual(driver.calls.slice(-4), [
+      ["switchToWindow", "recorder-tab"],
+      ["closeWindow"],
+      ["switchToWindow", "page-tab"],
+      ["execute", "Page"],
+    ]);
+  });
+
+  it("cleans up an attempt that throws before the recorder starts", async function () {
+    const driver = chromeDriver(0, { urlFailures: 1 });
+    const result = await start(driver);
+    assert.equal(result.status, "PASS");
+    assert.equal(driver.starts, 1);
+    assert.equal(driver.calls.filter(([name]) => name === "closeWindow").length, 1);
+    // The retry reads the page's tab, not the abandoned recorder tab, and ends there.
+    const switches = driver.calls.filter(([name]) => name === "switchToWindow");
+    assert.deepEqual(switches.at(-1), ["switchToWindow", "page-tab"]);
   });
 
   it("skips a defaulted automatic recording instead", async function () {

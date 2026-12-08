@@ -48,6 +48,9 @@ function errorCause(error: any): string {
   return String(error?.message ?? error).trim().replace(/\.\s*$/, "");
 }
 
+// The cleanup for a start attempt in progress, set by the engine that needs one.
+type Attempt = { abandon?: () => Promise<void> };
+
 // How a headless browser's name reads in a message. Safari has no headless
 // mode, so it never needs one.
 const BROWSER_DISPLAY_NAMES: Record<string, string> = {
@@ -67,9 +70,21 @@ async function startRecording(args: Parameters<typeof beginRecording>[0]) {
   // An engine throws only for a runtime fault: the user's input comes back as
   // a FAIL result, which isn't retried. So a throw gets one more clean start,
   // then fails this step, not the whole context (ADR 01262).
+  // A failed attempt undoes what it changed before the next one, or before
+  // the step fails: the browser engine sets `attempt.abandon` while it works.
+  const attempt: Attempt = {};
+  const tryStart = async () => {
+    try {
+      return await beginRecording({ ...args, attempt });
+    } catch (error) {
+      await attempt.abandon?.();
+      attempt.abandon = undefined;
+      throw error;
+    }
+  };
   let result: any;
   try {
-    result = await beginRecording(args);
+    result = await tryStart();
   } catch (error: any) {
     log(
       args.config,
@@ -77,7 +92,7 @@ async function startRecording(args: Parameters<typeof beginRecording>[0]) {
       `Couldn't start the recording, so it starts again. The recorder returned an error: ${errorCause(error)}.`
     );
     try {
-      result = await beginRecording(args);
+      result = await tryStart();
     } catch (retryError: any) {
       const cause = errorCause(retryError);
       result = {
@@ -134,6 +149,7 @@ async function beginRecording({
   recordingHost,
   appSession,
   deps = {},
+  attempt = {},
 }: {
   config: any;
   context: any;
@@ -147,6 +163,7 @@ async function beginRecording({
     platform?: string;
     firstFrameTimeoutMs?: number;
   };
+  attempt?: Attempt;
 }) {
   let result: any = {
     status: "PASS",
@@ -495,6 +512,26 @@ async function beginRecording({
     // Get document title
     const documentTitle = await driver.getTitle();
     const originalTab = await driver.getWindowHandle();
+    // Undo this attempt, each step best-effort: close the recorder tab by its
+    // handle, which also ends a capture already running there, then give the
+    // page back its tab and title (ADR 01262).
+    let recorderTab: any;
+    const abandonAttempt = async () => {
+      if (recorderTab) {
+        await driver.switchToWindow(recorderTab.handle).catch(() => undefined);
+        await driver.closeWindow().catch(() => undefined);
+        // Drop the closed tab from the window/tab registry so it never carries
+        // a dead handle.
+        deregisterHandle(driver, recorderTab.handle);
+      }
+      await driver.switchToWindow(originalTab).catch(() => undefined);
+      await driver
+        .execute((title: any) => {
+          document.title = title;
+        }, documentTitle)
+        .catch(() => undefined);
+    };
+    attempt.abandon = abandonAttempt;
     // Tab capture defaults to 800x600, so ask for the viewport's size in device
     // pixels. Without an answer, getDisplayMedia picks its own size.
     const readViewport = () => ({
@@ -514,7 +551,7 @@ async function beginRecording({
     // Instantiate cursor
     await instantiateCursor(driver, { position: "center" });
     // Create new tab
-    const recorderTab = await driver.createWindow("tab");
+    recorderTab = await driver.createWindow("tab");
     // Seed the content tab as the window lead FIRST so that, when `record` is
     // the first surface-touching step, the internal recorder tab isn't
     // mistaken for the lead (which would break `window` selectors). Then
@@ -526,20 +563,6 @@ async function beginRecording({
     await driver.switchToWindow(recorderTab.handle);
     await driver.url("chrome://new-tab-page");
     await driver.execute(() => (document.title = "RECORDER"));
-    // Close the recorder tab and give the page back its tab and title, each
-    // best-effort, so a recorder that didn't start leaves nothing behind.
-    const abandonRecorderTab = async () => {
-      await driver.closeWindow().catch(() => undefined);
-      await driver.switchToWindow(originalTab).catch(() => undefined);
-      // Drop the closed tab from the window/tab registry so it never carries
-      // a dead handle.
-      deregisterHandle(driver, recorderTab.handle);
-      await driver
-        .execute((documentTitle: any) => {
-          document.title = documentTitle;
-        }, documentTitle)
-        .catch(() => undefined);
-    };
 
     // Start recording. An `async` function runs through Execute Async Script
     // (webdriverio 10 removed executeAsync); the promise settles once the
@@ -613,12 +636,7 @@ async function beginRecording({
         (window as any).__ddRecording = new Blob(data, { type: "video/webm" });
       }
       captureAndRecord();
-    }), viewportSize).catch(async (error: any) => {
-      // A start that throws (a WebDriver `script timeout`, say) still closes
-      // its tab; startRecording turns the error into a FAIL (ADR 01262).
-      await abandonRecorderTab();
-      throw error;
-    });
+    }), viewportSize);
 
     // Handle recording failure
     if (!recorderStarted) {
@@ -628,7 +646,8 @@ async function beginRecording({
         "On macOS, ensure Chrome has screen recording permission in " +
         "System Preferences > Privacy & Security > Screen Recording.";
       log(config, "error", result.description);
-      await abandonRecorderTab();
+      await abandonAttempt();
+      attempt.abandon = undefined;
       return result;
     }
 
@@ -654,6 +673,7 @@ async function beginRecording({
       downloadPath, // Where the recording will be downloaded.
       targetPath: filePath, // Where the recording will be saved.
     };
+    attempt.abandon = undefined;
     return result;
   }
 
