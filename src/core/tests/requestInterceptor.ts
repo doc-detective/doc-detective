@@ -7,6 +7,8 @@
  * are ever paused.
  */
 
+import { redactUrlForOutput } from "../utils.js";
+
 export { connectDevTools, createInterceptor, cdpUrlPattern };
 export type { DevTools, Interceptor, Mock };
 
@@ -100,14 +102,21 @@ function createInterceptor(devTools: DevTools, debug: (message: string) => void)
   // Attached page, frame and service worker sessions. Filled by the first add().
   let sessions: string[] | undefined;
 
-  devTools.onPaused = async ({ requestId, request }, sessionId) => {
+  devTools.onPaused = async ({ requestId, request, resourceType }, sessionId) => {
+    // A pause with no answer line after it is where Chrome or the answer hung.
+    const started = Date.now();
+    const answered = (how: string) => debug(`mockRequest ${how} ${requestId} in ${Date.now() - started} ms.`);
     try {
       const url = request.url + (request.urlFragment ?? "");
+      debug(
+        `mockRequest paused ${requestId} (${resourceType}) on ${sessionId ? `session ${sessionId}` : "the browser"}: ${redactUrlForOutput(url)}`
+      );
       const mock = [...mocks.values()].find(
         ({ pattern, method }) => (!method || method === request.method.toUpperCase()) && pattern.test(url)
       );
       if (!mock) {
         await devTools.send("Fetch.continueRequest", { requestId }, sessionId);
+        answered("continued");
         return;
       }
       const { statusCode = 200, headers = {}, body } = mock.respond();
@@ -121,6 +130,7 @@ function createInterceptor(devTools: DevTools, debug: (message: string) => void)
         },
         sessionId
       );
+      answered("fulfilled");
     } catch (error: any) {
       // The request may be gone, because its page closed. If it isn't, fail
       // it: a request left paused hangs its page.

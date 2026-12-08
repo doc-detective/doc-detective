@@ -94,6 +94,25 @@ describe("waitForFreshTotpWindow()", function () {
     assert.equal(done, true);
     assert.equal(Date.now() % 30_000, 0);
   });
+
+  // Timers run on a monotonic clock and Date.now() on the wall clock, so a
+  // timer can wake a millisecond before the wall clock reaches the boundary.
+  // Release run 47475805597 got a code from the old window that way.
+  it("keeps waiting when the timer wakes before the wall clock crosses the window", async function () {
+    clock = sinon.useFakeTimers({ now: 58_000, toFake: ["setTimeout"] });
+    let lag = 0;
+    const now = sinon.stub(Date, "now").callsFake(() => clock.now - lag);
+    try {
+      let at;
+      waitForFreshTotpWindow().then(() => (at = Date.now()));
+      lag = 1; // The wall clock falls 1 ms behind the timer clock.
+      await clock.tickAsync(2_001);
+      assert.notEqual(at, undefined, "the wait never resolved");
+      assert.equal(Math.floor(at / 30_000), 2);
+    } finally {
+      now.restore();
+    }
+  });
 });
 
 describe("totp() in expressions", function () {
