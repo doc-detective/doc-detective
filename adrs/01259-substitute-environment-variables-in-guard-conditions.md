@@ -71,7 +71,12 @@ These stay as written, so the condition fails closed:
 ### Consequences
 
 - Good, because a setup test (usually a `beforeAll` spec) can export a value
-  that gates later tests, steps, and routing entries.
+  that gates steps and routing entries in later tests.
+- Neutral, because spec and test guards are evaluated when tests are
+  registered, before any test runs, `beforeAll` included. They see only
+  variables set before the run starts, such as from the shell or CI. Moving
+  them to run time would change scheduling and skip reporting, so it's out of
+  scope here.
 - Good, because a step's `if` now behaves the same on the first attempt and on a
   `retry`.
 - Neutral, because a lone `$FLAG` now behaves like a lone `$$` value: it's
