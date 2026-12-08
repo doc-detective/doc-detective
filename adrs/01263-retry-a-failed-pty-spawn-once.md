@@ -11,13 +11,13 @@ Amends [ADR 01004](01004-pty-background-processes.md).
 ## Context and Problem Statement
 
 A `tty` process (`runShell`'s `background.tty`, a process surface's `tty`) spawns through node-pty. When
-`pty.spawn` throws, the step SKIPs with `PTY could not be created on this platform: <cause>`, because
-that error usually means the platform can't host a PTY at all (a prebuilt spawn helper that doesn't run
-on the OS or architecture).
+`pty.spawn` throws, the step SKIPs with `PTY could not be created on this platform: <cause>`. That error
+usually means the platform can't host a PTY at all. For example, a prebuilt spawn helper may not run on
+the OS or architecture.
 
 Some of those throws are transient. Release run 47475760723 skipped `runCode-tty-bash` on a Windows
-runner with `Unsupported fd type: UNKNOWN`: node-pty couldn't wrap the ConPTY input pipe it had just
-created, while every other `tty` step on the same runner spawned fine. A skip there hides a step that
+runner with `Unsupported fd type: UNKNOWN`. node-pty couldn't wrap the ConPTY input pipe it had just
+created. Every other `tty` step on the same runner spawned fine. A skip there hides a step that
 would have run. Should a failed spawn get another attempt before the step skips?
 
 ## Decision Drivers
@@ -48,9 +48,9 @@ same message as before, naming the second attempt's cause. No config key, flag, 
 
 ### Confirmation
 
-Unit tests in `test/background-process.test.js` drive a stubbed node-pty: one failed attempt followed by
-a success spawns the process, and two failed attempts reject with `NODE_PTY_UNAVAILABLE` after exactly
-two calls.
+Unit tests in `test/background-process.test.js` drive a stubbed node-pty. One failed attempt followed by
+a success spawns the process. Two failed attempts reject with `NODE_PTY_UNAVAILABLE` after exactly two
+calls.
 
 ## Pros and Cons of the Options
 
