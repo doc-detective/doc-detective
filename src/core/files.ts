@@ -317,7 +317,10 @@ async function resolvePaths({
             filePath: filePath,
             nested: true,
             objectType: objectType,
-            isStep: property === "steps",
+            // A test's inline `before`/`after` steps are steps too (ADR 01260).
+            isStep:
+              property === "steps" ||
+              (objectType === "spec" && (property === "before" || property === "after")),
           });
         } else if (
           typeof item === "string" &&
