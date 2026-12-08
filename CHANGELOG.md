@@ -1,3 +1,17 @@
+## [5.12.0-inline-before-after.1](https://github.com/doc-detective/doc-detective/compare/v5.11.1...v5.12.0-inline-before-after.1) (2026-12-08)
+
+### Features
+
+* **tests:** accept inline steps in a test's before and after ([77e820d](https://github.com/doc-detective/doc-detective/commit/77e820d29fb62a10f5a02a033fcb6bf2b3e3ab04))
+
+### Bug Fixes
+
+* **detection:** keep one paragraph when pairing code spans again ([ca26b9d](https://github.com/doc-detective/doc-detective/commit/ca26b9d90fca8029cedd8a756b0d623534291884))
+* **detection:** pair code spans again after a lone backtick ([e91e0ca](https://github.com/doc-detective/doc-detective/commit/e91e0ca48364c599c70a979538d093709c50eb32))
+* **detection:** skip statements in Markdown inline code ([f64984e](https://github.com/doc-detective/doc-detective/commit/f64984e7eb5cfab8c61475763198d42d3e604792))
+* **find:** match element text that CSS text-transform changes ([c78b84d](https://github.com/doc-detective/doc-detective/commit/c78b84da38a9617da548423238f2a89b022b4d54))
+* **tests:** drop an invalid inline step like a file's, and add an inline example ([f494c29](https://github.com/doc-detective/doc-detective/commit/f494c29084c778998493d051b231db1467f35e6e))
+
 ## [5.11.1](https://github.com/doc-detective/doc-detective/compare/v5.11.0...v5.11.1) (2026-12-04)
 
 ### Bug Fixes
