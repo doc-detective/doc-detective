@@ -91,11 +91,11 @@ These stay as written:
 - The `$name` inside a `$$name` runtime expression.
 
 A bare `$NAME` that's unset becomes an unresolved reference. So does a bare or
-quoted one that's set but can't bind: a JSON object or array, or a value that
-refers to itself and expands without end. The condition is then false, even
+quoted one that's set but can't bind. That's a JSON object or array, or a value
+that refers to itself and expands without end. The condition is then false, even
 with a word operator such as `matches` or `contains`. A quoted unset or
-embedded one is compared as its literal text. So the result depends on the other operand: `"$NAME" != "x"` is true,
-and `"$NAME" == "$NAME"` is true. The docs tell authors to write variables
+embedded one is compared as its literal text. The result depends on the other operand. For example,
+`"$NAME" != "x"` is true, and `"$NAME" == "$NAME"` is true. The docs tell authors to write variables
 bare.
 
 A test guard that reads a `$NAME` variable is checked when the test starts, not
