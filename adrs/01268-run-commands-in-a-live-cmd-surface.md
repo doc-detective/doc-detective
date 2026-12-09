@@ -1,0 +1,124 @@
+---
+status: accepted
+date: 2026-12-09
+decision-makers: doc-detective maintainers
+---
+
+# Run `runShell` and `runCode` steps in a live `cmd` surface
+
+## Context and Problem Statement
+
+ADR 01265 lets `runShell` and `runCode` steps with `surface` run in a live sh-family or PowerShell
+shell. A surface whose command is `cmd` fails with
+``Couldn't run the command in `<name>`, because `cmd` isn't a shell Doc Detective can drive.`` (#1180).
+Windows docs that say "open a Command Prompt, `cd` here, `set` this, run that" can't be tested with
+shared state.
+
+The 01265 recipe writes the command to a file the shell runs in its own scope, and brackets it with
+nonce markers. `cmd` has no way to run a file with command-prompt semantics in its own scope. The only
+way to run a file and keep its `cd` and `set` is `call` on a `.cmd` file, which parses it as a batch
+file: `%%` for a literal `%`, `%%i` for a `for` variable, and an undefined `%NAME%` expands to nothing.
+How should a step's command run in a live `cmd`?
+
+## Decision Drivers
+
+- The same result a step gets in the other shells: its exact exit code, its own stdout and stderr, and
+  every `runShell` assertion.
+- `cd`, `set`, and `pushd` stay in the shell for the next step, as they do at a prompt.
+- Multi-line commands work, including `if` and `for` blocks.
+- A command that reads stdin (`set /p`, `pause`, `more`) can't eat the next control line.
+- `cmd` started with piped stdin prints a banner, a prompt per line, and echoes each line. None of that
+  may reach the step's output.
+- No new config key, flag, or default.
+
+## Considered Options
+
+1. Run the command as a called batch file.
+2. Replay the command one line at a time with command-prompt semantics (`for /f … do call %L`).
+3. Translate command-prompt text to batch text (`%i` to `%%i`, lone `%` to `%%`) and call it.
+4. Type the command into stdin and scrape prompts (option 2 of ADR 01265).
+
+## Decision Outcome
+
+Chosen option: 1, because it's the only one that runs blocks, keeps state, and needs no guessing.
+
+`shellKind` recognizes `cmd` (`cmd`, `cmd.exe`, any path to it) as a third kind, `cmd`. For each
+command, Doc Detective writes two files to the private temporary folder:
+
+- `command.cmd`: the command, as written.
+- `run.cmd`, the wrapper, which:
+  1. Turns echo off for the batch run. The interactive shell's echo state comes back when it ends.
+  2. Prints the start marker on stdout and on stderr.
+  3. `cd /d`s to `workingDirectory` when it's set. The new folder stays, as in the other shells.
+  4. Starts `setlocal` and sets the `env` variables (a `requires` toolchain's, with PATH entries
+     first) when there are any. They end with the command, so they're put back.
+  5. Resets `ERRORLEVEL` to 0 with `(call )`, then runs `call "command.cmd" <args>`.
+  6. Prints a newline and the end marker carrying `%ERRORLEVEL%` on stdout, and a newline and the end
+     marker on stderr.
+
+The line sent to the shell's stdin is `@call "<folder>\run.cmd" <nul`. The `<nul` gives every command
+in the batch end of file on stdin. The line holds no nonce, so the shell's echo of it can't fake a
+marker. Its banner, prompts, and echoed lines fall outside the markers.
+
+The exit code is `ERRORLEVEL` after the command, starting from 0: `exit /b <n>`, else the last command
+that set it. Some built-ins, such as `echo` and `set`, don't set it, so a command ending in `echo` after
+a failure exits with the failure's code, as it does in a batch file.
+
+The command runs with batch-file semantics. Write `%%` for a literal `%` and `%%i` for a `for` variable.
+`%1` and `%*` are the step's `args`. That's a change from a one-shot `runShell` with `shell: "cmd"`,
+which runs `cmd /c` with command-prompt semantics. Docs and help say so where they list `cmd`.
+
+`setlocal` and `echo off` in the command end with it, as they do in any called batch file. `exit` without
+`/b` ends the shell, which 01265 handles: the step gets its code and the surface is deregistered.
+
+`runCode` with a `cmd` surface runs every language's compile and run commands in the shell, as it does
+in the other shells. No `runCode` language is batch, so code never runs as the command file.
+
+The message for an unsupported shell lists `cmd`:
+``Couldn't run the command in `<name>`, because `<program>` isn't a shell Doc Detective can drive. Start `bash`, `sh`, `zsh`, `dash`, `ksh`, `powershell`, `pwsh`, or `cmd`.``
+No other message changes. A `cmd` surface off Windows can't start, so it never gets this far.
+
+### Consequences
+
+- Good, because Command Prompt docs can share one shell across steps with full results.
+- Good, because a `cmd` command can't eat the next step's control line.
+- Neutral, because `workingDirectory` and `env` reuse 01265's meaning.
+- Bad, because a command written for the prompt needs `%%` where it has `%` in a `for` loop or a
+  literal. A one-shot `shell: "cmd"` step and a `cmd` surface step read `%` differently.
+- Bad, because `echo off` and `setlocal` in a command don't outlast it.
+- Bad, because output is decoded as it is for a one-shot `cmd` step, without a code page change, so
+  non-ASCII text from programs may not round-trip.
+
+### Confirmation
+
+- Unit tests in `test/live-shell.test.js` check `shellKind("cmd")`, `cmd.exe`, and a quoted path, the
+  wrapper's text, and, on Windows, a real `cmd` surface. They cover the exit code, `exit /b`, the
+  stdout and stderr split, `cd` and `set` kept across steps, `workingDirectory`, `args` as `%1`, a
+  `set /p` getting end of file, an `if` block, `exit` ending the shell, and a timeout.
+- `test/core-artifacts/process/live-shell.spec.json` gets `runOn: windows` tests for `runShell` and
+  `runCode` in a `cmd` surface, each PASS on Windows and SKIPPED elsewhere.
+
+## Pros and Cons of the Options
+
+### 1. A called batch file
+
+- Good, because the shell runs blocks, keeps `cd` and `set`, and sets `ERRORLEVEL` the way it always does.
+- Good, because a prototype on Windows 11 showed every behavior above: exit codes, the split, state, end
+  of file for `set /p`, `exit` ending the shell, and the prompt's echo state left as it was.
+- Bad, because of batch `%` semantics.
+
+### 2. Replay lines with command-prompt semantics
+
+- Good, because `%` would mean what it means at a prompt.
+- Bad, because `call` can't run `if` or `for`: a prototype printed ``'if' is not recognized``. Blocks over
+  several lines can't run one line at a time.
+
+### 3. Translate to batch text
+
+- Bad, because which `%` is a `for` variable, a variable, or a literal can't be told from the text alone.
+  A wrong guess runs a different command than the doc shows.
+
+### 4. Type into stdin
+
+- Bad, for the reasons in ADR 01265: a command reading stdin eats the next one, and the end of a command
+  is a guess.
