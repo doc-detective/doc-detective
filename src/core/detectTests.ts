@@ -16,7 +16,7 @@ import { diag } from "../cliOutput.js";
 import { loadHerettoContent, createApiClient, createRestApiClient, findScenario, getResourceDependencies, DEFAULT_SCENARIO_NAME } from "./integrations/heretto.js";
 import { requireYaml } from "./lazyYaml.js";
 import { expandIncludes, remapLocations, realpath } from "./includes.js";
-import { expandIncludeSteps, stepLocations } from "./includeSteps.js";
+import { expandIncludeSteps, stepLocations, testKey } from "./includeSteps.js";
 import { matrixReferences } from "../common/src/matrix.js";
 
 // common's parseContent pulls in the yaml parser, so it loads on the first file
@@ -1113,10 +1113,11 @@ async function parseTests({ config, files }: { config: any; files: string[] }) {
   // that nothing includes stays, and resolveTests rejects it.
   const included: Set<string> | undefined = config._includedTests;
   for (const [i, spec] of slots.entries()) {
-    if (!included?.size || !spec?.contentPath || !Array.isArray(spec.tests)) continue;
-    const source = path.resolve(spec.contentPath);
+    if (!included?.size || !spec || !Array.isArray(spec.tests)) continue;
+    // The spec file itself, not `contentPath`, which a spec can point at a page.
+    const source = path.resolve(files[i]);
     const kept = spec.tests.filter((test: any, index: number) => {
-      if (!included.has(`${source}#${index}`) || matrixReferences(test.steps, "with").size === 0) return true;
+      if (!included.has(testKey(source, index)) || matrixReferences(test.steps, "with").size === 0) return true;
       log(config, "info", `Skipped: test \`${test.testId}\` in \`${source}\` uses \`$$with\`, so it runs only where it's included.`);
       return false;
     });

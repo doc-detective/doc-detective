@@ -312,6 +312,22 @@
     "includeSteps": {}
   },
   "additionalProperties": false,
+  "if": {
+    "required": [
+      "includeSteps"
+    ]
+  },
+  "then": {
+    "properties": {
+      "stepId": false,
+      "variables": false,
+      "assertions": false,
+      "onPass": false,
+      "onFail": false,
+      "onWarning": false,
+      "onSkip": false
+    }
+  },
   "oneOf": [
     {
       "allOf": [
@@ -802,14 +818,7 @@
           "properties": {
             "includeSteps": {
               "$ref": "includeSteps_v3.schema.json#"
-            },
-            "stepId": false,
-            "variables": false,
-            "assertions": false,
-            "onPass": false,
-            "onFail": false,
-            "onWarning": false,
-            "onSkip": false
+            }
           }
         }
       ]

@@ -27528,13 +27528,6 @@ export interface SourceLocation25 {
 }
 export interface IncludeSteps {
   includeSteps: IncludeSteps1;
-  stepId?: never;
-  variables?: never;
-  assertions?: never;
-  onPass?: never;
-  onFail?: never;
-  onWarning?: never;
-  onSkip?: never;
   [k: string]: unknown;
 }
 export interface IncludeStepsDetailed {
@@ -37111,13 +37104,6 @@ export interface SourceLocation52 {
 }
 export interface IncludeSteps2 {
   includeSteps: IncludeSteps3;
-  stepId?: never;
-  variables?: never;
-  assertions?: never;
-  onPass?: never;
-  onFail?: never;
-  onWarning?: never;
-  onSkip?: never;
   [k: string]: unknown;
 }
 export interface IncludeStepsDetailed1 {

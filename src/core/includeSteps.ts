@@ -48,22 +48,35 @@ const joinList = (word: string) => (items: string[]) =>
 const orList = joinList("or");
 export const andList = joinList("and");
 
-// Rename `old` to `next` in routing targets and `$$steps.<id>` references.
+// Rename step IDs by `renames` (old → new) in routing targets and
+// `$$steps.<id>` references, all at once, so one rename can't feed another.
 // It edits objects in place, so pass a copy: here, the block resolvePaths made.
-function renameStepId(value: any, old: string, next: string): any {
-  if (Array.isArray(value)) return value.map((item) => renameStepId(item, old, next));
+function renameStepIds(value: any, renames: Map<string, string>, pattern: RegExp): any {
+  if (Array.isArray(value)) return value.map((item) => renameStepIds(item, renames, pattern));
   if (value && typeof value === "object") {
     for (const key of Object.keys(value)) {
-      value[key] = key === "goToStep" && value[key] === old ? next : renameStepId(value[key], old, next);
+      value[key] =
+        key === "goToStep" && renames.has(value[key]) ? renames.get(value[key]) : renameStepIds(value[key], renames, pattern);
     }
     return value;
   }
   if (typeof value !== "string") return value;
-  const escaped = old.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  return value.replace(new RegExp(`\\$\\$steps\\.${escaped}(?![\\w\\-~])`, "g"), `$$$$steps.${next}`);
+  return value.replace(pattern, (_match, id: string) => `$$steps.${renames.get(id)}`);
 }
 
 type Context = { config: any; contentPath: string; used: Set<string> };
+
+/**
+ * A test's identity: its file's real path, so a symlink names the same test,
+ * and its index in that file.
+ */
+export function testKey(file: string, index: number): string {
+  let real = path.resolve(file);
+  try {
+    real = fs.realpathSync.native(real);
+  } catch {}
+  return `${real}#${index}`;
+}
 
 /**
  * Expand the `includeSteps` steps of every test in a detected spec, in place.
@@ -74,9 +87,12 @@ export async function expandIncludeSteps(config: any, spec: any, file: string): 
   const contentPath = path.resolve(file);
   for (const [t, test] of (spec.tests ?? []).entries()) {
     if (!Array.isArray(test?.steps) || !test.steps.some(isInclude)) continue;
+    // A `$$with` test runs only where it's included, and each include expands
+    // it from its file with values, so expanding it here could only fail.
+    if (matrixReferences(test, "with").size) continue;
     // The test's own step IDs never change, so they're taken first.
     const used = new Set<string>(test.steps.map((step: any) => step?.stepId).filter(Boolean));
-    const chain = [{ key: `${contentPath}#${t}`, label: `${path.basename(file)}#${test.testId ?? t}` }];
+    const chain = [{ key: testKey(contentPath, t), label: `${path.basename(file)}#${test.testId ?? t}` }];
     try {
       test.steps = await expandSteps({ config, contentPath, used }, test.steps, chain);
     } catch (error: any) {
@@ -129,7 +145,7 @@ async function includeOne(context: Context, step: any, chain: { key: string; lab
         : `it has ${tests.length} tests. Give the one to include a \`testId\`, and set \`testId\` to it.`
     );
   }
-  const entry = { key: `${file}#${index}`, label: `${path.basename(file)}#${tests[index]?.testId ?? index}` };
+  const entry = { key: testKey(file, index), label: `${path.basename(file)}#${tests[index]?.testId ?? index}` };
   const repeat = chain.findIndex((link) => link.key === entry.key);
   if (repeat >= 0) {
     const labels = [...chain.slice(repeat), entry].map((link) => `\`${link.label}\``);
@@ -187,8 +203,10 @@ async function includeOne(context: Context, step: any, chain: { key: string; lab
     if (location) included.location = file === contentPath ? location : { ...location, file };
   });
 
-  // An ID the test already has gets the next free suffix, and this copy's
-  // references follow it.
+  // An ID the test already has gets the next suffix that neither the test nor
+  // this copy uses, and this copy's references follow it.
+  const ownIds = new Set<string>(block.map((included) => included?.stepId).filter(Boolean));
+  const renames = new Map<string, string>();
   for (const included of block) {
     const id = included?.stepId;
     if (!id) continue;
@@ -197,11 +215,18 @@ async function includeOne(context: Context, step: any, chain: { key: string; lab
       continue;
     }
     let suffix = 2;
-    while (used.has(`${id}-${suffix}`)) suffix++;
+    while (used.has(`${id}-${suffix}`) || ownIds.has(`${id}-${suffix}`)) suffix++;
     const next = `${id}-${suffix}`;
     used.add(next);
-    for (const other of block) renameStepId(other, id, next);
+    renames.set(id, next);
     included.stepId = next;
+  }
+  if (renames.size) {
+    // Longest first, so `a-2` isn't read as `a` followed by `-2`.
+    const ids = [...renames.keys()].sort((x, y) => y.length - x.length);
+    const escaped = ids.map((id) => id.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|");
+    const pattern = new RegExp(`\\$\\$steps\\.(${escaped})(?![\\w\\-~])`, "g");
+    for (const included of block) renameStepIds(included, renames, pattern);
   }
 
   let expanded: any[];

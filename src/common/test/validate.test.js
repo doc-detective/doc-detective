@@ -2126,6 +2126,18 @@ import { schemas } from "../dist/index.js";
         }
       });
 
+      it("rejects a second action beside includeSteps, with or without a forbidden key", function () {
+        for (const extra of [{}, { stepId: "x" }]) {
+          const result = validate({ schemaKey: "step_v3", object: { includeSteps: "a.spec.json", wait: 1, ...extra } });
+          expect(result.valid, JSON.stringify(extra)).to.be.false;
+        }
+      });
+
+      it("still allows stepId on every other action", function () {
+        const result = validate({ schemaKey: "step_v3", object: { wait: 1, stepId: "x", onFail: [{ continue: true }] } });
+        expect(result.valid, result.errors).to.be.true;
+      });
+
       it("lets a goTo URL start with a $$with reference", function () {
         const result = validate({ schemaKey: "step_v3", object: { goTo: "$$with.baseUrl/login" } });
         expect(result.valid, result.errors).to.be.true;

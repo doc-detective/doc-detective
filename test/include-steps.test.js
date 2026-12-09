@@ -103,6 +103,22 @@ describe("includeSteps", function () {
       assert.deepEqual(specs[0].tests[0].steps.map((s) => s.stepId), ["go-2", "go"]);
     });
 
+    it("keeps references to two included steps apart when one's new ID is the other's", async function () {
+      write("shared/s.spec.json", spec({
+        steps: [
+          { stepId: "a", runShell: "echo a" },
+          { stepId: "a-2", runShell: "echo $$steps.a.outputs.stdio $$steps.a-2.outputs.stdio" },
+          { runShell: "echo jump", onFail: [{ goToStep: "a" }, { goToStep: "a-2" }] },
+        ],
+      }));
+      const main = write("main.spec.json", spec({ steps: [{ stepId: "a", runShell: "echo own" }, { includeSteps: "shared/s.spec.json" }] }));
+      const { specs } = await parse(main);
+      const steps = specs[0].tests[0].steps;
+      assert.deepEqual(steps.map((s) => s.stepId), ["a", "a-3", "a-2", undefined]);
+      assert.equal(steps[2].runShell, "echo $$steps.a-3.outputs.stdio $$steps.a-2.outputs.stdio");
+      assert.deepEqual(steps[3].onFail, [{ goToStep: "a-3" }, { goToStep: "a-2" }]);
+    });
+
     it("expands nested includes, forwarding with values", async function () {
       write("shared/inner.spec.json", spec({ steps: [{ runShell: "echo inner $$with.user" }] }));
       write("shared/outer.spec.json", spec({ steps: [{ includeSteps: { path: "inner.spec.json", with: { user: "$$with.user" } } }, shell("outer")] }));
@@ -182,6 +198,37 @@ describe("includeSteps", function () {
       const main = write("main.spec.json", spec({ steps: [{ includeSteps: { path: "shared.spec.json", with: { user: "a" } } }] }));
       const { specs, problems } = await parse([shared, main]);
       assert.deepEqual(problems, []);
+      assert.deepEqual(specs.map((s) => path.basename(s.contentPath)), ["main.spec.json"]);
+    });
+
+    it("doesn't expand a $$with test in the input on its own, so a typed field can take a forwarded value", async function () {
+      write("inner.spec.json", spec({ steps: [{ wait: "$$with.waitMs" }] }));
+      const outer = write("outer.spec.json", spec({ steps: [{ includeSteps: { path: "inner.spec.json", with: { waitMs: "$$with.waitMs" } } }] }));
+      const main = write("main.spec.json", spec({ steps: [{ includeSteps: { path: "outer.spec.json", with: { waitMs: 5 } } }] }));
+      const { specs, config } = await parse([outer, main]);
+      assert.deepEqual(config._invalidSpecs ?? [], []);
+      assert.deepEqual(specs.map((s) => path.basename(s.contentPath)), ["main.spec.json"]);
+      assert.deepEqual(specs[0].tests[0].steps.map((s) => s.wait), [5]);
+    });
+
+    it("drops an included $$with test whose spec sets its own contentPath", async function () {
+      const shared = write("shared.spec.json", { contentPath: "docs/page.md", ...spec({ steps: [{ runShell: "echo $$with.user" }] }) });
+      const main = write("main.spec.json", spec({ steps: [{ includeSteps: { path: "shared.spec.json", with: { user: "a" } } }] }));
+      const { specs, config } = await parse([shared, main]);
+      const resolved = await resolveTests({ config, detectedTests: specs });
+      assert.deepEqual(config._invalidSpecs ?? [], []);
+      assert.equal(resolved.specs.length, 1);
+    });
+
+    it("drops an included $$with test that the run reaches through a symlink", async function () {
+      const shared = write("shared.spec.json", spec({ steps: [{ runShell: "echo $$with.user" }] }));
+      try {
+        fs.symlinkSync(shared, path.join(dir, "alias.spec.json"), "file");
+      } catch {
+        this.skip(); // Windows without the symlink privilege.
+      }
+      const main = write("main.spec.json", spec({ steps: [{ includeSteps: { path: "alias.spec.json", with: { user: "a" } } }] }));
+      const { specs } = await parse([shared, main]);
       assert.deepEqual(specs.map((s) => path.basename(s.contentPath)), ["main.spec.json"]);
     });
 

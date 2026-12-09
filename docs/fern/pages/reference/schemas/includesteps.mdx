@@ -24,3 +24,16 @@ includeSteps | one of:<br/>- string<br/>- object([Include steps (detailed)](/ref
   "includeSteps": "shared/sign-in.spec.yaml"
 }
 ```
+
+```json
+{
+  "includeSteps": {
+    "path": "shared/auth.spec.yaml",
+    "testId": "sign-in",
+    "with": {
+      "user": "admin",
+      "password": "$ADMIN_PASSWORD"
+    }
+  }
+}
+```

@@ -1534,14 +1534,8 @@ function summarizeSchemaErrors(rawErrors: ErrorObject[] = [], object: any, rootS
   // is false". The rest group by path.
   const forbidden = new Map<string, Set<string>>();
   const byPath = new Map<string, any[]>();
-  // A branch that lacks a key it requires doesn't apply, so the keys it
-  // forbids, such as includeSteps' stepId, aren't the problem.
-  const missedBranches = errorObjects
-    .filter((error) => error.keyword === "required")
-    .map((error) => error.schemaPath.replace(/required$/, ""));
   for (const error of errorObjects) {
     if (error.keyword === "false schema") {
-      if (missedBranches.some((branch) => error.schemaPath.startsWith(`${branch}properties/`))) continue;
       // The root has no parent, so it groups alone under "#", which no
       // instancePath can be, rather than as a choice beside its own keys.
       const parent = error.instancePath ? error.instancePath.replace(/\/[^/]*$/, "") : "#";

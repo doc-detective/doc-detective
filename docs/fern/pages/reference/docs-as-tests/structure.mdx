@@ -181,9 +181,54 @@ An [`includeSteps`](/docs/actions/includesteps) step puts another test's steps i
 
 <Markdown src="examples/structure-include-steps/_variants.mdx" />
 
+The included spec:
+
+```json title="open-cookies.spec.json"
+{
+  "tests": [
+    {
+      "testId": "open-cookies",
+      "description": "Open the cookies page. Other tests include these steps.",
+      "steps": [
+        {
+          "goTo": "http://localhost:8092/cookies"
+        }
+      ]
+    }
+  ]
+}
+```
+
 When the file has more than one test, name one with `testId`. `with` gives values to the `$$with.<key>` references in the included steps, so one shared test serves several uses:
 
 <Markdown src="examples/structure-include-steps-with/_variants.mdx" />
+
+The included spec, with two tests:
+
+```json title="session.spec.json"
+{
+  "tests": [
+    {
+      "testId": "set-session",
+      "description": "Set the named cookie. `with` gives its name and value.",
+      "steps": [
+        {
+          "goTo": "http://localhost:8092/cookies/set/$$with.name/$$with.value"
+        }
+      ]
+    },
+    {
+      "testId": "open-cookies",
+      "description": "Open the cookies page.",
+      "steps": [
+        {
+          "goTo": "http://localhost:8092/cookies"
+        }
+      ]
+    }
+  ]
+}
+```
 
 ### What detection finds
 

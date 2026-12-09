@@ -177,20 +177,30 @@
     },
     {
       "testId": "if-false",
-      "description": "The include's `if` fails, so its steps skip.",
+      "description": "The include's `if` fails, so its steps skip. The included step exits 1, so the test FAILs if it runs.",
       "steps": [
         {
-          "includeSteps": "shared/echo.spec.json",
+          "includeSteps": {
+            "path": "shared/fails.spec.json",
+            "with": {
+              "command": "exit 1"
+            }
+          },
           "if": "$$platform == nonexistentos"
         }
       ]
     },
     {
       "testId": "unsafe",
-      "description": "`unsafe: true` marks the included steps unsafe, so they skip without `allowUnsafeSteps`.",
+      "description": "`unsafe: true` marks the included steps unsafe, so they skip without `allowUnsafeSteps`. The included step exits 1, so the test FAILs if it runs.",
       "steps": [
         {
-          "includeSteps": "shared/echo.spec.json",
+          "includeSteps": {
+            "path": "shared/fails.spec.json",
+            "with": {
+              "command": "exit 1"
+            }
+          },
           "unsafe": true
         }
       ]
