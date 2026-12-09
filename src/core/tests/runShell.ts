@@ -98,7 +98,7 @@ async function runShell({
     if (ran.notRunning) {
       processRegistry?.delete(live.name);
       result.status = "FAIL";
-      result.description = `Couldn't find a running process named \`${live.name}\`. Start it with \`startSurface\` or a \`background\` step first.`;
+      result.description = `Couldn't run the command in \`${live.name}\`, because the shell had exited. Start it again with \`startSurface\` or a \`background\` step.`;
       return result;
     }
     result.outputs.stdio.stdout = ran.stdout.replace(/\r?\n$/, "");

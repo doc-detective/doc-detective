@@ -327,7 +327,9 @@ async function runCode({
       code.surface === undefined
         ? { shell, timeout: code.timeout, workingDirectory: code.workingDirectory }
         : { surface: code.surface, timeout: code.timeout, workingDirectory: code.workingDirectory };
-    const call = liveKind === "powershell" ? "& " : "";
+    // Only a template that starts with a placeholder (a program path) gets it,
+    // so a custom one that calls a cmdlet still parses.
+    const call = (template: string) => (liveKind === "powershell" && template.startsWith("{") ? "& " : "");
 
     let compiled: any;
     if (language.compile) {
@@ -336,7 +338,7 @@ async function runCode({
         step: {
           runShell: {
             ...shellOptions,
-            command: call + expandCommand(language.compile, values, platform),
+            command: call(language.compile) + expandCommand(language.compile, values, platform),
             exitCodes: [0],
           },
         },
@@ -374,7 +376,7 @@ async function runCode({
     // `path` absolute; a relative one (programmatic runStep) joins `directory`.
     const runShellOptions: any = {
       ...shellOptions,
-      command: call + expandCommand(language.run, values, platform),
+      command: call(language.run) + expandCommand(language.run, values, platform),
       args: code.args,
       exitCodes: code.exitCodes,
       maxVariation: code.maxVariation,

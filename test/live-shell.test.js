@@ -287,7 +287,10 @@ describe("live shell surfaces", function () {
         processRegistry: registry,
       });
       assert.equal(result.status, "FAIL");
-      assert.match(result.description, /^Couldn't find a running process named `gone`\./);
+      assert.equal(
+        result.description,
+        "Couldn't run the command in `gone`, because the shell had exited. Start it again with `startSurface` or a `background` step."
+      );
       assert.equal(registry.has("gone"), false);
     });
   });

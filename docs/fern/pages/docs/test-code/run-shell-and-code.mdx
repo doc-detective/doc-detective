@@ -226,7 +226,7 @@ Each `runShell` and `runCode` step normally runs in a new process, so a `cd` or 
 Keep these in mind:
 
 - The shell must be `bash`, `sh`, `zsh`, `dash`, `ksh`, `powershell`, or `pwsh`, started without `tty`. You can also start it with a `runShell` step's `background`.
-- With `surface`, Doc Detective doesn't replace `$NAME` in the command, so the shell expands its own variables.
+- With `surface`, Doc Detective joins `args` to the command as written and doesn't replace `$NAME` in either, so the shell expands its own variables and splits the words.
 - In `runCode`, `bash` code in an sh-family shell and `powershell` code in a PowerShell shell run inside the shell, so what they change stays. Other languages run as a program the shell starts, in its folder and with its variables.
 - With `surface`, `workingDirectory` changes the shell's folder, and later steps keep running there.
 - In an sh-family shell, a command's stdin is empty, so a prompt such as `read` gets end of file.

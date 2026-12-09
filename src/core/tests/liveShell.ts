@@ -167,11 +167,11 @@ async function runInLiveShell({
   env?: Record<string, string>;
 }): Promise<LiveShellResult> {
   const bg = entry.bg;
-  const none = { stdout: "", stderr: "", exitCode: null, ended: true, timedOut: false, notRunning: true };
+  const none = (): LiveShellResult => ({ stdout: "", stderr: "", exitCode: null, ended: true, timedOut: false, notRunning: true });
   // A shell that already exited (say, after a `type` step sent `exit`).
   // A settled `exited` wins the race, because its handler queues first.
   const pending = Symbol();
-  if ((await Promise.race([bg.exited, Promise.resolve(pending)])) !== pending) return none;
+  if ((await Promise.race([bg.exited, Promise.resolve(pending)])) !== pending) return none();
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "doc-detective-shell-"));
   const file = path.join(dir, `command${extension ?? (kind === "sh" ? ".sh" : ".ps1")}`);
   fs.writeFileSync(file, script);
@@ -205,7 +205,7 @@ async function runInLiveShell({
     const timedOut = new Promise<"timeout">((resolve) => {
       timer = setTimeout(() => resolve("timeout"), timeoutMs);
     });
-    if (bg.write(liveShellLine({ kind, nonce, file, args, workingDirectory, env }) + "\n") === false) return none;
+    if (bg.write(liveShellLine({ kind, nonce, file, args, workingDirectory, env }) + "\n") === false) return none();
     const outcome = await Promise.race([finished, exited, timedOut]);
     let stdout = text("stdout");
     let stderr = text("stderr");
@@ -219,12 +219,12 @@ async function runInLiveShell({
       return { stdout: out.text, stderr: err.text, exitCode: out.code ?? null, ended: false, timedOut: false, notRunning: false };
     }
     // The shell exited before printing its end markers. Let the last chunks
-    // of its pipes arrive first: 50 ms covers a local pipe's final reads.
-    await new Promise((resolve) => setTimeout(resolve, 50));
+    // of its pipes arrive first: 100 ms leaves room for a loaded CI runner.
+    await new Promise((resolve) => setTimeout(resolve, 100));
     stdout = text("stdout");
     stderr = text("stderr");
     // Without this command's start marker, the shell ended before running it.
-    if (!stdout.includes(`__DD_S_${nonce}__`)) return none;
+    if (!stdout.includes(`__DD_S_${nonce}__`)) return none();
     return {
       stdout: between(stdout, nonce, true).text,
       stderr: between(stderr, nonce, false).text,
