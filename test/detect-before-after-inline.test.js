@@ -4,6 +4,7 @@ import os from "node:os";
 import assert from "node:assert/strict";
 import { detectTests, parseTests } from "../dist/core/detectTests.js";
 import { setConfig } from "../dist/core/config.js";
+import { resolvePaths } from "../dist/core/files.js";
 
 // ADR 01261: a test's `before` and `after` take inline steps as well as a path.
 // Inline steps merge exactly like a named file's: `before` first, `after` last
@@ -31,6 +32,24 @@ describe("detectTests: inline before and after steps", function () {
     return parseTests({ config, files: [file] });
   }
   const label = (s) => s.runShell ?? s.goTo ?? s.screenshot;
+
+  it("leaves an `after` key inside script args untouched", async function () {
+    const config = await setConfig({ config: { logLevel: "silent" } });
+    const spec = {
+      tests: [
+        {
+          steps: [
+            { runBrowserScript: { script: "return 1", args: [{ after: [{ screenshot: "literal.png" }] }] } },
+          ],
+          after: [{ screenshot: "cleanup.png" }],
+        },
+      ],
+    };
+    await resolvePaths({ config, object: spec, filePath: path.join(tmpDir, "x.spec.json") });
+    const test = spec.tests[0];
+    assert.equal(test.steps[0].runBrowserScript.args[0].after[0].screenshot, "literal.png");
+    assert.ok(path.isAbsolute(test.after[0].screenshot));
+  });
 
   it("keeps the cleanup marker when a YAML anchor reuses the after steps elsewhere", async function () {
     const spec = write(

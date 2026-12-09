@@ -157,6 +157,7 @@ async function resolvePaths({
   nested = false,
   objectType,
   isStep = false,
+  isTest = false,
 }: {
   config: any;
   object: any;
@@ -164,6 +165,7 @@ async function resolvePaths({
   nested?: boolean;
   objectType?: string;
   isStep?: boolean;
+  isTest?: boolean;
 }) {
   // Config properties that contain paths. Not `output` or `cacheDir`: the
   // CLI anchors those itself, keeping `-` and a trailing separator (ADR 01192).
@@ -317,10 +319,10 @@ async function resolvePaths({
             filePath: filePath,
             nested: true,
             objectType: objectType,
-            // A test's inline `before`/`after` steps are steps too (ADR 01261).
-            isStep:
-              property === "steps" ||
-              (objectType === "spec" && (property === "before" || property === "after")),
+            // A test's inline `before`/`after` steps are steps too (ADR 01261),
+            // but not an `after` key nested in arbitrary data like script args.
+            isStep: property === "steps" || (isTest && (property === "before" || property === "after")),
+            isTest: objectType === "spec" && property === "tests",
           });
         } else if (
           typeof item === "string" &&
