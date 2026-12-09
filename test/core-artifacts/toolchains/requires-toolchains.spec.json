@@ -1,0 +1,67 @@
+{
+  "specId": "requires-toolchains",
+  "description": "A `requires` command that a pin ships is downloaded, not skipped (ADR 01260). Each test runs one case of toolchains-nested.cjs.",
+  "runOn": [
+    {
+      "platforms": [
+        "windows",
+        "mac",
+        "linux"
+      ]
+    }
+  ],
+  "tests": [
+    {
+      "testId": "requires-go-managed",
+      "description": "Under `managed`, `requires: [\"go\"]` with no Go on PATH runs on the pinned Go.",
+      "steps": [
+        {
+          "runShell": {
+            "command": "node test/core-artifacts/toolchains/toolchains-nested.cjs requires-go-managed",
+            "workingDirectory": "../../..",
+            "timeout": 1800000
+          }
+        }
+      ]
+    },
+    {
+      "testId": "requires-go-auto",
+      "description": "Under `auto`, `requires: [\"go\"]` with no Go on PATH runs on the pinned Go.",
+      "steps": [
+        {
+          "runShell": {
+            "command": "node test/core-artifacts/toolchains/toolchains-nested.cjs requires-go-auto",
+            "workingDirectory": "../../..",
+            "timeout": 1800000
+          }
+        }
+      ]
+    },
+    {
+      "testId": "requires-installed",
+      "description": "Under `installed`, `requires: [\"go\"]` with no Go on PATH skips.",
+      "steps": [
+        {
+          "runShell": {
+            "command": "node test/core-artifacts/toolchains/toolchains-nested.cjs requires-installed",
+            "workingDirectory": "../../..",
+            "timeout": 1800000
+          }
+        }
+      ]
+    },
+    {
+      "testId": "requires-unknown",
+      "description": "A command no pin ships still skips.",
+      "steps": [
+        {
+          "runShell": {
+            "command": "node test/core-artifacts/toolchains/toolchains-nested.cjs requires-unknown",
+            "workingDirectory": "../../..",
+            "timeout": 1800000
+          }
+        }
+      ]
+    }
+  ]
+}

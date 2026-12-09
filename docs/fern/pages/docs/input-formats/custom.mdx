@@ -185,6 +185,32 @@ Add patterns for RST-style directives in Markdown:
 }
 ```
 
+### Run code blocks in more languages
+
+The built-in Markdown rule turns only `bash`, `python`, `py`, `javascript`, and `js` code blocks into [`runCode`](/docs/actions/runcode) steps. Code blocks in other languages don't run, even ones `runCode` supports. To run them, extend `markdown` with a rule that lists the languages:
+
+```json
+{
+  "fileTypes": [
+    {
+      "extends": "markdown",
+      "markup": [
+        {
+          "name": "runSdkSamples",
+          "codeBlock": { "language": ["go", "ts"], "metaExcludes": "testIgnore" },
+          "captures": ["language", "content"],
+          "actions": [{ "unsafe": true, "runCode": { "language": "$1", "code": "$2" } }]
+        }
+      ]
+    }
+  ]
+}
+```
+
+List each tag as your docs write it, such as `ts` or `typescript`. A tag can be any [built-in language](/docs/actions/runcode#languages), a short name, or a language you add in [`codeLanguages`](/docs/actions/runcode#add-or-change-a-language). A block tagged `testIgnore`, as in ` ```go testIgnore `, doesn't run.
+
+Steps from this rule are unsafe, like the built-in rule's steps. They run only when you set `allowUnsafeSteps` to `true` or pass `--allow-unsafe`. Otherwise they're skipped.
+
 ## Running files as shell commands
 
 Not every custom file type contains inline tests or markup patterns. Sometimes the file itself is the test: a script, a notebook, or any file you'd normally run from a shell. For these cases, define an executable file type that maps an extension to a `runShell` command. Doc Detective turns each matching file into a single test with one `runShell` step. Pointing it at the file then runs the file and asserts that it exits cleanly.

@@ -26,7 +26,7 @@ Install the lazy-installed runtime assets: npm packages, browser binaries, and (
 doc-detective install all [options]
 ```
 
-This is the recommended way to prepare a fresh environment or container image for running tests without first-run delays. It excludes agent tools (`install agents`, which needs an interactive picker) and the mobile toolchains (`install android`, whose multi-GB downloads stay opt-in, and `install ios`, which is macOS-only). Install those groups separately.
+This is the recommended way to prepare a fresh environment or container image for running tests without first-run delays. It excludes agent tools (`install agents`, which needs an interactive picker) and the mobile toolchains (`install android`, whose multi-GB downloads stay opt-in, and `install ios`, which is macOS-only). It also excludes the `runCode` language toolchains (`install languages`). Install those groups separately.
 
 ### `install agents`
 
@@ -198,9 +198,35 @@ If the first-use build fails, the run warns and Appium builds WebDriverAgent dur
 
 </Note>
 
+### `install languages`
+
+Download the language toolchains that [`runCode`](/docs/actions/runcode#where-toolchains-come-from) steps use, so the first run doesn't wait for them.
+
+```bash
+doc-detective install languages [names...] [options]
+```
+
+Each name is a built-in language, such as `go` or `csharp`, its short name, such as `py`, or a [`codeLanguages`](/docs/actions/runcode#add-or-change-a-language) key that sets `tools`. With no names, the command downloads the toolchain of every built-in language that has one. `bash`, `javascript`, and `typescript` need none. Languages that share a toolchain, such as `java` and `kotlin`, download it once.
+
+Toolchains go into `<cacheDir>/tools`. A toolchain already in the cache isn't downloaded again unless you pass `--force`. On Intel Macs, Python, Go, Java, C#, Ruby, and Rust download through mise, as Ruby does on Windows. Other languages, and every language on other platforms such as Windows on Arm, fail with a message that names the platform. A `codeLanguages` key's `tools` download through mise too.
+
+```text
+$ doc-detective install languages go py
+  [tool] go — installed @ 1.27.4
+  [tool] python — already-up-to-date @ 3.13.18
+```
+
+A name that isn't a built-in language or a `codeLanguages` key with `tools` exits `2` and installs nothing:
+
+```text
+Couldn't install `kotln`. Use a built-in language (`bash`, `c`, `cpp`, …) or a `codeLanguages` key that sets `tools`.
+```
+
+A failed download reports the toolchain as `failed`, with the cause, and the command exits `1`.
+
 ### `install status`
 
-Report what's currently installed in the cache directory versus what the current Doc Detective version expects.
+Report what's currently installed in the cache directory versus what the current Doc Detective version expects. Downloaded language toolchains appear as `[tool]` rows.
 
 ```bash
 doc-detective install status [options]
@@ -210,7 +236,7 @@ Because `status` only reads the cache, it accepts `--cache-dir` and `--config` b
 
 ## Shared options
 
-`all`, `browsers`, `runtime`, `bash`, `android`, and `ios` take these options:
+`all`, `browsers`, `runtime`, `bash`, `android`, `ios`, and `languages` take these options:
 
 | Option | Description |
 |--------|-------------|

@@ -140,7 +140,13 @@ async function evaluateImplicitAssertions(
       continue;
     }
 
-    const ok = await evaluateAssertion(spec.statement, context);
+    // Bind `$VAR` as data, as guards do (ADR 01264). The record keeps the
+    // authored statement, so a variable's value never reaches the report.
+    const env: Record<string, string> = Object.create(null);
+    const ok = await evaluateAssertion(bindGuardEnvs(spec.statement, env), {
+      ...context,
+      env,
+    });
     let result: ImplicitAssertionRecord["result"];
     if (ok) {
       result = "PASS";
@@ -290,7 +296,7 @@ async function evaluateCustomAssertions(args: {
 type GuardCondition = string | string[];
 
 /**
- * Bind `$VAR` environment variables in a guard condition as data (ADR 01259).
+ * Bind `$VAR` environment variables in a guard condition as data (ADR 01264).
  * Guards run before `runStep`'s own substitution, so without this a value
  * exported by an earlier test's `variables` could never gate a later spec,
  * test, step, or routing entry.
@@ -300,14 +306,28 @@ type GuardCondition = string | string[];
  * `env`. The evaluator then inserts it as an escaped string literal, like any
  * `$$` value, so a value from an external lookup can never become code. A
  * `$NAME` inside a larger string literal, an unset variable, and the `$name` of
- * a `$$name` expression stay as written, so the condition fails closed.
+ * a `$$name` expression stay as written. A bare unset `$NAME` is an undefined
+ * name, so the condition is false; quoted, it's compared as literal text.
  * `replaceEnvs` reads each value, so it's masked in output like any other
  * substitution.
  */
 function bindGuardEnvs(condition: string, env: Record<string, string>): string {
   const bind = (name: string): boolean => {
-    if (!(Object.hasOwn(process.env, name) && process.env[name])) return false;
-    const value = replaceEnvs(`$${name}`);
+    if (!Object.hasOwn(process.env, name)) return false;
+    // `replaceEnvs` leaves an empty value unsubstituted; bind it as "".
+    let value: any;
+    try {
+      value = process.env[name] === "" ? "" : replaceEnvs(`$${name}`);
+    } catch {
+      // A value that references itself, directly or through others, expands
+      // without end. Leave it unbound, so the condition fails closed.
+      return false;
+    }
+    // `replaceEnvs` parses "null" to null; bind it back as text.
+    if (value === null) {
+      env[name] = "null";
+      return true;
+    }
     if (typeof value !== "string") return false;
     env[name] = value;
     return true;
@@ -322,8 +342,15 @@ function bindGuardEnvs(condition: string, env: Record<string, string>): string {
       while (j < condition.length && condition[j] !== ch) {
         j += condition[j] === "\\" ? 2 : 1;
       }
-      const whole = /^\$([a-zA-Z0-9_]+)$/.exec(condition.slice(i + 1, j));
-      out += whole && bind(whole[1]) ? `$$env.${whole[1]}` : condition.slice(i, j + 1);
+      // An unclosed quote never binds.
+      const whole = j < condition.length ? /^\$([a-zA-Z0-9_]+)$/.exec(condition.slice(i + 1, j)) : null;
+      // Only an unset name stays literal text. A set one that can't bind (a
+      // JSON object or array, or a value that expands without end) stays an
+      // unresolved reference, so the condition fails closed.
+      if (whole) bind(whole[1]);
+      out += whole && Object.hasOwn(process.env, whole[1])
+        ? `$$env.${whole[1]}`
+        : condition.slice(i, j + 1);
       i = j + 1;
       continue;
     }
@@ -334,7 +361,11 @@ function bindGuardEnvs(condition: string, env: Record<string, string>): string {
     }
     if (ch === "$") {
       const bare = /^\$([a-zA-Z0-9_]+)(?![a-zA-Z0-9_$])/.exec(condition.slice(i));
-      if (bare && bind(bare[1])) {
+      if (bare) {
+        // An unbound name (unset, or a JSON object) stays an unresolved
+        // `$$env` reference, so the condition fails closed even when a word
+        // operator would otherwise quote it as text.
+        bind(bare[1]);
         out += `$$env.${bare[1]}`;
         i += bare[0].length;
         continue;
@@ -385,7 +416,7 @@ async function evaluateGuard(
   } else {
     raw = [];
   }
-  const env: Record<string, string> = {};
+  const env: Record<string, string> = Object.create(null);
   const conditions = raw
     .map((c) => bindGuardEnvs(c.trim(), env))
     .filter((c) => c.length > 0);
@@ -424,6 +455,20 @@ function guardReferencesSteps(
         : [];
   return conditions.some(
     (c) => typeof c === "string" && c.includes("$$steps.")
+  );
+}
+
+/**
+ * Whether a guard reads an environment variable (`$NAME`, not `$$meta`). Such a
+ * test guard is checked when the test starts, so it sees variables that
+ * earlier work (a `beforeAll` spec) set.
+ */
+function guardReferencesEnv(
+  ifValue: GuardCondition | undefined | null
+): boolean {
+  const conditions = typeof ifValue === "string" ? [ifValue] : Array.isArray(ifValue) ? ifValue : [];
+  return conditions.some(
+    (c) => typeof c === "string" && /(^|[^$])\$[a-zA-Z0-9_]/.test(c)
   );
 }
 
@@ -724,6 +769,7 @@ export {
   evaluateCustomAssertions,
   evaluateGuard,
   guardReferencesSteps,
+  guardReferencesEnv,
   customAssertionsReferenceSteps,
   resolveStepRouting,
   resolveTestRouting,

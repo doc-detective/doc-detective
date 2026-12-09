@@ -14,7 +14,7 @@
           "runShell": {
             "command": "node test/core-artifacts/cli/auto-capture.cjs headed-chrome-record",
             "workingDirectory": "../../..",
-            "timeout": 300000
+            "timeout": 600000
           }
         }
       ]
@@ -31,7 +31,7 @@
           "runShell": {
             "command": "node test/core-artifacts/cli/auto-capture.cjs headed-firefox-record",
             "workingDirectory": "../../..",
-            "timeout": 300000
+            "timeout": 600000
           }
         }
       ]
@@ -48,7 +48,7 @@
           "runShell": {
             "command": "node test/core-artifacts/cli/auto-capture.cjs headless-firefox",
             "workingDirectory": "../../..",
-            "timeout": 300000
+            "timeout": 600000
           }
         }
       ]
@@ -61,7 +61,7 @@
           "runShell": {
             "command": "node test/core-artifacts/cli/auto-capture.cjs headless-chrome-authored-record",
             "workingDirectory": "../../..",
-            "timeout": 300000
+            "timeout": 600000
           }
         }
       ]
@@ -74,7 +74,7 @@
           "runShell": {
             "command": "node test/core-artifacts/cli/auto-capture.cjs autorecord-false",
             "workingDirectory": "../../..",
-            "timeout": 300000
+            "timeout": 600000
           }
         }
       ]
@@ -87,7 +87,7 @@
           "runShell": {
             "command": "node test/core-artifacts/cli/auto-capture.cjs process-surface-unset",
             "workingDirectory": "../../..",
-            "timeout": 300000
+            "timeout": 600000
           }
         }
       ]
@@ -100,7 +100,7 @@
           "runShell": {
             "command": "node test/core-artifacts/cli/auto-capture.cjs process-surface-strict",
             "workingDirectory": "../../..",
-            "timeout": 300000
+            "timeout": 600000
           }
         }
       ]

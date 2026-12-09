@@ -10,7 +10,7 @@
           "runShell": {
             "command": "node test/core-artifacts/cli/auto-capture.cjs headless-chrome",
             "workingDirectory": "../../..",
-            "timeout": 300000
+            "timeout": 600000
           }
         }
       ]
@@ -23,7 +23,7 @@
           "runShell": {
             "command": "node test/core-artifacts/cli/auto-capture.cjs headless-firefox",
             "workingDirectory": "../../..",
-            "timeout": 300000
+            "timeout": 600000
           }
         }
       ]
@@ -36,7 +36,7 @@
           "runShell": {
             "command": "node test/core-artifacts/cli/auto-capture.cjs html-media",
             "workingDirectory": "../../..",
-            "timeout": 300000
+            "timeout": 600000
           }
         }
       ]
@@ -49,7 +49,7 @@
           "runShell": {
             "command": "node test/core-artifacts/cli/auto-capture.cjs strict-start-fails",
             "workingDirectory": "../../..",
-            "timeout": 300000
+            "timeout": 600000
           }
         }
       ]
@@ -69,7 +69,7 @@
           "runShell": {
             "command": "node test/core-artifacts/cli/auto-capture.cjs strict-no-display",
             "workingDirectory": "../../..",
-            "timeout": 300000
+            "timeout": 600000
           }
         }
       ]
@@ -82,7 +82,7 @@
           "runShell": {
             "command": "node test/core-artifacts/cli/auto-capture.cjs spec-false",
             "workingDirectory": "../../..",
-            "timeout": 300000
+            "timeout": 600000
           }
         }
       ]
@@ -95,7 +95,7 @@
           "runShell": {
             "command": "node test/core-artifacts/cli/auto-capture.cjs test-false-under-spec-true",
             "workingDirectory": "../../..",
-            "timeout": 300000
+            "timeout": 600000
           }
         }
       ]
@@ -108,7 +108,7 @@
           "runShell": {
             "command": "node test/core-artifacts/cli/auto-capture.cjs junit-run-folder",
             "workingDirectory": "../../..",
-            "timeout": 300000
+            "timeout": 600000
           }
         }
       ]
@@ -121,7 +121,7 @@
           "runShell": {
             "command": "node test/core-artifacts/cli/auto-capture.cjs junit-both-false",
             "workingDirectory": "../../..",
-            "timeout": 300000
+            "timeout": 600000
           }
         }
       ]

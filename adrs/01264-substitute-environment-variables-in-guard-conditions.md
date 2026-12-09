@@ -59,30 +59,74 @@ an external lookup, such as `"+(code)+"`, run as code in the runner. A set
 rewritten to an internal `$$env.NAME` reference. The evaluator inserts that
 value as an escaped string literal, as it does for every `$$` value. The
 existing `replaceEnvs` reads each value, so it's masked like any other
-substitution.
+substitution. A set variable binds even when its value is empty. A value of
+`null` binds as `null`.
 
-These stay as written, so the condition fails closed:
+Custom `assertions` are conditions too, so they bind the same way. The step
+record keeps the authored statement, such as `$SEATS >= 18`, not the value.
 
-- An unset variable.
+More changes keep values as data on every path:
+
+- `runStep` substitutes environment variables into the whole step. It now
+  leaves the step's `if`, its `assertions`, and its routing entries' `if`
+  alone, in string and array form. Before, routing entries reached the evaluator with raw values already spliced in. So a
+  quoted `"$NAME"` in a routing entry could run a value as code. That predated
+  this ADR, and a fixture now covers it.
+- The evaluator decides whether to compile an expression from the author's
+  text, not the resolved text. A condition that's only a reference, such as
+  `$FLAG` or `$$steps.a.outputs.stdio.stdout`, resolves to its value. Before, a
+  value containing operator text, such as `(x = 1) == 1`, was compiled and run.
+- `replaceEnvs` inserts values with a function replacer, so `$&`, `$$`, and
+  similar sequences in a value stay literal.
+- The evaluator replaces `$$` references in one pass over the author's text.
+  Before, each replacement ran over the partly rewritten text, so a value
+  that looked like a `$$` reference pulled a second value in as code.
+- The bound values live in a map with no prototype, so an unset name such as
+  `$constructor` can't resolve to an inherited property.
+
+These stay as written:
+
+- A quoted `"$NAME"` that's unset.
 - A `$NAME` inside a larger string literal, such as `"id-$NAME"`.
-- A variable whose value parses as a JSON object.
 - The `$name` inside a `$$name` runtime expression.
+
+A bare `$NAME` that's unset becomes an unresolved reference. So does a bare or
+quoted one that's set but can't bind. That's a JSON object or array, or a value
+that refers to itself and expands without end. The condition is then false, even
+with a word operator such as `matches` or `contains`. A quoted unset or
+embedded one is compared as its literal text. The result depends on the other operand. For example,
+`"$NAME" != "x"` is true, and `"$NAME" == "$NAME"` is true. The docs tell authors to write variables
+bare.
+
+A test guard that reads a `$NAME` variable is checked when the test starts, not
+when tests are registered. So it sees variables that `beforeAll` specs set. The
+first context of the test to start evaluates it, and every context of that test
+shares the answer. A test guard that reads only `$$` values, such as
+`$$platform`, is still checked at registration. Its answer can't change during
+the run, and checking it early keeps skipped tests out of the Appium pool,
+warm-up, and recording concurrency. Spec guards stay at registration.
 
 ### Consequences
 
 - Good, because a setup test (usually a `beforeAll` spec) can export a value
   that gates steps and routing entries in later tests.
-- Neutral, because spec and test guards are evaluated when tests are
-  registered, before any test runs, `beforeAll` included. They see only
-  variables set before the run starts, such as from the shell or CI. Moving
-  them to run time would change scheduling and skip reporting, so it's out of
-  scope here.
+- Good, because a test guard that reads a variable behaves the same in every
+  spec. Before, it was checked at registration unless the spec had test-level
+  routing, so a value from `beforeAll` gated tests in one spec but not another.
+- Neutral, because a test skipped by a variable guard still counts toward
+  pool and warm-up sizing, since it was registered as runnable.
+- Neutral, because spec guards are still evaluated when tests are registered,
+  before any test runs. They see only variables set before the run starts.
 - Good, because a step's `if` now behaves the same on the first attempt and on a
   `retry`.
 - Neutral, because a lone `$FLAG` now behaves like a lone `$$` value: it's
-  true when set to anything except `false` or `null`, so `no` and `0` count as
-  true. Before, it was always plain text and false. Authors should still write
-  a comparison, such as `$FLAG == true`.
+  true when set to anything except empty, `false`, `null`, or a JSON object or array.
+  So `no` and `0`
+  count as true. Before, it was always plain text and false. Authors should
+  still write a comparison, such as `$FLAG == true`.
+- Neutral, because a value that's a number, `true`, `false`, or `null` compares
+  as that value, with JavaScript's loose `==`. So `0 == false` is true. Other
+  values compare as text.
 - Neutral, because a variable can't be embedded in a larger string, such as
   `"id-$NAME"`. Authors compare the whole value or use `contains`.
 - Bad, because a condition that contained a literal `$WORD` matching a set
@@ -99,10 +143,23 @@ These stay as written, so the condition fails closed:
   `$$platform` condition with a same-named environment variable set. Injection
   tests check that a value like `"+(code)+"` never runs, whether bare, quoted,
   or inside a larger literal. Others check that quotes and backslashes in a
-  value compare as data.
+  value compare as data, that `$&` binds literally, and that an empty value
+  binds as empty.
+- `test/guard-if.test.js`: `guardReferencesEnv` detects `$NAME` and ignores
+  `$$` values, so platform-only test guards stay at registration.
+- `test/core-ordering.test.js`: a `beforeAll` spec sets a variable, and test
+  guards reading it run or skip under `concurrentRunners: 2`.
+- `test/custom-assertions.test.js`: an assertion binds `$NAME` as data, a
+  hostile value never runs, and the record keeps the authored statement.
+- `test/expressions-unit.test.js`: a lone `$$` reference whose value contains
+  operator text resolves to that text and never runs.
+- `test/core-utils-coverage.test.js`: `replaceEnvs` inserts `$&`, `$$`, and
+  similar sequences literally.
 - `test/core-artifacts/guards/guard-if-variables.spec.json`: step and routing
   permutations. Positive cases end with a step that fails unless the gated step
-  ran, so a regression fails the fixture gate instead of skipping silently.
+  ran, so a regression fails the fixture gate instead of skipping silently. A
+  hostile value loaded from `guard-if-injection.env` checks that no step `if`,
+  routing entry's `if`, or assertion runs it, in string or array form.
 
 ## Pros and Cons of the Options
 

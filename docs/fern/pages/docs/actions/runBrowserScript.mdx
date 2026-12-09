@@ -6,7 +6,7 @@ description: Execute arbitrary JavaScript in the browser page context.
 
 The `runBrowserScript` action runs a JavaScript snippet **inside the browser page under test** and captures its return value. Use it to read computed DOM state, assert on values only reachable from `window`, seed application state (such as `localStorage`), or dispatch synthetic events.
 
-It runs via the WebDriver `executeScript` endpoint, so the script has access to the page's `document`, `window`, and DOM. This is distinct from [`runCode`](/docs/actions/runcode), which runs Node, Python, or Bash on the **host machine** rather than in the browser.
+It runs via the WebDriver `executeScript` endpoint, so the script has access to the page's `document`, `window`, and DOM. This is distinct from [`runCode`](/docs/actions/runcode), which runs code in languages such as Python, TypeScript, or Go on the **host machine** rather than in the browser.
 
 > Because it requires a live page, `runBrowserScript` is a browser step. Doc Detective launches a browser context to run it, just like `goTo`, `find`, and `click`.
 
