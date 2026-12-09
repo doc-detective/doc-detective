@@ -275,45 +275,52 @@ describe("runShell articulated assertions (Phase 4a.1)", function () {
   const MARKER_MS = 4000;
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-  async function withDescendantScripts(fn) {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "dd-runshell-timeout-"));
-    const pidFile = path.join(dir, "pid");
-    try {
-      const child = path.join(dir, "child.js");
-      const parent = path.join(dir, "parent.js");
-      fs.writeFileSync(
-        child,
-        'const fs = require("fs"), path = require("path"), dir = process.argv[2];\n' +
-          'fs.writeFileSync(path.join(dir, "pid"), String(process.pid));\n' +
-          `setTimeout(() => fs.writeFileSync(path.join(dir, "marker"), "x"), ${MARKER_MS});\n`
-      );
-      fs.writeFileSync(
-        parent,
-        'require("child_process").spawn(process.execPath, [process.argv[2], process.argv[3]], { stdio: "inherit" });\n'
-      );
-      await fn({ dir, child, parent, pidFile });
-      assert.ok(fs.existsSync(pidFile), "the descendant never started");
-      await sleep(MARKER_MS + 500);
-      assert.equal(fs.existsSync(path.join(dir, "marker")), false, "the descendant kept running");
-      assert.throws(() => process.kill(Number(fs.readFileSync(pidFile, "utf8")), 0));
-    } finally {
+  // Runs fn once per entry in `timeouts`, each in a fresh folder, until the
+  // descendant has started. A later, longer timeout covers a runner too slow
+  // to start the shell and Node in time; the stop checks always run.
+  async function withDescendantScripts(fn, timeouts = [undefined]) {
+    for (const [i, timeout] of timeouts.entries()) {
+      const dir = fs.mkdtempSync(path.join(os.tmpdir(), "dd-runshell-timeout-"));
+      const pidFile = path.join(dir, "pid");
       try {
-        process.kill(Number(fs.readFileSync(pidFile, "utf8")), "SIGKILL");
-      } catch {
-        // Already stopped, or never started.
+        const child = path.join(dir, "child.js");
+        const parent = path.join(dir, "parent.js");
+        fs.writeFileSync(
+          child,
+          'const fs = require("fs"), path = require("path"), dir = process.argv[2];\n' +
+            'fs.writeFileSync(path.join(dir, "pid"), String(process.pid));\n' +
+            `setTimeout(() => fs.writeFileSync(path.join(dir, "marker"), "x"), ${MARKER_MS});\n`
+        );
+        fs.writeFileSync(
+          parent,
+          'require("child_process").spawn(process.execPath, [process.argv[2], process.argv[3]], { stdio: "inherit" });\n'
+        );
+        await fn({ dir, child, parent, pidFile }, timeout);
+        if (!fs.existsSync(pidFile) && i < timeouts.length - 1) continue;
+        assert.ok(fs.existsSync(pidFile), "the descendant never started");
+        await sleep(MARKER_MS + 500);
+        assert.equal(fs.existsSync(path.join(dir, "marker")), false, "the descendant kept running");
+        assert.throws(() => process.kill(Number(fs.readFileSync(pidFile, "utf8")), 0));
+        return;
+      } finally {
+        try {
+          process.kill(Number(fs.readFileSync(pidFile, "utf8")), "SIGKILL");
+        } catch {
+          // Already stopped, or never started.
+        }
+        fs.rmSync(dir, { recursive: true, force: true });
       }
-      fs.rmSync(dir, { recursive: true, force: true });
     }
   }
 
   async function expectDescendantStopped(command) {
-    await withDescendantScripts(async ({ dir, child, parent }) => {
+    await withDescendantScripts(async ({ dir, child, parent }, timeout) => {
       const result = await runShell({
         config,
-        step: { runShell: { command: command(parent, child, dir), timeout: 1500 } },
+        step: { runShell: { command: command(parent, child, dir), timeout } },
       });
       assert.equal(result.status, "FAIL");
-    });
+    }, [1500, 3000]);
   }
 
   it("stops a timed-out command and the processes it started", async () => {
