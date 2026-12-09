@@ -149,7 +149,6 @@ function liveShellLine({
 // in the command aborts every batch file it's called from, so then `end`,
 // called from the next line, prints them, with code 255.
 // `%` in a literal is doubled, as a batch file needs.
-// Limitation: a value or path holding `"` breaks the `set "…"` quoting.
 function cmdWrapper({
   nonce,
   file,
@@ -166,22 +165,24 @@ function cmdWrapper({
   const { vars, pathEntries } = splitEnv(env, ";");
   const lit = (value: string) => value.replace(/%/g, "%%");
   const lines = ["@echo off", `echo __DD_S_${nonce}__`, `>&2 echo __DD_S_${nonce}__`];
+  const set = vars.map(([key, value]) => [key, lit(value)]);
+  if (pathEntries.length) set.push(["PATH", `${lit(pathEntries.join(";"))};%PATH%`]);
   const restore: string[] = [];
-  // Each variable is put back after the command, unless the command changed it.
-  for (const [key, value] of vars) {
-    lines.push(`set "__dd_old_${key}=%${key}%"`, `set "${key}=${lit(value)}"`);
-    restore.push(`if "%${key}%"=="${lit(value)}" set "${key}=%__dd_old_${key}%"`, `set "__dd_old_${key}="`);
+  // Each variable is put back after the command, unless the command changed
+  // it. Values are compared with delayed expansion, so a `"` in one can't
+  // break the line, and two long PATHs can't pass cmd's 8,191-character limit.
+  for (const [key, value] of set) {
+    lines.push(`set "__dd_old_${key}=%${key}%"`, `set "${key}=${value}"`, `set "__dd_new_${key}=%${key}%"`);
   }
-  if (pathEntries.length) {
-    lines.push(`set "__dd_old_PATH=%PATH%"`, `set "PATH=${lit(pathEntries.join(";"))};%PATH%"`, `set "__dd_new_PATH=%PATH%"`);
-    // PATH is compared with delayed expansion: two long values expanded on
-    // one line can pass cmd's 8,191-character limit, which stops the batch.
+  if (set.length) {
     restore.push(
       "setlocal EnableDelayedExpansion",
-      `if "!PATH!"=="!__dd_new_PATH!" (set "__dd_same=1") else set "__dd_same="`,
-      `endlocal & set "__dd_same=%__dd_same%"`,
-      `if defined __dd_same set "PATH=%__dd_old_PATH%"`,
-      `set "__dd_old_PATH=" & set "__dd_new_PATH=" & set "__dd_same="`
+      ...set.map(([key]) => `if "!${key}!"=="!__dd_new_${key}!" (set "__dd_same_${key}=1") else set "__dd_same_${key}="`),
+      `endlocal${set.map(([key]) => ` & set "__dd_same_${key}=%__dd_same_${key}%"`).join("")}`,
+      ...set.flatMap(([key]) => [
+        `if defined __dd_same_${key} set "${key}=%__dd_old_${key}%"`,
+        `set "__dd_old_${key}=" & set "__dd_new_${key}=" & set "__dd_same_${key}="`,
+      ])
     );
   }
   if (workingDirectory) lines.push(`cd /d "${lit(workingDirectory)}" || goto :__dd_end`);
@@ -245,6 +246,8 @@ interface LiveShellResult {
   timedOut: boolean;
   // The shell had ended before the command could run.
   notRunning: boolean;
+  // Why the command didn't run, when it didn't for another reason.
+  message?: string;
 }
 
 // Run a script in a live shell. `entry` is the process registry entry, and
@@ -274,6 +277,16 @@ async function runInLiveShell({
   // A settled `exited` wins the race, because its handler queues first.
   const pending = Symbol();
   if ((await Promise.race([bg.exited, Promise.resolve(pending)])) !== pending) return none();
+  // cmd expands `%NAME%` in the lines that call the batch files, and command
+  // text has no escape for `%`.
+  if (kind === "cmd" && os.tmpdir().includes("%")) {
+    return {
+      ...none(),
+      ended: false,
+      notRunning: false,
+      message: `the temporary folder's path \`${os.tmpdir()}\` holds \`%\`. Set \`TEMP\` to a folder without \`%\`.`,
+    };
+  }
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "doc-detective-shell-"));
   const file = path.join(dir, `command${extension ?? { sh: ".sh", powershell: ".ps1", cmd: ".cmd" }[kind]}`);
   try {

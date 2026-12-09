@@ -344,13 +344,14 @@ describe("live shell surfaces", function () {
         env: { PATH: "C:\\tools\\bin;D:\\x", TOOL_HOME: "C:\\100%" },
       });
       const finish = [
-        'if "%TOOL_HOME%"=="C:\\100%%" set "TOOL_HOME=%__dd_old_TOOL_HOME%"',
-        'set "__dd_old_TOOL_HOME="',
         "setlocal EnableDelayedExpansion",
-        'if "!PATH!"=="!__dd_new_PATH!" (set "__dd_same=1") else set "__dd_same="',
-        'endlocal & set "__dd_same=%__dd_same%"',
-        'if defined __dd_same set "PATH=%__dd_old_PATH%"',
-        'set "__dd_old_PATH=" & set "__dd_new_PATH=" & set "__dd_same="',
+        'if "!TOOL_HOME!"=="!__dd_new_TOOL_HOME!" (set "__dd_same_TOOL_HOME=1") else set "__dd_same_TOOL_HOME="',
+        'if "!PATH!"=="!__dd_new_PATH!" (set "__dd_same_PATH=1") else set "__dd_same_PATH="',
+        'endlocal & set "__dd_same_TOOL_HOME=%__dd_same_TOOL_HOME%" & set "__dd_same_PATH=%__dd_same_PATH%"',
+        'if defined __dd_same_TOOL_HOME set "TOOL_HOME=%__dd_old_TOOL_HOME%"',
+        'set "__dd_old_TOOL_HOME=" & set "__dd_new_TOOL_HOME=" & set "__dd_same_TOOL_HOME="',
+        'if defined __dd_same_PATH set "PATH=%__dd_old_PATH%"',
+        'set "__dd_old_PATH=" & set "__dd_new_PATH=" & set "__dd_same_PATH="',
         "echo(",
         "echo __DD_E_n1_%__dd_rc%__",
         ">&2 echo(",
@@ -363,6 +364,7 @@ describe("live shell surfaces", function () {
         ">&2 echo __DD_S_n1__",
         'set "__dd_old_TOOL_HOME=%TOOL_HOME%"',
         'set "TOOL_HOME=C:\\100%%"',
+        'set "__dd_new_TOOL_HOME=%TOOL_HOME%"',
         'set "__dd_old_PATH=%PATH%"',
         'set "PATH=C:\\tools\\bin;D:\\x;%PATH%"',
         'set "__dd_new_PATH=%PATH%"',
@@ -624,6 +626,34 @@ describe("live shell surfaces", function () {
       assert.equal(result.outputs.stdio.stdout, "50%");
       const after = await sh(processRegistry, "echo [%DD_TOOL%] [%DD_MINE%]");
       assert.equal(after.outputs.stdio.stdout, "[] [1]");
+    });
+
+    it("sets and puts back an env value that holds a quote", async function () {
+      const result = await runShell({
+        config,
+        step: { runShell: { command: "echo [%DD_Q%]", surface: "term", timeout: 10000 } },
+        processRegistry,
+        env: { DD_Q: 'a"b' },
+      });
+      assert.equal(result.status, "PASS", result.description);
+      assert.equal(result.outputs.stdio.stdout, '[a"b]');
+      const after = await sh(processRegistry, "if defined DD_Q (echo set) else echo unset");
+      assert.equal(after.outputs.stdio.stdout, "unset");
+    });
+
+    it("fails before running when the temporary folder's path holds %", async function () {
+      const dir = fs.mkdtempSync(path.join(os.tmpdir(), "dd-pct%USERNAME%-"));
+      const saved = { TEMP: process.env.TEMP, TMP: process.env.TMP };
+      process.env.TEMP = process.env.TMP = dir;
+      try {
+        const result = await sh(processRegistry, "echo hi");
+        assert.equal(result.status, "FAIL");
+        assert.match(result.description, /^Couldn't run the command in `term`, because the temporary folder's path .* holds `%`\. Set `TEMP` to a folder without `%`\.$/);
+      } finally {
+        Object.assign(process.env, saved);
+        fs.rmSync(dir, { recursive: true, force: true });
+      }
+      assert.equal((await sh(processRegistry, "echo still")).outputs.stdio.stdout, "still");
     });
 
     it("reports the real exit code when a variable named ERRORLEVEL is set", async function () {

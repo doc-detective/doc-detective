@@ -57,8 +57,8 @@ command, Doc Detective writes three files to the private temporary folder:
      0 with `(call )`. Then it runs `call "command.cmd"`, and turns echo off again in case the command
      turned it on.
   6. Saves `ERRORLEVEL` in `__dd_rc`. Then it puts back each `env` variable the command didn't change,
-     as in the other shells. PATH is compared with delayed expansion, because two copies of a long PATH
-     on one line can pass cmd's 8,191-character line limit.
+     as in the other shells. Values are compared with delayed expansion, so a quote in a value
+     can't break the line. Nor can two copies of a long PATH pass cmd's 8,191-character line limit.
   7. Prints a newline and the end marker carrying the saved code on stdout, and a newline and the end
      marker on stderr.
 - `end.cmd`, which does steps 6 and 7 with code 255.
@@ -93,6 +93,9 @@ in the other shells. No `runCode` language is batch, so code never runs as the c
 
 The message for an unsupported shell lists `cmd`:
 ``Couldn't run the command in `<name>`, because `<program>` isn't a shell Doc Detective can drive. Start `bash`, `sh`, `zsh`, `dash`, `ksh`, `powershell`, `pwsh`, or `cmd`.``
+cmd expands `%NAME%` in the two stdin lines, and command text has no escape for `%`. So when the
+temporary folder's path holds `%`, the step fails before it runs:
+``Couldn't run the command in `<name>`, because the temporary folder's path `<path>` holds `%`. Set `TEMP` to a folder without `%`.``
 No other message changes. A `cmd` surface off Windows can't start, so it never gets this far.
 
 ### Consequences
