@@ -85,7 +85,7 @@ The action follows the exit code from the CLI:
 
 The job also fails when the CLI writes no results file, whatever `exit_on_fail` says. The action treats that as a run that never happened, not as a failing test. For example, a network error while `npx` installs Doc Detective exits `1` with no results.
 
-When the CLI does write results, the action sets the `results` output and runs the issue and pull request steps before it fails the job. It updates the [pull request comment](#comment-results-on-pull-requests) whether or not the CLI writes results.
+When the CLI does write results, the action sets the `results` output and runs the issue and pull request steps before it fails the job. Once it starts Doc Detective, it updates the [pull request comment](#comment-results-on-pull-requests) whether or not the CLI writes results.
 
 `exit_on_fail` acts only on exit code `1`. If a test fails but the CLI exits `0`, the job passes and the action logs a warning. The CLI exits `0` on a failing test when your config sets `exitOnFail: false`, or when `version` runs a CLI older than 5. To stay on CLI 4, use `doc-detective/github-action@v1`.
 
@@ -250,18 +250,18 @@ jobs:
 
 The comment holds the run's Markdown summary, the same text `$SUMMARY` puts in an issue. It lists the verdict, the counts, and the failures. Warnings and skips sit in collapsed lists. When the run compares its results with an earlier run, as [`compare_to`](https://github.com/doc-detective/github-action#compare_to-default-previous) describes, each failure is marked `[new]` or `[already failing]`. Below the summary are the pull request's head commit and a link to the workflow run. The comment holds no screenshots or other run files. To keep those, see [Find reports and the run folder](#find-reports-and-the-run-folder). To have an AI agent fix a failure, see [Hand off test failures to an AI agent](/ai/ai-agents/hand-off-failures).
 
-If the run wrote no summary, the comment says how the run ended instead. That happens when no tests ran, or when your config's `reporters` leaves out `runFolder`. If Doc Detective doesn't finish, the action replaces the comment with a line that says so. Results from an earlier run don't stay in place.
+If the run wrote no summary, the comment says how the run ended instead. That happens when no tests ran, or when your config's `reporters` leaves out `runFolder`. If Doc Detective doesn't finish, the action replaces any earlier results in the comment with a line that says so. The action can also fail before it starts Doc Detective, for example on an input value it doesn't accept. Then the job fails and the comment keeps the earlier results. The commit below them shows which commit they're for.
 
 The action skips the comment and the run continues in these cases:
 
 - The event carries no pull request, such as `push` or `schedule`.
 - The token can't write to pull requests. That includes a fork's pull request, whose `GITHUB_TOKEN` is read-only by default. The action logs an info line.
 - A newer workflow run already updated the comment, for example when you re-run an older run. The action logs an info line.
-- GitHub rejects the comment for another reason, such as a locked pull request. The action logs a warning.
+- GitHub rejects the comment for another reason, such as a locked pull request or a rate limit. The action logs a warning.
 
 The comment never fails the job.
 
-Each job, matrix leg, and step that runs the action gets its own comment. The comment's heading names the job's ID and the leg's matrix values. Renaming the workflow file, the job, the step's `id`, or a matrix value starts a new comment and leaves the old one in place. When one workflow calls the same reusable workflow twice, both calls share one comment. To give each call its own, set the action's `matrix` input to a different value in each call, such as `matrix: api-docs`.
+Each job, matrix leg, and step that runs the action gets its own comment. The comment's heading names the job's ID and the leg's matrix values. Renaming the workflow file, the job, the step's `id`, or a matrix value starts a new comment and leaves the old one in place. When one workflow calls the same reusable workflow twice, both calls share one comment. To give each call its own, pass a different value from each call through a `workflow_call` input. Then add it to the action's `matrix` input, such as `matrix: ${{ inputs.docs_set }} ${{ toJSON(matrix) }}`. Keep `${{ toJSON(matrix) }}` in the value, so a matrix inside the reusable workflow still gives each leg its own comment.
 
 GitHub limits a comment to 65,536 characters. The action cuts a longer summary after its last whole line and adds a note that links to the workflow run. The summary lists failures first, so warnings and skips are the first to go.
 
@@ -628,7 +628,7 @@ Open a pull request that touches a documented command, screenshot, or API respon
 - `Not commenting on the pull request: the token can't write to pull requests.` The job lacks `pull-requests: write`.
 - `Not commenting on the pull request: it comes from a fork, so the token is read-only.` A fork's pull request gets a read-only `GITHUB_TOKEN` by default.
 - `A newer run already updated this job's pull request comment, so this run leaves it alone.` You re-ran an older workflow run.
-- `Couldn't comment on the pull request:` followed by GitHub's reason. GitHub rejected the comment, for example because the pull request is locked.
+- `Couldn't comment on the pull request:` followed by GitHub's reason. GitHub rejected the comment, for example because the pull request is locked or the token hit a rate limit.
 
 **Solution:** Run the workflow on `pull_request`, and add `pull-requests: write` to the job's `permissions`. A fork's pull request gets no comment, so open its workflow run to read the results. Don't switch to `pull_request_target` to get a comment, as [Tests are code](#tests-are-code) explains. See [Comment results on pull requests](#comment-results-on-pull-requests).
 
