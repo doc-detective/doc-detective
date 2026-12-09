@@ -646,9 +646,10 @@ async function mergeBeforeAfter(config: any, file: string, content: any): Promis
     }
     // `before` and `after` are a spec path or inline steps (ADR 01261). Inline
     // steps merge exactly like a file's, then leave the test so each step
-    // appears once.
+    // appears once. Clone them, so a YAML alias that reuses the same objects
+    // as another test's steps can't have its markers scrubbed there.
     const stepsFrom = async (value: any) => {
-      if (Array.isArray(value)) return value;
+      if (Array.isArray(value)) return structuredClone(value);
       const source: any = await readFile({ fileURLOrPath: value });
       return source?.tests?.[0]?.steps;
     };

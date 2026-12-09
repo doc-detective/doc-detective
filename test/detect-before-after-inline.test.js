@@ -32,6 +32,25 @@ describe("detectTests: inline before and after steps", function () {
   }
   const label = (s) => s.runShell ?? s.goTo ?? s.screenshot;
 
+  it("keeps the cleanup marker when a YAML anchor reuses the after steps elsewhere", async function () {
+    const spec = write(
+      "anchor.spec.yaml",
+      [
+        "tests:",
+        "  - steps:",
+        "      - runShell: echo a-main",
+        "    after: &cleanup",
+        "      - runShell: echo cleanup",
+        "  - steps: *cleanup",
+        "",
+      ].join("\n")
+    );
+    const [parsed] = await parse(spec);
+    const [a, b] = parsed.tests;
+    assert.equal(a.steps[1]._fromAfter, true);
+    assert.equal(b.steps[0]._fromAfter, undefined);
+  });
+
   it("prepends inline before steps and appends inline after steps as cleanup", async function () {
     const spec = write(
       "main.spec.json",
