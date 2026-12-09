@@ -58,8 +58,8 @@ For each command, Doc Detective:
    a start marker on stdout and stderr. It then runs the file in the shell's own scope (`.` in sh,
    a dot-sourced script block in PowerShell), with stdin from `/dev/null` in sh. Last, it prints an end
    marker carrying the exit code on stdout, and an end marker on stderr.
-3. Reads the command's stdout and stderr between the markers. Each marker includes a random nonce and
-   is assembled when the shell runs the line, so a shell that echoes its input can't fake one.
+3. Reads the command's stdout and stderr between the markers. Each marker includes a random nonce.
+   The shell assembles each marker as it runs the line, so a shell that echoes its input can't fake one.
 
 `runCode` with `surface` runs `bash` code in an sh shell, and `powershell` code in a PowerShell shell,
 the same way, with `args` as its arguments. Other languages run their compile and run commands in the
@@ -70,7 +70,7 @@ expands its own variables, which may have changed since Doc Detective started. V
 been substituted are still registered for masking.
 
 When a command ends the shell (`exit`, `exec`, `set -e` and a failure), the step gets the process's
-exit code and the output that arrived, and Doc Detective deregisters the surface. When a command runs
+exit code and the output that arrived. Doc Detective then deregisters the surface. When a command runs
 past `timeout`, Doc Detective stops the surface, because the shell would still be busy for the next
 step. A surface started with `tty` can't be driven, because its stream merges stderr and echoes input.
 
@@ -88,8 +88,8 @@ step. A surface started with `tty` can't be driven, because its stream merges st
 ### Confirmation
 
 - Unit tests in `test/live-shell.test.js` cover the control lines, marker slicing, and a real bash
-  surface: exit codes, the stdout and stderr split, `read` getting end of file, an unclosed quote,
-  `exit`, a timeout, `workingDirectory`, and every failure message.
+  surface. They check exit codes, the stdout and stderr split, and `read` getting end of file. They also
+  check an unclosed quote, `exit`, a timeout, `workingDirectory`, and every failure message.
 - The `test/core-artifacts/process/live-shell.spec.json` fixtures cover every shell and step permutation.
 
 ## Pros and Cons of the Options
