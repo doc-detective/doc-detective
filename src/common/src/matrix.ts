@@ -9,9 +9,15 @@ export type MatrixCombination = Record<string, MatrixValue>;
 
 // `$$matrix.<key>`, or `$$with.<key>` for includeSteps (ADR 01265): the same
 // rules under another namespace.
+// Compiled once per namespace. matchAll and replace reset a global regex's
+// lastIndex, and `whole` isn't global, so sharing them is safe.
+const compiled = new Map<string, { reference: RegExp; whole: RegExp }>();
 function patterns(namespace: string) {
-  const source = `\\$\\$${namespace}\\.([A-Za-z0-9_]+)((?:\\.[A-Za-z0-9_]+)*)`;
-  return { reference: new RegExp(source, "g"), whole: new RegExp(`^${source}$`) };
+  if (!compiled.has(namespace)) {
+    const source = `\\$\\$${namespace}\\.([A-Za-z0-9_]+)((?:\\.[A-Za-z0-9_]+)*)`;
+    compiled.set(namespace, { reference: new RegExp(source, "g"), whole: new RegExp(`^${source}$`) });
+  }
+  return compiled.get(namespace)!;
 }
 const UNSAFE_KEYS = new Set(["__proto__", "constructor", "prototype"]);
 
