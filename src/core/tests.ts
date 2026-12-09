@@ -67,6 +67,7 @@ import {
   isViewportFloored,
   loadAxios,
   sessionVersions,
+  stopTimedCommands,
 } from "./utils.js";
 import { instantiateCursor } from "./tests/moveTo.js";
 import { validate } from "../common/src/validate.js";
@@ -2294,6 +2295,9 @@ async function runSpecs({ resolvedTests }: { resolvedTests: any }) {
       // A first-use WebDriverAgent build (ADR 01214) runs `xcodebuild` in its
       // own process group, which a terminal's Ctrl-C doesn't reach.
       const wdaBuildsStopped = stopWdaBuilds();
+      // A runShell command with a timeout runs in its own process group on
+      // POSIX (ADR 01265), which a terminal's Ctrl-C doesn't reach either.
+      stopTimedCommands();
       await killAllRegistered();
       await Promise.all(
         [...appiumServers, ...appServerPool.drain()].map((server) =>

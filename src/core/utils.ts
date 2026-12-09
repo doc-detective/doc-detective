@@ -106,6 +106,7 @@ export {
   stepsCheckDownloads,
   replaceEnvs,
   spawnCommand,
+  stopTimedCommands,
   spawnBackgroundCommand,
   spawnPtyBackgroundCommand,
   resolveShellName,
@@ -3912,6 +3913,12 @@ async function spawnCommand(cmd: string, args: string[] = [], options: any = {})
   }
   const shellEnv = mergeSpawnEnv(shellSpawnEnv(options.shell), options.env);
   if (shellEnv) spawnOptions.env = shellEnv;
+  // On POSIX, a command with a timeout gets its own process group, so the
+  // timeout can stop every process in it, even ones whose shell has already
+  // exited. That group doesn't get a terminal's Ctrl-C, so the interrupt
+  // handler stops it through stopTimedCommands().
+  const groupKill = process.platform !== "win32" && options.timeout > 0;
+  if (groupKill) spawnOptions.detached = true;
 
   // `shell: true` is intentional and by design (see spawnBackgroundCommand for
   // the full rationale). `spawnCommand` runs the exact shell command an author
@@ -3937,19 +3944,27 @@ async function spawnCommand(cmd: string, args: string[] = [], options: any = {})
   // `options.timeout` (ms): stop the command and everything it started, so a
   // timed-out command can't keep running past its step. The shell is the
   // direct child, so killing only it would leave its children behind.
+  const groupPid = groupKill ? runCommand.pid : undefined;
+  if (groupPid) timedGroups.add(groupPid);
   let timedOut = false;
   const timer =
     options.timeout > 0
       ? setTimeout(() => {
           timedOut = true;
-          // Then close our ends of the pipes, so a process that escaped the
-          // tree and still holds them can't keep the step waiting.
+          // Then close our ends of the pipes, so a process that escaped and
+          // still holds them can't keep the step waiting.
           const closePipes = () => {
             runCommand.stdout?.destroy();
             runCommand.stderr?.destroy();
           };
-          if (runCommand.pid) treeKill(runCommand.pid, "SIGKILL", closePipes);
-          else closePipes();
+          if (groupPid) {
+            killGroup(groupPid);
+            closePipes();
+          } else if (runCommand.pid) {
+            // ponytail: Windows has no process groups here, so a child whose
+            // shell already exited isn't found. A job object would catch it.
+            treeKill(runCommand.pid, "SIGKILL", closePipes);
+          } else closePipes();
         }, options.timeout)
       : undefined;
   exitCodePromise.then(() => clearTimeout(timer));
@@ -3983,7 +3998,27 @@ async function spawnCommand(cmd: string, args: string[] = [], options: any = {})
   // Capture exit code
   const exitCode = await exitCodePromise;
 
+  if (groupPid) timedGroups.delete(groupPid);
+
   return { stdout, stderr, exitCode, spawnError, timedOut };
+}
+
+// Process groups of POSIX commands that spawnCommand is running with a timeout.
+const timedGroups = new Set<number>();
+
+function killGroup(pid: number) {
+  try {
+    process.kill(-pid, "SIGKILL");
+  } catch {
+    // The group is already gone.
+  }
+}
+
+// Stops every command spawnCommand is running with a timeout. Their process
+// groups don't get a terminal's Ctrl-C, so the interrupt handler calls this.
+function stopTimedCommands() {
+  for (const pid of timedGroups) killGroup(pid);
+  timedGroups.clear();
 }
 
 async function inContainer() {

@@ -267,26 +267,55 @@ describe("runShell articulated assertions (Phase 4a.1)", function () {
     );
   });
 
-  it("stops a timed-out command and the processes it started", async () => {
+  // Runs `command(parent, child, dir)` with a 300 ms timeout. The descendant
+  // (child.js) records its pid in dir/pid at once and writes dir/marker after
+  // 1.5 s, so a surviving descendant shows up as the marker or a live pid.
+  // Paths reach the scripts as arguments, never spliced into their code.
+  async function expectDescendantStopped(command) {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "dd-runshell-timeout-"));
+    const pidFile = path.join(dir, "pid");
     try {
-      const marker = path.join(dir, "marker.txt");
-      const script = path.join(dir, "late.js");
-      // The marker path arrives as an argument, not spliced into the code.
+      const child = path.join(dir, "child.js");
+      const parent = path.join(dir, "parent.js");
       fs.writeFileSync(
-        script,
-        'setTimeout(() => require("fs").writeFileSync(process.argv[2], "x"), 1500);\n'
+        child,
+        'const fs = require("fs"), path = require("path"), dir = process.argv[2];\n' +
+          'fs.writeFileSync(path.join(dir, "pid"), String(process.pid));\n' +
+          'setTimeout(() => fs.writeFileSync(path.join(dir, "marker"), "x"), 1500);\n'
+      );
+      fs.writeFileSync(
+        parent,
+        'require("child_process").spawn(process.execPath, [process.argv[2], process.argv[3]], { stdio: "inherit" });\n'
       );
       const result = await runShell({
         config,
-        step: { runShell: { command: `node "${script}" "${marker}"`, timeout: 300 } },
+        step: { runShell: { command: command(parent, child, dir), timeout: 300 } },
       });
       assert.equal(result.status, "FAIL");
+      assert.ok(fs.existsSync(pidFile), "the descendant never started");
       await new Promise((r) => setTimeout(r, 2500));
-      assert.equal(fs.existsSync(marker), false, "the timed-out command kept running");
+      assert.equal(fs.existsSync(path.join(dir, "marker")), false, "the descendant kept running");
+      assert.throws(() => process.kill(Number(fs.readFileSync(pidFile, "utf8")), 0));
     } finally {
+      try {
+        process.kill(Number(fs.readFileSync(pidFile, "utf8")), "SIGKILL");
+      } catch {
+        // Already stopped, or never started.
+      }
       fs.rmSync(dir, { recursive: true, force: true });
     }
+  }
+
+  it("stops a timed-out command and the processes it started", async () => {
+    await expectDescendantStopped(
+      (parent, child, dir) => `node "${parent}" "${child}" "${dir}"`
+    );
+  });
+
+  it("stops a timed-out command's descendant after its shell has exited", async function () {
+    // Windows has no process groups for this (see the ponytail note in spawnCommand).
+    if (process.platform === "win32") this.skip();
+    await expectDescendantStopped((parent, child, dir) => `node "${child}" "${dir}" &`);
   });
 
   it("returns FAIL with no assertions on an invalid step (input guard)", async () => {

@@ -30,8 +30,17 @@ has the same problem.
 ## Decision Outcome
 
 Chosen option: "Stop the command and every process it started", because it's
-the only option that stops the work. The project already depends on
-`tree-kill`, which background processes use at teardown.
+the only option that stops the work.
+
+* On Linux and macOS, a command with a timeout runs in its own process group,
+  and the timeout kills the group. That also stops a process whose shell has
+  already exited, such as `node server.js &`, which a search by parent process
+  can't find. It needs no `ps`, which minimal containers may lack. A terminal's
+  Ctrl-C doesn't reach the group, so the run's interrupt handler kills it.
+* On Windows, the timeout uses `tree-kill`, which background processes already
+  use at teardown. A process whose shell has already exited isn't found.
+* Either way, Doc Detective then closes its ends of the command's output pipes,
+  so a process that escaped can't keep the step waiting.
 
 The step's result doesn't change: it still fails with
 `Command timed out after <timeout> milliseconds.` and records no assertions.
@@ -44,11 +53,15 @@ The step returns once the command has stopped.
 * Good, because `runCode` code and compile steps get the same fix.
 * Bad, because a command that relied on finishing in the background after its
   timeout no longer does. Use `background` for that.
+* Bad, because on Windows a process that outlives its shell still survives the
+  timeout. A Windows job object would stop it.
 
 ### Confirmation
 
-A unit test in `test/runShell.test.js` runs a command that writes a file after
-the timeout, and asserts the file never appears.
+Unit tests in `test/runShell.test.js` start a descendant process that writes a
+file after the timeout. They assert the descendant started, the file never
+appears, and the process is gone. On Linux and macOS, a second case starts the
+descendant with `&`, so its shell exits first.
 
 ## Pros and Cons of the Options
 
