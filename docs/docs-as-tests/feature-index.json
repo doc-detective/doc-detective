@@ -15719,6 +15719,10 @@
       "page": "/reference/docs-as-tests/structure#run-setup-and-cleanup-steps-around-one-test"
     },
     {
+      "example": "structure-before-after-inline",
+      "page": "/reference/docs-as-tests/structure#write-setup-and-cleanup-steps-inline"
+    },
+    {
       "example": "structure-beforeall-list",
       "page": "/reference/docs-as-tests/structure#beforeall-list"
     },
@@ -20905,6 +20909,10 @@
       "page": "/reference/docs-as-tests/structure#run-setup-and-cleanup-steps-around-one-test"
     },
     {
+      "example": "structure-before-after-inline",
+      "page": "/reference/docs-as-tests/structure#write-setup-and-cleanup-steps-inline"
+    },
+    {
       "example": "structure-beforeall-list",
       "page": "/reference/docs-as-tests/structure#beforeall-list"
     },
@@ -22893,6 +22901,10 @@
     {
       "example": "structure-before-after",
       "page": "/reference/docs-as-tests/structure#run-setup-and-cleanup-steps-around-one-test"
+    },
+    {
+      "example": "structure-before-after-inline",
+      "page": "/reference/docs-as-tests/structure#write-setup-and-cleanup-steps-inline"
     },
     {
       "example": "structure-beforeall-list",
@@ -30929,6 +30941,10 @@
       "page": "/reference/docs-as-tests/structure#run-setup-and-cleanup-steps-around-one-test"
     },
     {
+      "example": "structure-before-after-inline",
+      "page": "/reference/docs-as-tests/structure#write-setup-and-cleanup-steps-inline"
+    },
+    {
       "example": "structure-beforeall-list",
       "page": "/reference/docs-as-tests/structure#beforeall-list"
     },
@@ -33535,6 +33551,10 @@
       "page": "/reference/docs-as-tests/structure#run-setup-and-cleanup-steps-around-one-test"
     },
     {
+      "example": "structure-before-after-inline",
+      "page": "/reference/docs-as-tests/structure#write-setup-and-cleanup-steps-inline"
+    },
+    {
       "example": "structure-dita-map",
       "page": "/reference/docs-as-tests/structure#test-the-topics-in-a-dita-map"
     },
@@ -34529,6 +34549,10 @@
     {
       "example": "structure-before-after",
       "page": "/reference/docs-as-tests/structure#run-setup-and-cleanup-steps-around-one-test"
+    },
+    {
+      "example": "structure-before-after-inline",
+      "page": "/reference/docs-as-tests/structure#write-setup-and-cleanup-steps-inline"
     },
     {
       "example": "structure-dita-map",
@@ -36909,7 +36933,13 @@
       "page": "/reference/docs-as-tests/interaction-options#from-to"
     }
   ],
-  "test.after": [
+  "test.after (array)": [
+    {
+      "example": "structure-before-after-inline",
+      "page": "/reference/docs-as-tests/structure#write-setup-and-cleanup-steps-inline"
+    }
+  ],
+  "test.after (string)": [
     {
       "example": "structure-before-after",
       "page": "/reference/docs-as-tests/structure#run-setup-and-cleanup-steps-around-one-test"
@@ -37071,7 +37101,13 @@
       "page": "/reference/docs-as-tests/structure#show-when-a-procedure-last-passed"
     }
   ],
-  "test.before": [
+  "test.before (array)": [
+    {
+      "example": "structure-before-after-inline",
+      "page": "/reference/docs-as-tests/structure#write-setup-and-cleanup-steps-inline"
+    }
+  ],
+  "test.before (string)": [
     {
       "example": "structure-before-after",
       "page": "/reference/docs-as-tests/structure#run-setup-and-cleanup-steps-around-one-test"
@@ -37089,6 +37125,10 @@
     {
       "example": "structure-before-after",
       "page": "/reference/docs-as-tests/structure#run-setup-and-cleanup-steps-around-one-test"
+    },
+    {
+      "example": "structure-before-after-inline",
+      "page": "/reference/docs-as-tests/structure#write-setup-and-cleanup-steps-inline"
     },
     {
       "example": "structure-beforeall-list",
@@ -38795,6 +38835,10 @@
     {
       "example": "structure-before-after",
       "page": "/reference/docs-as-tests/structure#run-setup-and-cleanup-steps-around-one-test"
+    },
+    {
+      "example": "structure-before-after-inline",
+      "page": "/reference/docs-as-tests/structure#write-setup-and-cleanup-steps-inline"
     },
     {
       "example": "structure-beforeall-list",
@@ -41109,6 +41153,10 @@
       "page": "/reference/docs-as-tests/structure#run-setup-and-cleanup-steps-around-one-test"
     },
     {
+      "example": "structure-before-after-inline",
+      "page": "/reference/docs-as-tests/structure#write-setup-and-cleanup-steps-inline"
+    },
+    {
       "example": "structure-beforeall-list",
       "page": "/reference/docs-as-tests/structure#beforeall-list"
     },
@@ -42929,6 +42977,10 @@
     {
       "example": "structure-before-after",
       "page": "/reference/docs-as-tests/structure#run-setup-and-cleanup-steps-around-one-test"
+    },
+    {
+      "example": "structure-before-after-inline",
+      "page": "/reference/docs-as-tests/structure#write-setup-and-cleanup-steps-inline"
     },
     {
       "example": "structure-beforeall-list",

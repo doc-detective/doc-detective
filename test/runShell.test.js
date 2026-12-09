@@ -279,3 +279,31 @@ describe("runShell articulated assertions (Phase 4a.1)", function () {
     );
   });
 });
+
+describe("runShell env (ADR 01260)", function () {
+  this.timeout(30000);
+
+  it("runs the command with the extra variables and PATH entries", async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "dd-runshell-env-"));
+    const script = path.join(dir, "print.cjs");
+    fs.writeFileSync(
+      script,
+      "const p = (process.env.PATH || process.env.Path).split(require('path').delimiter);\n" +
+        // Git for Windows' bash puts its own folders ahead and may rewrite
+        // entries as /c/…, so look for the folder name anywhere. Order is
+        // covered by mergeSpawnEnv's tests.
+        "console.log(process.env.DD_TC + ' ' + p.some((e) => e.endsWith(require('path').basename(process.argv[2]))));\n"
+    );
+    try {
+      const result = await runShell({
+        config,
+        step: { runShell: { command: "node", args: [script.replace(/\\/g, "/"), path.basename(dir)] } },
+        env: { DD_TC: "on", PATH: dir },
+      });
+      assert.equal(result.status, "PASS", result.description);
+      assert.equal(result.outputs.stdio.stdout.trim(), "on true");
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});

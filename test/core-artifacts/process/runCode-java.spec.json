@@ -1,0 +1,58 @@
+{
+  "specId": "runCode-java",
+  "description": "Runs `java` code: output and `args`, a non-zero exit code, and a compiled background process (ADR 01259). Runs on every OS. CI installs the toolchain.",
+  "tests": [
+    {
+      "testId": "runCode-java-output",
+      "steps": [
+        {
+          "runCode": {
+            "language": "java",
+            "code": "public class Hello {\n  public static void main(String[] args) {\n    System.out.println(\"hello \" + args[0]);\n  }\n}\n",
+            "args": [
+              "docs"
+            ],
+            "stdio": "hello docs",
+            "timeout": 180000
+          }
+        }
+      ]
+    },
+    {
+      "testId": "runCode-java-exit-code",
+      "steps": [
+        {
+          "runCode": {
+            "language": "java",
+            "code": "class Main {\n  public static void main(String[] args) {\n    System.exit(3);\n  }\n}\n",
+            "exitCodes": [
+              3
+            ],
+            "timeout": 180000
+          }
+        }
+      ]
+    },
+    {
+      "testId": "runCode-java-background",
+      "steps": [
+        {
+          "runCode": {
+            "language": "java",
+            "code": "public class Server {\n  public static void main(String[] args) throws Exception {\n    System.out.println(\"ready\");\n    Thread.sleep(60000);\n  }\n}\n",
+            "timeout": 180000,
+            "background": {
+              "name": "runcode-java-bg",
+              "waitUntil": {
+                "stdio": "ready"
+              }
+            }
+          }
+        },
+        {
+          "closeSurface": "runcode-java-bg"
+        }
+      ]
+    }
+  ]
+}

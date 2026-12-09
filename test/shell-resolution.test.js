@@ -8,7 +8,9 @@ import {
   resolveShellExecutable,
   shellSpawnEnv,
   spawnCommand,
+  mergeSpawnEnv,
 } from "../dist/core/utils.js";
+import path from "node:path";
 
 describe("shell resolution", function () {
   describe("resolveShellName", function () {
@@ -105,6 +107,40 @@ describe("shell resolution", function () {
         resolveShellExecutable("zsh", { platform: "linux" }),
         /Unsupported shell/
       );
+    });
+  });
+
+  describe("mergeSpawnEnv", function () {
+    it("returns the base unchanged without extra variables", function () {
+      const base = { A: "1" };
+      assert.equal(mergeSpawnEnv(base, undefined), base);
+    });
+
+    it("sets variables and prepends PATH under the base's PATH key", function () {
+      const env = mergeSpawnEnv(
+        { Path: ["/sys"].join(path.delimiter), A: "1" },
+        { PATH: ["/tc/bin", "/tc/lib"].join(path.delimiter), JAVA_HOME: "/tc" }
+      );
+      assert.deepEqual(env, {
+        Path: ["/tc/bin", "/tc/lib", "/sys"].join(path.delimiter),
+        A: "1",
+        JAVA_HOME: "/tc",
+      });
+    });
+
+    it("uses the extra PATH alone when the base has none", function () {
+      assert.deepEqual(mergeSpawnEnv({}, { PATH: "/tc/bin" }), { PATH: "/tc/bin" });
+    });
+  });
+
+  describe("spawnCommand env", function () {
+    it("passes extra variables and PATH entries to the command", async function () {
+      const result = await spawnCommand(
+        `node -e "console.log(process.env.DD_EXTRA + ' ' + (process.env.PATH || process.env.Path).split(require('path').delimiter)[0])"`,
+        [],
+        { env: { DD_EXTRA: "yes", PATH: path.resolve("dd-first") } }
+      );
+      assert.equal(result.stdout.trim(), `yes ${path.resolve("dd-first")}`);
     });
   });
 

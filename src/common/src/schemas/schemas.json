@@ -17121,6 +17121,605 @@
         ],
         "default": "bash"
       },
+      "codeToolchains": {
+        "description": "Where `runCode` gets a language's toolchain, such as Go or a JDK. `auto` uses the one on `PATH`, and when it's missing or too old, uses Doc Detective's copy, downloading it into the cache the first time. `installed` uses only what's on `PATH` and never downloads. `managed` ignores `PATH` and always uses Doc Detective's copy, so every machine runs the same version. `bash`, and languages from `codeLanguages` without `tools`, still come from the machine. Unless this is `installed`, a missing `requires` command that a Doc Detective toolchain provides is downloaded too.",
+        "type": "string",
+        "enum": [
+          "auto",
+          "installed",
+          "managed"
+        ],
+        "default": "auto"
+      },
+      "codeLanguages": {
+        "description": "Languages `runCode` can run, by name. A key that's a built-in language's name changes how that language runs. Any other key adds a language, and needs `file` and `run`.",
+        "type": "object",
+        "propertyNames": {
+          "pattern": "^[A-Za-z][A-Za-z0-9+#._-]*$",
+          "not": {
+            "enum": [
+              "py",
+              "js",
+              "ts",
+              "cs",
+              "rb",
+              "rs",
+              "pwsh",
+              "kt",
+              "c++"
+            ]
+          },
+          "errorMessage": "Use a language's full name, not a short name like `ts`, as a `codeLanguages` key."
+        },
+        "properties": {
+          "bash": {
+            "type": "object",
+            "description": "How `runCode` runs a language. In `compile` and `run`, `{file}` is the code's file, `{dir}` is its temporary folder, and `{output}` is where to write a program, with `.exe` on Windows. Each is an absolute path, quoted when needed. The commands run in `bash`, Git Bash on Windows.",
+            "additionalProperties": false,
+            "dependencies": {
+              "compile": [
+                "run"
+              ]
+            },
+            "properties": {
+              "file": {
+                "type": "string",
+                "description": "File name to save the code under, with its extension and no folder, like `main.lua`. Letters, digits, `.`, `_`, `-`, and `+` only.",
+                "pattern": "^[A-Za-z0-9_][A-Za-z0-9._+-]*$"
+              },
+              "run": {
+                "type": "string",
+                "description": "Command that runs the code. The step's `args` follow it. On a built-in language, it replaces the built-in's compile command too.",
+                "pattern": "\\S"
+              },
+              "compile": {
+                "type": "string",
+                "description": "Command to run before `run`. If it returns a non-zero exit code, the step fails and `run` doesn't run.",
+                "pattern": "\\S"
+              },
+              "tools": {
+                "type": "array",
+                "description": "Tools Doc Detective installs with mise for this language, as `name@version`, like `lua@5.4`. They go first on `PATH` for the language's steps, ahead of any other version. Ignored when `codeToolchains` is `installed`.",
+                "minItems": 1,
+                "items": {
+                  "type": "string",
+                  "pattern": "^[^@\\s]+@[^@\\s]+$"
+                }
+              }
+            }
+          },
+          "c": {
+            "type": "object",
+            "description": "How `runCode` runs a language. In `compile` and `run`, `{file}` is the code's file, `{dir}` is its temporary folder, and `{output}` is where to write a program, with `.exe` on Windows. Each is an absolute path, quoted when needed. The commands run in `bash`, Git Bash on Windows.",
+            "additionalProperties": false,
+            "dependencies": {
+              "compile": [
+                "run"
+              ]
+            },
+            "properties": {
+              "file": {
+                "type": "string",
+                "description": "File name to save the code under, with its extension and no folder, like `main.lua`. Letters, digits, `.`, `_`, `-`, and `+` only.",
+                "pattern": "^[A-Za-z0-9_][A-Za-z0-9._+-]*$"
+              },
+              "run": {
+                "type": "string",
+                "description": "Command that runs the code. The step's `args` follow it. On a built-in language, it replaces the built-in's compile command too.",
+                "pattern": "\\S"
+              },
+              "compile": {
+                "type": "string",
+                "description": "Command to run before `run`. If it returns a non-zero exit code, the step fails and `run` doesn't run.",
+                "pattern": "\\S"
+              },
+              "tools": {
+                "type": "array",
+                "description": "Tools Doc Detective installs with mise for this language, as `name@version`, like `lua@5.4`. They go first on `PATH` for the language's steps, ahead of any other version. Ignored when `codeToolchains` is `installed`.",
+                "minItems": 1,
+                "items": {
+                  "type": "string",
+                  "pattern": "^[^@\\s]+@[^@\\s]+$"
+                }
+              }
+            }
+          },
+          "cpp": {
+            "type": "object",
+            "description": "How `runCode` runs a language. In `compile` and `run`, `{file}` is the code's file, `{dir}` is its temporary folder, and `{output}` is where to write a program, with `.exe` on Windows. Each is an absolute path, quoted when needed. The commands run in `bash`, Git Bash on Windows.",
+            "additionalProperties": false,
+            "dependencies": {
+              "compile": [
+                "run"
+              ]
+            },
+            "properties": {
+              "file": {
+                "type": "string",
+                "description": "File name to save the code under, with its extension and no folder, like `main.lua`. Letters, digits, `.`, `_`, `-`, and `+` only.",
+                "pattern": "^[A-Za-z0-9_][A-Za-z0-9._+-]*$"
+              },
+              "run": {
+                "type": "string",
+                "description": "Command that runs the code. The step's `args` follow it. On a built-in language, it replaces the built-in's compile command too.",
+                "pattern": "\\S"
+              },
+              "compile": {
+                "type": "string",
+                "description": "Command to run before `run`. If it returns a non-zero exit code, the step fails and `run` doesn't run.",
+                "pattern": "\\S"
+              },
+              "tools": {
+                "type": "array",
+                "description": "Tools Doc Detective installs with mise for this language, as `name@version`, like `lua@5.4`. They go first on `PATH` for the language's steps, ahead of any other version. Ignored when `codeToolchains` is `installed`.",
+                "minItems": 1,
+                "items": {
+                  "type": "string",
+                  "pattern": "^[^@\\s]+@[^@\\s]+$"
+                }
+              }
+            }
+          },
+          "csharp": {
+            "type": "object",
+            "description": "How `runCode` runs a language. In `compile` and `run`, `{file}` is the code's file, `{dir}` is its temporary folder, and `{output}` is where to write a program, with `.exe` on Windows. Each is an absolute path, quoted when needed. The commands run in `bash`, Git Bash on Windows.",
+            "additionalProperties": false,
+            "dependencies": {
+              "compile": [
+                "run"
+              ]
+            },
+            "properties": {
+              "file": {
+                "type": "string",
+                "description": "File name to save the code under, with its extension and no folder, like `main.lua`. Letters, digits, `.`, `_`, `-`, and `+` only.",
+                "pattern": "^[A-Za-z0-9_][A-Za-z0-9._+-]*$"
+              },
+              "run": {
+                "type": "string",
+                "description": "Command that runs the code. The step's `args` follow it. On a built-in language, it replaces the built-in's compile command too.",
+                "pattern": "\\S"
+              },
+              "compile": {
+                "type": "string",
+                "description": "Command to run before `run`. If it returns a non-zero exit code, the step fails and `run` doesn't run.",
+                "pattern": "\\S"
+              },
+              "tools": {
+                "type": "array",
+                "description": "Tools Doc Detective installs with mise for this language, as `name@version`, like `lua@5.4`. They go first on `PATH` for the language's steps, ahead of any other version. Ignored when `codeToolchains` is `installed`.",
+                "minItems": 1,
+                "items": {
+                  "type": "string",
+                  "pattern": "^[^@\\s]+@[^@\\s]+$"
+                }
+              }
+            }
+          },
+          "go": {
+            "type": "object",
+            "description": "How `runCode` runs a language. In `compile` and `run`, `{file}` is the code's file, `{dir}` is its temporary folder, and `{output}` is where to write a program, with `.exe` on Windows. Each is an absolute path, quoted when needed. The commands run in `bash`, Git Bash on Windows.",
+            "additionalProperties": false,
+            "dependencies": {
+              "compile": [
+                "run"
+              ]
+            },
+            "properties": {
+              "file": {
+                "type": "string",
+                "description": "File name to save the code under, with its extension and no folder, like `main.lua`. Letters, digits, `.`, `_`, `-`, and `+` only.",
+                "pattern": "^[A-Za-z0-9_][A-Za-z0-9._+-]*$"
+              },
+              "run": {
+                "type": "string",
+                "description": "Command that runs the code. The step's `args` follow it. On a built-in language, it replaces the built-in's compile command too.",
+                "pattern": "\\S"
+              },
+              "compile": {
+                "type": "string",
+                "description": "Command to run before `run`. If it returns a non-zero exit code, the step fails and `run` doesn't run.",
+                "pattern": "\\S"
+              },
+              "tools": {
+                "type": "array",
+                "description": "Tools Doc Detective installs with mise for this language, as `name@version`, like `lua@5.4`. They go first on `PATH` for the language's steps, ahead of any other version. Ignored when `codeToolchains` is `installed`.",
+                "minItems": 1,
+                "items": {
+                  "type": "string",
+                  "pattern": "^[^@\\s]+@[^@\\s]+$"
+                }
+              }
+            }
+          },
+          "java": {
+            "type": "object",
+            "description": "How `runCode` runs a language. In `compile` and `run`, `{file}` is the code's file, `{dir}` is its temporary folder, and `{output}` is where to write a program, with `.exe` on Windows. Each is an absolute path, quoted when needed. The commands run in `bash`, Git Bash on Windows.",
+            "additionalProperties": false,
+            "dependencies": {
+              "compile": [
+                "run"
+              ]
+            },
+            "properties": {
+              "file": {
+                "type": "string",
+                "description": "File name to save the code under, with its extension and no folder, like `main.lua`. Letters, digits, `.`, `_`, `-`, and `+` only.",
+                "pattern": "^[A-Za-z0-9_][A-Za-z0-9._+-]*$"
+              },
+              "run": {
+                "type": "string",
+                "description": "Command that runs the code. The step's `args` follow it. On a built-in language, it replaces the built-in's compile command too.",
+                "pattern": "\\S"
+              },
+              "compile": {
+                "type": "string",
+                "description": "Command to run before `run`. If it returns a non-zero exit code, the step fails and `run` doesn't run.",
+                "pattern": "\\S"
+              },
+              "tools": {
+                "type": "array",
+                "description": "Tools Doc Detective installs with mise for this language, as `name@version`, like `lua@5.4`. They go first on `PATH` for the language's steps, ahead of any other version. Ignored when `codeToolchains` is `installed`.",
+                "minItems": 1,
+                "items": {
+                  "type": "string",
+                  "pattern": "^[^@\\s]+@[^@\\s]+$"
+                }
+              }
+            }
+          },
+          "javascript": {
+            "type": "object",
+            "description": "How `runCode` runs a language. In `compile` and `run`, `{file}` is the code's file, `{dir}` is its temporary folder, and `{output}` is where to write a program, with `.exe` on Windows. Each is an absolute path, quoted when needed. The commands run in `bash`, Git Bash on Windows.",
+            "additionalProperties": false,
+            "dependencies": {
+              "compile": [
+                "run"
+              ]
+            },
+            "properties": {
+              "file": {
+                "type": "string",
+                "description": "File name to save the code under, with its extension and no folder, like `main.lua`. Letters, digits, `.`, `_`, `-`, and `+` only.",
+                "pattern": "^[A-Za-z0-9_][A-Za-z0-9._+-]*$"
+              },
+              "run": {
+                "type": "string",
+                "description": "Command that runs the code. The step's `args` follow it. On a built-in language, it replaces the built-in's compile command too.",
+                "pattern": "\\S"
+              },
+              "compile": {
+                "type": "string",
+                "description": "Command to run before `run`. If it returns a non-zero exit code, the step fails and `run` doesn't run.",
+                "pattern": "\\S"
+              },
+              "tools": {
+                "type": "array",
+                "description": "Tools Doc Detective installs with mise for this language, as `name@version`, like `lua@5.4`. They go first on `PATH` for the language's steps, ahead of any other version. Ignored when `codeToolchains` is `installed`.",
+                "minItems": 1,
+                "items": {
+                  "type": "string",
+                  "pattern": "^[^@\\s]+@[^@\\s]+$"
+                }
+              }
+            }
+          },
+          "kotlin": {
+            "type": "object",
+            "description": "How `runCode` runs a language. In `compile` and `run`, `{file}` is the code's file, `{dir}` is its temporary folder, and `{output}` is where to write a program, with `.exe` on Windows. Each is an absolute path, quoted when needed. The commands run in `bash`, Git Bash on Windows.",
+            "additionalProperties": false,
+            "dependencies": {
+              "compile": [
+                "run"
+              ]
+            },
+            "properties": {
+              "file": {
+                "type": "string",
+                "description": "File name to save the code under, with its extension and no folder, like `main.lua`. Letters, digits, `.`, `_`, `-`, and `+` only.",
+                "pattern": "^[A-Za-z0-9_][A-Za-z0-9._+-]*$"
+              },
+              "run": {
+                "type": "string",
+                "description": "Command that runs the code. The step's `args` follow it. On a built-in language, it replaces the built-in's compile command too.",
+                "pattern": "\\S"
+              },
+              "compile": {
+                "type": "string",
+                "description": "Command to run before `run`. If it returns a non-zero exit code, the step fails and `run` doesn't run.",
+                "pattern": "\\S"
+              },
+              "tools": {
+                "type": "array",
+                "description": "Tools Doc Detective installs with mise for this language, as `name@version`, like `lua@5.4`. They go first on `PATH` for the language's steps, ahead of any other version. Ignored when `codeToolchains` is `installed`.",
+                "minItems": 1,
+                "items": {
+                  "type": "string",
+                  "pattern": "^[^@\\s]+@[^@\\s]+$"
+                }
+              }
+            }
+          },
+          "php": {
+            "type": "object",
+            "description": "How `runCode` runs a language. In `compile` and `run`, `{file}` is the code's file, `{dir}` is its temporary folder, and `{output}` is where to write a program, with `.exe` on Windows. Each is an absolute path, quoted when needed. The commands run in `bash`, Git Bash on Windows.",
+            "additionalProperties": false,
+            "dependencies": {
+              "compile": [
+                "run"
+              ]
+            },
+            "properties": {
+              "file": {
+                "type": "string",
+                "description": "File name to save the code under, with its extension and no folder, like `main.lua`. Letters, digits, `.`, `_`, `-`, and `+` only.",
+                "pattern": "^[A-Za-z0-9_][A-Za-z0-9._+-]*$"
+              },
+              "run": {
+                "type": "string",
+                "description": "Command that runs the code. The step's `args` follow it. On a built-in language, it replaces the built-in's compile command too.",
+                "pattern": "\\S"
+              },
+              "compile": {
+                "type": "string",
+                "description": "Command to run before `run`. If it returns a non-zero exit code, the step fails and `run` doesn't run.",
+                "pattern": "\\S"
+              },
+              "tools": {
+                "type": "array",
+                "description": "Tools Doc Detective installs with mise for this language, as `name@version`, like `lua@5.4`. They go first on `PATH` for the language's steps, ahead of any other version. Ignored when `codeToolchains` is `installed`.",
+                "minItems": 1,
+                "items": {
+                  "type": "string",
+                  "pattern": "^[^@\\s]+@[^@\\s]+$"
+                }
+              }
+            }
+          },
+          "powershell": {
+            "type": "object",
+            "description": "How `runCode` runs a language. In `compile` and `run`, `{file}` is the code's file, `{dir}` is its temporary folder, and `{output}` is where to write a program, with `.exe` on Windows. Each is an absolute path, quoted when needed. The commands run in `bash`, Git Bash on Windows.",
+            "additionalProperties": false,
+            "dependencies": {
+              "compile": [
+                "run"
+              ]
+            },
+            "properties": {
+              "file": {
+                "type": "string",
+                "description": "File name to save the code under, with its extension and no folder, like `main.lua`. Letters, digits, `.`, `_`, `-`, and `+` only.",
+                "pattern": "^[A-Za-z0-9_][A-Za-z0-9._+-]*$"
+              },
+              "run": {
+                "type": "string",
+                "description": "Command that runs the code. The step's `args` follow it. On a built-in language, it replaces the built-in's compile command too.",
+                "pattern": "\\S"
+              },
+              "compile": {
+                "type": "string",
+                "description": "Command to run before `run`. If it returns a non-zero exit code, the step fails and `run` doesn't run.",
+                "pattern": "\\S"
+              },
+              "tools": {
+                "type": "array",
+                "description": "Tools Doc Detective installs with mise for this language, as `name@version`, like `lua@5.4`. They go first on `PATH` for the language's steps, ahead of any other version. Ignored when `codeToolchains` is `installed`.",
+                "minItems": 1,
+                "items": {
+                  "type": "string",
+                  "pattern": "^[^@\\s]+@[^@\\s]+$"
+                }
+              }
+            }
+          },
+          "python": {
+            "type": "object",
+            "description": "How `runCode` runs a language. In `compile` and `run`, `{file}` is the code's file, `{dir}` is its temporary folder, and `{output}` is where to write a program, with `.exe` on Windows. Each is an absolute path, quoted when needed. The commands run in `bash`, Git Bash on Windows.",
+            "additionalProperties": false,
+            "dependencies": {
+              "compile": [
+                "run"
+              ]
+            },
+            "properties": {
+              "file": {
+                "type": "string",
+                "description": "File name to save the code under, with its extension and no folder, like `main.lua`. Letters, digits, `.`, `_`, `-`, and `+` only.",
+                "pattern": "^[A-Za-z0-9_][A-Za-z0-9._+-]*$"
+              },
+              "run": {
+                "type": "string",
+                "description": "Command that runs the code. The step's `args` follow it. On a built-in language, it replaces the built-in's compile command too.",
+                "pattern": "\\S"
+              },
+              "compile": {
+                "type": "string",
+                "description": "Command to run before `run`. If it returns a non-zero exit code, the step fails and `run` doesn't run.",
+                "pattern": "\\S"
+              },
+              "tools": {
+                "type": "array",
+                "description": "Tools Doc Detective installs with mise for this language, as `name@version`, like `lua@5.4`. They go first on `PATH` for the language's steps, ahead of any other version. Ignored when `codeToolchains` is `installed`.",
+                "minItems": 1,
+                "items": {
+                  "type": "string",
+                  "pattern": "^[^@\\s]+@[^@\\s]+$"
+                }
+              }
+            }
+          },
+          "ruby": {
+            "type": "object",
+            "description": "How `runCode` runs a language. In `compile` and `run`, `{file}` is the code's file, `{dir}` is its temporary folder, and `{output}` is where to write a program, with `.exe` on Windows. Each is an absolute path, quoted when needed. The commands run in `bash`, Git Bash on Windows.",
+            "additionalProperties": false,
+            "dependencies": {
+              "compile": [
+                "run"
+              ]
+            },
+            "properties": {
+              "file": {
+                "type": "string",
+                "description": "File name to save the code under, with its extension and no folder, like `main.lua`. Letters, digits, `.`, `_`, `-`, and `+` only.",
+                "pattern": "^[A-Za-z0-9_][A-Za-z0-9._+-]*$"
+              },
+              "run": {
+                "type": "string",
+                "description": "Command that runs the code. The step's `args` follow it. On a built-in language, it replaces the built-in's compile command too.",
+                "pattern": "\\S"
+              },
+              "compile": {
+                "type": "string",
+                "description": "Command to run before `run`. If it returns a non-zero exit code, the step fails and `run` doesn't run.",
+                "pattern": "\\S"
+              },
+              "tools": {
+                "type": "array",
+                "description": "Tools Doc Detective installs with mise for this language, as `name@version`, like `lua@5.4`. They go first on `PATH` for the language's steps, ahead of any other version. Ignored when `codeToolchains` is `installed`.",
+                "minItems": 1,
+                "items": {
+                  "type": "string",
+                  "pattern": "^[^@\\s]+@[^@\\s]+$"
+                }
+              }
+            }
+          },
+          "rust": {
+            "type": "object",
+            "description": "How `runCode` runs a language. In `compile` and `run`, `{file}` is the code's file, `{dir}` is its temporary folder, and `{output}` is where to write a program, with `.exe` on Windows. Each is an absolute path, quoted when needed. The commands run in `bash`, Git Bash on Windows.",
+            "additionalProperties": false,
+            "dependencies": {
+              "compile": [
+                "run"
+              ]
+            },
+            "properties": {
+              "file": {
+                "type": "string",
+                "description": "File name to save the code under, with its extension and no folder, like `main.lua`. Letters, digits, `.`, `_`, `-`, and `+` only.",
+                "pattern": "^[A-Za-z0-9_][A-Za-z0-9._+-]*$"
+              },
+              "run": {
+                "type": "string",
+                "description": "Command that runs the code. The step's `args` follow it. On a built-in language, it replaces the built-in's compile command too.",
+                "pattern": "\\S"
+              },
+              "compile": {
+                "type": "string",
+                "description": "Command to run before `run`. If it returns a non-zero exit code, the step fails and `run` doesn't run.",
+                "pattern": "\\S"
+              },
+              "tools": {
+                "type": "array",
+                "description": "Tools Doc Detective installs with mise for this language, as `name@version`, like `lua@5.4`. They go first on `PATH` for the language's steps, ahead of any other version. Ignored when `codeToolchains` is `installed`.",
+                "minItems": 1,
+                "items": {
+                  "type": "string",
+                  "pattern": "^[^@\\s]+@[^@\\s]+$"
+                }
+              }
+            }
+          },
+          "typescript": {
+            "type": "object",
+            "description": "How `runCode` runs a language. In `compile` and `run`, `{file}` is the code's file, `{dir}` is its temporary folder, and `{output}` is where to write a program, with `.exe` on Windows. Each is an absolute path, quoted when needed. The commands run in `bash`, Git Bash on Windows.",
+            "additionalProperties": false,
+            "dependencies": {
+              "compile": [
+                "run"
+              ]
+            },
+            "properties": {
+              "file": {
+                "type": "string",
+                "description": "File name to save the code under, with its extension and no folder, like `main.lua`. Letters, digits, `.`, `_`, `-`, and `+` only.",
+                "pattern": "^[A-Za-z0-9_][A-Za-z0-9._+-]*$"
+              },
+              "run": {
+                "type": "string",
+                "description": "Command that runs the code. The step's `args` follow it. On a built-in language, it replaces the built-in's compile command too.",
+                "pattern": "\\S"
+              },
+              "compile": {
+                "type": "string",
+                "description": "Command to run before `run`. If it returns a non-zero exit code, the step fails and `run` doesn't run.",
+                "pattern": "\\S"
+              },
+              "tools": {
+                "type": "array",
+                "description": "Tools Doc Detective installs with mise for this language, as `name@version`, like `lua@5.4`. They go first on `PATH` for the language's steps, ahead of any other version. Ignored when `codeToolchains` is `installed`.",
+                "minItems": 1,
+                "items": {
+                  "type": "string",
+                  "pattern": "^[^@\\s]+@[^@\\s]+$"
+                }
+              }
+            }
+          }
+        },
+        "additionalProperties": {
+          "allOf": [
+            {
+              "type": "object",
+              "description": "How `runCode` runs a language. In `compile` and `run`, `{file}` is the code's file, `{dir}` is its temporary folder, and `{output}` is where to write a program, with `.exe` on Windows. Each is an absolute path, quoted when needed. The commands run in `bash`, Git Bash on Windows.",
+              "additionalProperties": false,
+              "dependencies": {
+                "compile": [
+                  "run"
+                ]
+              },
+              "properties": {
+                "file": {
+                  "type": "string",
+                  "description": "File name to save the code under, with its extension and no folder, like `main.lua`. Letters, digits, `.`, `_`, `-`, and `+` only.",
+                  "pattern": "^[A-Za-z0-9_][A-Za-z0-9._+-]*$"
+                },
+                "run": {
+                  "type": "string",
+                  "description": "Command that runs the code. The step's `args` follow it. On a built-in language, it replaces the built-in's compile command too.",
+                  "pattern": "\\S"
+                },
+                "compile": {
+                  "type": "string",
+                  "description": "Command to run before `run`. If it returns a non-zero exit code, the step fails and `run` doesn't run.",
+                  "pattern": "\\S"
+                },
+                "tools": {
+                  "type": "array",
+                  "description": "Tools Doc Detective installs with mise for this language, as `name@version`, like `lua@5.4`. They go first on `PATH` for the language's steps, ahead of any other version. Ignored when `codeToolchains` is `installed`.",
+                  "minItems": 1,
+                  "items": {
+                    "type": "string",
+                    "pattern": "^[^@\\s]+@[^@\\s]+$"
+                  }
+                }
+              }
+            },
+            {
+              "required": [
+                "file",
+                "run"
+              ]
+            }
+          ]
+        },
+        "examples": [
+          {
+            "lua": {
+              "file": "main.lua",
+              "run": "lua {file}"
+            },
+            "zig": {
+              "file": "main.zig",
+              "compile": "zig build-exe {file} -femit-bin={output}",
+              "run": "{output}"
+            },
+            "typescript": {
+              "run": "npx tsx {file}"
+            }
+          }
+        ]
+      },
       "cacheDir": {
         "description": "Directory for lazy-installed runtime assets (heavy npm packages, browser binaries, ffmpeg). Defaults to `$XDG_CACHE_HOME/doc-detective` (`%LOCALAPPDATA%\\doc-detective` on Windows), or `~/.cache/doc-detective`. An existing `~/.doc-detective` keeps being used. A relative path resolves against the config file. `DOC_DETECTIVE_CACHE_DIR` and `--cache-dir` override it, in that order.",
         "type": "string",
@@ -17156,6 +17755,42 @@
     },
     "components": {
       "schemas": {
+        "codeLanguage": {
+          "type": "object",
+          "description": "How `runCode` runs a language. In `compile` and `run`, `{file}` is the code's file, `{dir}` is its temporary folder, and `{output}` is where to write a program, with `.exe` on Windows. Each is an absolute path, quoted when needed. The commands run in `bash`, Git Bash on Windows.",
+          "additionalProperties": false,
+          "dependencies": {
+            "compile": [
+              "run"
+            ]
+          },
+          "properties": {
+            "file": {
+              "type": "string",
+              "description": "File name to save the code under, with its extension and no folder, like `main.lua`. Letters, digits, `.`, `_`, `-`, and `+` only.",
+              "pattern": "^[A-Za-z0-9_][A-Za-z0-9._+-]*$"
+            },
+            "run": {
+              "type": "string",
+              "description": "Command that runs the code. The step's `args` follow it. On a built-in language, it replaces the built-in's compile command too.",
+              "pattern": "\\S"
+            },
+            "compile": {
+              "type": "string",
+              "description": "Command to run before `run`. If it returns a non-zero exit code, the step fails and `run` doesn't run.",
+              "pattern": "\\S"
+            },
+            "tools": {
+              "type": "array",
+              "description": "Tools Doc Detective installs with mise for this language, as `name@version`, like `lua@5.4`. They go first on `PATH` for the language's steps, ahead of any other version. Ignored when `codeToolchains` is `installed`.",
+              "minItems": 1,
+              "items": {
+                "type": "string",
+                "pattern": "^[^@\\s]+@[^@\\s]+$"
+              }
+            }
+          }
+        },
         "environment": {
           "type": "object",
           "description": "Environment information for the system running Doc Detective.",
@@ -40585,6 +41220,605 @@
             ],
             "default": "bash"
           },
+          "codeToolchains": {
+            "description": "Where `runCode` gets a language's toolchain, such as Go or a JDK. `auto` uses the one on `PATH`, and when it's missing or too old, uses Doc Detective's copy, downloading it into the cache the first time. `installed` uses only what's on `PATH` and never downloads. `managed` ignores `PATH` and always uses Doc Detective's copy, so every machine runs the same version. `bash`, and languages from `codeLanguages` without `tools`, still come from the machine. Unless this is `installed`, a missing `requires` command that a Doc Detective toolchain provides is downloaded too.",
+            "type": "string",
+            "enum": [
+              "auto",
+              "installed",
+              "managed"
+            ],
+            "default": "auto"
+          },
+          "codeLanguages": {
+            "description": "Languages `runCode` can run, by name. A key that's a built-in language's name changes how that language runs. Any other key adds a language, and needs `file` and `run`.",
+            "type": "object",
+            "propertyNames": {
+              "pattern": "^[A-Za-z][A-Za-z0-9+#._-]*$",
+              "not": {
+                "enum": [
+                  "py",
+                  "js",
+                  "ts",
+                  "cs",
+                  "rb",
+                  "rs",
+                  "pwsh",
+                  "kt",
+                  "c++"
+                ]
+              },
+              "errorMessage": "Use a language's full name, not a short name like `ts`, as a `codeLanguages` key."
+            },
+            "properties": {
+              "bash": {
+                "type": "object",
+                "description": "How `runCode` runs a language. In `compile` and `run`, `{file}` is the code's file, `{dir}` is its temporary folder, and `{output}` is where to write a program, with `.exe` on Windows. Each is an absolute path, quoted when needed. The commands run in `bash`, Git Bash on Windows.",
+                "additionalProperties": false,
+                "dependencies": {
+                  "compile": [
+                    "run"
+                  ]
+                },
+                "properties": {
+                  "file": {
+                    "type": "string",
+                    "description": "File name to save the code under, with its extension and no folder, like `main.lua`. Letters, digits, `.`, `_`, `-`, and `+` only.",
+                    "pattern": "^[A-Za-z0-9_][A-Za-z0-9._+-]*$"
+                  },
+                  "run": {
+                    "type": "string",
+                    "description": "Command that runs the code. The step's `args` follow it. On a built-in language, it replaces the built-in's compile command too.",
+                    "pattern": "\\S"
+                  },
+                  "compile": {
+                    "type": "string",
+                    "description": "Command to run before `run`. If it returns a non-zero exit code, the step fails and `run` doesn't run.",
+                    "pattern": "\\S"
+                  },
+                  "tools": {
+                    "type": "array",
+                    "description": "Tools Doc Detective installs with mise for this language, as `name@version`, like `lua@5.4`. They go first on `PATH` for the language's steps, ahead of any other version. Ignored when `codeToolchains` is `installed`.",
+                    "minItems": 1,
+                    "items": {
+                      "type": "string",
+                      "pattern": "^[^@\\s]+@[^@\\s]+$"
+                    }
+                  }
+                }
+              },
+              "c": {
+                "type": "object",
+                "description": "How `runCode` runs a language. In `compile` and `run`, `{file}` is the code's file, `{dir}` is its temporary folder, and `{output}` is where to write a program, with `.exe` on Windows. Each is an absolute path, quoted when needed. The commands run in `bash`, Git Bash on Windows.",
+                "additionalProperties": false,
+                "dependencies": {
+                  "compile": [
+                    "run"
+                  ]
+                },
+                "properties": {
+                  "file": {
+                    "type": "string",
+                    "description": "File name to save the code under, with its extension and no folder, like `main.lua`. Letters, digits, `.`, `_`, `-`, and `+` only.",
+                    "pattern": "^[A-Za-z0-9_][A-Za-z0-9._+-]*$"
+                  },
+                  "run": {
+                    "type": "string",
+                    "description": "Command that runs the code. The step's `args` follow it. On a built-in language, it replaces the built-in's compile command too.",
+                    "pattern": "\\S"
+                  },
+                  "compile": {
+                    "type": "string",
+                    "description": "Command to run before `run`. If it returns a non-zero exit code, the step fails and `run` doesn't run.",
+                    "pattern": "\\S"
+                  },
+                  "tools": {
+                    "type": "array",
+                    "description": "Tools Doc Detective installs with mise for this language, as `name@version`, like `lua@5.4`. They go first on `PATH` for the language's steps, ahead of any other version. Ignored when `codeToolchains` is `installed`.",
+                    "minItems": 1,
+                    "items": {
+                      "type": "string",
+                      "pattern": "^[^@\\s]+@[^@\\s]+$"
+                    }
+                  }
+                }
+              },
+              "cpp": {
+                "type": "object",
+                "description": "How `runCode` runs a language. In `compile` and `run`, `{file}` is the code's file, `{dir}` is its temporary folder, and `{output}` is where to write a program, with `.exe` on Windows. Each is an absolute path, quoted when needed. The commands run in `bash`, Git Bash on Windows.",
+                "additionalProperties": false,
+                "dependencies": {
+                  "compile": [
+                    "run"
+                  ]
+                },
+                "properties": {
+                  "file": {
+                    "type": "string",
+                    "description": "File name to save the code under, with its extension and no folder, like `main.lua`. Letters, digits, `.`, `_`, `-`, and `+` only.",
+                    "pattern": "^[A-Za-z0-9_][A-Za-z0-9._+-]*$"
+                  },
+                  "run": {
+                    "type": "string",
+                    "description": "Command that runs the code. The step's `args` follow it. On a built-in language, it replaces the built-in's compile command too.",
+                    "pattern": "\\S"
+                  },
+                  "compile": {
+                    "type": "string",
+                    "description": "Command to run before `run`. If it returns a non-zero exit code, the step fails and `run` doesn't run.",
+                    "pattern": "\\S"
+                  },
+                  "tools": {
+                    "type": "array",
+                    "description": "Tools Doc Detective installs with mise for this language, as `name@version`, like `lua@5.4`. They go first on `PATH` for the language's steps, ahead of any other version. Ignored when `codeToolchains` is `installed`.",
+                    "minItems": 1,
+                    "items": {
+                      "type": "string",
+                      "pattern": "^[^@\\s]+@[^@\\s]+$"
+                    }
+                  }
+                }
+              },
+              "csharp": {
+                "type": "object",
+                "description": "How `runCode` runs a language. In `compile` and `run`, `{file}` is the code's file, `{dir}` is its temporary folder, and `{output}` is where to write a program, with `.exe` on Windows. Each is an absolute path, quoted when needed. The commands run in `bash`, Git Bash on Windows.",
+                "additionalProperties": false,
+                "dependencies": {
+                  "compile": [
+                    "run"
+                  ]
+                },
+                "properties": {
+                  "file": {
+                    "type": "string",
+                    "description": "File name to save the code under, with its extension and no folder, like `main.lua`. Letters, digits, `.`, `_`, `-`, and `+` only.",
+                    "pattern": "^[A-Za-z0-9_][A-Za-z0-9._+-]*$"
+                  },
+                  "run": {
+                    "type": "string",
+                    "description": "Command that runs the code. The step's `args` follow it. On a built-in language, it replaces the built-in's compile command too.",
+                    "pattern": "\\S"
+                  },
+                  "compile": {
+                    "type": "string",
+                    "description": "Command to run before `run`. If it returns a non-zero exit code, the step fails and `run` doesn't run.",
+                    "pattern": "\\S"
+                  },
+                  "tools": {
+                    "type": "array",
+                    "description": "Tools Doc Detective installs with mise for this language, as `name@version`, like `lua@5.4`. They go first on `PATH` for the language's steps, ahead of any other version. Ignored when `codeToolchains` is `installed`.",
+                    "minItems": 1,
+                    "items": {
+                      "type": "string",
+                      "pattern": "^[^@\\s]+@[^@\\s]+$"
+                    }
+                  }
+                }
+              },
+              "go": {
+                "type": "object",
+                "description": "How `runCode` runs a language. In `compile` and `run`, `{file}` is the code's file, `{dir}` is its temporary folder, and `{output}` is where to write a program, with `.exe` on Windows. Each is an absolute path, quoted when needed. The commands run in `bash`, Git Bash on Windows.",
+                "additionalProperties": false,
+                "dependencies": {
+                  "compile": [
+                    "run"
+                  ]
+                },
+                "properties": {
+                  "file": {
+                    "type": "string",
+                    "description": "File name to save the code under, with its extension and no folder, like `main.lua`. Letters, digits, `.`, `_`, `-`, and `+` only.",
+                    "pattern": "^[A-Za-z0-9_][A-Za-z0-9._+-]*$"
+                  },
+                  "run": {
+                    "type": "string",
+                    "description": "Command that runs the code. The step's `args` follow it. On a built-in language, it replaces the built-in's compile command too.",
+                    "pattern": "\\S"
+                  },
+                  "compile": {
+                    "type": "string",
+                    "description": "Command to run before `run`. If it returns a non-zero exit code, the step fails and `run` doesn't run.",
+                    "pattern": "\\S"
+                  },
+                  "tools": {
+                    "type": "array",
+                    "description": "Tools Doc Detective installs with mise for this language, as `name@version`, like `lua@5.4`. They go first on `PATH` for the language's steps, ahead of any other version. Ignored when `codeToolchains` is `installed`.",
+                    "minItems": 1,
+                    "items": {
+                      "type": "string",
+                      "pattern": "^[^@\\s]+@[^@\\s]+$"
+                    }
+                  }
+                }
+              },
+              "java": {
+                "type": "object",
+                "description": "How `runCode` runs a language. In `compile` and `run`, `{file}` is the code's file, `{dir}` is its temporary folder, and `{output}` is where to write a program, with `.exe` on Windows. Each is an absolute path, quoted when needed. The commands run in `bash`, Git Bash on Windows.",
+                "additionalProperties": false,
+                "dependencies": {
+                  "compile": [
+                    "run"
+                  ]
+                },
+                "properties": {
+                  "file": {
+                    "type": "string",
+                    "description": "File name to save the code under, with its extension and no folder, like `main.lua`. Letters, digits, `.`, `_`, `-`, and `+` only.",
+                    "pattern": "^[A-Za-z0-9_][A-Za-z0-9._+-]*$"
+                  },
+                  "run": {
+                    "type": "string",
+                    "description": "Command that runs the code. The step's `args` follow it. On a built-in language, it replaces the built-in's compile command too.",
+                    "pattern": "\\S"
+                  },
+                  "compile": {
+                    "type": "string",
+                    "description": "Command to run before `run`. If it returns a non-zero exit code, the step fails and `run` doesn't run.",
+                    "pattern": "\\S"
+                  },
+                  "tools": {
+                    "type": "array",
+                    "description": "Tools Doc Detective installs with mise for this language, as `name@version`, like `lua@5.4`. They go first on `PATH` for the language's steps, ahead of any other version. Ignored when `codeToolchains` is `installed`.",
+                    "minItems": 1,
+                    "items": {
+                      "type": "string",
+                      "pattern": "^[^@\\s]+@[^@\\s]+$"
+                    }
+                  }
+                }
+              },
+              "javascript": {
+                "type": "object",
+                "description": "How `runCode` runs a language. In `compile` and `run`, `{file}` is the code's file, `{dir}` is its temporary folder, and `{output}` is where to write a program, with `.exe` on Windows. Each is an absolute path, quoted when needed. The commands run in `bash`, Git Bash on Windows.",
+                "additionalProperties": false,
+                "dependencies": {
+                  "compile": [
+                    "run"
+                  ]
+                },
+                "properties": {
+                  "file": {
+                    "type": "string",
+                    "description": "File name to save the code under, with its extension and no folder, like `main.lua`. Letters, digits, `.`, `_`, `-`, and `+` only.",
+                    "pattern": "^[A-Za-z0-9_][A-Za-z0-9._+-]*$"
+                  },
+                  "run": {
+                    "type": "string",
+                    "description": "Command that runs the code. The step's `args` follow it. On a built-in language, it replaces the built-in's compile command too.",
+                    "pattern": "\\S"
+                  },
+                  "compile": {
+                    "type": "string",
+                    "description": "Command to run before `run`. If it returns a non-zero exit code, the step fails and `run` doesn't run.",
+                    "pattern": "\\S"
+                  },
+                  "tools": {
+                    "type": "array",
+                    "description": "Tools Doc Detective installs with mise for this language, as `name@version`, like `lua@5.4`. They go first on `PATH` for the language's steps, ahead of any other version. Ignored when `codeToolchains` is `installed`.",
+                    "minItems": 1,
+                    "items": {
+                      "type": "string",
+                      "pattern": "^[^@\\s]+@[^@\\s]+$"
+                    }
+                  }
+                }
+              },
+              "kotlin": {
+                "type": "object",
+                "description": "How `runCode` runs a language. In `compile` and `run`, `{file}` is the code's file, `{dir}` is its temporary folder, and `{output}` is where to write a program, with `.exe` on Windows. Each is an absolute path, quoted when needed. The commands run in `bash`, Git Bash on Windows.",
+                "additionalProperties": false,
+                "dependencies": {
+                  "compile": [
+                    "run"
+                  ]
+                },
+                "properties": {
+                  "file": {
+                    "type": "string",
+                    "description": "File name to save the code under, with its extension and no folder, like `main.lua`. Letters, digits, `.`, `_`, `-`, and `+` only.",
+                    "pattern": "^[A-Za-z0-9_][A-Za-z0-9._+-]*$"
+                  },
+                  "run": {
+                    "type": "string",
+                    "description": "Command that runs the code. The step's `args` follow it. On a built-in language, it replaces the built-in's compile command too.",
+                    "pattern": "\\S"
+                  },
+                  "compile": {
+                    "type": "string",
+                    "description": "Command to run before `run`. If it returns a non-zero exit code, the step fails and `run` doesn't run.",
+                    "pattern": "\\S"
+                  },
+                  "tools": {
+                    "type": "array",
+                    "description": "Tools Doc Detective installs with mise for this language, as `name@version`, like `lua@5.4`. They go first on `PATH` for the language's steps, ahead of any other version. Ignored when `codeToolchains` is `installed`.",
+                    "minItems": 1,
+                    "items": {
+                      "type": "string",
+                      "pattern": "^[^@\\s]+@[^@\\s]+$"
+                    }
+                  }
+                }
+              },
+              "php": {
+                "type": "object",
+                "description": "How `runCode` runs a language. In `compile` and `run`, `{file}` is the code's file, `{dir}` is its temporary folder, and `{output}` is where to write a program, with `.exe` on Windows. Each is an absolute path, quoted when needed. The commands run in `bash`, Git Bash on Windows.",
+                "additionalProperties": false,
+                "dependencies": {
+                  "compile": [
+                    "run"
+                  ]
+                },
+                "properties": {
+                  "file": {
+                    "type": "string",
+                    "description": "File name to save the code under, with its extension and no folder, like `main.lua`. Letters, digits, `.`, `_`, `-`, and `+` only.",
+                    "pattern": "^[A-Za-z0-9_][A-Za-z0-9._+-]*$"
+                  },
+                  "run": {
+                    "type": "string",
+                    "description": "Command that runs the code. The step's `args` follow it. On a built-in language, it replaces the built-in's compile command too.",
+                    "pattern": "\\S"
+                  },
+                  "compile": {
+                    "type": "string",
+                    "description": "Command to run before `run`. If it returns a non-zero exit code, the step fails and `run` doesn't run.",
+                    "pattern": "\\S"
+                  },
+                  "tools": {
+                    "type": "array",
+                    "description": "Tools Doc Detective installs with mise for this language, as `name@version`, like `lua@5.4`. They go first on `PATH` for the language's steps, ahead of any other version. Ignored when `codeToolchains` is `installed`.",
+                    "minItems": 1,
+                    "items": {
+                      "type": "string",
+                      "pattern": "^[^@\\s]+@[^@\\s]+$"
+                    }
+                  }
+                }
+              },
+              "powershell": {
+                "type": "object",
+                "description": "How `runCode` runs a language. In `compile` and `run`, `{file}` is the code's file, `{dir}` is its temporary folder, and `{output}` is where to write a program, with `.exe` on Windows. Each is an absolute path, quoted when needed. The commands run in `bash`, Git Bash on Windows.",
+                "additionalProperties": false,
+                "dependencies": {
+                  "compile": [
+                    "run"
+                  ]
+                },
+                "properties": {
+                  "file": {
+                    "type": "string",
+                    "description": "File name to save the code under, with its extension and no folder, like `main.lua`. Letters, digits, `.`, `_`, `-`, and `+` only.",
+                    "pattern": "^[A-Za-z0-9_][A-Za-z0-9._+-]*$"
+                  },
+                  "run": {
+                    "type": "string",
+                    "description": "Command that runs the code. The step's `args` follow it. On a built-in language, it replaces the built-in's compile command too.",
+                    "pattern": "\\S"
+                  },
+                  "compile": {
+                    "type": "string",
+                    "description": "Command to run before `run`. If it returns a non-zero exit code, the step fails and `run` doesn't run.",
+                    "pattern": "\\S"
+                  },
+                  "tools": {
+                    "type": "array",
+                    "description": "Tools Doc Detective installs with mise for this language, as `name@version`, like `lua@5.4`. They go first on `PATH` for the language's steps, ahead of any other version. Ignored when `codeToolchains` is `installed`.",
+                    "minItems": 1,
+                    "items": {
+                      "type": "string",
+                      "pattern": "^[^@\\s]+@[^@\\s]+$"
+                    }
+                  }
+                }
+              },
+              "python": {
+                "type": "object",
+                "description": "How `runCode` runs a language. In `compile` and `run`, `{file}` is the code's file, `{dir}` is its temporary folder, and `{output}` is where to write a program, with `.exe` on Windows. Each is an absolute path, quoted when needed. The commands run in `bash`, Git Bash on Windows.",
+                "additionalProperties": false,
+                "dependencies": {
+                  "compile": [
+                    "run"
+                  ]
+                },
+                "properties": {
+                  "file": {
+                    "type": "string",
+                    "description": "File name to save the code under, with its extension and no folder, like `main.lua`. Letters, digits, `.`, `_`, `-`, and `+` only.",
+                    "pattern": "^[A-Za-z0-9_][A-Za-z0-9._+-]*$"
+                  },
+                  "run": {
+                    "type": "string",
+                    "description": "Command that runs the code. The step's `args` follow it. On a built-in language, it replaces the built-in's compile command too.",
+                    "pattern": "\\S"
+                  },
+                  "compile": {
+                    "type": "string",
+                    "description": "Command to run before `run`. If it returns a non-zero exit code, the step fails and `run` doesn't run.",
+                    "pattern": "\\S"
+                  },
+                  "tools": {
+                    "type": "array",
+                    "description": "Tools Doc Detective installs with mise for this language, as `name@version`, like `lua@5.4`. They go first on `PATH` for the language's steps, ahead of any other version. Ignored when `codeToolchains` is `installed`.",
+                    "minItems": 1,
+                    "items": {
+                      "type": "string",
+                      "pattern": "^[^@\\s]+@[^@\\s]+$"
+                    }
+                  }
+                }
+              },
+              "ruby": {
+                "type": "object",
+                "description": "How `runCode` runs a language. In `compile` and `run`, `{file}` is the code's file, `{dir}` is its temporary folder, and `{output}` is where to write a program, with `.exe` on Windows. Each is an absolute path, quoted when needed. The commands run in `bash`, Git Bash on Windows.",
+                "additionalProperties": false,
+                "dependencies": {
+                  "compile": [
+                    "run"
+                  ]
+                },
+                "properties": {
+                  "file": {
+                    "type": "string",
+                    "description": "File name to save the code under, with its extension and no folder, like `main.lua`. Letters, digits, `.`, `_`, `-`, and `+` only.",
+                    "pattern": "^[A-Za-z0-9_][A-Za-z0-9._+-]*$"
+                  },
+                  "run": {
+                    "type": "string",
+                    "description": "Command that runs the code. The step's `args` follow it. On a built-in language, it replaces the built-in's compile command too.",
+                    "pattern": "\\S"
+                  },
+                  "compile": {
+                    "type": "string",
+                    "description": "Command to run before `run`. If it returns a non-zero exit code, the step fails and `run` doesn't run.",
+                    "pattern": "\\S"
+                  },
+                  "tools": {
+                    "type": "array",
+                    "description": "Tools Doc Detective installs with mise for this language, as `name@version`, like `lua@5.4`. They go first on `PATH` for the language's steps, ahead of any other version. Ignored when `codeToolchains` is `installed`.",
+                    "minItems": 1,
+                    "items": {
+                      "type": "string",
+                      "pattern": "^[^@\\s]+@[^@\\s]+$"
+                    }
+                  }
+                }
+              },
+              "rust": {
+                "type": "object",
+                "description": "How `runCode` runs a language. In `compile` and `run`, `{file}` is the code's file, `{dir}` is its temporary folder, and `{output}` is where to write a program, with `.exe` on Windows. Each is an absolute path, quoted when needed. The commands run in `bash`, Git Bash on Windows.",
+                "additionalProperties": false,
+                "dependencies": {
+                  "compile": [
+                    "run"
+                  ]
+                },
+                "properties": {
+                  "file": {
+                    "type": "string",
+                    "description": "File name to save the code under, with its extension and no folder, like `main.lua`. Letters, digits, `.`, `_`, `-`, and `+` only.",
+                    "pattern": "^[A-Za-z0-9_][A-Za-z0-9._+-]*$"
+                  },
+                  "run": {
+                    "type": "string",
+                    "description": "Command that runs the code. The step's `args` follow it. On a built-in language, it replaces the built-in's compile command too.",
+                    "pattern": "\\S"
+                  },
+                  "compile": {
+                    "type": "string",
+                    "description": "Command to run before `run`. If it returns a non-zero exit code, the step fails and `run` doesn't run.",
+                    "pattern": "\\S"
+                  },
+                  "tools": {
+                    "type": "array",
+                    "description": "Tools Doc Detective installs with mise for this language, as `name@version`, like `lua@5.4`. They go first on `PATH` for the language's steps, ahead of any other version. Ignored when `codeToolchains` is `installed`.",
+                    "minItems": 1,
+                    "items": {
+                      "type": "string",
+                      "pattern": "^[^@\\s]+@[^@\\s]+$"
+                    }
+                  }
+                }
+              },
+              "typescript": {
+                "type": "object",
+                "description": "How `runCode` runs a language. In `compile` and `run`, `{file}` is the code's file, `{dir}` is its temporary folder, and `{output}` is where to write a program, with `.exe` on Windows. Each is an absolute path, quoted when needed. The commands run in `bash`, Git Bash on Windows.",
+                "additionalProperties": false,
+                "dependencies": {
+                  "compile": [
+                    "run"
+                  ]
+                },
+                "properties": {
+                  "file": {
+                    "type": "string",
+                    "description": "File name to save the code under, with its extension and no folder, like `main.lua`. Letters, digits, `.`, `_`, `-`, and `+` only.",
+                    "pattern": "^[A-Za-z0-9_][A-Za-z0-9._+-]*$"
+                  },
+                  "run": {
+                    "type": "string",
+                    "description": "Command that runs the code. The step's `args` follow it. On a built-in language, it replaces the built-in's compile command too.",
+                    "pattern": "\\S"
+                  },
+                  "compile": {
+                    "type": "string",
+                    "description": "Command to run before `run`. If it returns a non-zero exit code, the step fails and `run` doesn't run.",
+                    "pattern": "\\S"
+                  },
+                  "tools": {
+                    "type": "array",
+                    "description": "Tools Doc Detective installs with mise for this language, as `name@version`, like `lua@5.4`. They go first on `PATH` for the language's steps, ahead of any other version. Ignored when `codeToolchains` is `installed`.",
+                    "minItems": 1,
+                    "items": {
+                      "type": "string",
+                      "pattern": "^[^@\\s]+@[^@\\s]+$"
+                    }
+                  }
+                }
+              }
+            },
+            "additionalProperties": {
+              "allOf": [
+                {
+                  "type": "object",
+                  "description": "How `runCode` runs a language. In `compile` and `run`, `{file}` is the code's file, `{dir}` is its temporary folder, and `{output}` is where to write a program, with `.exe` on Windows. Each is an absolute path, quoted when needed. The commands run in `bash`, Git Bash on Windows.",
+                  "additionalProperties": false,
+                  "dependencies": {
+                    "compile": [
+                      "run"
+                    ]
+                  },
+                  "properties": {
+                    "file": {
+                      "type": "string",
+                      "description": "File name to save the code under, with its extension and no folder, like `main.lua`. Letters, digits, `.`, `_`, `-`, and `+` only.",
+                      "pattern": "^[A-Za-z0-9_][A-Za-z0-9._+-]*$"
+                    },
+                    "run": {
+                      "type": "string",
+                      "description": "Command that runs the code. The step's `args` follow it. On a built-in language, it replaces the built-in's compile command too.",
+                      "pattern": "\\S"
+                    },
+                    "compile": {
+                      "type": "string",
+                      "description": "Command to run before `run`. If it returns a non-zero exit code, the step fails and `run` doesn't run.",
+                      "pattern": "\\S"
+                    },
+                    "tools": {
+                      "type": "array",
+                      "description": "Tools Doc Detective installs with mise for this language, as `name@version`, like `lua@5.4`. They go first on `PATH` for the language's steps, ahead of any other version. Ignored when `codeToolchains` is `installed`.",
+                      "minItems": 1,
+                      "items": {
+                        "type": "string",
+                        "pattern": "^[^@\\s]+@[^@\\s]+$"
+                      }
+                    }
+                  }
+                },
+                {
+                  "required": [
+                    "file",
+                    "run"
+                  ]
+                }
+              ]
+            },
+            "examples": [
+              {
+                "lua": {
+                  "file": "main.lua",
+                  "run": "lua {file}"
+                },
+                "zig": {
+                  "file": "main.zig",
+                  "compile": "zig build-exe {file} -femit-bin={output}",
+                  "run": "{output}"
+                },
+                "typescript": {
+                  "run": "npx tsx {file}"
+                }
+              }
+            ]
+          },
           "cacheDir": {
             "description": "Directory for lazy-installed runtime assets (heavy npm packages, browser binaries, ffmpeg). Defaults to `$XDG_CACHE_HOME/doc-detective` (`%LOCALAPPDATA%\\doc-detective` on Windows), or `~/.cache/doc-detective`. An existing `~/.doc-detective` keeps being used. A relative path resolves against the config file. `DOC_DETECTIVE_CACHE_DIR` and `--cache-dir` override it, in that order.",
             "type": "string",
@@ -40620,6 +41854,42 @@
         },
         "components": {
           "schemas": {
+            "codeLanguage": {
+              "type": "object",
+              "description": "How `runCode` runs a language. In `compile` and `run`, `{file}` is the code's file, `{dir}` is its temporary folder, and `{output}` is where to write a program, with `.exe` on Windows. Each is an absolute path, quoted when needed. The commands run in `bash`, Git Bash on Windows.",
+              "additionalProperties": false,
+              "dependencies": {
+                "compile": [
+                  "run"
+                ]
+              },
+              "properties": {
+                "file": {
+                  "type": "string",
+                  "description": "File name to save the code under, with its extension and no folder, like `main.lua`. Letters, digits, `.`, `_`, `-`, and `+` only.",
+                  "pattern": "^[A-Za-z0-9_][A-Za-z0-9._+-]*$"
+                },
+                "run": {
+                  "type": "string",
+                  "description": "Command that runs the code. The step's `args` follow it. On a built-in language, it replaces the built-in's compile command too.",
+                  "pattern": "\\S"
+                },
+                "compile": {
+                  "type": "string",
+                  "description": "Command to run before `run`. If it returns a non-zero exit code, the step fails and `run` doesn't run.",
+                  "pattern": "\\S"
+                },
+                "tools": {
+                  "type": "array",
+                  "description": "Tools Doc Detective installs with mise for this language, as `name@version`, like `lua@5.4`. They go first on `PATH` for the language's steps, ahead of any other version. Ignored when `codeToolchains` is `installed`.",
+                  "minItems": 1,
+                  "items": {
+                    "type": "string",
+                    "pattern": "^[^@\\s]+@[^@\\s]+$"
+                  }
+                }
+              }
+            },
             "environment": {
               "type": "object",
               "description": "Environment information for the system running Doc Detective.",
@@ -47542,12 +48812,40 @@
                             }
                           },
                           "before": {
-                            "type": "string",
-                            "description": "Path to a test specification to perform before this test, while maintaining this test's context. Useful for setting up testing environments. Only the `steps` property is used from the first test in the setup spec."
+                            "description": "Setup steps that run before this test's steps, in this test's context. Either inline steps, or a path to a test specification whose first test's `steps` are used.",
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "description": "Path to a test specification. Only the `steps` of its first test are used."
+                              },
+                              {
+                                "type": "array",
+                                "description": "Steps to run before this test's steps.",
+                                "minItems": 1,
+                                "items": {
+                                  "type": "object",
+                                  "description": "A step. Validated as a step once it joins the test's steps."
+                                }
+                              }
+                            ]
                           },
                           "after": {
-                            "type": "string",
-                            "description": "Path to a test specification to perform after this test, while maintaining this test's context. Useful for cleaning up testing environments. Only the `steps` property is used from the first test in the cleanup spec."
+                            "description": "Cleanup steps that run after this test's steps however the test ends: after a failed step, after a routing `stop`, and even when an earlier cleanup step fails. They run in this test's context. Either inline steps, or a path to a test specification whose first test's `steps` are used.",
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "description": "Path to a test specification. Only the `steps` of its first test are used."
+                              },
+                              {
+                                "type": "array",
+                                "description": "Steps to run after this test's steps.",
+                                "minItems": 1,
+                                "items": {
+                                  "type": "object",
+                                  "description": "A step. Validated as a step once it joins the test's steps."
+                                }
+                              }
+                            ]
                           },
                           "steps": {
                             "description": "Steps to perform as part of the test. Performed in the sequence defined. If one or more actions fail, the test fails. By default, if a step fails, the test stops and the remaining steps are not executed.",
@@ -70295,13 +71593,44 @@
                                               "properties": {
                                                 "language": {
                                                   "type": "string",
-                                                  "description": "Language of the code to run. `py` runs as `python`, and `js` runs as `javascript`.",
-                                                  "enum": [
+                                                  "description": "Language of the code to run: a built-in language or a key in the config's `codeLanguages`. `py`, `js`, `ts`, `cs`, `rb`, `rs`, `pwsh`, `kt`, and `c++` are short names.",
+                                                  "pattern": "^[A-Za-z][A-Za-z0-9+#._-]*$",
+                                                  "examples": [
                                                     "python",
-                                                    "py",
-                                                    "bash",
-                                                    "javascript",
-                                                    "js"
+                                                    "go"
+                                                  ],
+                                                  "$comment": "The anyOf only offers the built-in names to editors. Any name matching the pattern is valid, because `codeLanguages` can define it (ADR 01259).",
+                                                  "anyOf": [
+                                                    {
+                                                      "enum": [
+                                                        "bash",
+                                                        "c",
+                                                        "c++",
+                                                        "cpp",
+                                                        "cs",
+                                                        "csharp",
+                                                        "go",
+                                                        "java",
+                                                        "javascript",
+                                                        "js",
+                                                        "kotlin",
+                                                        "kt",
+                                                        "php",
+                                                        "powershell",
+                                                        "pwsh",
+                                                        "py",
+                                                        "python",
+                                                        "rb",
+                                                        "rs",
+                                                        "ruby",
+                                                        "rust",
+                                                        "ts",
+                                                        "typescript"
+                                                      ]
+                                                    },
+                                                    {
+                                                      "type": "string"
+                                                    }
                                                   ]
                                                 },
                                                 "code": {
@@ -70369,7 +71698,7 @@
                                                 },
                                                 "timeout": {
                                                   "type": "integer",
-                                                  "description": "Max time in milliseconds the command is allowed to run. If the command runs longer than this, the step fails. When `background` is set, this is instead the max time to wait for `background.waitUntil` to be satisfied before the step fails.",
+                                                  "description": "Max time in milliseconds the command is allowed to run. If the command runs longer than this, the step fails. When the language has a compile step, compiling and running each get this long. When `background` is set, this is instead the max time to wait for `background.waitUntil` to be satisfied before the step fails.",
                                                   "minimum": 1,
                                                   "default": 60000
                                                 },
@@ -70466,13 +71795,44 @@
                                                 "properties": {
                                                   "language": {
                                                     "type": "string",
-                                                    "description": "Language of the code to run. `py` runs as `python`, and `js` runs as `javascript`.",
-                                                    "enum": [
+                                                    "description": "Language of the code to run: a built-in language or a key in the config's `codeLanguages`. `py`, `js`, `ts`, `cs`, `rb`, `rs`, `pwsh`, `kt`, and `c++` are short names.",
+                                                    "pattern": "^[A-Za-z][A-Za-z0-9+#._-]*$",
+                                                    "examples": [
                                                       "python",
-                                                      "py",
-                                                      "bash",
-                                                      "javascript",
-                                                      "js"
+                                                      "go"
+                                                    ],
+                                                    "$comment": "The anyOf only offers the built-in names to editors. Any name matching the pattern is valid, because `codeLanguages` can define it (ADR 01259).",
+                                                    "anyOf": [
+                                                      {
+                                                        "enum": [
+                                                          "bash",
+                                                          "c",
+                                                          "c++",
+                                                          "cpp",
+                                                          "cs",
+                                                          "csharp",
+                                                          "go",
+                                                          "java",
+                                                          "javascript",
+                                                          "js",
+                                                          "kotlin",
+                                                          "kt",
+                                                          "php",
+                                                          "powershell",
+                                                          "pwsh",
+                                                          "py",
+                                                          "python",
+                                                          "rb",
+                                                          "rs",
+                                                          "ruby",
+                                                          "rust",
+                                                          "ts",
+                                                          "typescript"
+                                                        ]
+                                                      },
+                                                      {
+                                                        "type": "string"
+                                                      }
                                                     ]
                                                   },
                                                   "code": {
@@ -70540,7 +71900,7 @@
                                                   },
                                                   "timeout": {
                                                     "type": "integer",
-                                                    "description": "Max time in milliseconds the command is allowed to run. If the command runs longer than this, the step fails. When `background` is set, this is instead the max time to wait for `background.waitUntil` to be satisfied before the step fails.",
+                                                    "description": "Max time in milliseconds the command is allowed to run. If the command runs longer than this, the step fails. When the language has a compile step, compiling and running each get this long. When `background` is set, this is instead the max time to wait for `background.waitUntil` to be satisfied before the step fails.",
                                                     "minimum": 1,
                                                     "default": 60000
                                                   },
@@ -140780,13 +142140,44 @@
                                                     "properties": {
                                                       "language": {
                                                         "type": "string",
-                                                        "description": "Language of the code to run. `py` runs as `python`, and `js` runs as `javascript`.",
-                                                        "enum": [
+                                                        "description": "Language of the code to run: a built-in language or a key in the config's `codeLanguages`. `py`, `js`, `ts`, `cs`, `rb`, `rs`, `pwsh`, `kt`, and `c++` are short names.",
+                                                        "pattern": "^[A-Za-z][A-Za-z0-9+#._-]*$",
+                                                        "examples": [
                                                           "python",
-                                                          "py",
-                                                          "bash",
-                                                          "javascript",
-                                                          "js"
+                                                          "go"
+                                                        ],
+                                                        "$comment": "The anyOf only offers the built-in names to editors. Any name matching the pattern is valid, because `codeLanguages` can define it (ADR 01259).",
+                                                        "anyOf": [
+                                                          {
+                                                            "enum": [
+                                                              "bash",
+                                                              "c",
+                                                              "c++",
+                                                              "cpp",
+                                                              "cs",
+                                                              "csharp",
+                                                              "go",
+                                                              "java",
+                                                              "javascript",
+                                                              "js",
+                                                              "kotlin",
+                                                              "kt",
+                                                              "php",
+                                                              "powershell",
+                                                              "pwsh",
+                                                              "py",
+                                                              "python",
+                                                              "rb",
+                                                              "rs",
+                                                              "ruby",
+                                                              "rust",
+                                                              "ts",
+                                                              "typescript"
+                                                            ]
+                                                          },
+                                                          {
+                                                            "type": "string"
+                                                          }
                                                         ]
                                                       },
                                                       "code": {
@@ -140854,7 +142245,7 @@
                                                       },
                                                       "timeout": {
                                                         "type": "integer",
-                                                        "description": "Max time in milliseconds the command is allowed to run. If the command runs longer than this, the step fails. When `background` is set, this is instead the max time to wait for `background.waitUntil` to be satisfied before the step fails.",
+                                                        "description": "Max time in milliseconds the command is allowed to run. If the command runs longer than this, the step fails. When the language has a compile step, compiling and running each get this long. When `background` is set, this is instead the max time to wait for `background.waitUntil` to be satisfied before the step fails.",
                                                         "minimum": 1,
                                                         "default": 60000
                                                       },
@@ -140951,13 +142342,44 @@
                                                       "properties": {
                                                         "language": {
                                                           "type": "string",
-                                                          "description": "Language of the code to run. `py` runs as `python`, and `js` runs as `javascript`.",
-                                                          "enum": [
+                                                          "description": "Language of the code to run: a built-in language or a key in the config's `codeLanguages`. `py`, `js`, `ts`, `cs`, `rb`, `rs`, `pwsh`, `kt`, and `c++` are short names.",
+                                                          "pattern": "^[A-Za-z][A-Za-z0-9+#._-]*$",
+                                                          "examples": [
                                                             "python",
-                                                            "py",
-                                                            "bash",
-                                                            "javascript",
-                                                            "js"
+                                                            "go"
+                                                          ],
+                                                          "$comment": "The anyOf only offers the built-in names to editors. Any name matching the pattern is valid, because `codeLanguages` can define it (ADR 01259).",
+                                                          "anyOf": [
+                                                            {
+                                                              "enum": [
+                                                                "bash",
+                                                                "c",
+                                                                "c++",
+                                                                "cpp",
+                                                                "cs",
+                                                                "csharp",
+                                                                "go",
+                                                                "java",
+                                                                "javascript",
+                                                                "js",
+                                                                "kotlin",
+                                                                "kt",
+                                                                "php",
+                                                                "powershell",
+                                                                "pwsh",
+                                                                "py",
+                                                                "python",
+                                                                "rb",
+                                                                "rs",
+                                                                "ruby",
+                                                                "rust",
+                                                                "ts",
+                                                                "typescript"
+                                                              ]
+                                                            },
+                                                            {
+                                                              "type": "string"
+                                                            }
                                                           ]
                                                         },
                                                         "code": {
@@ -141025,7 +142447,7 @@
                                                         },
                                                         "timeout": {
                                                           "type": "integer",
-                                                          "description": "Max time in milliseconds the command is allowed to run. If the command runs longer than this, the step fails. When `background` is set, this is instead the max time to wait for `background.waitUntil` to be satisfied before the step fails.",
+                                                          "description": "Max time in milliseconds the command is allowed to run. If the command runs longer than this, the step fails. When the language has a compile step, compiling and running each get this long. When `background` is set, this is instead the max time to wait for `background.waitUntil` to be satisfied before the step fails.",
                                                           "minimum": 1,
                                                           "default": 60000
                                                         },
@@ -194051,12 +195473,40 @@
                             }
                           },
                           "before": {
-                            "type": "string",
-                            "description": "Path to a test specification to perform before this test, while maintaining this test's context. Useful for setting up testing environments. Only the `steps` property is used from the first test in the setup spec."
+                            "description": "Setup steps that run before this test's steps, in this test's context. Either inline steps, or a path to a test specification whose first test's `steps` are used.",
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "description": "Path to a test specification. Only the `steps` of its first test are used."
+                              },
+                              {
+                                "type": "array",
+                                "description": "Steps to run before this test's steps.",
+                                "minItems": 1,
+                                "items": {
+                                  "type": "object",
+                                  "description": "A step. Validated as a step once it joins the test's steps."
+                                }
+                              }
+                            ]
                           },
                           "after": {
-                            "type": "string",
-                            "description": "Path to a test specification to perform after this test, while maintaining this test's context. Useful for cleaning up testing environments. Only the `steps` property is used from the first test in the cleanup spec."
+                            "description": "Cleanup steps that run after this test's steps however the test ends: after a failed step, after a routing `stop`, and even when an earlier cleanup step fails. They run in this test's context. Either inline steps, or a path to a test specification whose first test's `steps` are used.",
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "description": "Path to a test specification. Only the `steps` of its first test are used."
+                              },
+                              {
+                                "type": "array",
+                                "description": "Steps to run after this test's steps.",
+                                "minItems": 1,
+                                "items": {
+                                  "type": "object",
+                                  "description": "A step. Validated as a step once it joins the test's steps."
+                                }
+                              }
+                            ]
                           },
                           "steps": {
                             "description": "Steps to perform as part of the test. Performed in the sequence defined. If one or more actions fail, the test fails. By default, if a step fails, the test stops and the remaining steps are not executed.",
@@ -216804,13 +218254,44 @@
                                               "properties": {
                                                 "language": {
                                                   "type": "string",
-                                                  "description": "Language of the code to run. `py` runs as `python`, and `js` runs as `javascript`.",
-                                                  "enum": [
+                                                  "description": "Language of the code to run: a built-in language or a key in the config's `codeLanguages`. `py`, `js`, `ts`, `cs`, `rb`, `rs`, `pwsh`, `kt`, and `c++` are short names.",
+                                                  "pattern": "^[A-Za-z][A-Za-z0-9+#._-]*$",
+                                                  "examples": [
                                                     "python",
-                                                    "py",
-                                                    "bash",
-                                                    "javascript",
-                                                    "js"
+                                                    "go"
+                                                  ],
+                                                  "$comment": "The anyOf only offers the built-in names to editors. Any name matching the pattern is valid, because `codeLanguages` can define it (ADR 01259).",
+                                                  "anyOf": [
+                                                    {
+                                                      "enum": [
+                                                        "bash",
+                                                        "c",
+                                                        "c++",
+                                                        "cpp",
+                                                        "cs",
+                                                        "csharp",
+                                                        "go",
+                                                        "java",
+                                                        "javascript",
+                                                        "js",
+                                                        "kotlin",
+                                                        "kt",
+                                                        "php",
+                                                        "powershell",
+                                                        "pwsh",
+                                                        "py",
+                                                        "python",
+                                                        "rb",
+                                                        "rs",
+                                                        "ruby",
+                                                        "rust",
+                                                        "ts",
+                                                        "typescript"
+                                                      ]
+                                                    },
+                                                    {
+                                                      "type": "string"
+                                                    }
                                                   ]
                                                 },
                                                 "code": {
@@ -216878,7 +218359,7 @@
                                                 },
                                                 "timeout": {
                                                   "type": "integer",
-                                                  "description": "Max time in milliseconds the command is allowed to run. If the command runs longer than this, the step fails. When `background` is set, this is instead the max time to wait for `background.waitUntil` to be satisfied before the step fails.",
+                                                  "description": "Max time in milliseconds the command is allowed to run. If the command runs longer than this, the step fails. When the language has a compile step, compiling and running each get this long. When `background` is set, this is instead the max time to wait for `background.waitUntil` to be satisfied before the step fails.",
                                                   "minimum": 1,
                                                   "default": 60000
                                                 },
@@ -216975,13 +218456,44 @@
                                                 "properties": {
                                                   "language": {
                                                     "type": "string",
-                                                    "description": "Language of the code to run. `py` runs as `python`, and `js` runs as `javascript`.",
-                                                    "enum": [
+                                                    "description": "Language of the code to run: a built-in language or a key in the config's `codeLanguages`. `py`, `js`, `ts`, `cs`, `rb`, `rs`, `pwsh`, `kt`, and `c++` are short names.",
+                                                    "pattern": "^[A-Za-z][A-Za-z0-9+#._-]*$",
+                                                    "examples": [
                                                       "python",
-                                                      "py",
-                                                      "bash",
-                                                      "javascript",
-                                                      "js"
+                                                      "go"
+                                                    ],
+                                                    "$comment": "The anyOf only offers the built-in names to editors. Any name matching the pattern is valid, because `codeLanguages` can define it (ADR 01259).",
+                                                    "anyOf": [
+                                                      {
+                                                        "enum": [
+                                                          "bash",
+                                                          "c",
+                                                          "c++",
+                                                          "cpp",
+                                                          "cs",
+                                                          "csharp",
+                                                          "go",
+                                                          "java",
+                                                          "javascript",
+                                                          "js",
+                                                          "kotlin",
+                                                          "kt",
+                                                          "php",
+                                                          "powershell",
+                                                          "pwsh",
+                                                          "py",
+                                                          "python",
+                                                          "rb",
+                                                          "rs",
+                                                          "ruby",
+                                                          "rust",
+                                                          "ts",
+                                                          "typescript"
+                                                        ]
+                                                      },
+                                                      {
+                                                        "type": "string"
+                                                      }
                                                     ]
                                                   },
                                                   "code": {
@@ -217049,7 +218561,7 @@
                                                   },
                                                   "timeout": {
                                                     "type": "integer",
-                                                    "description": "Max time in milliseconds the command is allowed to run. If the command runs longer than this, the step fails. When `background` is set, this is instead the max time to wait for `background.waitUntil` to be satisfied before the step fails.",
+                                                    "description": "Max time in milliseconds the command is allowed to run. If the command runs longer than this, the step fails. When the language has a compile step, compiling and running each get this long. When `background` is set, this is instead the max time to wait for `background.waitUntil` to be satisfied before the step fails.",
                                                     "minimum": 1,
                                                     "default": 60000
                                                   },
@@ -287289,13 +288801,44 @@
                                                     "properties": {
                                                       "language": {
                                                         "type": "string",
-                                                        "description": "Language of the code to run. `py` runs as `python`, and `js` runs as `javascript`.",
-                                                        "enum": [
+                                                        "description": "Language of the code to run: a built-in language or a key in the config's `codeLanguages`. `py`, `js`, `ts`, `cs`, `rb`, `rs`, `pwsh`, `kt`, and `c++` are short names.",
+                                                        "pattern": "^[A-Za-z][A-Za-z0-9+#._-]*$",
+                                                        "examples": [
                                                           "python",
-                                                          "py",
-                                                          "bash",
-                                                          "javascript",
-                                                          "js"
+                                                          "go"
+                                                        ],
+                                                        "$comment": "The anyOf only offers the built-in names to editors. Any name matching the pattern is valid, because `codeLanguages` can define it (ADR 01259).",
+                                                        "anyOf": [
+                                                          {
+                                                            "enum": [
+                                                              "bash",
+                                                              "c",
+                                                              "c++",
+                                                              "cpp",
+                                                              "cs",
+                                                              "csharp",
+                                                              "go",
+                                                              "java",
+                                                              "javascript",
+                                                              "js",
+                                                              "kotlin",
+                                                              "kt",
+                                                              "php",
+                                                              "powershell",
+                                                              "pwsh",
+                                                              "py",
+                                                              "python",
+                                                              "rb",
+                                                              "rs",
+                                                              "ruby",
+                                                              "rust",
+                                                              "ts",
+                                                              "typescript"
+                                                            ]
+                                                          },
+                                                          {
+                                                            "type": "string"
+                                                          }
                                                         ]
                                                       },
                                                       "code": {
@@ -287363,7 +288906,7 @@
                                                       },
                                                       "timeout": {
                                                         "type": "integer",
-                                                        "description": "Max time in milliseconds the command is allowed to run. If the command runs longer than this, the step fails. When `background` is set, this is instead the max time to wait for `background.waitUntil` to be satisfied before the step fails.",
+                                                        "description": "Max time in milliseconds the command is allowed to run. If the command runs longer than this, the step fails. When the language has a compile step, compiling and running each get this long. When `background` is set, this is instead the max time to wait for `background.waitUntil` to be satisfied before the step fails.",
                                                         "minimum": 1,
                                                         "default": 60000
                                                       },
@@ -287460,13 +289003,44 @@
                                                       "properties": {
                                                         "language": {
                                                           "type": "string",
-                                                          "description": "Language of the code to run. `py` runs as `python`, and `js` runs as `javascript`.",
-                                                          "enum": [
+                                                          "description": "Language of the code to run: a built-in language or a key in the config's `codeLanguages`. `py`, `js`, `ts`, `cs`, `rb`, `rs`, `pwsh`, `kt`, and `c++` are short names.",
+                                                          "pattern": "^[A-Za-z][A-Za-z0-9+#._-]*$",
+                                                          "examples": [
                                                             "python",
-                                                            "py",
-                                                            "bash",
-                                                            "javascript",
-                                                            "js"
+                                                            "go"
+                                                          ],
+                                                          "$comment": "The anyOf only offers the built-in names to editors. Any name matching the pattern is valid, because `codeLanguages` can define it (ADR 01259).",
+                                                          "anyOf": [
+                                                            {
+                                                              "enum": [
+                                                                "bash",
+                                                                "c",
+                                                                "c++",
+                                                                "cpp",
+                                                                "cs",
+                                                                "csharp",
+                                                                "go",
+                                                                "java",
+                                                                "javascript",
+                                                                "js",
+                                                                "kotlin",
+                                                                "kt",
+                                                                "php",
+                                                                "powershell",
+                                                                "pwsh",
+                                                                "py",
+                                                                "python",
+                                                                "rb",
+                                                                "rs",
+                                                                "ruby",
+                                                                "rust",
+                                                                "ts",
+                                                                "typescript"
+                                                              ]
+                                                            },
+                                                            {
+                                                              "type": "string"
+                                                            }
                                                           ]
                                                         },
                                                         "code": {
@@ -287534,7 +289108,7 @@
                                                         },
                                                         "timeout": {
                                                           "type": "integer",
-                                                          "description": "Max time in milliseconds the command is allowed to run. If the command runs longer than this, the step fails. When `background` is set, this is instead the max time to wait for `background.waitUntil` to be satisfied before the step fails.",
+                                                          "description": "Max time in milliseconds the command is allowed to run. If the command runs longer than this, the step fails. When the language has a compile step, compiling and running each get this long. When `background` is set, this is instead the max time to wait for `background.waitUntil` to be satisfied before the step fails.",
                                                           "minimum": 1,
                                                           "default": 60000
                                                         },
@@ -336359,13 +337933,44 @@
         "properties": {
           "language": {
             "type": "string",
-            "description": "Language of the code to run. `py` runs as `python`, and `js` runs as `javascript`.",
-            "enum": [
+            "description": "Language of the code to run: a built-in language or a key in the config's `codeLanguages`. `py`, `js`, `ts`, `cs`, `rb`, `rs`, `pwsh`, `kt`, and `c++` are short names.",
+            "pattern": "^[A-Za-z][A-Za-z0-9+#._-]*$",
+            "examples": [
               "python",
-              "py",
-              "bash",
-              "javascript",
-              "js"
+              "go"
+            ],
+            "$comment": "The anyOf only offers the built-in names to editors. Any name matching the pattern is valid, because `codeLanguages` can define it (ADR 01259).",
+            "anyOf": [
+              {
+                "enum": [
+                  "bash",
+                  "c",
+                  "c++",
+                  "cpp",
+                  "cs",
+                  "csharp",
+                  "go",
+                  "java",
+                  "javascript",
+                  "js",
+                  "kotlin",
+                  "kt",
+                  "php",
+                  "powershell",
+                  "pwsh",
+                  "py",
+                  "python",
+                  "rb",
+                  "rs",
+                  "ruby",
+                  "rust",
+                  "ts",
+                  "typescript"
+                ]
+              },
+              {
+                "type": "string"
+              }
             ]
           },
           "code": {
@@ -336433,7 +338038,7 @@
           },
           "timeout": {
             "type": "integer",
-            "description": "Max time in milliseconds the command is allowed to run. If the command runs longer than this, the step fails. When `background` is set, this is instead the max time to wait for `background.waitUntil` to be satisfied before the step fails.",
+            "description": "Max time in milliseconds the command is allowed to run. If the command runs longer than this, the step fails. When the language has a compile step, compiling and running each get this long. When `background` is set, this is instead the max time to wait for `background.waitUntil` to be satisfied before the step fails.",
             "minimum": 1,
             "default": 60000
           },
@@ -336530,13 +338135,44 @@
           "properties": {
             "language": {
               "type": "string",
-              "description": "Language of the code to run. `py` runs as `python`, and `js` runs as `javascript`.",
-              "enum": [
+              "description": "Language of the code to run: a built-in language or a key in the config's `codeLanguages`. `py`, `js`, `ts`, `cs`, `rb`, `rs`, `pwsh`, `kt`, and `c++` are short names.",
+              "pattern": "^[A-Za-z][A-Za-z0-9+#._-]*$",
+              "examples": [
                 "python",
-                "py",
-                "bash",
-                "javascript",
-                "js"
+                "go"
+              ],
+              "$comment": "The anyOf only offers the built-in names to editors. Any name matching the pattern is valid, because `codeLanguages` can define it (ADR 01259).",
+              "anyOf": [
+                {
+                  "enum": [
+                    "bash",
+                    "c",
+                    "c++",
+                    "cpp",
+                    "cs",
+                    "csharp",
+                    "go",
+                    "java",
+                    "javascript",
+                    "js",
+                    "kotlin",
+                    "kt",
+                    "php",
+                    "powershell",
+                    "pwsh",
+                    "py",
+                    "python",
+                    "rb",
+                    "rs",
+                    "ruby",
+                    "rust",
+                    "ts",
+                    "typescript"
+                  ]
+                },
+                {
+                  "type": "string"
+                }
               ]
             },
             "code": {
@@ -336604,7 +338240,7 @@
             },
             "timeout": {
               "type": "integer",
-              "description": "Max time in milliseconds the command is allowed to run. If the command runs longer than this, the step fails. When `background` is set, this is instead the max time to wait for `background.waitUntil` to be satisfied before the step fails.",
+              "description": "Max time in milliseconds the command is allowed to run. If the command runs longer than this, the step fails. When the language has a compile step, compiling and running each get this long. When `background` is set, this is instead the max time to wait for `background.waitUntil` to be satisfied before the step fails.",
               "minimum": 1,
               "default": 60000
             },
@@ -355157,12 +356793,40 @@
                   }
                 },
                 "before": {
-                  "type": "string",
-                  "description": "Path to a test specification to perform before this test, while maintaining this test's context. Useful for setting up testing environments. Only the `steps` property is used from the first test in the setup spec."
+                  "description": "Setup steps that run before this test's steps, in this test's context. Either inline steps, or a path to a test specification whose first test's `steps` are used.",
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "description": "Path to a test specification. Only the `steps` of its first test are used."
+                    },
+                    {
+                      "type": "array",
+                      "description": "Steps to run before this test's steps.",
+                      "minItems": 1,
+                      "items": {
+                        "type": "object",
+                        "description": "A step. Validated as a step once it joins the test's steps."
+                      }
+                    }
+                  ]
                 },
                 "after": {
-                  "type": "string",
-                  "description": "Path to a test specification to perform after this test, while maintaining this test's context. Useful for cleaning up testing environments. Only the `steps` property is used from the first test in the cleanup spec."
+                  "description": "Cleanup steps that run after this test's steps however the test ends: after a failed step, after a routing `stop`, and even when an earlier cleanup step fails. They run in this test's context. Either inline steps, or a path to a test specification whose first test's `steps` are used.",
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "description": "Path to a test specification. Only the `steps` of its first test are used."
+                    },
+                    {
+                      "type": "array",
+                      "description": "Steps to run after this test's steps.",
+                      "minItems": 1,
+                      "items": {
+                        "type": "object",
+                        "description": "A step. Validated as a step once it joins the test's steps."
+                      }
+                    }
+                  ]
                 },
                 "steps": {
                   "description": "Steps to perform as part of the test. Performed in the sequence defined. If one or more actions fail, the test fails. By default, if a step fails, the test stops and the remaining steps are not executed.",
@@ -377910,13 +379574,44 @@
                                     "properties": {
                                       "language": {
                                         "type": "string",
-                                        "description": "Language of the code to run. `py` runs as `python`, and `js` runs as `javascript`.",
-                                        "enum": [
+                                        "description": "Language of the code to run: a built-in language or a key in the config's `codeLanguages`. `py`, `js`, `ts`, `cs`, `rb`, `rs`, `pwsh`, `kt`, and `c++` are short names.",
+                                        "pattern": "^[A-Za-z][A-Za-z0-9+#._-]*$",
+                                        "examples": [
                                           "python",
-                                          "py",
-                                          "bash",
-                                          "javascript",
-                                          "js"
+                                          "go"
+                                        ],
+                                        "$comment": "The anyOf only offers the built-in names to editors. Any name matching the pattern is valid, because `codeLanguages` can define it (ADR 01259).",
+                                        "anyOf": [
+                                          {
+                                            "enum": [
+                                              "bash",
+                                              "c",
+                                              "c++",
+                                              "cpp",
+                                              "cs",
+                                              "csharp",
+                                              "go",
+                                              "java",
+                                              "javascript",
+                                              "js",
+                                              "kotlin",
+                                              "kt",
+                                              "php",
+                                              "powershell",
+                                              "pwsh",
+                                              "py",
+                                              "python",
+                                              "rb",
+                                              "rs",
+                                              "ruby",
+                                              "rust",
+                                              "ts",
+                                              "typescript"
+                                            ]
+                                          },
+                                          {
+                                            "type": "string"
+                                          }
                                         ]
                                       },
                                       "code": {
@@ -377984,7 +379679,7 @@
                                       },
                                       "timeout": {
                                         "type": "integer",
-                                        "description": "Max time in milliseconds the command is allowed to run. If the command runs longer than this, the step fails. When `background` is set, this is instead the max time to wait for `background.waitUntil` to be satisfied before the step fails.",
+                                        "description": "Max time in milliseconds the command is allowed to run. If the command runs longer than this, the step fails. When the language has a compile step, compiling and running each get this long. When `background` is set, this is instead the max time to wait for `background.waitUntil` to be satisfied before the step fails.",
                                         "minimum": 1,
                                         "default": 60000
                                       },
@@ -378081,13 +379776,44 @@
                                       "properties": {
                                         "language": {
                                           "type": "string",
-                                          "description": "Language of the code to run. `py` runs as `python`, and `js` runs as `javascript`.",
-                                          "enum": [
+                                          "description": "Language of the code to run: a built-in language or a key in the config's `codeLanguages`. `py`, `js`, `ts`, `cs`, `rb`, `rs`, `pwsh`, `kt`, and `c++` are short names.",
+                                          "pattern": "^[A-Za-z][A-Za-z0-9+#._-]*$",
+                                          "examples": [
                                             "python",
-                                            "py",
-                                            "bash",
-                                            "javascript",
-                                            "js"
+                                            "go"
+                                          ],
+                                          "$comment": "The anyOf only offers the built-in names to editors. Any name matching the pattern is valid, because `codeLanguages` can define it (ADR 01259).",
+                                          "anyOf": [
+                                            {
+                                              "enum": [
+                                                "bash",
+                                                "c",
+                                                "c++",
+                                                "cpp",
+                                                "cs",
+                                                "csharp",
+                                                "go",
+                                                "java",
+                                                "javascript",
+                                                "js",
+                                                "kotlin",
+                                                "kt",
+                                                "php",
+                                                "powershell",
+                                                "pwsh",
+                                                "py",
+                                                "python",
+                                                "rb",
+                                                "rs",
+                                                "ruby",
+                                                "rust",
+                                                "ts",
+                                                "typescript"
+                                              ]
+                                            },
+                                            {
+                                              "type": "string"
+                                            }
                                           ]
                                         },
                                         "code": {
@@ -378155,7 +379881,7 @@
                                         },
                                         "timeout": {
                                           "type": "integer",
-                                          "description": "Max time in milliseconds the command is allowed to run. If the command runs longer than this, the step fails. When `background` is set, this is instead the max time to wait for `background.waitUntil` to be satisfied before the step fails.",
+                                          "description": "Max time in milliseconds the command is allowed to run. If the command runs longer than this, the step fails. When the language has a compile step, compiling and running each get this long. When `background` is set, this is instead the max time to wait for `background.waitUntil` to be satisfied before the step fails.",
                                           "minimum": 1,
                                           "default": 60000
                                         },
@@ -448395,13 +450121,44 @@
                                           "properties": {
                                             "language": {
                                               "type": "string",
-                                              "description": "Language of the code to run. `py` runs as `python`, and `js` runs as `javascript`.",
-                                              "enum": [
+                                              "description": "Language of the code to run: a built-in language or a key in the config's `codeLanguages`. `py`, `js`, `ts`, `cs`, `rb`, `rs`, `pwsh`, `kt`, and `c++` are short names.",
+                                              "pattern": "^[A-Za-z][A-Za-z0-9+#._-]*$",
+                                              "examples": [
                                                 "python",
-                                                "py",
-                                                "bash",
-                                                "javascript",
-                                                "js"
+                                                "go"
+                                              ],
+                                              "$comment": "The anyOf only offers the built-in names to editors. Any name matching the pattern is valid, because `codeLanguages` can define it (ADR 01259).",
+                                              "anyOf": [
+                                                {
+                                                  "enum": [
+                                                    "bash",
+                                                    "c",
+                                                    "c++",
+                                                    "cpp",
+                                                    "cs",
+                                                    "csharp",
+                                                    "go",
+                                                    "java",
+                                                    "javascript",
+                                                    "js",
+                                                    "kotlin",
+                                                    "kt",
+                                                    "php",
+                                                    "powershell",
+                                                    "pwsh",
+                                                    "py",
+                                                    "python",
+                                                    "rb",
+                                                    "rs",
+                                                    "ruby",
+                                                    "rust",
+                                                    "ts",
+                                                    "typescript"
+                                                  ]
+                                                },
+                                                {
+                                                  "type": "string"
+                                                }
                                               ]
                                             },
                                             "code": {
@@ -448469,7 +450226,7 @@
                                             },
                                             "timeout": {
                                               "type": "integer",
-                                              "description": "Max time in milliseconds the command is allowed to run. If the command runs longer than this, the step fails. When `background` is set, this is instead the max time to wait for `background.waitUntil` to be satisfied before the step fails.",
+                                              "description": "Max time in milliseconds the command is allowed to run. If the command runs longer than this, the step fails. When the language has a compile step, compiling and running each get this long. When `background` is set, this is instead the max time to wait for `background.waitUntil` to be satisfied before the step fails.",
                                               "minimum": 1,
                                               "default": 60000
                                             },
@@ -448566,13 +450323,44 @@
                                             "properties": {
                                               "language": {
                                                 "type": "string",
-                                                "description": "Language of the code to run. `py` runs as `python`, and `js` runs as `javascript`.",
-                                                "enum": [
+                                                "description": "Language of the code to run: a built-in language or a key in the config's `codeLanguages`. `py`, `js`, `ts`, `cs`, `rb`, `rs`, `pwsh`, `kt`, and `c++` are short names.",
+                                                "pattern": "^[A-Za-z][A-Za-z0-9+#._-]*$",
+                                                "examples": [
                                                   "python",
-                                                  "py",
-                                                  "bash",
-                                                  "javascript",
-                                                  "js"
+                                                  "go"
+                                                ],
+                                                "$comment": "The anyOf only offers the built-in names to editors. Any name matching the pattern is valid, because `codeLanguages` can define it (ADR 01259).",
+                                                "anyOf": [
+                                                  {
+                                                    "enum": [
+                                                      "bash",
+                                                      "c",
+                                                      "c++",
+                                                      "cpp",
+                                                      "cs",
+                                                      "csharp",
+                                                      "go",
+                                                      "java",
+                                                      "javascript",
+                                                      "js",
+                                                      "kotlin",
+                                                      "kt",
+                                                      "php",
+                                                      "powershell",
+                                                      "pwsh",
+                                                      "py",
+                                                      "python",
+                                                      "rb",
+                                                      "rs",
+                                                      "ruby",
+                                                      "rust",
+                                                      "ts",
+                                                      "typescript"
+                                                    ]
+                                                  },
+                                                  {
+                                                    "type": "string"
+                                                  }
                                                 ]
                                               },
                                               "code": {
@@ -448640,7 +450428,7 @@
                                               },
                                               "timeout": {
                                                 "type": "integer",
-                                                "description": "Max time in milliseconds the command is allowed to run. If the command runs longer than this, the step fails. When `background` is set, this is instead the max time to wait for `background.waitUntil` to be satisfied before the step fails.",
+                                                "description": "Max time in milliseconds the command is allowed to run. If the command runs longer than this, the step fails. When the language has a compile step, compiling and running each get this long. When `background` is set, this is instead the max time to wait for `background.waitUntil` to be satisfied before the step fails.",
                                                 "minimum": 1,
                                                 "default": 60000
                                               },
@@ -520864,13 +522652,44 @@
                     "properties": {
                       "language": {
                         "type": "string",
-                        "description": "Language of the code to run. `py` runs as `python`, and `js` runs as `javascript`.",
-                        "enum": [
+                        "description": "Language of the code to run: a built-in language or a key in the config's `codeLanguages`. `py`, `js`, `ts`, `cs`, `rb`, `rs`, `pwsh`, `kt`, and `c++` are short names.",
+                        "pattern": "^[A-Za-z][A-Za-z0-9+#._-]*$",
+                        "examples": [
                           "python",
-                          "py",
-                          "bash",
-                          "javascript",
-                          "js"
+                          "go"
+                        ],
+                        "$comment": "The anyOf only offers the built-in names to editors. Any name matching the pattern is valid, because `codeLanguages` can define it (ADR 01259).",
+                        "anyOf": [
+                          {
+                            "enum": [
+                              "bash",
+                              "c",
+                              "c++",
+                              "cpp",
+                              "cs",
+                              "csharp",
+                              "go",
+                              "java",
+                              "javascript",
+                              "js",
+                              "kotlin",
+                              "kt",
+                              "php",
+                              "powershell",
+                              "pwsh",
+                              "py",
+                              "python",
+                              "rb",
+                              "rs",
+                              "ruby",
+                              "rust",
+                              "ts",
+                              "typescript"
+                            ]
+                          },
+                          {
+                            "type": "string"
+                          }
                         ]
                       },
                       "code": {
@@ -520938,7 +522757,7 @@
                       },
                       "timeout": {
                         "type": "integer",
-                        "description": "Max time in milliseconds the command is allowed to run. If the command runs longer than this, the step fails. When `background` is set, this is instead the max time to wait for `background.waitUntil` to be satisfied before the step fails.",
+                        "description": "Max time in milliseconds the command is allowed to run. If the command runs longer than this, the step fails. When the language has a compile step, compiling and running each get this long. When `background` is set, this is instead the max time to wait for `background.waitUntil` to be satisfied before the step fails.",
                         "minimum": 1,
                         "default": 60000
                       },
@@ -521035,13 +522854,44 @@
                       "properties": {
                         "language": {
                           "type": "string",
-                          "description": "Language of the code to run. `py` runs as `python`, and `js` runs as `javascript`.",
-                          "enum": [
+                          "description": "Language of the code to run: a built-in language or a key in the config's `codeLanguages`. `py`, `js`, `ts`, `cs`, `rb`, `rs`, `pwsh`, `kt`, and `c++` are short names.",
+                          "pattern": "^[A-Za-z][A-Za-z0-9+#._-]*$",
+                          "examples": [
                             "python",
-                            "py",
-                            "bash",
-                            "javascript",
-                            "js"
+                            "go"
+                          ],
+                          "$comment": "The anyOf only offers the built-in names to editors. Any name matching the pattern is valid, because `codeLanguages` can define it (ADR 01259).",
+                          "anyOf": [
+                            {
+                              "enum": [
+                                "bash",
+                                "c",
+                                "c++",
+                                "cpp",
+                                "cs",
+                                "csharp",
+                                "go",
+                                "java",
+                                "javascript",
+                                "js",
+                                "kotlin",
+                                "kt",
+                                "php",
+                                "powershell",
+                                "pwsh",
+                                "py",
+                                "python",
+                                "rb",
+                                "rs",
+                                "ruby",
+                                "rust",
+                                "ts",
+                                "typescript"
+                              ]
+                            },
+                            {
+                              "type": "string"
+                            }
                           ]
                         },
                         "code": {
@@ -521109,7 +522959,7 @@
                         },
                         "timeout": {
                           "type": "integer",
-                          "description": "Max time in milliseconds the command is allowed to run. If the command runs longer than this, the step fails. When `background` is set, this is instead the max time to wait for `background.waitUntil` to be satisfied before the step fails.",
+                          "description": "Max time in milliseconds the command is allowed to run. If the command runs longer than this, the step fails. When the language has a compile step, compiling and running each get this long. When `background` is set, this is instead the max time to wait for `background.waitUntil` to be satisfied before the step fails.",
                           "minimum": 1,
                           "default": 60000
                         },
@@ -572923,12 +574773,40 @@
         }
       },
       "before": {
-        "type": "string",
-        "description": "Path to a test specification to perform before this test, while maintaining this test's context. Useful for setting up testing environments. Only the `steps` property is used from the first test in the setup spec."
+        "description": "Setup steps that run before this test's steps, in this test's context. Either inline steps, or a path to a test specification whose first test's `steps` are used.",
+        "anyOf": [
+          {
+            "type": "string",
+            "description": "Path to a test specification. Only the `steps` of its first test are used."
+          },
+          {
+            "type": "array",
+            "description": "Steps to run before this test's steps.",
+            "minItems": 1,
+            "items": {
+              "type": "object",
+              "description": "A step. Validated as a step once it joins the test's steps."
+            }
+          }
+        ]
       },
       "after": {
-        "type": "string",
-        "description": "Path to a test specification to perform after this test, while maintaining this test's context. Useful for cleaning up testing environments. Only the `steps` property is used from the first test in the cleanup spec."
+        "description": "Cleanup steps that run after this test's steps however the test ends: after a failed step, after a routing `stop`, and even when an earlier cleanup step fails. They run in this test's context. Either inline steps, or a path to a test specification whose first test's `steps` are used.",
+        "anyOf": [
+          {
+            "type": "string",
+            "description": "Path to a test specification. Only the `steps` of its first test are used."
+          },
+          {
+            "type": "array",
+            "description": "Steps to run after this test's steps.",
+            "minItems": 1,
+            "items": {
+              "type": "object",
+              "description": "A step. Validated as a step once it joins the test's steps."
+            }
+          }
+        ]
       },
       "steps": {
         "description": "Steps to perform as part of the test. Performed in the sequence defined. If one or more actions fail, the test fails. By default, if a step fails, the test stops and the remaining steps are not executed.",
@@ -595676,13 +597554,44 @@
                           "properties": {
                             "language": {
                               "type": "string",
-                              "description": "Language of the code to run. `py` runs as `python`, and `js` runs as `javascript`.",
-                              "enum": [
+                              "description": "Language of the code to run: a built-in language or a key in the config's `codeLanguages`. `py`, `js`, `ts`, `cs`, `rb`, `rs`, `pwsh`, `kt`, and `c++` are short names.",
+                              "pattern": "^[A-Za-z][A-Za-z0-9+#._-]*$",
+                              "examples": [
                                 "python",
-                                "py",
-                                "bash",
-                                "javascript",
-                                "js"
+                                "go"
+                              ],
+                              "$comment": "The anyOf only offers the built-in names to editors. Any name matching the pattern is valid, because `codeLanguages` can define it (ADR 01259).",
+                              "anyOf": [
+                                {
+                                  "enum": [
+                                    "bash",
+                                    "c",
+                                    "c++",
+                                    "cpp",
+                                    "cs",
+                                    "csharp",
+                                    "go",
+                                    "java",
+                                    "javascript",
+                                    "js",
+                                    "kotlin",
+                                    "kt",
+                                    "php",
+                                    "powershell",
+                                    "pwsh",
+                                    "py",
+                                    "python",
+                                    "rb",
+                                    "rs",
+                                    "ruby",
+                                    "rust",
+                                    "ts",
+                                    "typescript"
+                                  ]
+                                },
+                                {
+                                  "type": "string"
+                                }
                               ]
                             },
                             "code": {
@@ -595750,7 +597659,7 @@
                             },
                             "timeout": {
                               "type": "integer",
-                              "description": "Max time in milliseconds the command is allowed to run. If the command runs longer than this, the step fails. When `background` is set, this is instead the max time to wait for `background.waitUntil` to be satisfied before the step fails.",
+                              "description": "Max time in milliseconds the command is allowed to run. If the command runs longer than this, the step fails. When the language has a compile step, compiling and running each get this long. When `background` is set, this is instead the max time to wait for `background.waitUntil` to be satisfied before the step fails.",
                               "minimum": 1,
                               "default": 60000
                             },
@@ -595847,13 +597756,44 @@
                             "properties": {
                               "language": {
                                 "type": "string",
-                                "description": "Language of the code to run. `py` runs as `python`, and `js` runs as `javascript`.",
-                                "enum": [
+                                "description": "Language of the code to run: a built-in language or a key in the config's `codeLanguages`. `py`, `js`, `ts`, `cs`, `rb`, `rs`, `pwsh`, `kt`, and `c++` are short names.",
+                                "pattern": "^[A-Za-z][A-Za-z0-9+#._-]*$",
+                                "examples": [
                                   "python",
-                                  "py",
-                                  "bash",
-                                  "javascript",
-                                  "js"
+                                  "go"
+                                ],
+                                "$comment": "The anyOf only offers the built-in names to editors. Any name matching the pattern is valid, because `codeLanguages` can define it (ADR 01259).",
+                                "anyOf": [
+                                  {
+                                    "enum": [
+                                      "bash",
+                                      "c",
+                                      "c++",
+                                      "cpp",
+                                      "cs",
+                                      "csharp",
+                                      "go",
+                                      "java",
+                                      "javascript",
+                                      "js",
+                                      "kotlin",
+                                      "kt",
+                                      "php",
+                                      "powershell",
+                                      "pwsh",
+                                      "py",
+                                      "python",
+                                      "rb",
+                                      "rs",
+                                      "ruby",
+                                      "rust",
+                                      "ts",
+                                      "typescript"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string"
+                                  }
                                 ]
                               },
                               "code": {
@@ -595921,7 +597861,7 @@
                               },
                               "timeout": {
                                 "type": "integer",
-                                "description": "Max time in milliseconds the command is allowed to run. If the command runs longer than this, the step fails. When `background` is set, this is instead the max time to wait for `background.waitUntil` to be satisfied before the step fails.",
+                                "description": "Max time in milliseconds the command is allowed to run. If the command runs longer than this, the step fails. When the language has a compile step, compiling and running each get this long. When `background` is set, this is instead the max time to wait for `background.waitUntil` to be satisfied before the step fails.",
                                 "minimum": 1,
                                 "default": 60000
                               },
@@ -666161,13 +668101,44 @@
                                 "properties": {
                                   "language": {
                                     "type": "string",
-                                    "description": "Language of the code to run. `py` runs as `python`, and `js` runs as `javascript`.",
-                                    "enum": [
+                                    "description": "Language of the code to run: a built-in language or a key in the config's `codeLanguages`. `py`, `js`, `ts`, `cs`, `rb`, `rs`, `pwsh`, `kt`, and `c++` are short names.",
+                                    "pattern": "^[A-Za-z][A-Za-z0-9+#._-]*$",
+                                    "examples": [
                                       "python",
-                                      "py",
-                                      "bash",
-                                      "javascript",
-                                      "js"
+                                      "go"
+                                    ],
+                                    "$comment": "The anyOf only offers the built-in names to editors. Any name matching the pattern is valid, because `codeLanguages` can define it (ADR 01259).",
+                                    "anyOf": [
+                                      {
+                                        "enum": [
+                                          "bash",
+                                          "c",
+                                          "c++",
+                                          "cpp",
+                                          "cs",
+                                          "csharp",
+                                          "go",
+                                          "java",
+                                          "javascript",
+                                          "js",
+                                          "kotlin",
+                                          "kt",
+                                          "php",
+                                          "powershell",
+                                          "pwsh",
+                                          "py",
+                                          "python",
+                                          "rb",
+                                          "rs",
+                                          "ruby",
+                                          "rust",
+                                          "ts",
+                                          "typescript"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string"
+                                      }
                                     ]
                                   },
                                   "code": {
@@ -666235,7 +668206,7 @@
                                   },
                                   "timeout": {
                                     "type": "integer",
-                                    "description": "Max time in milliseconds the command is allowed to run. If the command runs longer than this, the step fails. When `background` is set, this is instead the max time to wait for `background.waitUntil` to be satisfied before the step fails.",
+                                    "description": "Max time in milliseconds the command is allowed to run. If the command runs longer than this, the step fails. When the language has a compile step, compiling and running each get this long. When `background` is set, this is instead the max time to wait for `background.waitUntil` to be satisfied before the step fails.",
                                     "minimum": 1,
                                     "default": 60000
                                   },
@@ -666332,13 +668303,44 @@
                                   "properties": {
                                     "language": {
                                       "type": "string",
-                                      "description": "Language of the code to run. `py` runs as `python`, and `js` runs as `javascript`.",
-                                      "enum": [
+                                      "description": "Language of the code to run: a built-in language or a key in the config's `codeLanguages`. `py`, `js`, `ts`, `cs`, `rb`, `rs`, `pwsh`, `kt`, and `c++` are short names.",
+                                      "pattern": "^[A-Za-z][A-Za-z0-9+#._-]*$",
+                                      "examples": [
                                         "python",
-                                        "py",
-                                        "bash",
-                                        "javascript",
-                                        "js"
+                                        "go"
+                                      ],
+                                      "$comment": "The anyOf only offers the built-in names to editors. Any name matching the pattern is valid, because `codeLanguages` can define it (ADR 01259).",
+                                      "anyOf": [
+                                        {
+                                          "enum": [
+                                            "bash",
+                                            "c",
+                                            "c++",
+                                            "cpp",
+                                            "cs",
+                                            "csharp",
+                                            "go",
+                                            "java",
+                                            "javascript",
+                                            "js",
+                                            "kotlin",
+                                            "kt",
+                                            "php",
+                                            "powershell",
+                                            "pwsh",
+                                            "py",
+                                            "python",
+                                            "rb",
+                                            "rs",
+                                            "ruby",
+                                            "rust",
+                                            "ts",
+                                            "typescript"
+                                          ]
+                                        },
+                                        {
+                                          "type": "string"
+                                        }
                                       ]
                                     },
                                     "code": {
@@ -666406,7 +668408,7 @@
                                     },
                                     "timeout": {
                                       "type": "integer",
-                                      "description": "Max time in milliseconds the command is allowed to run. If the command runs longer than this, the step fails. When `background` is set, this is instead the max time to wait for `background.waitUntil` to be satisfied before the step fails.",
+                                      "description": "Max time in milliseconds the command is allowed to run. If the command runs longer than this, the step fails. When the language has a compile step, compiling and running each get this long. When `background` is set, this is instead the max time to wait for `background.waitUntil` to be satisfied before the step fails.",
                                       "minimum": 1,
                                       "default": 60000
                                     },

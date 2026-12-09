@@ -642,12 +642,12 @@ Doc Detective gives you four fields for running setup and cleanup steps around y
 
 ### Set up and clean up individual tests
 
-Use a test's `before` and `after` fields to run setup and cleanup steps around a single test while keeping that test's context:
+Use a test's `before` and `after` fields to run setup and cleanup steps around a single test while keeping that test's context. Each field takes a path to a test specification or a list of steps:
 
-- **`before`**: Path to a test specification whose steps run before the test. The setup steps are prepended to the test and run under the test's own identifiers. The report therefore shows a single logical test that starts with those steps.
-- **`after`**: Path to a test specification whose steps run after the test. Cleanup steps always run, even when an earlier step fails, so your environment is always restored. A failing cleanup step doesn't skip the remaining cleanup steps, and cleanup results still count toward the test's result.
+- **`before`**: Steps that run before the test. The setup steps are prepended to the test and run under the test's own identifiers. The report therefore shows a single logical test that starts with those steps.
+- **`after`**: Steps that run after the test. Cleanup steps always run, even when an earlier step fails, so your environment is always restored. A failing cleanup step doesn't skip the remaining cleanup steps, and cleanup results still count toward the test's result.
 
-Doc Detective uses only the `steps` from the first test in the referenced spec. If a `before` or `after` file doesn't exist, or one of its steps is invalid, the spec is invalid.
+With a path, Doc Detective uses only the `steps` from the first test in that spec. If a `before` or `after` file doesn't exist, the spec is invalid. An invalid step, from a file or inline, is dropped with a warning, and the rest of the test still runs. To keep short setup or cleanup beside the test, see [Write setup and cleanup steps inline](/reference/docs-as-tests/structure#write-setup-and-cleanup-steps-inline).
 
 ```json
 {

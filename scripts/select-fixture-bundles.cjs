@@ -28,7 +28,8 @@ const BUNDLES = [
   {
     name: "general",
     dirs: ["navigation", "capture", "interactions", "routing", "http", "guards",
-      "reporters", "cli", "process", "sessions", "detection", "emulation", "gherkin", "matrix", "audit"],
+      "reporters", "cli", "process", "sessions", "detection", "emulation", "gherkin", "matrix", "audit",
+      "cleanup"],
     // Slowest legs run ~30 min (ADR 01249).
     timeout: 45,
   },
@@ -53,6 +54,9 @@ const BUNDLES = [
       "stale-headless.spec.json",
     ],
   },
+  // Downloads every pinned runCode toolchain (ADR 01260), about 2 GB cold.
+  // fixtures.yml caches them by the pins file, so a warm leg is quick.
+  { name: "toolchains", dirs: ["toolchains"], timeout: 60 },
   { name: "apps", dirs: ["apps"], timeout: 30 },
   { name: "android-skip", dirs: ["apps-android", "mobile-web-android"], android: true },
   // prebootIos is load-bearing beyond the simulator pre-boot: fixtures.yml
