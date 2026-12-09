@@ -191,7 +191,13 @@ async function runInLiveShell({
   if ((await Promise.race([bg.exited, Promise.resolve(pending)])) !== pending) return none();
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "doc-detective-shell-"));
   const file = path.join(dir, `command${extension ?? (kind === "sh" ? ".sh" : ".ps1")}`);
-  fs.writeFileSync(file, script);
+  try {
+    fs.writeFileSync(file, script);
+  } catch (error) {
+    // The try below owns cleanup from here on, but not yet.
+    fs.rmSync(dir, { recursive: true, force: true });
+    throw error;
+  }
   const nonce = crypto.randomBytes(8).toString("hex");
   // Chunks are kept apart and joined once. Each new chunk is searched with
   // the tail before it, which holds a marker split across chunks.
