@@ -230,13 +230,22 @@ describe("live shell surfaces", function () {
     it("keeps state from a runShell step given an env, as from `requires`", async function () {
       const result = await runShell({
         config,
-        step: { runShell: { command: "export DD_REQ=kept", surface: "term" } },
+        step: {
+          runShell: {
+            command: 'export DD_REQ=kept; case ":$PATH:" in *:/dd-tool/bin:*|*:/c/dd-tool/bin:*) echo "$DD_TOOL on PATH";; esac',
+            surface: "term",
+          },
+        },
         processRegistry,
-        env: { PATH: process.env.PATH, DD_TOOL: "x" },
+        env: { PATH: isWindows ? "C:\\dd-tool\\bin" : "/dd-tool/bin", DD_TOOL: "x" },
       });
       assert.equal(result.status, "PASS", result.description);
-      const next = await sh(processRegistry, "echo $DD_REQ");
-      assert.equal(next.outputs.stdio.stdout, "kept");
+      assert.equal(result.outputs.stdio.stdout, "x on PATH");
+      const next = await sh(
+        processRegistry,
+        'echo "$DD_REQ|${DD_TOOL-unset}"; case ":$PATH:" in *:/dd-tool/bin:*|*:/c/dd-tool/bin:*) echo leaked;; esac'
+      );
+      assert.equal(next.outputs.stdio.stdout, "kept|unset");
     });
 
     it("runs a codeLanguages override of bash through its own command", async function () {
@@ -287,7 +296,8 @@ describe("live shell surfaces", function () {
         env: { PATH: "C:\\tools\\bin;D:\\x", TOOL_HOME: "C:\\tools" },
         platform: "win32",
       });
-      assert.match(line, /\( export TOOL_HOME='C:\\tools'; export PATH='\/c\/tools\/bin:\/d\/x':"\$PATH"; command \. /);
+      assert.match(line, /export TOOL_HOME='C:\\tools'; __dd_old_PATH=\$PATH; export PATH='\/c\/tools\/bin:\/d\/x':"\$PATH"; __dd_new_PATH=\$PATH; command \. /);
+      assert.doesNotMatch(line, /\( export/);
     });
 
     it("uses the platform's PATH separator for PowerShell, and restores PATH", function () {
@@ -299,7 +309,7 @@ describe("live shell surfaces", function () {
         platform: "linux",
       });
       assert.match(line, /\$env:PATH = '\/opt\/tool\/bin:\/opt\/other:' \+ \$env:PATH/);
-      assert.match(line, /finally \{ foreach \(\$__ddName in \$__ddEnv\.Keys\) \{ \[Environment\]::SetEnvironmentVariable/);
+      assert.match(line, /finally \{ foreach \(\$__ddName in \$__ddEnv\.Keys\) \{ if \(\[Environment\]::GetEnvironmentVariable\(\$__ddName\) -ceq \$__ddSet\[\$__ddName\]\)/);
     });
 
     it("finds an end marker split across chunks in large output", async function () {

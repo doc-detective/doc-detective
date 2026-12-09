@@ -349,7 +349,6 @@ async function runCode({
         driver,
         processRegistry,
         env: shellEnv,
-        liveEnv: shellEnv,
       });
       if (compileResult.status !== "PASS") {
         // Only the tools are filled in: `{file}` and `{output}` stay as
@@ -401,7 +400,6 @@ async function runCode({
       driver,
       processRegistry,
       env: shellEnv,
-      liveEnv: shellEnv,
     });
 
     result.status = shellResult.status;

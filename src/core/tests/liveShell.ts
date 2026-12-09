@@ -57,13 +57,18 @@ function liveShellLine({
   // Joined as written, as a one-shot command's are, so the shell expands them.
   args?: string[];
   workingDirectory?: string;
-  // Variables for this command only. PATH entries go before the shell's own.
+  // Variables for this command, such as a `requires` toolchain's. PATH
+  // entries go before the shell's own.
   env?: Record<string, string>;
   platform?: string;
 }): string {
   // Forward slashes work for both shells on Windows, and Git Bash needs them.
   const script = file.replace(/\\/g, "/");
-  const vars = Object.entries(env ?? {}).filter(([key]) => key.toUpperCase() !== "PATH");
+  // Variables are set in the shell itself, so the command's own changes stay,
+  // then each is put back after it, unless the command changed it.
+  const vars = Object.entries(env ?? {}).filter(
+    ([key]) => key.toUpperCase() !== "PATH" && /^[A-Za-z_][A-Za-z0-9_]*$/.test(key)
+  );
   const pathValue = Object.entries(env ?? {}).find(([key]) => key.toUpperCase() === "PATH")?.[1];
   const pathSeparator = platform === "win32" ? ";" : ":";
   const pathEntries = pathValue ? pathValue.split(pathSeparator).filter(Boolean) : [];
@@ -71,17 +76,29 @@ function liveShellLine({
     const cd = workingDirectory ? `command cd -- ${shQuote(workingDirectory.replace(/\\/g, "/"))} && ` : "";
     let run = [`command .`, shQuote(script), ...args].join(" ");
     if (vars.length || pathEntries.length) {
-      // A subshell, so the variables end with the command.
       const posix = (entry: string) =>
         platform === "win32" ? entry.replace(/^([A-Za-z]):/, (_m, d) => `/${d.toLowerCase()}`).replace(/\\/g, "/") : entry;
-      const exports = vars.map(([key, value]) => `export ${key}=${shQuote(value)}; `).join("");
-      const prefix = pathEntries.length ? `export PATH=${shQuote(pathEntries.map(posix).join(":"))}:"$PATH"; ` : "";
-      run = `( ${exports}${prefix}${run} )`;
+      const set = vars
+        .map(([key, value]) => `__dd_had_${key}=\${${key}+1}; __dd_old_${key}=\${${key}-}; export ${key}=${shQuote(value)}; `)
+        .join("");
+      const setPath = pathEntries.length
+        ? `__dd_old_PATH=$PATH; export PATH=${shQuote(pathEntries.map(posix).join(":"))}:"$PATH"; __dd_new_PATH=$PATH; `
+        : "";
+      const restore = vars
+        .map(
+          ([key, value]) =>
+            `if [ "\${${key}-}" = ${shQuote(value)} ]; then if [ -n "$__dd_had_${key}" ]; then ${key}=$__dd_old_${key}; else unset ${key}; fi; fi; unset __dd_had_${key} __dd_old_${key}; `
+        )
+        .join("");
+      const restorePath = pathEntries.length
+        ? `if [ "$PATH" = "$__dd_new_PATH" ]; then PATH=$__dd_old_PATH; fi; unset __dd_old_PATH __dd_new_PATH; `
+        : "";
+      run = `${set}${setPath}${run}; __dd_rc=$?; ${restore}${restorePath}(exit $__dd_rc)`;
     }
     return [
       `command printf '%s%s\\n' '__DD_S_' ${shQuote(nonce + "__")}`,
       `command printf '%s%s\\n' '__DD_S_' ${shQuote(nonce + "__")} >&2`,
-      `{ ${cd}${run}; } </dev/null`,
+      cd ? `{ ${cd}{ ${run}; }; } </dev/null` : `{ ${run}; } </dev/null`,
       `command printf '\\n%s%s_%s__\\n' '__DD_E_' ${shQuote(nonce)} "$?"`,
       `command printf '\\n%s%s__\\n' '__DD_E_' ${shQuote(nonce)} >&2`,
     ].join("; ");
@@ -93,7 +110,7 @@ function liveShellLine({
   let run = [`. ([ScriptBlock]::Create([IO.File]::ReadAllText(${psQuote(script)})))`, ...args].join(" ");
   let restore = "";
   if (vars.length || pathEntries.length) {
-    // Set for this command, then put back.
+    // Set for this command, then put back unless the command changed it.
     const sets: [string, string][] = [...vars];
     if (pathEntries.length) sets.push(["PATH", pathEntries.map((entry) => entry + pathSeparator).join("")]);
     const names = sets.map(([key]) => psQuote(key)).join(", ");
@@ -104,8 +121,8 @@ function liveShellLine({
           : `[Environment]::SetEnvironmentVariable(${psQuote(key)}, ${psQuote(value)}); `
       )
       .join("");
-    run = `$__ddEnv = @{}; foreach ($__ddName in @(${names})) { $__ddEnv[$__ddName] = [Environment]::GetEnvironmentVariable($__ddName) }; ${assign}${run}`;
-    restore = ` finally { foreach ($__ddName in $__ddEnv.Keys) { [Environment]::SetEnvironmentVariable($__ddName, $__ddEnv[$__ddName]) } }`;
+    run = `$__ddEnv = @{}; $__ddSet = @{}; foreach ($__ddName in @(${names})) { $__ddEnv[$__ddName] = [Environment]::GetEnvironmentVariable($__ddName) }; ${assign}foreach ($__ddName in @(${names})) { $__ddSet[$__ddName] = [Environment]::GetEnvironmentVariable($__ddName) }; ${run}`;
+    restore = ` finally { foreach ($__ddName in $__ddEnv.Keys) { if ([Environment]::GetEnvironmentVariable($__ddName) -ceq $__ddSet[$__ddName]) { [Environment]::SetEnvironmentVariable($__ddName, $__ddEnv[$__ddName]) } } }`;
   }
   return [
     `[Console]::Out.WriteLine('__DD_S_' + ${psQuote(nonce + "__")})`,

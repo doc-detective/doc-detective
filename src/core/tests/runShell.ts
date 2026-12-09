@@ -35,7 +35,6 @@ async function runShell({
   processRegistry,
   env,
   liveScript,
-  liveEnv,
 }: {
   config: any;
   step: any;
@@ -48,10 +47,6 @@ async function runShell({
   // with these args, instead of `command` (runCode's bash and powershell
   // code, ADR 01265).
   liveScript?: { script: string; args: string[]; extension: string };
-  // Internal: with `surface`, variables for this one command, such as a
-  // runCode program's toolchain. A step's own live-shell commands get none,
-  // so what they change stays in the shell.
-  liveEnv?: Record<string, string>;
 }) {
   // Promisify and execute command
   const result: any = {
@@ -98,7 +93,7 @@ async function runShell({
       extension: liveScript?.extension,
       workingDirectory: step.runShell.workingDirectory,
       timeoutMs: step.runShell.timeout,
-      env: liveEnv,
+      env,
     });
     if (ran.notRunning) {
       if (processRegistry?.get(live.name) === live.entry) processRegistry?.delete(live.name);
