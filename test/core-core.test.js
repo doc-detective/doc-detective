@@ -119,6 +119,33 @@ describe("Run tests successfully", function () {
     }
   });
 
+  it("An include's `if` and `unsafe` skip each included step, for its reason (ADR 01265)", async () => {
+    const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "include-guards-"));
+    const write = (name, tests) => fs.writeFileSync(path.join(tempDir, name), JSON.stringify({ tests }, null, 2));
+    // Each included step fails if it runs, so only a skip passes it.
+    write("shared.json", [{ testId: "shared", steps: [{ runShell: "exit 1" }, { runShell: "exit 1" }] }]);
+    write("main.spec.json", [
+      { testId: "if-false", steps: [{ includeSteps: "shared.json", if: "$$platform == nonexistentos" }] },
+      { testId: "unsafe", steps: [{ includeSteps: "shared.json", unsafe: true }] },
+    ]);
+    try {
+      const result = await runTests({ input: path.join(tempDir, "main.spec.json"), logLevel: "error" });
+      const steps = (testId) => result.specs[0].tests.find((t) => t.testId === testId).contexts[0].steps;
+      for (const [testId, reason] of [
+        ["if-false", "Skipped: guard `if` condition not met."],
+        ["unsafe", "Skipped: unsafe steps aren't allowed. Pass `--allow-unsafe` to run them."],
+      ]) {
+        assert.deepEqual(
+          steps(testId).map((s) => [s.runShell.command, s.result, s.resultDescription]),
+          [["exit 1", "SKIPPED", reason], ["exit 1", "SKIPPED", reason]],
+          testId
+        );
+      }
+    } finally {
+      fs.rmSync(tempDir, { recursive: true, force: true });
+    }
+  });
+
   it("A `matrix` mistake rejects the run before anything runs (ADR 01240)", async () => {
     const spec = {
       tests: [{ testId: "t", runOn: [{ matrix: { theme: ["a", "b"] } }], steps: [{ runShell: "echo hi" }] }],
