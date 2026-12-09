@@ -11,6 +11,7 @@ import dns from "node:dns/promises";
 import dnsCallback from "node:dns";
 import net from "node:net";
 import { spawn, type ChildProcess } from "node:child_process";
+import treeKill from "tree-kill";
 import {
   loadHeavyDep,
   resolveHeavyDepPath,
@@ -3920,6 +3921,12 @@ async function spawnCommand(cmd: string, args: string[] = [], options: any = {})
   }
   const shellEnv = mergeSpawnEnv(shellSpawnEnv(options.shell), options.env);
   if (shellEnv) spawnOptions.env = shellEnv;
+  // On POSIX, a command with a timeout gets its own process group, so the
+  // timeout can stop every process in it, even ones whose shell has already
+  // exited. That group doesn't get a terminal's Ctrl-C, so SIGINT and SIGTERM
+  // stop it through onTimedSignal().
+  const groupKill = process.platform !== "win32" && options.timeout > 0;
+  if (groupKill) spawnOptions.detached = true;
 
   // `shell: true` is intentional and by design (see spawnBackgroundCommand for
   // the full rationale). `spawnCommand` runs the exact shell command an author
@@ -3942,6 +3949,39 @@ async function spawnCommand(cmd: string, args: string[] = [], options: any = {})
     runCommand.on("close", resolve);
   });
 
+  // `options.timeout` (ms): stop the command and everything it started, so a
+  // timed-out command can't keep running past its step. The shell is the
+  // direct child, so killing only it would leave its children behind.
+  const groupPid = groupKill ? runCommand.pid : undefined;
+  if (groupPid) trackTimedGroup(groupPid);
+  let timedOut = false;
+  const timer =
+    options.timeout > 0
+      ? setTimeout(() => {
+          timedOut = true;
+          // Then close our ends of the pipes, so a process that escaped and
+          // still holds them can't keep the step waiting.
+          const closePipes = () => {
+            runCommand.stdout?.destroy();
+            runCommand.stderr?.destroy();
+          };
+          if (groupPid) {
+            killGroup(groupPid);
+            closePipes();
+          } else if (runCommand.pid) {
+            // Limitation: Windows has no process groups here, so a child whose
+            // shell already exited isn't found. A job object would catch it.
+            treeKill(runCommand.pid, "SIGKILL", closePipes);
+          } else closePipes();
+        }, options.timeout)
+      : undefined;
+  // On close, not after the awaits below, so a stream error can't leave the
+  // group tracked and the signal listeners installed.
+  exitCodePromise.then(() => {
+    clearTimeout(timer);
+    if (groupPid) untrackTimedGroup(groupPid);
+  });
+
   // Capture stdout and stderr concurrently to avoid deadlock
   let stdout = "";
   let stderr = "";
@@ -3957,7 +3997,17 @@ async function spawnCommand(cmd: string, args: string[] = [], options: any = {})
       if (options.debug) console.log(chunk.toString());
     }
   })();
-  await Promise.all([stdoutPromise, stderrPromise]);
+  // A pipe destroyed on timeout ends its loop with a premature-close error.
+  // Any other error still throws.
+  await Promise.all([stdoutPromise, stderrPromise].map((p) =>
+      p.catch((error) => {
+        const destroyed =
+          error?.code === "ERR_STREAM_PREMATURE_CLOSE" ||
+          error?.code === "ERR_STREAM_DESTROYED";
+        if (!(timedOut && destroyed)) throw error;
+      })
+    )
+  );
   // Remove trailing newlines
   stdout = stdout.replace(/\n$/, "");
   stderr = stderr.replace(/\n$/, "");
@@ -3965,7 +4015,51 @@ async function spawnCommand(cmd: string, args: string[] = [], options: any = {})
   // Capture exit code
   const exitCode = await exitCodePromise;
 
-  return { stdout, stderr, exitCode, spawnError };
+  return { stdout, stderr, exitCode, spawnError, timedOut };
+}
+
+// Process groups of POSIX commands that spawnCommand is running with a timeout.
+const timedGroups = new Set<number>();
+
+function killGroup(pid: number) {
+  try {
+    process.kill(-pid, "SIGKILL");
+  } catch {
+    // The group is already gone.
+  }
+}
+
+// Stops every command spawnCommand is running with a timeout. Their process
+// groups don't get a terminal's Ctrl-C, so SIGINT and SIGTERM stop them here,
+// whoever called spawnCommand.
+function stopTimedCommands() {
+  for (const pid of timedGroups) killGroup(pid);
+  timedGroups.clear();
+  process.removeListener("SIGINT", onTimedSignal);
+  process.removeListener("SIGTERM", onTimedSignal);
+}
+
+function trackTimedGroup(pid: number) {
+  if (timedGroups.size === 0) {
+    process.on("SIGINT", onTimedSignal);
+    process.on("SIGTERM", onTimedSignal);
+  }
+  timedGroups.add(pid);
+}
+
+function untrackTimedGroup(pid: number) {
+  timedGroups.delete(pid);
+  if (timedGroups.size === 0) {
+    process.removeListener("SIGINT", onTimedSignal);
+    process.removeListener("SIGTERM", onTimedSignal);
+  }
+}
+
+function onTimedSignal(signal: NodeJS.Signals) {
+  stopTimedCommands();
+  // A listener replaces the signal's default exit, so raise it again when no
+  // other listener (such as runSpecs' interrupt handler) handles it.
+  if (process.listenerCount(signal) === 0) process.kill(process.pid, signal);
 }
 
 async function inContainer() {
