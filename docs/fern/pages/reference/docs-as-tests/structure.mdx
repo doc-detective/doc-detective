@@ -173,7 +173,7 @@ A cleanup step can have its own `if` and read the test's steps through `$$steps.
 }
 ```
 
-A field holds a path or a list of steps, not both. Cleanup doesn't run when the process is killed, so an [`afterAll`](#create-and-look-up-users) spec that deletes leftover test data stays a useful backstop.
+A field holds a path or a list of steps, not both. When the process is killed, neither cleanup steps nor an [`afterAll`](#create-and-look-up-users) spec runs. To clear data a killed run left behind, delete it at the start of the next run, such as in a `beforeAll` spec.
 
 ### What detection finds
 
