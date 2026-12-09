@@ -46,7 +46,7 @@ function mark(step: any, name: string, value: any) {
 const joinList = (word: string) => (items: string[]) =>
   items.length <= 2 ? items.join(` ${word} `) : `${items.slice(0, -1).join(", ")}, ${word} ${items[items.length - 1]}`;
 const orList = joinList("or");
-const andList = joinList("and");
+export const andList = joinList("and");
 
 // Rename `old` to `next` in routing targets and `$$steps.<id>` references.
 // It edits objects in place, so pass a copy: here, the block resolvePaths made.

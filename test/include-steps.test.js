@@ -202,6 +202,15 @@ describe("includeSteps", function () {
         "tests[0]: `$$with.user` has no value. Only steps that `includeSteps` adds can use `$$with`.",
       ]);
     });
+
+    it("names every $$with key when nothing includes the test", async function () {
+      const shared = write("shared.spec.json", spec({ steps: [{ runShell: "echo $$with.user $$with.url" }] }));
+      const { specs, config } = await parse(shared);
+      await resolveTests({ config, detectedTests: specs });
+      assert.deepEqual(config._invalidSpecs.map((p) => p.reason), [
+        "tests[0]: `$$with.user` and `$$with.url` have no value. Only steps that `includeSteps` adds can use `$$with`.",
+      ]);
+    });
   });
 
   describe("errors", function () {

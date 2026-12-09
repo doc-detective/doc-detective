@@ -8,6 +8,7 @@ import crypto from "node:crypto";
 import path from "node:path";
 import { log, logLevelEnabled } from "./utils.js";
 import { generateSpecId, noteInvalidSpec } from "./detectTests.js";
+import { andList } from "./includeSteps.js";
 import { contentHash } from "../common/src/textUtils.js";
 import { loadDescription } from "./openapi.js";
 // Single source of truth for browser/driver-requiring step keys.
@@ -370,9 +371,11 @@ async function resolveTest({ config, spec, test }: { config: any; spec: any; tes
 
   // Only `includeSteps` fills `$$with` (ADR 01265). Detection drops a test
   // the run includes elsewhere, so this one has no values.
-  const [withKey] = matrixReferences(test.steps, "with");
-  if (withKey) {
-    const error: any = new Error(`\`$$with.${withKey}\` has no value. Only steps that \`includeSteps\` adds can use \`$$with\`.`);
+  const withKeys = [...matrixReferences(test.steps, "with")];
+  if (withKeys.length) {
+    const named = andList(withKeys.map((key) => `\`$$with.${key}\``));
+    const verb = withKeys.length > 1 ? "have" : "has";
+    const error: any = new Error(`${named} ${verb} no value. Only steps that \`includeSteps\` adds can use \`$$with\`.`);
     error.invalidSpec = true;
     throw error;
   }
