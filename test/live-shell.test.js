@@ -258,6 +258,16 @@ describe("live shell surfaces", function () {
       assert.equal(result.outputs.stdio.stdout, "from-requires", result.description);
     });
 
+    it("keeps bash code in the shell when the override sets only `file`", async function () {
+      await runCode({
+        config: { ...config, codeLanguages: { bash: { file: "main.sh" } } },
+        step: { runCode: { language: "bash", code: "DD_FILE_ONLY=stays", surface: "term" } },
+        processRegistry,
+      });
+      const next = await sh(processRegistry, "echo $DD_FILE_ONLY");
+      assert.equal(next.outputs.stdio.stdout, "stays");
+    });
+
     it("runs a codeLanguages override of bash through its own command", async function () {
       const result = await runCode({
         config: { ...config, codeLanguages: { bash: { file: "main.sh", run: "node -e \"console.log('override')\"" } } },

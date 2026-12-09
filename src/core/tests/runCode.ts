@@ -198,7 +198,8 @@ async function runCode({
             ?.command ?? ""
         );
   // A built-in language a config overrides runs through its own commands.
-  const overridden = Object.hasOwn(config?.codeLanguages ?? {}, language.name);
+  const override = config?.codeLanguages?.[language.name];
+  const overridden = override?.run !== undefined || override?.compile !== undefined;
   if (
     !overridden &&
     ((language.name === "bash" && liveKind === "sh") ||
