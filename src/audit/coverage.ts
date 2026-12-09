@@ -10,11 +10,14 @@ import { collectStatements, formatOf, parseFile, type Node } from "../common/src
 import { getLineNumber, getLineStarts } from "../common/src/textUtils.js";
 import { stepActions } from "../common/src/stepActions.js";
 import { findProcedures, type Source } from "./procedures.js";
+import { resolveLanguage } from "../core/tests/runCodeLanguages.js";
 
 /** Steps that check nothing, so they never cover an item. */
 const NON_CHECKING = new Set(["wait", "loadVariables", "saveCookie", "loadCookie", "record", "stopRecord", "closeSurface"]);
 const NAVIGATION = new Set(["goTo", "checkLink"]);
-export const RUNNABLE_LANGUAGES = new Set(["bash", "sh", "shell", "console", "zsh", "powershell", "pwsh", "python", "py", "javascript", "js", "http"]);
+// Fence tags that aren't runCode languages but run as shell or HTTP. runCode's
+// languages, and `codeLanguages` keys, count through resolveLanguage().
+export const RUNNABLE_LANGUAGES = new Set(["sh", "shell", "console", "zsh", "http"]);
 
 export type State = "hasStep" | "ignored" | "inTest" | "skipped" | "untested";
 
@@ -69,6 +72,8 @@ export interface CoverageInput {
   index: CoverageIndex;
   origin?: string;
   allowUnsafe?: boolean;
+  /** The config's `codeLanguages`, whose keys runCode can run. */
+  codeLanguages?: Record<string, any>;
 }
 
 /**
@@ -101,7 +106,7 @@ export const actionOf = (step: any): string | undefined => stepActions.find((act
 
 const classesOf = (node: Node): string[] => String(node.attributes?.class ?? "").split(/\s+/).filter(Boolean);
 
-export function computeCoverage({ content, fileType, filePath, steps, tests = [], index, origin, allowUnsafe = false }: CoverageInput): FileCoverage {
+export function computeCoverage({ content, fileType, filePath, steps, tests = [], index, origin, allowUnsafe = false, codeLanguages }: CoverageInput): FileCoverage {
   const lineStarts = getLineStarts(content);
   const lineOf = (offset: number) => getLineNumber(content, offset, lineStarts);
   const format = formatOf(fileType, filePath);
@@ -201,7 +206,7 @@ export function computeCoverage({ content, fileType, filePath, steps, tests = []
         const step = stateOf(own, start, end, testIgnore, true);
         items.push({ kind: "procedureStep", source: "explicit", line: lineOf(start), text: itemText(node), state: step.state, ...(step.navigationOnly && { navigationOnly: true }) });
       }
-      if (RUNNABLE_LANGUAGES.has(language)) items.push({ kind: "codeBlock", language, line: lineOf(start), state: result.state });
+      if (RUNNABLE_LANGUAGES.has(language) || resolveLanguage(language, codeLanguages)) items.push({ kind: "codeBlock", language, line: lineOf(start), state: result.state });
       else notRunnable++;
     } else if (node.kind === "link" && node.url) {
       linksTotal++;
