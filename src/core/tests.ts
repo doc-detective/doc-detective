@@ -6538,16 +6538,23 @@ async function runStep({
   // would let it run as code.
   const conditions: Array<[any, string, any]> = [];
   const holdCondition = (owner: any, key: string) => {
-    // Snapshot the value: `replaceEnvs` rewrites arrays in place.
-    if (owner && typeof owner === "object" && key in owner) conditions.push([owner, key, structuredClone(owner[key])]);
+    // Detach the value, so `replaceEnvs` never walks it: it rewrites arrays in
+    // place, and a self-referencing variable would recurse without end.
+    if (owner && typeof owner === "object" && key in owner) {
+      conditions.push([owner, key, owner[key]]);
+      delete owner[key];
+    }
   };
   holdCondition(step, "if");
   holdCondition(step, "assertions");
   for (const key of ["onPass", "onFail", "onWarning", "onSkip"]) {
     if (Array.isArray(step?.[key])) step[key].forEach((entry: any) => holdCondition(entry, "if"));
   }
-  step = replaceEnvs(step);
-  for (const [owner, key, condition] of conditions) owner[key] = condition;
+  try {
+    step = replaceEnvs(step);
+  } finally {
+    for (const [owner, key, condition] of conditions) owner[key] = condition;
+  }
   // Not a redundant re-validation. validate() leaves a whole-variable value such
   // as "goTo": "$URL" as authored, so this pass normalizes it now that it's
   // substituted. It also normalizes the authored steps getRunner() callers pass.

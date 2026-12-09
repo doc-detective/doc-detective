@@ -342,7 +342,8 @@ function bindGuardEnvs(condition: string, env: Record<string, string>): string {
       while (j < condition.length && condition[j] !== ch) {
         j += condition[j] === "\\" ? 2 : 1;
       }
-      const whole = /^\$([a-zA-Z0-9_]+)$/.exec(condition.slice(i + 1, j));
+      // An unclosed quote never binds.
+      const whole = j < condition.length ? /^\$([a-zA-Z0-9_]+)$/.exec(condition.slice(i + 1, j)) : null;
       // Only an unset name stays literal text. A set one that can't bind (a
       // JSON object or array, or a value that expands without end) stays an
       // unresolved reference, so the condition fails closed.

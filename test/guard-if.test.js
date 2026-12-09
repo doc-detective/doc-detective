@@ -305,3 +305,28 @@ describe("routing: guardReferencesEnv", function () {
     assert.equal(guardReferencesEnv(undefined), false);
   });
 });
+
+describe("ADR 01264: unclosed quotes and self-referencing variables", function () {
+  const ctx = buildConditionContext({ platform: "windows" });
+  afterEach(function () {
+    delete process.env.DD_GUARD_QUOTE;
+    delete process.env.DD_GUARD_LOOP;
+  });
+  it("an unclosed quote around $VAR doesn't bind it", async function () {
+    process.env.DD_GUARD_QUOTE = "true";
+    assert.equal(await evaluateGuard('"$DD_GUARD_QUOTE', ctx), false);
+    assert.equal(await evaluateGuard('"$DD_GUARD_QUOTE"', ctx), true);
+  });
+  it("runStep doesn't throw when a held condition names a self-referencing $VAR", async function () {
+    const { runStep } = await import("../dist/core/tests.js");
+    const { setConfig } = await import("../dist/core/config.js");
+    process.env.DD_GUARD_LOOP = "$DD_GUARD_LOOP";
+    const config = await setConfig({ config: { logLevel: "silent" } });
+    const step = {
+      runShell: { command: "echo hi" },
+      onFail: [{ if: "$DD_GUARD_LOOP == x", action: "continue" }],
+    };
+    await runStep({ config, context: {}, step, driver: null });
+    assert.equal(step.onFail[0].if, "$DD_GUARD_LOOP == x");
+  });
+});
