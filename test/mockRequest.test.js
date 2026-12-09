@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 
 import { mockRequest, restoreMocks } from "../dist/core/tests/mockRequest.js";
-import { cdpUrlPattern, connectDevTools } from "../dist/core/tests/requestInterceptor.js";
+import { cdpUrlPattern, connectDevTools, createInterceptor } from "../dist/core/tests/requestInterceptor.js";
 import { resolvePaths } from "../dist/core/files.js";
 import { hasBidi } from "../dist/core/tests.js";
 import { harToMocks, urlGlobToPattern } from "../dist/core/utils.js";
@@ -274,6 +274,22 @@ describe("mockRequest action", function () {
     const driver = fakeDriver({ failOn: (method) => method === "Fetch.fulfillRequest" });
     await run({ url: "**/a" }, { driver });
     assert.equal(await driver.cdp.request(`${HOST}/a`), "failed");
+  });
+
+  it("logs each paused request and its answer, so a hang shows where it stopped", async function () {
+    const cdp = fakeDevTools();
+    const messages = [];
+    const interceptor = createInterceptor(cdp, (message) => messages.push(message));
+    await interceptor.add(new Map([["page", { pattern: urlGlobToPattern("**/mock-page"), respond: () => ({ body: "hi" }) }]]));
+    await cdp.onPaused({ requestId: "r1", resourceType: "Document", request: { url: `${HOST}/mock-page?token=secret`, method: "GET" } }, "s-1");
+    await cdp.onPaused({ requestId: "r2", resourceType: "Script", request: { url: `${HOST}/other`, method: "GET" } });
+    const lines = messages.filter((m) => /r[12]\b/.test(m));
+    assert.equal(lines.length, 4, messages.join("\n"));
+    assert.match(lines[0], /^mockRequest paused r1 \(Document\) on session s-1: http:\/\/localhost:8092\/mock-page/);
+    assert.doesNotMatch(lines[0], /secret/);
+    assert.match(lines[1], /^mockRequest fulfilled r1 in \d+ ms\.$/);
+    assert.match(lines[2], /^mockRequest paused r2 \(Script\) on the browser: /);
+    assert.match(lines[3], /^mockRequest continued r2 in \d+ ms\.$/);
   });
 
   it("restoreMocks closes the connection and forgets every mock", async function () {

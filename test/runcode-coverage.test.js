@@ -136,15 +136,14 @@ describe("runCode coverage", function () {
 
   it("FAILs when the temp script can't be created", async function () {
     this.timeout(15000);
-    // createTempScript's writeFileSync throws -> it rethrows -> runCode's
-    // create-script catch reports FAIL.
+    // Writing the code throws -> runCode's catch reports FAIL.
     sinon.stub(fs, "writeFileSync").throws(new Error("ENOSPC: simulated"));
     const result = await runCode({
       config,
       step: { runCode: { language: "javascript", code: "process.exit(0)" } },
     });
     assert.equal(result.status, "FAIL");
-    assert.match(result.description, /Failed to create temporary script/);
+    assert.match(result.description, /Couldn't run the `javascript` code: ENOSPC: simulated/);
   });
 
   it("rejects `command`, which isn't part of the schema", async function () {

@@ -21,6 +21,7 @@ import { ownVersion, packageRoot } from "../runtime/heavyDeps.js";
 import {
   assertConptyAllocatable,
   ensurePtyBackendOnDisk,
+  guardOrphanedPtyAgentCleanup,
 } from "./ptyWatchdog.js";
 import { createRequire } from "node:module";
 import type { AxiosRequestConfig } from "axios";
@@ -109,6 +110,8 @@ export {
   resolveShellName,
   resolveShellExecutable,
   shellSpawnEnv,
+  mergeSpawnEnv,
+  commandOnPath,
   waitForReady,
   waitForPort,
   waitForHttp,
@@ -466,7 +469,7 @@ function spawnBackgroundCommand(
   const spawnOptions: any = { shell: options.shell || true };
   if (process.platform === "win32") spawnOptions.windowsHide = true;
   if (options.cwd) spawnOptions.cwd = options.cwd;
-  const bgShellEnv = shellSpawnEnv(options.shell);
+  const bgShellEnv = mergeSpawnEnv(shellSpawnEnv(options.shell), options.env);
   if (bgShellEnv) spawnOptions.env = bgShellEnv;
 
   // `shell: true` is intentional and by design. `runShell` (and `runCode`'s
@@ -673,16 +676,44 @@ async function spawnPtyBackgroundCommand(
     ? `/d /s /c "${fullCommand}"`
     : ["-c", fullCommand];
 
+  // A spawn that throws partway through WindowsPtyAgent's constructor leaves
+  // an orphaned agent whose deferred cleanup would crash the run; guard it.
+  // Same absolute path as node-pty's own require, so the same module instance.
+  // The guard also keeps a failed attempt from ever starting the command,
+  // which is what makes a retry safe (ADR 01263).
+  let canRetrySpawn = false;
+  if (isWin) {
+    try {
+      const agentProto = createRequire(ptyModulePath)("./windowsPtyAgent.js")
+        .WindowsPtyAgent?.prototype;
+      guardOrphanedPtyAgentCleanup(agentProto);
+      canRetrySpawn = !!agentProto;
+    } catch {
+      // Different package layout: nothing to guard.
+    }
+  }
+
+  const spawnOptions = {
+    name: "xterm-color",
+    // The effective step's `tty` size. A caller that passes none gets 120x30.
+    cols: options.cols ?? 120,
+    rows: options.rows ?? 30,
+    cwd: options.cwd || process.cwd(),
+    env: mergeSpawnEnv(shellSpawnEnv(options.shell), options.env) ?? process.env,
+  };
   let ptyProcess: any;
   try {
-    ptyProcess = pty.spawn(shell, shellArgs, {
-      name: "xterm-color",
-      // The effective step's `tty` size. A caller that passes none gets 120x30.
-      cols: options.cols ?? 120,
-      rows: options.rows ?? 30,
-      cwd: options.cwd || process.cwd(),
-      env: shellSpawnEnv(options.shell) ?? process.env,
-    });
+    try {
+      ptyProcess = pty.spawn(shell, shellArgs, spawnOptions);
+    } catch (error) {
+      // Some failures are transient (Windows `Unsupported fd type: UNKNOWN`
+      // on the ConPTY input pipe), so try once more before skipping
+      // (ADR 01263). Not on POSIX: node-pty may have forked the command
+      // before throwing, and a retry would run it twice.
+      if (!canRetrySpawn) throw error;
+      await new Promise((resolve) => setTimeout(resolve, 250));
+      ptyProcess = pty.spawn(shell, shellArgs, spawnOptions);
+    }
   } catch (error: any) {
     // node-pty loaded but couldn't create a PTY here (e.g. a prebuilt
     // spawn-helper that doesn't work on this OS/arch — `posix_spawnp failed` on
@@ -992,7 +1023,7 @@ function isRetryableSessionError(
 // these lands in `assertion`. Move to error codes carried on the step result if
 // it misclassifies.
 const ENVIRONMENT_FAILURE =
-  /ENOTFOUND|EAI_AGAIN|getaddrinfo|ETIMEDOUT|EHOSTUNREACH|ENETUNREACH|net::ERR_|no such window|blank document/i;
+  /ENOTFOUND|EAI_AGAIN|getaddrinfo|ETIMEDOUT|EHOSTUNREACH|ENETUNREACH|net::ERR_|no such window|blank document|, which `[^`]+` code needs\.|code\. It needs .+ or later|^Couldn't download |checksum doesn't match the expected one|` with mise: |Xcode command line tools/i;
 
 // The structured failure fields on a FAIL step report (ADR 01194): `resultCode`
 // says what kind of failure it was, and near matches become `resultHint`.
@@ -3797,6 +3828,23 @@ async function resolveShellExecutable(
   }
 }
 
+// A command's environment with `extra` merged over `base` (process.env when
+// absent). A PATH in `extra` goes first on the base's PATH, under the base's
+// own PATH key, so a toolchain leads PATH on Windows too (ADR 01260).
+function mergeSpawnEnv(
+  base: Record<string, string | undefined> | undefined,
+  extra: Record<string, string> | undefined
+): Record<string, string | undefined> | undefined {
+  if (!extra) return base;
+  const env: Record<string, string | undefined> = { ...(base ?? process.env) };
+  const pathKey = Object.keys(env).find((k) => k.toUpperCase() === "PATH") ?? "PATH";
+  for (const [key, value] of Object.entries(extra)) {
+    if (key.toUpperCase() !== "PATH") env[key] = value;
+    else env[pathKey] = env[pathKey] ? `${value}${path.delimiter}${env[pathKey]}` : value;
+  }
+  return env;
+}
+
 // On Windows, a bash resolved to an absolute path may be a bare MinGit
 // install from the cache, which (unlike full Git for Windows' `bin\bash.exe`
 // wrapper) does NOT put its own `usr/bin` on PATH — so `echo x | grep x`
@@ -3861,7 +3909,7 @@ async function spawnCommand(cmd: string, args: string[] = [], options: any = {})
   if (options.cwd) {
     spawnOptions.cwd = options.cwd;
   }
-  const shellEnv = shellSpawnEnv(options.shell);
+  const shellEnv = mergeSpawnEnv(shellSpawnEnv(options.shell), options.env);
   if (shellEnv) spawnOptions.env = shellEnv;
 
   // `shell: true` is intentional and by design (see spawnBackgroundCommand for

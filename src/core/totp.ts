@@ -24,7 +24,11 @@ export function totp(secret: string, now: number = Date.now()): string {
 // ponytail: fixed 3-second ceiling. A code with less than 3 s left may expire
 // before the form submits, so wait for the next window. Make it configurable if
 // a slow app needs longer.
+// Loop, not `if`: timers run on a monotonic clock, so one can wake just before
+// Date.now() crosses the boundary and leave the code in the old window.
 export async function waitForFreshTotpWindow(): Promise<void> {
-  const remaining = STEP_MS - (Date.now() % STEP_MS);
-  if (remaining < 3_000) await new Promise((resolve) => setTimeout(resolve, remaining));
+  let remaining: number;
+  while ((remaining = STEP_MS - (Date.now() % STEP_MS)) < 3_000) {
+    await new Promise((resolve) => setTimeout(resolve, remaining));
+  }
 }
