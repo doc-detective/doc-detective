@@ -1,7 +1,7 @@
 import { validate } from "../../common/src/validate.js";
 import { spawnCommand, log, invalidStepMessage } from "../utils.js";
 import { runShell, TIMED_OUT } from "./runShell.js";
-import { shellKind } from "./liveShell.js";
+import { shellKind, surfaceName } from "./liveShell.js";
 import { buildConditionContext, evaluateImplicitAssertions } from "../routing.js";
 import {
   BUILT_IN_LANGUAGES,
@@ -194,7 +194,7 @@ async function runCode({
     code.surface === undefined
       ? null
       : shellKind(
-          processRegistry?.get(String(typeof code.surface === "object" ? code.surface.process : code.surface).trim())
+          processRegistry?.get(surfaceName(code.surface))
             ?.command ?? ""
         );
   if (

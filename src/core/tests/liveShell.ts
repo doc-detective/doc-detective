@@ -4,7 +4,12 @@ import path from "node:path";
 import crypto from "node:crypto";
 import kill from "tree-kill";
 
-export { shellKind, liveShellLine, runInLiveShell, resolveLiveShell };
+export { shellKind, surfaceName, liveShellLine, runInLiveShell, resolveLiveShell };
+
+// The process name a step's `surface` gives: a bare name or `{ process }`.
+function surfaceName(surface: any): string {
+  return String(typeof surface === "object" && surface !== null ? surface.process : surface).trim();
+}
 export type { ShellKind, LiveShellResult };
 
 // Running a step's command in a live shell surface (ADR 01265). The command
@@ -20,9 +25,7 @@ const POWERSHELL_SHELLS = new Set(["powershell", "pwsh"]);
 // The shell family a surface's command starts, from the base name of its
 // first word, or null when it isn't a shell Doc Detective can drive.
 function shellKind(command: string): ShellKind | null {
-  const first = String(command ?? "").trim().match(/^"([^"]*)"|^'([^']*)'|^(\S+)/);
-  const word = first ? first[1] ?? first[2] ?? first[3] : "";
-  const base = word.split(/[\\/]/).pop()!.toLowerCase().replace(/\.exe$/, "");
+  const base = firstWord(command).toLowerCase().replace(/\.exe$/, "");
   if (SH_SHELLS.has(base)) return "sh";
   if (POWERSHELL_SHELLS.has(base)) return "powershell";
   return null;
@@ -163,7 +166,7 @@ async function runInLiveShell({
       return { stdout: out.text, stderr: err.text, exitCode: out.code ?? null, ended: false, timedOut: false };
     }
     // The shell exited before printing its end markers. Let the last chunks
-    // of its pipes arrive first.
+    // of its pipes arrive first: 50 ms covers a local pipe's final reads.
     await new Promise((resolve) => setTimeout(resolve, 50));
     return {
       stdout: between(stdout, nonce, true).text,
@@ -197,7 +200,7 @@ function resolveLiveShell({
   isOtherSurface?: (name: string) => boolean;
 }): { ok: true; name: string; entry: any; kind: ShellKind } | { ok: false; message: string } {
   const byObject = typeof surface === "object" && surface !== null;
-  const name = String(byObject ? surface.process : surface).trim();
+  const name = surfaceName(surface);
   const entry = processRegistry?.get(name);
   if (!entry) {
     if (!byObject && (/^(chrome|firefox|safari|webkit)$/i.test(name) || isOtherSurface?.(name))) {
@@ -218,7 +221,7 @@ function resolveLiveShell({
   if (!kind) {
     return {
       ok: false,
-      message: `Couldn't run the command in \`${name}\`, because \`${firstWord(entry.command)}\` isn't a shell Doc Detective can drive. Start \`bash\`, \`sh\`, \`zsh\`, \`powershell\`, or \`pwsh\`.`,
+      message: `Couldn't run the command in \`${name}\`, because \`${firstWord(entry.command)}\` isn't a shell Doc Detective can drive. Start \`bash\`, \`sh\`, \`zsh\`, \`dash\`, \`ksh\`, \`powershell\`, or \`pwsh\`.`,
     };
   }
   return { ok: true, name, entry, kind };

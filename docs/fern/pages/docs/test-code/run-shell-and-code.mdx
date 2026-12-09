@@ -208,7 +208,7 @@ Each `runShell` and `runCode` step normally runs in a new process, so a `cd` or 
         { "startSurface": { "process": "bash", "name": "term" } },
         { "runShell": { "command": "mkdir -p demo && cd demo && export GREETING=hello", "surface": "term" } },
         { "runShell": { "command": "echo \"$GREETING from $(basename \"$PWD\")\"", "surface": "term", "stdio": "hello from demo" } },
-        { "runShell": { "command": "cd .. && rmdir demo", "surface": "term" } },
+        { "runShell": { "command": "cd .. && rmdir demo", "surface": { "process": "term" } } },
         { "closeSurface": "term" }
       ]
     }
@@ -219,7 +219,7 @@ Each `runShell` and `runCode` step normally runs in a new process, so a `cd` or 
 {/* step {"startSurface":{"process":"bash","name":"term"}} */}
 {/* step {"runShell":{"command":"mkdir -p demo && cd demo && export GREETING=hello","surface":"term"}} */}
 {/* step {"runShell":{"command":"echo \"$GREETING from $(basename \"$PWD\")\"","surface":"term","stdio":"hello from demo"}} */}
-{/* step {"runShell":{"command":"cd .. && rmdir demo","surface":"term"}} */}
+{/* step {"runShell":{"command":"cd .. && rmdir demo","surface":{"process":"term"}}} */}
 {/* step {"closeSurface":"term"} */}
 {/* test end */}
 

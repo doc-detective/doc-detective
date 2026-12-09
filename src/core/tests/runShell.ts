@@ -97,7 +97,7 @@ async function runShell({
     result.outputs.stdio.stdout = ran.stdout.replace(/\r?\n$/, "");
     result.outputs.stdio.stderr = ran.stderr.replace(/\r?\n$/, "");
     result.outputs.exitCode = ran.exitCode;
-    if (ran.timedOut || ran.ended) processRegistry!.delete(live.name);
+    if (ran.timedOut || ran.ended) processRegistry?.delete(live.name);
     if (ran.timedOut) {
       result.status = "FAIL";
       result.description = `${TIMED_OUT} after ${step.runShell.timeout} milliseconds. Stopped \`${live.name}\`, because the command was still running.`;

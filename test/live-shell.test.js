@@ -281,7 +281,7 @@ describe("live shell surfaces", function () {
         assert.equal(result.status, "FAIL");
         assert.equal(
           result.description,
-          "Couldn't run the command in `term`, because `node` isn't a shell Doc Detective can drive. Start `bash`, `sh`, `zsh`, `powershell`, or `pwsh`."
+          "Couldn't run the command in `term`, because `node` isn't a shell Doc Detective can drive. Start `bash`, `sh`, `zsh`, `dash`, `ksh`, `powershell`, or `pwsh`."
         );
       } finally {
         await stopAll(processRegistry);
