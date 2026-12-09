@@ -8,6 +8,7 @@ import {
   invalidStepMessage,
 } from "../utils.js";
 import { startBackgroundProcessSurface } from "./processSurface.js";
+import { resolveLiveShell, runInLiveShell } from "./liveShell.js";
 import {
   buildConditionContext,
   evaluateImplicitAssertions,
@@ -33,6 +34,7 @@ async function runShell({
   driver,
   processRegistry,
   env,
+  liveScript,
 }: {
   config: any;
   step: any;
@@ -41,6 +43,10 @@ async function runShell({
   // Internal, not in the schema: variables for the command, merged over
   // process.env, with PATH entries put first (a toolchain's, ADR 01260).
   env?: Record<string, string>;
+  // Internal: with `surface`, a script the live shell runs in its own scope
+  // with these args, instead of `command` (runCode's bash and powershell
+  // code, ADR 01265).
+  liveScript?: { script: string; args: string[]; extension: string };
 }) {
   // Promisify and execute command
   const result: any = {
@@ -64,6 +70,51 @@ async function runShell({
   }
   // The effective step: shorthand expanded and defaults filled (ADR 01167).
   step = isValidStep.object;
+
+  // A live shell surface (ADR 01265): the command runs in that shell, and the
+  // assertions below check its result as they do a one-shot command's.
+  let endedNote = "";
+  if (step.runShell.surface !== undefined) {
+    const live = resolveLiveShell({
+      surface: step.runShell.surface,
+      processRegistry,
+      isOtherSurface: (name) => Boolean(driver?.state?.sessionRegistry?.sessions?.has(name)),
+    });
+    if (!live.ok) {
+      result.status = "FAIL";
+      result.description = live.message;
+      return result;
+    }
+    const ran = await runInLiveShell({
+      entry: live.entry,
+      kind: live.kind,
+      script: liveScript?.script ?? [step.runShell.command, ...step.runShell.args].join(" "),
+      args: liveScript?.args,
+      extension: liveScript?.extension,
+      workingDirectory: step.runShell.workingDirectory,
+      timeoutMs: step.runShell.timeout,
+      env,
+    });
+    if (ran.notRunning) {
+      if (processRegistry?.get(live.name) === live.entry) processRegistry?.delete(live.name);
+      result.status = "FAIL";
+      result.description = `Couldn't run the command in \`${live.name}\`, because the shell had exited. Start it again with \`startSurface\` or a \`background\` step.`;
+      return result;
+    }
+    result.outputs.stdio.stdout = ran.stdout.replace(/\r?\n$/, "");
+    result.outputs.stdio.stderr = ran.stderr.replace(/\r?\n$/, "");
+    result.outputs.exitCode = ran.exitCode;
+    // Only the entry this step ran in: a concurrent step may have started a
+    // new process under the same name since.
+    if ((ran.timedOut || ran.ended) && processRegistry?.get(live.name) === live.entry) processRegistry?.delete(live.name);
+    if (ran.timedOut) {
+      result.status = "FAIL";
+      result.description = `${TIMED_OUT} after ${step.runShell.timeout} milliseconds. Stopped \`${live.name}\`, because the command was still running.`;
+      return result;
+    }
+    if (ran.ended) endedNote = ` The command ended \`${live.name}\`.`;
+    return await assertResult({ config, step, result, endedNote });
+  }
 
   // Resolve which shell runs the command: step `shell` > config `shell` >
   // `bash`. Resolution can fail — Windows-only shells off Windows, or Git
@@ -148,6 +199,21 @@ async function runShell({
     return result;
   }
 
+  return await assertResult({ config, step, result, endedNote });
+}
+
+// Check a finished command's result: exit code, stdio, and saved output.
+async function assertResult({
+  config,
+  step,
+  result,
+  endedNote,
+}: {
+  config: any;
+  step: any;
+  result: any;
+  endedNote: string;
+}) {
   // Unified assertion model: every implicit check is a `$$` runtime EXPRESSION
   // evaluated by the shared engine (`evaluateImplicitAssertions`). We do NOT
   // compute PASS/FAIL inline here — instead we (1) compute any derived inputs
@@ -298,6 +364,6 @@ async function runShell({
   const { assertions, status } = await evaluateImplicitAssertions(specs, ctx);
   result.assertions = assertions;
   result.status = status;
-  result.description = descriptions.join(" ");
+  result.description = descriptions.join(" ") + endedNote;
   return result;
 }
