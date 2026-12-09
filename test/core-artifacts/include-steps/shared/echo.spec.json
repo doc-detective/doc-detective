@@ -1,0 +1,24 @@
+{
+  "specId": "include-steps-shared-echo",
+  "description": "A shared test with no `$$with`. Specs in this folder include it, and it also runs on its own (ADR 01265).",
+  "tests": [
+    {
+      "testId": "shared-echo",
+      "steps": [
+        {
+          "runShell": {
+            "command": "echo shared-echo",
+            "stdio": "shared-echo"
+          }
+        },
+        {
+          "stepId": "echo-done",
+          "runShell": {
+            "command": "echo done",
+            "stdio": "done"
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,216 @@
+{
+  "specId": "include-steps",
+  "description": "Every form of `includeSteps` through the real runner (ADR 01265). Each test asserts the included steps' output with `stdio`. Specs under shared/ run too: the ones that use `$$with` only where they're included.",
+  "tests": [
+    {
+      "testId": "helper",
+      "description": "A plain test. `same-file` includes it, and it runs on its own too.",
+      "steps": [
+        {
+          "runShell": {
+            "command": "echo helper",
+            "stdio": "helper"
+          }
+        }
+      ]
+    },
+    {
+      "testId": "string-form",
+      "description": "The string form includes the only test of a JSON file, between the test's own steps.",
+      "steps": [
+        {
+          "runShell": {
+            "command": "echo first",
+            "stdio": "first"
+          }
+        },
+        {
+          "includeSteps": "shared/echo.spec.json"
+        },
+        {
+          "runShell": {
+            "command": "echo last",
+            "stdio": "last"
+          }
+        }
+      ]
+    },
+    {
+      "testId": "yaml-test-id",
+      "description": "The object form picks one test of a YAML file with `testId`.",
+      "steps": [
+        {
+          "includeSteps": {
+            "path": "shared/auth.spec.yaml",
+            "testId": "sign-out"
+          }
+        }
+      ]
+    },
+    {
+      "testId": "with-values",
+      "description": "`with` fills `$$with` with a string, a number, and a boolean.",
+      "steps": [
+        {
+          "includeSteps": {
+            "path": "shared/values.spec.json",
+            "with": {
+              "text": "hi",
+              "count": 3,
+              "flag": true,
+              "expected": "hi 3 true"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "testId": "with-env",
+      "description": "A `with` value holds `$JOB`, which `../env` sets and which resolves at run time.",
+      "steps": [
+        {
+          "loadVariables": "../env"
+        },
+        {
+          "includeSteps": {
+            "path": "shared/values.spec.json",
+            "with": {
+              "text": "$JOB",
+              "count": 0,
+              "flag": false,
+              "expected": "Software Engineer 0 false"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "testId": "with-matrix",
+      "description": "A `with` value holds `$$matrix.user`, so each matrix context signs in as its own user.",
+      "runOn": [
+        {
+          "matrix": {
+            "user": [
+              "ann",
+              "bob"
+            ]
+          }
+        }
+      ],
+      "steps": [
+        {
+          "includeSteps": {
+            "path": "shared/auth.spec.yaml",
+            "testId": "sign-in",
+            "with": {
+              "user": "$$matrix.user"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "testId": "twice",
+      "description": "One file included twice with different values, and a file whose `stepId` repeats gets a suffix.",
+      "steps": [
+        {
+          "includeSteps": {
+            "path": "shared/auth.spec.yaml",
+            "testId": "sign-in",
+            "with": {
+              "user": "ann"
+            }
+          }
+        },
+        {
+          "includeSteps": {
+            "path": "shared/auth.spec.yaml",
+            "testId": "sign-in",
+            "with": {
+              "user": "bob"
+            }
+          }
+        },
+        {
+          "includeSteps": "shared/echo.spec.json"
+        },
+        {
+          "includeSteps": "shared/echo.spec.json"
+        }
+      ]
+    },
+    {
+      "testId": "nested",
+      "description": "An included test includes another, forwarding its `with` value.",
+      "steps": [
+        {
+          "includeSteps": {
+            "path": "shared/outer.spec.json",
+            "with": {
+              "user": "carol"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "testId": "same-file",
+      "description": "A test includes another test in its own file.",
+      "steps": [
+        {
+          "includeSteps": {
+            "path": "include-steps.spec.json",
+            "testId": "helper"
+          }
+        }
+      ]
+    },
+    {
+      "testId": "if-true",
+      "description": "The include's `if` holds, so its steps run.",
+      "steps": [
+        {
+          "includeSteps": "shared/echo.spec.json",
+          "if": "true"
+        }
+      ]
+    },
+    {
+      "testId": "if-false",
+      "description": "The include's `if` fails, so its steps skip.",
+      "steps": [
+        {
+          "includeSteps": "shared/echo.spec.json",
+          "if": "$$platform == nonexistentos"
+        }
+      ]
+    },
+    {
+      "testId": "unsafe",
+      "description": "`unsafe: true` marks the included steps unsafe, so they skip without `allowUnsafeSteps`.",
+      "steps": [
+        {
+          "includeSteps": "shared/echo.spec.json",
+          "unsafe": true
+        }
+      ]
+    },
+    {
+      "testId": "after",
+      "description": "An inline `after` includes steps, which run as cleanup.",
+      "after": [
+        {
+          "includeSteps": "shared/echo.spec.json"
+        }
+      ],
+      "steps": [
+        {
+          "runShell": {
+            "command": "echo main",
+            "stdio": "main"
+          }
+        }
+      ]
+    }
+  ]
+}

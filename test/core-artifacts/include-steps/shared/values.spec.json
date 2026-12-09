@@ -1,0 +1,17 @@
+{
+  "specId": "include-steps-shared-values",
+  "description": "Echoes each `$$with` value, and asserts it (ADR 01265).",
+  "tests": [
+    {
+      "testId": "values",
+      "steps": [
+        {
+          "runShell": {
+            "command": "echo $$with.text $$with.count $$with.flag",
+            "stdio": "$$with.expected"
+          }
+        }
+      ]
+    }
+  ]
+}
