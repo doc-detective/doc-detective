@@ -119,6 +119,58 @@ describe("includeSteps", function () {
       assert.deepEqual(steps[3].onFail, [{ goToStep: "a-3" }, { goToStep: "a-2" }]);
     });
 
+    it("keeps references to a repeated ID on its first step", async function () {
+      write("shared/s.spec.json", spec({
+        steps: [
+          { stepId: "a", runShell: "echo first" },
+          { stepId: "a", runShell: "echo second" },
+          { runShell: "echo $$steps.a.outputs.stdio", onFail: [{ goToStep: "a" }] },
+        ],
+      }));
+      const alone = write("alone.spec.json", spec({ steps: [{ includeSteps: "shared/s.spec.json" }] }));
+      let steps = (await parse(alone)).specs[0].tests[0].steps;
+      assert.deepEqual(steps.map((s) => s.stepId), ["a", "a-2", undefined]);
+      assert.equal(steps[2].runShell, "echo $$steps.a.outputs.stdio");
+      assert.deepEqual(steps[2].onFail, [{ goToStep: "a" }]);
+
+      const taken = write("taken.spec.json", spec({ steps: [{ stepId: "a", runShell: "echo own" }, { includeSteps: "shared/s.spec.json" }] }));
+      steps = (await parse(taken)).specs[0].tests[0].steps;
+      assert.deepEqual(steps.map((s) => s.stepId), ["a", "a-2", "a-3", undefined]);
+      assert.equal(steps[3].runShell, "echo $$steps.a-2.outputs.stdio");
+      assert.deepEqual(steps[3].onFail, [{ goToStep: "a-2" }]);
+    });
+
+    it("renames goToStep only in routing, never in a request body", async function () {
+      write("shared/s.spec.json", spec({
+        steps: [
+          { stepId: "a", runShell: "echo in" },
+          { httpRequest: { url: "http://localhost:8092/api/users", method: "post", request: { body: { goToStep: "a" } } }, onFail: [{ goToStep: "a" }] },
+        ],
+      }));
+      const main = write("main.spec.json", spec({ steps: [{ stepId: "a", runShell: "echo own" }, { includeSteps: "shared/s.spec.json" }] }));
+      const steps = (await parse(main)).specs[0].tests[0].steps;
+      assert.deepEqual(steps[2].httpRequest.request.body, { goToStep: "a" });
+      assert.deepEqual(steps[2].onFail, [{ goToStep: "a-2" }]);
+    });
+
+    it("points an included test's later references at a step its nested include renamed", async function () {
+      write("shared/inner.spec.json", spec({ steps: [{ stepId: "a", runShell: "echo inner" }] }));
+      write("shared/outer.spec.json", spec({
+        steps: [
+          { runShell: "echo before $$steps.a.outputs.stdio" },
+          { includeSteps: "inner.spec.json" },
+          { runShell: "echo after $$steps.a.outputs.stdio", onFail: [{ goToStep: "a" }] },
+        ],
+      }));
+      const main = write("main.spec.json", spec({ steps: [{ stepId: "a", runShell: "echo own" }, { includeSteps: "shared/outer.spec.json" }, { runShell: "echo $$steps.a.outputs.stdio" }] }));
+      const steps = (await parse(main)).specs[0].tests[0].steps;
+      assert.deepEqual(steps.map((s) => s.stepId), ["a", undefined, "a-2", undefined, undefined]);
+      assert.equal(steps[1].runShell, "echo before $$steps.a.outputs.stdio");
+      assert.equal(steps[3].runShell, "echo after $$steps.a-2.outputs.stdio");
+      assert.deepEqual(steps[3].onFail, [{ goToStep: "a-2" }]);
+      assert.equal(steps[4].runShell, "echo $$steps.a.outputs.stdio");
+    });
+
     it("expands nested includes, forwarding with values", async function () {
       write("shared/inner.spec.json", spec({ steps: [{ runShell: "echo inner $$with.user" }] }));
       write("shared/outer.spec.json", spec({ steps: [{ includeSteps: { path: "inner.spec.json", with: { user: "$$with.user" } } }, shell("outer")] }));
@@ -285,7 +337,7 @@ describe("includeSteps", function () {
       write("bad.spec.yaml", "tests: [\n");
       const main = write("main.spec.json", spec({ steps: [{ includeSteps: "bad.spec.yaml" }] }));
       const [problem] = await problemFor(main);
-      assert.match(problem, new RegExp(`^tests\\[0\\]: Couldn't read ${abs("bad.spec.yaml").replace(/\\/g, "\\\\")}: it isn't valid YAML \\(`));
+      assert.ok(problem.startsWith(`tests[0]: Couldn't read ${abs("bad.spec.yaml")}: it isn't valid YAML (`), problem);
     });
 
     it("names an invalid spec", async function () {

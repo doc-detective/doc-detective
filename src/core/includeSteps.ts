@@ -44,20 +44,36 @@ function mark(step: any, name: string, value: any) {
   Object.defineProperty(step, name, { value, enumerable: false, writable: true, configurable: true });
 }
 
-// Rename step IDs by `renames` (old → new) in routing targets and
-// `$$steps.<id>` references, all at once, so one rename can't feed another.
-// It edits objects in place, so pass a copy: here, the block resolvePaths made.
-function renameStepIds(value: any, renames: Map<string, string>, pattern: RegExp): any {
-  if (Array.isArray(value)) return value.map((item) => renameStepIds(item, renames, pattern));
+const handlers = ["onPass", "onFail", "onWarning", "onSkip"];
+
+// Rename `$$steps.<id>` references anywhere in a value.
+function renameReferences(value: any, renames: Map<string, string>, pattern: RegExp): any {
+  if (Array.isArray(value)) return value.map((item) => renameReferences(item, renames, pattern));
   if (value && typeof value === "object") {
-    for (const key of Object.keys(value)) {
-      value[key] =
-        key === "goToStep" && renames.has(value[key]) ? renames.get(value[key]) : renameStepIds(value[key], renames, pattern);
-    }
+    for (const key of Object.keys(value)) value[key] = renameReferences(value[key], renames, pattern);
     return value;
   }
   if (typeof value !== "string") return value;
   return value.replace(pattern, (_match, id: string) => `$$steps.${renames.get(id)}`);
+}
+
+// Rename step IDs by `renames` (old → new) in steps' routing targets and
+// `$$steps.<id>` references, all at once, so one rename can't feed another.
+// It edits the steps in place, so pass copies: here, the block resolvePaths made.
+function applyRenames(steps: any[], renames: Map<string, string>) {
+  if (!renames.size) return;
+  // Longest first, so `a-2` isn't read as `a` followed by `-2`.
+  const ids = [...renames.keys()].sort((x, y) => y.length - x.length);
+  const escaped = ids.map((id) => id.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|");
+  const pattern = new RegExp(`\\$\\$steps\\.(${escaped})(?![\\w\\-~])`, "g");
+  steps.forEach((step, s) => {
+    steps[s] = renameReferences(step, renames, pattern);
+    for (const key of handlers) {
+      for (const entry of [].concat(steps[s]?.[key] ?? []) as any[]) {
+        if (entry && renames.has(entry.goToStep)) entry.goToStep = renames.get(entry.goToStep);
+      }
+    }
+  });
 }
 
 type Context = { config: any; contentPath: string; used: Set<string> };
@@ -90,7 +106,7 @@ export async function expandIncludeSteps(config: any, spec: any, file: string): 
     const used = new Set<string>(test.steps.map((step: any) => step?.stepId).filter(Boolean));
     const chain = [{ key: testKey(contentPath, t), label: `${path.basename(file)}#${test.testId ?? t}` }];
     try {
-      test.steps = await expandSteps({ config, contentPath, used }, test.steps, chain);
+      test.steps = (await expandSteps({ config, contentPath, used }, test.steps, chain)).steps;
     } catch (error: any) {
       problems.push(`tests[${t}]: ${error.message}`);
     }
@@ -98,22 +114,41 @@ export async function expandIncludeSteps(config: any, spec: any, file: string): 
   return problems;
 }
 
-async function expandSteps(context: Context, steps: any[], chain: { key: string; label: string }[]): Promise<any[]> {
+type Expanded = { steps: any[]; renames: Map<string, string> };
+
+// `own` holds the IDs of the included copy being expanded. After a nested
+// include renames a step, that copy's later references follow it, unless the
+// copy has a step with the old ID itself. The test's own steps never follow.
+async function expandSteps(
+  context: Context,
+  steps: any[],
+  chain: { key: string; label: string }[],
+  own?: Set<string>
+): Promise<Expanded> {
   const out: any[] = [];
-  for (const step of steps) {
+  const renames = new Map<string, string>();
+  for (const [i, step] of steps.entries()) {
     // The schema's oneOf passes a step whose other action has a bad value, and
     // expansion would drop that action, so check the keys themselves.
     const other = isInclude(step) && stepActions.find((action) => action !== "includeSteps" && action in step);
     if (other) {
       throw new Error(`Couldn't include steps: a step can only have one action, but this one sets \`includeSteps\` and \`${other}\`.`);
     }
-    if (isInclude(step)) out.push(...(await includeOne(context, step, chain)));
-    else out.push(step);
+    if (!isInclude(step)) {
+      out.push(step);
+      continue;
+    }
+    const included = await includeOne(context, step, chain);
+    out.push(...included.steps);
+    if (!own) continue;
+    const followed = new Map([...included.renames].filter(([from]) => !own.has(from)));
+    applyRenames(steps.slice(i + 1), followed);
+    for (const [from, to] of followed) renames.set(from, to);
   }
-  return out;
+  return { steps: out, renames };
 }
 
-async function includeOne(context: Context, step: any, chain: { key: string; label: string }[]): Promise<any[]> {
+async function includeOne(context: Context, step: any, chain: { key: string; label: string }[]): Promise<Expanded> {
   const { config, contentPath, used } = context;
   const options = typeof step.includeSteps === "string" ? { path: step.includeSteps } : step.includeSteps;
   const file = path.resolve(options.path);
@@ -206,12 +241,16 @@ async function includeOne(context: Context, step: any, chain: { key: string; lab
   });
 
   // An ID the test already has gets the next suffix that neither the test nor
-  // this copy uses, and this copy's references follow it.
+  // this copy uses. This copy's references follow it, to the first step with
+  // the ID, as a run routes a repeated ID.
   const ownIds = new Set<string>(block.map((included) => included?.stepId).filter(Boolean));
   const renames = new Map<string, string>();
+  const seen = new Set<string>();
   for (const included of block) {
     const id = included?.stepId;
     if (!id) continue;
+    const first = !seen.has(id);
+    seen.add(id);
     if (!used.has(id)) {
       used.add(id);
       continue;
@@ -220,20 +259,14 @@ async function includeOne(context: Context, step: any, chain: { key: string; lab
     while (used.has(`${id}-${suffix}`) || ownIds.has(`${id}-${suffix}`)) suffix++;
     const next = `${id}-${suffix}`;
     used.add(next);
-    renames.set(id, next);
+    if (first) renames.set(id, next);
     included.stepId = next;
   }
-  if (renames.size) {
-    // Longest first, so `a-2` isn't read as `a` followed by `-2`.
-    const ids = [...renames.keys()].sort((x, y) => y.length - x.length);
-    const escaped = ids.map((id) => id.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|");
-    const pattern = new RegExp(`\\$\\$steps\\.(${escaped})(?![\\w\\-~])`, "g");
-    block.forEach((included, s) => (block[s] = renameStepIds(included, renames, pattern)));
-  }
+  applyRenames(block, renames);
 
-  let expanded: any[];
+  let expanded: Expanded;
   try {
-    expanded = await expandSteps(context, block, [...chain, entry]);
+    expanded = await expandSteps(context, block, [...chain, entry], ownIds);
   } catch (error: any) {
     if (!error.nested) {
       error.message += ` (included by \`${file}\`)`;
@@ -242,12 +275,12 @@ async function includeOne(context: Context, step: any, chain: { key: string; lab
     throw error;
   }
 
-  for (const included of expanded) {
+  for (const included of expanded.steps) {
     if (step.if !== undefined) included.if = [...[].concat(step.if), ...(included.if === undefined ? [] : [].concat(included.if))];
     if (step.unsafe === true) included.unsafe = true;
     if (step._fromAfter) mark(included, "_fromAfter", true);
     // The outermost include wins: it runs last.
     if (step.location) mark(included, "_includedAt", step.location);
   }
-  return expanded;
+  return { steps: expanded.steps, renames: new Map([...renames, ...expanded.renames]) };
 }
