@@ -286,6 +286,14 @@ describe("includeSteps", function () {
       assert.ok(problem.startsWith(`tests[0]: Couldn't include steps from \`${abs("s.spec.json")}\`: with these \`with\` values, `), problem);
     });
 
+    it("names every missing and unused with key at once", async function () {
+      write("s.spec.json", spec({ steps: [{ runShell: "echo $$with.user $$with.pass $$with.host" }] }));
+      const main = write("main.spec.json", spec({ steps: [{ includeSteps: { path: "s.spec.json", with: { host: "h", usr: "a", pas: "b" } } }] }));
+      assert.deepEqual(await problemFor(main), [
+        `tests[0]: Couldn't include steps from \`${abs("s.spec.json")}\`: \`$$with.user\` and \`$$with.pass\` have no value. Add \`user\` and \`pass\` to \`with\`. \`with\` keys \`usr\` and \`pas\` aren't used.`,
+      ]);
+    });
+
     it("names a nested problem's including file", async function () {
       write("inner.spec.json", spec({ steps: [{ runShell: "echo $$with.user" }] }));
       write("outer.spec.json", spec({ steps: [{ includeSteps: "inner.spec.json" }] }));

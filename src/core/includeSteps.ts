@@ -43,8 +43,10 @@ function mark(step: any, name: string, value: any) {
   Object.defineProperty(step, name, { value, enumerable: false, writable: true, configurable: true });
 }
 
-const orList = (items: string[]) =>
-  items.length <= 2 ? items.join(" or ") : `${items.slice(0, -1).join(", ")}, or ${items[items.length - 1]}`;
+const joinList = (word: string) => (items: string[]) =>
+  items.length <= 2 ? items.join(` ${word} `) : `${items.slice(0, -1).join(", ")}, ${word} ${items[items.length - 1]}`;
+const orList = joinList("or");
+const andList = joinList("and");
 
 // Rename `old` to `next` in routing targets and `$$steps.<id>` references.
 // It edits objects in place, so pass a copy: here, the block resolvePaths made.
@@ -140,10 +142,15 @@ async function includeOne(context: Context, step: any, chain: { key: string; lab
   const written = tests[index];
   const values = options.with ?? {};
   const references = matrixReferences(written?.steps, "with");
-  const missing = [...references].find((key) => !Object.hasOwn(values, key));
-  if (missing) throw fail(`\`$$with.${missing}\` has no value. Add \`${missing}\` to \`with\`.`);
-  const unused = Object.keys(values).find((key) => !references.has(key));
-  if (unused) throw fail(`\`with\` key \`${unused}\` isn't used.`);
+  const tick = (keys: string[], prefix = "") => andList(keys.map((key) => `\`${prefix}${key}\``));
+  const missing = [...references].filter((key) => !Object.hasOwn(values, key));
+  const unused = Object.keys(values).filter((key) => !references.has(key));
+  const keyProblems = [
+    missing.length &&
+      `${tick(missing, "$$with.")} ${missing.length > 1 ? "have" : "has"} no value. Add ${tick(missing)} to \`with\`.`,
+    unused.length && `\`with\` ${unused.length > 1 ? "keys" : "key"} ${tick(unused)} ${unused.length > 1 ? "aren't" : "isn't"} used.`,
+  ].filter(Boolean);
+  if (keyProblems.length) throw fail(keyProblems.join(" "));
   const substituted = { ...written, steps: substituteMatrix(written?.steps, values, "with") };
 
   // A `$$with` placeholder can fail a field's format until it's filled, so the
