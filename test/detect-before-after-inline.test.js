@@ -39,7 +39,7 @@ describe("detectTests: inline before and after steps", function () {
       tests: [
         {
           steps: [
-            { runBrowserScript: { script: "return 1", args: [{ after: [{ screenshot: "literal.png" }] }] } },
+            { runBrowserScript: { script: "return 1", args: [{ after: [{ screenshot: "literal.png" }] }, { tests: [{ after: [{ screenshot: "literal.png" }] }] }] } },
           ],
           after: [{ screenshot: "cleanup.png" }],
         },
@@ -48,6 +48,7 @@ describe("detectTests: inline before and after steps", function () {
     await resolvePaths({ config, object: spec, filePath: path.join(tmpDir, "x.spec.json") });
     const test = spec.tests[0];
     assert.equal(test.steps[0].runBrowserScript.args[0].after[0].screenshot, "literal.png");
+    assert.equal(test.steps[0].runBrowserScript.args[1].tests[0].after[0].screenshot, "literal.png");
     assert.ok(path.isAbsolute(test.after[0].screenshot));
   });
 

@@ -322,7 +322,8 @@ async function resolvePaths({
             // A test's inline `before`/`after` steps are steps too (ADR 01261),
             // but not an `after` key nested in arbitrary data like script args.
             isStep: property === "steps" || (isTest && (property === "before" || property === "after")),
-            isTest: objectType === "spec" && property === "tests",
+            // Only the spec's own `tests`, not a `tests` key nested in data.
+            isTest: objectType === "spec" && !nested && property === "tests",
           });
         } else if (
           typeof item === "string" &&
