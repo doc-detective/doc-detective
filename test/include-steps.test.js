@@ -319,6 +319,23 @@ describe("includeSteps", function () {
       ]);
     });
 
+    it("rejects another action beside includeSteps, even one whose value isn't valid", async function () {
+      write("s.spec.json", spec({ steps: [{ runShell: "echo hi" }] }));
+      for (const step of [{ includeSteps: "s.spec.json", wait: {} }, { includeSteps: "invalid.txt", wait: 1 }]) {
+        const main = write("main.spec.json", spec({ steps: [step] }));
+        const { specs } = await parse(main);
+        assert.equal(specs.length, 0, JSON.stringify(step));
+      }
+    });
+
+    it("names the second action beside includeSteps", async function () {
+      write("s.spec.json", spec({ steps: [{ runShell: "echo hi" }] }));
+      const main = write("main.spec.json", spec({ steps: [{ includeSteps: "s.spec.json", wait: {} }] }));
+      assert.deepEqual(await problemFor(main), [
+        "tests[0]: Couldn't include steps: a step can only have one action, but this one sets `includeSteps` and `wait`.",
+      ]);
+    });
+
     it("names a missing with value", async function () {
       write("s.spec.json", spec({ steps: [{ runShell: "echo $$with.user" }] }));
       const main = write("main.spec.json", spec({ steps: [{ includeSteps: "s.spec.json" }] }));

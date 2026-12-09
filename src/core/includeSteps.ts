@@ -7,6 +7,7 @@ import path from "node:path";
 import { validate } from "../common/src/validate.js";
 import { getLineNumber, getLineStarts } from "../common/src/textUtils.js";
 import { matrixReferences, substituteMatrix } from "../common/src/matrix.js";
+import { stepActions } from "../common/src/stepActions.js";
 import { parseFileContent, reason, resolvePaths } from "./files.js";
 import { summarizeSchemaErrors } from "./utils.js";
 import { requireYaml } from "./lazyYaml.js";
@@ -105,6 +106,12 @@ export async function expandIncludeSteps(config: any, spec: any, file: string): 
 async function expandSteps(context: Context, steps: any[], chain: { key: string; label: string }[]): Promise<any[]> {
   const out: any[] = [];
   for (const step of steps) {
+    // The schema's oneOf passes a step whose other action has a bad value, and
+    // expansion would drop that action, so check the keys themselves.
+    const other = isInclude(step) && stepActions.find((action) => action !== "includeSteps" && action in step);
+    if (other) {
+      throw new Error(`Couldn't include steps: a step can only have one action, but this one sets \`includeSteps\` and \`${other}\`.`);
+    }
     if (isInclude(step)) out.push(...(await includeOne(context, step, chain)));
     else out.push(step);
   }

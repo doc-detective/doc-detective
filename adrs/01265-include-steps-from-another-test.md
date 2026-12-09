@@ -114,6 +114,7 @@ with a warning. A problem in a nested include ends with `` (included by `<file>`
 - ``tests[<i>]: Couldn't include steps from `<absolute path>`: it includes itself (`a.spec.yaml#one` → `b.spec.yaml#two` → `a.spec.yaml#one`).``
 - ``tests[<i>]: Couldn't include steps from `<absolute path>`: `$$with.user` has no value. Add `user` to `with`.``
 - ``tests[<i>]: Couldn't include steps from `<absolute path>`: `with` key `usr` isn't used.``
+- ``tests[<i>]: Couldn't include steps: a step can only have one action, but this one sets `includeSteps` and `wait`.``
 - With several keys, one message names them all:
   ``… `$$with.user` and `$$with.pass` have no value. Add `user` and `pass` to `with`. `with` keys `usr` and `pas` aren't used.``
 - ``tests[<i>]: Couldn't include steps from `<absolute path>`: with these `with` values, <schema errors>``

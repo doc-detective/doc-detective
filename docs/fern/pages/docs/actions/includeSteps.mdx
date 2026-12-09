@@ -66,6 +66,7 @@ Each of these makes the spec invalid, so nothing in it runs. Paths in messages a
 | ``Couldn't include steps from `/repo/shared/a.spec.yaml`: it includes itself (`a.spec.yaml#one` → `b.spec.yaml#two` → `a.spec.yaml#one`).`` | Remove one include from the chain. |
 | ``Couldn't include steps from `/repo/shared/sign-in.spec.yaml`: `$$with.user` has no value. Add `user` to `with`.`` | Add the key to `with`. |
 | ``Couldn't include steps from `/repo/shared/sign-in.spec.yaml`: `with` key `usr` isn't used.`` | Remove the key, or fix its name. |
+| ``Couldn't include steps: a step can only have one action, but this one sets `includeSteps` and `wait`.`` | Move the other action to a step of its own. |
 | ``Couldn't include steps from `/repo/shared/sign-in.spec.yaml`: with these `with` values, …`` | Change the value. The rest of the message names the field that rejects it. |
 | ``tests[0]: `$$with.user` has no value. Only steps that `includeSteps` adds can use `$$with`.`` | The run has a test that uses `$$with`, but nothing in the run includes it. Include it, or keep its file out of your input. |
 
