@@ -20742,7 +20742,7 @@
     },
     {
       "example": "sessions-live-shell",
-      "page": null
+      "page": "/reference/docs-as-tests/sessions-surfaces#live-shell-named-by-string-and-by-object"
     },
     {
       "example": "sessions-origin",
@@ -22740,7 +22740,7 @@
     },
     {
       "example": "sessions-live-shell",
-      "page": null
+      "page": "/reference/docs-as-tests/sessions-surfaces#live-shell-named-by-string-and-by-object"
     },
     {
       "example": "sessions-origin",
@@ -26506,7 +26506,7 @@
     },
     {
       "example": "sessions-live-shell",
-      "page": null
+      "page": "/reference/docs-as-tests/sessions-surfaces#live-shell-named-by-string-and-by-object"
     }
   ],
   "runCode.directory": [
@@ -26600,7 +26600,7 @@
     },
     {
       "example": "sessions-live-shell",
-      "page": null
+      "page": "/reference/docs-as-tests/sessions-surfaces#live-shell-named-by-string-and-by-object"
     }
   ],
   "runCode.maxVariation": [
@@ -26664,7 +26664,7 @@
     },
     {
       "example": "sessions-live-shell",
-      "page": null
+      "page": "/reference/docs-as-tests/sessions-surfaces#live-shell-named-by-string-and-by-object"
     }
   ],
   "runCode.timeout": [
@@ -27022,7 +27022,7 @@
     },
     {
       "example": "sessions-live-shell",
-      "page": null
+      "page": "/reference/docs-as-tests/sessions-surfaces#live-shell-named-by-string-and-by-object"
     },
     {
       "example": "sessions-process",
@@ -28894,7 +28894,7 @@
     },
     {
       "example": "sessions-live-shell",
-      "page": null
+      "page": "/reference/docs-as-tests/sessions-surfaces#live-shell-named-by-string-and-by-object"
     },
     {
       "example": "sessions-process",
@@ -28968,7 +28968,7 @@
     },
     {
       "example": "sessions-live-shell",
-      "page": null
+      "page": "/reference/docs-as-tests/sessions-surfaces#live-shell-named-by-string-and-by-object"
     },
     {
       "example": "sessions-process",
@@ -30806,7 +30806,7 @@
     },
     {
       "example": "sessions-live-shell",
-      "page": null
+      "page": "/reference/docs-as-tests/sessions-surfaces#live-shell-named-by-string-and-by-object"
     },
     {
       "example": "sessions-origin",
@@ -31206,7 +31206,7 @@
     },
     {
       "example": "sessions-live-shell",
-      "page": null
+      "page": "/reference/docs-as-tests/sessions-surfaces#live-shell-named-by-string-and-by-object"
     },
     {
       "example": "sessions-process",
@@ -31232,7 +31232,7 @@
   "startSurface.process": [
     {
       "example": "sessions-live-shell",
-      "page": null
+      "page": "/reference/docs-as-tests/sessions-surfaces#live-shell-named-by-string-and-by-object"
     },
     {
       "example": "sessions-process",
@@ -32828,7 +32828,7 @@
     },
     {
       "example": "sessions-live-shell",
-      "page": null
+      "page": "/reference/docs-as-tests/sessions-surfaces#live-shell-named-by-string-and-by-object"
     },
     {
       "example": "sessions-process",
@@ -35544,7 +35544,7 @@
     },
     {
       "example": "sessions-live-shell",
-      "page": null
+      "page": "/reference/docs-as-tests/sessions-surfaces#live-shell-named-by-string-and-by-object"
     }
   ],
   "step.runShell (object)": [
@@ -35650,7 +35650,7 @@
     },
     {
       "example": "sessions-live-shell",
-      "page": null
+      "page": "/reference/docs-as-tests/sessions-surfaces#live-shell-named-by-string-and-by-object"
     },
     {
       "example": "sessions-process",
@@ -36110,7 +36110,7 @@
     },
     {
       "example": "sessions-live-shell",
-      "page": null
+      "page": "/reference/docs-as-tests/sessions-surfaces#live-shell-named-by-string-and-by-object"
     },
     {
       "example": "sessions-process",
@@ -36906,7 +36906,7 @@
   "surface#process.process": [
     {
       "example": "sessions-live-shell",
-      "page": null
+      "page": "/reference/docs-as-tests/sessions-surfaces#live-shell-named-by-string-and-by-object"
     }
   ],
   "swipe.direction": [
@@ -41048,7 +41048,7 @@
     },
     {
       "example": "sessions-live-shell",
-      "page": null
+      "page": "/reference/docs-as-tests/sessions-surfaces#live-shell-named-by-string-and-by-object"
     },
     {
       "example": "sessions-origin",
@@ -42878,7 +42878,7 @@
     },
     {
       "example": "sessions-live-shell",
-      "page": null
+      "page": "/reference/docs-as-tests/sessions-surfaces#live-shell-named-by-string-and-by-object"
     },
     {
       "example": "sessions-origin",

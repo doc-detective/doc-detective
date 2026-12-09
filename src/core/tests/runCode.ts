@@ -197,9 +197,12 @@ async function runCode({
           processRegistry?.get(surfaceName(code.surface))
             ?.command ?? ""
         );
+  // A built-in language a config overrides runs through its own commands.
+  const overridden = Object.hasOwn(config?.codeLanguages ?? {}, language.name);
   if (
-    (language.name === "bash" && liveKind === "sh") ||
-    (language.name === "powershell" && liveKind === "powershell")
+    !overridden &&
+    ((language.name === "bash" && liveKind === "sh") ||
+      (language.name === "powershell" && liveKind === "powershell"))
   ) {
     const liveStep: any = {
       command: language.name,
@@ -327,9 +330,10 @@ async function runCode({
       code.surface === undefined
         ? { shell, timeout: code.timeout, workingDirectory: code.workingDirectory }
         : { surface: code.surface, timeout: code.timeout, workingDirectory: code.workingDirectory };
-    // Only a template that starts with a placeholder (a program path) gets it,
+    // Only a template that starts with a program path (a placeholder or a
+    // quoted path) gets it,
     // so a custom one that calls a cmdlet still parses.
-    const call = (template: string) => (liveKind === "powershell" && template.startsWith("{") ? "& " : "");
+    const call = (template: string) => (liveKind === "powershell" && /^["'{]/.test(template) ? "& " : "");
 
     let compiled: any;
     if (language.compile) {
@@ -345,6 +349,7 @@ async function runCode({
         driver,
         processRegistry,
         env: shellEnv,
+        liveEnv: shellEnv,
       });
       if (compileResult.status !== "PASS") {
         // Only the tools are filled in: `{file}` and `{output}` stay as
@@ -396,6 +401,7 @@ async function runCode({
       driver,
       processRegistry,
       env: shellEnv,
+      liveEnv: shellEnv,
     });
 
     result.status = shellResult.status;

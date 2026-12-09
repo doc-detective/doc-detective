@@ -227,6 +227,40 @@ describe("live shell surfaces", function () {
       assert.equal(result.outputs.stdio.stdout, "kept");
     });
 
+    it("keeps state from a runShell step given an env, as from `requires`", async function () {
+      const result = await runShell({
+        config,
+        step: { runShell: { command: "export DD_REQ=kept", surface: "term" } },
+        processRegistry,
+        env: { PATH: process.env.PATH, DD_TOOL: "x" },
+      });
+      assert.equal(result.status, "PASS", result.description);
+      const next = await sh(processRegistry, "echo $DD_REQ");
+      assert.equal(next.outputs.stdio.stdout, "kept");
+    });
+
+    it("runs a codeLanguages override of bash through its own command", async function () {
+      const result = await runCode({
+        config: { ...config, codeLanguages: { bash: { file: "main.sh", run: "node -e \"console.log('override')\"" } } },
+        step: { runCode: { language: "bash", code: "echo inline", surface: "term" } },
+        processRegistry,
+      });
+      assert.equal(result.outputs.stdio.stdout, "override");
+    });
+
+    it("leaves a replacement process with the same name registered", async function () {
+      const registry = new Map();
+      await startShell(registry, "swap");
+      const old = registry.get("swap");
+      const pending = runShell({ config, step: { runShell: { command: "exit 5", surface: "swap", exitCodes: [5] } }, processRegistry: registry });
+      const replacement = { name: "swap", command: "bash", bg: { isPty: false } };
+      await old.bg.exited;
+      registry.set("swap", replacement);
+      await pending;
+      assert.equal(registry.get("swap"), replacement);
+      registry.delete("swap");
+    });
+
     it("compiles in the live shell", async function () {
       const result = await runCode({
         config: {
