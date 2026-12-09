@@ -641,6 +641,15 @@ describe("live shell surfaces", function () {
       assert.equal(after.outputs.stdio.stdout, "unset");
     });
 
+    it("tells a changed env value that holds ! from an unchanged one", async function () {
+      const env = { DD_B: "a!b" };
+      await runShell({ config, step: { runShell: { command: "set DD_B=mine", surface: "term" } }, processRegistry, env });
+      assert.equal((await sh(processRegistry, "echo %DD_B%")).outputs.stdio.stdout, "mine");
+      await sh(processRegistry, 'set "DD_B="');
+      await runShell({ config, step: { runShell: { command: "echo.", surface: "term" } }, processRegistry, env });
+      assert.equal((await sh(processRegistry, "if defined DD_B (echo set) else echo unset")).outputs.stdio.stdout, "unset");
+    });
+
     it("fails before running when the temporary folder's path holds %", async function () {
       const dir = fs.mkdtempSync(path.join(os.tmpdir(), "dd-pct%USERNAME%-"));
       const saved = { TEMP: process.env.TEMP, TMP: process.env.TMP };

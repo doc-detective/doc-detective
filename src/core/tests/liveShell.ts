@@ -374,11 +374,12 @@ async function runInLiveShell({
     if (outcome === "done") {
       // After cmd aborted the command, its echo of the line after the call
       // (prompt and all) comes before `end`'s markers.
-      const at = afterLine ? out.text.lastIndexOf(afterLine) : -1;
-      if (at >= 0 && /^\s*$/.test(out.text.slice(at + afterLine.length))) {
-        out.text = out.text.slice(0, out.text.lastIndexOf("\n", at) + 1).replace(/\r?\n$/, "");
+      let stdoutText = out.text;
+      const at = afterLine ? stdoutText.lastIndexOf(afterLine) : -1;
+      if (at >= 0 && /^\s*$/.test(stdoutText.slice(at + afterLine.length))) {
+        stdoutText = stdoutText.slice(0, stdoutText.lastIndexOf("\n", at) + 1).replace(/\r?\n$/, "");
       }
-      return { stdout: out.text, stderr: err.text, exitCode: out.code ?? null, ended: false, timedOut: false, notRunning: false };
+      return { stdout: stdoutText, stderr: err.text, exitCode: out.code ?? null, ended: false, timedOut: false, notRunning: false };
     }
     // The shell exited before printing its end markers. Let the last chunks
     // of its pipes arrive first: 100 ms leaves room for a loaded CI runner.
