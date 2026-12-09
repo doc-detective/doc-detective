@@ -202,7 +202,7 @@ Here's a basic Firefox context:
 
 #### Firefox Dimensions and Visibility
 
-You can specify dimensions and visibility (`headless`). Headless Firefox can't be recorded, so to record Firefox with the [`record`](/docs/actions/record) action, set `headless` to `false`. While [`autoRecord`](/docs/test-docs/automatic-recording) is on, which is the default, Doc Detective runs headless Firefox headed for you when the host can record the screen.
+You can specify dimensions and visibility (`headless`). Headless Firefox can't be recorded, so to record Firefox with the [`record`](/docs/actions/record) action, set `headless` to `false`. While [`autoRecord`](/docs/test-docs/automatic-recording) is on, which is the default outside CI, Doc Detective runs headless Firefox headed for you when the host can record the screen.
 
 ```json
 {
@@ -297,6 +297,7 @@ Things that work differently on a device browser:
 - **No browser fallback.** The device browser is part of the device image, so there's no alternative engine to fall back to; [`browserFallback`](#browser-fallback) doesn't apply.
 - **One browser per device.** The device browser is the context's only browser surface; tests can't open additional browsers on the device.
 - **Native app steps live in separate tests.** A single mobile context can drive the device browser *or* native app surfaces ([`startSurface`](/reference/schemas/startsurface)), but not both. A context mixing them skips with a pointer to split the test.
+- **`upload` skips.** The file is on the host, not on the device, so an [`upload`](/docs/actions/upload) step reports `SKIPPED`.
 - **`localhost` is the device's own loopback.** An Android emulator reaches the host machine at `10.0.2.2`, so a local test server at `http://localhost:8092` is `http://10.0.2.2:8092` from the emulator. iOS simulators share the host network, so `localhost` works directly.
 
 Host requirements match native mobile app testing, and Doc Detective checks them automatically. `android` needs any capable host with the Android SDK and hardware acceleration, which `doc-detective install android` prepares. `ios` needs a macOS host with Xcode, which `doc-detective install ios` prepares. Incapable hosts skip with actionable guidance. On Android, Chrome ships with `google_apis` system images, the kind `doc-detective install android` installs. Images without Chrome skip with a pointer.
@@ -372,7 +373,7 @@ tests[0]: Couldn't load `matrix` key `page`: `/docs/pages.txt` must be `.json` o
 - A whole-string reference becomes the value, with its type. In the example, `deviceScaleFactor` gets the number `2`.
 - Doc Detective splices a reference inside a longer string in as text. An object value without a field splices in its values joined with `-`, such as `dark-2`.
 - A reference ends at the first character that isn't a letter, digit, `_`, or `.`. After a string, number, or boolean value, a `.` starts plain text again, so `$$matrix.locale.png` is the locale followed by `.png`. After an object value, a `.` names a field.
-- References work in the context's own fields and in every step, including the steps a `before` or `after` file adds. The `before` and `after` paths themselves, and a test's own `if` and `description`, take no references. The page emulation keys on a browser take a reference in place of a whole value. The URL of a `goTo`, `checkLink`, or `httpRequest` step can start with a reference, such as `$$matrix.url`, or hold one later on, such as `http://localhost:3000/$$matrix.locale/login`.
+- References work in the context's own fields and in every step, including `before` and `after` steps, whether from a file or inline. The `before` and `after` paths themselves, and a test's own `if` and `description`, take no references. The page emulation keys on a browser take a reference in place of a whole value. The URL of a `goTo`, `checkLink`, or `httpRequest` step can start with a reference, such as `$$matrix.url`, or hold one later on, such as `http://localhost:3000/$$matrix.locale/login`.
 - Doc Detective substitutes each combination's values into that context's copy of the steps. Combinations never see each other's values, even when they run at the same time.
 
 ### Which tests a `matrix` multiplies
@@ -472,6 +473,22 @@ Use `requires` to gate a context on host capabilities beyond the operating syste
 All entries combine with AND. A context can consist of only a `requires` gate: with `platforms` omitted, it runs on the current platform whenever the environment meets every requirement.
 
 You don't need `requires` for browsers or drivers, because Doc Detective's own preflight detects, installs, and repairs those automatically.
+
+### Required commands Doc Detective downloads
+
+Some required commands come from a language toolchain that Doc Detective pins for [`runCode`](/docs/actions/runcode#where-toolchains-come-from). When one of these commands is missing from your `PATH`, Doc Detective downloads its toolchain instead of skipping the context:
+
+`python`, `php`, `go`, `gofmt`, `java`, `javac`, `kotlinc`, `dotnet`, `pwsh`, `ruby`, `gem`, and `zig`, plus `rustc` on Windows and macOS, and `python3` on macOS and Linux.
+
+The toolchain goes first on `PATH` for every step in the context, `runShell` steps included. Other contexts don't see it. A command already on your `PATH` meets the requirement, whatever `codeToolchains` says. Any other command, such as `gcc` or `docker`, still skips the context when it's missing.
+
+The context still skips when the download fails, or when Doc Detective has no copy for your platform. The skip reason names the cause:
+
+```text
+Skipped: unmet requirements: command `go` (couldn't download Go 1.27.4: the connection timed out).
+```
+
+To skip instead of downloading, set `codeToolchains` to `installed` in your [config](/reference/schemas/config).
 
 ## Examples
 

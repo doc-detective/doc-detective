@@ -55,6 +55,7 @@ export type Step = {
   annotate?: unknown;
   saveState?: unknown;
   loadState?: unknown;
+  upload?: unknown;
 } & (
   | (Common & CheckFile)
   | (Common1 & CheckLink)
@@ -79,8 +80,9 @@ export type Step = {
   | (Common20 & Swipe)
   | (Common21 & Wait)
   | (Common22 & Annotate)
-  | (Common23 & SaveState)
-  | (Common24 & LoadState)
+  | (Common23 & Upload)
+  | (Common24 & SaveState)
+  | (Common25 & LoadState)
 );
 /**
  * A condition expression, or an array of expressions combined with logical AND.
@@ -502,6 +504,7 @@ export type ClickElementDetailed = {
     [k: string]: boolean | number | string;
   };
   elementImage?: ElementImage;
+  frame?: Frame;
   /**
    * Computed accessible name of the element per ARIA specification. Supports exact match or regex pattern using /pattern/ syntax.
    */
@@ -575,6 +578,15 @@ export type ImageDetailed = {
    */
   color?: string;
 };
+/**
+ * Selector of the iframe that holds the element. Use a list for nested iframes, from the outer one to the inner one. The first match is used at each level. Applies to this step only. Works only in a browser.
+ */
+export type Frame = OneFrame | NestedFrames;
+export type OneFrame = string;
+/**
+ * @minItems 1
+ */
+export type NestedFrames = [string, ...string[]];
 /**
  * A condition expression, or an array of expressions combined with logical AND.
  */
@@ -725,6 +737,7 @@ export type FindElementDetailed = {
     [k: string]: boolean | number | string;
   };
   elementImage?: ElementImage1;
+  frame?: Frame1;
   /**
    * Computed accessible name of the element per ARIA specification. Supports exact match or regex pattern using /pattern/ syntax.
    */
@@ -815,6 +828,15 @@ export type ImageDetailed1 = {
   color?: string;
 };
 /**
+ * Selector of the iframe that holds the element. Use a list for nested iframes, from the outer one to the inner one. The first match is used at each level. Applies to this step only. Works only in a browser.
+ */
+export type Frame1 = OneFrame1 | NestedFrames1;
+export type OneFrame1 = string;
+/**
+ * @minItems 1
+ */
+export type NestedFrames1 = [string, ...string[]];
+/**
  * Type keys. To type special keys, begin and end the string with `$` and use the special key's keyword. For example, to type the Escape key, enter `$ESCAPE$`.
  */
 export type TypeKeys = TypeKeysSimple | TypeKeysDetailed;
@@ -864,6 +886,7 @@ export type TypeKeysDetailed = {
     [k: string]: boolean | number | string;
   };
   elementImage?: ElementImage4;
+  frame?: Frame2;
   /**
    * Computed accessible name of the element per ARIA specification. Supports exact match or regex pattern using /pattern/ syntax.
    */
@@ -1082,6 +1105,15 @@ export type ImageDetailed4 = {
    */
   color?: string;
 };
+/**
+ * Selector of the iframe that holds the element. Use a list for nested iframes, from the outer one to the inner one. The first match is used at each level. Applies to this step only. Works only in a browser.
+ */
+export type Frame2 = OneFrame2 | NestedFrames2;
+export type OneFrame2 = string;
+/**
+ * @minItems 1
+ */
+export type NestedFrames2 = [string, ...string[]];
 /**
  * A condition expression, or an array of expressions combined with logical AND.
  */
@@ -2122,6 +2154,7 @@ export type TypeKeysDetailed1 = {
     [k: string]: boolean | number | string;
   };
   elementImage?: ElementImage8;
+  frame?: Frame3;
   /**
    * Computed accessible name of the element per ARIA specification. Supports exact match or regex pattern using /pattern/ syntax.
    */
@@ -2340,6 +2373,15 @@ export type ImageDetailed8 = {
    */
   color?: string;
 };
+/**
+ * Selector of the iframe that holds the element. Use a list for nested iframes, from the outer one to the inner one. The first match is used at each level. Applies to this step only. Works only in a browser.
+ */
+export type Frame3 = OneFrame3 | NestedFrames3;
+export type OneFrame3 = string;
+/**
+ * @minItems 1
+ */
+export type NestedFrames3 = [string, ...string[]];
 /**
  * A condition expression, or an array of expressions combined with logical AND.
  */
@@ -4498,6 +4540,112 @@ export type StepRouting79 = {
  */
 export type Condition119 = string | [string, ...string[]];
 /**
+ * Answer matching browser requests with a fixed response, a sequence of responses, or the responses recorded in a HAR file, from this step until the test ends. A later `mockRequest` for the same `url` and `method` replaces the earlier one. Runs only in Chrome. In other browsers, the step is skipped.
+ */
+export type MockRequest1 = {
+  [k: string]: unknown;
+} & {
+  /**
+   * Glob for the request URLs to answer. `*` matches any characters. A pattern that starts with `http` matches the whole URL, such as `https://api.example.com/user`. Any other pattern matches the URL's path, such as `** /api/invoices*`. Required unless `harPath` is set. With `harPath`, keeps only the HAR entries whose URL matches.
+   */
+  url?: string;
+  /**
+   * HTTP method to answer. Omit to answer every method. With `harPath`, keeps only the HAR entries with this method.
+   */
+  method?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE" | "HEAD" | "OPTIONS";
+  /**
+   * The response to send. Omit to send an empty `200` response. Set one of `response`, `responses`, or `harPath`.
+   */
+  response?: {
+    /**
+     * HTTP status code of the response. Omit to send `200`.
+     */
+    statusCode?: number;
+    /**
+     * Response headers, as header names and string values.
+     */
+    headers?: {
+      [k: string]: string;
+    };
+    /**
+     * Response body. A string is sent as is. An object or array is sent as JSON. Set `body` or `bodyPath`, not both.
+     */
+    body?:
+      | string
+      | {
+          [k: string]: unknown;
+        }
+      | unknown[];
+    /**
+     * File to send as the response body, relative to the spec file. Set `body` or `bodyPath`, not both.
+     */
+    bodyPath?: string;
+  };
+  /**
+   * Responses to send in order. The first matching request gets the first entry, the next request gets the next entry, and the last entry answers every later request. Set one of `response`, `responses`, or `harPath`.
+   *
+   * @minItems 1
+   *
+   * Items: A response to send.
+   */
+  responses?: [
+    {
+      /**
+       * HTTP status code of the response. Omit to send `200`.
+       */
+      statusCode?: number;
+      /**
+       * Response headers, as header names and string values.
+       */
+      headers?: {
+        [k: string]: string;
+      };
+      /**
+       * Response body. A string is sent as is. An object or array is sent as JSON. Set `body` or `bodyPath`, not both.
+       */
+      body?:
+        | string
+        | {
+            [k: string]: unknown;
+          }
+        | unknown[];
+      /**
+       * File to send as the response body, relative to the spec file. Set `body` or `bodyPath`, not both.
+       */
+      bodyPath?: string;
+    },
+    ...{
+      /**
+       * HTTP status code of the response. Omit to send `200`.
+       */
+      statusCode?: number;
+      /**
+       * Response headers, as header names and string values.
+       */
+      headers?: {
+        [k: string]: string;
+      };
+      /**
+       * Response body. A string is sent as is. An object or array is sent as JSON. Set `body` or `bodyPath`, not both.
+       */
+      body?:
+        | string
+        | {
+            [k: string]: unknown;
+          }
+        | unknown[];
+      /**
+       * File to send as the response body, relative to the spec file. Set `body` or `bodyPath`, not both.
+       */
+      bodyPath?: string;
+    }[],
+  ];
+  /**
+   * HAR 1.2 file whose recorded responses answer matching requests, relative to the spec file. Each recorded URL and method is matched exactly, query string included. Repeated requests are answered in recorded order. Requests that aren't in the file reach the network. Set one of `response`, `responses`, or `harPath`.
+   */
+  harPath?: string;
+};
+/**
  * A condition expression, or an array of expressions combined with logical AND.
  */
 export type Condition120 = string | [string, ...string[]];
@@ -5599,25 +5747,109 @@ export type StepRouting95 = {
  */
 export type Condition143 = string | [string, ...string[]];
 /**
- * Save the open site's cookies and `localStorage` to a JSON file in Playwright's `storageState` format, so later tests can sign in with `loadState`.
+ * Set the files of a file input, without opening the file dialog. The files replace any the input already holds.
  */
-export type SaveState1 = StateFilePath | SaveStateDetailed;
+export type UploadFilesDetailed = {
+  [k: string]: unknown;
+} & {
+  /**
+   * File or files to set. A relative path resolves against the spec file, unless `relativePathBase` says otherwise. Use a list only for an input that accepts several files.
+   */
+  path: OneFile | SeveralFiles;
+  /**
+   * Max duration in milliseconds to wait for the element to exist. `0` checks once.
+   */
+  timeout?: number;
+  /**
+   * The browser window or tab this step acts on. Omit to act on the active surface. Specifying a surface switches the active surface for the steps that follow. `upload` works only in a browser.
+   */
+  surface?: SurfaceByBrowserEngine9 | BrowserSurface13 | AppSurface10;
+  /**
+   * Display text of the file input's label. If combined with other element finding fields, the element must match all specified criteria.
+   */
+  elementText?: string;
+  /**
+   * Selector of the file input or its label. If combined with other element finding fields, the element must match all specified criteria.
+   */
+  selector?: string;
+  /**
+   * ID attribute of the file input or its label. Supports exact match or regex pattern using /pattern/ syntax.
+   */
+  elementId?: string;
+  /**
+   * data-testid attribute of the file input or its label. Supports exact match or regex pattern using /pattern/ syntax.
+   */
+  elementTestId?: string;
+  /**
+   * Class or array of classes that the element must have. Each class supports exact match or regex pattern using /pattern/ syntax. Element must have all specified classes.
+   */
+  elementClass?: string | string[];
+  /**
+   * Object of attribute key-value pairs that the element must have. Values can be strings (supporting /pattern/ regex), numbers, or booleans. Boolean true matches attribute presence, false matches absence.
+   */
+  elementAttribute?: {
+    [k: string]: boolean | number | string;
+  };
+  /**
+   * Computed accessible name of the element per ARIA specification. Supports exact match or regex pattern using /pattern/ syntax.
+   */
+  elementAria?: string;
+  frame?: Frame4;
+};
+export type OneFile = string;
 /**
- * Path of the state file, ending in `.json`. A relative path resolves against `outputDir`.
+ * @minItems 1
  */
-export type StateFilePath = string;
+export type SeveralFiles = [string, ...string[]];
 /**
- * Path of the state file, ending in `.json`. A relative path resolves against `directory`, or against `outputDir` when `directory` is omitted.
+ * Browser engine keyword. Targets that browser. Steps that can only ever act on a browser (not a background process) restrict the bare-string form to this enum, so a process name here is rejected at validation time instead of failing at runtime.
  */
-export type StateFilePath1 = string;
+export type SurfaceByBrowserEngine9 = "chrome" | "firefox" | "safari" | "webkit";
 /**
- * Directory to save the state file in. A relative directory resolves against the spec file. Omit it to save under `outputDir`.
+ * Which window to act on. Omit to use the active window.
  */
-export type DirectoryPath2 = string;
+export type WindowTabSelector26 = ByIndex36 | ByName36 | ByCriteria36;
 /**
- * Whether to replace an existing state file.
+ * Index in creation order. Negative counts from the end; `-1` is the newest.
  */
-export type OverwriteExistingFile1 = boolean;
+export type ByIndex36 = number;
+/**
+ * Name assigned when the window/tab was opened (goTo `newTab`/`newWindow`). The integer branch is listed first because Ajv validates with coerceTypes — string-first would coerce integer indexes into name strings.
+ */
+export type ByName36 = string;
+/**
+ * Which tab to act on. Omit to use the active tab. Without `window`, the selector searches every tab in creation order — including tabs the page opened itself.
+ */
+export type WindowTabSelector27 = ByIndex37 | ByName37 | ByCriteria37;
+/**
+ * Index in creation order. Negative counts from the end; `-1` is the newest.
+ */
+export type ByIndex37 = number;
+/**
+ * Name assigned when the window/tab was opened (goTo `newTab`/`newWindow`). The integer branch is listed first because Ajv validates with coerceTypes — string-first would coerce integer indexes into name strings.
+ */
+export type ByName37 = string;
+/**
+ * Which app window to act on. Omit to use the active window. Apps have windows, no tabs.
+ */
+export type AppWindowSelector10 = ByIndex38 | ByName38 | ByCriteria38;
+/**
+ * Index in creation order. Negative counts from the end; `-1` is the newest (e.g. a dialog the app just opened).
+ */
+export type ByIndex38 = number;
+/**
+ * Assigned window name. The integer branch is listed first because Ajv validates with coerceTypes — string-first would coerce integer indexes into name strings.
+ */
+export type ByName38 = string;
+/**
+ * Selector of the iframe that holds the element. Use a list for nested iframes, from the outer one to the inner one. The first match is used at each level. Applies to this step only. Works only in a browser.
+ */
+export type Frame4 = OneFrame4 | NestedFrames4;
+export type OneFrame4 = string;
+/**
+ * @minItems 1
+ */
+export type NestedFrames4 = [string, ...string[]];
 /**
  * A condition expression, or an array of expressions combined with logical AND.
  */
@@ -5726,6 +5958,134 @@ export type StepRouting99 = {
  * A condition expression, or an array of expressions combined with logical AND.
  */
 export type Condition149 = string | [string, ...string[]];
+/**
+ * Save the open site's cookies and `localStorage` to a JSON file in Playwright's `storageState` format, so later tests can sign in with `loadState`.
+ */
+export type SaveState1 = StateFilePath | SaveStateDetailed;
+/**
+ * Path of the state file, ending in `.json`. A relative path resolves against `outputDir`.
+ */
+export type StateFilePath = string;
+/**
+ * Path of the state file, ending in `.json`. A relative path resolves against `directory`, or against `outputDir` when `directory` is omitted.
+ */
+export type StateFilePath1 = string;
+/**
+ * Directory to save the state file in. A relative directory resolves against the spec file. Omit it to save under `outputDir`.
+ */
+export type DirectoryPath2 = string;
+/**
+ * Whether to replace an existing state file.
+ */
+export type OverwriteExistingFile1 = boolean;
+/**
+ * A condition expression, or an array of expressions combined with logical AND.
+ */
+export type Condition150 = string | [string, ...string[]];
+/**
+ * A condition expression, or an array of expressions combined with logical AND.
+ */
+export type Condition151 = string | [string, ...string[]];
+/**
+ * A single routing entry on a step handler (`onPass`, `onFail`, `onWarning`, `onSkip`): an optional condition (`if`) plus exactly one of `continue`, `stop` (`test`), `retry`, or `goToStep`.
+ */
+export type StepRouting100 = {
+  [k: string]: unknown;
+} & {
+  if?: Condition152;
+  /**
+   * Continue execution with the next step. Use to explicitly suppress a default handler behavior.
+   */
+  continue?: true;
+  /**
+   * Stop the test's remaining steps in this context.
+   */
+  stop?: "test";
+  retry?: Retry100;
+  /**
+   * Identifier of the step to jump to, within the same test.
+   */
+  goToStep?: string;
+};
+/**
+ * A condition expression, or an array of expressions combined with logical AND.
+ */
+export type Condition152 = string | [string, ...string[]];
+/**
+ * A single routing entry on a step handler (`onPass`, `onFail`, `onWarning`, `onSkip`): an optional condition (`if`) plus exactly one of `continue`, `stop` (`test`), `retry`, or `goToStep`.
+ */
+export type StepRouting101 = {
+  [k: string]: unknown;
+} & {
+  if?: Condition153;
+  /**
+   * Continue execution with the next step. Use to explicitly suppress a default handler behavior.
+   */
+  continue?: true;
+  /**
+   * Stop the test's remaining steps in this context.
+   */
+  stop?: "test";
+  retry?: Retry101;
+  /**
+   * Identifier of the step to jump to, within the same test.
+   */
+  goToStep?: string;
+};
+/**
+ * A condition expression, or an array of expressions combined with logical AND.
+ */
+export type Condition153 = string | [string, ...string[]];
+/**
+ * A single routing entry on a step handler (`onPass`, `onFail`, `onWarning`, `onSkip`): an optional condition (`if`) plus exactly one of `continue`, `stop` (`test`), `retry`, or `goToStep`.
+ */
+export type StepRouting102 = {
+  [k: string]: unknown;
+} & {
+  if?: Condition154;
+  /**
+   * Continue execution with the next step. Use to explicitly suppress a default handler behavior.
+   */
+  continue?: true;
+  /**
+   * Stop the test's remaining steps in this context.
+   */
+  stop?: "test";
+  retry?: Retry102;
+  /**
+   * Identifier of the step to jump to, within the same test.
+   */
+  goToStep?: string;
+};
+/**
+ * A condition expression, or an array of expressions combined with logical AND.
+ */
+export type Condition154 = string | [string, ...string[]];
+/**
+ * A single routing entry on a step handler (`onPass`, `onFail`, `onWarning`, `onSkip`): an optional condition (`if`) plus exactly one of `continue`, `stop` (`test`), `retry`, or `goToStep`.
+ */
+export type StepRouting103 = {
+  [k: string]: unknown;
+} & {
+  if?: Condition155;
+  /**
+   * Continue execution with the next step. Use to explicitly suppress a default handler behavior.
+   */
+  continue?: true;
+  /**
+   * Stop the test's remaining steps in this context.
+   */
+  stop?: "test";
+  retry?: Retry103;
+  /**
+   * Identifier of the step to jump to, within the same test.
+   */
+  goToStep?: string;
+};
+/**
+ * A condition expression, or an array of expressions combined with logical AND.
+ */
+export type Condition155 = string | [string, ...string[]];
 /**
  * Load the cookies and `localStorage` saved by `saveState`, or by Playwright's `storageState`, into the open site. Open the site with `goTo` first.
  */
@@ -7438,6 +7798,7 @@ export interface Response {
    * Array of field paths that must exist in the response body. Uses dot notation for nested fields (e.g., 'user.name') and bracket notation for array indices (e.g., 'items[0].id'). Fields must be present but may have any value including null.
    */
   required?: string[];
+  schema?: ResponseSchema;
 }
 /**
  * Headers expected in the response, in key/value format. If one or more `response.headers` entries aren't present in the response, the step fails.
@@ -7449,6 +7810,12 @@ export interface ResponseHeaders {
  * JSON key/value pairs expected in the response.
  */
 export interface ResponseBodyObject {
+  [k: string]: unknown;
+}
+/**
+ * JSON Schema the response body must match. Checks types, formats (such as `uuid`, `email`, or `date-time`), patterns, and any other JSON Schema keyword, including exact values with `const` or `enum`. If set, it's used instead of the OpenAPI response schema. If omitted, the response is checked against the OpenAPI operation's response schema when `openApi.validateAgainstSchema` is `response` or `both` and the operation defines one, and isn't schema-checked otherwise.
+ */
+export interface ResponseSchema {
   [k: string]: unknown;
 }
 export interface Common6 {
@@ -7975,9 +8342,37 @@ export interface RunCode {
 }
 export interface RunCodeDetailed {
   /**
-   * Language of the code to run. `py` runs as `python`, and `js` runs as `javascript`.
+   * Language of the code to run: a built-in language or a key in the config's `codeLanguages`. `py`, `js`, `ts`, `cs`, `rb`, `rs`, `pwsh`, `kt`, and `c++` are short names.
    */
-  language: "python" | "py" | "bash" | "javascript" | "js";
+  language: (
+    | (
+        | "bash"
+        | "c"
+        | "c++"
+        | "cpp"
+        | "cs"
+        | "csharp"
+        | "go"
+        | "java"
+        | "javascript"
+        | "js"
+        | "kotlin"
+        | "kt"
+        | "php"
+        | "powershell"
+        | "pwsh"
+        | "py"
+        | "python"
+        | "rb"
+        | "rs"
+        | "ruby"
+        | "rust"
+        | "ts"
+        | "typescript"
+      )
+    | string
+  ) &
+    string;
   /**
    * Code to run.
    */
@@ -8016,7 +8411,7 @@ export interface RunCodeDetailed {
    */
   overwrite?: "true" | "false" | "aboveVariation";
   /**
-   * Max time in milliseconds the command is allowed to run. If the command runs longer than this, the step fails. When `background` is set, this is instead the max time to wait for `background.waitUntil` to be satisfied before the step fails.
+   * Max time in milliseconds the command is allowed to run. If the command runs longer than this, the step fails. When the language has a compile step, compiling and running each get this long. When `background` is set, this is instead the max time to wait for `background.waitUntil` to be satisfied before the step fails.
    */
   timeout?: number;
   /**
@@ -12274,47 +12669,6 @@ export interface MockRequest {
   mockRequest: MockRequest1;
   [k: string]: unknown;
 }
-/**
- * Answer matching browser requests with a fixed response, from this step until the test ends. A later `mockRequest` for the same `url` and `method` replaces the earlier one. Runs only in Chrome. In other browsers, the step is skipped.
- */
-export interface MockRequest1 {
-  /**
-   * Glob for the request URLs to answer. `*` matches any characters. A pattern that starts with `http` matches the whole URL, such as `https://api.example.com/user`. Any other pattern matches the URL's path, such as `** /api/invoices*`.
-   */
-  url: string;
-  /**
-   * HTTP method to answer. Omit to answer every method.
-   */
-  method?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE" | "HEAD" | "OPTIONS";
-  /**
-   * The response to send. Omit to send an empty `200` response.
-   */
-  response?: {
-    /**
-     * HTTP status code of the response. Omit to send `200`.
-     */
-    statusCode?: number;
-    /**
-     * Response headers, as header names and string values.
-     */
-    headers?: {
-      [k: string]: string;
-    };
-    /**
-     * Response body. A string is sent as is. An object or array is sent as JSON. Set `body` or `bodyPath`, not both.
-     */
-    body?:
-      | string
-      | {
-          [k: string]: unknown;
-        }
-      | unknown[];
-    /**
-     * File to send as the response body, relative to the spec file. Set `body` or `bodyPath`, not both.
-     */
-    bodyPath?: string;
-  };
-}
 export interface Common20 {
   /**
    * JSON Schema URL for editor support. Doc Detective ignores it.
@@ -14341,14 +14695,78 @@ export interface SourceLocation23 {
    */
   file?: string;
 }
-export interface SaveState {
-  saveState: SaveState1;
+export interface Upload {
+  upload: UploadFilesDetailed;
   [k: string]: unknown;
 }
-export interface SaveStateDetailed {
-  path: StateFilePath1;
-  directory?: DirectoryPath2;
-  overwrite?: OverwriteExistingFile1;
+export interface BrowserSurface13 {
+  /**
+   * Browser engine. Selects the browser surface with that engine (or the one named by `name`). A goTo step opens the browser if it isn't already open — you can also open one explicitly with `startSurface`; other steps require it to already be open.
+   */
+  browser: "chrome" | "firefox" | "safari" | "webkit";
+  /**
+   * Name of the browser surface. Defaults to the engine name (the context's default browser registers under its engine). Assign distinct names to drive multiple browsers at once, including several of the same engine.
+   */
+  name?: string;
+  window?: WindowTabSelector26;
+  tab?: WindowTabSelector27;
+}
+export interface ByCriteria36 {
+  /**
+   * Name assigned when the window/tab was opened.
+   */
+  name?: string;
+  /**
+   * Index in creation order. Negative counts from the end.
+   */
+  index?: number;
+  /**
+   * Page title to match. Substring, or /regex/.
+   */
+  title?: string;
+  /**
+   * Page URL to match. Substring, or /regex/.
+   */
+  url?: string;
+}
+export interface ByCriteria37 {
+  /**
+   * Name assigned when the window/tab was opened.
+   */
+  name?: string;
+  /**
+   * Index in creation order. Negative counts from the end.
+   */
+  index?: number;
+  /**
+   * Page title to match. Substring, or /regex/.
+   */
+  title?: string;
+  /**
+   * Page URL to match. Substring, or /regex/.
+   */
+  url?: string;
+}
+export interface AppSurface10 {
+  /**
+   * Name of an app surface opened by `startSurface` (its `name`, or the default derived from the app identifier).
+   */
+  app: string;
+  window?: AppWindowSelector10;
+}
+export interface ByCriteria38 {
+  /**
+   * Assigned window name.
+   */
+  name?: string;
+  /**
+   * Index in creation order. Negative counts from the end.
+   */
+  index?: number;
+  /**
+   * Window title to match. Substring, or /regex/.
+   */
+  title?: string;
 }
 export interface Common24 {
   /**
@@ -14544,6 +14962,226 @@ export interface Retry99 {
  * Source location where this step was detected in the original file. This is system-populated metadata and should not be set manually.
  */
 export interface SourceLocation24 {
+  /**
+   * 1-indexed line number in the source file where the step was detected.
+   */
+  line: number;
+  /**
+   * 0-indexed character offset from the start of the source file where the step begins.
+   */
+  startIndex: number;
+  /**
+   * 0-indexed character offset from the start of the source file where the step ends (exclusive).
+   */
+  endIndex: number;
+  /**
+   * Absolute path of the file that holds the step, present when it came from an included file rather than the spec's `contentPath`. `line`, `startIndex`, and `endIndex` then refer to this file.
+   */
+  file?: string;
+}
+export interface SaveState {
+  saveState: SaveState1;
+  [k: string]: unknown;
+}
+export interface SaveStateDetailed {
+  path: StateFilePath1;
+  directory?: DirectoryPath2;
+  overwrite?: OverwriteExistingFile1;
+}
+export interface Common25 {
+  /**
+   * JSON Schema URL for editor support. Doc Detective ignores it.
+   */
+  $schema?: string;
+  /**
+   * ID of the step.
+   */
+  stepId?: string;
+  /**
+   * Description of the step.
+   */
+  description?: string;
+  /**
+   * Whether or not the step may be unsafe. Unsafe steps may perform actions that could modify the system or environment in unexpected ways. Unsafe steps are only performed within Docker containers or if unsafe steps are enabled with the `allowUnsafeSteps` config property or the `--allow-unsafe` flag.
+   */
+  unsafe?: boolean;
+  outputs?: OutputsStep25;
+  /**
+   * Outcome of this step. Doc Detective populates it. You never set it yourself.
+   */
+  result?: "PASS" | "FAIL" | "WARNING" | "SKIPPED";
+  /**
+   * Why this step had its outcome. Doc Detective populates it. You never set it yourself.
+   */
+  resultDescription?: string;
+  /**
+   * What kind of failure this was, present only when `result` is `FAIL`. `environment` means the network, the browser session, or the page load failed. `drift` means the element wasn't found, but similar ones were, so the page probably changed. `assertion` means anything else. Doc Detective populates it. You never set it yourself.
+   */
+  resultCode?: "environment" | "drift" | "assertion";
+  /**
+   * A suggested fix for a failed step, such as the closest elements to one a `find` couldn't locate. Present only when Doc Detective has a suggestion. Doc Detective populates it. You never set it yourself.
+   */
+  resultHint?: string;
+  variables?: VariablesStep25;
+  if?: Condition150;
+  /**
+   * Assertions for this step. As authored input, a custom condition expression (or array of expressions, combined with logical AND). In a test result, the runner replaces this with the array of articulated assertion records it evaluated (implicit then custom).
+   */
+  assertions?: Condition151 | Assertion25[];
+  /**
+   * Routing entries evaluated when this step passes. The first entry whose `if` matches applies. Each entry is one of `continue`, `stop: "test"`, `retry`, or `goToStep`.
+   */
+  onPass?: StepRouting100[];
+  /**
+   * Routing entries evaluated when this step fails. The first entry whose `if` matches applies; the default when none is set stops the test. Each entry is one of `continue`, `stop: "test"`, `retry`, or `goToStep`.
+   */
+  onFail?: StepRouting101[];
+  /**
+   * Routing entries evaluated when this step produces a warning. The first entry whose `if` matches applies. Each entry is one of `continue`, `stop: "test"`, `retry`, or `goToStep`.
+   */
+  onWarning?: StepRouting102[];
+  /**
+   * Routing entries evaluated when this step is SKIPPED: its action ran and reported SKIPPED (such as `wait: false`), or it was skipped before running because its `if` was false or it's an unsafe step that isn't allowed. A step skipped because an earlier step stopped the test fires no handler. The first entry whose `if` matches applies. Each entry is one of `continue`, `stop: "test"`, `retry`, or `goToStep`. `retry` re-runs only a step whose action ran and reported SKIPPED. For a step skipped before running, `retry` entries are passed over and the next matching entry applies.
+   */
+  onSkip?: StepRouting103[];
+  location?: SourceLocation25;
+  /**
+   * Path, relative to the run's artifact directory (the report's `runDir`), of the screenshot captured automatically after this step. Always a non-empty, forward-slash, relative path. Present only in test results, when the test's `autoScreenshot` setting is on and the capture succeeded. To turn automatic screenshots off, set `autoScreenshot` on the test, spec, or config, not on a step. This is system-populated metadata and should not be set manually.
+   */
+  autoScreenshotPath?: string;
+  /**
+   * Total number of times this step ran (the initial attempt plus retries) when a routing `retry` action re-ran it. Present only in test results, and only when the step was retried at least once (so the value is always >= 2). The routing entry's `retry.limit` caps the retries. Not the same as the config and context `retries` field, which re-runs a whole context on a new session. This is system-populated metadata and should not be set manually.
+   */
+  attempts?: number;
+  /**
+   * Which visit of this step produced this report, when a routing goToStep re-ran it (the first visit omits this field). Present only in test results; system-populated.
+   */
+  visit?: number;
+  /**
+   * Wall-clock duration of this step in milliseconds. When a routing `retry` action re-ran the step, this is the FINAL attempt's elapsed time — the attempt the reported `result` describes — not the sum across attempts. A step that was skipped or never executed reports `0`. Distinct from the `duration` input that some actions accept (for example a `click`'s press duration). Present only in test results; system-populated.
+   */
+  durationMs?: number;
+  /**
+   * When this step started, as an ISO 8601 UTC timestamp with milliseconds. When a routing `retry` action re-ran the step, this is the FINAL attempt's start, matching `durationMs`. Absent for a step that was skipped or never executed. Present only in test results; system-populated.
+   */
+  startedAt?: string;
+  [k: string]: unknown;
+}
+/**
+ * The values this step produced, keyed by name, such as `exitCode` or `stdio`. Present only in test results. Doc Detective populates it, and a value set in a spec does nothing. To keep a value for later steps, capture it with `variables`.
+ */
+export interface OutputsStep25 {
+  /**
+   * A value the step produced, which can be any type.
+   *
+   * This interface was referenced by `OutputsStep25`'s JSON-Schema definition
+   * via the `patternProperty` "^[A-Za-z0-9_]+$".
+   */
+  [k: string]: {
+    [k: string]: unknown;
+  };
+}
+/**
+ * Environment variables to set from user-defined expressions.
+ */
+export interface VariablesStep25 {
+  /**
+   * Runtime expression for a user-defined output value.
+   *
+   * This interface was referenced by `VariablesStep25`'s JSON-Schema definition
+   * via the `patternProperty` "^[A-Za-z0-9_]+$".
+   */
+  [k: string]: string;
+}
+/**
+ * An articulated assertion record produced by the runner for a step result. Each record names a single verification check, whether it passed, and the values it compared. The step's result is the roll-up of its assertion results (FAIL > WARNING > all-SKIPPED > PASS). System-populated; appears in test results, not in authored specs.
+ */
+export interface Assertion25 {
+  /**
+   * Human-readable articulation of the check, e.g. `exitCode in [0]`.
+   */
+  statement: string;
+  /**
+   * Who defined the assertion: `implicit` (runner-defined) or `custom` (user-defined).
+   */
+  source: "implicit" | "custom";
+  /**
+   * Outcome of evaluating the assertion.
+   */
+  result: "PASS" | "FAIL" | "WARNING" | "SKIPPED";
+}
+/**
+ * Retry the current step.
+ */
+export interface Retry100 {
+  /**
+   * Maximum number of retries — re-runs after the first attempt. A step that still fails after `limit` retries (so `limit + 1` total runs) falls through to the next matching handler entry or the status default. The step's `attempts` result field reports how many times it ran. Not the same as the config and context `retries` field, which re-runs a whole context on a new session.
+   */
+  limit: number;
+  /**
+   * Delay in milliseconds before each retry.
+   */
+  delay?: number;
+  /**
+   * Backoff strategy applied to the delay between retries.
+   */
+  backoff?: "fixed" | "exponential";
+}
+/**
+ * Retry the current step.
+ */
+export interface Retry101 {
+  /**
+   * Maximum number of retries — re-runs after the first attempt. A step that still fails after `limit` retries (so `limit + 1` total runs) falls through to the next matching handler entry or the status default. The step's `attempts` result field reports how many times it ran. Not the same as the config and context `retries` field, which re-runs a whole context on a new session.
+   */
+  limit: number;
+  /**
+   * Delay in milliseconds before each retry.
+   */
+  delay?: number;
+  /**
+   * Backoff strategy applied to the delay between retries.
+   */
+  backoff?: "fixed" | "exponential";
+}
+/**
+ * Retry the current step.
+ */
+export interface Retry102 {
+  /**
+   * Maximum number of retries — re-runs after the first attempt. A step that still fails after `limit` retries (so `limit + 1` total runs) falls through to the next matching handler entry or the status default. The step's `attempts` result field reports how many times it ran. Not the same as the config and context `retries` field, which re-runs a whole context on a new session.
+   */
+  limit: number;
+  /**
+   * Delay in milliseconds before each retry.
+   */
+  delay?: number;
+  /**
+   * Backoff strategy applied to the delay between retries.
+   */
+  backoff?: "fixed" | "exponential";
+}
+/**
+ * Retry the current step.
+ */
+export interface Retry103 {
+  /**
+   * Maximum number of retries — re-runs after the first attempt. A step that still fails after `limit` retries (so `limit + 1` total runs) falls through to the next matching handler entry or the status default. The step's `attempts` result field reports how many times it ran. Not the same as the config and context `retries` field, which re-runs a whole context on a new session.
+   */
+  limit: number;
+  /**
+   * Delay in milliseconds before each retry.
+   */
+  delay?: number;
+  /**
+   * Backoff strategy applied to the delay between retries.
+   */
+  backoff?: "fixed" | "exponential";
+}
+/**
+ * Source location where this step was detected in the original file. This is system-populated metadata and should not be set manually.
+ */
+export interface SourceLocation25 {
   /**
    * 1-indexed line number in the source file where the step was detected.
    */

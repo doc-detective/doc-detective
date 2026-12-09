@@ -2059,289 +2059,150 @@
       },
       "$id": "wait_v3.schema.json"
     },
-    "type_v3": {
+    "upload_v3": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "path"
+      ],
+      "anyOf": [
+        {
+          "required": [
+            "selector"
+          ]
+        },
+        {
+          "required": [
+            "elementText"
+          ]
+        },
+        {
+          "required": [
+            "elementId"
+          ]
+        },
+        {
+          "required": [
+            "elementTestId"
+          ]
+        },
+        {
+          "required": [
+            "elementClass"
+          ]
+        },
+        {
+          "required": [
+            "elementAttribute"
+          ]
+        },
+        {
+          "required": [
+            "elementAria"
+          ]
+        }
+      ],
+      "properties": {
+        "path": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1,
+              "pattern": "\\S"
+            },
+            {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "pattern": "\\S"
+              }
+            }
+          ]
+        },
+        "timeout": {
+          "type": "integer",
+          "minimum": 0,
+          "default": 5000
+        },
+        "surface": {
+          "anyOf": [
+            {
+              "$ref": "surface_v3.nodefaults.schema.json#/components/schemas/byEngineName"
+            },
+            {
+              "$ref": "surface_v3.nodefaults.schema.json#/components/schemas/browser"
+            },
+            {
+              "$ref": "surface_v3.nodefaults.schema.json#/components/schemas/app"
+            }
+          ]
+        },
+        "elementText": {
+          "type": "string"
+        },
+        "selector": {
+          "type": "string"
+        },
+        "elementId": {
+          "type": "string"
+        },
+        "elementTestId": {
+          "type": "string"
+        },
+        "elementClass": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          ]
+        },
+        "elementAttribute": {
+          "type": "object",
+          "additionalProperties": {
+            "type": [
+              "boolean",
+              "number",
+              "string"
+            ]
+          }
+        },
+        "elementAria": {
+          "type": "string"
+        },
+        "frame": {
+          "$ref": "frame_v3.schema.json#"
+        }
+      },
+      "$id": "upload_v3.schema.json"
+    },
+    "frame_v3": {
       "$schema": "http://json-schema.org/draft-07/schema#",
       "anyOf": [
         {
-          "$ref": "type_v3.nodefaults.schema.json#/components/schemas/keys"
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S"
         },
         {
-          "$ref": "type_v3.nodefaults.schema.json#/components/schemas/object"
-        }
-      ],
-      "components": {
-        "schemas": {
-          "keys": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "array",
-                "items": {
-                  "anyOf": [
-                    {
-                      "type": "string"
-                    }
-                  ]
-                }
-              }
-            ]
-          },
-          "object": {
-            "allOf": [
-              {
-                "type": "object",
-                "properties": {
-                  "keys": {
-                    "$ref": "#/components/schemas/keys"
-                  },
-                  "inputDelay": {
-                    "type": "number",
-                    "minimum": 0,
-                    "default": 100
-                  },
-                  "surface": {
-                    "$ref": "surface_v3.schema.json#"
-                  },
-                  "waitUntil": {
-                    "anyOf": [
-                      {
-                        "$ref": "waitUntil_v3.nodefaults.schema.json#/components/schemas/process"
-                      },
-                      {
-                        "$ref": "waitUntil_v3.nodefaults.schema.json#/components/schemas/browser"
-                      },
-                      {
-                        "$ref": "waitUntil_v3.nodefaults.schema.json#/components/schemas/app"
-                      }
-                    ]
-                  },
-                  "timeout": {
-                    "type": "integer",
-                    "minimum": 0,
-                    "default": 5000
-                  },
-                  "selector": {
-                    "type": "string"
-                  },
-                  "elementText": {
-                    "type": "string"
-                  },
-                  "elementId": {
-                    "type": "string"
-                  },
-                  "elementTestId": {
-                    "type": "string"
-                  },
-                  "elementClass": {
-                    "anyOf": [
-                      {
-                        "type": "string"
-                      },
-                      {
-                        "type": "array",
-                        "items": {
-                          "type": "string"
-                        }
-                      }
-                    ]
-                  },
-                  "elementAttribute": {
-                    "type": "object",
-                    "additionalProperties": {
-                      "type": [
-                        "boolean",
-                        "number",
-                        "string"
-                      ]
-                    }
-                  },
-                  "elementImage": {
-                    "$ref": "elementImage_v3.schema.json#"
-                  },
-                  "elementAria": {
-                    "type": "string"
-                  }
-                },
-                "required": [
-                  "keys"
-                ],
-                "additionalProperties": false
-              },
-              {
-                "if": {
-                  "required": [
-                    "waitUntil"
-                  ]
-                },
-                "then": {
-                  "required": [
-                    "surface"
-                  ]
-                }
-              },
-              {
-                "if": {
-                  "required": [
-                    "surface"
-                  ],
-                  "properties": {
-                    "surface": {
-                      "type": "object",
-                      "required": [
-                        "process"
-                      ]
-                    }
-                  }
-                },
-                "then": {
-                  "not": {
-                    "anyOf": [
-                      {
-                        "required": [
-                          "selector"
-                        ]
-                      },
-                      {
-                        "required": [
-                          "elementText"
-                        ]
-                      },
-                      {
-                        "required": [
-                          "elementId"
-                        ]
-                      },
-                      {
-                        "required": [
-                          "elementTestId"
-                        ]
-                      },
-                      {
-                        "required": [
-                          "elementClass"
-                        ]
-                      },
-                      {
-                        "required": [
-                          "elementAttribute"
-                        ]
-                      },
-                      {
-                        "required": [
-                          "elementAria"
-                        ]
-                      },
-                      {
-                        "required": [
-                          "elementImage"
-                        ]
-                      }
-                    ]
-                  }
-                }
-              },
-              {
-                "if": {
-                  "required": [
-                    "surface",
-                    "waitUntil"
-                  ],
-                  "properties": {
-                    "surface": {
-                      "type": "object",
-                      "required": [
-                        "process"
-                      ]
-                    }
-                  }
-                },
-                "then": {
-                  "properties": {
-                    "waitUntil": {
-                      "$ref": "waitUntil_v3.schema.json#/components/schemas/process"
-                    }
-                  }
-                }
-              },
-              {
-                "if": {
-                  "required": [
-                    "surface",
-                    "waitUntil"
-                  ],
-                  "properties": {
-                    "surface": {
-                      "type": "object",
-                      "required": [
-                        "browser"
-                      ]
-                    }
-                  }
-                },
-                "then": {
-                  "properties": {
-                    "waitUntil": {
-                      "$ref": "waitUntil_v3.schema.json#/components/schemas/browser"
-                    }
-                  }
-                }
-              },
-              {
-                "if": {
-                  "required": [
-                    "surface",
-                    "waitUntil"
-                  ],
-                  "properties": {
-                    "surface": {
-                      "type": "object",
-                      "required": [
-                        "app"
-                      ]
-                    }
-                  }
-                },
-                "then": {
-                  "properties": {
-                    "waitUntil": {
-                      "$ref": "waitUntil_v3.schema.json#/components/schemas/app"
-                    }
-                  }
-                }
-              },
-              {
-                "if": {
-                  "required": [
-                    "surface",
-                    "waitUntil"
-                  ],
-                  "properties": {
-                    "surface": {
-                      "type": "string",
-                      "enum": [
-                        "chrome",
-                        "firefox",
-                        "safari",
-                        "webkit"
-                      ]
-                    }
-                  }
-                },
-                "then": {
-                  "properties": {
-                    "waitUntil": {
-                      "$ref": "waitUntil_v3.schema.json#/components/schemas/browser"
-                    }
-                  }
-                }
-              }
-            ]
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "\\S"
           }
         }
-      },
-      "$id": "type_v3.schema.json"
+      ],
+      "$id": "frame_v3.schema.json"
     },
     "surface_v3": {
       "$schema": "http://json-schema.org/draft-07/schema#",
@@ -2532,6 +2393,293 @@
       },
       "$id": "surface_v3.schema.json"
     },
+    "type_v3": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "anyOf": [
+        {
+          "$ref": "type_v3.nodefaults.schema.json#/components/schemas/keys"
+        },
+        {
+          "$ref": "type_v3.nodefaults.schema.json#/components/schemas/object"
+        }
+      ],
+      "components": {
+        "schemas": {
+          "keys": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "array",
+                "items": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          "object": {
+            "allOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "keys": {
+                    "$ref": "#/components/schemas/keys"
+                  },
+                  "inputDelay": {
+                    "type": "number",
+                    "minimum": 0,
+                    "default": 100
+                  },
+                  "surface": {
+                    "$ref": "surface_v3.schema.json#"
+                  },
+                  "waitUntil": {
+                    "anyOf": [
+                      {
+                        "$ref": "waitUntil_v3.nodefaults.schema.json#/components/schemas/process"
+                      },
+                      {
+                        "$ref": "waitUntil_v3.nodefaults.schema.json#/components/schemas/browser"
+                      },
+                      {
+                        "$ref": "waitUntil_v3.nodefaults.schema.json#/components/schemas/app"
+                      }
+                    ]
+                  },
+                  "timeout": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "default": 5000
+                  },
+                  "selector": {
+                    "type": "string"
+                  },
+                  "elementText": {
+                    "type": "string"
+                  },
+                  "elementId": {
+                    "type": "string"
+                  },
+                  "elementTestId": {
+                    "type": "string"
+                  },
+                  "elementClass": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      }
+                    ]
+                  },
+                  "elementAttribute": {
+                    "type": "object",
+                    "additionalProperties": {
+                      "type": [
+                        "boolean",
+                        "number",
+                        "string"
+                      ]
+                    }
+                  },
+                  "elementImage": {
+                    "$ref": "elementImage_v3.schema.json#"
+                  },
+                  "frame": {
+                    "$ref": "frame_v3.schema.json#"
+                  },
+                  "elementAria": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "keys"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "if": {
+                  "required": [
+                    "waitUntil"
+                  ]
+                },
+                "then": {
+                  "required": [
+                    "surface"
+                  ]
+                }
+              },
+              {
+                "if": {
+                  "required": [
+                    "surface"
+                  ],
+                  "properties": {
+                    "surface": {
+                      "type": "object",
+                      "required": [
+                        "process"
+                      ]
+                    }
+                  }
+                },
+                "then": {
+                  "not": {
+                    "anyOf": [
+                      {
+                        "required": [
+                          "selector"
+                        ]
+                      },
+                      {
+                        "required": [
+                          "elementText"
+                        ]
+                      },
+                      {
+                        "required": [
+                          "elementId"
+                        ]
+                      },
+                      {
+                        "required": [
+                          "elementTestId"
+                        ]
+                      },
+                      {
+                        "required": [
+                          "elementClass"
+                        ]
+                      },
+                      {
+                        "required": [
+                          "elementAttribute"
+                        ]
+                      },
+                      {
+                        "required": [
+                          "elementAria"
+                        ]
+                      },
+                      {
+                        "required": [
+                          "elementImage"
+                        ]
+                      }
+                    ]
+                  }
+                }
+              },
+              {
+                "if": {
+                  "required": [
+                    "surface",
+                    "waitUntil"
+                  ],
+                  "properties": {
+                    "surface": {
+                      "type": "object",
+                      "required": [
+                        "process"
+                      ]
+                    }
+                  }
+                },
+                "then": {
+                  "properties": {
+                    "waitUntil": {
+                      "$ref": "waitUntil_v3.schema.json#/components/schemas/process"
+                    }
+                  }
+                }
+              },
+              {
+                "if": {
+                  "required": [
+                    "surface",
+                    "waitUntil"
+                  ],
+                  "properties": {
+                    "surface": {
+                      "type": "object",
+                      "required": [
+                        "browser"
+                      ]
+                    }
+                  }
+                },
+                "then": {
+                  "properties": {
+                    "waitUntil": {
+                      "$ref": "waitUntil_v3.schema.json#/components/schemas/browser"
+                    }
+                  }
+                }
+              },
+              {
+                "if": {
+                  "required": [
+                    "surface",
+                    "waitUntil"
+                  ],
+                  "properties": {
+                    "surface": {
+                      "type": "object",
+                      "required": [
+                        "app"
+                      ]
+                    }
+                  }
+                },
+                "then": {
+                  "properties": {
+                    "waitUntil": {
+                      "$ref": "waitUntil_v3.schema.json#/components/schemas/app"
+                    }
+                  }
+                }
+              },
+              {
+                "if": {
+                  "required": [
+                    "surface",
+                    "waitUntil"
+                  ],
+                  "properties": {
+                    "surface": {
+                      "type": "string",
+                      "enum": [
+                        "chrome",
+                        "firefox",
+                        "safari",
+                        "webkit"
+                      ]
+                    }
+                  }
+                },
+                "then": {
+                  "properties": {
+                    "waitUntil": {
+                      "$ref": "waitUntil_v3.schema.json#/components/schemas/browser"
+                    }
+                  }
+                }
+              }
+            ]
+          }
+        }
+      },
+      "$id": "type_v3.schema.json"
+    },
     "test_v3": {
       "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
@@ -2640,10 +2788,32 @@
           }
         },
         "before": {
-          "type": "string"
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "object"
+              }
+            }
+          ]
         },
         "after": {
-          "type": "string"
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "object"
+              }
+            }
+          ]
         },
         "steps": {
           "type": "array",
@@ -2694,6 +2864,15 @@
               },
               "resultDescription": {
                 "type": "string",
+                "readOnly": true
+              },
+              "failureStatus": {
+                "type": "string",
+                "enum": [
+                  "new",
+                  "existing",
+                  "fixed"
+                ],
                 "readOnly": true
               },
               "durationMs": {
@@ -3168,6 +3347,10 @@
                       "type": "string"
                     },
                     "default": []
+                  },
+                  "schema": {
+                    "type": "object",
+                    "additionalProperties": true
                   }
                 }
               },
@@ -4475,7 +4658,8 @@
         "wait": {},
         "annotate": {},
         "saveState": {},
-        "loadState": {}
+        "loadState": {},
+        "upload": {}
       },
       "additionalProperties": false,
       "oneOf": [
@@ -4889,6 +5073,24 @@
               "properties": {
                 "annotate": {
                   "$ref": "annotate_v3.nodefaults.schema.json#"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "allOf": [
+            {
+              "$ref": "step_v3.nodefaults.schema.json#/components/schemas/common"
+            },
+            {
+              "type": "object",
+              "required": [
+                "upload"
+              ],
+              "properties": {
+                "upload": {
+                  "$ref": "upload_v3.nodefaults.schema.json#"
                 }
               }
             }
@@ -5610,9 +5812,44 @@
       "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
       "additionalProperties": false,
-      "required": [
-        "url"
+      "anyOf": [
+        {
+          "required": [
+            "url"
+          ]
+        },
+        {
+          "required": [
+            "harPath"
+          ]
+        }
       ],
+      "not": {
+        "anyOf": [
+          {
+            "required": [
+              "response",
+              "responses"
+            ]
+          },
+          {
+            "required": [
+              "response",
+              "harPath"
+            ]
+          },
+          {
+            "required": [
+              "responses",
+              "harPath"
+            ]
+          }
+        ]
+      },
+      "errorMessage": {
+        "anyOf": "set `url` or `harPath`.",
+        "not": "set one of `response`, `responses`, or `harPath`."
+      },
       "properties": {
         "url": {
           "type": "string",
@@ -5631,45 +5868,67 @@
           ]
         },
         "response": {
-          "type": "object",
-          "additionalProperties": false,
-          "not": {
-            "required": [
-              "body",
-              "bodyPath"
-            ]
-          },
-          "errorMessage": {
-            "not": "set `body` or `bodyPath`, not both."
-          },
-          "properties": {
-            "statusCode": {
-              "type": "integer",
-              "minimum": 100,
-              "maximum": 599
-            },
-            "headers": {
-              "type": "object",
-              "additionalProperties": {
-                "type": "string"
-              }
-            },
-            "body": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "object"
-                },
-                {
-                  "type": "array"
-                }
+          "allOf": [
+            {
+              "$ref": "#/components/schemas/response"
+            }
+          ]
+        },
+        "responses": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/components/schemas/response"
+          }
+        },
+        "harPath": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "components": {
+        "schemas": {
+          "response": {
+            "type": "object",
+            "additionalProperties": false,
+            "not": {
+              "required": [
+                "body",
+                "bodyPath"
               ]
             },
-            "bodyPath": {
-              "type": "string",
-              "minLength": 1
+            "errorMessage": {
+              "not": "set `body` or `bodyPath`, not both."
+            },
+            "properties": {
+              "statusCode": {
+                "type": "integer",
+                "minimum": 100,
+                "maximum": 599
+              },
+              "headers": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "string"
+                }
+              },
+              "body": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "object"
+                  },
+                  {
+                    "type": "array"
+                  }
+                ]
+              },
+              "bodyPath": {
+                "type": "string",
+                "minLength": 1
+              }
             }
           }
         }
@@ -6707,12 +6966,38 @@
             "properties": {
               "language": {
                 "type": "string",
-                "enum": [
-                  "python",
-                  "py",
-                  "bash",
-                  "javascript",
-                  "js"
+                "pattern": "^[A-Za-z][A-Za-z0-9+#._-]*$",
+                "anyOf": [
+                  {
+                    "enum": [
+                      "bash",
+                      "c",
+                      "c++",
+                      "cpp",
+                      "cs",
+                      "csharp",
+                      "go",
+                      "java",
+                      "javascript",
+                      "js",
+                      "kotlin",
+                      "kt",
+                      "php",
+                      "powershell",
+                      "pwsh",
+                      "py",
+                      "python",
+                      "rb",
+                      "rs",
+                      "ruby",
+                      "rust",
+                      "ts",
+                      "typescript"
+                    ]
+                  },
+                  {
+                    "type": "string"
+                  }
                 ]
               },
               "code": {
@@ -7123,6 +7408,9 @@
               "elementImage": {
                 "$ref": "elementImage_v3.schema.json#"
               },
+              "frame": {
+                "$ref": "frame_v3.schema.json#"
+              },
               "elementAria": {
                 "type": "string"
               },
@@ -7250,6 +7538,17 @@
                     },
                     "errorMessage": {
                       "not": "must not set `elementImage` (`find` already locates the element)"
+                    }
+                  },
+                  {
+                    "not": {
+                      "type": "object",
+                      "required": [
+                        "frame"
+                      ]
+                    },
+                    "errorMessage": {
+                      "not": "must not set `frame` (`find` already locates the element)"
                     }
                   }
                 ]
@@ -7411,6 +7710,9 @@
               },
               "elementImage": {
                 "$ref": "elementImage_v3.schema.json#"
+              },
+              "frame": {
+                "$ref": "frame_v3.schema.json#"
               },
               "elementAria": {
                 "type": "string"
@@ -8010,6 +8312,61 @@
             }
           }
         },
+        "comparison": {
+          "type": "object",
+          "readOnly": true,
+          "additionalProperties": false,
+          "required": [
+            "previous",
+            "summary"
+          ],
+          "properties": {
+            "previous": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "path"
+              ],
+              "properties": {
+                "runId": {
+                  "type": "string"
+                },
+                "startedAt": {
+                  "type": "string"
+                },
+                "docDetectiveVersion": {
+                  "type": "string"
+                },
+                "path": {
+                  "type": "string"
+                }
+              }
+            },
+            "summary": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "new",
+                "existing",
+                "fixed"
+              ],
+              "properties": {
+                "new": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "existing": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "fixed": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              }
+            }
+          }
+        },
         "specs": {
           "type": "array",
           "items": {
@@ -8158,6 +8515,21 @@
         "outputDir": {
           "type": "string",
           "default": "."
+        },
+        "compareTo": {
+          "not": {
+            "const": true
+          },
+          "anyOf": [
+            {
+              "const": false
+            },
+            {
+              "type": "string",
+              "minLength": 1,
+              "pattern": "\\S"
+            }
+          ]
         },
         "reporters": {
           "type": "array",
@@ -8626,6 +8998,14 @@
           "type": "boolean",
           "default": true
         },
+        "failOn": {
+          "type": "string",
+          "enum": [
+            "any",
+            "new"
+          ],
+          "default": "any"
+        },
         "shell": {
           "type": "string",
           "enum": [
@@ -8634,6 +9014,92 @@
             "powershell"
           ],
           "default": "bash"
+        },
+        "codeToolchains": {
+          "type": "string",
+          "enum": [
+            "auto",
+            "installed",
+            "managed"
+          ],
+          "default": "auto"
+        },
+        "codeLanguages": {
+          "type": "object",
+          "propertyNames": {
+            "pattern": "^[A-Za-z][A-Za-z0-9+#._-]*$",
+            "not": {
+              "enum": [
+                "py",
+                "js",
+                "ts",
+                "cs",
+                "rb",
+                "rs",
+                "pwsh",
+                "kt",
+                "c++"
+              ]
+            },
+            "errorMessage": "Use a language's full name, not a short name like `ts`, as a `codeLanguages` key."
+          },
+          "properties": {
+            "bash": {
+              "$ref": "#/components/schemas/codeLanguage"
+            },
+            "c": {
+              "$ref": "#/components/schemas/codeLanguage"
+            },
+            "cpp": {
+              "$ref": "#/components/schemas/codeLanguage"
+            },
+            "csharp": {
+              "$ref": "#/components/schemas/codeLanguage"
+            },
+            "go": {
+              "$ref": "#/components/schemas/codeLanguage"
+            },
+            "java": {
+              "$ref": "#/components/schemas/codeLanguage"
+            },
+            "javascript": {
+              "$ref": "#/components/schemas/codeLanguage"
+            },
+            "kotlin": {
+              "$ref": "#/components/schemas/codeLanguage"
+            },
+            "php": {
+              "$ref": "#/components/schemas/codeLanguage"
+            },
+            "powershell": {
+              "$ref": "#/components/schemas/codeLanguage"
+            },
+            "python": {
+              "$ref": "#/components/schemas/codeLanguage"
+            },
+            "ruby": {
+              "$ref": "#/components/schemas/codeLanguage"
+            },
+            "rust": {
+              "$ref": "#/components/schemas/codeLanguage"
+            },
+            "typescript": {
+              "$ref": "#/components/schemas/codeLanguage"
+            }
+          },
+          "additionalProperties": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/codeLanguage"
+              },
+              {
+                "required": [
+                  "file",
+                  "run"
+                ]
+              }
+            ]
+          }
         },
         "cacheDir": {
           "type": "string",
@@ -8666,6 +9132,37 @@
       },
       "components": {
         "schemas": {
+          "codeLanguage": {
+            "type": "object",
+            "additionalProperties": false,
+            "dependencies": {
+              "compile": [
+                "run"
+              ]
+            },
+            "properties": {
+              "file": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9_][A-Za-z0-9._+-]*$"
+              },
+              "run": {
+                "type": "string",
+                "pattern": "\\S"
+              },
+              "compile": {
+                "type": "string",
+                "pattern": "\\S"
+              },
+              "tools": {
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                  "type": "string",
+                  "pattern": "^[^@\\s]+@[^@\\s]+$"
+                }
+              }
+            }
+          },
           "environment": {
             "type": "object",
             "readOnly": true,
@@ -11040,285 +11537,147 @@
     },
     {
       "$schema": "http://json-schema.org/draft-07/schema#",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "path"
+      ],
       "anyOf": [
         {
-          "$ref": "type_v3.nodefaults.schema.json#/components/schemas/keys"
+          "required": [
+            "selector"
+          ]
         },
         {
-          "$ref": "type_v3.nodefaults.schema.json#/components/schemas/object"
+          "required": [
+            "elementText"
+          ]
+        },
+        {
+          "required": [
+            "elementId"
+          ]
+        },
+        {
+          "required": [
+            "elementTestId"
+          ]
+        },
+        {
+          "required": [
+            "elementClass"
+          ]
+        },
+        {
+          "required": [
+            "elementAttribute"
+          ]
+        },
+        {
+          "required": [
+            "elementAria"
+          ]
         }
       ],
-      "components": {
-        "schemas": {
-          "keys": {
-            "anyOf": [
-              {
+      "properties": {
+        "path": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1,
+              "pattern": "\\S"
+            },
+            {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "pattern": "\\S"
+              }
+            }
+          ]
+        },
+        "timeout": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "surface": {
+          "anyOf": [
+            {
+              "$ref": "surface_v3.nodefaults.schema.json#/components/schemas/byEngineName"
+            },
+            {
+              "$ref": "surface_v3.nodefaults.schema.json#/components/schemas/browser"
+            },
+            {
+              "$ref": "surface_v3.nodefaults.schema.json#/components/schemas/app"
+            }
+          ]
+        },
+        "elementText": {
+          "type": "string"
+        },
+        "selector": {
+          "type": "string"
+        },
+        "elementId": {
+          "type": "string"
+        },
+        "elementTestId": {
+          "type": "string"
+        },
+        "elementClass": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "array",
+              "items": {
                 "type": "string"
-              },
-              {
-                "type": "array",
-                "items": {
-                  "anyOf": [
-                    {
-                      "type": "string"
-                    }
-                  ]
-                }
               }
-            ]
-          },
-          "object": {
-            "allOf": [
-              {
-                "type": "object",
-                "properties": {
-                  "keys": {
-                    "$ref": "type_v3.nodefaults.schema.json#/components/schemas/keys"
-                  },
-                  "inputDelay": {
-                    "type": "number",
-                    "minimum": 0
-                  },
-                  "surface": {
-                    "$ref": "surface_v3.nodefaults.schema.json#"
-                  },
-                  "waitUntil": {
-                    "anyOf": [
-                      {
-                        "$ref": "waitUntil_v3.nodefaults.schema.json#/components/schemas/process"
-                      },
-                      {
-                        "$ref": "waitUntil_v3.nodefaults.schema.json#/components/schemas/browser"
-                      },
-                      {
-                        "$ref": "waitUntil_v3.nodefaults.schema.json#/components/schemas/app"
-                      }
-                    ]
-                  },
-                  "timeout": {
-                    "type": "integer",
-                    "minimum": 0
-                  },
-                  "selector": {
-                    "type": "string"
-                  },
-                  "elementText": {
-                    "type": "string"
-                  },
-                  "elementId": {
-                    "type": "string"
-                  },
-                  "elementTestId": {
-                    "type": "string"
-                  },
-                  "elementClass": {
-                    "anyOf": [
-                      {
-                        "type": "string"
-                      },
-                      {
-                        "type": "array",
-                        "items": {
-                          "type": "string"
-                        }
-                      }
-                    ]
-                  },
-                  "elementAttribute": {
-                    "type": "object",
-                    "additionalProperties": {
-                      "type": [
-                        "boolean",
-                        "number",
-                        "string"
-                      ]
-                    }
-                  },
-                  "elementImage": {
-                    "$ref": "elementImage_v3.nodefaults.schema.json#"
-                  },
-                  "elementAria": {
-                    "type": "string"
-                  }
-                },
-                "required": [
-                  "keys"
-                ],
-                "additionalProperties": false
-              },
-              {
-                "if": {
-                  "required": [
-                    "waitUntil"
-                  ]
-                },
-                "then": {
-                  "required": [
-                    "surface"
-                  ]
-                }
-              },
-              {
-                "if": {
-                  "required": [
-                    "surface"
-                  ],
-                  "properties": {
-                    "surface": {
-                      "type": "object",
-                      "required": [
-                        "process"
-                      ]
-                    }
-                  }
-                },
-                "then": {
-                  "not": {
-                    "anyOf": [
-                      {
-                        "required": [
-                          "selector"
-                        ]
-                      },
-                      {
-                        "required": [
-                          "elementText"
-                        ]
-                      },
-                      {
-                        "required": [
-                          "elementId"
-                        ]
-                      },
-                      {
-                        "required": [
-                          "elementTestId"
-                        ]
-                      },
-                      {
-                        "required": [
-                          "elementClass"
-                        ]
-                      },
-                      {
-                        "required": [
-                          "elementAttribute"
-                        ]
-                      },
-                      {
-                        "required": [
-                          "elementAria"
-                        ]
-                      },
-                      {
-                        "required": [
-                          "elementImage"
-                        ]
-                      }
-                    ]
-                  }
-                }
-              },
-              {
-                "if": {
-                  "required": [
-                    "surface",
-                    "waitUntil"
-                  ],
-                  "properties": {
-                    "surface": {
-                      "type": "object",
-                      "required": [
-                        "process"
-                      ]
-                    }
-                  }
-                },
-                "then": {
-                  "properties": {
-                    "waitUntil": {
-                      "$ref": "waitUntil_v3.nodefaults.schema.json#/components/schemas/process"
-                    }
-                  }
-                }
-              },
-              {
-                "if": {
-                  "required": [
-                    "surface",
-                    "waitUntil"
-                  ],
-                  "properties": {
-                    "surface": {
-                      "type": "object",
-                      "required": [
-                        "browser"
-                      ]
-                    }
-                  }
-                },
-                "then": {
-                  "properties": {
-                    "waitUntil": {
-                      "$ref": "waitUntil_v3.nodefaults.schema.json#/components/schemas/browser"
-                    }
-                  }
-                }
-              },
-              {
-                "if": {
-                  "required": [
-                    "surface",
-                    "waitUntil"
-                  ],
-                  "properties": {
-                    "surface": {
-                      "type": "object",
-                      "required": [
-                        "app"
-                      ]
-                    }
-                  }
-                },
-                "then": {
-                  "properties": {
-                    "waitUntil": {
-                      "$ref": "waitUntil_v3.nodefaults.schema.json#/components/schemas/app"
-                    }
-                  }
-                }
-              },
-              {
-                "if": {
-                  "required": [
-                    "surface",
-                    "waitUntil"
-                  ],
-                  "properties": {
-                    "surface": {
-                      "type": "string",
-                      "enum": [
-                        "chrome",
-                        "firefox",
-                        "safari",
-                        "webkit"
-                      ]
-                    }
-                  }
-                },
-                "then": {
-                  "properties": {
-                    "waitUntil": {
-                      "$ref": "waitUntil_v3.nodefaults.schema.json#/components/schemas/browser"
-                    }
-                  }
-                }
-              }
+            }
+          ]
+        },
+        "elementAttribute": {
+          "type": "object",
+          "additionalProperties": {
+            "type": [
+              "boolean",
+              "number",
+              "string"
             ]
           }
+        },
+        "elementAria": {
+          "type": "string"
+        },
+        "frame": {
+          "$ref": "frame_v3.nodefaults.schema.json#"
         }
       },
-      "$id": "type_v3.nodefaults.schema.json"
+      "$id": "upload_v3.nodefaults.schema.json"
+    },
+    {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "anyOf": [
+        {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S"
+        },
+        {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "\\S"
+          }
+        }
+      ],
+      "$id": "frame_v3.nodefaults.schema.json"
     },
     {
       "$schema": "http://json-schema.org/draft-07/schema#",
@@ -11511,6 +11870,291 @@
     },
     {
       "$schema": "http://json-schema.org/draft-07/schema#",
+      "anyOf": [
+        {
+          "$ref": "type_v3.nodefaults.schema.json#/components/schemas/keys"
+        },
+        {
+          "$ref": "type_v3.nodefaults.schema.json#/components/schemas/object"
+        }
+      ],
+      "components": {
+        "schemas": {
+          "keys": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "array",
+                "items": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          "object": {
+            "allOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "keys": {
+                    "$ref": "type_v3.nodefaults.schema.json#/components/schemas/keys"
+                  },
+                  "inputDelay": {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  "surface": {
+                    "$ref": "surface_v3.nodefaults.schema.json#"
+                  },
+                  "waitUntil": {
+                    "anyOf": [
+                      {
+                        "$ref": "waitUntil_v3.nodefaults.schema.json#/components/schemas/process"
+                      },
+                      {
+                        "$ref": "waitUntil_v3.nodefaults.schema.json#/components/schemas/browser"
+                      },
+                      {
+                        "$ref": "waitUntil_v3.nodefaults.schema.json#/components/schemas/app"
+                      }
+                    ]
+                  },
+                  "timeout": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "selector": {
+                    "type": "string"
+                  },
+                  "elementText": {
+                    "type": "string"
+                  },
+                  "elementId": {
+                    "type": "string"
+                  },
+                  "elementTestId": {
+                    "type": "string"
+                  },
+                  "elementClass": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      }
+                    ]
+                  },
+                  "elementAttribute": {
+                    "type": "object",
+                    "additionalProperties": {
+                      "type": [
+                        "boolean",
+                        "number",
+                        "string"
+                      ]
+                    }
+                  },
+                  "elementImage": {
+                    "$ref": "elementImage_v3.nodefaults.schema.json#"
+                  },
+                  "frame": {
+                    "$ref": "frame_v3.nodefaults.schema.json#"
+                  },
+                  "elementAria": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "keys"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "if": {
+                  "required": [
+                    "waitUntil"
+                  ]
+                },
+                "then": {
+                  "required": [
+                    "surface"
+                  ]
+                }
+              },
+              {
+                "if": {
+                  "required": [
+                    "surface"
+                  ],
+                  "properties": {
+                    "surface": {
+                      "type": "object",
+                      "required": [
+                        "process"
+                      ]
+                    }
+                  }
+                },
+                "then": {
+                  "not": {
+                    "anyOf": [
+                      {
+                        "required": [
+                          "selector"
+                        ]
+                      },
+                      {
+                        "required": [
+                          "elementText"
+                        ]
+                      },
+                      {
+                        "required": [
+                          "elementId"
+                        ]
+                      },
+                      {
+                        "required": [
+                          "elementTestId"
+                        ]
+                      },
+                      {
+                        "required": [
+                          "elementClass"
+                        ]
+                      },
+                      {
+                        "required": [
+                          "elementAttribute"
+                        ]
+                      },
+                      {
+                        "required": [
+                          "elementAria"
+                        ]
+                      },
+                      {
+                        "required": [
+                          "elementImage"
+                        ]
+                      }
+                    ]
+                  }
+                }
+              },
+              {
+                "if": {
+                  "required": [
+                    "surface",
+                    "waitUntil"
+                  ],
+                  "properties": {
+                    "surface": {
+                      "type": "object",
+                      "required": [
+                        "process"
+                      ]
+                    }
+                  }
+                },
+                "then": {
+                  "properties": {
+                    "waitUntil": {
+                      "$ref": "waitUntil_v3.nodefaults.schema.json#/components/schemas/process"
+                    }
+                  }
+                }
+              },
+              {
+                "if": {
+                  "required": [
+                    "surface",
+                    "waitUntil"
+                  ],
+                  "properties": {
+                    "surface": {
+                      "type": "object",
+                      "required": [
+                        "browser"
+                      ]
+                    }
+                  }
+                },
+                "then": {
+                  "properties": {
+                    "waitUntil": {
+                      "$ref": "waitUntil_v3.nodefaults.schema.json#/components/schemas/browser"
+                    }
+                  }
+                }
+              },
+              {
+                "if": {
+                  "required": [
+                    "surface",
+                    "waitUntil"
+                  ],
+                  "properties": {
+                    "surface": {
+                      "type": "object",
+                      "required": [
+                        "app"
+                      ]
+                    }
+                  }
+                },
+                "then": {
+                  "properties": {
+                    "waitUntil": {
+                      "$ref": "waitUntil_v3.nodefaults.schema.json#/components/schemas/app"
+                    }
+                  }
+                }
+              },
+              {
+                "if": {
+                  "required": [
+                    "surface",
+                    "waitUntil"
+                  ],
+                  "properties": {
+                    "surface": {
+                      "type": "string",
+                      "enum": [
+                        "chrome",
+                        "firefox",
+                        "safari",
+                        "webkit"
+                      ]
+                    }
+                  }
+                },
+                "then": {
+                  "properties": {
+                    "waitUntil": {
+                      "$ref": "waitUntil_v3.nodefaults.schema.json#/components/schemas/browser"
+                    }
+                  }
+                }
+              }
+            ]
+          }
+        }
+      },
+      "$id": "type_v3.nodefaults.schema.json"
+    },
+    {
+      "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
       "properties": {
         "$schema": {
@@ -11616,10 +12260,32 @@
           }
         },
         "before": {
-          "type": "string"
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "object"
+              }
+            }
+          ]
         },
         "after": {
-          "type": "string"
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "object"
+              }
+            }
+          ]
         },
         "steps": {
           "type": "array",
@@ -11670,6 +12336,15 @@
               },
               "resultDescription": {
                 "type": "string",
+                "readOnly": true
+              },
+              "failureStatus": {
+                "type": "string",
+                "enum": [
+                  "new",
+                  "existing",
+                  "fixed"
+                ],
                 "readOnly": true
               },
               "durationMs": {
@@ -12127,6 +12802,10 @@
                     "items": {
                       "type": "string"
                     }
+                  },
+                  "schema": {
+                    "type": "object",
+                    "additionalProperties": true
                   }
                 }
               },
@@ -13408,7 +14087,8 @@
         "wait": {},
         "annotate": {},
         "saveState": {},
-        "loadState": {}
+        "loadState": {},
+        "upload": {}
       },
       "additionalProperties": false,
       "oneOf": [
@@ -13821,6 +14501,24 @@
               "properties": {
                 "annotate": {
                   "$ref": "annotate_v3.nodefaults.schema.json#"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "allOf": [
+            {
+              "$ref": "step_v3.nodefaults.schema.json#/components/schemas/common"
+            },
+            {
+              "type": "object",
+              "required": [
+                "upload"
+              ],
+              "properties": {
+                "upload": {
+                  "$ref": "upload_v3.nodefaults.schema.json#"
                 }
               }
             }
@@ -14536,9 +15234,44 @@
       "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
       "additionalProperties": false,
-      "required": [
-        "url"
+      "anyOf": [
+        {
+          "required": [
+            "url"
+          ]
+        },
+        {
+          "required": [
+            "harPath"
+          ]
+        }
       ],
+      "not": {
+        "anyOf": [
+          {
+            "required": [
+              "response",
+              "responses"
+            ]
+          },
+          {
+            "required": [
+              "response",
+              "harPath"
+            ]
+          },
+          {
+            "required": [
+              "responses",
+              "harPath"
+            ]
+          }
+        ]
+      },
+      "errorMessage": {
+        "anyOf": "set `url` or `harPath`.",
+        "not": "set one of `response`, `responses`, or `harPath`."
+      },
       "properties": {
         "url": {
           "type": "string",
@@ -14557,45 +15290,67 @@
           ]
         },
         "response": {
-          "type": "object",
-          "additionalProperties": false,
-          "not": {
-            "required": [
-              "body",
-              "bodyPath"
-            ]
-          },
-          "errorMessage": {
-            "not": "set `body` or `bodyPath`, not both."
-          },
-          "properties": {
-            "statusCode": {
-              "type": "integer",
-              "minimum": 100,
-              "maximum": 599
-            },
-            "headers": {
-              "type": "object",
-              "additionalProperties": {
-                "type": "string"
-              }
-            },
-            "body": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "object"
-                },
-                {
-                  "type": "array"
-                }
+          "allOf": [
+            {
+              "$ref": "mockRequest_v3.nodefaults.schema.json#/components/schemas/response"
+            }
+          ]
+        },
+        "responses": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "mockRequest_v3.nodefaults.schema.json#/components/schemas/response"
+          }
+        },
+        "harPath": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "components": {
+        "schemas": {
+          "response": {
+            "type": "object",
+            "additionalProperties": false,
+            "not": {
+              "required": [
+                "body",
+                "bodyPath"
               ]
             },
-            "bodyPath": {
-              "type": "string",
-              "minLength": 1
+            "errorMessage": {
+              "not": "set `body` or `bodyPath`, not both."
+            },
+            "properties": {
+              "statusCode": {
+                "type": "integer",
+                "minimum": 100,
+                "maximum": 599
+              },
+              "headers": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "string"
+                }
+              },
+              "body": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "object"
+                  },
+                  {
+                    "type": "array"
+                  }
+                ]
+              },
+              "bodyPath": {
+                "type": "string",
+                "minLength": 1
+              }
             }
           }
         }
@@ -15620,12 +16375,38 @@
             "properties": {
               "language": {
                 "type": "string",
-                "enum": [
-                  "python",
-                  "py",
-                  "bash",
-                  "javascript",
-                  "js"
+                "pattern": "^[A-Za-z][A-Za-z0-9+#._-]*$",
+                "anyOf": [
+                  {
+                    "enum": [
+                      "bash",
+                      "c",
+                      "c++",
+                      "cpp",
+                      "cs",
+                      "csharp",
+                      "go",
+                      "java",
+                      "javascript",
+                      "js",
+                      "kotlin",
+                      "kt",
+                      "php",
+                      "powershell",
+                      "pwsh",
+                      "py",
+                      "python",
+                      "rb",
+                      "rs",
+                      "ruby",
+                      "rust",
+                      "ts",
+                      "typescript"
+                    ]
+                  },
+                  {
+                    "type": "string"
+                  }
                 ]
               },
               "code": {
@@ -16016,6 +16797,9 @@
               "elementImage": {
                 "$ref": "elementImage_v3.nodefaults.schema.json#"
               },
+              "frame": {
+                "$ref": "frame_v3.nodefaults.schema.json#"
+              },
               "elementAria": {
                 "type": "string"
               },
@@ -16139,6 +16923,17 @@
                     },
                     "errorMessage": {
                       "not": "must not set `elementImage` (`find` already locates the element)"
+                    }
+                  },
+                  {
+                    "not": {
+                      "type": "object",
+                      "required": [
+                        "frame"
+                      ]
+                    },
+                    "errorMessage": {
+                      "not": "must not set `frame` (`find` already locates the element)"
                     }
                   }
                 ]
@@ -16297,6 +17092,9 @@
               },
               "elementImage": {
                 "$ref": "elementImage_v3.nodefaults.schema.json#"
+              },
+              "frame": {
+                "$ref": "frame_v3.nodefaults.schema.json#"
               },
               "elementAria": {
                 "type": "string"
@@ -16879,6 +17677,61 @@
             }
           }
         },
+        "comparison": {
+          "type": "object",
+          "readOnly": true,
+          "additionalProperties": false,
+          "required": [
+            "previous",
+            "summary"
+          ],
+          "properties": {
+            "previous": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "path"
+              ],
+              "properties": {
+                "runId": {
+                  "type": "string"
+                },
+                "startedAt": {
+                  "type": "string"
+                },
+                "docDetectiveVersion": {
+                  "type": "string"
+                },
+                "path": {
+                  "type": "string"
+                }
+              }
+            },
+            "summary": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "new",
+                "existing",
+                "fixed"
+              ],
+              "properties": {
+                "new": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "existing": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "fixed": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              }
+            }
+          }
+        },
         "specs": {
           "type": "array",
           "items": {
@@ -17022,6 +17875,21 @@
         },
         "outputDir": {
           "type": "string"
+        },
+        "compareTo": {
+          "not": {
+            "const": true
+          },
+          "anyOf": [
+            {
+              "const": false
+            },
+            {
+              "type": "string",
+              "minLength": 1,
+              "pattern": "\\S"
+            }
+          ]
         },
         "reporters": {
           "type": "array",
@@ -17453,6 +18321,13 @@
         "exitOnFail": {
           "type": "boolean"
         },
+        "failOn": {
+          "type": "string",
+          "enum": [
+            "any",
+            "new"
+          ]
+        },
         "shell": {
           "type": "string",
           "enum": [
@@ -17460,6 +18335,91 @@
             "cmd",
             "powershell"
           ]
+        },
+        "codeToolchains": {
+          "type": "string",
+          "enum": [
+            "auto",
+            "installed",
+            "managed"
+          ]
+        },
+        "codeLanguages": {
+          "type": "object",
+          "propertyNames": {
+            "pattern": "^[A-Za-z][A-Za-z0-9+#._-]*$",
+            "not": {
+              "enum": [
+                "py",
+                "js",
+                "ts",
+                "cs",
+                "rb",
+                "rs",
+                "pwsh",
+                "kt",
+                "c++"
+              ]
+            },
+            "errorMessage": "Use a language's full name, not a short name like `ts`, as a `codeLanguages` key."
+          },
+          "properties": {
+            "bash": {
+              "$ref": "config_v3.nodefaults.schema.json#/components/schemas/codeLanguage"
+            },
+            "c": {
+              "$ref": "config_v3.nodefaults.schema.json#/components/schemas/codeLanguage"
+            },
+            "cpp": {
+              "$ref": "config_v3.nodefaults.schema.json#/components/schemas/codeLanguage"
+            },
+            "csharp": {
+              "$ref": "config_v3.nodefaults.schema.json#/components/schemas/codeLanguage"
+            },
+            "go": {
+              "$ref": "config_v3.nodefaults.schema.json#/components/schemas/codeLanguage"
+            },
+            "java": {
+              "$ref": "config_v3.nodefaults.schema.json#/components/schemas/codeLanguage"
+            },
+            "javascript": {
+              "$ref": "config_v3.nodefaults.schema.json#/components/schemas/codeLanguage"
+            },
+            "kotlin": {
+              "$ref": "config_v3.nodefaults.schema.json#/components/schemas/codeLanguage"
+            },
+            "php": {
+              "$ref": "config_v3.nodefaults.schema.json#/components/schemas/codeLanguage"
+            },
+            "powershell": {
+              "$ref": "config_v3.nodefaults.schema.json#/components/schemas/codeLanguage"
+            },
+            "python": {
+              "$ref": "config_v3.nodefaults.schema.json#/components/schemas/codeLanguage"
+            },
+            "ruby": {
+              "$ref": "config_v3.nodefaults.schema.json#/components/schemas/codeLanguage"
+            },
+            "rust": {
+              "$ref": "config_v3.nodefaults.schema.json#/components/schemas/codeLanguage"
+            },
+            "typescript": {
+              "$ref": "config_v3.nodefaults.schema.json#/components/schemas/codeLanguage"
+            }
+          },
+          "additionalProperties": {
+            "allOf": [
+              {
+                "$ref": "config_v3.nodefaults.schema.json#/components/schemas/codeLanguage"
+              },
+              {
+                "required": [
+                  "file",
+                  "run"
+                ]
+              }
+            ]
+          }
         },
         "cacheDir": {
           "type": "string",
@@ -17490,6 +18450,37 @@
       },
       "components": {
         "schemas": {
+          "codeLanguage": {
+            "type": "object",
+            "additionalProperties": false,
+            "dependencies": {
+              "compile": [
+                "run"
+              ]
+            },
+            "properties": {
+              "file": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9_][A-Za-z0-9._+-]*$"
+              },
+              "run": {
+                "type": "string",
+                "pattern": "\\S"
+              },
+              "compile": {
+                "type": "string",
+                "pattern": "\\S"
+              },
+              "tools": {
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                  "type": "string",
+                  "pattern": "^[^@\\s]+@[^@\\s]+$"
+                }
+              }
+            }
+          },
           "environment": {
             "type": "object",
             "readOnly": true,

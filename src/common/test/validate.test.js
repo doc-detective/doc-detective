@@ -96,6 +96,39 @@ import { schemas } from "../dist/index.js";
         expect(result.object.goTo.url).to.equal("https://example.com");
       });
 
+      it("accepts an inline JSON Schema in httpRequest.response.schema", function () {
+        const schema = {
+          type: "object",
+          properties: { id: { type: "string", format: "uuid" } },
+        };
+        const result = validate({
+          schemaKey: "step_v3",
+          object: {
+            httpRequest: {
+              url: "https://example.com",
+              response: { schema: structuredClone(schema) },
+            },
+          },
+        });
+
+        expect(result.valid, result.errors).to.be.true;
+        expect(result.object.httpRequest.response.schema).to.deep.equal(schema);
+      });
+
+      it("rejects a non-object httpRequest.response.schema", function () {
+        const result = validate({
+          schemaKey: "step_v3",
+          object: {
+            httpRequest: {
+              url: "https://example.com",
+              response: { schema: "object" },
+            },
+          },
+        });
+
+        expect(result.valid).to.be.false;
+      });
+
       it("should validate a valid config_v3 object", function () {
         const result = validate({
           schemaKey: "config_v3",
@@ -1236,7 +1269,13 @@ import { schemas } from "../dist/index.js";
     });
 
     describe("runCode language", function () {
-      for (const language of ["python", "py", "bash", "javascript", "js"]) {
+      const builtIns = [
+        "python", "py", "bash", "javascript", "js", "typescript", "ts", "go", "java",
+        "csharp", "cs", "ruby", "rb", "php", "rust", "rs", "powershell", "pwsh",
+        "kotlin", "kt", "c", "cpp", "c++",
+      ];
+      // A codeLanguages key: any name matching the pattern.
+      for (const language of [...builtIns, "lua", "Python", "f#", "objective-c", "x.y_z"]) {
         it(`accepts ${language}`, function () {
           const result = validate({
             schemaKey: "step_v3",
@@ -1248,7 +1287,7 @@ import { schemas } from "../dist/index.js";
         });
       }
 
-      for (const language of ["node", "Python", "ruby"]) {
+      for (const language of ["", "1c", "-x", "py thon", "a/b", "$lang"]) {
         it(`rejects ${language}`, function () {
           const result = validate({
             schemaKey: "step_v3",
@@ -1428,6 +1467,40 @@ import { schemas } from "../dist/index.js";
         const result = check({ url: "**/x", response: { body: "a", bodyPath: "a.json" } });
         expect(result.valid).to.be.false;
         expect(result.errors).to.include("set `body` or `bodyPath`, not both.");
+      });
+
+      // ADR 01242: answer in sequence, or replay a HAR file.
+      it("accepts a responses sequence", function () {
+        const result = check({ url: "**/jobs/1", responses: [{ body: { status: "running" } }, { statusCode: 404, bodyPath: "done.json" }] });
+        expect(result.valid, result.errors).to.be.true;
+      });
+
+      it("accepts a harPath with or without a url filter and a method", function () {
+        expect(check({ harPath: "app.har" }).valid).to.be.true;
+        expect(check({ harPath: "app.har", url: "**/api/**", method: "GET" }).valid).to.be.true;
+      });
+
+      it("rejects an empty responses list and a bad entry", function () {
+        expect(check({ url: "**/x", responses: [] }).valid).to.be.false;
+        expect(check({ url: "**/x", responses: [{ body: "a", bodyPath: "a.json" }] }).valid).to.be.false;
+      });
+
+      it("rejects more than one of response, responses, and harPath", function () {
+        for (const mock of [
+          { url: "**/x", response: {}, responses: [{}] },
+          { url: "**/x", response: {}, harPath: "a.har" },
+          { url: "**/x", responses: [{}], harPath: "a.har" },
+        ]) {
+          const result = check(mock);
+          expect(result.valid).to.be.false;
+          expect(result.errors).to.include("set one of `response`, `responses`, or `harPath`.");
+        }
+      });
+
+      it("rejects a step with neither url nor harPath", function () {
+        const result = check({ responses: [{ body: "x" }] });
+        expect(result.valid).to.be.false;
+        expect(result.errors).to.include("set `url` or `harPath`.");
       });
     });
 
@@ -1965,6 +2038,49 @@ import { schemas } from "../dist/index.js";
       it("loadState expands the string form", function () {
         const result = validate({ schemaKey: "step_v3", object: { loadState: "auth.json" } });
         expect(result.object.loadState).to.deep.equal({ path: "auth.json" });
+      });
+    });
+
+    // ADR 01254.
+    describe("upload", function () {
+      it("accepts one path or a list, with any element-finding field", function () {
+        for (const value of [
+          { selector: "#avatar", path: "a.png" },
+          { selector: "#avatar", path: ["a.png", "b.png"] },
+          { elementText: "Choose files", path: "a.png", timeout: 0 },
+          { elementId: "avatar", path: "a.png" },
+          { elementTestId: "avatar", path: "a.png" },
+          { elementClass: ["file"], path: "a.png" },
+          { elementAttribute: { accept: "image/*" }, path: "a.png" },
+          { elementAria: "Avatar", path: "a.png" },
+          { selector: "#avatar", path: "a.png", surface: { browser: "chrome", tab: "profile" } },
+        ]) {
+          const result = validate({ schemaKey: "step_v3", object: { upload: value } });
+          expect(result.valid, `expected valid: ${JSON.stringify(value)}: ${result.errors}`).to.be.true;
+        }
+      });
+
+      it("rejects shorthand, a missing or empty path, no element field, and unknown keys", function () {
+        for (const value of [
+          "a.png",
+          { selector: "#avatar" },
+          { selector: "#avatar", path: "" },
+          { selector: "#avatar", path: " " },
+          { selector: "#avatar", path: [] },
+          { selector: "#avatar", path: ["a.png", ""] },
+          { path: "a.png" },
+          { selector: "#avatar", path: "a.png", timeout: -1 },
+          { elementImage: "icon.png", path: "a.png" },
+          { selector: "#avatar", path: "a.png", directory: "files" },
+        ]) {
+          const result = validate({ schemaKey: "step_v3", object: { upload: value } });
+          expect(result.valid, `expected invalid: ${JSON.stringify(value)}`).to.be.false;
+        }
+      });
+
+      it("fills timeout, and lists elementClass as find does", function () {
+        const result = validate({ schemaKey: "step_v3", object: { upload: { elementClass: "file", path: "a.png" } } });
+        expect(result.object.upload).to.deep.equal({ elementClass: ["file"], path: "a.png", timeout: 5000 });
       });
     });
 
@@ -3242,7 +3358,7 @@ import { schemas } from "../dist/index.js";
         expect(result.errors).to.include('/find/click must be equal to one of the allowed values ({"allowedValues":["left","right","middle"]})');
       });
 
-      for (const locator of ["selector", "elementText", "elementId", "elementTestId", "elementClass", "elementAttribute", "elementAria", "elementImage"]) {
+      for (const locator of ["selector", "elementText", "elementId", "elementTestId", "elementClass", "elementAttribute", "elementAria", "elementImage", "frame"]) {
         it(`rejects find.type with its own ${locator}, and names it`, function () {
           const value = locator === "elementAttribute" ? { a: "b" } : "x";
           const object = { find: { selector: "#a", type: { keys: "x", [locator]: value } } };
@@ -3314,6 +3430,173 @@ import { schemas } from "../dist/index.js";
           expect(keys.reduce((value, key) => value[key], result.object)).to.deep.equal(expected);
         });
       }
+    });
+
+    describe("config_v3 compareTo", function () {
+      for (const value of ["previous", "./results/testResults.json", false]) {
+        it(`should accept compareTo ${JSON.stringify(value)}`, function () {
+          const result = validate({ schemaKey: "config_v3", object: { compareTo: value } });
+          expect(result.valid, result.errors).to.be.true;
+          expect(result.object.compareTo).to.equal(value);
+        });
+      }
+
+      for (const value of [true, "", "  "]) {
+        it(`should reject compareTo ${JSON.stringify(value)}`, function () {
+          const result = validate({ schemaKey: "config_v3", object: { compareTo: value } });
+          expect(result.valid).to.be.false;
+          expect(result.errors).to.include("compareTo");
+        });
+      }
+
+      it("should leave compareTo unset when it's absent", function () {
+        const result = validate({ schemaKey: "config_v3", object: {} });
+        expect(result.valid, result.errors).to.be.true;
+        expect(result.object).to.not.have.property("compareTo");
+      });
+    });
+
+    describe("config_v3 codeLanguages", function () {
+      const accepts = {
+        "a new language": { lua: { file: "main.lua", run: "lua {file}" } },
+        "a compile command": { zig: { file: "main.zig", compile: "zig build-exe {file}", run: "{output}" } },
+        "a built-in with only run": { typescript: { run: "npx tsx {file}" } },
+        "a built-in with only file": { go: { file: "app.go" } },
+        "an empty built-in entry": { python: {} },
+        "tools on a new language": { lua: { file: "main.lua", run: "lua {file}", tools: ["lua@5.4"] } },
+        "tools on a built-in": { python: { tools: ["python@3.12", "uv@latest"] } },
+      };
+      for (const [name, codeLanguages] of Object.entries(accepts)) {
+        it(`should accept ${name}`, function () {
+          const result = validate({ schemaKey: "config_v3", object: { codeLanguages } });
+          expect(result.valid, result.errors).to.be.true;
+          expect(result.object.codeLanguages).to.deep.equal(codeLanguages);
+        });
+      }
+
+      const rejects = {
+        "a new language without run": { lua: { file: "main.lua" } },
+        "a new language without file": { lua: { run: "lua {file}" } },
+        "compile without run": { go: { compile: "go build" } },
+        "a short name as a key": { ts: { run: "npx tsx {file}" } },
+        "a file with a folder": { lua: { file: "src/main.lua", run: "lua {file}" } },
+        "a file with a shell character": { lua: { file: "main;x.lua", run: "lua {file}" } },
+        "a file with a space": { lua: { file: "my main.lua", run: "lua {file}" } },
+        "an empty run": { lua: { file: "main.lua", run: " " } },
+        "an unknown key": { lua: { file: "main.lua", run: "lua {file}", command: "lua" } },
+        "a bad name": { "1lua": { file: "main.lua", run: "lua {file}" } },
+        "empty tools": { python: { tools: [] } },
+        "a tool without a version": { python: { tools: ["python"] } },
+        "a tool with a space": { python: { tools: ["python @3.12"] } },
+        "tools as a string": { python: { tools: "python@3.12" } },
+      };
+      for (const [name, codeLanguages] of Object.entries(rejects)) {
+        it(`should reject ${name}`, function () {
+          const result = validate({ schemaKey: "config_v3", object: { codeLanguages } });
+          expect(result.valid).to.be.false;
+          expect(result.errors).to.include("codeLanguages");
+        });
+      }
+    });
+
+    describe("config_v3 codeToolchains", function () {
+      it("should default to auto", function () {
+        const result = validate({ schemaKey: "config_v3", object: {} });
+        expect(result.valid, result.errors).to.be.true;
+        expect(result.object.codeToolchains).to.equal("auto");
+      });
+      for (const value of ["auto", "installed", "managed"]) {
+        it(`should accept codeToolchains ${JSON.stringify(value)}`, function () {
+          const result = validate({ schemaKey: "config_v3", object: { codeToolchains: value } });
+          expect(result.valid, result.errors).to.be.true;
+          expect(result.object.codeToolchains).to.equal(value);
+        });
+      }
+      for (const value of ["download", "", true]) {
+        it(`should reject codeToolchains ${JSON.stringify(value)}`, function () {
+          const result = validate({ schemaKey: "config_v3", object: { codeToolchains: value } });
+          expect(result.valid).to.be.false;
+          expect(result.errors).to.include("codeToolchains");
+        });
+      }
+    });
+
+    describe("config_v3 failOn", function () {
+      for (const value of ["any", "new"]) {
+        it(`should accept failOn ${JSON.stringify(value)}`, function () {
+          const result = validate({ schemaKey: "config_v3", object: { failOn: value } });
+          expect(result.valid, result.errors).to.be.true;
+          expect(result.object.failOn).to.equal(value);
+        });
+      }
+
+      for (const value of ["x", true]) {
+        it(`should reject failOn ${JSON.stringify(value)}`, function () {
+          const result = validate({ schemaKey: "config_v3", object: { failOn: value } });
+          expect(result.valid).to.be.false;
+          expect(result.errors).to.include("failOn");
+        });
+      }
+
+      it("should default failOn to any", function () {
+        const result = validate({ schemaKey: "config_v3", object: {} });
+        expect(result.object.failOn).to.equal("any");
+      });
+    });
+
+    describe("report_v3 comparison", function () {
+      const comparedReport = () => ({
+        comparison: {
+          previous: {
+            runId: "2026-11-06T02-33-28-631Z",
+            startedAt: "2026-11-06T02:33:28.631Z",
+            docDetectiveVersion: "5.4.0",
+            path: "/repo/.doc-detective/runs/2026-11-06T02-33-28-631Z/testResults.json",
+          },
+          summary: { new: 1, existing: 0, fixed: 1 },
+        },
+        summary: Object.fromEntries(
+          ["specs", "tests", "contexts", "steps"].map((level) => [
+            level,
+            { pass: 1, fail: 1, warning: 0, skipped: 0 },
+          ])
+        ),
+        specs: [
+          {
+            tests: [
+              {
+                contexts: [
+                  { contextId: "a", result: "FAIL", failureStatus: "new", steps: [{ runShell: "exit 1" }] },
+                  { contextId: "b", result: "PASS", failureStatus: "fixed", steps: [{ runShell: "exit 0" }] },
+                ],
+              },
+            ],
+          },
+        ],
+      });
+
+      it("should validate a comparison and each context's failureStatus", function () {
+        const result = validate({ schemaKey: "report_v3", object: comparedReport() });
+        expect(result.valid, result.errors).to.be.true;
+        expect(result.object.comparison.summary).to.deep.equal({ new: 1, existing: 0, fixed: 1 });
+        expect(result.object.specs[0].tests[0].contexts[1].failureStatus).to.equal("fixed");
+      });
+
+      it("should reject an unknown failureStatus", function () {
+        const object = comparedReport();
+        object.specs[0].tests[0].contexts[0].failureStatus = "flaky";
+        const result = validate({ schemaKey: "report_v3", object });
+        expect(result.valid).to.be.false;
+        expect(result.errors).to.include("failureStatus");
+      });
+
+      it("should reject a comparison without a summary", function () {
+        const object = comparedReport();
+        delete object.comparison.summary;
+        const result = validate({ schemaKey: "report_v3", object });
+        expect(result.valid).to.be.false;
+        expect(result.errors).to.include("summary");
+      });
     });
 
     describe("report_v3 run metadata", function () {
@@ -7161,6 +7444,48 @@ import { schemas } from "../dist/index.js";
     }
   });
 
+  // ADR 01255.
+  describe("frame", function () {
+    const steps = (frame) => [
+      { find: { elementText: "Pay", frame } },
+      { click: { selector: "#pay", frame } },
+      { type: { keys: "4242", selector: "#card", frame } },
+      { upload: { selector: "#receipt", path: "a.pdf", frame } },
+    ];
+
+    it("accepts one selector or a list, and keeps it as authored", function () {
+      for (const frame of ["#checkout", ["#outer", "iframe[name=inner]"]]) {
+        for (const step of steps(frame)) {
+          const result = validate({ schemaKey: "step_v3", object: step });
+          expect(result.valid, `expected valid: ${JSON.stringify(step)}: ${result.errors}`).to.be.true;
+          expect(Object.values(result.object)[0].frame).to.deep.equal(frame);
+        }
+      }
+    });
+
+    it("rejects an object, empty selectors, and an empty list", function () {
+      for (const frame of [{}, "", " ", [], [""], ["#outer", {}]]) {
+        for (const step of steps(frame)) {
+          const result = validate({ schemaKey: "step_v3", object: step });
+          expect(result.valid, `expected invalid: ${JSON.stringify(step)}`).to.be.false;
+        }
+      }
+    });
+
+    it("needs a finding field in find and click, and stays out of other element targets", function () {
+      for (const step of [
+        { find: { frame: "#checkout" } },
+        { click: { frame: "#checkout" } },
+        { dragAndDrop: { source: { selector: "#a", frame: "#checkout" }, target: "#b" } },
+        { goTo: { url: "https://example.com", waitUntil: { find: { selector: "#a", frame: "#checkout" } } } },
+        { screenshot: { path: "a.png", crop: { selector: "#a", frame: "#checkout" } } },
+      ]) {
+        const result = validate({ schemaKey: "step_v3", object: step });
+        expect(result.valid, `expected invalid: ${JSON.stringify(step)}`).to.be.false;
+      }
+    });
+  });
+
   describe("elementImage", function () {
     const forms = {
       "a path": "icons/save.svg",
@@ -7226,3 +7551,28 @@ import { schemas } from "../dist/index.js";
       expect(result.object.find.elementImage).to.deep.equal({ path: "a.png" });
     });
   });
+
+// ADR 01261: a test's `before` and `after` take a path or inline steps.
+describe("test_v3 inline before and after steps", function () {
+  const steps = [{ runShell: "echo hi" }];
+  for (const field of ["before", "after"]) {
+    it(`accepts ${field} as a path`, function () {
+      const result = validate({ schemaKey: "test_v3", object: { steps, [field]: "cleanup.json" } });
+      expect(result.valid, result.errors).to.equal(true);
+      expect(result.object[field]).to.equal("cleanup.json");
+    });
+    it(`accepts ${field} as an array of steps`, function () {
+      const result = validate({ schemaKey: "test_v3", object: { steps, [field]: [{ runShell: "echo bye" }] } });
+      expect(result.valid, result.errors).to.equal(true);
+      expect(result.object[field]).to.deep.equal([{ runShell: "echo bye" }]);
+    });
+    it(`rejects ${field} as an empty array`, function () {
+      const result = validate({ schemaKey: "test_v3", object: { steps, [field]: [] } });
+      expect(result.valid).to.equal(false);
+    });
+    it(`rejects ${field} with an item that isn't an object (step validity is checked once merged)`, function () {
+      const result = validate({ schemaKey: "test_v3", object: { steps, [field]: ["echo bye"] } });
+      expect(result.valid).to.equal(false);
+    });
+  }
+});

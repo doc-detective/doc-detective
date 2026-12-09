@@ -46,6 +46,14 @@
       "type": "string",
       "default": "."
     },
+    "compareTo": {
+      "description": "The earlier run's results to compare this run's with, so each failing context reads as new or already failing, and each passing context that failed before reads as fixed. `previous` compares with the newest other run folder under `<outputDir>/.doc-detective/runs/` that holds `testResults.json`. A path names a results JSON file, or a folder that holds `testResults.json`. `false` turns comparison off. Contexts match by spec ID, test ID, and context ID, and only between runs of the same Doc Detective major version. Defaults to `previous`.",
+      "not": { "const": true },
+      "anyOf": [
+        { "const": false },
+        { "type": "string", "minLength": 1, "pattern": "\\S" }
+      ]
+    },
     "reporters": {
       "description": "Reporters to use when emitting test results: `terminal`, `json`, `html`, `runFolder`, `junit` (JUnit XML for CI test-summary widgets, written as `junit.xml` in the output directory), `markdown` (a run summary for CI job summaries and merge request comments, written as `doc-detective-summary.md` in the output directory), and `cucumber` (Cucumber JSON for test-management tools such as Xray and Allure, written as `cucumber.json` in the output directory). The `runFolder` reporter (on by default) archives each run's results as `<outputDir>/.doc-detective/runs/<runId>/testResults.json`, beside any screenshots the run captured, in addition to the flat output the `json` reporter writes. Reporters are a CLI feature: the JavaScript API's `runTests()` returns results and ignores this setting.",
       "type": "array",
@@ -564,7 +572,7 @@
       "$ref": "annotationDefaults_v3.schema.json#"
     },
     "autoRecord": {
-      "description": "Defaults to `true`. Records a video of every context that drives a browser, native app, or device: headless Chrome with the `browser` engine, which captures its tab; headed browsers and desktop apps with the `ffmpeg` engine; and Android and iOS devices on the device. Headless Firefox runs headed so it can be recorded, when the host can capture the screen. The recording wraps the whole context, alongside any explicit `record` steps; in headless Chrome, an explicit `record` step replaces it. Left unset, a context the host can't record isn't recorded, and a recording that can't start is SKIPPED. `true` is strict: a recording the host can't make is SKIPPED, and one that fails to start fails. Videos are saved in the per-run artifact directory (`<outputDir>/.doc-detective/runs/<runId>/`) under the nested resource tree (for example, `specs/<specId>/tests/<testId>/contexts/<contextId>/recordings/<contextId>.mp4`), so the same context lands on the same relative path in every run's folder for run-over-run comparison. While this is on, the `runFolder` reporter runs even if `reporters` leaves it out. Set `false` to turn it off. Specs and tests can override this value with their own `autoRecord` fields (test level wins over spec level, which wins over config level). Equivalent to `--auto-record` and `--no-auto-record` on the CLI.",
+      "description": "Defaults to `true`, and to `false` in CI (when the `CI` environment variable is non-empty). Records a video of every context that drives a browser, native app, or device: headless Chrome with the `browser` engine, which captures its tab; headed browsers and desktop apps with the `ffmpeg` engine; and Android and iOS devices on the device. Headless Firefox runs headed so it can be recorded, when the host can capture the screen. The recording wraps the whole context, alongside any explicit `record` steps; in headless Chrome, an explicit `record` step replaces it, and on macOS so does an explicit `record` step that uses the `ffmpeg` engine. Left unset outside CI, a context the host can't record isn't recorded, and a recording that can't start is SKIPPED. `true` is strict: a recording the host can't make is SKIPPED, and one that fails to start fails. Videos are saved in the per-run artifact directory (`<outputDir>/.doc-detective/runs/<runId>/`) under the nested resource tree (for example, `specs/<specId>/tests/<testId>/contexts/<contextId>/recordings/<contextId>.mp4`), so the same context lands on the same relative path in every run's folder for run-over-run comparison. While this is on, the `runFolder` reporter runs even if `reporters` leaves it out. Set `false` to turn it off. Specs and tests can override this value with their own `autoRecord` fields (test level wins over spec level, which wins over config level). Equivalent to `--auto-record` and `--no-auto-record` on the CLI.",
       "type": "boolean"
     },
     "autoUpdate": {
@@ -577,6 +585,12 @@
       "type": "boolean",
       "default": true
     },
+    "failOn": {
+      "description": "Which failures make the CLI exit `1`. `any`: any failed spec exits `1`. `new`: the run exits `1` only when a failure is new since the run it was compared with (see `compareTo`). With no comparison, every failure counts as new. `exitOnFail: false` still wins. The report lists every failure either way.",
+      "type": "string",
+      "enum": ["any", "new"],
+      "default": "any"
+    },
     "shell": {
       "description": "Default shell for `runShell` steps (and `runCode`'s shell-based execution). `runShell` steps can override this value with their own `shell` field. `cmd` and `powershell` are only supported on Windows. On Windows, `bash` resolves to Git Bash, which Doc Detective installs automatically if it isn't present.",
       "type": "string",
@@ -586,6 +600,52 @@
         "powershell"
       ],
       "default": "bash"
+    },
+    "codeToolchains": {
+      "description": "Where `runCode` gets a language's toolchain, such as Go or a JDK. `auto` uses the one on `PATH`, and when it's missing or too old, uses Doc Detective's copy, downloading it into the cache the first time. `installed` uses only what's on `PATH` and never downloads. `managed` ignores `PATH` and always uses Doc Detective's copy, so every machine runs the same version. `bash`, and languages from `codeLanguages` without `tools`, still come from the machine. Unless this is `installed`, a missing `requires` command that a Doc Detective toolchain provides is downloaded too.",
+      "type": "string",
+      "enum": ["auto", "installed", "managed"],
+      "default": "auto"
+    },
+    "codeLanguages": {
+      "description": "Languages `runCode` can run, by name. A key that's a built-in language's name changes how that language runs. Any other key adds a language, and needs `file` and `run`.",
+      "type": "object",
+      "propertyNames": {
+        "pattern": "^[A-Za-z][A-Za-z0-9+#._-]*$",
+        "not": {
+          "enum": ["py", "js", "ts", "cs", "rb", "rs", "pwsh", "kt", "c++"]
+        },
+        "errorMessage": "Use a language's full name, not a short name like `ts`, as a `codeLanguages` key."
+      },
+      "properties": {
+        "bash": { "$ref": "#/components/schemas/codeLanguage" },
+        "c": { "$ref": "#/components/schemas/codeLanguage" },
+        "cpp": { "$ref": "#/components/schemas/codeLanguage" },
+        "csharp": { "$ref": "#/components/schemas/codeLanguage" },
+        "go": { "$ref": "#/components/schemas/codeLanguage" },
+        "java": { "$ref": "#/components/schemas/codeLanguage" },
+        "javascript": { "$ref": "#/components/schemas/codeLanguage" },
+        "kotlin": { "$ref": "#/components/schemas/codeLanguage" },
+        "php": { "$ref": "#/components/schemas/codeLanguage" },
+        "powershell": { "$ref": "#/components/schemas/codeLanguage" },
+        "python": { "$ref": "#/components/schemas/codeLanguage" },
+        "ruby": { "$ref": "#/components/schemas/codeLanguage" },
+        "rust": { "$ref": "#/components/schemas/codeLanguage" },
+        "typescript": { "$ref": "#/components/schemas/codeLanguage" }
+      },
+      "additionalProperties": {
+        "allOf": [
+          { "$ref": "#/components/schemas/codeLanguage" },
+          { "required": ["file", "run"] }
+        ]
+      },
+      "examples": [
+        {
+          "lua": { "file": "main.lua", "run": "lua {file}" },
+          "zig": { "file": "main.zig", "compile": "zig build-exe {file} -femit-bin={output}", "run": "{output}" },
+          "typescript": { "run": "npx tsx {file}" }
+        }
+      ]
     },
     "cacheDir": {
       "description": "Directory for lazy-installed runtime assets (heavy npm packages, browser binaries, ffmpeg). Defaults to `$XDG_CACHE_HOME/doc-detective` (`%LOCALAPPDATA%\\doc-detective` on Windows), or `~/.cache/doc-detective`. An existing `~/.doc-detective` keeps being used. A relative path resolves against the config file. `DOC_DETECTIVE_CACHE_DIR` and `--cache-dir` override it, in that order.",
@@ -622,6 +682,40 @@
   },
   "components": {
     "schemas": {
+      "codeLanguage": {
+        "type": "object",
+        "description": "How `runCode` runs a language. In `compile` and `run`, `{file}` is the code's file, `{dir}` is its temporary folder, and `{output}` is where to write a program, with `.exe` on Windows. Each is an absolute path, quoted when needed. The commands run in `bash`, Git Bash on Windows.",
+        "additionalProperties": false,
+        "dependencies": {
+          "compile": ["run"]
+        },
+        "properties": {
+          "file": {
+            "type": "string",
+            "description": "File name to save the code under, with its extension and no folder, like `main.lua`. Letters, digits, `.`, `_`, `-`, and `+` only.",
+            "pattern": "^[A-Za-z0-9_][A-Za-z0-9._+-]*$"
+          },
+          "run": {
+            "type": "string",
+            "description": "Command that runs the code. The step's `args` follow it. On a built-in language, it replaces the built-in's compile command too.",
+            "pattern": "\\S"
+          },
+          "compile": {
+            "type": "string",
+            "description": "Command to run before `run`. If it returns a non-zero exit code, the step fails and `run` doesn't run.",
+            "pattern": "\\S"
+          },
+          "tools": {
+            "type": "array",
+            "description": "Tools Doc Detective installs with mise for this language, as `name@version`, like `lua@5.4`. They go first on `PATH` for the language's steps, ahead of any other version. Ignored when `codeToolchains` is `installed`.",
+            "minItems": 1,
+            "items": {
+              "type": "string",
+              "pattern": "^[^@\\s]+@[^@\\s]+$"
+            }
+          }
+        }
+      },
       "environment": {
         "type": "object",
         "description": "Environment information for the system running Doc Detective.",
@@ -875,7 +969,7 @@
         "additionalProperties": false,
         "properties": {
           "in": {
-            "description": "Nodes to read as statements. Each node's text must start with `test`, `test start`, `test end`, `test ignore start`, `test ignore end`, or `step`. `\"comment\"` reads every comment.",
+            "description": "Nodes to read as statements. Each node's text must start with `test`, `test start`, `test end`, `test ignore start`, `test ignore end`, or `step`, or be `procedure`, which marks the next list as a procedure for `audit`. `\"comment\"` reads every comment.",
             "type": "array",
             "minItems": 1,
             "items": {

@@ -1,0 +1,375 @@
+{
+  "specId": "findTextTransform",
+  "description": "A plain string finds an element by the text in its HTML or by the text CSS `text-transform` displays (ADR 01258), in the string shorthand and in `elementText`, through `find`, `click`, and a `screenshot` crop. Text that matches neither is asserted in test/find-text-transform.test.js, because a fixture can't end in FAIL.",
+  "tests": [
+    {
+      "testId": "find-text-transform",
+      "runOn": [
+        {
+          "platforms": [
+            "linux",
+            "windows",
+            "mac"
+          ],
+          "browsers": [
+            "chrome",
+            "firefox"
+          ]
+        }
+      ],
+      "steps": [
+        {
+          "goTo": "http://localhost:8092/find-text-transform.html"
+        },
+        {
+          "stepId": "shorthand-source",
+          "find": "Get started",
+          "assertions": "$$outputs.element.text == \"GET STARTED\""
+        },
+        {
+          "stepId": "object-source",
+          "find": {
+            "elementText": "Get started"
+          },
+          "assertions": "$$outputs.element.text == \"GET STARTED\""
+        },
+        {
+          "stepId": "selector-source",
+          "find": {
+            "selector": "button",
+            "elementText": "Get started"
+          },
+          "assertions": "$$outputs.element.text == \"GET STARTED\""
+        },
+        {
+          "stepId": "click-shorthand-source",
+          "click": "Get started"
+        },
+        {
+          "stepId": "click-object-source",
+          "click": {
+            "elementText": "Get started"
+          }
+        },
+        {
+          "stepId": "shorthand-displayed",
+          "find": "GET STARTED",
+          "assertions": "$$outputs.element.text == \"GET STARTED\""
+        },
+        {
+          "stepId": "object-displayed",
+          "find": {
+            "elementText": "GET STARTED"
+          },
+          "assertions": "$$outputs.element.text == \"GET STARTED\""
+        },
+        {
+          "stepId": "selector-displayed",
+          "find": {
+            "selector": "button",
+            "elementText": "GET STARTED"
+          },
+          "assertions": "$$outputs.element.text == \"GET STARTED\""
+        },
+        {
+          "stepId": "click-shorthand-displayed",
+          "click": "GET STARTED"
+        },
+        {
+          "stepId": "click-object-displayed",
+          "click": {
+            "elementText": "GET STARTED"
+          }
+        },
+        {
+          "stepId": "every-click-landed",
+          "find": {
+            "selector": "#clicks",
+            "elementText": "xxxx"
+          }
+        },
+        {
+          "stepId": "lowercase-source-shorthand",
+          "find": "LOUD Notice"
+        },
+        {
+          "stepId": "lowercase-source-object",
+          "find": {
+            "elementText": "LOUD Notice"
+          },
+          "assertions": "$$outputs.element.text == \"loud notice\""
+        },
+        {
+          "stepId": "lowercase-displayed-shorthand",
+          "find": "loud notice"
+        },
+        {
+          "stepId": "lowercase-displayed-object",
+          "find": {
+            "elementText": "loud notice"
+          },
+          "assertions": "$$outputs.element.text == \"loud notice\""
+        },
+        {
+          "stepId": "capitalize-source-shorthand",
+          "find": "install the package"
+        },
+        {
+          "stepId": "capitalize-source-object",
+          "find": {
+            "elementText": "install the package"
+          },
+          "assertions": "$$outputs.element.text == \"Install The Package\""
+        },
+        {
+          "stepId": "capitalize-displayed-shorthand",
+          "find": "Install The Package"
+        },
+        {
+          "stepId": "capitalize-displayed-object",
+          "find": {
+            "elementText": "Install The Package"
+          },
+          "assertions": "$$outputs.element.text == \"Install The Package\""
+        },
+        {
+          "stepId": "part-source-shorthand",
+          "find": "Read the fine print"
+        },
+        {
+          "stepId": "part-source-object",
+          "find": {
+            "elementText": "Read the fine print"
+          },
+          "assertions": "$$outputs.element.text == \"Read the FINE print\""
+        },
+        {
+          "stepId": "part-displayed-shorthand",
+          "find": "Read the FINE print"
+        },
+        {
+          "stepId": "part-displayed-object",
+          "find": {
+            "elementText": "Read the FINE print"
+          },
+          "assertions": "$$outputs.element.text == \"Read the FINE print\""
+        },
+        {
+          "stepId": "greek-source-shorthand",
+          "find": "Έναρξη"
+        },
+        {
+          "stepId": "greek-source-object",
+          "find": {
+            "elementText": "Έναρξη"
+          },
+          "assertions": "$$outputs.element.text == \"ΈΝΑΡΞΗ\""
+        },
+        {
+          "stepId": "greek-displayed-shorthand",
+          "find": "ΈΝΑΡΞΗ"
+        },
+        {
+          "stepId": "greek-displayed-object",
+          "find": {
+            "elementText": "ΈΝΑΡΞΗ"
+          },
+          "assertions": "$$outputs.element.text == \"ΈΝΑΡΞΗ\""
+        },
+        {
+          "stepId": "object-skips-hidden",
+          "find": {
+            "elementText": "Hidden twin",
+            "elementAttribute": {
+              "id": true
+            }
+          },
+          "assertions": "$$outputs.element.text == \"HIDDEN TWIN\""
+        },
+        {
+          "stepId": "object-skips-hidden-displayed",
+          "find": {
+            "elementText": "HIDDEN TWIN"
+          },
+          "assertions": "$$outputs.element.text == \"HIDDEN TWIN\""
+        },
+        {
+          "stepId": "innermost-source-object",
+          "find": {
+            "elementText": "Wrapped label"
+          },
+          "assertions": "$$outputs.element.tag == \"span\""
+        },
+        {
+          "stepId": "innermost-source-shorthand",
+          "find": "Wrapped label",
+          "assertions": "$$outputs.element.tag == \"span\""
+        },
+        {
+          "stepId": "innermost-displayed-object",
+          "find": {
+            "elementText": "WRAPPED LABEL"
+          },
+          "assertions": "$$outputs.element.tag == \"span\""
+        },
+        {
+          "stepId": "innermost-displayed-shorthand",
+          "find": "WRAPPED LABEL",
+          "assertions": "$$outputs.element.tag == \"span\""
+        },
+        {
+          "stepId": "object-prefers-full-match",
+          "find": {
+            "elementText": "Pricing"
+          },
+          "assertions": "$$outputs.element.tag == \"h2\""
+        },
+        {
+          "stepId": "regex-still-displayed",
+          "find": {
+            "elementText": "/^GET STARTED$/"
+          }
+        },
+        {
+          "stepId": "aria-is-the-browser-name",
+          "find": {
+            "elementAria": "GET STARTED"
+          }
+        },
+        {
+          "stepId": "frame-source",
+          "find": {
+            "elementText": "Framed label",
+            "frame": "#framed"
+          },
+          "assertions": "$$outputs.element.text == \"FRAMED LABEL\""
+        },
+        {
+          "stepId": "frame-displayed",
+          "find": {
+            "elementText": "FRAMED LABEL",
+            "frame": "#framed"
+          },
+          "assertions": "$$outputs.element.text == \"FRAMED LABEL\""
+        }
+      ]
+    },
+    {
+      "testId": "find-text-transform-safari",
+      "description": "Safari's driver reports the source text as the element's text, so only the source text matches there.",
+      "runOn": [
+        {
+          "platforms": [
+            "mac"
+          ],
+          "browsers": [
+            "safari"
+          ]
+        }
+      ],
+      "steps": [
+        {
+          "goTo": "http://localhost:8092/find-text-transform.html"
+        },
+        {
+          "stepId": "safari-shorthand-source",
+          "find": "Get started"
+        },
+        {
+          "stepId": "safari-object-source",
+          "find": {
+            "elementText": "Get started"
+          }
+        },
+        {
+          "stepId": "safari-selector-source",
+          "find": {
+            "selector": "button",
+            "elementText": "Get started"
+          }
+        },
+        {
+          "stepId": "safari-click-shorthand-source",
+          "click": "Get started"
+        },
+        {
+          "stepId": "safari-click-object-source",
+          "click": {
+            "elementText": "Get started"
+          }
+        },
+        {
+          "stepId": "safari-every-click-landed",
+          "find": {
+            "selector": "#clicks",
+            "elementText": "xx"
+          }
+        },
+        {
+          "stepId": "safari-part-source",
+          "find": {
+            "elementText": "Read the fine print"
+          }
+        },
+        {
+          "stepId": "safari-greek-source",
+          "find": {
+            "elementText": "Έναρξη"
+          }
+        },
+        {
+          "stepId": "safari-frame-source",
+          "find": {
+            "elementText": "Framed label",
+            "frame": "#framed"
+          }
+        }
+      ]
+    },
+    {
+      "testId": "crop-text-transform",
+      "description": "One browser only: two at once would write the same image files.",
+      "steps": [
+        {
+          "goTo": "http://localhost:8092/find-text-transform.html"
+        },
+        {
+          "stepId": "crop-shorthand-source",
+          "screenshot": {
+            "path": "text-transform-string-source.png",
+            "crop": "Get started",
+            "overwrite": "true"
+          }
+        },
+        {
+          "stepId": "crop-object-source",
+          "screenshot": {
+            "path": "text-transform-object-source.png",
+            "crop": {
+              "elementText": "Get started"
+            },
+            "overwrite": "true"
+          }
+        },
+        {
+          "stepId": "crop-shorthand-displayed",
+          "screenshot": {
+            "path": "text-transform-string-displayed.png",
+            "crop": "GET STARTED",
+            "overwrite": "true"
+          }
+        },
+        {
+          "stepId": "crop-object-displayed",
+          "screenshot": {
+            "path": "text-transform-object-displayed.png",
+            "crop": {
+              "elementText": "GET STARTED"
+            },
+            "overwrite": "true"
+          }
+        }
+      ]
+    }
+  ]
+}

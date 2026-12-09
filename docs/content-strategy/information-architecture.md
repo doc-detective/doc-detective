@@ -68,7 +68,7 @@ Home — "What do you want to do?" router + 60-second proof
 │                                          Input formats · Schemas
 │
 ├─ Contribute (own tab)                 → C1
-└─ Support
+└─ Support                             → Changelog (all personas)
 ```
 
 Both surface sub-sections sit **inside** the one "Test your docs" track. A reader whose docs mix UI
@@ -87,7 +87,7 @@ Six header tabs keep the bar legible while honoring "AI as a pillar" and "Contri
 | **AI & Agents** | A1, A2 (pillar) |
 | **Reference** | the lookup shelf |
 | **Contribute** | C1 |
-| **Support** | Support · Resources · Legal |
+| **Support** | Support · Resources · Legal · Changelog |
 
 The surface split becomes **sub-sections within the "Test your docs" sidebar section**, not separate
 top-level sections. Those sub-sections are UI procedures, and CLI, code, and APIs. They are visual groupers. Page
@@ -116,7 +116,7 @@ slug.
 | Build with AI agents | `ai/` |
 | Reference | `reference/` |
 | Contribute | `contribute/` |
-| Support | `support.mdx`, `legal/` |
+| Support | `support.mdx`, `legal/`, plus `../changelog/` (Fern changelog folder) |
 
 ---
 
@@ -136,6 +136,7 @@ author; the rest are existing pages being moved or retitled.
 | Create your first test | W1 | ★ | Inline or standalone first test, run, read results. |
 | How testing works | W1 | ★ | Standalone vs. inline vs. detected, the three test sources. |
 | Sample tests | W1 | | Worked examples. |
+| Cucumber and Doc Detective (`get-started/cucumber-comparison`) | D1, W1 | | **Unlisted** (`hidden: true` in `docs.yml`): reachable by URL, not in the sidebar. Compares the two for docs, screenshot, and recording work, and links to the Gherkin format, the Cucumber recipe, and the `cucumber` reporter. |
 
 ### Test your docs: Wren (UI) plus Diego (CLI/code/API), in `docs/test-docs/`
 
@@ -150,6 +151,7 @@ One track for the whole doc-testing job, subdivided by the interface the documen
 | Detected tests | W2 | ★ | Tests inferred from prose. |
 | Standalone test specs | W1, D1 | ★ | `*.spec.json` files kept beside the docs, a valid authoring choice for any surface. Includes checking specs with `doc-detective validate` before a run. |
 | Last verified on | W2 | | `verified-by` write-back in front matter and manni `meta` statements, plus the `badge: true` test flag. Records when a test last passed. |
+| Audit test coverage | W1, W2 | | `doc-detective audit`: which procedure steps, code blocks, links, and images have a step, with no run. Procedure tiers, the `procedure` statement, and code-block tags. |
 
 **UI procedures: Wren**
 
@@ -157,7 +159,13 @@ One track for the whole doc-testing job, subdivided by the interface the documen
 |---|---|---|---|
 | Fill fields & UI flows | W2 | | `find`/`click`/`type`/`dragAndDrop`. |
 | Find elements by image | W2 | | Authored: `/docs/test-docs/find-elements-by-image`. `elementImage` for canvases and custom-drawn controls that selectors can't reach. Its claims are pinned with `manni cite`. |
-| Pages behind a sign-in | W1, W2 | | Authored: `/docs/test-docs/sign-in`. "Sign in once, reuse it": a `beforeAll` spec signs in and runs `saveState`, then each test runs `goTo` + `loadState`. States the one-site, SSO, and `sessionStorage` limits, and Playwright `storageState` compatibility. Deep-links to the `saveState`/`loadState` action pages. Behavior: ADR 01226. |
+| Pages behind a sign-in (sub-section) | W1, W2 | | Authored: `/docs/test-docs/sign-in`, nav label "Find a testable sign-in". Entry point of the "Pages behind a sign-in" sub-section of UI procedures. Leads with finding a testable, reproducible sign-in. It covers what makes one testable, questions to ask engineering and QA, a "what your team has → what to use" table, and security-owner agreement. Untestable factors are a stated limit, with no manual-approval workaround. They are SMS, push, emailed codes and links, hardware keys and passkeys, and CAPTCHA. Ends with the session-vs-cookie comparison table. Issue #307. |
+| Reuse a session | W1, W2 | | Authored: `/docs/test-docs/reuse-a-session` (`test-docs/sign-in-reuse-session.mdx`). "Sign in once and reuse the session": a `beforeAll` spec signs in and runs `saveState`, then each test runs `goTo` + `loadState` + `goTo`. Playwright `storageState` compatibility, and the one-site, `sessionStorage`, expiry, and sign-out limits. Behavior: ADR 01226. |
+| Reuse a cookie | W1, W2, D2 | | Authored: `/docs/test-docs/reuse-a-cookie` (`test-docs/sign-in-reuse-cookie.mdx`). `saveCookie`/`loadCookie` as a full pattern, kept separate from session reuse at the maintainer's request: one named cookie through a file or an environment variable, `domain`, `overwrite`, `httpOnly`, `sameSite`, expiry. Behavior: ADRs 00123 and 01226. |
+| Sign in with an authenticator app code | W1, W2, P1 | | Authored: `/docs/test-docs/authenticator-app-sign-in` (`test-docs/sign-in-authenticator-app.mdx`). `totp()` in a step's `variables`, then `type` the variable. Getting the setup key when enrolling a test account, supported settings, and a fixed non-production code. Behavior: ADR 01216. |
+| Sign in through single sign-on | W1, W2 | | Authored: `/docs/test-docs/sso-sign-in` (`test-docs/sign-in-sso.mdx`). Save state on the app's site after the redirect back, plus a second file for the identity provider when a test needs it. One file per site. |
+| Protect sign-in secrets and session files | P1, W1 | | Authored: `/docs/test-docs/sign-in-secrets` (`test-docs/sign-in-secrets.mdx`). CI secrets for credentials, `.gitignore`, and CI artifact paths. What masking hides and doesn't: state and cookie files, cookie variables, recordings between screenshots, iframes, and native app captures. Links to `/docs/ci/secrets` for the masking rules (ADR 01178). |
+| Troubleshoot sign-in tests | W1, W2 | | Authored: `/docs/test-docs/sign-in-troubleshooting` (`test-docs/sign-in-troubleshooting.mdx`). Expired or revoked sessions, the `goTo` before and after a load, wrong site or domain, and missing or existing files. Also an expired cookie, `sessionStorage`, and a rejected TOTP code: clock skew, wrong secret, settings, or reuse. |
 | Capture screenshots | W2 | ★ | Authored: `/docs/test-docs/capture-screenshots-guide`. Lead guide for the Screenshots sub-section: a single `screenshot` capture (full viewport, cropped element, padding). It also covers dark-mode and localized variants through page emulation (W3). The topic split into a Screenshots sub-section. Visual regression, automatic screenshots, and annotations each moved to their own guide (below). Its "Show stable data in screenshots" section uses `mockRequest` to fix changing data. |
 | Screenshot visual regression | W2 | ★ | Authored: `/docs/test-docs/screenshot-visual-regression`. Compare a capture against a committed reference image with `maxVariation`; cloud-storage references and the SSRF guard. |
 | Automatic screenshots | W2 | ★ | Authored: `/docs/test-docs/automatic-screenshots`. `autoScreenshot` captures an image after every browser-driven step; artifact paths. |
@@ -180,6 +188,9 @@ One track for the whole doc-testing job, subdivided by the interface the documen
 |---|---|---|---|
 | Run shell & code steps | D1 | ★ | `runShell` / `runCode` / `runBrowserScript`, outputs. |
 | HTTP & API testing | D2 | ★ | `httpRequest`, `checkLink`. |
+| Authenticate API requests | D2, P1 | | Authored: `/docs/test-docs/api-authentication` (`test-code/api-authentication.mdx`), in the CLI, code & APIs sub-section. Bearer and basic `Authorization` headers on `httpRequest` and `checkLink`, and a token from a sign-in request saved with step `variables` in a `beforeAll` spec and reused as `$NAME`. |
+| Run a mock backend for API tests | D2 | | Authored: `/docs/test-docs/mock-backend`. Recipe: start a mock server (Prism, json-server) as a `startSurface` `process` surface with `waitUntil`, point `httpRequest` at it, stop it with `closeSurface`. Inline test uses a dependency-free Node stand-in (`mock-api-server.cjs`). |
+| Run an existing Karate suite | D2 | | Authored: `/docs/test-docs/karate-suite`. Recipe (Karate 2.x): `runShell` runs `karate run -f karate:jsonl` and gates on `exitCodes`, then reads the `SUITE_EXIT` summary from `karate-events.jsonl` into step `variables` with the built-in `jq()` (no jq install). Explains Karate for API contracts vs. Doc Detective for doc procedures, screenshots, and recordings. Inline test uses labeled stub commands (no Java in the docs suite). |
 | Cookies & variables | D2 | | `saveCookie` / `loadCookie` / `loadVariables` / outputs. |
 | mockRequest action | D2, W2 | | Authored: `/docs/actions/mockrequest`. Answer browser requests with a fixed response, for stable screenshots and error states. Chrome only; Firefox and Safari skip. |
 | checkFile action | W2, D1 | | Authored: `/docs/actions/checkfile`. Wait for a finished file or browser download and check its text. "Check a download" leads; downloads land in the run folder. `download` works in desktop Chrome and Firefox; Safari skips. |
@@ -192,7 +203,7 @@ These pages apply equally to UI and CLI/code/API tests; W3 is the CUJ anchor, no
 | Page | CUJ | ★ | Notes |
 |---|---|---|---|
 | Input formats (overview + Markdown/DITA/AsciiDoc/HTML/reStructuredText/Custom) | W3 | ★ | Applies to every surface. |
-| Gherkin (`input-formats/gherkin`) | D1, W3 | | Authored: `/docs/test-docs/input-formats/gherkin`. Runs `.feature` files: scenarios as tests, the step-phrase table, doc strings and data tables, tags, emulation steps, inline statements. Deep-links to action pages and contexts. Behavior: ADR 01233. |
+| Gherkin (`input-formats/gherkin`) | D1, W3 | | Authored: `/docs/test-docs/input-formats/gherkin`. Runs `.feature` files: scenarios as tests, the step-phrase table, doc strings and data tables, tags, emulation steps, inline statements. Deep-links to action pages and contexts. Behavior: ADR 01235. |
 | Includes (`input-formats/includes`) | W3, W1 | | Authored: `/docs/test-docs/input-formats/includes`. Include resolution during detection (AsciiDoc, MkDocs, mdBook, Fern, MDX imports, reStructuredText, custom `includeStatements`), partials, `location.file`, guard warnings, `resolveIncludes` opt-out. DITA reuse links to the DITA page. Behavior: ADR 01212. |
 | Selectors (`input-formats/selectors`) | W3 | | Structure-aware `markup` definitions and `inlineStatements.in`; deep-links to the `fileTypes` reference. |
 | Test across platforms & browsers | W3 | ★ | contexts / `runOn`; links to Reference. |
@@ -224,6 +235,7 @@ These pages apply equally to UI and CLI/code/API tests; W3 is the CUJ anchor, no
 | Agent tools & MCP (new) | A1 | ★ | |
 | Hand off test failures to an AI agent | A2 | ★ | Authored: `/ai/ai-agents/hand-off-failures`, retitled from "Self-healing documentation", which overclaimed. The Action opens an issue on failure and mentions an agent that suggests a fix. Redirects from `/ai/ai-agents/self-healing` and `/docs/get-started/self-healing`. |
 | Best practices for agent-authored tests (new) | A2 | | |
+| Doc Detective vs. Playwright | A1 | | **Hidden, agent-facing.** Authored: `/ai/ai-agents/doc-detective-vs-playwright`. It sits in a hidden section in `docs.yml`, with `hidden: true` and `skip-slug: true` on the section. That keeps it out of the sidebar, and it stays reachable by URL and as Markdown at the `.md` URL. Fern leaves hidden pages out of `llms.txt`, including pages in a hidden section. So agents find it through an `<llms-only>` link on the home page and the AI & Agents overview. Only the Markdown output shows that link. A decision aid for agents and readers choosing a tool for doc testing, screenshots, and recordings. Describe only what ships on `main`. |
 
 ### Troubleshoot, cross-cutting: `docs/troubleshoot/`
 
@@ -237,12 +249,12 @@ These pages apply equally to UI and CLI/code/API tests; W3 is the CUJ anchor, no
 |---|---|---|---|
 | Glossary | All | ★ | n/a |
 | Core concepts / data model | All | ★ | schemas |
-| Actions (one page per action, 23) | All | ★ | `step_v3.schema.json` + per-action schemas; `src/core/tests/*.ts`. `saveState` and `loadState` (W1, W2) serve the sign-in journey; the cookie pages point to them for a whole sign-in. |
+| Actions (one page per action, 24) | All | ★ | `step_v3.schema.json` + per-action schemas; `src/core/tests/*.ts`. `saveState` and `loadState` (W1, W2) serve the sign-in journey; the cookie pages point to them for a whole sign-in. `upload` (W2) covers procedures that choose a file. `find` holds the "Elements inside an iframe" section (W2) that `click`, `type`, and `upload` link to. |
 | Configuration (`config_v3`), **generated** | W1, P1 | ★ | `reference/schemas/config.mdx`, generated by `buildSchemaReferencesV4.js` from the `config_v3` schema. **Do not hand-author.** See "Generated reference pages" below. |
 | CLI commands and flags, **generated** | All | ★ | `reference/cli.mdx`, generated by `buildCliReference.js` from the commander command tree in `src/cliProgram.ts` and the `config_v3` schema. **Do not hand-author.** See "Generated reference pages" below. |
 | Contexts and surfaces (platforms/browsers/`runOn`), **generated** | W3, P2 | ★ | `reference/schemas/context.mdx` (generated). A thin journey-facing wrapper page may link to it. |
 | Selectors (CSS, XPath) | W2, D1 | ★ | n/a |
-| Docs as tests (`reference/docs-as-tests/`): one procedure per example shown as prose, detected, inline, and standalone tests, in every input format | W2, W3, D1, A1 | | Example files in `docs/docs-as-tests/examples/<example>/`, outside `fern/pages` so the main docs run skips them. `checkDocsAsTests.js` confirms the variants resolve to the same steps. With `--run`, it runs them in `test-docs.yml` on Linux and Windows. `buildDocsAsTestsSnippets.js` (`npm run docs:build-docs-as-tests`) **generates** each page's tabs into `reference/docs-as-tests/examples/<example>/_variants.mdx`. `docsAsTestsCoverage.js` (`npm run docs:coverage-docs-as-tests`) reports schema fields and release-history forms no example uses. Pages: overview, navigation and interaction, HTTP and code, screenshots and recordings, sessions and surfaces, data and control flow, test structure, formats, custom detection. |
+| Docs as tests (`reference/docs-as-tests/`): one procedure per example shown as prose, detected, inline, and standalone tests, in every input format | W2, W3, D1, A1 | | Example files in `docs/docs-as-tests/examples/<example>/`, outside `fern/pages` so the main docs run skips them. `checkDocsAsTests.js` confirms the variants resolve to the same steps. With `--run`, it runs them in `test-docs.yml` on Linux and Windows. `buildDocsAsTestsSnippets.js` (`npm run docs:build-docs-as-tests`) **generates** each page's tabs into `reference/docs-as-tests/examples/<example>/_variants.mdx`. `docsAsTestsCoverage.js` (`npm run docs:coverage-docs-as-tests`) reports schema fields and release-history forms no example uses. Example pages: navigation and interaction, interaction options, HTTP and code, screenshots and recordings, annotation options, recording options, sessions and surfaces. Control and structure pages: data and control flow, step routing, test routing, test structure. Other pages: overview, formats, custom detection. Fern can't build a page with too many examples: it stops with "Maximum call stack size exceeded". Split a page that stops rendering in the PR's docs preview. |
 | Input formats reference | W3 | | `fileTypes` in `config_v3` |
 | Schemas (auto-generated) | All | ★ | `src/common/dist/schemas` via `buildSchemaReferencesV4.js` |
 
@@ -282,11 +294,15 @@ bundle and emits the field/type/default tables.
 Existing 18 pages (guides, content templates, repo guides) keep their content. They move to a
 dedicated tab so they don't sit inside the user-facing Documentation tab.
 
-### Support: `support.mdx`, `legal/`
+### Support: `support.mdx`, `legal/`, `../changelog/`
 
-Support · Resources · Legal / Privacy policy · Telemetry and data collection. The telemetry page
+Support · Resources · Legal / Privacy policy · Telemetry and data collection · Changelog. The telemetry page
 covers what anonymous telemetry Doc Detective collects and how to turn it off. It's a cross-cutting
 trust concern that serves all personas.
+
+| Page | CUJ | ★ | Notes |
+|---|---|---|---|
+| Changelog | All | | Authored: `/support/changelog`. Fern changelog in `docs/fern/changelog/`, not `pages/`: one `YYYY-MM-DD.mdx` file per release day, one `## vX.Y.Z` heading per release, from v3.0.0 on. Each entry is user-facing: new features, then behavior and breaking changes, then notable fixes. A release with no user-facing change gets "Maintenance release; no user-facing changes." Majors link their upgrade guide. Hand-written from the repo-root `CHANGELOG.md` (semantic-release output), which stays the commit-level record. Serves every persona deciding whether to upgrade. |
 
 ---
 

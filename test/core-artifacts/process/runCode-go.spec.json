@@ -1,0 +1,58 @@
+{
+  "specId": "runCode-go",
+  "description": "Runs `go` code: output and `args`, a non-zero exit code, and a compiled background process (ADR 01259). Runs on every OS. CI installs the toolchain.",
+  "tests": [
+    {
+      "testId": "runCode-go-output",
+      "steps": [
+        {
+          "runCode": {
+            "language": "go",
+            "code": "package main\n\nimport (\n\t\"fmt\"\n\t\"os\"\n)\n\nfunc main() {\n\tfmt.Println(\"hello\", os.Args[1])\n}\n",
+            "args": [
+              "docs"
+            ],
+            "stdio": "hello docs",
+            "timeout": 180000
+          }
+        }
+      ]
+    },
+    {
+      "testId": "runCode-go-exit-code",
+      "steps": [
+        {
+          "runCode": {
+            "language": "go",
+            "code": "package main\n\nimport \"os\"\n\nfunc main() {\n\tos.Exit(3)\n}\n",
+            "exitCodes": [
+              3
+            ],
+            "timeout": 180000
+          }
+        }
+      ]
+    },
+    {
+      "testId": "runCode-go-background",
+      "steps": [
+        {
+          "runCode": {
+            "language": "go",
+            "code": "package main\n\nimport (\n\t\"fmt\"\n\t\"time\"\n)\n\nfunc main() {\n\tfmt.Println(\"ready\")\n\ttime.Sleep(60 * time.Second)\n}\n",
+            "timeout": 180000,
+            "background": {
+              "name": "runcode-go-bg",
+              "waitUntil": {
+                "stdio": "ready"
+              }
+            }
+          }
+        },
+        {
+          "closeSurface": "runcode-go-bg"
+        }
+      ]
+    }
+  ]
+}

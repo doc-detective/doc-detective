@@ -26,6 +26,14 @@ Inside the official image, unsafe steps run automatically without `--allow-unsaf
 
 The image also sets `DOC_DETECTIVE_CACHE_DIR=/opt/doc-detective`, where its browsers are pre-installed, `DOC_DETECTIVE_SKIP_AUTO_UPDATE=1`, and `DOC_DETECTIVE_SKIP_BROWSER_UPDATE=1`, because the image tag sets the version of Doc Detective and of its browsers. For every variable Doc Detective reads, see [Environment variables](/reference/reference/cli#environment-variables).
 
+The cache also holds the toolchain for every built-in [`runCode`](/docs/actions/runcode) language, so `runCode` steps run without a download. Those toolchains aren't on the container's `PATH`. For a `runShell` step that calls one, such as `go build`, list the command in the test's `requires`, which puts the toolchain on `PATH` for that test's steps. That works for the [commands Doc Detective downloads](/docs/test-docs/platforms-and-browsers#required-commands-doc-detective-downloads), which leave out `rustc` on Linux. For a language you define in `codeLanguages` with `tools`, build on the image and fetch its toolchain ahead of time:
+
+```dockerfile
+FROM docdetective/docdetective:linux
+COPY .doc-detective.json /app/
+RUN doc-detective install languages lua --yes --config /app/.doc-detective.json
+```
+
 ## Step 2: Understand headless behavior
 
 A headless environment has no display, which affects browser-driven tests:
@@ -33,7 +41,7 @@ A headless environment has no display, which affects browser-driven tests:
 - **Browser tests** run headless automatically when no display is available. On Ubuntu CI runners, Chrome and Firefox contexts fall back to headless mode.
 - **Video recording** works headless in Chrome. A context that names no browser runs headless Chrome, and the `browser` recording engine records its tab with no display. The `ffmpeg` engine captures the screen, so it needs a headed context on a real or virtual display. Headless Firefox and Safari can't be recorded.
 
-To record Firefox, Safari, or a native app on a headless Linux runner, run the context headed on Xvfb. The official Linux image includes Xvfb, so headless Firefox records there by default. When `autoRecord` is on, Doc Detective runs it headed on an Xvfb display. A macOS or Windows runner has a display already. For engine details, see [Record video](/docs/test-docs/record-video).
+To record Firefox, Safari, or a native app on a headless Linux runner, run the context headed on Xvfb. The official Linux image includes Xvfb, so headless Firefox can record there. In CI, `autoRecord` is off unless you set it to `true`. See [Record in CI](/docs/test-docs/automatic-recording#record-in-ci). When `autoRecord` is on, Doc Detective runs it headed on an Xvfb display. A macOS or Windows runner has a display already. For engine details, see [Record video](/docs/test-docs/record-video).
 
 ## Step 3: Warm runtime assets
 
@@ -65,9 +73,12 @@ Put the pieces together in a generic, platform-agnostic pipeline step. The CLI e
 ```bash
 docker run -v .:/app \
   -e DOC_DETECTIVE_AUTOINSTALL=0 \
+  -e CI \
   docdetective/docdetective:linux \
   --input /app/docs --output /app/results.json
 ```
+
+`-e CI` passes the runner's `CI` variable into the container. Without it, the container doesn't know it's in CI, so an unset `autoRecord` stays on.
 
 `docker run` returns the container's exit code, so the step fails whenever any spec's result is `FAIL`, or whenever nothing valid was tested. For the full list of exit codes and other ways to gate the build, see [Reporters and artifacts](/docs/ci/reporters-and-artifacts#step-6-fail-ci-when-tests-fail).
 

@@ -13,6 +13,7 @@ import fs from "node:fs";
 // skip on a CI runner, and a hard compile-time type reference would otherwise
 // turn that skipped install into an intermittent build failure.
 import { loadHeavyDep, prefetchHeavyDep, resolveHeavyDepPath, type Logger } from "../runtime/loader.js";
+import { requiresToolchain, resolveToolchain } from "../runtime/toolchains.js";
 import { resolveTheme } from "./annotations/model.js";
 import { annotate, pruneExpired, renderLayer } from "./tests/annotate.js";
 import type { WdioModule } from "./tests/wdioTypes.js";
@@ -49,6 +50,7 @@ import {
   sanitizeFilesystemName,
   hasVariable,
   evaluateContextRequirements,
+  commandOnPath,
   isRetryableSessionError,
   classifyStepFailure,
   classifyContextRetry,
@@ -89,6 +91,7 @@ import { stopRecording, defaultedStopSkip } from "./tests/stopRecording.js";
 import {
   browserCaptureTitle,
   jobIsFfmpegRecording,
+  isFfmpegRecordingForScheduling,
   computeEffectiveConcurrency,
   jobExclusiveResources,
   checkSystemBinary,
@@ -112,6 +115,7 @@ import { loadCookie } from "./tests/loadCookie.js";
 import { mockRequest, restoreMocks } from "./tests/mockRequest.js";
 import { checkFile } from "./tests/checkFile.js";
 import { saveState } from "./tests/saveState.js";
+import { upload } from "./tests/upload.js";
 import { loadState } from "./tests/loadState.js";
 import { httpRequest } from "./tests/httpRequest.js";
 import { clickElement } from "./tests/click.js";
@@ -195,10 +199,12 @@ import {
   createSessionRegistry,
   registerSession,
   activeDriver,
+  findSession,
   sweepSessions,
   type BrowserSessionRegistry,
   type BrowserOpenOverrides,
 } from "./tests/browserSessions.js";
+import { parseSurfaceRef, reinterpretForSessions } from "./tests/browserSurface.js";
 import path from "node:path";
 import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
@@ -226,6 +232,7 @@ import {
   evaluateCustomAssertions,
   evaluateGuard,
   guardReferencesSteps,
+  guardReferencesEnv,
   customAssertionsReferenceSteps,
   resolveStepRouting,
   resolveTestRouting,
@@ -292,12 +299,14 @@ export {
   shouldRepairBeforeFallback,
   isSupportedContext,
   contextRequirementsSkipMessage,
+  resolveContextRequirements,
   resolveAutoScreenshot,
   resolveAutoRecord,
   buildAutoRecordStep,
   prepareContextSlot,
   forcedHeadedMessage,
   autoScreenshotSurface,
+  cleanupBlockedByStuckNavigation,
   autoScreenshotsOn,
   installAutoScreenshotPackages,
   isSyntheticAutoRecordStart,
@@ -904,6 +913,66 @@ function contextRequirementsSkipMessage({
   });
   if (met) return null;
   return `Skipped: unmet requirements: ${missing.join(", ")}.`;
+}
+
+// The toolchain env a context's `requires` downloads brought in, for every
+// step in that context: runStep passes it to runShell and runCode (ADR 01260).
+const contextToolchainEnv = new WeakMap<object, Record<string, string>>();
+
+// The `requires` gate, downloading the pinned toolchain for a missing command
+// that one ships, unless `codeToolchains` is `installed` (ADR 01260). Returns
+// the skip message (null when met) and, after a download, the env that puts
+// the toolchains first on PATH. A failed download keeps the skip and adds the
+// reason to that command.
+async function resolveContextRequirements({
+  context,
+  config,
+  deps = {},
+}: {
+  context: any;
+  config: any;
+  deps?: { requirements?: any; resolveToolchain?: typeof resolveToolchain };
+}): Promise<{ skip: string | null; env?: Record<string, string> }> {
+  const skip = contextRequirementsSkipMessage({ context, deps: deps.requirements });
+  if (!skip || (config?.codeToolchains ?? "auto") === "installed") return { skip };
+  const { missing } = evaluateContextRequirements({ requires: context.requires, deps: deps.requirements });
+  const resolve = deps.resolveToolchain ?? resolveToolchain;
+  const binDirs: string[] = [];
+  const vars: Record<string, string> = {};
+  const failures = new Map<string, string>();
+  const tried = new Set<string>();
+  for (const entry of missing) {
+    const command = /^command `(.+)`$/.exec(entry)?.[1];
+    const tool = command ? requiresToolchain(command) : undefined;
+    if (!tool || tried.has(tool)) continue;
+    tried.add(tool);
+    try {
+      const toolchain = await resolve(tool, {
+        cacheDir: config?.cacheDir,
+        command,
+        deps: { logger: (message: string, level?: any) => log(config, level ?? "info", message) },
+      });
+      binDirs.push(...toolchain.binDirs);
+      Object.assign(vars, toolchain.env);
+    } catch (error: any) {
+      failures.set(tool, error?.reason ?? String(error?.message ?? error));
+    }
+  }
+  const existsSync = deps.requirements?.existsSync ?? fs.existsSync;
+  const still = missing.flatMap((entry) => {
+    const command = /^command `(.+)`$/.exec(entry)?.[1];
+    const tool = command ? requiresToolchain(command) : undefined;
+    if (!tool) return [entry];
+    if (failures.has(tool)) return [`${entry} (${failures.get(tool)})`];
+    return commandOnPath(command!, { PATH: binDirs.join(path.delimiter), PATHEXT: process.env.PATHEXT }, existsSync) ? [] : [entry];
+  });
+  // Only the toolchain folders: every spawn merges `env` through
+  // mergeSpawnEnv(), which puts this PATH in front of the system PATH.
+  const env = binDirs.length ? { ...vars, PATH: binDirs.join(path.delimiter) } : undefined;
+  return {
+    skip: still.length ? `Skipped: unmet requirements: ${still.join(", ")}.` : null,
+    ...(env && !still.length ? { env } : {}),
+  };
 }
 
 // The device descriptors a test needs: each APP startSurface descriptor's
@@ -1822,6 +1891,8 @@ async function runSpecs({ resolvedTests }: { resolvedTests: any }) {
             test,
             specGuardSkip,
             platform,
+            // A variable guard can turn true after beforeAll, so size for it.
+            deferEnvGuard: true,
           });
         test.contexts.forEach((context: any, slot: number) => {
           const result = prepareContextSlot({
@@ -1864,13 +1935,14 @@ async function runSpecs({ resolvedTests }: { resolvedTests: any }) {
         contexts: new Array(test.contexts.length),
       };
       specReport.tests.push(testReport);
-      const { testGuardSkip, recordingNameConflict, usedContextIds } =
+      const { testGuardSkip, deferredGuard, recordingNameConflict, usedContextIds } =
         await prepareTestPreflight({
           config,
           spec,
           test,
           specGuardSkip,
           platform,
+          deferEnvGuard: true,
         });
       test.contexts.forEach((context: any, slot: number) => {
         const result = prepareContextSlot({
@@ -1894,6 +1966,7 @@ async function runSpecs({ resolvedTests }: { resolvedTests: any }) {
 
           noteContextDone(specReport.specId, testReport.testId, result.contextReport);
         } else {
+          if (deferredGuard) result.job.deferredGuard = true;
           jobs.push(result.job);
         }
       });
@@ -2202,7 +2275,7 @@ async function runSpecs({ resolvedTests }: { resolvedTests: any }) {
         }
         if (entry?.tempPath) {
           try {
-            fs.unlinkSync(entry.tempPath);
+            fs.rmSync(entry.tempPath, { recursive: true, force: true });
           } catch {
             // best-effort
           }
@@ -2308,8 +2381,32 @@ async function runSpecs({ resolvedTests }: { resolvedTests: any }) {
     // stay computed over the full `jobs[]`. Untagged jobs (programmatic callers
     // that bypass detection) default to "main". With limit===1 this is identical
     // ordering to a single pool over input-ordered jobs.
+    // A test guard that reads `$VAR` is checked when the test's first context
+    // starts, once per test so every context agrees (ADR 01264).
+    const deferredGuards = new Map<any, Promise<boolean>>();
     const runJob = async (job: any) => {
       try {
+        if (job.deferredGuard) {
+          if (!deferredGuards.has(job.test)) {
+            deferredGuards.set(
+              job.test,
+              evaluateGuard(job.test.if, buildConditionContext({ platform }))
+            );
+          }
+          if (!(await deferredGuards.get(job.test))) {
+            const { context } = job;
+            job.contexts[job.slot] = {
+              contextId: context.contextId,
+              platform: context.platform,
+              browser: context.browser,
+              ...(context.matrix && { matrix: context.matrix }),
+              result: "SKIPPED",
+              resultDescription: "Skipped: test guard `if` condition not met.",
+              steps: [],
+            };
+            return;
+          }
+        }
         job.contexts[job.slot] = await runContextWithRetries({
           config,
           spec: job.spec,
@@ -3717,14 +3814,17 @@ async function prepareTestPreflight({
   test,
   specGuardSkip,
   platform,
+  deferEnvGuard = false,
 }: {
   config: any;
   spec: any;
   test: any;
   specGuardSkip: boolean;
   platform: string | undefined;
+  deferEnvGuard?: boolean;
 }): Promise<{
   testGuardSkip: boolean;
+  deferredGuard: boolean;
   recordingNameConflict: string | null;
   usedContextIds: Set<string>;
 }> {
@@ -3736,6 +3836,7 @@ async function prepareTestPreflight({
   // presence: a test with no `if` is byte-identical (no evaluation,
   // `testGuardSkip` stays false).
   let testGuardSkip = false;
+  let deferredGuard = false;
   if (!specGuardSkip && test.if) {
     if (guardReferencesSteps(test.if)) {
       log(
@@ -3744,11 +3845,17 @@ async function prepareTestPreflight({
         `Test '${test.testId}': 'if' references '$$steps.*', which is not available at test scope — the guard will always fail closed (the test is always skipped). Use '$$steps.*' only in step-level 'if'.`
       );
     }
-    const guardPassed = await evaluateGuard(
-      test.if,
-      buildConditionContext({ platform })
-    );
-    testGuardSkip = !guardPassed;
+    // A guard that reads `$VAR` waits for the test to start (the flat pool's
+    // runJob), so it sees variables earlier phases set (ADR 01264).
+    if (deferEnvGuard && guardReferencesEnv(test.if)) {
+      deferredGuard = true;
+    } else {
+      const guardPassed = await evaluateGuard(
+        test.if,
+        buildConditionContext({ platform })
+      );
+      testGuardSkip = !guardPassed;
+    }
   }
   // Preflight: a `record` step that reuses a recording `name` while one is still
   // active makes a later `stopRecord: "<name>"` ambiguous. Catch it statically
@@ -3780,7 +3887,7 @@ async function prepareTestPreflight({
   const usedContextIds = new Set<string>(
     test.contexts.map((c: any) => c.contextId).filter(Boolean)
   );
-  return { testGuardSkip, recordingNameConflict, usedContextIds };
+  return { testGuardSkip, deferredGuard, recordingNameConflict, usedContextIds };
 }
 
 /**
@@ -4031,18 +4138,27 @@ function resolveAutoRecord({
 // browser engine for headless Chrome (whose tab it captures), and ffmpeg for
 // everything else on a desktop. Headless Chrome with an authored `record`
 // gets none — the browser engine allows one recording per context, and the
-// author's wins. `context.browser` is already the default browser when the
-// context names none (prepareContextSlot).
+// author's wins. So does a macOS context with an authored screen recording:
+// only the first of two screen captures there gets frames, and the automatic
+// one starts first (ADR 01253). `context.browser` is already the default
+// browser when the context names none (prepareContextSlot).
 function autoRecordEngine(context: any): "device" | "browser" | "ffmpeg" | null {
   if (isMobileTargetPlatform(context?.platform)) return "device";
   const browser = context?.browser;
+  const authored = (Array.isArray(context?.steps) ? context.steps : []).filter(
+    (s: any) => !s?.__autoRecord
+  );
   if (browser?.name === "chrome" && browser.headless !== false) {
-    const authored = (Array.isArray(context?.steps) ? context.steps : []).some(
-      (s: any) => !s?.__autoRecord && s?.record !== undefined && s.record !== false
-    );
-    return authored ? null : "browser";
+    return authored.some((s: any) => s?.record !== undefined && s.record !== false)
+      ? null
+      : "browser";
   }
-  return "ffmpeg";
+  const onMac = context?.platform
+    ? context.platform === "mac"
+    : process.platform === "darwin";
+  return onMac && isFfmpegRecordingForScheduling({ context: { ...context, steps: authored } })
+    ? null
+    : "ffmpeg";
 }
 
 // Build the synthetic full-context recording step for an autoRecord run, or
@@ -4228,6 +4344,57 @@ function autoScreenshotSurface({
 }): { kind: "browser" | "app"; surface?: any } | null {
   if (!step || typeof step !== "object" || isSyntheticAutoRecordStart(step)) return null;
   if (typeof step.screenshot !== "undefined") return null;
+  // The capture would queue behind a stuck navigate command (ADR 01252).
+  if (driver?.state?.navigationTimedOut) return null;
+  return stepDrivenSurface({ step, driver, appSession, processRegistry, surfaceTracker });
+}
+
+// Whether a cleanup step would drive a browser session whose navigation
+// outlived its `timeout` (ADR 01252). It would queue behind that navigation,
+// so the runner skips it. Resolves the session the step targets: a named
+// session, or the active one.
+function cleanupBlockedByStuckNavigation({
+  step,
+  registry,
+  driver,
+  appSession,
+  processRegistry,
+  surfaceTracker,
+}: {
+  step: any;
+  registry?: BrowserSessionRegistry;
+  driver?: any;
+  appSession?: any;
+  processRegistry?: Map<string, any>;
+  surfaceTracker?: ActiveSurfaceTracker;
+}): boolean {
+  const active = activeDriver(registry) ?? driver;
+  const target = stepDrivenSurface({ step, driver: active, appSession, processRegistry, surfaceTracker });
+  if (target?.kind !== "browser") return false;
+  // Match the reference the way the browser path does: a name, or a unique
+  // session of an engine. No match, or a conflict, falls back to the active one.
+  const ref = reinterpretForSessions(active, parseSurfaceRef(target.surface));
+  const found = ref.kind === "browser" && registry ? findSession(registry, ref) : undefined;
+  const session = found?.ok ? found.entry?.driver : undefined;
+  return Boolean((session ?? active)?.state?.navigationTimedOut);
+}
+
+// The surface a step drives: its own `surface`, or the context's active
+// surface when it follows it. null for a step that drives no UI, a background
+// process, or a surface that doesn't resolve.
+function stepDrivenSurface({
+  step,
+  driver,
+  appSession,
+  processRegistry,
+  surfaceTracker,
+}: {
+  step: any;
+  driver?: any;
+  appSession?: any;
+  processRegistry?: Map<string, any>;
+  surfaceTracker?: ActiveSurfaceTracker;
+}): { kind: "browser" | "app"; surface?: any } | null {
   const drivesUi =
     driverActions.some((action) => typeof step[action] !== "undefined") ||
     startSurfaceDescriptors(step).some(
@@ -4590,7 +4757,9 @@ async function runContext({
     }
   }
   if (mobileTarget) {
-    const requirementsSkip = contextRequirementsSkipMessage({ context });
+    const requirements = await resolveContextRequirements({ context, config });
+    if (requirements.env) contextToolchainEnv.set(context, requirements.env);
+    const requirementsSkip = requirements.skip;
     if (requirementsSkip) {
       clog("warning", requirementsSkip);
       contextReport.result = "SKIPPED";
@@ -4673,7 +4842,9 @@ async function runContext({
   // targets — a different-platform context keeps its platform skip reason, and
   // requirements are host facts that would be meaningless to probe elsewhere.
   if (context.platform === platform) {
-    const requirementsSkip = contextRequirementsSkipMessage({ context });
+    const requirements = await resolveContextRequirements({ context, config });
+    if (requirements.env) contextToolchainEnv.set(context, requirements.env);
+    const requirementsSkip = requirements.skip;
     if (requirementsSkip) {
       clog("warning", requirementsSkip);
       contextReport.result = "SKIPPED";
@@ -5590,6 +5761,31 @@ async function runContext({
         i++;
         continue;
       }
+      // A cleanup step that drives the stuck browser would queue behind its
+      // navigation (ADR 01252). Cleanup on a process, an app, or a healthy
+      // session still runs.
+      const navigationStuck = () =>
+        sessionDrivers(browserSessions, driver).some((d: any) => d?.state?.navigationTimedOut);
+      if (
+        step._fromAfter &&
+        navigationStuck() &&
+        cleanupBlockedByStuckNavigation({
+          step,
+          registry: browserSessions,
+          driver,
+          appSession,
+          processRegistry,
+          surfaceTracker,
+        })
+      ) {
+        pushStepReport({
+          ...step,
+          result: "SKIPPED",
+          resultDescription: "Skipped: the browser is stuck on a navigation that outlived `timeout`.",
+        });
+        i++;
+        continue;
+      }
 
       // Step-level guard `if`: evaluated BEFORE the action runs. The guard sees
       // `$$platform` and prior steps' outputs via `$$steps.<stepId>.outputs.*`
@@ -5714,7 +5910,7 @@ async function runContext({
           step,
           context: routingContext,
         });
-        if (routingDecision.action !== "retry") break;
+        if (routingDecision.action !== "retry" || navigationStuck()) break;
         if (attempts > routingDecision.limit) {
           // Retries exhausted: re-resolve ignoring retry entries to get the
           // terminal action (a later entry, or the status default).
@@ -5742,6 +5938,10 @@ async function runContext({
       // Record the total run count when the step was retried (additive — absent
       // for an un-retried step, so its report is byte-identical).
       if (attempts > 1) stepReport.attempts = attempts;
+      // A navigation that outlived its `timeout` leaves the session stuck, and
+      // any later step would queue behind it (ADR 01252). Stop the test
+      // whatever the routing said, so the context retries on a fresh session.
+      if (navigationStuck()) routingDecision = { action: "stop", scope: "test" };
 
       // Capture a post-step screenshot for autoScreenshot runs (final attempt
       // only). Applies to every step that drove a browser, native app, or
@@ -5902,6 +6102,11 @@ async function runContext({
           clog(
             "debug",
             "Context session is alive but on a browser error page; treating it as a broken context for retry."
+          );
+        } else if (retryReason === "navigation-timed-out") {
+          clog(
+            "debug",
+            "Context navigation outlived its goTo `timeout`; retrying on a fresh session."
           );
         } else if (retryReason === "unnavigated") {
           clog(
@@ -6327,8 +6532,29 @@ async function runStep({
   surfaceTracker?: ActiveSurfaceTracker;
 }): Promise<any> {
   let actionResult: any;
-  // Load values from environment variables
-  step = replaceEnvs(step);
+  // Load values from environment variables, except in conditions: the step's
+  // `if` and `assertions`, and its routing entries' `if`. Those bind variables
+  // as data when they're evaluated (ADR 01264); splicing a raw value in here
+  // would let it run as code.
+  const conditions: Array<[any, string, any]> = [];
+  const holdCondition = (owner: any, key: string) => {
+    // Detach the value, so `replaceEnvs` never walks it: it rewrites arrays in
+    // place, and a self-referencing variable would recurse without end.
+    if (owner && typeof owner === "object" && key in owner) {
+      conditions.push([owner, key, owner[key]]);
+      delete owner[key];
+    }
+  };
+  holdCondition(step, "if");
+  holdCondition(step, "assertions");
+  for (const key of ["onPass", "onFail", "onWarning", "onSkip"]) {
+    if (Array.isArray(step?.[key])) step[key].forEach((entry: any) => holdCondition(entry, "if"));
+  }
+  try {
+    step = replaceEnvs(step);
+  } finally {
+    for (const [owner, key, condition] of conditions) owner[key] = condition;
+  }
   // Not a redundant re-validation. validate() leaves a whole-variable value such
   // as "goTo": "$URL" as authored, so this pass normalizes it now that it's
   // substituted. It also normalizes the authored steps getRunner() callers pass.
@@ -6392,6 +6618,8 @@ async function runStep({
       browserName: context?.browser?.name,
       hasBidi,
     });
+  } else if (typeof step.upload !== "undefined") {
+    actionResult = await upload({ config, step, driver, appSession, processRegistry, surfaceTracker });
   } else if (typeof step.saveState !== "undefined") {
     actionResult = await saveState({ config, step, driver });
   } else if (typeof step.loadState !== "undefined") {
@@ -6485,7 +6713,7 @@ async function runStep({
       delete actionResult.recording;
     }
   } else if (typeof step.runCode !== "undefined") {
-    actionResult = await runCode({ config: config, step: step, driver, processRegistry });
+    actionResult = await runCode({ config: config, step: step, driver, processRegistry, env: contextToolchainEnv.get(context) });
   } else if (typeof step.runBrowserScript !== "undefined") {
     actionResult = await runBrowserScript({
       config: config,
@@ -6493,7 +6721,7 @@ async function runStep({
       driver: driver,
     });
   } else if (typeof step.runShell !== "undefined") {
-    actionResult = await runShell({ config: config, step: step, driver, processRegistry });
+    actionResult = await runShell({ config: config, step: step, driver, processRegistry, env: contextToolchainEnv.get(context) });
   } else if (typeof step.closeSurface !== "undefined") {
     actionResult = await closeSurface({ config: config, step: step, driver, processRegistry, appSession });
   } else if (typeof step.startSurface !== "undefined") {
@@ -6509,6 +6737,7 @@ async function runStep({
         driver,
         processRegistry,
         surfaceTracker,
+        env: contextToolchainEnv.get(context),
         platform: context?.platform ?? "",
         serverDeps: {
           startServer: async (appiumEntry: string, appiumHome: string) => {
@@ -6660,7 +6889,9 @@ async function runStep({
   const recordingActive = isRecordingActive(driver);
   if (
     (recordingActive || persistedAnnotations.length > 0) &&
-    typeof driver?.getUrl === "function"
+    typeof driver?.getUrl === "function" &&
+    // `getUrl` would queue behind a stuck navigate command (ADR 01252).
+    !driver.state?.navigationTimedOut
   ) {
     const currentUrl = await driver.getUrl();
     if (currentUrl !== driver.state.url) {

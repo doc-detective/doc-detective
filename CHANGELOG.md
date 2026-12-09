@@ -1,3 +1,256 @@
+## [5.13.0-inline-before-after.1](https://github.com/doc-detective/doc-detective/compare/v5.12.0...v5.13.0-inline-before-after.1) (2026-12-09)
+
+### Features
+
+* **tests:** accept inline steps in a test's before and after ([77e820d](https://github.com/doc-detective/doc-detective/commit/77e820d29fb62a10f5a02a033fcb6bf2b3e3ab04))
+
+### Bug Fixes
+
+* **tests:** drop an invalid inline step like a file's, and add an inline example ([f494c29](https://github.com/doc-detective/doc-detective/commit/f494c29084c778998493d051b231db1467f35e6e))
+
+## [5.12.0](https://github.com/doc-detective/doc-detective/compare/v5.11.2...v5.12.0) (2026-12-08)
+
+### Features
+
+* **audit:** count runCode's languages and codeLanguages keys as runnable ([4bcb9e6](https://github.com/doc-detective/doc-detective/commit/4bcb9e62e1fb7a8e3e42995309ac01b2ac4a6189))
+* **config:** add codeToolchains and codeLanguages tools ([ed713db](https://github.com/doc-detective/doc-detective/commit/ed713db11b6ec13cbc8a025c536bde6a460f9c30))
+* **install:** add install languages for runCode toolchains ([68de656](https://github.com/doc-detective/doc-detective/commit/68de65662aaa7dd152d4c0c800243e58b7e02b1f))
+* **report:** classify toolchain download failures as environment ([437e47f](https://github.com/doc-detective/doc-detective/commit/437e47f246dea47168a9757f0b02c7933508dfd7))
+* **requires:** download a missing command's pinned toolchain ([499e524](https://github.com/doc-detective/doc-detective/commit/499e524feaf9d4efa0c59a49ef5c86ee1475efd0))
+* **runCode:** accept any language name and add codeLanguages config ([f8b810e](https://github.com/doc-detective/doc-detective/commit/f8b810ef9cab17979e02b564ee8c8e8dc4c03f4b))
+* **runCode:** add the language table ([8996b0f](https://github.com/doc-detective/doc-detective/commit/8996b0f6b8280681ba1f1019c628c115a151a306))
+* **runCode:** get a missing toolchain with codeToolchains ([0b474e0](https://github.com/doc-detective/doc-detective/commit/0b474e05ec05102e753053b7240b7cbbd3769b9c))
+* **runCode:** run every built-in language through the table, compiling first ([056e215](https://github.com/doc-detective/doc-detective/commit/056e21548239b75a1ebf7532a1a532e34a5961e6))
+* **runShell:** accept an internal env for toolchains ([5c6c878](https://github.com/doc-detective/doc-detective/commit/5c6c878dcfe8793beb64438442523c094596f5c7))
+* **runtime:** download a missing runCode toolchain into the cache ([5e7c8c0](https://github.com/doc-detective/doc-detective/commit/5e7c8c00d9f36af2cb38b633c8de5ac30302a3d5))
+* **runtime:** install unpinned toolchains with a pinned mise ([ddbe496](https://github.com/doc-detective/doc-detective/commit/ddbe496f70d13803ad736829b067be31c8864a2f))
+
+### Bug Fixes
+
+* **container:** keep Windows build errors intact, and test bash offline ([3ce06cd](https://github.com/doc-detective/doc-detective/commit/3ce06cd0aa6bf6921789e313a7a0fb0b464b951d))
+* **record:** clean up the whole browser attempt before retrying ([e8adf2e](https://github.com/doc-detective/doc-detective/commit/e8adf2ee3496dac668c8c5d4312e3dc15e83d378))
+* **record:** close the recorder tab only after switching to it ([13a64bf](https://github.com/doc-detective/doc-detective/commit/13a64bf160b75353f3cf4210bb713b0f46eb1130))
+* **record:** fail the step when a recording can't start, not the context ([254a42f](https://github.com/doc-detective/doc-detective/commit/254a42f675082871aed1b54701debccf61a8aad4))
+* **record:** retry a recording start once after a runtime error ([7345b0c](https://github.com/doc-detective/doc-detective/commit/7345b0c7e4bd33c44bb3bd4fa33cb217691c896c))
+* **runCode:** count Windows's own PowerShell in `install languages` ([382e625](https://github.com/doc-detective/doc-detective/commit/382e6254bef9dc969530d3dcf2674c617d592467))
+* **runCode:** derive the mise fallback versions from the pins ([f9ba68a](https://github.com/doc-detective/doc-detective/commit/f9ba68ae1c40ed317dd27ee44b06a76f7de86865))
+* **runCode:** detect compile timeouts through a shared constant and guard the version probe ([141d0c6](https://github.com/doc-detective/doc-detective/commit/141d0c68e583d788c2a6d540e9660f994d896526))
+* **runCode:** don't let `--force` join an install already under way ([8d62e7e](https://github.com/doc-detective/doc-detective/commit/8d62e7ece5955f5b6311e08fdad9a89478b20119))
+* **runCode:** export after declarations and update runBrowserScript's runCode mention ([f476dd4](https://github.com/doc-detective/doc-detective/commit/f476dd473e86cc602dd571831e6ee5af197001ca))
+* **runCode:** find an installed mise tool by its full version folder too ([a94f67b](https://github.com/doc-detective/doc-detective/commit/a94f67b5a4bab65630d55eea0d1ceef915657008))
+* **runCode:** give Kotlin's jar its own placeholder so a quoted temp path holds ([f8156cb](https://github.com/doc-detective/doc-detective/commit/f8156cbb6c68a6c98cc1336285e01256bcceba96))
+* **runCode:** give mise install 30 minutes, and install when the offline env fails ([b9bc401](https://github.com/doc-detective/doc-detective/commit/b9bc40129ffd7eb204a6516da8d18b4c3e49ae0a))
+* **runCode:** ignore Java string and char literals when finding classes and main ([15a9605](https://github.com/doc-detective/doc-detective/commit/15a9605ab38ae8e9f929ca23b288c19984c2d825))
+* **runCode:** leave a tool out of the mise fallbacks when its pin is missing ([4e48d9c](https://github.com/doc-detective/doc-detective/commit/4e48d9c15bfe947466e0efeca6c41bf8ab8d5484))
+* **runCode:** read Java comments and literals in one linear pass ([070fb2a](https://github.com/doc-detective/doc-detective/commit/070fb2a98a0062070b5630dc5436be693101edc6))
+* **runCode:** require Java 11 for source-file mode ([3dcd3c9](https://github.com/doc-detective/doc-detective/commit/3dcd3c93be5efd974bb80acc23e53ff285fb603f))
+* **runCode:** resolve installed mise tools offline ([1b60bd2](https://github.com/doc-detective/doc-detective/commit/1b60bd23f46655d20f95e6219c81b9d5d4ef9ae2))
+* **runCode:** run Java's main class, fix the C fixture, and address CodeRabbit ([5ee7052](https://github.com/doc-detective/doc-detective/commit/5ee7052f59f935f106ef6c4dde658330ccc93c4e))
+* **runCode:** run the top-level Java class that holds main, static or instance ([6d7fed4](https://github.com/doc-detective/doc-detective/commit/6d7fed4a8f0f02ea5f2a4b694877453150f0379a))
+* **runCode:** run Windows PowerShell by its path under managed ([da3ef10](https://github.com/doc-detective/doc-detective/commit/da3ef102605e20576402d049ac7bffa42e569952))
+* **runCode:** say when `install languages` found a toolchain already there ([7b095e1](https://github.com/doc-detective/doc-detective/commit/7b095e1b8fe779d1f89cc3fa08591aaa3ef82288))
+* **runCode:** strip Java comments in linear time and shorten ADR sentences ([9312439](https://github.com/doc-detective/doc-detective/commit/9312439045ddfbec23e04fddcc9711099f1ab2ed))
+* **runCode:** strip Java line comments without a regex ([b8c60e1](https://github.com/doc-detective/doc-detective/commit/b8c60e13591118ec8951bd35b086b95cf8a0da9f))
+* **runCode:** use an installed mise tool without going online ([41ec6a3](https://github.com/doc-detective/doc-detective/commit/41ec6a3b8d6d12205e59dba60a93f4463e104d4a))
+* **runCode:** use Doc Detective's node only under managed toolchains ([f1cb343](https://github.com/doc-detective/doc-detective/commit/f1cb34308e8aab9874aa756a6e75fe54c2ce8df0))
+* **runShell:** keep an orphaned PTY agent from starting the command ([389e35e](https://github.com/doc-detective/doc-detective/commit/389e35ed235b67adc65480aea929aa77248be1c4))
+* **runShell:** retry a failed PTY spawn once before skipping ([3a3209a](https://github.com/doc-detective/doc-detective/commit/3a3209ac573d75456793a73b455bbfed7f7ab8ee))
+* **runShell:** retry a failed PTY spawn only on Windows ([5e2bf8c](https://github.com/doc-detective/doc-detective/commit/5e2bf8c6130b155dc6b05ec14d1f1fa331456250))
+* **runShell:** stop an orphaned Windows PTY agent from crashing the run ([73c9d6e](https://github.com/doc-detective/doc-detective/commit/73c9d6e90a1542ac571aa7a153c24900db3eddc9))
+* **toolchains:** address review of toolchain downloads ([a607406](https://github.com/doc-detective/doc-detective/commit/a607406e12b7108afd3a92e0caee706c7303a1ea))
+* **toolchains:** force Kotlin's Java too, and name a deleted copy's path ([253588e](https://github.com/doc-detective/doc-detective/commit/253588e6a72913026922ce07d99f6cb1becc656d))
+* **toolchains:** keep tar on PATH when hiding a command in fixtures ([f9194c1](https://github.com/doc-detective/doc-detective/commit/f9194c1227456e71c025be63b3ff73c7fc3ffadd))
+* **toolchains:** keep Windows PowerShell under managed, and fingerprint every asset ([b912993](https://github.com/doc-detective/doc-detective/commit/b912993bedfe63307d25b17f46e4e5ee9c058609))
+* **toolchains:** recheck a remembered toolchain whose executable is gone ([27e3378](https://github.com/doc-detective/doc-detective/commit/27e3378448c9228a698ad3a583c17022add8f13f))
+* **toolchains:** recheck Kotlin's Java, keep managed PowerShell, and cache mise's Rust ([592cff8](https://github.com/doc-detective/doc-detective/commit/592cff8be17e5fd312e9696df77ee16404c71600))
+* **toolchains:** reinstall a cached toolchain that's missing a command ([813d0cf](https://github.com/doc-detective/doc-detective/commit/813d0cf3b92a4fd7aeca05e54feb86cb1bea375f))
+* **toolchains:** remember Zig and Linux Rust, whose commands carry arguments ([56a6742](https://github.com/doc-detective/doc-detective/commit/56a6742cca80e94ccd843b71e491a9075e15272a))
+* **toolchains:** stamp each cached toolchain with its pin ([c061723](https://github.com/doc-detective/doc-detective/commit/c0617234e0d372710c4970260eb7aa3664493266))
+* **totp:** wait until the wall clock is in the fresh window ([d3fb64e](https://github.com/doc-detective/doc-detective/commit/d3fb64e6e6c0a54a0af6957dbb090c945193d9d1))
+
+## [5.11.2](https://github.com/doc-detective/doc-detective/compare/v5.11.1...v5.11.2) (2026-12-08)
+
+### Bug Fixes
+
+* **detection:** keep one paragraph when pairing code spans again ([ca26b9d](https://github.com/doc-detective/doc-detective/commit/ca26b9d90fca8029cedd8a756b0d623534291884))
+* **detection:** pair code spans again after a lone backtick ([e91e0ca](https://github.com/doc-detective/doc-detective/commit/e91e0ca48364c599c70a979538d093709c50eb32))
+* **detection:** skip statements in Markdown inline code ([f64984e](https://github.com/doc-detective/doc-detective/commit/f64984e7eb5cfab8c61475763198d42d3e604792))
+* **find:** match element text that CSS text-transform changes ([c78b84d](https://github.com/doc-detective/doc-detective/commit/c78b84da38a9617da548423238f2a89b022b4d54))
+
+## [5.11.1](https://github.com/doc-detective/doc-detective/compare/v5.11.0...v5.11.1) (2026-12-04)
+
+### Bug Fixes
+
+* **mockRequest:** pause only the requests a mock can match in Chrome ([7e573b3](https://github.com/doc-detective/doc-detective/commit/7e573b3143c5f66b015996d75d5ec784263985a7))
+
+## [5.11.0](https://github.com/doc-detective/doc-detective/compare/v5.10.0...v5.11.0) (2026-12-04)
+
+### Features
+
+* **find:** act on elements inside iframes with a frame field ([8601a1d](https://github.com/doc-detective/doc-detective/commit/8601a1d7104d3ee6ca1e8e7ec66e44e91cc9770e))
+* **find:** show an off-screen frame before entering it ([8f78932](https://github.com/doc-detective/doc-detective/commit/8f78932541918fcc4bdba33ab2c871cfc2d01461))
+* **upload:** set a file input's files with an upload action ([c89587e](https://github.com/doc-detective/doc-detective/commit/c89587efca357f54473ce612ba6758e3abd69a68)), closes [#957](https://github.com/doc-detective/doc-detective/issues/957)
+
+### Bug Fixes
+
+* **audit:** keep code text, read tables, and match encoded image paths ([ec4193c](https://github.com/doc-detective/doc-detective/commit/ec4193cfbba3623a2d66adf11c6eeccbe57936b8))
+* **audit:** read an item's text one Markdown block at a time ([3ba4a47](https://github.com/doc-detective/doc-detective/commit/3ba4a47fe0a79b9dd502d0879984ad8b089f10e9))
+* **audit:** read code spans and image paths the way authors write them ([5a569eb](https://github.com/doc-detective/doc-detective/commit/5a569eb17804e47e630312a2c7385b597baa0a97))
+* **find:** hide a secret in the page that receives it ([d34ec3b](https://github.com/doc-detective/doc-detective/commit/d34ec3b494c0cc91cbc2932fe3bdfbe4d39544ea))
+* **find:** print why the browser couldn't enter a frame ([f7dd111](https://github.com/doc-detective/doc-detective/commit/f7dd111e9c0d6d970f670cefa77267eac2941f34))
+* **recording:** run one screen capture at a time on macOS ([454be7a](https://github.com/doc-detective/doc-detective/commit/454be7aad701d5f67b1f4b54aaee25bb043934c4))
+* **upload:** fail the step when a file can't be checked ([4831ff8](https://github.com/doc-detective/doc-detective/commit/4831ff82a5004c2d294bcc0dc987b617be8532e2))
+
+## [5.10.0](https://github.com/doc-detective/doc-detective/compare/v5.9.0...v5.10.0) (2026-12-03)
+
+### Features
+
+* add audit subcommand ([7f2f6fb](https://github.com/doc-detective/doc-detective/commit/7f2f6fb7d0f1b1affdae350aaa895903fc25f90c))
+* **audit:** count a list as a procedure when half its items are instructions ([3057013](https://github.com/doc-detective/doc-detective/commit/3057013d2ba743c8fe0f086d9cbc01542bcb6de9))
+* **audit:** count a list when a third of its items are instructions ([ee12636](https://github.com/doc-detective/doc-detective/commit/ee12636a95f46f4a9814f9c4ef09c9868526e72d))
+* **audit:** credit procedure steps inside a test that has a step ([d5a94f8](https://github.com/doc-detective/doc-detective/commit/d5a94f85cfe9a299238a421aa0d2ef3ee59c963b))
+* **audit:** tell the reader how to cover a step or flag a false positive ([371e16a](https://github.com/doc-detective/doc-detective/commit/371e16af4303395a6c7fb9d6d683289e5ef1dc99))
+
+### Bug Fixes
+
+* **audit:** apply the unsafe rule to spec link and screenshot matches ([391b8d7](https://github.com/doc-detective/doc-detective/commit/391b8d778dfadb1686fcf9a07e9abd54dc1dc45d))
+* **audit:** check templates once per file type, and lead with custom notes ([1a1276c](https://github.com/doc-detective/doc-detective/commit/1a1276c43f9849ff42883368a71cb732180ac791))
+* **audit:** give each syntax its own key in the guidance ([2ab71ec](https://github.com/doc-detective/doc-detective/commit/2ab71ec601e87adcf4101f3a9832c734015894ff))
+* **audit:** give every syntax in a run a unique key ([db84317](https://github.com/doc-detective/doc-detective/commit/db8431709978cde4a315a00f59fef1bd5121e5b5))
+* **audit:** keep a custom file type custom when it's named like a built-in ([47ab260](https://github.com/doc-detective/doc-detective/commit/47ab260b4920b553ebf20d6b9a6f3f412c954925))
+* **audit:** keep a URL's password when its username is empty ([cdc2ccc](https://github.com/doc-detective/doc-detective/commit/cdc2ccc0be4b7f447abf8a0fa6196dd7887d491f))
+* **audit:** keep arrows in an item's text ([ba69559](https://github.com/doc-detective/doc-detective/commit/ba695598ddbcb2f2cf23d27833fbaba08323d64a))
+* **audit:** keep the reading after each comma opener ([ab59025](https://github.com/doc-detective/doc-detective/commit/ab590258b0b34c3ec2860281d85fcdc9ec77150c))
+* **audit:** keep URL credentials and drop unpaired comment markers ([1b2c910](https://github.com/doc-detective/doc-detective/commit/1b2c9107868bfbed6c705ee6714720328e7f3b37))
+* **audit:** keep verbs and AsciiDoc items the list finder dropped ([714044c](https://github.com/doc-detective/doc-detective/commit/714044ca4589cff94d3ffaaf023b80ccaa8315e1))
+* **audit:** keep word breaks, attached text, and code attributes ([087b5f3](https://github.com/doc-detective/doc-detective/commit/087b5f36b6d9eb54786c8d704c5839bc4ef5d902))
+* **audit:** mask the report, gate ID credit, and exit 2 on spec-only input ([25dde0e](https://github.com/doc-detective/doc-detective/commit/25dde0e2958c69733674f78143c870611613b335))
+* **audit:** match the runner on capture paths and disabled steps ([31a613f](https://github.com/doc-detective/doc-detective/commit/31a613f7aebc0c59f62f7c1601bc6f67f67e53b3))
+* **audit:** read `-` from stdin, as run and validate do ([ae6972c](https://github.com/doc-detective/doc-detective/commit/ae6972c0427517d53db6f4131e2321dbc6508b4f))
+* **audit:** read a bold verb with no label punctuation as the step ([6b8d86c](https://github.com/doc-detective/doc-detective/commit/6b8d86c53ef2908db8b484c78725180b142ef711))
+* **audit:** read a sentence without its adverb after every opener ([fe16ab8](https://github.com/doc-detective/doc-detective/commit/fe16ab884a50e38ffe7892bb6623ae0013804d70))
+* **audit:** read an item's text past a blank title or a code block ([1bcf0e9](https://github.com/doc-detective/doc-detective/commit/1bcf0e9d00bf04fb997d9ccf5444d1a6193809a8))
+* **audit:** read bold-led items as terms and handle adverbs and re- verbs ([b42c12b](https://github.com/doc-detective/doc-detective/commit/b42c12b679d92c800282c7771062cf3389094504))
+* **audit:** render the text report before masking it ([2604b5f](https://github.com/doc-detective/doc-detective/commit/2604b5f7a43cf58b61f9dd175c4eab5548ec6971))
+* **audit:** show only the guidance the report needs ([81f6c7a](https://github.com/doc-detective/doc-detective/commit/81f6c7a87944501dbd94652ea225942198b2228b))
+* **audit:** skip a file audit can't read, and cover AsciiDoc block tags ([8029763](https://github.com/doc-detective/doc-detective/commit/802976398383a234b906855bf281771b628874f8))
+* **audit:** skip AsciiDoc literal paragraphs, and read only <code> inside <pre> ([3063e79](https://github.com/doc-detective/doc-detective/commit/3063e793ff7d650aeb9850f92ee74ecb3e5c4ff1))
+* **audit:** strip a sequence word behind a comma opener ([b94b964](https://github.com/doc-detective/doc-detective/commit/b94b964db7d1e21c3b7f0bc6a720162a3fce1c41))
+* **audit:** strip every comment from an item's text ([d154519](https://github.com/doc-detective/doc-detective/commit/d15451921861f87bb41ece427f9e3c9fc723ffa3))
+* **audit:** strip whole emoji sequences and (Optional) before a bold lead-in ([c49df3c](https://github.com/doc-detective/doc-detective/commit/c49df3cd549132b7cf7263cdd8fa19ebd2bc8c00))
+* **audit:** tighten procedure and link coverage ([22df3ad](https://github.com/doc-detective/doc-detective/commit/22df3adeab089a573b077c2ae7e1445ef8706e37))
+* **autoRecord:** apply the CI default to pre-resolved tests ([3699ef9](https://github.com/doc-detective/doc-detective/commit/3699ef9daeaa32a80007f87cedefdf4ffb7e14a7))
+* **autoRecord:** default to off in CI when unset ([bc163fa](https://github.com/doc-detective/doc-detective/commit/bc163fa7538287ce99f4b2ffde77fea9f91a0caf))
+* **core:** keep fetched files away from concurrent temp sweeps ([568a5b1](https://github.com/doc-detective/doc-detective/commit/568a5b1ba802b78385d506604c715e96034319c6))
+* **core:** keep remote inputs' generated IDs stable ([ef58e98](https://github.com/doc-detective/doc-detective/commit/ef58e989e62acf3ed7f9414a0095181afd83d6c1))
+* **goTo:** bound the navigation by `timeout` and retry a stuck one at once ([cee06ce](https://github.com/doc-detective/doc-detective/commit/cee06ceaa6a38d29dfba0adeaa1f2305b3e2e242))
+* **goTo:** match a cleanup step's browser session the way the browser path does ([48ea92c](https://github.com/doc-detective/doc-detective/commit/48ea92ca8c9fd0a89d6b110064067152695cb112))
+* **goTo:** resolve a cleanup step's target session before skipping it ([f70492e](https://github.com/doc-detective/doc-detective/commit/f70492e9cebb1d87427daa36e7a4012ba93b62ab))
+* **goTo:** skip browser cleanup steps on a stuck navigation ([f95024e](https://github.com/doc-detective/doc-detective/commit/f95024e947caf7280d61b46db4406427c78dfb22))
+* **goTo:** skip only cleanup that drives the stuck browser ([87e46c1](https://github.com/doc-detective/doc-detective/commit/87e46c103d9dd4658d0c14737c3cbc223fcf09df))
+* **goTo:** stop the test on a stuck navigation whatever the routing ([6811212](https://github.com/doc-detective/doc-detective/commit/681121236ef8ec2f1fb9caebe7a5765527fcec9a))
+* **screenshot:** compare URL references from the fetched bytes ([004b99d](https://github.com/doc-detective/doc-detective/commit/004b99d5551a7a69a8b9adb206ac4bd29eebabed))
+
+## [5.9.0](https://github.com/doc-detective/doc-detective/compare/v5.8.0...v5.9.0) (2026-11-29)
+
+### Features
+
+* **compare:** compare each run with the previous one ([fd7410a](https://github.com/doc-detective/doc-detective/commit/fd7410a32dbe3e810d5cde23f538e8764e6afcc1))
+* **compare:** fail only on new failures with failOn ([045c62d](https://github.com/doc-detective/doc-detective/commit/045c62d4aefda7f485e728c5c678c618d0c7afb5))
+* **httpRequest:** check responses against an inline JSON Schema ([9b3bbb2](https://github.com/doc-detective/doc-detective/commit/9b3bbb2388a171af9206d1a43f4f7142415bcddf))
+* **reporters:** tag failures as new, already failing or fixed ([145445c](https://github.com/doc-detective/doc-detective/commit/145445c8a5174e90a55a7d2587724e7ca87e20af))
+
+### Bug Fixes
+
+* **compare:** describe exit codes under failOn new ([213525a](https://github.com/doc-detective/doc-detective/commit/213525acebe6d2522aec95dbb181cc942977c10a))
+* **compare:** load nothing when compareTo is false ([dbefafd](https://github.com/doc-detective/doc-detective/commit/dbefafd4035474a0299c9b1010e2e60cbc7b7a7f))
+* **hints:** match only generated test IDs, and freeze FAILURE_TAGS ([f1af85f](https://github.com/doc-detective/doc-detective/commit/f1af85f42b156cb7b6d4d1114f47b478d9c187a8))
+* **httpRequest:** check response schemas without applying defaults, and await async schemas ([756bf70](https://github.com/doc-detective/doc-detective/commit/756bf7086179cb36e5b5aec7553b37feaeba2391))
+* **httpRequest:** don't fill schema defaults into the response ([6a490ca](https://github.com/doc-detective/doc-detective/commit/6a490ca808e15e66b5f838c77f15cdc4ce6e7537))
+* **httpRequest:** enforce formats in the OpenAPI request-body check too ([1dc4c91](https://github.com/doc-detective/doc-detective/commit/1dc4c91a31afb678d19a0c02f40885781329fde9))
+* **httpRequest:** fail cleanly when a response schema is invalid ([095ed35](https://github.com/doc-detective/doc-detective/commit/095ed357111148d6e06866a25592c5f6bea481ba))
+* **httpRequest:** keep the compile error when ajv.errors is empty ([2039101](https://github.com/doc-detective/doc-detective/commit/2039101fe96a948056f1110123299f1f05ebe1db))
+* **httpRequest:** treat a resolved async schema check as valid for falsy bodies ([1745596](https://github.com/doc-detective/doc-detective/commit/174559666121e7dab3833e49fb8a5da19b270075))
+* **openapi:** keep falsy generated example values ([500abdf](https://github.com/doc-detective/doc-detective/commit/500abdf02cc3272226ed4419c8b30c85eaa71d96))
+* **openapi:** use schema defaults in generated examples ([59e5ad6](https://github.com/doc-detective/doc-detective/commit/59e5ad60a8fab59a52fc4c620e50596047f24817))
+
+## [5.8.0](https://github.com/doc-detective/doc-detective/compare/v5.7.0...v5.8.0) (2026-11-28)
+
+### Features
+
+* add a checkFile step that checks files and browser downloads ([43c6b0c](https://github.com/doc-detective/doc-detective/commit/43c6b0c74d1507b7f2db23de0320ca2e1c4541c6))
+* **cli:** add --overwrite-screenshots and overwriteScreenshots config ([a959e08](https://github.com/doc-detective/doc-detective/commit/a959e084b2a96ffb5926efb79433bac856a81c2f))
+* **detect:** built-in gherkin file type ([a336b7a](https://github.com/doc-detective/doc-detective/commit/a336b7a60878daf66cc5adc17e4083fd3123e371))
+* **mockRequest:** answer in sequence and replay HAR files ([6278ba3](https://github.com/doc-detective/doc-detective/commit/6278ba3833a7907a23e5333c4905d3148afcd3c0))
+* **reporters:** add a Cucumber JSON reporter ([fb34303](https://github.com/doc-detective/doc-detective/commit/fb343036dab96097b459dce55a56f50798e5bc93))
+* **runOn:** load `matrix` values from a JSON file or a sitemap ([5b70039](https://github.com/doc-detective/doc-detective/commit/5b70039906bb48045518b696eb1975d419f45b53))
+* **runOn:** run a test once per value with `matrix` ([5d46010](https://github.com/doc-detective/doc-detective/commit/5d46010b36b76f805f39cc20faa234ae1c9087dc))
+* **screenshot:** add `mask` to ignore changing areas when comparing ([74540e6](https://github.com/doc-detective/doc-detective/commit/74540e6d1ee1e1c6cc5658b3724c04ca7860db0d))
+* **screenshot:** add fullPage and animations to screenshot steps ([a509a3d](https://github.com/doc-detective/doc-detective/commit/a509a3ddce5976dab0c4ea9fce85fe072a04f0cb))
+* **screenshot:** add stable capture, capture-only style, and a fonts wait ([2d6753b](https://github.com/doc-detective/doc-detective/commit/2d6753b7a3e423003ab9af488a3307f1d15f0ddf))
+* **screenshot:** add threshold, maxDiffPixels, and diff images ([d91c18c](https://github.com/doc-detective/doc-detective/commit/d91c18c2cd0f81dc3c76225b8edaca1bc7ae93ed))
+
+### Bug Fixes
+
+* **app-surface:** treat `{ index }` app window selectors like a bare index ([52966ec](https://github.com/doc-detective/doc-detective/commit/52966ecf2a5c8bcdde8a143aee1e74d7186c1449))
+* **checkFile:** fail on an unreadable file and keep `$VAR` shorthands ([27b753e](https://github.com/doc-detective/doc-detective/commit/27b753ea72d3436c01ae684ef2afc8c5d32e55e8))
+* **common:** accept a markup `actions` string as a single action ([123aae1](https://github.com/doc-detective/doc-detective/commit/123aae14d584ca4e3d3c8b6a4c3092fc5d8e3296))
+* **config:** accept a string `extensions` on a fileType ([82deb99](https://github.com/doc-detective/doc-detective/commit/82deb9977cd9d489f294070c9b8a6d9aa87b82ad))
+* **detect:** dedent multi-line statement bodies before parsing ([1ac642a](https://github.com/doc-detective/doc-detective/commit/1ac642a2b531a6789b4fb40e1df72eac6732a8da))
+* **detect:** keep statement text out of the unparsed-statement warning ([67dee1c](https://github.com/doc-detective/doc-detective/commit/67dee1caaa79eabbf5a00a52117f790db69b90cc))
+* **detect:** keep the gherkin step regex linear ([fbe2f7e](https://github.com/doc-detective/doc-detective/commit/fbe2f7e69a0da16fa9333714ad5e74a0126300cc))
+* **detect:** report inline statements that don't parse ([4fe181d](https://github.com/doc-detective/doc-detective/commit/4fe181d68499c95e219f3f94462eb5bd9aab568b))
+* **detect:** run before and after files for inline test statements ([03b5f8f](https://github.com/doc-detective/doc-detective/commit/03b5f8fa187b40d8aa5c3d1834b663dc47abc84d))
+* **detect:** substitute a runShell fileType's `$1` with forward slashes on Windows ([20e4ef0](https://github.com/doc-detective/doc-detective/commit/20e4ef0b455dc80e88d7472328dfaab920dcc2aa))
+* **detect:** substitute a runShell fileType's `$1` without JSON escaping ([ecab7b8](https://github.com/doc-detective/doc-detective/commit/ecab7b85fb6c0cc158913d5d31f1094a6ac214be))
+* **dita:** type into a uicontrol by its accessible name ([c460c98](https://github.com/doc-detective/doc-detective/commit/c460c988f3a9847d698fad78944b9ec0f0126c97))
+* **docs:** fill array examples up to minItems in schema references ([c1ea010](https://github.com/doc-detective/doc-detective/commit/c1ea010b427e83dc9687ca477d6300accbc44522))
+* **find:** treat a string elementClass as one class for every target ([40c4682](https://github.com/doc-detective/doc-detective/commit/40c4682e693d025a3f6c3bcb9abbbc6ec40aa0d8))
+* **gherkin:** don't fold an ignored response status into the request ([db9cc3a](https://github.com/doc-detective/doc-detective/commit/db9cc3af439b79c8897732cf1f47ac60c59b673e))
+* **gherkin:** skip ignored emulation steps and keep quotes in fill-in selectors ([91ad990](https://github.com/doc-detective/doc-detective/commit/91ad990c1148878d7efd8b8467471332c6776d51))
+* **gherkin:** warn about a fill-in value with double quotes instead of mistyping it ([e208f97](https://github.com/doc-detective/doc-detective/commit/e208f977bcf004dadb1d1d005bab6625ecac2810))
+* **goTo:** require a full key after a leading `$$matrix.` in URLs ([53c5f04](https://github.com/doc-detective/doc-detective/commit/53c5f047bd6c6df0621250a58f372c896a817d8c))
+* **mockRequest:** escape brackets in a recorded HAR URL's pattern ([cc19cb9](https://github.com/doc-detective/doc-detective/commit/cc19cb99c4a87d15501c11c965a5e75dd9f89e3c))
+* **mockRequest:** fail on a malformed url pattern with harPath ([42702f5](https://github.com/doc-detective/doc-detective/commit/42702f51a7103a7bf7198ef98130db657c0eb582))
+* **mockRequest:** fail on unparsable HAR URLs and keep sequence bodies ([40ee5b3](https://github.com/doc-detective/doc-detective/commit/40ee5b334620a9cce4b39e03142d2c9f4e585d72))
+* **mockRequest:** keep response headers on requests a glob mock passes through ([9f0c234](https://github.com/doc-detective/doc-detective/commit/9f0c234d968882754aa7e93b8da451e5a3afe1b2))
+* **mockRequest:** name the method filter when no HAR entry matches ([8fd6249](https://github.com/doc-detective/doc-detective/commit/8fd62495351dc37ac83f73aa6291df8b29701735))
+* **process:** pass quoted args to cmd.exe intact under background.tty ([ba93459](https://github.com/doc-detective/doc-detective/commit/ba934598cf3fe3a723f9380f24c81d97f8dd70be))
+* **recording:** skip autoRecord in contexts with no session to record ([7d342f9](https://github.com/doc-detective/doc-detective/commit/7d342f9c8593c5e9453c91763aec2cd1629690cd))
+* **recording:** skip the sessionless autoRecord before spawning ffmpeg ([f265c99](https://github.com/doc-detective/doc-detective/commit/f265c99ede61b31b8e13b0f2af4543bc2c19426b))
+* **recording:** warn when the window can't fit Chrome's sharing bar ([478da09](https://github.com/doc-detective/doc-detective/commit/478da0915c8fda9d321cea26256fe7b73c8de491))
+* **record:** keep the viewport's size under Chrome's sharing bar ([a52fee4](https://github.com/doc-detective/doc-detective/commit/a52fee4fd7116efdd43939642c8180ebbb878f65))
+* **reporters:** base64-encode the recording path embedding ([521b658](https://github.com/doc-detective/doc-detective/commit/521b658add9b7bbf3aa7c773ce0afbbce969af79))
+* **reporters:** keep error_message to failed steps in the cucumber report ([603634a](https://github.com/doc-detective/doc-detective/commit/603634a7d6bc1176889d23c3ff3e851f6731e42e))
+* **reporters:** put a failed recording on the failed context step ([0d8e6a0](https://github.com/doc-detective/doc-detective/commit/0d8e6a027f37dff4b8a860a6d9d0c1e83d89939a))
+* **reporters:** report context failures, read only PNG screenshots, fix the cucumber output path ([34e7622](https://github.com/doc-detective/doc-detective/commit/34e76228122f31209075b10f8ba996e6f95dc447))
+* **retries:** read goTo targets before masking in the retry probe ([1c230ed](https://github.com/doc-detective/doc-detective/commit/1c230ed765a74345fa6d3f60ceab38eaa0ec94f0))
+* **retries:** retry a Chrome context whose goTo never left about:blank ([83f7e5b](https://github.com/doc-detective/doc-detective/commit/83f7e5bb9a7f127fef4107fc4337dfb27948db35))
+* **runCode:** join a relative path onto directory for unresolved steps ([b2b4ecc](https://github.com/doc-detective/doc-detective/commit/b2b4ecc488667f27a5b092e3c1086a59723e9f2e))
+* **runCode:** save output to the resolved path when directory is set ([373c5e1](https://github.com/doc-detective/doc-detective/commit/373c5e14f8824e60a0a06743e3ea3094c062bf0a))
+* **runOn:** keep the after-step marker on matrix steps ([8542c0b](https://github.com/doc-detective/doc-detective/commit/8542c0b2d566ee3be628caeefe2ab1d2dbcad006))
+* **runOn:** leave surrogate character references in a sitemap as written ([7d66b54](https://github.com/doc-detective/doc-detective/commit/7d66b543a84043285b886cd9c242ee47a71cfba4))
+* **runOn:** name an empty matrix file, and resolve it against its own folder ([c84359c](https://github.com/doc-detective/doc-detective/commit/c84359c3233ff5d8cfac5b2f6632d38b88314dd7))
+* **runOn:** split a long ADR sentence and reuse the whole-reference regex ([0c196e0](https://github.com/doc-detective/doc-detective/commit/0c196e04b56e74490856252601711d24c493c771))
+* **screenshot:** always remove capture-only style ([b80c418](https://github.com/doc-detective/doc-detective/commit/b80c4182976f32aeacfbd49a04b018ffce87b511))
+* **screenshot:** archive the reference bytes that were compared ([3b8b557](https://github.com/doc-detective/doc-detective/commit/3b8b557114f04c6a49b5b36645047df076a019fd))
+* **screenshot:** fit fullPage to both axes and keep the page frozen for geometry ([62a37bb](https://github.com/doc-detective/doc-detective/commit/62a37bbf1254aae0160667b165cd77b9b164fd06))
+* **screenshot:** keep crop and fullPage apart in the reference examples ([38718d8](https://github.com/doc-detective/doc-detective/commit/38718d8bc598b34e4f09b174db7e1d37bcfec2da))
+* **screenshot:** keep diff artifacts from repeated steps ([805d94f](https://github.com/doc-detective/doc-detective/commit/805d94fd8dc9e4e679e5e0a1d78a40cc4c590a17))
+* **screenshot:** keep each frame's scroll for whole-page live blurs ([11a11e9](https://github.com/doc-detective/doc-detective/commit/11a11e90924e053294ea8e1a6c153c1ae45a07fd))
+* **screenshot:** keep paused animations paused and recheck fit per capture ([e315273](https://github.com/doc-detective/doc-detective/commit/e3152738b3ca5cde309ae7db28cd64a9504880c4))
+* **screenshot:** keep recording checkpoints out of overwriteScreenshots ([7567990](https://github.com/doc-detective/doc-detective/commit/7567990e636d9d2d86d3a6a5f3b576449d5c6297))
+* **screenshot:** keep the capture style until geometry is read ([7fe07fa](https://github.com/doc-detective/doc-detective/commit/7fe07fae73cbe29ebedd5205cf1d1c1454950e52))
+* **screenshot:** name the real cause when a page won't fit ([3c085c2](https://github.com/doc-detective/doc-detective/commit/3c085c23ac593795092b7f461a6c762d382c1784))
+* **screenshot:** read annotation geometry before restoring the window ([caf8d46](https://github.com/doc-detective/doc-detective/commit/caf8d46aa9cf71f4448fcf61f870222f213e866c))
+* **screenshot:** recheck size after freezing even when the page first fits ([13a8743](https://github.com/doc-detective/doc-detective/commit/13a874325278328c6e3b6c4cb76db382d5a6bcae))
+* **screenshot:** recheck the page size after freezing animations ([c5d3bed](https://github.com/doc-detective/doc-detective/commit/c5d3bed3c52c73ab6d6fc2d05c04c2372e8a198c))
+* **screenshot:** restore the scroll after a native full-page capture ([6f01033](https://github.com/doc-detective/doc-detective/commit/6f01033eb727d7eafe87bfe0e8a3efa8a9f1dd2e))
+* **screenshot:** skip only on a proven screen cap; read scroll with rects ([6285c38](https://github.com/doc-detective/doc-detective/commit/6285c3864abbee5f6917d1d87858a3ce75c3b1e0))
+* **screenshot:** skip Safari full-page captures that can't fit the screen ([4722d8e](https://github.com/doc-detective/doc-detective/commit/4722d8e020b594630f5e799b3dd67c02dd23953d))
+* **screenshot:** unique diff artifact names and a run-folder fallback ([5836b6d](https://github.com/doc-detective/doc-detective/commit/5836b6dc301a932e7329be47cbb8d83ecae13269))
+* **surface:** file page-opened tabs under the opener's window ([60907b9](https://github.com/doc-detective/doc-detective/commit/60907b912ef1de7a248b562a4f0f4d092aec155c))
+
 ## [5.7.0](https://github.com/doc-detective/doc-detective/compare/v5.6.3...v5.7.0) (2026-11-26)
 
 ### Features

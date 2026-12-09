@@ -5,6 +5,7 @@ import { loadHeavyDep } from "../dist/runtime/loader.js";
 import assert from "node:assert/strict";
 import path from "node:path";
 import os from "node:os";
+import { freezeAllowanceMs } from "./freeze-allowance.js";
 
 const artifactPath = path.resolve("./test/core-artifacts");
 const config_base = JSON.parse(fs.readFileSync(`${artifactPath}/config.json`, "utf8"));
@@ -1387,11 +1388,16 @@ describe("Run tests successfully", function () {
     const hostPlatform = { win32: "windows", darwin: "mac" }[process.platform] ?? "linux";
     const headlessChrome = [{ platforms: [hostPlatform], browsers: { name: "chrome", headless: true } }];
 
+    // A default run outside CI: in CI, unset autoRecord is off (ADR 01251).
+    let savedCI;
     beforeEach(function () {
       tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "dd-auto-recording-"));
+      savedCI = process.env.CI;
+      delete process.env.CI;
     });
     afterEach(function () {
       fs.rmSync(tempDir, { recursive: true, force: true });
+      if (savedCI !== undefined) process.env.CI = savedCI;
     });
 
     it("reports a default run's recording on its context, with no synthetic step or marker", async function () {
@@ -1444,6 +1450,125 @@ describe("Run tests successfully", function () {
       assert.equal(context.result, "SKIPPED");
       assert.deepEqual(result.summary.contexts, { pass: 0, fail: 0, warning: 0, skipped: 1 });
     });
+  });
+
+  it("goTo FAILs a navigation that outlives `timeout` and retries on a fresh session (ADR 01252)", async function () {
+    const spec = {
+      tests: [
+        {
+          runOn: [
+            {
+              platforms: ["windows", "mac", "linux"],
+              browsers: [{ name: "chrome", headless: true }],
+            },
+          ],
+          steps: [{ goTo: { url: "http://localhost:8092/slow", timeout: 1000 } }],
+        },
+      ],
+    };
+    const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "goto-nav-timeout-"));
+    const tempFilePath = path.join(tempDir, "spec.json");
+    fs.writeFileSync(tempFilePath, JSON.stringify(spec, null, 2));
+    try {
+      const result = await runTests({ input: tempFilePath, outputDir: tempDir, logLevel: "silent", retries: 1 });
+      const context = result.specs[0].tests[0].contexts.find((c) => c.result !== "SKIPPED");
+      const [step] = context.steps;
+      assert.equal(context.result, "FAIL");
+      assert.equal(
+        step.resultDescription,
+        "Couldn't open URL: the page didn't load within `timeout` (1000 ms). Raise `timeout` if the page is slow."
+      );
+      assert.equal(context.retries, 1, "the timed-out navigation retried once on a fresh session");
+      // Wall-clock, so a Windows CI runner freeze (ADR 01105) could fail it.
+      // The message above already proves the timeout fired.
+      if (!freezeAllowanceMs(process.platform, process.env)) {
+        assert.ok(step.durationMs < 5000, `step took ${step.durationMs} ms`);
+      }
+    } finally {
+      fs.rmSync(tempDir, { recursive: true, force: true });
+    }
+  });
+
+  it("a timed-out navigation stops the test even under `onFail: continue` (ADR 01252)", async function () {
+    // The next step would queue behind the stuck navigate command.
+    const spec = {
+      tests: [
+        {
+          runOn: [
+            {
+              platforms: ["windows", "mac", "linux"],
+              browsers: [{ name: "chrome", headless: true }],
+            },
+          ],
+          steps: [
+            { goTo: { url: "http://localhost:8092/slow", timeout: 1000 }, onFail: [{ continue: true }] },
+            { runBrowserScript: { script: "return 1;" } },
+          ],
+        },
+      ],
+    };
+    const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "goto-nav-timeout-continue-"));
+    const tempFilePath = path.join(tempDir, "spec.json");
+    fs.writeFileSync(tempFilePath, JSON.stringify(spec, null, 2));
+    try {
+      const result = await runTests({ input: tempFilePath, outputDir: tempDir, logLevel: "silent", retries: 1, autoRecord: false });
+      const context = result.specs[0].tests[0].contexts.find((c) => c.result !== "SKIPPED");
+      assert.deepEqual(
+        context.steps.map((s) => s.result),
+        ["FAIL", "SKIPPED"],
+        JSON.stringify(context.steps.map((s) => s.resultDescription))
+      );
+      assert.equal(context.retries, 1);
+    } finally {
+      fs.rmSync(tempDir, { recursive: true, force: true });
+    }
+  });
+
+  it("a timed-out navigation skips browser cleanup steps but runs the rest (ADR 01252)", async function () {
+    const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "goto-nav-timeout-after-"));
+    fs.writeFileSync(
+      path.join(tempDir, "cleanup.json"),
+      JSON.stringify({
+        tests: [
+          {
+            steps: [
+              { runBrowserScript: { script: "return 1;" } },
+              { type: { keys: "x", surface: { process: "cleanup-proc" } } },
+              { runShell: "node -e 0" },
+            ],
+          },
+        ],
+      })
+    );
+    const spec = {
+      tests: [
+        {
+          after: "cleanup.json",
+          runOn: [
+            {
+              platforms: ["windows", "mac", "linux"],
+              browsers: [{ name: "chrome", headless: true }],
+            },
+          ],
+          steps: [{ goTo: { url: "http://localhost:8092/slow", timeout: 1000 } }],
+        },
+      ],
+    };
+    const tempFilePath = path.join(tempDir, "spec.json");
+    fs.writeFileSync(tempFilePath, JSON.stringify(spec, null, 2));
+    try {
+      const result = await runTests({ input: tempFilePath, outputDir: tempDir, logLevel: "silent", retries: 0, autoRecord: false });
+      const context = result.specs[0].tests[0].contexts.find((c) => c.result !== "SKIPPED");
+      const stuck = "Skipped: the browser is stuck on a navigation that outlived `timeout`.";
+      const descriptions = context.steps.map((s) => s.resultDescription);
+      assert.equal(context.steps[1].result, "SKIPPED", JSON.stringify(descriptions));
+      assert.equal(descriptions[1], stuck);
+      // A step that targets a process isn't held back by the stuck browser.
+      assert.notEqual(descriptions[2], stuck);
+      assert.equal(context.steps[3].result, "PASS", JSON.stringify(descriptions));
+    } finally {
+      fs.rmSync(tempDir, { recursive: true, force: true });
+    }
   });
 
   it("autoRecord config-level injects a synthetic recording end-to-end", async function () {

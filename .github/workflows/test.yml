@@ -7,8 +7,8 @@
 #                    semantic-release publishes)
 #
 # HERETTO_* secrets are only valuable on trusted contexts. The trust
-# decision lives in the caller: callers pass the real secret values on
-# trusted events (main push, manual dispatch, etc.) and pass empty
+# decision lives in the caller: npm-test.yaml passes the real secret values
+# on manual dispatch only, release.yml never (ADR 01248), and they pass empty
 # strings everywhere else. This workflow just plumbs whatever the caller
 # hands it into the test env, so an untrusted run never sees real
 # credentials.
@@ -48,7 +48,12 @@ jobs:
     continue-on-error: ${{ matrix.node == 26 }}
     timeout-minutes: 90
     strategy:
-      fail-fast: false
+      # On a pull request every cell runs to the end so the author sees every
+      # failure at once (and rerun-lost-runners.yml relies on that). On a release
+      # push one red cell already blocks the publish, so cancel the rest instead
+      # of letting them hold runners (ADR 01250). The node 26 cell's
+      # continue-on-error keeps its failure from cancelling anything.
+      fail-fast: ${{ github.event_name == 'push' }}
       matrix:
         os:
           - ubuntu-latest
@@ -292,7 +297,10 @@ jobs:
       # from the registry. `--reporter json` keeps coverage-final.json in the
       # uploaded artifact (CLI --reporter flags REPLACE .c8rc.json's reporters).
       - run: node scripts/merge-coverage.cjs raw-coverage/* --out coverage/tmp
+      # The merged union outgrew Node's default ~4 GB heap; the runner has 16 GB.
       - run: npx --no c8 report --temp-directory coverage/tmp --reporter json-summary --reporter json --reporter text --reporter lcov
+        env:
+          NODE_OPTIONS: --max-old-space-size=8192
       - run: npm run test:coverage:ratchet
 
       - if: always()

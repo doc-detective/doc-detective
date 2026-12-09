@@ -38,6 +38,17 @@ describe("docs-as-tests snippets", function () {
     );
   });
 
+  // Fern inserts a snippet with `page.replace(tag, snippet)`, so JavaScript
+  // reads `$$`, `$&`, "$`", and `$'` in it as replacement patterns.
+  it("keeps dollar signs intact through Fern's string replacement", function () {
+    const content = "`^[0-9]+$` '^a$' $$stdio.text $& $$$$ $$` $1 $HOME $\n";
+    const tag = '<Markdown src="x.mdx" />';
+    const page = `before\n${tag}\nafter`;
+    const published = page.replace(tag, renderVariants([{ name: "prose.md", content }]));
+    assert.ok(published.includes(`title="prose.md"\n${content}`), published);
+    assert.equal(published.split("before").length, 2, "the page must not be pasted into itself");
+  });
+
   it("leaves out modes and formats that the example doesn't have", function () {
     const out = renderVariants([{ name: "inline.rst", content: "x\n" }]);
     assert.doesNotMatch(out, /Prose|Detected|Standalone|Markdown/);

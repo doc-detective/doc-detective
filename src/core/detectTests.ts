@@ -11,7 +11,7 @@ import crypto from "node:crypto";
 import { validate } from "../common/src/validate.js";
 import { getLineNumber, getLineStarts, contentHash } from "../common/src/textUtils.js";
 import { readFile, resolvePaths } from "./files.js";
-import { log, fetchFile, spawnCommand, runConcurrent, summarizeSchemaErrors, shortJson } from "./utils.js";
+import { log, fetchFile, makeRunTempDir, spawnCommand, runConcurrent, summarizeSchemaErrors, shortJson } from "./utils.js";
 import { diag } from "../cliOutput.js";
 import { loadHerettoContent, createApiClient, createRestApiClient, findScenario, getResourceDependencies, DEFAULT_SCENARIO_NAME } from "./integrations/heretto.js";
 import { requireYaml } from "./lazyYaml.js";
@@ -214,7 +214,8 @@ async function isValidSourceFile({ config, files, source, allowedExtensions }: {
       return false;
     }
     for (const test of content.tests) {
-      if (test.before) {
+      // Inline `before`/`after` steps (ADR 01261) have no file to check.
+      if (typeof test.before === "string") {
         let beforePath = "";
         if (config.relativePathBase === "file") {
           beforePath = path.resolve(path.dirname(source), test.before);
@@ -231,7 +232,7 @@ async function isValidSourceFile({ config, files, source, allowedExtensions }: {
           return false;
         }
       }
-      if (test.after) {
+      if (typeof test.after === "string") {
         let afterPath = "";
         if (config.relativePathBase === "file") {
           afterPath = path.resolve(path.dirname(source), test.after);
@@ -353,7 +354,11 @@ async function qualifyFiles({ config }: { config: any }) {
   config._parsedFileCache = parsedFileCache;
   // Specs downloaded from a URL, for parseTests (ADR 01173). Non-enumerable,
   // like `_qualifiedFiles`, so local paths stay out of serialized config.
-  const remoteFiles = new Set<string>();
+  // Maps each run-owned copy to its download path, the stable identity that
+  // generated IDs use (the copy's folder is random).
+  const remoteFiles = new Map<string, string>();
+  // One run-owned copy per download, so an input listed twice still dedupes.
+  const remoteCopies = new Map<string, string>();
   Object.defineProperty(config, "_remoteFiles", { value: remoteFiles, configurable: true, writable: true });
 
   const toEntries = (value: any, phase: string) =>
@@ -465,8 +470,16 @@ async function qualifyFiles({ config }: { config: any }) {
       }
       // Success means a remote file was downloaded. parseTests resolves its
       // relative paths against outputDir, not the temporary download's folder.
-      source = fetch.path;
-      remoteFiles.add(path.resolve(source));
+      // parseTests reads it after more awaits, so it goes in a folder only
+      // this run owns: a concurrent run's cleanTemp() sweeps fetch.path.
+      let copy = remoteCopies.get(fetch.path!);
+      if (!copy) {
+        copy = path.resolve(makeRunTempDir(), path.basename(fetch.path!));
+        fs.writeFileSync(copy, fetch.data!);
+        remoteCopies.set(fetch.path!, copy);
+        remoteFiles.set(copy, fetch.path!);
+      }
+      source = copy;
     }
     // Check if source is a file or directory. One statSync, reused for both
     // predicates (the value is the same for a given path — no reason to pay two
@@ -612,7 +625,7 @@ function dropBeforeMarkers(content: any): void {
   }
 }
 
-// Merge a test's `before` and `after` files into its steps, tracking which
+// Merge a test's `before` and `after` steps (a file's, or inline) into its steps, tracking which
 // steps came from which, then validate each step. JSON/YAML specs and inline
 // test statements both route through here. It edits `content` in place.
 async function mergeBeforeAfter(config: any, file: string, content: any): Promise<void> {
@@ -631,45 +644,52 @@ async function mergeBeforeAfter(config: any, file: string, content: any): Promis
         }
       }
     }
-    if (test.before) {
-      const setup: any = await readFile({ fileURLOrPath: test.before });
-      if (setup?.tests?.[0]?.steps) {
-        // Tag before-steps with a non-enumerable marker, which spec_v3
-        // doesn't see. Scrub any forged _fromAfter from these authored
-        // steps first.
-        for (const step of setup.tests[0].steps) {
-          if (step && typeof step === "object") delete step._fromAfter;
-          Object.defineProperty(step, "_fromBefore", {
-            value: true,
-            enumerable: false,
-            writable: true,
-            configurable: true,
-          });
-        }
-        test.steps = setup.tests[0].steps.concat(test.steps);
+    // `before` and `after` are a spec path or inline steps (ADR 01261). Inline
+    // steps merge exactly like a file's, then leave the test so each step
+    // appears once. Clone them, so a YAML alias that reuses the same objects
+    // as another test's steps can't have its markers scrubbed there.
+    const stepsFrom = async (value: any) => {
+      if (Array.isArray(value)) return structuredClone(value);
+      const source: any = await readFile({ fileURLOrPath: value });
+      return source?.tests?.[0]?.steps;
+    };
+    const setupSteps = test.before ? await stepsFrom(test.before) : undefined;
+    const cleanupSteps = test.after ? await stepsFrom(test.after) : undefined;
+    if (Array.isArray(test.before)) delete test.before;
+    if (Array.isArray(test.after)) delete test.after;
+    if (setupSteps) {
+      // Tag before-steps with a non-enumerable marker, which spec_v3
+      // doesn't see. Scrub any forged _fromAfter from these authored
+      // steps first.
+      for (const step of setupSteps) {
+        if (step && typeof step === "object") delete step._fromAfter;
+        Object.defineProperty(step, "_fromBefore", {
+          value: true,
+          enumerable: false,
+          writable: true,
+          configurable: true,
+        });
       }
+      test.steps = setupSteps.concat(test.steps);
     }
-    if (test.after) {
-      const cleanup: any = await readFile({ fileURLOrPath: test.after });
-      if (cleanup?.tests?.[0]?.steps) {
-        // Tag cleanup steps so the runner hard-routes them: they execute
-        // after the test even when an earlier step failed, and a failing
-        // cleanup step doesn't cascade-skip later cleanup steps. Unlike
-        // _fromBefore (deleted at detection time), _fromAfter must reach
-        // runtime. Defined non-enumerable so it's invisible to contentHash
-        // (stepId stays identical to the unmarked step), object spreads, and
-        // JSON — it never affects hashing or the report.
-        for (const step of cleanup.tests[0].steps) {
-          if (step && typeof step === "object") delete step._fromBefore;
-          Object.defineProperty(step, "_fromAfter", {
-            value: true,
-            enumerable: false,
-            writable: true,
-            configurable: true,
-          });
-        }
-        test.steps = test.steps.concat(cleanup.tests[0].steps);
+    if (cleanupSteps) {
+      // Tag cleanup steps so the runner hard-routes them: they execute
+      // after the test even when an earlier step failed, and a failing
+      // cleanup step doesn't cascade-skip later cleanup steps. Unlike
+      // _fromBefore (deleted at detection time), _fromAfter must reach
+      // runtime. Defined non-enumerable so it's invisible to contentHash
+      // (stepId stays identical to the unmarked step), object spreads, and
+      // JSON — it never affects hashing or the report.
+      for (const step of cleanupSteps) {
+        if (step && typeof step === "object") delete step._fromBefore;
+        Object.defineProperty(step, "_fromAfter", {
+          value: true,
+          enumerable: false,
+          writable: true,
+          configurable: true,
+        });
       }
+      test.steps = test.steps.concat(cleanupSteps);
     }
   }
   // Validate each step
@@ -791,7 +811,7 @@ async function parseTests({ config, files }: { config: any; files: string[] }) {
       //   branch below) instead of getting a fresh UUID at resolution.
       // - testId fallbacks are `<specId>~<contentHash>` so the same test
       //   keeps the same ID across runs and machines.
-      if (!content.specId) content.specId = generateSpecId(file);
+      if (!content.specId) content.specId = generateSpecId(config._remoteFiles?.get(path.resolve(file)) ?? file);
       if (!content.contentPath) content.contentPath = file;
       // Internal phase marker (beforeAll / main / afterAll) so runSpecs can gate
       // execution as barriers. Stripped before reporting; never in public schema.
@@ -944,7 +964,7 @@ async function parseTests({ config, files }: { config: any; files: string[] }) {
       return content;
     } else {
       // Text content - use common's detectTests for parsing
-      let id = generateSpecId(file);
+      let id = generateSpecId(config._remoteFiles?.get(path.resolve(file)) ?? file);
       let spec: any = {
         specId: id,
         contentPath: file,

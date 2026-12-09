@@ -181,15 +181,27 @@ async function endRecording({
       recording.checkpoints;
     const entries = phantomCheckpoints?.entries ?? [];
     discardCheckpointStaging();
+    const screenInUse = recording.skipReason === "screenInUse";
+    if (screenInUse && !phantomCheckpoints) {
+      result.status = "SKIPPED";
+      result.description =
+        "Skipped: the recording never started, because another screen recording was running.";
+      return result;
+    }
     // Name the skip and its remedy accurately: a headless run needs a headed
-    // one, an existing target needs `overwrite` (or the file removed).
+    // one, an existing target needs `overwrite` (or the file removed), and a
+    // screen in use needs the other recording stopped first.
     const skipCause =
       recording.skipReason === "targetExists"
         ? `Skipped: the recording's target already exists`
+        : screenInUse
+        ? `Skipped: another screen recording was running`
         : `Skipped: the headless context wasn't recorded`;
     const refreshRemedy =
       recording.skipReason === "targetExists"
         ? `Delete it, or set \`overwrite\` to "true" or "aboveVariation", to refresh it.`
+        : screenInUse
+        ? `Stop the other recording before this one starts to refresh it.`
         : `Recording is skipped in headless mode; re-run headed to refresh it.`;
     // A dirty span (a step FAILed mid-span) or a span that captured nothing
     // has no evidence either way — report neither stale nor current.
@@ -394,6 +406,17 @@ async function endRecording({
           finish();
         });
       });
+
+      // ffmpeg creates the file with its first frame, and a capture can get none:
+      // macOS can starve one screen capture while another runs (ADR 01253).
+      if (!fs.existsSync(recording.tempPath)) {
+        result.status = "FAIL";
+        result.description =
+          "Couldn't save the recording: the screen capture produced no video, which can happen when another screen capture is running.";
+        dropHandle();
+        discardCheckpointStaging();
+        return result;
+      }
 
       // Pending-scale crops (app windows, phase A7): the rect is in native
       // driver units; scale it to capture pixels using the frame size parsed

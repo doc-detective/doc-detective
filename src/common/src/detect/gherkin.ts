@@ -3,7 +3,7 @@
  * Examples row of an Outline, becomes a `test <JSON>` comment, its steps, and a `test end`
  * comment, so the inline-statement handling in parseContent opens and closes each test. Each of
  * those nodes has a `sortIndex` inside the scenario's anchor, so Background steps replay inside
- * every test while keeping their real source spans (ADR 01233).
+ * every test while keeping their real source spans (ADR 01235).
  *
  * - A step is an `element` node with tag `step`. Its content is the text after the keyword.
  * - `#` comments are comment nodes. A `# test {...}` above a Scenario merges into its test, and
@@ -124,8 +124,9 @@ export function parseGherkin(content: string, filePath = "", warn: (message: str
     let ignoring = false;
     for (const item of [...featureBackground, ...ruleBackground, ...b.items]) {
       if (!isStep(item)) {
-        if (/^test\s+ignore\s+start\b/.test(item.content ?? "")) ignoring = true;
-        else if (/^test\s+ignore\s+end\b/.test(item.content ?? "")) ignoring = false;
+        // Only comments land here, and a comment always has content.
+        if (/^test\s+ignore\s+start\b/.test(item.content!)) ignoring = true;
+        else if (/^test\s+ignore\s+end\b/.test(item.content!)) ignoring = false;
         list.push({ ...item });
         continue;
       }

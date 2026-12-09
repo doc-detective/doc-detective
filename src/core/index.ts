@@ -1,4 +1,4 @@
-import { setConfig, getAvailableApps } from "./config.js";
+import { setConfig, applyCiAutoRecordDefault, getAvailableApps } from "./config.js";
 import { detectTests } from "./detectTests.js";
 import { resolveTests } from "./resolveTests.js";
 import { log, cleanTemp, applyVerifiedMarkers, applyBadgeAnchoredTests, deepMerge, replaceEnvs } from "./utils.js";
@@ -21,6 +21,7 @@ import {
   flushRunTelemetry as awaitTelemetryFlush,
 } from "./telemLite.js";
 import { readFile, resolvePaths } from "./files.js";
+import { compareWithEarlierRun } from "./compareRuns.js";
 import { displayPath } from "../cliOutput.js";
 
 export { runTests, getRunner, detectTests, detectAndResolveTests, resolveTests, readFile, resolvePaths, awaitTelemetryFlush };
@@ -120,6 +121,8 @@ async function runTestsAndReport(config: any, options: any) {
     // exercised here. Left un-ignored since most of this line IS covered;
     // the residual branch is a known, tracked gap, not annotated dead code.
     config = deepMerge(resolvedTests.config || {}, config || {});
+    // Pre-resolved tests skip setConfig, so apply its CI default here too.
+    applyCiAutoRecordDefault(config);
     resolvedTests.config = config;
   }
 
@@ -453,6 +456,9 @@ async function runTestsAndReport(config: any, options: any) {
     // Run test specs locally
     results = await runSpecs({ resolvedTests });
   }
+  // Compare with an earlier run before any reporter reads the results (ADR
+  // 01244). A run that matched nothing has no runId and nothing to compare.
+  if (results?.runId) compareWithEarlierRun(resolvedTests.config ?? config, results);
   // The full results tree is a debug-only dump — the reporters (terminal
   // summary, json/runFolder files) already render results for the user, and at
   // the default `info` level this pretty-printed tree floods the terminal with

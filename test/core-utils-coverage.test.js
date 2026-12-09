@@ -101,6 +101,12 @@ describe("classifyStepFailure", function () {
       "connect ECONNREFUSED 127.0.0.1:4723",
       "invalid session id",
       "The browser never left its initial blank document (data:,): navigation didn't take.",
+      "Couldn't find `go`, which `go` code needs. Install Go and add it to your PATH.",
+      "Couldn't run `csharp` code. It needs the .NET SDK 10 or later, and `dotnet` is 8.0.100. Update it.",
+      "Couldn't download Go 1.27.4 from `https://go.dev/dl/go.tar.gz`: the connection timed out. Check your network, or install Go and add it to your PATH.",
+      "Couldn't install Go 1.27.4. The download's checksum doesn't match the expected one, so Doc Detective deleted it.",
+      "Couldn't install `lua@5.4` with mise: lua not found in mise tool registry.",
+      "Couldn't find `cc`, which Rust needs on macOS to link programs. Install the Xcode command line tools with `xcode-select --install`.",
     ]) {
       assert.deepEqual(classifyStepFailure({ result: "FAIL", resultDescription }), { resultCode: "environment" }, resultDescription);
     }
@@ -592,6 +598,11 @@ describe("core/utils coverage", function () {
       else process.env.DD_TEST_VAL = prevVal;
       if (prevObj === undefined) delete process.env.DD_TEST_OBJ;
       else process.env.DD_TEST_OBJ = prevObj;
+    });
+    it("inserts a value with $& / $$ / $` / $' literally", function () {
+      process.env.DD_TEST_VAL = "a$&b$$c$`d$'e";
+      assert.equal(replaceEnvs("$DD_TEST_VAL"), "a$&b$$c$`d$'e");
+      assert.equal(replaceEnvs("x-$DD_TEST_VAL-y"), "x-a$&b$$c$`d$'e-y");
     });
     it("returns falsy input unchanged", function () {
       assert.equal(replaceEnvs(""), "");
@@ -1492,6 +1503,16 @@ describe("core/utils coverage", function () {
         }),
         null
       );
+    });
+
+    it("retries a session whose navigation timed out without probing it", async function () {
+      // A goTo whose navigation outlived its `timeout` marks the session
+      // (ADR 01252). Its probes would queue behind the stuck navigate command,
+      // so they must not run.
+      const hangs = () => new Promise(() => {});
+      const stalled = { state: { navigationTimedOut: true }, getPageSource: hangs, getUrl: hangs };
+      assert.equal(await classifyContextRetry([stalled]), "navigation-timed-out");
+      assert.equal(await classifyContextRetry([alive(REAL), stalled]), "navigation-timed-out");
     });
 
     it("reads a goTo step's target, normalized, unless the step was skipped", function () {

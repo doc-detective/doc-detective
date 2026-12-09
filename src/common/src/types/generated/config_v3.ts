@@ -727,6 +727,10 @@ export interface Config {
    */
   outputDir?: string;
   /**
+   * The earlier run's results to compare this run's with, so each failing context reads as new or already failing, and each passing context that failed before reads as fixed. `previous` compares with the newest other run folder under `<outputDir>/.doc-detective/runs/` that holds `testResults.json`. A path names a results JSON file, or a folder that holds `testResults.json`. `false` turns comparison off. Contexts match by spec ID, test ID, and context ID, and only between runs of the same Doc Detective major version. Defaults to `previous`.
+   */
+  compareTo?: false | string;
+  /**
    * Reporters to use when emitting test results: `terminal`, `json`, `html`, `runFolder`, `junit` (JUnit XML for CI test-summary widgets, written as `junit.xml` in the output directory), `markdown` (a run summary for CI job summaries and merge request comments, written as `doc-detective-summary.md` in the output directory), and `cucumber` (Cucumber JSON for test-management tools such as Xray and Allure, written as `cucumber.json` in the output directory). The `runFolder` reporter (on by default) archives each run's results as `<outputDir>/.doc-detective/runs/<runId>/testResults.json`, beside any screenshots the run captured, in addition to the flat output the `json` reporter writes. Reporters are a CLI feature: the JavaScript API's `runTests()` returns results and ignores this setting.
    */
   reporters?: ("terminal" | "json" | "html" | "runFolder" | "junit" | "markdown" | "cucumber")[];
@@ -829,7 +833,7 @@ export interface Config {
   autoScreenshot?: boolean;
   annotationDefaults?: AnnotationDefaults;
   /**
-   * Defaults to `true`. Records a video of every context that drives a browser, native app, or device: headless Chrome with the `browser` engine, which captures its tab; headed browsers and desktop apps with the `ffmpeg` engine; and Android and iOS devices on the device. Headless Firefox runs headed so it can be recorded, when the host can capture the screen. The recording wraps the whole context, alongside any explicit `record` steps; in headless Chrome, an explicit `record` step replaces it. Left unset, a context the host can't record isn't recorded, and a recording that can't start is SKIPPED. `true` is strict: a recording the host can't make is SKIPPED, and one that fails to start fails. Videos are saved in the per-run artifact directory (`<outputDir>/.doc-detective/runs/<runId>/`) under the nested resource tree (for example, `specs/<specId>/tests/<testId>/contexts/<contextId>/recordings/<contextId>.mp4`), so the same context lands on the same relative path in every run's folder for run-over-run comparison. While this is on, the `runFolder` reporter runs even if `reporters` leaves it out. Set `false` to turn it off. Specs and tests can override this value with their own `autoRecord` fields (test level wins over spec level, which wins over config level). Equivalent to `--auto-record` and `--no-auto-record` on the CLI.
+   * Defaults to `true`, and to `false` in CI (when the `CI` environment variable is non-empty). Records a video of every context that drives a browser, native app, or device: headless Chrome with the `browser` engine, which captures its tab; headed browsers and desktop apps with the `ffmpeg` engine; and Android and iOS devices on the device. Headless Firefox runs headed so it can be recorded, when the host can capture the screen. The recording wraps the whole context, alongside any explicit `record` steps; in headless Chrome, an explicit `record` step replaces it, and on macOS so does an explicit `record` step that uses the `ffmpeg` engine. Left unset outside CI, a context the host can't record isn't recorded, and a recording that can't start is SKIPPED. `true` is strict: a recording the host can't make is SKIPPED, and one that fails to start fails. Videos are saved in the per-run artifact directory (`<outputDir>/.doc-detective/runs/<runId>/`) under the nested resource tree (for example, `specs/<specId>/tests/<testId>/contexts/<contextId>/recordings/<contextId>.mp4`), so the same context lands on the same relative path in every run's folder for run-over-run comparison. While this is on, the `runFolder` reporter runs even if `reporters` leaves it out. Set `false` to turn it off. Specs and tests can override this value with their own `autoRecord` fields (test level wins over spec level, which wins over config level). Equivalent to `--auto-record` and `--no-auto-record` on the CLI.
    */
   autoRecord?: boolean;
   /**
@@ -841,9 +845,388 @@ export interface Config {
    */
   exitOnFail?: boolean;
   /**
+   * Which failures make the CLI exit `1`. `any`: any failed spec exits `1`. `new`: the run exits `1` only when a failure is new since the run it was compared with (see `compareTo`). With no comparison, every failure counts as new. `exitOnFail: false` still wins. The report lists every failure either way.
+   */
+  failOn?: "any" | "new";
+  /**
    * Default shell for `runShell` steps (and `runCode`'s shell-based execution). `runShell` steps can override this value with their own `shell` field. `cmd` and `powershell` are only supported on Windows. On Windows, `bash` resolves to Git Bash, which Doc Detective installs automatically if it isn't present.
    */
   shell?: "bash" | "cmd" | "powershell";
+  /**
+   * Where `runCode` gets a language's toolchain, such as Go or a JDK. `auto` uses the one on `PATH`, and when it's missing or too old, uses Doc Detective's copy, downloading it into the cache the first time. `installed` uses only what's on `PATH` and never downloads. `managed` ignores `PATH` and always uses Doc Detective's copy, so every machine runs the same version. `bash`, and languages from `codeLanguages` without `tools`, still come from the machine. Unless this is `installed`, a missing `requires` command that a Doc Detective toolchain provides is downloaded too.
+   */
+  codeToolchains?: "auto" | "installed" | "managed";
+  /**
+   * Languages `runCode` can run, by name. A key that's a built-in language's name changes how that language runs. Any other key adds a language, and needs `file` and `run`.
+   */
+  codeLanguages?: {
+    /**
+     * How `runCode` runs a language. In `compile` and `run`, `{file}` is the code's file, `{dir}` is its temporary folder, and `{output}` is where to write a program, with `.exe` on Windows. Each is an absolute path, quoted when needed. The commands run in `bash`, Git Bash on Windows.
+     */
+    bash?: {
+      /**
+       * File name to save the code under, with its extension and no folder, like `main.lua`. Letters, digits, `.`, `_`, `-`, and `+` only.
+       */
+      file?: string;
+      /**
+       * Command that runs the code. The step's `args` follow it. On a built-in language, it replaces the built-in's compile command too.
+       */
+      run?: string;
+      /**
+       * Command to run before `run`. If it returns a non-zero exit code, the step fails and `run` doesn't run.
+       */
+      compile?: string;
+      /**
+       * Tools Doc Detective installs with mise for this language, as `name@version`, like `lua@5.4`. They go first on `PATH` for the language's steps, ahead of any other version. Ignored when `codeToolchains` is `installed`.
+       *
+       * @minItems 1
+       */
+      tools?: [string, ...string[]];
+    };
+    /**
+     * How `runCode` runs a language. In `compile` and `run`, `{file}` is the code's file, `{dir}` is its temporary folder, and `{output}` is where to write a program, with `.exe` on Windows. Each is an absolute path, quoted when needed. The commands run in `bash`, Git Bash on Windows.
+     */
+    c?: {
+      /**
+       * File name to save the code under, with its extension and no folder, like `main.lua`. Letters, digits, `.`, `_`, `-`, and `+` only.
+       */
+      file?: string;
+      /**
+       * Command that runs the code. The step's `args` follow it. On a built-in language, it replaces the built-in's compile command too.
+       */
+      run?: string;
+      /**
+       * Command to run before `run`. If it returns a non-zero exit code, the step fails and `run` doesn't run.
+       */
+      compile?: string;
+      /**
+       * Tools Doc Detective installs with mise for this language, as `name@version`, like `lua@5.4`. They go first on `PATH` for the language's steps, ahead of any other version. Ignored when `codeToolchains` is `installed`.
+       *
+       * @minItems 1
+       */
+      tools?: [string, ...string[]];
+    };
+    /**
+     * How `runCode` runs a language. In `compile` and `run`, `{file}` is the code's file, `{dir}` is its temporary folder, and `{output}` is where to write a program, with `.exe` on Windows. Each is an absolute path, quoted when needed. The commands run in `bash`, Git Bash on Windows.
+     */
+    cpp?: {
+      /**
+       * File name to save the code under, with its extension and no folder, like `main.lua`. Letters, digits, `.`, `_`, `-`, and `+` only.
+       */
+      file?: string;
+      /**
+       * Command that runs the code. The step's `args` follow it. On a built-in language, it replaces the built-in's compile command too.
+       */
+      run?: string;
+      /**
+       * Command to run before `run`. If it returns a non-zero exit code, the step fails and `run` doesn't run.
+       */
+      compile?: string;
+      /**
+       * Tools Doc Detective installs with mise for this language, as `name@version`, like `lua@5.4`. They go first on `PATH` for the language's steps, ahead of any other version. Ignored when `codeToolchains` is `installed`.
+       *
+       * @minItems 1
+       */
+      tools?: [string, ...string[]];
+    };
+    /**
+     * How `runCode` runs a language. In `compile` and `run`, `{file}` is the code's file, `{dir}` is its temporary folder, and `{output}` is where to write a program, with `.exe` on Windows. Each is an absolute path, quoted when needed. The commands run in `bash`, Git Bash on Windows.
+     */
+    csharp?: {
+      /**
+       * File name to save the code under, with its extension and no folder, like `main.lua`. Letters, digits, `.`, `_`, `-`, and `+` only.
+       */
+      file?: string;
+      /**
+       * Command that runs the code. The step's `args` follow it. On a built-in language, it replaces the built-in's compile command too.
+       */
+      run?: string;
+      /**
+       * Command to run before `run`. If it returns a non-zero exit code, the step fails and `run` doesn't run.
+       */
+      compile?: string;
+      /**
+       * Tools Doc Detective installs with mise for this language, as `name@version`, like `lua@5.4`. They go first on `PATH` for the language's steps, ahead of any other version. Ignored when `codeToolchains` is `installed`.
+       *
+       * @minItems 1
+       */
+      tools?: [string, ...string[]];
+    };
+    /**
+     * How `runCode` runs a language. In `compile` and `run`, `{file}` is the code's file, `{dir}` is its temporary folder, and `{output}` is where to write a program, with `.exe` on Windows. Each is an absolute path, quoted when needed. The commands run in `bash`, Git Bash on Windows.
+     */
+    go?: {
+      /**
+       * File name to save the code under, with its extension and no folder, like `main.lua`. Letters, digits, `.`, `_`, `-`, and `+` only.
+       */
+      file?: string;
+      /**
+       * Command that runs the code. The step's `args` follow it. On a built-in language, it replaces the built-in's compile command too.
+       */
+      run?: string;
+      /**
+       * Command to run before `run`. If it returns a non-zero exit code, the step fails and `run` doesn't run.
+       */
+      compile?: string;
+      /**
+       * Tools Doc Detective installs with mise for this language, as `name@version`, like `lua@5.4`. They go first on `PATH` for the language's steps, ahead of any other version. Ignored when `codeToolchains` is `installed`.
+       *
+       * @minItems 1
+       */
+      tools?: [string, ...string[]];
+    };
+    /**
+     * How `runCode` runs a language. In `compile` and `run`, `{file}` is the code's file, `{dir}` is its temporary folder, and `{output}` is where to write a program, with `.exe` on Windows. Each is an absolute path, quoted when needed. The commands run in `bash`, Git Bash on Windows.
+     */
+    java?: {
+      /**
+       * File name to save the code under, with its extension and no folder, like `main.lua`. Letters, digits, `.`, `_`, `-`, and `+` only.
+       */
+      file?: string;
+      /**
+       * Command that runs the code. The step's `args` follow it. On a built-in language, it replaces the built-in's compile command too.
+       */
+      run?: string;
+      /**
+       * Command to run before `run`. If it returns a non-zero exit code, the step fails and `run` doesn't run.
+       */
+      compile?: string;
+      /**
+       * Tools Doc Detective installs with mise for this language, as `name@version`, like `lua@5.4`. They go first on `PATH` for the language's steps, ahead of any other version. Ignored when `codeToolchains` is `installed`.
+       *
+       * @minItems 1
+       */
+      tools?: [string, ...string[]];
+    };
+    /**
+     * How `runCode` runs a language. In `compile` and `run`, `{file}` is the code's file, `{dir}` is its temporary folder, and `{output}` is where to write a program, with `.exe` on Windows. Each is an absolute path, quoted when needed. The commands run in `bash`, Git Bash on Windows.
+     */
+    javascript?: {
+      /**
+       * File name to save the code under, with its extension and no folder, like `main.lua`. Letters, digits, `.`, `_`, `-`, and `+` only.
+       */
+      file?: string;
+      /**
+       * Command that runs the code. The step's `args` follow it. On a built-in language, it replaces the built-in's compile command too.
+       */
+      run?: string;
+      /**
+       * Command to run before `run`. If it returns a non-zero exit code, the step fails and `run` doesn't run.
+       */
+      compile?: string;
+      /**
+       * Tools Doc Detective installs with mise for this language, as `name@version`, like `lua@5.4`. They go first on `PATH` for the language's steps, ahead of any other version. Ignored when `codeToolchains` is `installed`.
+       *
+       * @minItems 1
+       */
+      tools?: [string, ...string[]];
+    };
+    /**
+     * How `runCode` runs a language. In `compile` and `run`, `{file}` is the code's file, `{dir}` is its temporary folder, and `{output}` is where to write a program, with `.exe` on Windows. Each is an absolute path, quoted when needed. The commands run in `bash`, Git Bash on Windows.
+     */
+    kotlin?: {
+      /**
+       * File name to save the code under, with its extension and no folder, like `main.lua`. Letters, digits, `.`, `_`, `-`, and `+` only.
+       */
+      file?: string;
+      /**
+       * Command that runs the code. The step's `args` follow it. On a built-in language, it replaces the built-in's compile command too.
+       */
+      run?: string;
+      /**
+       * Command to run before `run`. If it returns a non-zero exit code, the step fails and `run` doesn't run.
+       */
+      compile?: string;
+      /**
+       * Tools Doc Detective installs with mise for this language, as `name@version`, like `lua@5.4`. They go first on `PATH` for the language's steps, ahead of any other version. Ignored when `codeToolchains` is `installed`.
+       *
+       * @minItems 1
+       */
+      tools?: [string, ...string[]];
+    };
+    /**
+     * How `runCode` runs a language. In `compile` and `run`, `{file}` is the code's file, `{dir}` is its temporary folder, and `{output}` is where to write a program, with `.exe` on Windows. Each is an absolute path, quoted when needed. The commands run in `bash`, Git Bash on Windows.
+     */
+    php?: {
+      /**
+       * File name to save the code under, with its extension and no folder, like `main.lua`. Letters, digits, `.`, `_`, `-`, and `+` only.
+       */
+      file?: string;
+      /**
+       * Command that runs the code. The step's `args` follow it. On a built-in language, it replaces the built-in's compile command too.
+       */
+      run?: string;
+      /**
+       * Command to run before `run`. If it returns a non-zero exit code, the step fails and `run` doesn't run.
+       */
+      compile?: string;
+      /**
+       * Tools Doc Detective installs with mise for this language, as `name@version`, like `lua@5.4`. They go first on `PATH` for the language's steps, ahead of any other version. Ignored when `codeToolchains` is `installed`.
+       *
+       * @minItems 1
+       */
+      tools?: [string, ...string[]];
+    };
+    /**
+     * How `runCode` runs a language. In `compile` and `run`, `{file}` is the code's file, `{dir}` is its temporary folder, and `{output}` is where to write a program, with `.exe` on Windows. Each is an absolute path, quoted when needed. The commands run in `bash`, Git Bash on Windows.
+     */
+    powershell?: {
+      /**
+       * File name to save the code under, with its extension and no folder, like `main.lua`. Letters, digits, `.`, `_`, `-`, and `+` only.
+       */
+      file?: string;
+      /**
+       * Command that runs the code. The step's `args` follow it. On a built-in language, it replaces the built-in's compile command too.
+       */
+      run?: string;
+      /**
+       * Command to run before `run`. If it returns a non-zero exit code, the step fails and `run` doesn't run.
+       */
+      compile?: string;
+      /**
+       * Tools Doc Detective installs with mise for this language, as `name@version`, like `lua@5.4`. They go first on `PATH` for the language's steps, ahead of any other version. Ignored when `codeToolchains` is `installed`.
+       *
+       * @minItems 1
+       */
+      tools?: [string, ...string[]];
+    };
+    /**
+     * How `runCode` runs a language. In `compile` and `run`, `{file}` is the code's file, `{dir}` is its temporary folder, and `{output}` is where to write a program, with `.exe` on Windows. Each is an absolute path, quoted when needed. The commands run in `bash`, Git Bash on Windows.
+     */
+    python?: {
+      /**
+       * File name to save the code under, with its extension and no folder, like `main.lua`. Letters, digits, `.`, `_`, `-`, and `+` only.
+       */
+      file?: string;
+      /**
+       * Command that runs the code. The step's `args` follow it. On a built-in language, it replaces the built-in's compile command too.
+       */
+      run?: string;
+      /**
+       * Command to run before `run`. If it returns a non-zero exit code, the step fails and `run` doesn't run.
+       */
+      compile?: string;
+      /**
+       * Tools Doc Detective installs with mise for this language, as `name@version`, like `lua@5.4`. They go first on `PATH` for the language's steps, ahead of any other version. Ignored when `codeToolchains` is `installed`.
+       *
+       * @minItems 1
+       */
+      tools?: [string, ...string[]];
+    };
+    /**
+     * How `runCode` runs a language. In `compile` and `run`, `{file}` is the code's file, `{dir}` is its temporary folder, and `{output}` is where to write a program, with `.exe` on Windows. Each is an absolute path, quoted when needed. The commands run in `bash`, Git Bash on Windows.
+     */
+    ruby?: {
+      /**
+       * File name to save the code under, with its extension and no folder, like `main.lua`. Letters, digits, `.`, `_`, `-`, and `+` only.
+       */
+      file?: string;
+      /**
+       * Command that runs the code. The step's `args` follow it. On a built-in language, it replaces the built-in's compile command too.
+       */
+      run?: string;
+      /**
+       * Command to run before `run`. If it returns a non-zero exit code, the step fails and `run` doesn't run.
+       */
+      compile?: string;
+      /**
+       * Tools Doc Detective installs with mise for this language, as `name@version`, like `lua@5.4`. They go first on `PATH` for the language's steps, ahead of any other version. Ignored when `codeToolchains` is `installed`.
+       *
+       * @minItems 1
+       */
+      tools?: [string, ...string[]];
+    };
+    /**
+     * How `runCode` runs a language. In `compile` and `run`, `{file}` is the code's file, `{dir}` is its temporary folder, and `{output}` is where to write a program, with `.exe` on Windows. Each is an absolute path, quoted when needed. The commands run in `bash`, Git Bash on Windows.
+     */
+    rust?: {
+      /**
+       * File name to save the code under, with its extension and no folder, like `main.lua`. Letters, digits, `.`, `_`, `-`, and `+` only.
+       */
+      file?: string;
+      /**
+       * Command that runs the code. The step's `args` follow it. On a built-in language, it replaces the built-in's compile command too.
+       */
+      run?: string;
+      /**
+       * Command to run before `run`. If it returns a non-zero exit code, the step fails and `run` doesn't run.
+       */
+      compile?: string;
+      /**
+       * Tools Doc Detective installs with mise for this language, as `name@version`, like `lua@5.4`. They go first on `PATH` for the language's steps, ahead of any other version. Ignored when `codeToolchains` is `installed`.
+       *
+       * @minItems 1
+       */
+      tools?: [string, ...string[]];
+    };
+    /**
+     * How `runCode` runs a language. In `compile` and `run`, `{file}` is the code's file, `{dir}` is its temporary folder, and `{output}` is where to write a program, with `.exe` on Windows. Each is an absolute path, quoted when needed. The commands run in `bash`, Git Bash on Windows.
+     */
+    typescript?: {
+      /**
+       * File name to save the code under, with its extension and no folder, like `main.lua`. Letters, digits, `.`, `_`, `-`, and `+` only.
+       */
+      file?: string;
+      /**
+       * Command that runs the code. The step's `args` follow it. On a built-in language, it replaces the built-in's compile command too.
+       */
+      run?: string;
+      /**
+       * Command to run before `run`. If it returns a non-zero exit code, the step fails and `run` doesn't run.
+       */
+      compile?: string;
+      /**
+       * Tools Doc Detective installs with mise for this language, as `name@version`, like `lua@5.4`. They go first on `PATH` for the language's steps, ahead of any other version. Ignored when `codeToolchains` is `installed`.
+       *
+       * @minItems 1
+       */
+      tools?: [string, ...string[]];
+    };
+    [k: string]:
+      | ({
+          /**
+           * File name to save the code under, with its extension and no folder, like `main.lua`. Letters, digits, `.`, `_`, `-`, and `+` only.
+           */
+          file?: string;
+          /**
+           * Command that runs the code. The step's `args` follow it. On a built-in language, it replaces the built-in's compile command too.
+           */
+          run?: string;
+          /**
+           * Command to run before `run`. If it returns a non-zero exit code, the step fails and `run` doesn't run.
+           */
+          compile?: string;
+          /**
+           * Tools Doc Detective installs with mise for this language, as `name@version`, like `lua@5.4`. They go first on `PATH` for the language's steps, ahead of any other version. Ignored when `codeToolchains` is `installed`.
+           *
+           * @minItems 1
+           */
+          tools?: [string, ...string[]];
+        } & {
+          [k: string]: unknown;
+        })
+      | {
+          /**
+           * File name to save the code under, with its extension and no folder, like `main.lua`. Letters, digits, `.`, `_`, `-`, and `+` only.
+           */
+          file?: string;
+          /**
+           * Command that runs the code. The step's `args` follow it. On a built-in language, it replaces the built-in's compile command too.
+           */
+          run?: string;
+          /**
+           * Command to run before `run`. If it returns a non-zero exit code, the step fails and `run` doesn't run.
+           */
+          compile?: string;
+          /**
+           * Tools Doc Detective installs with mise for this language, as `name@version`, like `lua@5.4`. They go first on `PATH` for the language's steps, ahead of any other version. Ignored when `codeToolchains` is `installed`.
+           *
+           * @minItems 1
+           */
+          tools?: [string, ...string[]];
+        }
+      | undefined;
+  };
   /**
    * Directory for lazy-installed runtime assets (heavy npm packages, browser binaries, ffmpeg). Defaults to `$XDG_CACHE_HOME/doc-detective` (`%LOCALAPPDATA%\doc-detective` on Windows), or `~/.cache/doc-detective`. An existing `~/.doc-detective` keeps being used. A relative path resolves against the config file. `DOC_DETECTIVE_CACHE_DIR` and `--cache-dir` override it, in that order.
    */
@@ -1120,7 +1503,7 @@ export interface DeviceDescriptor {
  */
 export interface InlineStatementDefinition {
   /**
-   * Nodes to read as statements. Each node's text must start with `test`, `test start`, `test end`, `test ignore start`, `test ignore end`, or `step`. `"comment"` reads every comment.
+   * Nodes to read as statements. Each node's text must start with `test`, `test start`, `test end`, `test ignore start`, `test ignore end`, or `step`, or be `procedure`, which marks the next list as a procedure for `audit`. `"comment"` reads every comment.
    *
    * @minItems 1
    */

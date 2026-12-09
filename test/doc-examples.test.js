@@ -50,7 +50,11 @@ function checkDocExamples() {
   const counts = { checked: 0, skipped: 0 };
   const failures = [];
   for (const file of FILES) {
-    for (const { where, lang, info, body } of fencedBlocks(file)) {
+    let source = fs.readFileSync(file, "utf8");
+    // Generated snippets escape `$` for the String.replace that Fern inserts them with (see
+    // docs/.scripts/buildDocsAsTestsSnippets.js). Do the same replace to check what readers see.
+    if (file.endsWith("_variants.mdx")) source = "tag".replace("tag", source);
+    for (const { where, lang, info, body } of fencedBlocks(file, source)) {
       let object;
       try {
         object = lang === "json" ? JSON.parse(body) : YAML.parse(body);

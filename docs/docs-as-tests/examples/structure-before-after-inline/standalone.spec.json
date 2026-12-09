@@ -1,0 +1,27 @@
+{
+  "$schema": "https://raw.githubusercontent.com/doc-detective/doc-detective/main/src/common/dist/schemas/spec_v3.schema.json",
+  "tests": [
+    {
+      "testId": "structure-before-after-inline",
+      "description": "Check the session cookie while signed in, with inline setup and cleanup.",
+      "before": [
+        {
+          "goTo": "http://localhost:8092/cookies/set/structure-inline-session/signed-in"
+        }
+      ],
+      "after": [
+        {
+          "goTo": "http://localhost:8092/cookies/set/structure-inline-session/signed-out"
+        }
+      ],
+      "steps": [
+        {
+          "goTo": "http://localhost:8092/cookies"
+        },
+        {
+          "find": "structure-inline-session=signed-in"
+        }
+      ]
+    }
+  ]
+}

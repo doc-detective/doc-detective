@@ -28,8 +28,10 @@ const BUNDLES = [
   {
     name: "general",
     dirs: ["navigation", "capture", "interactions", "routing", "http", "guards",
-      "reporters", "cli", "process", "sessions", "detection", "emulation", "gherkin", "matrix"],
-    timeout: 30,
+      "reporters", "cli", "process", "sessions", "detection", "emulation", "gherkin", "matrix", "audit",
+      "cleanup"],
+    // Slowest legs run ~30 min (ADR 01249).
+    timeout: 45,
   },
   { name: "recording", dirs: ["recording"] },
   // Spec-file shard (ADR 01126). Recordings serialize on one display mutex
@@ -48,9 +50,13 @@ const BUNDLES = [
       "above-variation.spec.json",
       "annotate-timeout.spec.json",
       "recording-permutations.spec.json",
+      "screen-overlap.spec.json",
       "stale-headless.spec.json",
     ],
   },
+  // Downloads every pinned runCode toolchain (ADR 01260), about 2 GB cold.
+  // fixtures.yml caches them by the pins file, so a warm leg is quick.
+  { name: "toolchains", dirs: ["toolchains"], timeout: 60 },
   { name: "apps", dirs: ["apps"], timeout: 30 },
   { name: "android-skip", dirs: ["apps-android", "mobile-web-android"], android: true },
   // prebootIos is load-bearing beyond the simulator pre-boot: fixtures.yml

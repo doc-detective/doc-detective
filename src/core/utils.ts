@@ -21,6 +21,7 @@ import { ownVersion, packageRoot } from "../runtime/heavyDeps.js";
 import {
   assertConptyAllocatable,
   ensurePtyBackendOnDisk,
+  guardOrphanedPtyAgentCleanup,
 } from "./ptyWatchdog.js";
 import { createRequire } from "node:module";
 import type { AxiosRequestConfig } from "axios";
@@ -109,6 +110,8 @@ export {
   resolveShellName,
   resolveShellExecutable,
   shellSpawnEnv,
+  mergeSpawnEnv,
+  commandOnPath,
   waitForReady,
   waitForPort,
   waitForHttp,
@@ -116,6 +119,7 @@ export {
   waitForOutputMatch,
   inContainer,
   cleanTemp,
+  makeRunTempDir,
   calculateFractionalDifference,
   serializeBrowserResult,
   matchesExpectedOutput,
@@ -169,9 +173,62 @@ export {
   resolveVerifiedId,
   applyVerifiedMarkers,
   applyBadgeAnchoredTests,
+  harToMocks,
+  urlGlobToPattern,
 };
 
 export type { BackgroundProcess, ResourceRegistry };
+
+// Headers that describe the recorded wire format, not the decoded HAR body.
+const HAR_WIRE_HEADERS = new Set(["content-length", "content-encoding", "transfer-encoding"]);
+
+/**
+ * Parse a `mockRequest` URL glob with webdriverio's rules (ADR 01225): `**`
+ * collapses to `*`, a pattern starting `http` matches the whole URL, any other
+ * pattern matches the path. Throws on a malformed pattern.
+ */
+function urlGlobToPattern(url: string) {
+  const glob = url.replace(/(?<!\\)\*{2,}/g, "*");
+  return glob.startsWith("http") ? new URLPattern(glob) : new URLPattern({ pathname: glob });
+}
+
+/**
+ * Turn a HAR 1.2 log into mocks, one per exact URL and method, each with its
+ * responses in file order (ADR 01242). `url` is a glob for `urlGlobToPattern`.
+ * Returns `undefined` when `har` isn't HAR JSON.
+ */
+function harToMocks(
+  har: any,
+  { url, method }: { url?: string; method?: string } = {}
+): { url: string; method: string; responses: { statusCode: number; headers: Record<string, string>; body: string | Buffer }[] }[] | undefined {
+  const entries = har?.log?.entries;
+  if (!Array.isArray(entries)) return undefined;
+  const pattern = url ? urlGlobToPattern(url) : undefined;
+  const mocks = new Map<string, { url: string; method: string; responses: any[] }>();
+  for (const entry of entries) {
+    const entryUrl = entry?.request?.url;
+    const entryMethod = String(entry?.request?.method ?? "GET").toUpperCase();
+    if (typeof entryUrl !== "string") continue;
+    if (method && entryMethod !== method) continue;
+    if (pattern && !pattern.test(entryUrl)) continue;
+    const content = entry.response?.content ?? {};
+    const text = typeof content.text === "string" ? content.text : "";
+    const headers: Record<string, string> = {};
+    for (const { name, value } of entry.response?.headers ?? []) {
+      // `:status` and other HTTP/2 pseudo-headers aren't real headers.
+      if (!HAR_WIRE_HEADERS.has(String(name).toLowerCase()) && !String(name).startsWith(":")) headers[name] = String(value);
+    }
+    const key = `${entryMethod} ${entryUrl}`;
+    if (!mocks.has(key)) mocks.set(key, { url: entryUrl, method: entryMethod, responses: [] });
+    mocks.get(key)!.responses.push({
+      // `||`, not `??`: browsers record status 0 for a request with no response.
+      statusCode: entry.response?.status || 200,
+      headers,
+      body: content.encoding === "base64" ? Buffer.from(text, "base64") : text,
+    });
+  }
+  return [...mocks.values()];
+}
 
 // A fixed set of Appium server ports shared by concurrent runners. `acquire()`
 // hands out a free port, waiting if every port is checked out; `release()`
@@ -412,7 +469,7 @@ function spawnBackgroundCommand(
   const spawnOptions: any = { shell: options.shell || true };
   if (process.platform === "win32") spawnOptions.windowsHide = true;
   if (options.cwd) spawnOptions.cwd = options.cwd;
-  const bgShellEnv = shellSpawnEnv(options.shell);
+  const bgShellEnv = mergeSpawnEnv(shellSpawnEnv(options.shell), options.env);
   if (bgShellEnv) spawnOptions.env = bgShellEnv;
 
   // `shell: true` is intentional and by design. `runShell` (and `runCode`'s
@@ -619,16 +676,44 @@ async function spawnPtyBackgroundCommand(
     ? `/d /s /c "${fullCommand}"`
     : ["-c", fullCommand];
 
+  // A spawn that throws partway through WindowsPtyAgent's constructor leaves
+  // an orphaned agent whose deferred cleanup would crash the run; guard it.
+  // Same absolute path as node-pty's own require, so the same module instance.
+  // The guard also keeps a failed attempt from ever starting the command,
+  // which is what makes a retry safe (ADR 01263).
+  let canRetrySpawn = false;
+  if (isWin) {
+    try {
+      const agentProto = createRequire(ptyModulePath)("./windowsPtyAgent.js")
+        .WindowsPtyAgent?.prototype;
+      guardOrphanedPtyAgentCleanup(agentProto);
+      canRetrySpawn = !!agentProto;
+    } catch {
+      // Different package layout: nothing to guard.
+    }
+  }
+
+  const spawnOptions = {
+    name: "xterm-color",
+    // The effective step's `tty` size. A caller that passes none gets 120x30.
+    cols: options.cols ?? 120,
+    rows: options.rows ?? 30,
+    cwd: options.cwd || process.cwd(),
+    env: mergeSpawnEnv(shellSpawnEnv(options.shell), options.env) ?? process.env,
+  };
   let ptyProcess: any;
   try {
-    ptyProcess = pty.spawn(shell, shellArgs, {
-      name: "xterm-color",
-      // The effective step's `tty` size. A caller that passes none gets 120x30.
-      cols: options.cols ?? 120,
-      rows: options.rows ?? 30,
-      cwd: options.cwd || process.cwd(),
-      env: shellSpawnEnv(options.shell) ?? process.env,
-    });
+    try {
+      ptyProcess = pty.spawn(shell, shellArgs, spawnOptions);
+    } catch (error) {
+      // Some failures are transient (Windows `Unsupported fd type: UNKNOWN`
+      // on the ConPTY input pipe), so try once more before skipping
+      // (ADR 01263). Not on POSIX: node-pty may have forked the command
+      // before throwing, and a retry would run it twice.
+      if (!canRetrySpawn) throw error;
+      await new Promise((resolve) => setTimeout(resolve, 250));
+      ptyProcess = pty.spawn(shell, shellArgs, spawnOptions);
+    }
   } catch (error: any) {
     // node-pty loaded but couldn't create a PTY here (e.g. a prebuilt
     // spawn-helper that doesn't work on this OS/arch — `posix_spawnp failed` on
@@ -938,7 +1023,7 @@ function isRetryableSessionError(
 // these lands in `assertion`. Move to error codes carried on the step result if
 // it misclassifies.
 const ENVIRONMENT_FAILURE =
-  /ENOTFOUND|EAI_AGAIN|getaddrinfo|ETIMEDOUT|EHOSTUNREACH|ENETUNREACH|net::ERR_|no such window|blank document/i;
+  /ENOTFOUND|EAI_AGAIN|getaddrinfo|ETIMEDOUT|EHOSTUNREACH|ENETUNREACH|net::ERR_|no such window|blank document|, which `[^`]+` code needs\.|code\. It needs .+ or later|^Couldn't download |checksum doesn't match the expected one|` with mise: |Xcode command line tools/i;
 
 // The structured failure fields on a FAIL step report (ADR 01194): `resultCode`
 // says what kind of failure it was, and near matches become `resultHint`.
@@ -1165,7 +1250,11 @@ function guardBlankDocumentNavigation(runner: any, config: any): void {
   );
 }
 
-export type ContextRetryReason = "session-died" | "page-broken" | "unnavigated";
+export type ContextRetryReason =
+  | "session-died"
+  | "page-broken"
+  | "unnavigated"
+  | "navigation-timed-out";
 
 // The retry DECISION for a FAILed context, composed from the three probes above.
 // Returns the reason to retry on a fresh session, or null to let the FAIL stand.
@@ -1210,6 +1299,9 @@ async function classifyContextRetry(
     aboutBlankIsInitial = false,
   }: { navigated?: boolean; aboutBlankIsInitial?: boolean } = {}
 ): Promise<ContextRetryReason | null> {
+  // A goTo whose navigation outlived its `timeout` (ADR 01252). Its probes
+  // would queue behind the stuck navigate command, so none run.
+  if (probeDrivers.some((d) => d?.state?.navigationTimedOut)) return "navigation-timed-out";
   for (const probeDriver of probeDrivers) {
     if (!(await isSessionAlive(probeDriver))) return "session-died";
     if (await isPageBroken(probeDriver)) return "page-broken";
@@ -1616,13 +1708,17 @@ function configErrorMessage(source: string, errorObjects: ErrorObject[] | undefi
 
 // The CLI's exit code for a finished run (ADR 01146). `0` passed, `1` a spec
 // failed, `2` nothing was tested, which includes every spec skipping.
-// exitOnFail: false relaxes the last two.
+// exitOnFail: false relaxes the last two. failOn: new exits 1 only for a new
+// failure, when there was a comparison (ADR 01245).
 function runExitCode(results: any, config: any = {}): number {
   if (config.exitOnFail === false) return 0;
   const specs = results?.summary?.specs;
   const tested = specs ? (specs.pass || 0) + (specs.fail || 0) + (specs.warning || 0) : 0;
   if (tested === 0) return 2;
-  return shouldFailRun(results) ? 1 : 0;
+  if (!shouldFailRun(results)) return 0;
+  const compared = results.comparison?.summary;
+  if (config.failOn === "new" && compared) return compared.new > 0 ? 1 : 0;
+  return 1;
 }
 
 function isRelativeUrl(url: string) {
@@ -1758,7 +1854,20 @@ const PRESERVED_TEMP_ENTRIES = new Set([
   "ios",
 ]);
 
+// Folders only this run uses, outside the shared root every run's cleanTemp()
+// sweeps. A file a run reads after an `await` belongs here, or a concurrent run
+// finishing can delete it first.
+const runTempDirs: string[] = [];
+function makeRunTempDir(): string {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "doc-detective-run-"));
+  runTempDirs.push(dir);
+  return dir;
+}
+
 function cleanTemp() {
+  for (const dir of runTempDirs.splice(0)) {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
   const tempDir = path.join(os.tmpdir(), "doc-detective");
   if (!fs.existsSync(tempDir)) return;
   for (const entry of fs.readdirSync(tempDir)) {
@@ -2180,10 +2289,21 @@ async function fetchFile(
     if (!fs.existsSync(ddTempDir)) {
       fs.mkdirSync(ddTempDir, { recursive: true });
     }
-    if (!fs.existsSync(filePath)) {
-      fs.writeFileSync(filePath, data);
+    // Write aside, then rename: a concurrent run fetching the same URL never
+    // sees a half-written file at `filePath`.
+    const partPath = `${filePath}.${process.pid}.${crypto.randomUUID()}.part`;
+    fs.writeFileSync(partPath, data);
+    try {
+      fs.renameSync(partPath, filePath);
+    } catch (error) {
+      // Windows refuses to replace a file another process has open. That file
+      // was itself renamed into place, so it's complete: keep it.
+      fs.rmSync(partPath, { force: true });
+      if (!fs.existsSync(filePath)) throw error;
     }
-    return { result: "success", path: filePath };
+    // `data` too: the temp file is shared with every run's cleanTemp() sweep,
+    // so a caller that reads it later can find it gone.
+    return { result: "success", path: filePath, data };
   } catch (error) {
     return { result: "error", message: error };
   }
@@ -3026,7 +3146,8 @@ function replaceEnvs(stringOrObject: any): any {
         // Replace match with variable value
         if (typeof value === "string") {
           // Replace match with value. Supports whole- and sub-string matches.
-          stringOrObject = stringOrObject.replace(match, value);
+          // A function replacer inserts `$&`, `$$`, etc. in the value literally.
+          stringOrObject = stringOrObject.replace(match, () => value);
         } else if (typeof value === "object") {
           // If value is an object, replace match with object
           stringOrObject = value;
@@ -3707,6 +3828,23 @@ async function resolveShellExecutable(
   }
 }
 
+// A command's environment with `extra` merged over `base` (process.env when
+// absent). A PATH in `extra` goes first on the base's PATH, under the base's
+// own PATH key, so a toolchain leads PATH on Windows too (ADR 01260).
+function mergeSpawnEnv(
+  base: Record<string, string | undefined> | undefined,
+  extra: Record<string, string> | undefined
+): Record<string, string | undefined> | undefined {
+  if (!extra) return base;
+  const env: Record<string, string | undefined> = { ...(base ?? process.env) };
+  const pathKey = Object.keys(env).find((k) => k.toUpperCase() === "PATH") ?? "PATH";
+  for (const [key, value] of Object.entries(extra)) {
+    if (key.toUpperCase() !== "PATH") env[key] = value;
+    else env[pathKey] = env[pathKey] ? `${value}${path.delimiter}${env[pathKey]}` : value;
+  }
+  return env;
+}
+
 // On Windows, a bash resolved to an absolute path may be a bare MinGit
 // install from the cache, which (unlike full Git for Windows' `bin\bash.exe`
 // wrapper) does NOT put its own `usr/bin` on PATH — so `echo x | grep x`
@@ -3771,7 +3909,7 @@ async function spawnCommand(cmd: string, args: string[] = [], options: any = {})
   if (options.cwd) {
     spawnOptions.cwd = options.cwd;
   }
-  const shellEnv = shellSpawnEnv(options.shell);
+  const shellEnv = mergeSpawnEnv(shellSpawnEnv(options.shell), options.env);
   if (shellEnv) spawnOptions.env = shellEnv;
 
   // `shell: true` is intentional and by design (see spawnBackgroundCommand for

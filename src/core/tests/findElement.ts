@@ -23,6 +23,7 @@ import {
   collectNearMatches,
 } from "./findStrategies.js";
 import { typeKeys } from "./typeKeys.js";
+import { frameConflict, enterFrames } from "./frames.js";
 import { moveTo } from "./moveTo.js";
 import { wait } from "./wait.js";
 import { isRecordingActive } from "./ffmpegRecorder.js";
@@ -94,6 +95,12 @@ async function findElement({ config, step, driver, click, appSession, processReg
   if (target.kind === "error") {
     result.status = "FAIL";
     result.description = target.message;
+    return result;
+  }
+  const conflict = frameConflict(step.find, target.kind);
+  if (conflict) {
+    result.status = "FAIL";
+    result.description = conflict;
     return result;
   }
   if (target.kind === "process") {
@@ -257,6 +264,22 @@ async function findElement({ config, step, driver, click, appSession, processReg
     driver = switched.driver ?? driver;
   }
 
+  const entered = await enterFrames({ driver, frame: step.find.frame, timeout: step.find.timeout });
+  if (entered.error !== undefined) {
+    result.description = entered.error;
+    result.outputs.found = false;
+    return await finalizeFound({ result });
+  }
+  try {
+    return await findInBrowser({ config, step, driver, scope: entered.scope, timeout: entered.timeout, click, nearMatches, result });
+  } finally {
+    await entered.leave();
+  }
+}
+
+// Finds the element and runs its sub-effects. `scope` is the page or the frame
+// to search. `driver` is the session, for what belongs to the whole window.
+async function findInBrowser({ config, step, driver, scope, timeout, click, nearMatches, result }: { config: any; step: any; driver: any; scope: any; timeout: number; click?: any; nearMatches: boolean; result: any }) {
   // Handle combo selector/text string
   if (typeof step.find === "string") {
     const { element, foundBy } = await findElementByShorthand({
@@ -312,15 +335,15 @@ async function findElement({ config, step, driver, click, appSession, processReg
     elementAttribute: step.find.elementAttribute,
     elementAria: step.find.elementAria,
     elementImage: step.find.elementImage,
-    timeout: step.find.timeout,
-    driver,
+    timeout,
+    driver: scope,
     cacheDir: config?.cacheDir,
   });
 
   if (!foundElement) {
     result.description = error || "Couldn't find an element.";
     result.outputs.found = false;
-    if (nearMatches) result.outputs.nearMatches = await collectNearMatches({ driver, find: step.find });
+    if (nearMatches) result.outputs.nearMatches = await collectNearMatches({ driver: scope, find: step.find });
     return await finalizeFound({ result });
   }
   element = foundElement;
@@ -345,7 +368,9 @@ async function findElement({ config, step, driver, click, appSession, processReg
       },
     };
 
-    await moveTo({ config, step: moveToStep, driver, element });
+    // moveTo() works in page coordinates, which an element in a frame lacks.
+    if (step.find.frame !== undefined) await element.moveTo();
+    else await moveTo({ config, step: moveToStep, driver, element });
     result.description = result.description + " Moved to element.";
   }
 
@@ -362,7 +387,7 @@ async function findElement({ config, step, driver, click, appSession, processReg
         // Long-press (phase A6): a W3C press-pause-release chain. Like
         // non-left buttons, this needs the actions path, so it's
         // desktop-browser-only (device web contexts reject it).
-        await performElementPress({ driver, element, button, duration });
+        await performElementPress({ driver: scope, element, button, duration });
         result.description += ` Long-pressed element (${duration}ms).`;
       } else if (button === "left") {
         await element.click();
@@ -390,6 +415,7 @@ async function findElement({ config, step, driver, click, appSession, processReg
       config: config,
       step: typeStep,
       driver: driver,
+      scope,
     });
     if (typeResult.status === "FAIL") {
       result.status = "FAIL";

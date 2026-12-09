@@ -131,7 +131,7 @@ jobs:
     # ceiling-length attempts).
     timeout-minutes: ${{ matrix.bundle.timeout || 20 }}
     strategy:
-      fail-fast: false
+      fail-fast: ${{ github.event_name == 'push' }} # see test.yml (ADR 01250)
       # One job per (OS, bundle) leg, minus the macOS iOS legs, which run in
       # fixtures-ios below. The legs come from select-fixture-bundles.cjs
       # (`--legs-rest`) via the `select` job — the single source of truth for
@@ -233,6 +233,43 @@ jobs:
       # fetching the published one from the registry.
       - name: Link local build
         run: npm link --no-audit --no-fund
+
+      # runCode's languages (ADR 01259) must pass on every OS, so the general
+      # bundle sets up what a runner image lacks, then fails by name if a
+      # language's toolchain is still missing.
+      - if: matrix.bundle.name == 'general'
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: stable
+          cache: false
+      - if: matrix.bundle.name == 'general'
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: '10.0.x'
+      - name: Install PHP
+        if: matrix.bundle.name == 'general' && runner.os == 'macOS'
+        run: brew install php
+      # The toolchains bundle downloads every pinned runCode toolchain (ADR
+      # 01260) into its own cacheDir, outside the shared dd-cache entry, and
+      # caches that cacheDir's tools/ folder until the pins change.
+      # toolchains-nested.cjs reads DD_TOOLCHAINS_CACHE_DIR.
+      - name: Cache the pinned toolchains
+        if: matrix.bundle.name == 'toolchains'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/dd-toolchains/tools
+          key: toolchains-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('src/runtime/toolchainPins.json') }}
+      - name: Check runCode toolchains
+        if: matrix.bundle.name == 'general'
+        shell: bash
+        run: |
+          missing=''
+          for tools in go javac java dotnet ruby php rustc pwsh kotlinc 'cc gcc clang' 'c++ g++ clang++'; do
+            found=''
+            for t in $tools; do if command -v "$t" >/dev/null; then found=$t; break; fi; done
+            if [ -n "$found" ]; then echo "$found: $(command -v "$found")"; else missing="$missing ${tools%% *}"; fi
+          done
+          if [ -n "$missing" ]; then echo "::error::Missing runCode toolchains:$missing"; exit 1; fi
 
       # iOS legs: the WebDriverAgent products get their own cache (ADR 01116).
       # The weekly dd-cache entry never re-saves once its key hits, so products
@@ -367,6 +404,7 @@ jobs:
         # real install/boot coverage lives in the KVM jobs below.
         env:
           DOC_DETECTIVE_NO_ANDROID_AUTOINSTALL: ${{ matrix.bundle.android && '1' || '' }}
+          DD_TOOLCHAINS_CACHE_DIR: ${{ matrix.bundle.name == 'toolchains' && format('{0}/dd-toolchains', runner.temp) || '' }}
         with:
           version: ''
           working_directory: .
@@ -392,8 +430,9 @@ jobs:
         env:
           DD_FIXTURES_REQUIRE_PASS: ${{ ((matrix.bundle.name == 'apps' && matrix.os != 'ubuntu-latest') || ((matrix.bundle.name == 'apps-ios' || matrix.bundle.name == 'mobile-web-ios') && matrix.os == 'macos-latest')) && '1' || '0' }}
           # The first-use leg (ADR 01214) exists to prove one spec, so that spec
-          # must PASS. One PASS elsewhere in the bundle isn't enough.
-          DD_FIXTURES_REQUIRE_PASS_SPECS: ${{ matrix.os == 'macos-latest' && matrix.bundle.wdaFirstUse && 'ios-wda-first-use' || '' }}
+          # must PASS. One PASS elsewhere in the bundle isn't enough. So must
+          # every runCode language on every OS (ADR 01259).
+          DD_FIXTURES_REQUIRE_PASS_SPECS: ${{ matrix.bundle.name == 'general' && 'runCode-typescript,runCode-go,runCode-java,runCode-csharp,runCode-ruby,runCode-php,runCode-rust,runCode-powershell,runCode-kotlin,runCode-c,runCode-cpp,runCode-custom,runCode-guards' || (matrix.bundle.name == 'toolchains' && 'toolchains,requires-toolchains' || (matrix.os == 'macos-latest' && matrix.bundle.wdaFirstUse && 'ios-wda-first-use' || '')) }}
         run: |
           cp "$RUNNER_TEMP/doc-detective-output.json" "dd-output-${{ matrix.bundle.name }}.json"
           node scripts/check-fixture-results.cjs "dd-output-${{ matrix.bundle.name }}.json"
@@ -424,7 +463,7 @@ jobs:
     runs-on: ${{ matrix.os }}
     timeout-minutes: ${{ matrix.bundle.timeout || 20 }}
     strategy:
-      fail-fast: false
+      fail-fast: ${{ github.event_name == 'push' }} # see test.yml (ADR 01250)
       matrix: ${{ fromJSON(needs.select.outputs.iosLegs) }}
     steps: *fixture-steps
 
@@ -595,7 +634,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     strategy:
-      fail-fast: false
+      fail-fast: ${{ github.event_name == 'push' }} # see test.yml (ADR 01250)
       matrix:
         leg:
           - name: apps-android
