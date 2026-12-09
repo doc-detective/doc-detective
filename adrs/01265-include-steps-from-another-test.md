@@ -126,6 +126,11 @@ The last one comes from a run, not `validate`, because it depends on what else t
 - Bad, because a group of included steps can't be retried or routed as one.
 - Bad, because `path` can't vary by matrix combination: files load before contexts exist.
 - Neutral, because a shared test without `$$with` that sits in `input` also runs on its own.
+- Neutral, because a file in `input` is checked as written. There, a `$$with` reference in a field with a fixed
+  format, such as `wait`'s number, makes the file invalid. Included files are checked after their values are filled,
+  so such a file works when it's kept out of `input`.
+- Neutral, because a forbidden key, such as `stepId` on an `includeSteps` step, is a `false` schema. The schema-error
+  summary ignores one from a branch whose required key is missing, so other steps' messages don't change.
 
 ### Confirmation
 

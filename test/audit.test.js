@@ -104,6 +104,19 @@ describe("audit command", function () {
     assert.deepEqual(report.files[0].items.filter((i) => i.kind === "procedureStep").map((i) => i.state), ["hasStep", "inTest", "inTest"]);
   });
 
+  // ADR 01265: included steps count where the `includeSteps` statement is.
+  it("credits an includeSteps statement by the steps it includes", async function () {
+    fs.mkdirSync(path.join(dir, "shared"));
+    fs.writeFileSync(path.join(dir, "shared", "save.spec.json"), JSON.stringify({ tests: [{ steps: [{ click: "Save" }] }] }));
+    fs.writeFileSync(path.join(dir, "shared", "pause.spec.json"), JSON.stringify({ tests: [{ steps: [{ wait: 100 }] }] }));
+    fs.writeFileSync(
+      path.join(dir, "page.md"),
+      '1. Wait.\n   <!-- step {"includeSteps": "shared/pause.spec.json"} -->\n2. Save it.\n   <!-- step {"includeSteps": "shared/save.spec.json"} -->\n'
+    );
+    const report = JSON.parse(await run({ input: path.join(dir, "page.md"), json: true }));
+    assert.deepEqual(report.files[0].items.filter((i) => i.kind === "procedureStep").map((i) => i.state), ["untested", "hasStep"]);
+  });
+
   it("keeps the inside-a-test clause with --quiet", async function () {
     fs.writeFileSync(path.join(dir, "wrapped.md"), wrapped.replace("3. Log out.\n", ""));
     assert.equal(await run({ input: dir, quiet: true }), "Procedure steps      1 of 2 have a step, 1 more is inside a test\n");

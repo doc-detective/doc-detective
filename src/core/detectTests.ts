@@ -9,13 +9,15 @@ import path from "node:path";
 import os from "node:os";
 import crypto from "node:crypto";
 import { validate } from "../common/src/validate.js";
-import { getLineNumber, getLineStarts, contentHash } from "../common/src/textUtils.js";
+import { contentHash } from "../common/src/textUtils.js";
 import { readFile, resolvePaths } from "./files.js";
 import { log, fetchFile, makeRunTempDir, spawnCommand, runConcurrent, summarizeSchemaErrors, shortJson } from "./utils.js";
 import { diag } from "../cliOutput.js";
 import { loadHerettoContent, createApiClient, createRestApiClient, findScenario, getResourceDependencies, DEFAULT_SCENARIO_NAME } from "./integrations/heretto.js";
 import { requireYaml } from "./lazyYaml.js";
 import { expandIncludes, remapLocations, realpath } from "./includes.js";
+import { expandIncludeSteps, stepLocations } from "./includeSteps.js";
+import { matrixReferences } from "../common/src/matrix.js";
 
 // common's parseContent pulls in the yaml parser, so it loads on the first file
 // that needs it, once per process, instead of at module load.
@@ -759,6 +761,16 @@ async function parseTests({ config, files }: { config: any; files: string[] }) {
   // spec, or null when the file yields no valid spec (the old `continue` cases).
   const parseOneFile = async (file: string): Promise<any | null> => {
     log(config, "debug", `file: ${file}`);
+    // Last step for every spec, after before/after merging and locations
+    // (ADR 01265). A spec whose includes fail is invalid.
+    const includeSteps = async (spec: any): Promise<boolean> => {
+      const problems = await expandIncludeSteps(config, spec, file);
+      if (!problems.length) return true;
+      const reason = problems.join("\n");
+      noteInvalidSpec(config, file, reason);
+      if (!config._strictSpecs) log(config, "warning", `Skipped: \`${path.resolve(file)}\` has tests that aren't valid.\n${reason}`);
+      return false;
+    };
     const extension = path.extname(file).slice(1);
     // A spec loaded from a URL has no folder of its own: its download is
     // temporary. So its relative paths resolve against outputDir (ADR 01173).
@@ -864,37 +876,7 @@ async function parseTests({ config, files }: { config: any; files: string[] }) {
 
       // Collect step location data from YAML AST before validation/transformation.
       // Location must be applied AFTER resolvePaths (which may transform v2→v3 steps).
-      const stepLocations: Map<number, Map<number, { line: number; startIndex: number; endIndex: number }>> = new Map();
-      if (rawContent && content.tests) {
-        try {
-          const yaml = requireYaml();
-          const doc = yaml.parseDocument(rawContent);
-          const lineStarts = getLineStarts(rawContent);
-          const testsNode = doc.get("tests", true);
-          if (testsNode && yaml.isSeq(testsNode)) {
-            for (let t = 0; t < testsNode.items.length; t++) {
-              const testNode = testsNode.get(t, true);
-              if (!testNode || !yaml.isMap(testNode)) continue;
-              const stepsNode = testNode.get("steps", true);
-              if (!stepsNode || !yaml.isSeq(stepsNode)) continue;
-              const test = content.tests[t];
-              if (!test?.steps) continue;
-              const testMap = new Map<number, { line: number; startIndex: number; endIndex: number }>();
-              for (let s = 0; s < stepsNode.items.length && s < test.steps.length; s++) {
-                const stepNode = stepsNode.items[s] as any;
-                if (stepNode?.range) {
-                  testMap.set(s, {
-                    line: getLineNumber(rawContent, stepNode.range[0], lineStarts),
-                    startIndex: stepNode.range[0],
-                    endIndex: stepNode.range[1],
-                  });
-                }
-              }
-              if (testMap.size > 0) stepLocations.set(t, testMap);
-            }
-          }
-        } catch {}
-      }
+      const locations = rawContent && content.tests ? stepLocations(rawContent, content.tests) : new Map();
 
       // JSON/YAML spec file - resolve paths and validate (transforms v2→v3)
       content = await resolvePaths({
@@ -938,7 +920,7 @@ async function parseTests({ config, files }: { config: any; files: string[] }) {
 
       // Apply step locations after all validation/transformation (v2→v3 safe).
       // Compute offset from surviving before-steps (tagged with _fromBefore).
-      for (const [testIdx, testMap] of stepLocations) {
+      for (const [testIdx, testMap] of locations) {
         const test = content.tests[testIdx];
         if (!test?.steps) continue;
         let offset = 0;
@@ -961,7 +943,7 @@ async function parseTests({ config, files }: { config: any; files: string[] }) {
       // stepLocations is empty (e.g., AST parse failed).
       dropBeforeMarkers(content);
 
-      return content;
+      return (await includeSteps(content)) ? content : null;
     } else {
       // Text content - use common's detectTests for parsing
       let id = generateSpecId(config._remoteFiles?.get(path.resolve(file)) ?? file);
@@ -1104,7 +1086,7 @@ async function parseTests({ config, files }: { config: any; files: string[] }) {
         // keys, so a text/markdown file referenced by beforeAll/afterAll would
         // otherwise silently fall back to "main". Mirrors the JSON/YAML branch.
         spec._phase = config._phaseByFile?.get(path.resolve(file)) ?? "main";
-        return spec;
+        return (await includeSteps(spec)) ? spec : null;
       }
     }
     // Reached only when a file yields no valid spec (e.g. text/markdown whose
@@ -1125,5 +1107,20 @@ async function parseTests({ config, files }: { config: any; files: string[] }) {
       slots[i] = await parseOneFile(files[i]);
     }
   );
+  // A test that uses `$$with` runs only where it's included (ADR 01265). One
+  // that nothing includes stays, and resolveTests rejects it.
+  const included: Set<string> | undefined = config._includedTests;
+  for (const [i, spec] of slots.entries()) {
+    if (!included?.size || !spec?.contentPath || !Array.isArray(spec.tests)) continue;
+    const source = path.resolve(spec.contentPath);
+    const kept = spec.tests.filter((test: any, index: number) => {
+      if (!included.has(`${source}#${index}`) || matrixReferences(test.steps, "with").size === 0) return true;
+      log(config, "info", `Skipped: test \`${test.testId}\` in \`${source}\` uses \`$$with\`, so it runs only where it's included.`);
+      return false;
+    });
+    if (kept.length === spec.tests.length) continue;
+    spec.tests = kept;
+    if (kept.length === 0) slots[i] = null;
+  }
   return slots.filter((spec) => spec != null);
 }

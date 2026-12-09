@@ -368,6 +368,15 @@ async function resolveTest({ config, spec, test }: { config: any; spec: any; tes
   };
   delete resolvedTest.steps;
 
+  // Only `includeSteps` fills `$$with` (ADR 01265). Detection drops a test
+  // the run includes elsewhere, so this one has no values.
+  const [withKey] = matrixReferences(test.steps, "with");
+  if (withKey) {
+    const error: any = new Error(`\`$$with.${withKey}\` has no value. Only steps that \`includeSteps\` adds can use \`$$with\`.`);
+    error.invalidSpec = true;
+    throw error;
+  }
+
   let testContexts: any[];
   try {
     testContexts = resolveContexts({

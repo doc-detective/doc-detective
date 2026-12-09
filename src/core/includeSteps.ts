@@ -1,0 +1,215 @@
+// `includeSteps` (ADR 01265): detection replaces each `includeSteps` step with
+// the steps of the test it names, so everything after detection sees ordinary
+// steps.
+
+import fs from "node:fs";
+import path from "node:path";
+import { validate } from "../common/src/validate.js";
+import { getLineNumber, getLineStarts } from "../common/src/textUtils.js";
+import { matrixReferences, substituteMatrix } from "../common/src/matrix.js";
+import { readFile, resolvePaths } from "./files.js";
+import { summarizeSchemaErrors } from "./utils.js";
+import { requireYaml } from "./lazyYaml.js";
+
+type Location = { line: number; startIndex: number; endIndex: number };
+
+// Each step's place in a JSON or YAML spec's text, by test and step index.
+export function stepLocations(rawContent: string, tests: any[]): Map<number, Map<number, Location>> {
+  const locations = new Map<number, Map<number, Location>>();
+  try {
+    const yaml = requireYaml();
+    const testsNode = yaml.parseDocument(rawContent).get("tests", true);
+    if (!testsNode || !yaml.isSeq(testsNode)) return locations;
+    const lineStarts = getLineStarts(rawContent);
+    for (let t = 0; t < testsNode.items.length; t++) {
+      const testNode = testsNode.get(t, true);
+      if (!testNode || !yaml.isMap(testNode)) continue;
+      const stepsNode = testNode.get("steps", true);
+      if (!stepsNode || !yaml.isSeq(stepsNode) || !tests[t]?.steps) continue;
+      const testMap = new Map<number, Location>();
+      for (let s = 0; s < stepsNode.items.length && s < tests[t].steps.length; s++) {
+        const range = (stepsNode.items[s] as any)?.range;
+        if (range) testMap.set(s, { line: getLineNumber(rawContent, range[0], lineStarts), startIndex: range[0], endIndex: range[1] });
+      }
+      if (testMap.size > 0) locations.set(t, testMap);
+    }
+  } catch {}
+  return locations;
+}
+
+const isInclude = (step: any) => step && typeof step === "object" && "includeSteps" in step;
+
+function mark(step: any, name: string, value: any) {
+  Object.defineProperty(step, name, { value, enumerable: false, writable: true, configurable: true });
+}
+
+const orList = (items: string[]) =>
+  items.length <= 2 ? items.join(" or ") : `${items.slice(0, -1).join(", ")}, or ${items[items.length - 1]}`;
+
+// Rename `old` to `next` in routing targets and `$$steps.<id>` references.
+function renameStepId(value: any, old: string, next: string): any {
+  if (Array.isArray(value)) return value.map((item) => renameStepId(item, old, next));
+  if (value && typeof value === "object") {
+    for (const key of Object.keys(value)) {
+      value[key] = key === "goToStep" && value[key] === old ? next : renameStepId(value[key], old, next);
+    }
+    return value;
+  }
+  if (typeof value !== "string") return value;
+  const escaped = old.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return value.replace(new RegExp(`\\$\\$steps\\.${escaped}(?![\\w\\-~])`, "g"), `$$$$steps.${next}`);
+}
+
+type Context = { config: any; contentPath: string; used: Set<string> };
+
+/**
+ * Expand the `includeSteps` steps of every test in a detected spec, in place.
+ * Returns one `tests[<i>]: <reason>` line per test that couldn't be expanded.
+ */
+export async function expandIncludeSteps(config: any, spec: any, file: string): Promise<string[]> {
+  const problems: string[] = [];
+  const contentPath = path.resolve(file);
+  for (const [t, test] of (spec.tests ?? []).entries()) {
+    if (!Array.isArray(test?.steps) || !test.steps.some(isInclude)) continue;
+    // The test's own step IDs never change, so they're taken first.
+    const used = new Set<string>(test.steps.map((step: any) => step?.stepId).filter(Boolean));
+    const chain = [{ key: `${contentPath}#${t}`, label: `${path.basename(file)}#${test.testId ?? t}` }];
+    try {
+      test.steps = await expandSteps({ config, contentPath, used }, test.steps, chain);
+    } catch (error: any) {
+      problems.push(`tests[${t}]: ${error.message}`);
+    }
+  }
+  return problems;
+}
+
+async function expandSteps(context: Context, steps: any[], chain: { key: string; label: string }[]): Promise<any[]> {
+  const out: any[] = [];
+  for (const step of steps) {
+    if (isInclude(step)) out.push(...(await includeOne(context, step, chain)));
+    else out.push(step);
+  }
+  return out;
+}
+
+async function includeOne(context: Context, step: any, chain: { key: string; label: string }[]): Promise<any[]> {
+  const { config, contentPath, used } = context;
+  const options = typeof step.includeSteps === "string" ? { path: step.includeSteps } : step.includeSteps;
+  const file = path.resolve(options.path);
+  const fail = (reason: string) => new Error(`Couldn't include steps from \`${file}\`: ${reason}`);
+  const asSpec = (test: any) =>
+    validate({ schemaKey: "spec_v3", object: { tests: [test] }, addDefaults: false, structuredErrors: true });
+  const invalid = (validation: any, object: any) => summarizeSchemaErrors(validation.errorObjects, object, "spec_v3");
+
+  const source: any = await readFile({ fileURLOrPath: file, throwOnError: true });
+  if (!source || typeof source !== "object" || !Array.isArray(source.tests)) {
+    const validation = validate({ schemaKey: "spec_v3", object: source, addDefaults: false, structuredErrors: true });
+    throw fail(`it isn't a valid spec. ${invalid(validation, source)}`);
+  }
+  const tests: any[] = source.tests;
+  let index = 0;
+  if (options.testId !== undefined) {
+    index = tests.findIndex((test) => test?.testId === options.testId);
+    if (index < 0) throw fail(`no test has the \`testId\` \`${options.testId}\`.`);
+  } else if (tests.length !== 1) {
+    const ids = tests.map((test) => test?.testId).filter(Boolean);
+    throw fail(
+      ids.length === tests.length
+        ? `it has ${tests.length} tests. Set \`testId\` to ${orList(ids.map((id) => `\`${id}\``))}.`
+        : `it has ${tests.length} tests. Give the one to include a \`testId\`, and set \`testId\` to it.`
+    );
+  }
+  const entry = { key: `${file}#${index}`, label: `${path.basename(file)}#${tests[index]?.testId ?? index}` };
+  const repeat = chain.findIndex((link) => link.key === entry.key);
+  if (repeat >= 0) {
+    const labels = [...chain.slice(repeat), entry].map((link) => `\`${link.label}\``);
+    throw fail(`it includes itself (${labels.join(" → ")}).`);
+  }
+  if (!config._includedTests) Object.defineProperty(config, "_includedTests", { value: new Set(), enumerable: false });
+  config._includedTests.add(entry.key);
+
+  // `with` fills `$$with` in this test's steps, and nowhere else.
+  const written = tests[index];
+  const values = options.with ?? {};
+  const references = matrixReferences(written?.steps, "with");
+  const missing = [...references].find((key) => !Object.hasOwn(values, key));
+  if (missing) throw fail(`\`$$with.${missing}\` has no value. Add \`${missing}\` to \`with\`.`);
+  const unused = Object.keys(values).find((key) => !references.has(key));
+  if (unused) throw fail(`\`with\` key \`${unused}\` isn't used.`);
+  const substituted = { ...written, steps: substituteMatrix(written?.steps, values, "with") };
+
+  // A `$$with` placeholder can fail a field's format until it's filled, so the
+  // filled test decides. The test as written says whose mistake it is: the
+  // values', when it fails only where a placeholder sits.
+  const validation = asSpec(substituted);
+  if (!validation.valid) {
+    const writtenSpec = { tests: [structuredClone(written)] };
+    const asWritten = asSpec(writtenSpec.tests[0]);
+    const atPlaceholder = (error: any) => {
+      const value = error.instancePath
+        .split("/")
+        .slice(1)
+        .reduce((node: any, key: string) => node?.[key.replace(/~1/g, "/").replace(/~0/g, "~")], writtenSpec);
+      return JSON.stringify(value ?? "").includes("$$with.");
+    };
+    throw fail(
+      asWritten.valid || (asWritten.errorObjects ?? []).every(atPlaceholder)
+        ? `with these \`with\` values, ${invalid(validation, { tests: [substituted] })}`
+        : `it isn't a valid spec. ${invalid(validation, { tests: [substituted] })}`
+    );
+  }
+  const holder = await resolvePaths({
+    config,
+    object: { tests: [{ steps: validation.object.tests[0].steps }] },
+    filePath: file,
+    objectType: "spec",
+  });
+  const block: any[] = holder.tests[0].steps;
+
+  let raw: string | undefined;
+  try {
+    raw = fs.readFileSync(file, "utf8");
+  } catch {}
+  const locations = raw ? stepLocations(raw, tests).get(index) : undefined;
+  block.forEach((included, s) => {
+    const location = locations?.get(s);
+    if (location) included.location = file === contentPath ? location : { ...location, file };
+  });
+
+  // An ID the test already has gets the next free suffix, and this copy's
+  // references follow it.
+  for (const included of block) {
+    const id = included?.stepId;
+    if (!id) continue;
+    if (!used.has(id)) {
+      used.add(id);
+      continue;
+    }
+    let suffix = 2;
+    while (used.has(`${id}-${suffix}`)) suffix++;
+    const next = `${id}-${suffix}`;
+    used.add(next);
+    for (const other of block) renameStepId(other, id, next);
+    included.stepId = next;
+  }
+
+  let expanded: any[];
+  try {
+    expanded = await expandSteps(context, block, [...chain, entry]);
+  } catch (error: any) {
+    if (!error.nested) {
+      error.message += ` (included by \`${file}\`)`;
+      error.nested = true;
+    }
+    throw error;
+  }
+
+  for (const included of expanded) {
+    if (step.if !== undefined) included.if = [...[].concat(step.if), ...(included.if === undefined ? [] : [].concat(included.if))];
+    if (step.unsafe === true) included.unsafe = true;
+    if (step._fromAfter) mark(included, "_fromAfter", true);
+    // The outermost include wins: it runs last.
+    if (step.location) mark(included, "_includedAt", step.location);
+  }
+  return expanded;
+}
