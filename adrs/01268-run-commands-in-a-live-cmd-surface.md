@@ -53,7 +53,9 @@ command, Doc Detective writes three files to the private temporary folder:
   3. Sets the `env` variables (a `requires` toolchain's, with PATH entries first), saving the old values.
   4. `cd /d`s to `workingDirectory` when it's set. The new folder stays, as in the other shells. When
      the folder doesn't exist, the command doesn't run and the exit code is 1.
-  5. Resets `ERRORLEVEL` to 0 with `(call )`, then runs `call "command.cmd"`.
+  5. Clears any variable named `ERRORLEVEL`, which would hide the real one, and resets `ERRORLEVEL` to
+     0 with `(call )`. Then it runs `call "command.cmd"`, and turns echo off again in case the command
+     turned it on.
   6. Saves `ERRORLEVEL` in `__dd_rc`. Then it puts back each `env` variable the command didn't change,
      as in the other shells. PATH is compared with delayed expansion, because two copies of a long PATH
      on one line can pass cmd's 8,191-character line limit.

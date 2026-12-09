@@ -199,10 +199,14 @@ function cmdWrapper({
     "@echo off",
     `set "__dd_rc="`,
     ...lines.slice(1),
+    // A variable named ERRORLEVEL would hide the real one from %ERRORLEVEL%.
+    `set "ERRORLEVEL="`,
     // ERRORLEVEL starts at 0, then the command sets it.
     "(call )",
     [`call "${lit(file)}"`, ...args].join(" "),
     ":__dd_end",
+    // The command may have turned echo on. `echo` leaves ERRORLEVEL as it is.
+    "@echo off",
     // Saved first: `set` in a .cmd file resets ERRORLEVEL.
     `set "__dd_rc=%ERRORLEVEL%"`,
     ...finish,

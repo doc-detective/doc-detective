@@ -367,9 +367,11 @@ describe("live shell surfaces", function () {
         'set "PATH=C:\\tools\\bin;D:\\x;%PATH%"',
         'set "__dd_new_PATH=%PATH%"',
         'cd /d "C:\\work dir" || goto :__dd_end',
+        'set "ERRORLEVEL="',
         "(call )",
         'call "C:\\t\\command.cmd" a "b c"',
         ":__dd_end",
+        "@echo off",
         'set "__dd_rc=%ERRORLEVEL%"',
         ...finish,
         "",
@@ -381,9 +383,11 @@ describe("live shell surfaces", function () {
     it("runs a cmd command with no env or folder as just the call", function () {
       const { run, end } = cmdWrapper({ nonce: "n2", file: "C:\\t\\command.cmd" });
       assert.deepEqual(run.split("\r\n").slice(4), [
+        'set "ERRORLEVEL="',
         "(call )",
         'call "C:\\t\\command.cmd"',
         ":__dd_end",
+        "@echo off",
         'set "__dd_rc=%ERRORLEVEL%"',
         "echo(",
         "echo __DD_E_n2_%__dd_rc%__",
@@ -620,6 +624,24 @@ describe("live shell surfaces", function () {
       assert.equal(result.outputs.stdio.stdout, "50%");
       const after = await sh(processRegistry, "echo [%DD_TOOL%] [%DD_MINE%]");
       assert.equal(after.outputs.stdio.stdout, "[] [1]");
+    });
+
+    it("reports the real exit code when a variable named ERRORLEVEL is set", async function () {
+      await sh(processRegistry, "set ERRORLEVEL=0");
+      const result = await sh(processRegistry, "exit /b 7", { exitCodes: [7] });
+      assert.equal(result.status, "PASS", result.description);
+    });
+
+    it("keeps the wrapper's lines out of stdout after the command turns echo on", async function () {
+      const result = await sh(processRegistry, "echo on");
+      assert.equal(result.outputs.stdio.stdout, "");
+      const withEnv = await runShell({
+        config,
+        step: { runShell: { command: "echo on", surface: "term" } },
+        processRegistry,
+        env: { DD_ECHO: "1", PATH: "C:\\dd-echo" },
+      });
+      assert.equal(withEnv.outputs.stdio.stdout, "");
     });
 
     it("fails a command cmd can't parse with exit code 255, and keeps the shell", async function () {
