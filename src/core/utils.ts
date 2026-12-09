@@ -106,7 +106,6 @@ export {
   stepsCheckDownloads,
   replaceEnvs,
   spawnCommand,
-  stopTimedCommands,
   spawnBackgroundCommand,
   spawnPtyBackgroundCommand,
   resolveShellName,
@@ -3915,8 +3914,8 @@ async function spawnCommand(cmd: string, args: string[] = [], options: any = {})
   if (shellEnv) spawnOptions.env = shellEnv;
   // On POSIX, a command with a timeout gets its own process group, so the
   // timeout can stop every process in it, even ones whose shell has already
-  // exited. That group doesn't get a terminal's Ctrl-C, so the interrupt
-  // handler stops it through stopTimedCommands().
+  // exited. That group doesn't get a terminal's Ctrl-C, so SIGINT and SIGTERM
+  // stop it through onTimedSignal().
   const groupKill = process.platform !== "win32" && options.timeout > 0;
   if (groupKill) spawnOptions.detached = true;
 
@@ -3945,7 +3944,7 @@ async function spawnCommand(cmd: string, args: string[] = [], options: any = {})
   // timed-out command can't keep running past its step. The shell is the
   // direct child, so killing only it would leave its children behind.
   const groupPid = groupKill ? runCommand.pid : undefined;
-  if (groupPid) timedGroups.add(groupPid);
+  if (groupPid) trackTimedGroup(groupPid);
   let timedOut = false;
   const timer =
     options.timeout > 0
@@ -3998,7 +3997,7 @@ async function spawnCommand(cmd: string, args: string[] = [], options: any = {})
   // Capture exit code
   const exitCode = await exitCodePromise;
 
-  if (groupPid) timedGroups.delete(groupPid);
+  if (groupPid) untrackTimedGroup(groupPid);
 
   return { stdout, stderr, exitCode, spawnError, timedOut };
 }
@@ -4015,10 +4014,36 @@ function killGroup(pid: number) {
 }
 
 // Stops every command spawnCommand is running with a timeout. Their process
-// groups don't get a terminal's Ctrl-C, so the interrupt handler calls this.
+// groups don't get a terminal's Ctrl-C, so SIGINT and SIGTERM stop them here,
+// whoever called spawnCommand.
 function stopTimedCommands() {
   for (const pid of timedGroups) killGroup(pid);
   timedGroups.clear();
+  process.removeListener("SIGINT", onTimedSignal);
+  process.removeListener("SIGTERM", onTimedSignal);
+}
+
+function trackTimedGroup(pid: number) {
+  if (timedGroups.size === 0) {
+    process.on("SIGINT", onTimedSignal);
+    process.on("SIGTERM", onTimedSignal);
+  }
+  timedGroups.add(pid);
+}
+
+function untrackTimedGroup(pid: number) {
+  timedGroups.delete(pid);
+  if (timedGroups.size === 0) {
+    process.removeListener("SIGINT", onTimedSignal);
+    process.removeListener("SIGTERM", onTimedSignal);
+  }
+}
+
+function onTimedSignal(signal: NodeJS.Signals) {
+  stopTimedCommands();
+  // A listener replaces the signal's default exit, so raise it again when no
+  // other listener (such as runSpecs' interrupt handler) handles it.
+  if (process.listenerCount(signal) === 0) process.kill(process.pid, signal);
 }
 
 async function inContainer() {

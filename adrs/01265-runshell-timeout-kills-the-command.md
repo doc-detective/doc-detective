@@ -36,7 +36,9 @@ the only option that stops the work.
   and the timeout kills the group. That also stops a process whose shell has
   already exited, such as `node server.js &`, which a search by parent process
   can't find. It needs no `ps`, which minimal containers may lack. A terminal's
-  Ctrl-C doesn't reach the group, so the run's interrupt handler kills it.
+  Ctrl-C doesn't reach the group. So while such a command runs, Doc Detective
+  kills the group on SIGINT or SIGTERM, whatever called it. When nothing else
+  handles the signal, the signal then ends the program as before.
 * On Windows, the timeout uses `tree-kill`, which background processes already
   use at teardown. A process whose shell has already exited isn't found.
 * Either way, Doc Detective then closes its ends of the command's output pipes,
