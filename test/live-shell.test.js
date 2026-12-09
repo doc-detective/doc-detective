@@ -256,6 +256,25 @@ describe("live shell surfaces", function () {
       assert.match(line, /\( export TOOL_HOME='C:\\tools'; export PATH='\/c\/tools\/bin:\/d\/x':"\$PATH"; command \. /);
     });
 
+    it("uses the platform's PATH separator for PowerShell, and restores PATH", function () {
+      const line = liveShellLine({
+        kind: "powershell",
+        nonce: "n",
+        file: "/t/c.ps1",
+        env: { PATH: "/opt/tool/bin:/opt/other" },
+        platform: "linux",
+      });
+      assert.match(line, /\$env:PATH = '\/opt\/tool\/bin:\/opt\/other:' \+ \$env:PATH/);
+      assert.match(line, /finally \{ foreach \(\$__ddName in \$__ddEnv\.Keys\) \{ \[Environment\]::SetEnvironmentVariable/);
+    });
+
+    it("finds an end marker split across chunks in large output", async function () {
+      const result = await sh(processRegistry, "head -c 3000000 /dev/zero | tr '\\0' x; echo; echo done");
+      assert.equal(result.status, "PASS", result.description);
+      assert.equal(result.outputs.stdio.stdout.length, 3000005);
+      assert.ok(result.outputs.stdio.stdout.endsWith("\ndone"));
+    });
+
     it("fails a command sent to a shell that already exited", async function () {
       const registry = new Map();
       await startShell(registry, "gone");

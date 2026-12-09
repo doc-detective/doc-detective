@@ -65,7 +65,8 @@ function liveShellLine({
   const script = file.replace(/\\/g, "/");
   const vars = Object.entries(env ?? {}).filter(([key]) => key.toUpperCase() !== "PATH");
   const pathValue = Object.entries(env ?? {}).find(([key]) => key.toUpperCase() === "PATH")?.[1];
-  const pathEntries = pathValue ? pathValue.split(platform === "win32" ? ";" : ":").filter(Boolean) : [];
+  const pathSeparator = platform === "win32" ? ";" : ":";
+  const pathEntries = pathValue ? pathValue.split(pathSeparator).filter(Boolean) : [];
   if (kind === "sh") {
     const cd = workingDirectory ? `command cd -- ${shQuote(workingDirectory.replace(/\\/g, "/"))} && ` : "";
     let run = [`command .`, shQuote(script), ...args].join(" ");
@@ -94,7 +95,7 @@ function liveShellLine({
   if (vars.length || pathEntries.length) {
     // Set for this command, then put back.
     const sets: [string, string][] = [...vars];
-    if (pathEntries.length) sets.push(["PATH", `${pathEntries.join(";")};`]);
+    if (pathEntries.length) sets.push(["PATH", pathEntries.map((entry) => entry + pathSeparator).join("")]);
     const names = sets.map(([key]) => psQuote(key)).join(", ");
     const assign = sets
       .map(([key, value]) =>
@@ -175,31 +176,29 @@ async function runInLiveShell({
   const file = path.join(dir, `command${extension ?? (kind === "sh" ? ".sh" : ".ps1")}`);
   fs.writeFileSync(file, script);
   const nonce = crypto.randomBytes(8).toString("hex");
-  let stdout = "";
-  let stderr = "";
+  // Chunks are kept apart and joined once. Each new chunk is searched with
+  // the tail before it, which holds a marker split across chunks.
+  const streams = {
+    stdout: { chunks: [] as string[], tail: "", done: false, end: new RegExp(`\\n__DD_E_${nonce}_-?\\d+__`) },
+    stderr: { chunks: [] as string[], tail: "", done: false, end: new RegExp(`\\n__DD_E_${nonce}__`) },
+  };
+  const text = (stream: "stdout" | "stderr") => streams[stream].chunks.join("");
   let notify = () => {};
-  // Search only new text, with room for a marker split across chunks, so
-  // large output isn't rescanned on every chunk.
-  const outEnd = new RegExp(`\\n__DD_E_${nonce}_-?\\d+__`);
-  const errEnd = new RegExp(`\\n__DD_E_${nonce}__`);
-  let outScanned = 0;
-  let errScanned = 0;
-  let outDone = false;
-  let errDone = false;
   const unsubscribe = bg.onChunk((chunk: string, stream: "stdout" | "stderr") => {
-    if (stream === "stderr") stderr += chunk;
-    else stdout += chunk;
+    const state = streams[stream === "stderr" ? "stderr" : "stdout"];
+    state.chunks.push(chunk);
+    if (!state.done) {
+      const window = state.tail + chunk;
+      state.done = state.end.test(window);
+      state.tail = window.slice(-64);
+    }
     notify();
   });
   let timer: NodeJS.Timeout | undefined;
   try {
     const finished = new Promise<"done">((resolve) => {
       notify = () => {
-        if (!outDone) outDone = outEnd.test(stdout.slice(Math.max(0, outScanned - 64)));
-        if (!errDone) errDone = errEnd.test(stderr.slice(Math.max(0, errScanned - 64)));
-        outScanned = stdout.length;
-        errScanned = stderr.length;
-        if (outDone && errDone) resolve("done");
+        if (streams.stdout.done && streams.stderr.done) resolve("done");
       };
     });
     const exited = bg.exited.then((code: number | null) => ({ code }));
@@ -208,6 +207,8 @@ async function runInLiveShell({
     });
     if (bg.write(liveShellLine({ kind, nonce, file, args, workingDirectory, env }) + "\n") === false) return none;
     const outcome = await Promise.race([finished, exited, timedOut]);
+    let stdout = text("stdout");
+    let stderr = text("stderr");
     const out = between(stdout, nonce, true);
     const err = between(stderr, nonce, false);
     if (outcome === "timeout") {
@@ -220,6 +221,8 @@ async function runInLiveShell({
     // The shell exited before printing its end markers. Let the last chunks
     // of its pipes arrive first: 50 ms covers a local pipe's final reads.
     await new Promise((resolve) => setTimeout(resolve, 50));
+    stdout = text("stdout");
+    stderr = text("stderr");
     // Without this command's start marker, the shell ended before running it.
     if (!stdout.includes(`__DD_S_${nonce}__`)) return none;
     return {
