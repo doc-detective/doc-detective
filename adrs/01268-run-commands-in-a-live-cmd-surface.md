@@ -17,7 +17,8 @@ shared state.
 The 01265 recipe writes the command to a file the shell runs in its own scope, and brackets it with
 nonce markers. `cmd` has no way to run a file with command-prompt semantics in its own scope. The only
 way to run a file and keep its `cd` and `set` is `call` on a `.cmd` file, which parses it as a batch
-file: `%%` for a literal `%`, `%%i` for a `for` variable, and an undefined `%NAME%` expands to nothing.
+file. There, `%%` is a literal `%` and `%%i` is a `for` variable. An undefined `%NAME%` expands to
+nothing.
 How should a step's command run in a live `cmd`?
 
 ## Decision Drivers
@@ -63,7 +64,7 @@ in the batch end of file on stdin. The line holds no nonce, so the shell's echo 
 marker. Its banner, prompts, and echoed lines fall outside the markers.
 
 The exit code is `ERRORLEVEL` after the command, starting from 0: `exit /b <n>`, else the last command
-that set it. Some built-ins, such as `echo`, don't set it, so a command ending in `echo` after a failure
+that set it. Some built-ins, such as `echo`, don't set it. A command ending in `echo` after a failure
 exits with the failure's code, as it does in a batch file.
 
 The command runs with batch-file semantics. Write `%%` for a literal `%` and `%%i` for a `for` variable.
@@ -88,15 +89,16 @@ No other message changes. A `cmd` surface off Windows can't start, so it never g
 - Bad, because a command written for the prompt needs `%%` where it has `%` in a `for` loop or a
   literal. A one-shot `shell: "cmd"` step and a `cmd` surface step read `%` differently.
 - Bad, because `echo off` and `setlocal` in a command don't outlast it.
-- Bad, because output is decoded as it is for a one-shot `cmd` step, without a code page change, so
-  non-ASCII text from programs may not round-trip.
+- Bad, because non-ASCII text from programs may not round-trip. Output is decoded as it is for a
+  one-shot `cmd` step, with no code page change.
 
 ### Confirmation
 
 - Unit tests in `test/live-shell.test.js` check `shellKind("cmd")`, `cmd.exe`, and a quoted path, the
-  wrapper's text, and, on Windows, a real `cmd` surface. They cover the exit code, `exit /b`, the
-  stdout and stderr split, `cd` and `set` kept across steps, `workingDirectory`, `args`, `env` kept only for the command, a
-  `set /p` getting end of file, an `if` block, `exit` ending the shell, and a timeout.
+  wrapper's text, and, on Windows, a real `cmd` surface. They cover the exit code, `exit /b`, and the
+  stdout and stderr split. They cover `cd` and `set` kept across steps, `workingDirectory`, `args`, and
+  `env` kept only for the command. They also cover `set /p` getting end of file, an `if` block, `exit`
+  ending the shell, and a timeout.
 - `test/core-artifacts/process/live-shell.spec.json` gets `runOn: windows` tests for `runShell` and
   `runCode` in a `cmd` surface, each PASS on Windows and SKIPPED elsewhere.
 
@@ -105,8 +107,9 @@ No other message changes. A `cmd` surface off Windows can't start, so it never g
 ### 1. A called batch file
 
 - Good, because the shell runs blocks, keeps `cd` and `set`, and sets `ERRORLEVEL` the way it always does.
-- Good, because a prototype on Windows 11 showed every behavior above: exit codes, the split, state, end
-  of file for `set /p`, `exit` ending the shell, and the prompt's echo state left as it was.
+- Good, because a prototype on Windows 11 showed every behavior above. That covers exit codes, the
+  split, and state. It also covers end of file for `set /p`, `exit` ending the shell, and the prompt's
+  echo state left as it was.
 - Bad, because of batch `%` semantics.
 
 ### 2. Replay lines with command-prompt semantics
