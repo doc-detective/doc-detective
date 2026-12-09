@@ -850,13 +850,31 @@ export type Test = (
    */
   onSkip?: Routing3[];
   /**
-   * Path to a test specification to perform before this test, while maintaining this test's context. Useful for setting up testing environments. Only the `steps` property is used from the first test in the setup spec.
+   * Setup steps that run before this test's steps, in this test's context. Either inline steps, or a path to a test specification whose first test's `steps` are used.
    */
-  before?: string;
+  before?:
+    | string
+    | [
+        {
+          [k: string]: unknown;
+        },
+        ...{
+          [k: string]: unknown;
+        }[],
+      ];
   /**
-   * Path to a test specification to perform after this test, while maintaining this test's context. Useful for cleaning up testing environments. Only the `steps` property is used from the first test in the cleanup spec.
+   * Cleanup steps that run after this test's steps however the test ends: after a failed step, after a routing `stop`, and even when an earlier cleanup step fails. They run in this test's context. Either inline steps, or a path to a test specification whose first test's `steps` are used.
    */
-  after?: string;
+  after?:
+    | string
+    | [
+        {
+          [k: string]: unknown;
+        },
+        ...{
+          [k: string]: unknown;
+        }[],
+      ];
   /**
    * Steps to perform as part of the test. Performed in the sequence defined. If one or more actions fail, the test fails. By default, if a step fails, the test stops and the remaining steps are not executed.
    *

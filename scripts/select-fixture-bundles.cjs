@@ -28,7 +28,8 @@ const BUNDLES = [
   {
     name: "general",
     dirs: ["navigation", "capture", "interactions", "routing", "http", "guards",
-      "reporters", "cli", "process", "sessions", "detection", "emulation", "gherkin", "matrix", "audit"],
+      "reporters", "cli", "process", "sessions", "detection", "emulation", "gherkin", "matrix", "audit",
+      "cleanup"],
     // Slowest legs run ~30 min (ADR 01249).
     timeout: 45,
   },

@@ -7551,3 +7551,28 @@ import { schemas } from "../dist/index.js";
       expect(result.object.find.elementImage).to.deep.equal({ path: "a.png" });
     });
   });
+
+// ADR 01261: a test's `before` and `after` take a path or inline steps.
+describe("test_v3 inline before and after steps", function () {
+  const steps = [{ runShell: "echo hi" }];
+  for (const field of ["before", "after"]) {
+    it(`accepts ${field} as a path`, function () {
+      const result = validate({ schemaKey: "test_v3", object: { steps, [field]: "cleanup.json" } });
+      expect(result.valid, result.errors).to.equal(true);
+      expect(result.object[field]).to.equal("cleanup.json");
+    });
+    it(`accepts ${field} as an array of steps`, function () {
+      const result = validate({ schemaKey: "test_v3", object: { steps, [field]: [{ runShell: "echo bye" }] } });
+      expect(result.valid, result.errors).to.equal(true);
+      expect(result.object[field]).to.deep.equal([{ runShell: "echo bye" }]);
+    });
+    it(`rejects ${field} as an empty array`, function () {
+      const result = validate({ schemaKey: "test_v3", object: { steps, [field]: [] } });
+      expect(result.valid).to.equal(false);
+    });
+    it(`rejects ${field} with an item that isn't an object (step validity is checked once merged)`, function () {
+      const result = validate({ schemaKey: "test_v3", object: { steps, [field]: ["echo bye"] } });
+      expect(result.valid).to.equal(false);
+    });
+  }
+});

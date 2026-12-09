@@ -1,6 +1,6 @@
 {
   "name": "doc-detective-common",
-  "version": "5.12.0",
+  "version": "5.13.0-inline-before-after.1",
   "description": "Shared components for Doc Detective projects.",
   "type": "module",
   "files": [

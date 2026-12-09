@@ -214,7 +214,8 @@ async function isValidSourceFile({ config, files, source, allowedExtensions }: {
       return false;
     }
     for (const test of content.tests) {
-      if (test.before) {
+      // Inline `before`/`after` steps (ADR 01261) have no file to check.
+      if (typeof test.before === "string") {
         let beforePath = "";
         if (config.relativePathBase === "file") {
           beforePath = path.resolve(path.dirname(source), test.before);
@@ -231,7 +232,7 @@ async function isValidSourceFile({ config, files, source, allowedExtensions }: {
           return false;
         }
       }
-      if (test.after) {
+      if (typeof test.after === "string") {
         let afterPath = "";
         if (config.relativePathBase === "file") {
           afterPath = path.resolve(path.dirname(source), test.after);
@@ -624,7 +625,7 @@ function dropBeforeMarkers(content: any): void {
   }
 }
 
-// Merge a test's `before` and `after` files into its steps, tracking which
+// Merge a test's `before` and `after` steps (a file's, or inline) into its steps, tracking which
 // steps came from which, then validate each step. JSON/YAML specs and inline
 // test statements both route through here. It edits `content` in place.
 async function mergeBeforeAfter(config: any, file: string, content: any): Promise<void> {
@@ -643,45 +644,52 @@ async function mergeBeforeAfter(config: any, file: string, content: any): Promis
         }
       }
     }
-    if (test.before) {
-      const setup: any = await readFile({ fileURLOrPath: test.before });
-      if (setup?.tests?.[0]?.steps) {
-        // Tag before-steps with a non-enumerable marker, which spec_v3
-        // doesn't see. Scrub any forged _fromAfter from these authored
-        // steps first.
-        for (const step of setup.tests[0].steps) {
-          if (step && typeof step === "object") delete step._fromAfter;
-          Object.defineProperty(step, "_fromBefore", {
-            value: true,
-            enumerable: false,
-            writable: true,
-            configurable: true,
-          });
-        }
-        test.steps = setup.tests[0].steps.concat(test.steps);
+    // `before` and `after` are a spec path or inline steps (ADR 01261). Inline
+    // steps merge exactly like a file's, then leave the test so each step
+    // appears once. Clone them, so a YAML alias that reuses the same objects
+    // as another test's steps can't have its markers scrubbed there.
+    const stepsFrom = async (value: any) => {
+      if (Array.isArray(value)) return structuredClone(value);
+      const source: any = await readFile({ fileURLOrPath: value });
+      return source?.tests?.[0]?.steps;
+    };
+    const setupSteps = test.before ? await stepsFrom(test.before) : undefined;
+    const cleanupSteps = test.after ? await stepsFrom(test.after) : undefined;
+    if (Array.isArray(test.before)) delete test.before;
+    if (Array.isArray(test.after)) delete test.after;
+    if (setupSteps) {
+      // Tag before-steps with a non-enumerable marker, which spec_v3
+      // doesn't see. Scrub any forged _fromAfter from these authored
+      // steps first.
+      for (const step of setupSteps) {
+        if (step && typeof step === "object") delete step._fromAfter;
+        Object.defineProperty(step, "_fromBefore", {
+          value: true,
+          enumerable: false,
+          writable: true,
+          configurable: true,
+        });
       }
+      test.steps = setupSteps.concat(test.steps);
     }
-    if (test.after) {
-      const cleanup: any = await readFile({ fileURLOrPath: test.after });
-      if (cleanup?.tests?.[0]?.steps) {
-        // Tag cleanup steps so the runner hard-routes them: they execute
-        // after the test even when an earlier step failed, and a failing
-        // cleanup step doesn't cascade-skip later cleanup steps. Unlike
-        // _fromBefore (deleted at detection time), _fromAfter must reach
-        // runtime. Defined non-enumerable so it's invisible to contentHash
-        // (stepId stays identical to the unmarked step), object spreads, and
-        // JSON — it never affects hashing or the report.
-        for (const step of cleanup.tests[0].steps) {
-          if (step && typeof step === "object") delete step._fromBefore;
-          Object.defineProperty(step, "_fromAfter", {
-            value: true,
-            enumerable: false,
-            writable: true,
-            configurable: true,
-          });
-        }
-        test.steps = test.steps.concat(cleanup.tests[0].steps);
+    if (cleanupSteps) {
+      // Tag cleanup steps so the runner hard-routes them: they execute
+      // after the test even when an earlier step failed, and a failing
+      // cleanup step doesn't cascade-skip later cleanup steps. Unlike
+      // _fromBefore (deleted at detection time), _fromAfter must reach
+      // runtime. Defined non-enumerable so it's invisible to contentHash
+      // (stepId stays identical to the unmarked step), object spreads, and
+      // JSON — it never affects hashing or the report.
+      for (const step of cleanupSteps) {
+        if (step && typeof step === "object") delete step._fromBefore;
+        Object.defineProperty(step, "_fromAfter", {
+          value: true,
+          enumerable: false,
+          writable: true,
+          configurable: true,
+        });
       }
+      test.steps = test.steps.concat(cleanupSteps);
     }
   }
   // Validate each step
