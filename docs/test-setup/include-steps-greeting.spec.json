@@ -1,0 +1,16 @@
+{
+  "tests": [
+    {
+      "testId": "include-steps-greeting",
+      "description": "Included by the includeSteps action page. It's outside docs/fern/pages, so it doesn't run on its own.",
+      "steps": [
+        {
+          "runShell": {
+            "command": "echo hello $$with.name",
+            "stdio": "hello $$with.name"
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -289,6 +289,8 @@ function generateSchemaMarkdown(schemaId, schema) {
     for (const [propName, propSchema] of Object.entries(
       effectiveFields.properties
     )) {
+      // A `false` schema forbids the key, as includeSteps does for stepId.
+      if (propSchema === false) continue;
       const row = generatePropertyRow(propName, propSchema, parentForRequired);
       fields.push(row);
     }
@@ -667,6 +669,7 @@ async function main() {
     "find_v3",
     "goTo_v3",
     "httpRequest_v3",
+    "includeSteps_v3",
     "loadCookie_v3",
     "loadState_v3",
     "loadVariables_v3",

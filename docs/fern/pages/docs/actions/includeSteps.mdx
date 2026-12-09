@@ -1,0 +1,128 @@
+---
+title: includeSteps
+description: Put the steps of a test from another spec file in this place, with values for each use.
+---
+
+The `includeSteps` action puts the steps of another test in its place, as if you typed them there. Use it for steps that many tests repeat, such as signing in or closing a banner. You keep those steps in one spec file, and every test that includes them gets your fixes.
+
+`includeSteps` isn't the same as [documentation includes](/docs/input-formats/includes). Those find tests in snippets that a page includes. `includeSteps` reuses steps from a spec file.
+
+> For comprehensive options, see the [`includeSteps`](/reference/schemas/includesteps) reference.
+
+## Properties
+
+`includeSteps` takes the path of a spec file, or an object.
+
+| Field | Type | Description | Default |
+|-------|------|-------------|---------|
+| `path` | string | **Required.** A spec file ending in `.json`, `.yaml`, or `.yml`. A relative path resolves against the file that names it, unless [`relativePathBase`](/reference/schemas/config) is `cwd`. It can't be a URL. | |
+| `testId` | string | The test whose steps to include. Required when the file has more than one test. | The file's only test |
+| `with` | object | Values for `$$with.<key>` in the included steps. Each value is a string, a number, or a boolean. | `{}` |
+
+The step can also set these fields:
+
+| Field | Effect |
+|-------|--------|
+| `if` | Checked before each included step, along with that step's own `if`. |
+| `unsafe` | `true` marks every included step unsafe, so it runs only with [`allowUnsafeSteps`](/reference/schemas/config). |
+| `description` | A note for people who read the spec. |
+
+`stepId`, `variables`, `assertions`, `onPass`, `onFail`, `onWarning`, and `onSkip` aren't allowed on an `includeSteps` step, because it has no result of its own. Set them on the included steps instead.
+
+## What's included
+
+Only the test's `steps` come along. Its `runOn`, `if`, `before`, `after`, and routing don't: the including test's own fields apply.
+
+Paths in the included steps, such as a `screenshot` file, resolve against the included file, so a shared file works from any folder. Included steps can include more steps. A test that includes itself is an error, whether directly or through other files.
+
+Each included step reports as an ordinary step, in order. Its `location` names the file it came from. The `includeSteps` step itself doesn't appear in results.
+
+## Pass values
+
+In the included steps, `$$with.<key>` takes its value from `with`:
+
+- A reference that is the whole value keeps the value's type, so `"wait": "$$with.ms"` with `"ms": 500` waits 500 milliseconds.
+- A reference inside longer text is inserted as text.
+- A value can hold an environment variable, such as `$ADMIN_PASSWORD`, which resolves when the step runs. It can also hold a `$$matrix.<key>` reference.
+- Values reach only the steps that this include adds. To pass one into a nested include, forward it: `"with": { "user": "$$with.user" }`.
+
+Every `$$with` reference needs a value, and every `with` key must be used. Otherwise, the spec is invalid and doesn't run.
+
+A test that uses `$$with` runs only where another test includes it. If its file is also in your input, Doc Detective doesn't run that test on its own. Doc Detective checks a file in your input as written. So there, a field with a fixed format, such as `wait`'s number, can't hold a `$$with` reference. Keep such shared files out of your input.
+
+## Step IDs
+
+If an included step's `stepId` is already in the test, the copy gets a suffix, such as `submit-2`. Within that copy, `goToStep` and `$$steps.submit` follow the new ID. The including test's own step IDs never change.
+
+## Failures
+
+Each of these makes the spec invalid, so nothing in it runs. Paths in messages are absolute.
+
+| Message | Fix |
+|---------|-----|
+| ``Couldn't read /repo/shared/sign-in.spec.yaml: the file doesn't exist.`` | Check `path`. A relative path resolves against the file that names it. |
+| ``Couldn't include steps from `/repo/shared/auth.spec.yaml`: it has 2 tests. Set `testId` to `sign-in` or `sign-out`.`` | Set `testId`. |
+| ``Couldn't include steps from `/repo/shared/auth.spec.yaml`: no test has the `testId` `sign-inn`.`` | Check `testId`. |
+| ``Couldn't include steps from `/repo/shared/a.spec.yaml`: it includes itself (`a.spec.yaml#one` → `b.spec.yaml#two` → `a.spec.yaml#one`).`` | Remove one include from the chain. |
+| ``Couldn't include steps from `/repo/shared/sign-in.spec.yaml`: `$$with.user` has no value. Add `user` to `with`.`` | Add the key to `with`. |
+| ``Couldn't include steps from `/repo/shared/sign-in.spec.yaml`: `with` key `usr` isn't used.`` | Remove the key, or fix its name. |
+| ``Couldn't include steps from `/repo/shared/sign-in.spec.yaml`: with these `with` values, …`` | Change the value. The rest of the message names the field that rejects it. |
+| ``tests[0]: `$$with.user` has no value. Only steps that `includeSteps` adds can use `$$with`.`` | The run has a test that uses `$$with`, but nothing in the run includes it. Include it, or keep its file out of your input. |
+
+A problem in a nested include ends with ``(included by `<file>`)``, which names the file that holds the failing `includeSteps` step.
+
+## Examples
+
+### Include the steps of a file's only test
+
+```json
+{
+  "steps": [
+    { "includeSteps": "shared/dismiss-banner.spec.json" },
+    { "click": "Pricing" }
+  ]
+}
+```
+
+### Sign in with values for each use
+
+The shared file holds the sign-in steps, with `$$with` where the values go:
+
+```yaml title="shared/auth.spec.yaml"
+tests:
+  - testId: sign-in
+    steps:
+      - goTo: https://app.example.com/login
+      - type: { keys: $$with.user, selector: "#user" }
+      - type: { keys: $$with.password, selector: "#password" }
+      - click: Sign in
+  - testId: sign-out
+    steps:
+      - click: Sign out
+```
+
+Each test names the test to include, and its values:
+
+```yaml title="invoices.spec.yaml"
+tests:
+  - testId: create-invoice
+    steps:
+      - includeSteps:
+          path: shared/auth.spec.yaml
+          testId: sign-in
+          with: { user: admin, password: $ADMIN_PASSWORD }
+      - goTo: https://app.example.com/invoices/new
+```
+
+### Include steps from a documentation page
+
+{/* test {"testId":"include-steps-docs","detectSteps":false} */}
+
+```markdown
+<!-- step {"includeSteps": {"path": "shared/greeting.spec.json", "with": {"name": "docs"}}} -->
+```
+
+{/* step {"includeSteps":{"path":"../../../../test-setup/include-steps-greeting.spec.json","with":{"name":"docs"}}} */}
+{/* test end */}
+
+The path resolves against the page.
