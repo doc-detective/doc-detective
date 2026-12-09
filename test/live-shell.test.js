@@ -6,7 +6,7 @@ import path from "node:path";
 import { createRequire } from "node:module";
 import { runShell } from "../dist/core/tests/runShell.js";
 import { runCode } from "../dist/core/tests/runCode.js";
-import { shellKind, liveShellLine, runInLiveShell } from "../dist/core/tests/liveShell.js";
+import { shellKind, liveShellLine, runInLiveShell, cmdWrapper } from "../dist/core/tests/liveShell.js";
 
 const require = createRequire(import.meta.url);
 const treeKill = require("tree-kill");
@@ -336,17 +336,29 @@ describe("live shell surfaces", function () {
     });
 
     it("runs a cmd command as a called batch file between markers", function () {
-      const wrapper = liveShellLine({
-        kind: "cmd",
+      const { run, end } = cmdWrapper({
         nonce: "n1",
         file: "C:\\t\\command.cmd",
         args: ["a", '"b c"'],
         workingDirectory: "C:\\work dir",
         env: { PATH: "C:\\tools\\bin;D:\\x", TOOL_HOME: "C:\\100%" },
-        platform: "win32",
       });
-      assert.deepEqual(wrapper.split("\r\n"), [
+      const finish = [
+        'if "%TOOL_HOME%"=="C:\\100%%" set "TOOL_HOME=%__dd_old_TOOL_HOME%"',
+        'set "__dd_old_TOOL_HOME="',
+        "setlocal EnableDelayedExpansion",
+        'if "!PATH!"=="!__dd_new_PATH!" (set "__dd_same=1") else set "__dd_same="',
+        'endlocal & set "__dd_same=%__dd_same%"',
+        'if defined __dd_same set "PATH=%__dd_old_PATH%"',
+        'set "__dd_old_PATH=" & set "__dd_new_PATH=" & set "__dd_same="',
+        "echo(",
+        "echo __DD_E_n1_%__dd_rc%__",
+        ">&2 echo(",
+        ">&2 echo __DD_E_n1__",
+      ];
+      assert.deepEqual(run.split("\r\n"), [
         "@echo off",
+        'set "__dd_rc="',
         "echo __DD_S_n1__",
         ">&2 echo __DD_S_n1__",
         'set "__dd_old_TOOL_HOME=%TOOL_HOME%"',
@@ -359,27 +371,27 @@ describe("live shell surfaces", function () {
         'call "C:\\t\\command.cmd" a "b c"',
         ":__dd_end",
         'set "__dd_rc=%ERRORLEVEL%"',
-        'if "%TOOL_HOME%"=="C:\\100%%" set "TOOL_HOME=%__dd_old_TOOL_HOME%"',
-        'set "__dd_old_TOOL_HOME="',
-        'if "%PATH%"=="%__dd_new_PATH%" set "PATH=%__dd_old_PATH%"',
-        'set "__dd_old_PATH=" & set "__dd_new_PATH="',
-        "echo(",
-        "echo __DD_E_n1_%__dd_rc%__",
-        ">&2 echo(",
-        ">&2 echo __DD_E_n1__",
-        'set "__dd_rc="',
+        ...finish,
         "",
       ]);
+      // Called only when cmd aborted the batch files over a syntax error.
+      assert.deepEqual(end.split("\r\n"), ["@echo off", 'set "__dd_rc=255"', ...finish, 'set "__dd_rc="', ""]);
     });
 
     it("runs a cmd command with no env or folder as just the call", function () {
-      const wrapper = liveShellLine({ kind: "cmd", nonce: "n2", file: "C:\\t\\command.cmd" });
-      assert.deepEqual(wrapper.split("\r\n").slice(3, 7), [
+      const { run, end } = cmdWrapper({ nonce: "n2", file: "C:\\t\\command.cmd" });
+      assert.deepEqual(run.split("\r\n").slice(4), [
         "(call )",
         'call "C:\\t\\command.cmd"',
         ":__dd_end",
         'set "__dd_rc=%ERRORLEVEL%"',
+        "echo(",
+        "echo __DD_E_n2_%__dd_rc%__",
+        ">&2 echo(",
+        ">&2 echo __DD_E_n2__",
+        "",
       ]);
+      assert.equal(end.split("\r\n")[2], "echo(");
     });
 
     it("finds an end marker split across chunks in large output", async function () {
@@ -608,6 +620,39 @@ describe("live shell surfaces", function () {
       assert.equal(result.outputs.stdio.stdout, "50%");
       const after = await sh(processRegistry, "echo [%DD_TOOL%] [%DD_MINE%]");
       assert.equal(after.outputs.stdio.stdout, "[] [1]");
+    });
+
+    it("fails a command cmd can't parse with exit code 255, and keeps the shell", async function () {
+      for (const command of ["if ==x echo y", "if 1==1 (\necho a", `set "DD_A=${"y".repeat(5000)}"\necho %DD_A%%DD_A%`]) {
+        const result = await sh(processRegistry, command, { exitCodes: [255], timeout: 10000 });
+        assert.equal(result.status, "PASS", `${command.slice(0, 20)}: ${result.description}`);
+        assert.equal(result.outputs.stdio.stdout, "", "the shell's echo of the line after the call stays out");
+      }
+      const next = await sh(processRegistry, "echo alive");
+      assert.equal(next.outputs.stdio.stdout, "alive");
+    });
+
+    it("puts PATH back after a command when PATH is long", async function () {
+      const registry = new Map();
+      await startShell(registry, "term", "cmd");
+      try {
+        // About 5,000 characters: one copy fits on a cmd line, two don't.
+        const filler = Array.from({ length: 60 }, (_, i) => `C:\\dd-filler-${String(i).padStart(3, "0")}\\${"x".repeat(60)}`).join(";");
+        const set = await sh(registry, `set "PATH=%SystemRoot%\\system32;${filler}"`);
+        assert.equal(set.outputs.exitCode, 0, set.outputs.stdio.stderr);
+        const result = await runShell({
+          config,
+          step: { runShell: { command: "echo %PATH%", surface: "term" } },
+          processRegistry: registry,
+          env: { PATH: "C:\\dd-tool\\bin" },
+        });
+        assert.match(result.outputs.stdio.stdout, /^C:\\dd-tool\\bin;/);
+        const after = await sh(registry, "echo %PATH%");
+        assert.doesNotMatch(after.outputs.stdio.stdout, /dd-tool/);
+        assert.match(after.outputs.stdio.stdout, /dd-filler-059/);
+      } finally {
+        await stopAll(registry);
+      }
     });
 
     it("runs other languages in the shell's folder", async function () {

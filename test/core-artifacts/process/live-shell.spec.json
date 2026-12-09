@@ -322,7 +322,7 @@
     },
     {
       "testId": "live-shell-cmd-state-and-results",
-      "description": "A cmd shell keeps `cd` and `set` between steps. Each command gets its own exit code, stdout, and stderr, stdin is at end of file, and the command runs as a batch file, so `%%` is a literal `%` and blocks work.",
+      "description": "A cmd shell keeps `cd` and `set` between steps. Each command gets its own exit code, stdout, and stderr, stdin is at end of file, the command runs as a batch file, so `%%` is a literal `%` and blocks work, and a command cmd can't parse exits 255 without ending the shell.",
       "runOn": [
         {
           "platforms": [
@@ -385,6 +385,23 @@
             "command": "if defined LS_CMD (\n  echo 100%%\n)",
             "surface": "ls-cmd",
             "stdio": "/^100%$/"
+          }
+        },
+        {
+          "runShell": {
+            "command": "if ==x echo unreachable",
+            "surface": "ls-cmd",
+            "exitCodes": [
+              255
+            ],
+            "timeout": 10000
+          }
+        },
+        {
+          "runShell": {
+            "command": "echo %LS_CMD%",
+            "surface": "ls-cmd",
+            "stdio": "/^kept$/"
           }
         },
         {

@@ -4,7 +4,7 @@ import path from "node:path";
 import crypto from "node:crypto";
 import kill from "tree-kill";
 
-export { shellKind, surfaceName, liveShellLine, runInLiveShell, resolveLiveShell };
+export { shellKind, surfaceName, liveShellLine, cmdWrapper, runInLiveShell, resolveLiveShell };
 
 // The process name a step's `surface` gives: a bare name or `{ process }`.
 function surfaceName(surface: any): string {
@@ -38,6 +38,18 @@ function firstWord(command: string): string {
   return word.split(/[\\/]/).pop()!;
 }
 
+// Variables are set in the shell itself, so the command's own changes stay,
+// then each is put back after it, unless the command changed it. PATH entries
+// go before the shell's own.
+function splitEnv(env: Record<string, string> | undefined, pathSeparator: string) {
+  const vars = Object.entries(env ?? {}).filter(
+    ([key]) => key.toUpperCase() !== "PATH" && /^[A-Za-z_][A-Za-z0-9_]*$/.test(key)
+  );
+  const pathValue = Object.entries(env ?? {}).find(([key]) => key.toUpperCase() === "PATH")?.[1];
+  const pathEntries = pathValue ? pathValue.split(pathSeparator).filter(Boolean) : [];
+  return { vars, pathEntries };
+}
+
 const shQuote = (value: string) => `'${value.replace(/'/g, `'\\''`)}'`;
 const psQuote = (value: string) => `'${value.replace(/'/g, "''")}'`;
 
@@ -52,7 +64,7 @@ function liveShellLine({
   env,
   platform = process.platform,
 }: {
-  kind: ShellKind;
+  kind: Exclude<ShellKind, "cmd">;
   nonce: string;
   file: string;
   // Joined as written, as a one-shot command's are, so the shell expands them.
@@ -65,15 +77,8 @@ function liveShellLine({
 }): string {
   // Forward slashes work for both shells on Windows, and Git Bash needs them.
   const script = file.replace(/\\/g, "/");
-  // Variables are set in the shell itself, so the command's own changes stay,
-  // then each is put back after it, unless the command changed it.
-  const vars = Object.entries(env ?? {}).filter(
-    ([key]) => key.toUpperCase() !== "PATH" && /^[A-Za-z_][A-Za-z0-9_]*$/.test(key)
-  );
-  const pathValue = Object.entries(env ?? {}).find(([key]) => key.toUpperCase() === "PATH")?.[1];
   const pathSeparator = platform === "win32" ? ";" : ":";
-  const pathEntries = pathValue ? pathValue.split(pathSeparator).filter(Boolean) : [];
-  if (kind === "cmd") return cmdWrapper({ nonce, file, args, workingDirectory, vars, pathEntries });
+  const { vars, pathEntries } = splitEnv(env, pathSeparator);
   if (kind === "sh") {
     const cd = workingDirectory ? `command cd -- ${shQuote(workingDirectory.replace(/\\/g, "/"))} && ` : "";
     let run = [`command .`, shQuote(script), ...args].join(" ");
@@ -138,25 +143,27 @@ function liveShellLine({
   ].join("; ");
 }
 
-// For cmd, the batch file that wraps the command (ADR 01268). The shell runs
-// it with `call`, so `cd` and `set` stay, and its `echo off` ends with it.
+// For cmd, the two batch files that wrap the command (ADR 01268). The shell
+// runs each with `call`, so `cd` and `set` stay, and their `echo off` ends
+// with them. `run` runs the command and prints the end markers. A syntax error
+// in the command aborts every batch file it's called from, so then `end`,
+// called from the next line, prints them, with code 255.
 // `%` in a literal is doubled, as a batch file needs.
-// ponytail: a value or path holding `"` breaks the `set "…"` quoting.
+// Limitation: a value or path holding `"` breaks the `set "…"` quoting.
 function cmdWrapper({
   nonce,
   file,
-  args,
+  args = [],
   workingDirectory,
-  vars,
-  pathEntries,
+  env,
 }: {
   nonce: string;
   file: string;
-  args: string[];
+  args?: string[];
   workingDirectory?: string;
-  vars: [string, string][];
-  pathEntries: string[];
-}): string {
+  env?: Record<string, string>;
+}): { run: string; end: string } {
+  const { vars, pathEntries } = splitEnv(env, ";");
   const lit = (value: string) => value.replace(/%/g, "%%");
   const lines = ["@echo off", `echo __DD_S_${nonce}__`, `>&2 echo __DD_S_${nonce}__`];
   const restore: string[] = [];
@@ -167,26 +174,48 @@ function cmdWrapper({
   }
   if (pathEntries.length) {
     lines.push(`set "__dd_old_PATH=%PATH%"`, `set "PATH=${lit(pathEntries.join(";"))};%PATH%"`, `set "__dd_new_PATH=%PATH%"`);
-    restore.push(`if "%PATH%"=="%__dd_new_PATH%" set "PATH=%__dd_old_PATH%"`, `set "__dd_old_PATH=" & set "__dd_new_PATH="`);
+    // PATH is compared with delayed expansion: two long values expanded on
+    // one line can pass cmd's 8,191-character limit, which stops the batch.
+    restore.push(
+      "setlocal EnableDelayedExpansion",
+      `if "!PATH!"=="!__dd_new_PATH!" (set "__dd_same=1") else set "__dd_same="`,
+      `endlocal & set "__dd_same=%__dd_same%"`,
+      `if defined __dd_same set "PATH=%__dd_old_PATH%"`,
+      `set "__dd_old_PATH=" & set "__dd_new_PATH=" & set "__dd_same="`
+    );
   }
   if (workingDirectory) lines.push(`cd /d "${lit(workingDirectory)}" || goto :__dd_end`);
-  return [
-    ...lines,
+  // Put back the variables and print the end markers. `__dd_rc` stays set:
+  // the line after the call clears it, or, when it's unset, calls `end`.
+  const finish = [
+    ...restore,
+    "echo(",
+    `echo __DD_E_${nonce}_%__dd_rc%__`,
+    ">&2 echo(",
+    `>&2 echo __DD_E_${nonce}__`,
+    "",
+  ];
+  const run = [
+    "@echo off",
+    `set "__dd_rc="`,
+    ...lines.slice(1),
     // ERRORLEVEL starts at 0, then the command sets it.
     "(call )",
     [`call "${lit(file)}"`, ...args].join(" "),
     ":__dd_end",
     // Saved first: `set` in a .cmd file resets ERRORLEVEL.
     `set "__dd_rc=%ERRORLEVEL%"`,
-    ...restore,
-    "echo(",
-    `echo __DD_E_${nonce}_%__dd_rc%__`,
-    ">&2 echo(",
-    `>&2 echo __DD_E_${nonce}__`,
-    `set "__dd_rc="`,
-    "",
+    ...finish,
   ].join("\r\n");
+  // cmd aborted the batch files, as `cmd /c` exits 255 then.
+  const end = ["@echo off", `set "__dd_rc=255"`, ...finish.slice(0, -1), `set "__dd_rc="`, ""].join("\r\n");
+  return { run, end };
 }
+
+// The line after the call: it clears `__dd_rc` after a command that finished,
+// and calls `end` after one cmd aborted. Only an aborted command opens `end`,
+// so the temporary folder can go once the run's end markers print.
+const cmdAfterLine = (end: string) => `@if not defined __dd_rc (call "${end}") else set "__dd_rc="`;
 
 // The text between a stream's start marker line and the newline before its
 // end marker. Without an end marker (the shell ended), everything after the
@@ -281,15 +310,20 @@ async function runInLiveShell({
     const timedOut = new Promise<"timeout">((resolve) => {
       timer = setTimeout(() => resolve("timeout"), timeoutMs);
     });
-    // A shell that exits now can make the write throw, not return false.
-    let line = liveShellLine({ kind, nonce, file, args, workingDirectory, env });
+    let line: string;
+    let afterLine = "";
     if (kind === "cmd") {
-      // cmd gets the wrapper as a file, and the line that calls it holds no
-      // nonce, so the shell's echo of it can't fake a marker.
-      const wrapper = path.join(dir, "run.cmd");
-      fs.writeFileSync(wrapper, line);
-      line = `@call "${wrapper}" <nul`;
+      // cmd gets the wrappers as files, and the lines that call them hold no
+      // nonce, so the shell's echo of them can't fake a marker.
+      const { run, end } = cmdWrapper({ nonce, file, args, workingDirectory, env });
+      fs.writeFileSync(path.join(dir, "run.cmd"), run);
+      fs.writeFileSync(path.join(dir, "end.cmd"), end);
+      afterLine = cmdAfterLine(path.join(dir, "end.cmd"));
+      line = `@call "${path.join(dir, "run.cmd")}" <nul\n${afterLine}`;
+    } else {
+      line = liveShellLine({ kind, nonce, file, args, workingDirectory, env });
     }
+    // A shell that exits now can make the write throw, not return false.
     let wrote: boolean;
     try {
       wrote = bg.write(line + "\n");
@@ -321,6 +355,12 @@ async function runInLiveShell({
       return { stdout: out.text, stderr: err.text, exitCode: null, ended: false, timedOut: true, notRunning: false };
     }
     if (outcome === "done") {
+      // After cmd aborted the command, its echo of the line after the call
+      // (prompt and all) comes before `end`'s markers.
+      const at = afterLine ? out.text.lastIndexOf(afterLine) : -1;
+      if (at >= 0 && /^\s*$/.test(out.text.slice(at + afterLine.length))) {
+        out.text = out.text.slice(0, out.text.lastIndexOf("\n", at) + 1).replace(/\r?\n$/, "");
+      }
       return { stdout: out.text, stderr: err.text, exitCode: out.code ?? null, ended: false, timedOut: false, notRunning: false };
     }
     // The shell exited before printing its end markers. Let the last chunks

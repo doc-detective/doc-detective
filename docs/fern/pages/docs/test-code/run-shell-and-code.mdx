@@ -229,7 +229,7 @@ Keep these in mind:
 - With `surface`, Doc Detective joins `args` to the command as written and doesn't replace `$NAME` in either. The shell expands its own variables and splits the words.
 - In `runCode`, `bash` code in an sh-family shell and `powershell` code in a PowerShell shell run inside the shell, so what they change stays. Other languages run as a program the shell starts, in its folder and with its variables.
 - With `surface`, `workingDirectory` changes the shell's folder, and later steps keep running there.
-- In `cmd`, each command runs as a batch file. Write `%%` for a literal `%` and `%%i` for a `for` variable, even where the prompt takes `%`. `echo off` and `setlocal` end with the step. The exit code is `ERRORLEVEL` after the command.
+- In `cmd`, each command runs as a batch file. Write `%%` for a literal `%` and `%%i` for a `for` variable, even where the prompt takes `%`. `echo off` and `setlocal` end with the step. The exit code is `ERRORLEVEL` after the command, or `255` when `cmd` can't parse it. The shell keeps running either way.
 - In an sh-family or `cmd` shell, a command's stdin is empty, so a prompt such as `read` or `set /p` gets end of file.
 - A command that ends the shell, such as `exit`, ends the surface. A command that runs past its `timeout` fails the step and stops the shell.
 - Output from a job left running with `&` shows up in whichever step is running when it prints.

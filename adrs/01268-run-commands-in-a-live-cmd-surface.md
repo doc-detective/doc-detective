@@ -44,24 +44,36 @@ How should a step's command run in a live `cmd`?
 Chosen option: 1, because it's the only one that runs blocks, keeps state, and needs no guessing.
 
 `shellKind` recognizes `cmd` (`cmd`, `cmd.exe`, any path to it) as a third kind, `cmd`. For each
-command, Doc Detective writes two files to the private temporary folder:
+command, Doc Detective writes three files to the private temporary folder:
 
 - `command.cmd`: the command and its `args`, joined as a one-shot command's are, with CRLF line endings.
 - `run.cmd`, the wrapper, which:
   1. Turns echo off for the batch run. The interactive shell's echo state comes back when it ends.
-  2. Prints the start marker on stdout and on stderr.
+  2. Clears `__dd_rc`, then prints the start marker on stdout and on stderr.
   3. Sets the `env` variables (a `requires` toolchain's, with PATH entries first), saving the old values.
   4. `cd /d`s to `workingDirectory` when it's set. The new folder stays, as in the other shells. When
      the folder doesn't exist, the command doesn't run and the exit code is 1.
   5. Resets `ERRORLEVEL` to 0 with `(call )`, then runs `call "command.cmd"`.
-  6. Saves `ERRORLEVEL`, then puts back each `env` variable the command didn't change, as in the other
-     shells.
+  6. Saves `ERRORLEVEL` in `__dd_rc`. Then it puts back each `env` variable the command didn't change,
+     as in the other shells. PATH is compared with delayed expansion, because two copies of a long PATH
+     on one line can pass cmd's 8,191-character line limit.
   7. Prints a newline and the end marker carrying the saved code on stdout, and a newline and the end
      marker on stderr.
+- `end.cmd`, which does steps 6 and 7 with code 255.
 
-The line sent to the shell's stdin is `@call "<folder>\run.cmd" <nul`. The `<nul` gives every command
-in the batch end of file on stdin. The line holds no nonce, so the shell's echo of it can't fake a
-marker. Its banner, prompts, and echoed lines fall outside the markers.
+The shell gets two lines on stdin. The first is `@call "<folder>\run.cmd" <nul`. The `<nul` gives every
+command in the batch end of file on stdin. The second is
+`@if not defined __dd_rc (call "<folder>\end.cmd") else set "__dd_rc="`. A syntax error in the command
+aborts every batch file in the call. Such errors include a bad `if`, an unclosed `(`, or a line too long
+after expansion. `run.cmd` then never prints its end markers or sets `__dd_rc`. The second line still runs, because
+it's a new line, and calls `end.cmd`. That gives the step exit code 255, as `cmd /c` exits with then,
+rather than a hang until `timeout` that stops the shell. A command that finished clears `__dd_rc`
+instead, so only an aborted command opens `end.cmd`, and the temporary folder can go once the end
+markers print.
+
+Neither line holds a nonce, so the shell's echo of them can't fake a marker. Its banner, prompts, and
+echoed lines fall outside the markers. The one exception is the echo of the second line after an abort,
+which Doc Detective removes from stdout.
 
 The exit code is `ERRORLEVEL` after the command, starting from 0: `exit /b <n>`, else the last command
 that set it. Some built-ins, such as `echo`, don't set it. A command ending in `echo` after a failure
@@ -97,7 +109,7 @@ No other message changes. A `cmd` surface off Windows can't start, so it never g
 - Unit tests in `test/live-shell.test.js` check `shellKind("cmd")`, `cmd.exe`, and a quoted path, the
   wrapper's text, and, on Windows, a real `cmd` surface. They cover the exit code, `exit /b`, and the
   stdout and stderr split. They cover `cd` and `set` kept across steps, `workingDirectory`, `args`, and
-  `env` kept only for the command. They also cover `set /p` getting end of file, an `if` block, `exit`
+  `env` kept only for the command. They also cover `set /p` getting end of file, an `if` block, a syntax error exiting 255, a long PATH, `exit`
   ending the shell, and a timeout.
 - `test/core-artifacts/process/live-shell.spec.json` gets `runOn: windows` tests for `runShell` and
   `runCode` in a `cmd` surface, each PASS on Windows and SKIPPED elsewhere.
