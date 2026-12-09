@@ -119,7 +119,7 @@ describe("Run tests successfully", function () {
     }
   });
 
-  it("An include's `if` and `unsafe` skip each included step, for its reason (ADR 01266)", async () => {
+  it("An include's `if` and `unsafe` skip each included step, for its reason (ADR 01267)", async () => {
     const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "include-guards-"));
     const write = (name, tests) => fs.writeFileSync(path.join(tempDir, name), JSON.stringify({ tests }, null, 2));
     // Each included step fails if it runs, so only a skip passes it.

@@ -1,6 +1,6 @@
 {
   "specId": "include-steps-shared-values",
-  "description": "Echoes each `$$with` value, and asserts it (ADR 01266).",
+  "description": "Echoes each `$$with` value, and asserts it (ADR 01267).",
   "tests": [
     {
       "testId": "values",

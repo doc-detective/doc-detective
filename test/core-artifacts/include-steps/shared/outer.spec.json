@@ -1,6 +1,6 @@
 {
   "specId": "include-steps-shared-outer",
-  "description": "Includes `sign-in` and forwards its own `$$with.user`, so it runs only where it's included (ADR 01266).",
+  "description": "Includes `sign-in` and forwards its own `$$with.user`, so it runs only where it's included (ADR 01267).",
   "tests": [
     {
       "testId": "outer",

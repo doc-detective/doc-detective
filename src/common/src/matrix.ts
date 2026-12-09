@@ -7,7 +7,7 @@ type Scalar = string | number | boolean;
 type MatrixValue = Scalar | { [key: string]: any };
 export type MatrixCombination = Record<string, MatrixValue>;
 
-// `$$matrix.<key>`, or `$$with.<key>` for includeSteps (ADR 01266): the same
+// `$$matrix.<key>`, or `$$with.<key>` for includeSteps (ADR 01267): the same
 // rules under another namespace.
 // Compiled once per namespace. matchAll and replace reset a global regex's
 // lastIndex, and `whole` isn't global, so sharing them is safe.

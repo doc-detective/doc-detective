@@ -1,6 +1,6 @@
 {
   "specId": "include-steps-detection",
-  "description": "`includeSteps` errors and path bases through the real CLI (ADR 01266). Each test runs one case of ../detection/dry-run-detect.cjs, which writes its files under .tmp/fixture-detection/ and checks the exit code, stderr, or detected steps. No browser or network.",
+  "description": "`includeSteps` errors and path bases through the real CLI (ADR 01267). Each test runs one case of ../detection/dry-run-detect.cjs, which writes its files under .tmp/fixture-detection/ and checks the exit code, stderr, or detected steps. No browser or network.",
   "tests": [
     {
       "testId": "include-steps-missing",

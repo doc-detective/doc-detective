@@ -1,4 +1,4 @@
-// `includeSteps` (ADR 01266): detection replaces each `includeSteps` step with
+// `includeSteps` (ADR 01267): detection replaces each `includeSteps` step with
 // the steps of the test it names, so everything after detection sees ordinary
 // steps.
 

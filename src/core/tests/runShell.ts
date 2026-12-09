@@ -166,25 +166,22 @@ async function runShell({
 
   // Execute command
   const timeout = step.runShell.timeout;
-  const options: any = { shell: shellExecutable, env };
+  const options: any = { shell: shellExecutable, env, timeout };
   if (step.runShell.workingDirectory)
     options.cwd = step.runShell.workingDirectory;
-  const commandPromise = spawnCommand(
-    step.runShell.command,
-    step.runShell.args,
-    options
-  );
-  let timeoutId;
-  const timeoutPromise = new Promise<any>((resolve, reject) => {
-    timeoutId = setTimeout(() => {
-      reject(new Error(`${TIMED_OUT} after ${timeout} milliseconds`));
-    }, timeout);
-  });
 
   try {
-    // Wait for command to finish or timeout
-    const commandResult: any = await Promise.race([commandPromise, timeoutPromise]);
-    clearTimeout(timeoutId);
+    // spawnCommand stops the command (and its children) when `timeout` passes.
+    const commandResult: any = await spawnCommand(
+      step.runShell.command,
+      step.runShell.args,
+      options
+    );
+    if (commandResult.timedOut) {
+      result.status = "FAIL";
+      result.description = `${TIMED_OUT} after ${timeout} milliseconds`;
+      return result;
+    }
     result.outputs.stdio.stdout = commandResult.stdout.replace(/\r$/, "");
     result.outputs.stdio.stderr = commandResult.stderr.replace(/\r$/, "");
     result.outputs.exitCode = commandResult.exitCode;

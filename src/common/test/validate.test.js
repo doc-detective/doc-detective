@@ -2120,7 +2120,7 @@ import { schemas } from "../dist/index.js";
       });
     });
 
-    // ADR 01266.
+    // ADR 01267.
     describe("includeSteps", function () {
       it("accepts a path, or an object with testId and with, beside if, unsafe, and description", function () {
         for (const step of [

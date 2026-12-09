@@ -104,7 +104,7 @@ describe("audit command", function () {
     assert.deepEqual(report.files[0].items.filter((i) => i.kind === "procedureStep").map((i) => i.state), ["hasStep", "inTest", "inTest"]);
   });
 
-  // ADR 01266: included steps count where the `includeSteps` statement is.
+  // ADR 01267: included steps count where the `includeSteps` statement is.
   it("credits an includeSteps statement by the steps it includes", async function () {
     fs.mkdirSync(path.join(dir, "shared"));
     fs.writeFileSync(path.join(dir, "shared", "save.spec.json"), JSON.stringify({ tests: [{ steps: [{ click: "Save" }] }] }));

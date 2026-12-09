@@ -210,7 +210,7 @@ export async function runAudit(args: Record<string, any>): Promise<void> {
       content,
       fileType,
       filePath: file,
-      // An included step counts where its `includeSteps` statement is (ADR 01266).
+      // An included step counts where its `includeSteps` statement is (ADR 01267).
       steps: (testsByFile.get(file) ?? []).flatMap((test) =>
         (test.steps ?? []).map((step: any) => (step._includedAt ? { ...step, location: step._includedAt } : step))
       ),
