@@ -204,8 +204,8 @@ Verification, red to green in the Action repository:
 |---|---|---|
 | v2.2 | Runtime and browser caching ([#77](https://github.com/doc-detective/github-action/issues/77), [#45](https://github.com/doc-detective/github-action/issues/45)) | Key on CLI version and OS. Evaluate the Docker fast path ([#78](https://github.com/doc-detective/github-action/issues/78)) afterward |
 | v2.3 | Mark failures as new or already failing | Compares against the base branch's last results. Needs the run fingerprint and 5.4 |
-| After v2.3 | Sticky PR comment with the run's summary ([github-action#120](https://github.com/doc-detective/github-action/pull/120)). No `comment_on_pr` input: `pull-requests: write` turns it on | Without write access, as on fork PRs, the action logs an info line and continues. Other API errors warn. The comment never changes the job result. A job summary and annotations aren't built, and [#81](https://github.com/doc-detective/github-action/pull/81) was closed |
-| v2.4 | Comment on product PRs with the docs they affect | Needs 5.5, plus a documented `repository_dispatch` recipe |
+| v2.4 | Sticky PR comment with the run's summary ([github-action#120](https://github.com/doc-detective/github-action/pull/120)). No `comment_on_pr` input: `pull-requests: write` turns it on | Without write access, as on fork PRs, the action logs an info line and continues. Other API errors warn. The comment never changes the job result. A job summary and annotations aren't built, and [#81](https://github.com/doc-detective/github-action/pull/81) was closed |
+| v2.5 | Comment on product PRs with the docs they affect | Needs 5.5, plus a documented `repository_dispatch` recipe |
 
 ## Phase 0: safety on 4.x
 
@@ -649,7 +649,7 @@ answer. Add fixtures where the gate can express them, and a hint where the featu
 | Secrets reaching issues and agents | 5.0 masking, Action v1.7 cap, Action v2.0 summary |
 | Badges overclaim | 0.4, then 5.3 |
 | Login | 5.1 |
-| PR feedback | Action PR comment, after v2.3 ([github-action#120](https://github.com/doc-detective/github-action/pull/120)) |
+| PR feedback | Action v2.4 PR comment ([github-action#120](https://github.com/doc-detective/github-action/pull/120)) |
 | Why a test failed | 1.1 |
 | Recorder | Phase 5, capture once |
 | Screenshot variants | 5.2 |
@@ -661,7 +661,7 @@ answer. Add fixtures where the gate can express them, and a hint where the featu
 | Shell state | 5.4 |
 | Online gaps | Online product track |
 | Agents can't run tests through MCP | Online product track |
-| Gate in the wrong repository | Phase 1 recipe, 5.5, Action v2.4 |
+| Gate in the wrong repository | Phase 1 recipe, 5.5, Action v2.5 |
 | Four causes of a red test | 0.2, 1.1, 1.2, 5.4, Action v2.3 |
 | Prose can be wrong while tests pass | 5.3 flags untested procedures. Judging the prose itself is out of scope (see [Not in v5](#not-in-v5)) |
 | Tests know what readers don't | Out of scope (see [Not in v5](#not-in-v5)) |
