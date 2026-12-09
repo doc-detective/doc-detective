@@ -438,6 +438,9 @@ interface BackgroundProcess {
   // Resolves with the exit code when the process closes, or null if it never
   // started (spawn error).
   exited: Promise<number | null>;
+  // Resolves when a write to stdin fails after it was accepted (EPIPE).
+  // Pipe-backed processes only.
+  writeFailed?: Promise<void>;
   // Terminate the process. Present on PTY-backed handles (which own their own
   // termination via `pty.kill()` and have no pid for tree-kill). When present,
   // teardown prefers this over tree-killing `pid`.
@@ -481,6 +484,11 @@ function spawnBackgroundCommand(
   // execFile invocation would break the feature's contract. CodeQL "unsafe
   // shell command" here is acknowledged and dismissed as won't-fix / by design.
   const child = spawn(cmd, args, spawnOptions);
+  // A write after the child closes its stdin errors asynchronously (EPIPE).
+  // Without a listener that crashes the runner, so report it instead.
+  const writeFailed = new Promise<void>((resolve) => {
+    child.stdin?.on("error", () => resolve());
+  });
 
   let stdout = "";
   let stderr = "";
@@ -533,6 +541,7 @@ function spawnBackgroundCommand(
       return () => subscribers.delete(cb);
     },
     exited,
+    writeFailed,
   };
 }
 

@@ -170,3 +170,24 @@ runShell | one of:<br/>- string<br/>- object([Run shell command (detailed)](/ref
   }
 }
 ```
+
+```json
+{
+  "runShell": {
+    "command": "cd docs-site && export API_URL=http://localhost:3000",
+    "surface": "term"
+  }
+}
+```
+
+```json
+{
+  "runShell": {
+    "command": "echo $API_URL",
+    "surface": {
+      "process": "term"
+    },
+    "stdio": "localhost:3000"
+  }
+}
+```

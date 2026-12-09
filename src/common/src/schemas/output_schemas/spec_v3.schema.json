@@ -26498,6 +26498,58 @@
                                           ]
                                         }
                                       }
+                                    },
+                                    "surface": {
+                                      "description": "Run the command in a live shell: a process surface started without `tty` by `startSurface` or a `background` step, whose command is `bash`, `sh`, `zsh`, `dash`, `ksh`, `powershell`, or `pwsh`. The shell keeps its folder, variables, and functions between steps, and each command still gets its own exit code, stdout, and stderr. With `surface`, Doc Detective doesn't replace `$NAME` in `command` or `args`, so the shell expands its own variables. Can't be combined with `shell` or `background`.",
+                                      "anyOf": [
+                                        {
+                                          "title": "Surface (by name)",
+                                          "type": "string",
+                                          "minLength": 1,
+                                          "pattern": "\\S",
+                                          "transform": [
+                                            "trim"
+                                          ],
+                                          "description": "Name of the surface. A browser engine keyword (chrome|firefox|safari|webkit) targets that browser; any other string names a background process. To target a browser window or tab, use the object form ({ \"browser\": …, \"window\": …, \"tab\": … }) — a plain string is never a window/tab name."
+                                        },
+                                        {
+                                          "title": "Process surface",
+                                          "type": "object",
+                                          "additionalProperties": false,
+                                          "required": [
+                                            "process"
+                                          ],
+                                          "properties": {
+                                            "process": {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "pattern": "\\S",
+                                              "transform": [
+                                                "trim"
+                                              ],
+                                              "description": "Name of a background process started by a runShell/runCode `background` step."
+                                            }
+                                          }
+                                        }
+                                      ]
+                                    }
+                                  },
+                                  "dependencies": {
+                                    "surface": {
+                                      "properties": {
+                                        "shell": false,
+                                        "background": false
+                                      }
+                                    },
+                                    "shell": {
+                                      "properties": {
+                                        "surface": false
+                                      }
+                                    },
+                                    "background": {
+                                      "properties": {
+                                        "surface": false
+                                      }
                                     }
                                   },
                                   "title": "Run shell command (detailed)"
@@ -26674,6 +26726,58 @@
                                             ]
                                           }
                                         }
+                                      },
+                                      "surface": {
+                                        "description": "Run the command in a live shell: a process surface started without `tty` by `startSurface` or a `background` step, whose command is `bash`, `sh`, `zsh`, `dash`, `ksh`, `powershell`, or `pwsh`. The shell keeps its folder, variables, and functions between steps, and each command still gets its own exit code, stdout, and stderr. With `surface`, Doc Detective doesn't replace `$NAME` in `command` or `args`, so the shell expands its own variables. Can't be combined with `shell` or `background`.",
+                                        "anyOf": [
+                                          {
+                                            "title": "Surface (by name)",
+                                            "type": "string",
+                                            "minLength": 1,
+                                            "pattern": "\\S",
+                                            "transform": [
+                                              "trim"
+                                            ],
+                                            "description": "Name of the surface. A browser engine keyword (chrome|firefox|safari|webkit) targets that browser; any other string names a background process. To target a browser window or tab, use the object form ({ \"browser\": …, \"window\": …, \"tab\": … }) — a plain string is never a window/tab name."
+                                          },
+                                          {
+                                            "title": "Process surface",
+                                            "type": "object",
+                                            "additionalProperties": false,
+                                            "required": [
+                                              "process"
+                                            ],
+                                            "properties": {
+                                              "process": {
+                                                "type": "string",
+                                                "minLength": 1,
+                                                "pattern": "\\S",
+                                                "transform": [
+                                                  "trim"
+                                                ],
+                                                "description": "Name of a background process started by a runShell/runCode `background` step."
+                                              }
+                                            }
+                                          }
+                                        ]
+                                      }
+                                    },
+                                    "dependencies": {
+                                      "surface": {
+                                        "properties": {
+                                          "shell": false,
+                                          "background": false
+                                        }
+                                      },
+                                      "shell": {
+                                        "properties": {
+                                          "surface": false
+                                        }
+                                      },
+                                      "background": {
+                                        "properties": {
+                                          "surface": false
+                                        }
                                       }
                                     },
                                     "title": "Run shell command (detailed)"
@@ -26772,6 +26876,17 @@
                                       "stdio": "/Ready/"
                                     }
                                   }
+                                },
+                                {
+                                  "command": "cd docs-site && export API_URL=http://localhost:3000",
+                                  "surface": "term"
+                                },
+                                {
+                                  "command": "echo $API_URL",
+                                  "surface": {
+                                    "process": "term"
+                                  },
+                                  "stdio": "localhost:3000"
                                 }
                               ]
                             }
@@ -27756,6 +27871,52 @@
                                           ]
                                         }
                                       }
+                                    },
+                                    "surface": {
+                                      "description": "Run the code in a live shell: a process surface started without `tty` by `startSurface` or a `background` step, whose command is `bash`, `sh`, `zsh`, `dash`, `ksh`, `powershell`, or `pwsh`. `bash` code in an sh-family shell, and `powershell` code in a PowerShell shell, run inside the shell itself, so their folder, variables, and functions stay for later steps. Other languages run as a program the shell starts, in its folder and with its variables. Each run still gets its own exit code, stdout, and stderr. With `surface`, Doc Detective doesn't replace `$NAME` in `code` or `args`. Can't be combined with `background`.",
+                                      "anyOf": [
+                                        {
+                                          "title": "Surface (by name)",
+                                          "type": "string",
+                                          "minLength": 1,
+                                          "pattern": "\\S",
+                                          "transform": [
+                                            "trim"
+                                          ],
+                                          "description": "Name of the surface. A browser engine keyword (chrome|firefox|safari|webkit) targets that browser; any other string names a background process. To target a browser window or tab, use the object form ({ \"browser\": …, \"window\": …, \"tab\": … }) — a plain string is never a window/tab name."
+                                        },
+                                        {
+                                          "title": "Process surface",
+                                          "type": "object",
+                                          "additionalProperties": false,
+                                          "required": [
+                                            "process"
+                                          ],
+                                          "properties": {
+                                            "process": {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "pattern": "\\S",
+                                              "transform": [
+                                                "trim"
+                                              ],
+                                              "description": "Name of a background process started by a runShell/runCode `background` step."
+                                            }
+                                          }
+                                        }
+                                      ]
+                                    }
+                                  },
+                                  "dependencies": {
+                                    "surface": {
+                                      "properties": {
+                                        "background": false
+                                      }
+                                    },
+                                    "background": {
+                                      "properties": {
+                                        "surface": false
+                                      }
                                     }
                                   },
                                   "additionalProperties": false,
@@ -27958,6 +28119,52 @@
                                             ]
                                           }
                                         }
+                                      },
+                                      "surface": {
+                                        "description": "Run the code in a live shell: a process surface started without `tty` by `startSurface` or a `background` step, whose command is `bash`, `sh`, `zsh`, `dash`, `ksh`, `powershell`, or `pwsh`. `bash` code in an sh-family shell, and `powershell` code in a PowerShell shell, run inside the shell itself, so their folder, variables, and functions stay for later steps. Other languages run as a program the shell starts, in its folder and with its variables. Each run still gets its own exit code, stdout, and stderr. With `surface`, Doc Detective doesn't replace `$NAME` in `code` or `args`. Can't be combined with `background`.",
+                                        "anyOf": [
+                                          {
+                                            "title": "Surface (by name)",
+                                            "type": "string",
+                                            "minLength": 1,
+                                            "pattern": "\\S",
+                                            "transform": [
+                                              "trim"
+                                            ],
+                                            "description": "Name of the surface. A browser engine keyword (chrome|firefox|safari|webkit) targets that browser; any other string names a background process. To target a browser window or tab, use the object form ({ \"browser\": …, \"window\": …, \"tab\": … }) — a plain string is never a window/tab name."
+                                          },
+                                          {
+                                            "title": "Process surface",
+                                            "type": "object",
+                                            "additionalProperties": false,
+                                            "required": [
+                                              "process"
+                                            ],
+                                            "properties": {
+                                              "process": {
+                                                "type": "string",
+                                                "minLength": 1,
+                                                "pattern": "\\S",
+                                                "transform": [
+                                                  "trim"
+                                                ],
+                                                "description": "Name of a background process started by a runShell/runCode `background` step."
+                                              }
+                                            }
+                                          }
+                                        ]
+                                      }
+                                    },
+                                    "dependencies": {
+                                      "surface": {
+                                        "properties": {
+                                          "background": false
+                                        }
+                                      },
+                                      "background": {
+                                        "properties": {
+                                          "surface": false
+                                        }
                                       }
                                     },
                                     "additionalProperties": false,
@@ -28012,6 +28219,11 @@
                                     }
                                   },
                                   "timeout": 15000
+                                },
+                                {
+                                  "language": "bash",
+                                  "code": "export API_URL=http://localhost:3000",
+                                  "surface": "term"
                                 }
                               ]
                             }
@@ -97045,6 +97257,58 @@
                                                 ]
                                               }
                                             }
+                                          },
+                                          "surface": {
+                                            "description": "Run the command in a live shell: a process surface started without `tty` by `startSurface` or a `background` step, whose command is `bash`, `sh`, `zsh`, `dash`, `ksh`, `powershell`, or `pwsh`. The shell keeps its folder, variables, and functions between steps, and each command still gets its own exit code, stdout, and stderr. With `surface`, Doc Detective doesn't replace `$NAME` in `command` or `args`, so the shell expands its own variables. Can't be combined with `shell` or `background`.",
+                                            "anyOf": [
+                                              {
+                                                "title": "Surface (by name)",
+                                                "type": "string",
+                                                "minLength": 1,
+                                                "pattern": "\\S",
+                                                "transform": [
+                                                  "trim"
+                                                ],
+                                                "description": "Name of the surface. A browser engine keyword (chrome|firefox|safari|webkit) targets that browser; any other string names a background process. To target a browser window or tab, use the object form ({ \"browser\": …, \"window\": …, \"tab\": … }) — a plain string is never a window/tab name."
+                                              },
+                                              {
+                                                "title": "Process surface",
+                                                "type": "object",
+                                                "additionalProperties": false,
+                                                "required": [
+                                                  "process"
+                                                ],
+                                                "properties": {
+                                                  "process": {
+                                                    "type": "string",
+                                                    "minLength": 1,
+                                                    "pattern": "\\S",
+                                                    "transform": [
+                                                      "trim"
+                                                    ],
+                                                    "description": "Name of a background process started by a runShell/runCode `background` step."
+                                                  }
+                                                }
+                                              }
+                                            ]
+                                          }
+                                        },
+                                        "dependencies": {
+                                          "surface": {
+                                            "properties": {
+                                              "shell": false,
+                                              "background": false
+                                            }
+                                          },
+                                          "shell": {
+                                            "properties": {
+                                              "surface": false
+                                            }
+                                          },
+                                          "background": {
+                                            "properties": {
+                                              "surface": false
+                                            }
                                           }
                                         },
                                         "title": "Run shell command (detailed)"
@@ -97221,6 +97485,58 @@
                                                   ]
                                                 }
                                               }
+                                            },
+                                            "surface": {
+                                              "description": "Run the command in a live shell: a process surface started without `tty` by `startSurface` or a `background` step, whose command is `bash`, `sh`, `zsh`, `dash`, `ksh`, `powershell`, or `pwsh`. The shell keeps its folder, variables, and functions between steps, and each command still gets its own exit code, stdout, and stderr. With `surface`, Doc Detective doesn't replace `$NAME` in `command` or `args`, so the shell expands its own variables. Can't be combined with `shell` or `background`.",
+                                              "anyOf": [
+                                                {
+                                                  "title": "Surface (by name)",
+                                                  "type": "string",
+                                                  "minLength": 1,
+                                                  "pattern": "\\S",
+                                                  "transform": [
+                                                    "trim"
+                                                  ],
+                                                  "description": "Name of the surface. A browser engine keyword (chrome|firefox|safari|webkit) targets that browser; any other string names a background process. To target a browser window or tab, use the object form ({ \"browser\": …, \"window\": …, \"tab\": … }) — a plain string is never a window/tab name."
+                                                },
+                                                {
+                                                  "title": "Process surface",
+                                                  "type": "object",
+                                                  "additionalProperties": false,
+                                                  "required": [
+                                                    "process"
+                                                  ],
+                                                  "properties": {
+                                                    "process": {
+                                                      "type": "string",
+                                                      "minLength": 1,
+                                                      "pattern": "\\S",
+                                                      "transform": [
+                                                        "trim"
+                                                      ],
+                                                      "description": "Name of a background process started by a runShell/runCode `background` step."
+                                                    }
+                                                  }
+                                                }
+                                              ]
+                                            }
+                                          },
+                                          "dependencies": {
+                                            "surface": {
+                                              "properties": {
+                                                "shell": false,
+                                                "background": false
+                                              }
+                                            },
+                                            "shell": {
+                                              "properties": {
+                                                "surface": false
+                                              }
+                                            },
+                                            "background": {
+                                              "properties": {
+                                                "surface": false
+                                              }
                                             }
                                           },
                                           "title": "Run shell command (detailed)"
@@ -97319,6 +97635,17 @@
                                             "stdio": "/Ready/"
                                           }
                                         }
+                                      },
+                                      {
+                                        "command": "cd docs-site && export API_URL=http://localhost:3000",
+                                        "surface": "term"
+                                      },
+                                      {
+                                        "command": "echo $API_URL",
+                                        "surface": {
+                                          "process": "term"
+                                        },
+                                        "stdio": "localhost:3000"
                                       }
                                     ]
                                   }
@@ -98303,6 +98630,52 @@
                                                 ]
                                               }
                                             }
+                                          },
+                                          "surface": {
+                                            "description": "Run the code in a live shell: a process surface started without `tty` by `startSurface` or a `background` step, whose command is `bash`, `sh`, `zsh`, `dash`, `ksh`, `powershell`, or `pwsh`. `bash` code in an sh-family shell, and `powershell` code in a PowerShell shell, run inside the shell itself, so their folder, variables, and functions stay for later steps. Other languages run as a program the shell starts, in its folder and with its variables. Each run still gets its own exit code, stdout, and stderr. With `surface`, Doc Detective doesn't replace `$NAME` in `code` or `args`. Can't be combined with `background`.",
+                                            "anyOf": [
+                                              {
+                                                "title": "Surface (by name)",
+                                                "type": "string",
+                                                "minLength": 1,
+                                                "pattern": "\\S",
+                                                "transform": [
+                                                  "trim"
+                                                ],
+                                                "description": "Name of the surface. A browser engine keyword (chrome|firefox|safari|webkit) targets that browser; any other string names a background process. To target a browser window or tab, use the object form ({ \"browser\": …, \"window\": …, \"tab\": … }) — a plain string is never a window/tab name."
+                                              },
+                                              {
+                                                "title": "Process surface",
+                                                "type": "object",
+                                                "additionalProperties": false,
+                                                "required": [
+                                                  "process"
+                                                ],
+                                                "properties": {
+                                                  "process": {
+                                                    "type": "string",
+                                                    "minLength": 1,
+                                                    "pattern": "\\S",
+                                                    "transform": [
+                                                      "trim"
+                                                    ],
+                                                    "description": "Name of a background process started by a runShell/runCode `background` step."
+                                                  }
+                                                }
+                                              }
+                                            ]
+                                          }
+                                        },
+                                        "dependencies": {
+                                          "surface": {
+                                            "properties": {
+                                              "background": false
+                                            }
+                                          },
+                                          "background": {
+                                            "properties": {
+                                              "surface": false
+                                            }
                                           }
                                         },
                                         "additionalProperties": false,
@@ -98505,6 +98878,52 @@
                                                   ]
                                                 }
                                               }
+                                            },
+                                            "surface": {
+                                              "description": "Run the code in a live shell: a process surface started without `tty` by `startSurface` or a `background` step, whose command is `bash`, `sh`, `zsh`, `dash`, `ksh`, `powershell`, or `pwsh`. `bash` code in an sh-family shell, and `powershell` code in a PowerShell shell, run inside the shell itself, so their folder, variables, and functions stay for later steps. Other languages run as a program the shell starts, in its folder and with its variables. Each run still gets its own exit code, stdout, and stderr. With `surface`, Doc Detective doesn't replace `$NAME` in `code` or `args`. Can't be combined with `background`.",
+                                              "anyOf": [
+                                                {
+                                                  "title": "Surface (by name)",
+                                                  "type": "string",
+                                                  "minLength": 1,
+                                                  "pattern": "\\S",
+                                                  "transform": [
+                                                    "trim"
+                                                  ],
+                                                  "description": "Name of the surface. A browser engine keyword (chrome|firefox|safari|webkit) targets that browser; any other string names a background process. To target a browser window or tab, use the object form ({ \"browser\": …, \"window\": …, \"tab\": … }) — a plain string is never a window/tab name."
+                                                },
+                                                {
+                                                  "title": "Process surface",
+                                                  "type": "object",
+                                                  "additionalProperties": false,
+                                                  "required": [
+                                                    "process"
+                                                  ],
+                                                  "properties": {
+                                                    "process": {
+                                                      "type": "string",
+                                                      "minLength": 1,
+                                                      "pattern": "\\S",
+                                                      "transform": [
+                                                        "trim"
+                                                      ],
+                                                      "description": "Name of a background process started by a runShell/runCode `background` step."
+                                                    }
+                                                  }
+                                                }
+                                              ]
+                                            }
+                                          },
+                                          "dependencies": {
+                                            "surface": {
+                                              "properties": {
+                                                "background": false
+                                              }
+                                            },
+                                            "background": {
+                                              "properties": {
+                                                "surface": false
+                                              }
                                             }
                                           },
                                           "additionalProperties": false,
@@ -98559,6 +98978,11 @@
                                           }
                                         },
                                         "timeout": 15000
+                                      },
+                                      {
+                                        "language": "bash",
+                                        "code": "export API_URL=http://localhost:3000",
+                                        "surface": "term"
                                       }
                                     ]
                                   }
