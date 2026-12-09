@@ -26293,7 +26293,7 @@
                       },
                       {
                         "language": "bash",
-                        "code": "cd docs-site && export API_URL=http://localhost:3000",
+                        "code": "export API_URL=http://localhost:3000",
                         "surface": "term"
                       }
                     ]
@@ -97052,7 +97052,7 @@
                             },
                             {
                               "language": "bash",
-                              "code": "cd docs-site && export API_URL=http://localhost:3000",
+                              "code": "export API_URL=http://localhost:3000",
                               "surface": "term"
                             }
                           ]

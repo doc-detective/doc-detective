@@ -8,6 +8,7 @@ import path from "node:path";
 import { schemas } from "../dist/common/src/schemas/index.js";
 import { runCode } from "../dist/core/tests/runCode.js";
 import { closeSurface } from "../dist/core/tests/closeSurface.js";
+import { runShell } from "../dist/core/tests/runShell.js";
 
 const config = { logLevel: "silent" };
 // runCode runs Python as `python`, so a host with only `python3` on PATH skips
@@ -30,8 +31,12 @@ describe("runCode schema examples", function () {
       // Saved output goes to a scratch folder, not the repo.
       const step = { runCode: example.directory ? { ...example, directory: dir } : example };
       const processRegistry = new Map();
+      // An example that runs in a live shell gets one, started as a test would.
+      const surface = example.surface?.process ?? example.surface;
+      if (surface) await runShell({ config, step: { runShell: { command: "bash", background: { name: surface } } }, processRegistry });
       const result = await runCode({ config, step, processRegistry });
-      if (example.background) await closeSurface({ config, step: { closeSurface: example.background.name }, processRegistry });
+      const started = example.background?.name ?? surface;
+      if (started && processRegistry.has(started)) await closeSurface({ config, step: { closeSurface: started }, processRegistry });
       assert.equal(result.status, "PASS", result.description);
     });
   });
