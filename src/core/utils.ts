@@ -11,6 +11,7 @@ import dns from "node:dns/promises";
 import dnsCallback from "node:dns";
 import net from "node:net";
 import { spawn, type ChildProcess } from "node:child_process";
+import treeKill from "tree-kill";
 import {
   loadHeavyDep,
   resolveHeavyDepPath,
@@ -3933,6 +3934,26 @@ async function spawnCommand(cmd: string, args: string[] = [], options: any = {})
     runCommand.on("close", resolve);
   });
 
+  // `options.timeout` (ms): stop the command and everything it started, so a
+  // timed-out command can't keep running past its step. The shell is the
+  // direct child, so killing only it would leave its children behind.
+  let timedOut = false;
+  const timer =
+    options.timeout > 0
+      ? setTimeout(() => {
+          timedOut = true;
+          // Then close our ends of the pipes, so a process that escaped the
+          // tree and still holds them can't keep the step waiting.
+          const closePipes = () => {
+            runCommand.stdout?.destroy();
+            runCommand.stderr?.destroy();
+          };
+          if (runCommand.pid) treeKill(runCommand.pid, "SIGKILL", closePipes);
+          else closePipes();
+        }, options.timeout)
+      : undefined;
+  exitCodePromise.then(() => clearTimeout(timer));
+
   // Capture stdout and stderr concurrently to avoid deadlock
   let stdout = "";
   let stderr = "";
@@ -3948,7 +3969,13 @@ async function spawnCommand(cmd: string, args: string[] = [], options: any = {})
       if (options.debug) console.log(chunk.toString());
     }
   })();
-  await Promise.all([stdoutPromise, stderrPromise]);
+  // A pipe destroyed on timeout ends its loop with a premature-close error.
+  await Promise.all([stdoutPromise, stderrPromise].map((p) =>
+      p.catch((error) => {
+        if (!timedOut) throw error;
+      })
+    )
+  );
   // Remove trailing newlines
   stdout = stdout.replace(/\n$/, "");
   stderr = stderr.replace(/\n$/, "");
@@ -3956,7 +3983,7 @@ async function spawnCommand(cmd: string, args: string[] = [], options: any = {})
   // Capture exit code
   const exitCode = await exitCodePromise;
 
-  return { stdout, stderr, exitCode, spawnError };
+  return { stdout, stderr, exitCode, spawnError, timedOut };
 }
 
 async function inContainer() {

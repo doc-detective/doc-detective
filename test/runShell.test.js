@@ -267,6 +267,27 @@ describe("runShell articulated assertions (Phase 4a.1)", function () {
     );
   });
 
+  it("stops a timed-out command and the processes it started", async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "dd-runshell-timeout-"));
+    try {
+      const marker = path.join(dir, "marker.txt");
+      const script = path.join(dir, "late.js");
+      fs.writeFileSync(
+        script,
+        `setTimeout(() => require("fs").writeFileSync(${JSON.stringify(marker)}, "x"), 1500);\n`
+      );
+      const result = await runShell({
+        config,
+        step: { runShell: { command: `node "${script}"`, timeout: 300 } },
+      });
+      assert.equal(result.status, "FAIL");
+      await new Promise((r) => setTimeout(r, 2500));
+      assert.equal(fs.existsSync(marker), false, "the timed-out command kept running");
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   it("returns FAIL with no assertions on an invalid step (input guard)", async () => {
     const result = await runShell({
       config,
