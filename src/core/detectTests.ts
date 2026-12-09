@@ -737,6 +737,8 @@ async function mergeBeforeAfter(config: any, file: string, content: any): Promis
 }
 
 async function parseTests({ config, files }: { config: any; files: string[] }) {
+  // Which tests this run's includeSteps steps name (ADR 01265).
+  config._includedTests?.clear();
   const expansions = expandAll(config, files);
   // A file another input includes runs inside that input, not on its own.
   // Inputs are checked in order, so one file of an include cycle still runs.

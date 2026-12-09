@@ -185,6 +185,14 @@ describe("includeSteps", function () {
       assert.deepEqual(specs.map((s) => path.basename(s.contentPath)), ["main.spec.json"]);
     });
 
+    it("forgets earlier runs' includes when a config is reused", async function () {
+      const shared = write("shared.spec.json", spec({ steps: [{ runShell: "echo $$with.user" }] }));
+      const main = write("main.spec.json", spec({ steps: [{ includeSteps: { path: "shared.spec.json", with: { user: "a" } } }] }));
+      const { config } = await parse([shared, main]);
+      const again = await parseTests({ config, files: [shared] });
+      assert.deepEqual(again.map((s) => path.basename(s.contentPath)), ["shared.spec.json"]);
+    });
+
     it("makes a spec invalid when nothing includes its $$with test", async function () {
       const shared = write("shared.spec.json", spec({ steps: [{ runShell: "echo $$with.user" }] }));
       const { specs, config } = await parse(shared);
