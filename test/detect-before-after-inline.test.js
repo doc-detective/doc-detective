@@ -189,4 +189,28 @@ describe("detectTests: inline before and after steps", function () {
     const specs = await detectTests({ config });
     assert.deepEqual(specs[0].tests[0].steps.map(label), ["echo main"]);
   });
+
+  it("doesn't crash on a bare string in inline before or after", async function () {
+    const spec = write(
+      "main.spec.json",
+      JSON.stringify({
+        tests: [{ before: ["echo before"], steps: [{ runShell: "echo main" }], after: ["echo after"] }],
+      })
+    );
+    const config = await setConfig({ config: { logLevel: "silent", input: [spec] } });
+    await detectTests({ config });
+  });
+
+  it("doesn't crash on a bare string in an inline test's after", async function () {
+    const md = write(
+      "doc.md",
+      [
+        '<!-- test {"testId":"t","after":["echo cleanup"]} -->',
+        '<!-- step {"runShell": "echo main"} -->',
+        "<!-- test end -->",
+        "",
+      ].join("\n")
+    );
+    await parse(md);
+  });
 });
