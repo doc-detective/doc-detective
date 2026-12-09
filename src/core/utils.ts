@@ -480,6 +480,10 @@ function spawnBackgroundCommand(
   // execFile invocation would break the feature's contract. CodeQL "unsafe
   // shell command" here is acknowledged and dismissed as won't-fix / by design.
   const child = spawn(cmd, args, spawnOptions);
+  // A write after the child closes its stdin errors asynchronously (EPIPE).
+  // Without a listener that crashes the runner; with one, the write is lost
+  // and the waiting step times out.
+  child.stdin?.on("error", () => {});
 
   let stdout = "";
   let stderr = "";

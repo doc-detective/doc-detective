@@ -248,6 +248,16 @@ describe("live shell surfaces", function () {
       assert.equal(next.outputs.stdio.stdout, "kept|unset");
     });
 
+    it("gives bash code run in the shell the `requires` env", async function () {
+      const result = await runCode({
+        config,
+        step: { runCode: { language: "bash", code: 'echo "$DD_TOOL"', surface: "term" } },
+        processRegistry,
+        env: { DD_TOOL: "from-requires" },
+      });
+      assert.equal(result.outputs.stdio.stdout, "from-requires", result.description);
+    });
+
     it("runs a codeLanguages override of bash through its own command", async function () {
       const result = await runCode({
         config: { ...config, codeLanguages: { bash: { file: "main.sh", run: "node -e \"console.log('override')\"" } } },

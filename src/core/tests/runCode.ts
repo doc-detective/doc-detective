@@ -221,6 +221,7 @@ async function runCode({
       step: { runShell: liveStep },
       driver,
       processRegistry,
+      env,
       liveScript: { script: code.code, args: code.args, extension: liveKind === "sh" ? ".sh" : ".ps1" },
     });
     result.status = live.status;
