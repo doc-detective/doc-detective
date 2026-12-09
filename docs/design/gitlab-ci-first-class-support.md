@@ -38,8 +38,11 @@ From `action.yml` and `docs/ci/github-action.mdx`:
 | Version / working dir / config / input | `version`, `working_directory`, `config`, `input` | Plumbing. |
 | iOS WDA + runtime caching | `ios`, `DOC_DETECTIVE_CACHE_DIR` | Build-speed; not result-facing. |
 
-Notably the Action does **not** do PR comments, annotations, or step summaries. Those are therefore
-*net-new* opportunities on GitLab, not parity requirements.
+Notably the Action does **not** do annotations or step summaries. Those are therefore *net-new*
+opportunities on GitLab, not parity requirements. When this design was written, it didn't do PR
+comments either. Since [github-action#120](https://github.com/doc-detective/github-action/pull/120),
+it comments a run's results on the pull request whenever the job has `pull-requests: write`. No input
+turns the comment off.
 
 ## 3. Key architectural fact
 
@@ -191,7 +194,8 @@ include:
 
 - `artifacts: reports: junit: junit.xml` → MR test-summary widget.
 - An optional **MR note**, meaning a comment, on failure, through `/merge_requests/:iid/notes`. The
-  Action doesn't do this. Gate it behind a `comment_on_mr` input, defaulting to off, since the JUnit
+  Action's PR comment, added later, has no input and is on whenever the job can write to pull
+  requests. Gate the MR note behind a `comment_on_mr` input, defaulting to off, since the JUnit
   widget may make it redundant. `CI_MERGE_REQUEST_IID` is populated **only** in `merge_request_event`
   pipelines, so `comment_on_mr` requires one. On a branch or tag pipeline where the IID is absent, the
   component **skips the note with a logged notice**. It does not fail the job, and does not attempt a
