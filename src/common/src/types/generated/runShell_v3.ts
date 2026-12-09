@@ -12,6 +12,10 @@ export type RunShell = RunShellCommandSimple | RunShellCommandDetailed;
  * Command to perform in the default shell (`bash` on every platform, unless the config-level `shell` setting changes it).
  */
 export type RunShellCommandSimple = string;
+/**
+ * Name of the surface. A browser engine keyword (chrome|firefox|safari|webkit) targets that browser; any other string names a background process. To target a browser window or tab, use the object form ({ "browser": …, "window": …, "tab": … }) — a plain string is never a window/tab name.
+ */
+export type SurfaceByName = string;
 
 export interface RunShellCommandDetailed {
   /**
@@ -104,4 +108,14 @@ export interface RunShellCommandDetailed {
           rows?: number;
         };
   };
+  /**
+   * Run the command in a live shell: a process surface started with `startSurface` or a `background` step, whose command is `bash`, `sh`, `zsh`, `dash`, `ksh`, `powershell`, or `pwsh`. The shell keeps its folder, variables, and functions between steps, and each command still gets its own exit code, stdout, and stderr. With `surface`, Doc Detective doesn't replace `$NAME` in `command` or `args`, so the shell expands its own variables. Can't be combined with `shell` or `background`.
+   */
+  surface?: SurfaceByName | ProcessSurface;
+}
+export interface ProcessSurface {
+  /**
+   * Name of a background process started by a runShell/runCode `background` step.
+   */
+  process: string;
 }

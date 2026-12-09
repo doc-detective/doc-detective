@@ -1,6 +1,7 @@
 import { validate } from "../../common/src/validate.js";
 import { spawnCommand, log, invalidStepMessage } from "../utils.js";
 import { runShell, TIMED_OUT } from "./runShell.js";
+import { shellKind } from "./liveShell.js";
 import { buildConditionContext, evaluateImplicitAssertions } from "../routing.js";
 import {
   BUILT_IN_LANGUAGES,
@@ -186,6 +187,46 @@ async function runCode({
     return result;
   }
 
+  // A live shell surface (ADR 01265). Bash code in an sh shell, or PowerShell
+  // code in a PowerShell shell, runs inside that shell, so what it changes
+  // stays. Other languages run their commands in the shell below.
+  const liveKind =
+    code.surface === undefined
+      ? null
+      : shellKind(
+          processRegistry?.get(String(typeof code.surface === "object" ? code.surface.process : code.surface).trim())
+            ?.command ?? ""
+        );
+  if (
+    (language.name === "bash" && liveKind === "sh") ||
+    (language.name === "powershell" && liveKind === "powershell")
+  ) {
+    const liveStep: any = {
+      command: language.name,
+      surface: code.surface,
+      exitCodes: code.exitCodes,
+      timeout: code.timeout,
+      maxVariation: code.maxVariation,
+      overwrite: code.overwrite,
+    };
+    if (code.workingDirectory !== undefined) liveStep.workingDirectory = code.workingDirectory;
+    if (code.stdio !== undefined) liveStep.stdio = code.stdio;
+    if (code.path !== undefined)
+      liveStep.path = code.directory && !path.isAbsolute(code.path) ? path.join(code.directory, code.path) : code.path;
+    const live = await runShell({
+      config,
+      step: { runShell: liveStep },
+      driver,
+      processRegistry,
+      liveScript: { script: code.code, args: code.args, extension: liveKind === "sh" ? ".sh" : ".ps1" },
+    });
+    result.status = live.status;
+    result.description = live.description;
+    result.outputs = { ...live.outputs };
+    if (live.assertions !== undefined) result.assertions = live.assertions;
+    return result;
+  }
+
   // Find each tool the language needs (ADR 01260). Downloads happen here,
   // before runShell, so they don't count toward the step's `timeout`.
   // TypeScript runs on this Node.
@@ -280,11 +321,13 @@ async function runCode({
     fs.writeFileSync(values.file, source.code);
     log(config, "debug", `Wrote the ${language.name} code to ${values.file}`);
 
-    const shellOptions = {
-      shell,
-      timeout: code.timeout,
-      workingDirectory: code.workingDirectory,
-    };
+    // With `surface`, the commands run in that live shell, where PowerShell
+    // needs `&` before a quoted program path.
+    const shellOptions: any =
+      code.surface === undefined
+        ? { shell, timeout: code.timeout, workingDirectory: code.workingDirectory }
+        : { surface: code.surface, timeout: code.timeout, workingDirectory: code.workingDirectory };
+    const call = liveKind === "powershell" ? "& " : "";
 
     let compiled: any;
     if (language.compile) {
@@ -293,7 +336,7 @@ async function runCode({
         step: {
           runShell: {
             ...shellOptions,
-            command: expandCommand(language.compile, values, platform),
+            command: call + expandCommand(language.compile, values, platform),
             exitCodes: [0],
           },
         },
@@ -329,7 +372,7 @@ async function runCode({
     // `path` absolute; a relative one (programmatic runStep) joins `directory`.
     const runShellOptions: any = {
       ...shellOptions,
-      command: expandCommand(language.run, values, platform),
+      command: call + expandCommand(language.run, values, platform),
       args: code.args,
       exitCodes: code.exitCodes,
       maxVariation: code.maxVariation,

@@ -1,0 +1,334 @@
+// runShell and runCode steps that run in a live shell surface (ADR 01265).
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { createRequire } from "node:module";
+import { runShell } from "../dist/core/tests/runShell.js";
+import { runCode } from "../dist/core/tests/runCode.js";
+import { shellKind } from "../dist/core/tests/liveShell.js";
+
+const require = createRequire(import.meta.url);
+const treeKill = require("tree-kill");
+
+const config = { logLevel: "silent" };
+const isWindows = process.platform === "win32";
+
+// Start a shell as a background process surface, the way a test would.
+async function startShell(processRegistry, name, command = "bash") {
+  const started = await runShell({
+    config,
+    step: { runShell: { command, background: { name } } },
+    processRegistry,
+  });
+  assert.equal(started.status, "PASS", started.description);
+}
+
+function sh(processRegistry, command, extra = {}) {
+  return runShell({
+    config,
+    step: { runShell: { command, surface: "term", ...extra } },
+    processRegistry,
+  });
+}
+
+async function stopAll(processRegistry) {
+  for (const entry of processRegistry.values()) {
+    if (entry.bg?.pid) await new Promise((resolve) => treeKill(entry.bg.pid, "SIGKILL", () => resolve()));
+  }
+  processRegistry.clear();
+}
+
+describe("live shell surfaces", function () {
+  this.timeout(60000);
+
+  describe("shellKind", function () {
+    it("names the shell family from the surface's command", function () {
+      const cases = {
+        bash: "sh",
+        "bash --noprofile --norc": "sh",
+        "/bin/sh": "sh",
+        zsh: "sh",
+        dash: "sh",
+        ksh: "sh",
+        '"C:\\Program Files\\Git\\bin\\bash.exe" -l': "sh",
+        "powershell": "powershell",
+        "powershell.exe -NoLogo": "powershell",
+        "PWSH": "powershell",
+        "cmd": null,
+        "node -i": null,
+        "": null,
+      };
+      for (const [command, kind] of Object.entries(cases)) {
+        assert.equal(shellKind(command), kind, command);
+      }
+    });
+  });
+
+  describe("runShell with a bash surface", function () {
+    const processRegistry = new Map();
+    let dir;
+
+    before(async function () {
+      dir = fs.mkdtempSync(path.join(os.tmpdir(), "dd-live-shell-"));
+      fs.mkdirSync(path.join(dir, "sub"));
+      await startShell(processRegistry, "term");
+    });
+    after(async function () {
+      await stopAll(processRegistry);
+      fs.rmSync(dir, { recursive: true, force: true });
+    });
+
+    it("keeps the folder, variables, and functions between steps", async function () {
+      const posixDir = dir.replace(/\\/g, "/");
+      const first = await sh(processRegistry, `cd '${posixDir}/sub' && export DD_X=exported && DD_Y=plain && greet() { echo "hi $1"; }`);
+      assert.equal(first.status, "PASS", first.description);
+      assert.equal(first.outputs.exitCode, 0);
+      const second = await sh(processRegistry, 'basename "$PWD"; echo "$DD_X $DD_Y"; greet you');
+      assert.equal(second.status, "PASS", second.description);
+      assert.equal(second.outputs.stdio.stdout, "sub\nexported plain\nhi you");
+      assert.equal(second.outputs.stdio.stderr, "");
+    });
+
+    it("returns each command's exit code and separates stdout from stderr", async function () {
+      const result = await sh(processRegistry, "echo out; echo err >&2; (exit 4)", { exitCodes: [4] });
+      assert.equal(result.status, "PASS", result.description);
+      assert.equal(result.outputs.exitCode, 4);
+      assert.equal(result.outputs.stdio.stdout, "out");
+      assert.equal(result.outputs.stdio.stderr, "err");
+      const failed = await sh(processRegistry, "false");
+      assert.equal(failed.status, "FAIL");
+      assert.equal(failed.outputs.exitCode, 1);
+    });
+
+    it("checks stdio against this command's output only", async function () {
+      await sh(processRegistry, "echo earlier-text");
+      const result = await sh(processRegistry, "echo now", { stdio: "earlier-text" });
+      assert.equal(result.status, "FAIL");
+      assert.equal(result.outputs.stdio.stdout, "now");
+    });
+
+    it("keeps output without a trailing newline", async function () {
+      const result = await sh(processRegistry, "printf 'no newline'");
+      assert.equal(result.outputs.stdio.stdout, "no newline");
+    });
+
+    it("gives the command end of file on stdin", async function () {
+      const result = await sh(processRegistry, 'read line; echo "read=$?"');
+      assert.equal(result.outputs.stdio.stdout, "read=1");
+      const next = await sh(processRegistry, "echo still-here");
+      assert.equal(next.outputs.stdio.stdout, "still-here");
+    });
+
+    it("survives an unclosed quote", async function () {
+      await sh(processRegistry, "export DD_KEEP=kept");
+      const broken = await sh(processRegistry, 'echo "unclosed', { exitCodes: [1, 2] });
+      assert.equal(broken.status, "PASS", broken.description);
+      assert.notEqual(broken.outputs.stdio.stderr, "");
+      const next = await sh(processRegistry, "echo $DD_KEEP");
+      assert.equal(next.outputs.stdio.stdout, "kept");
+    });
+
+    it("leaves $NAME for the shell to expand, and still masks substituted secrets", async function () {
+      const { runStep } = await import("../dist/core/tests.js");
+      const { maskString } = await import("../dist/core/masking.js");
+      process.env.DD_LIVE_SHELL_ENV = "from-runner";
+      process.env.DD_LIVE_SHELL_TOKEN = "live-shell-secret-value";
+      const step = (command, extra = {}) => ({ runShell: { command, surface: "term", ...extra } });
+      try {
+        await runStep({ config, context: {}, step: step("export DD_LIVE_SHELL_ENV=from-shell"), driver: null, processRegistry });
+        const result = await runStep({ config, context: {}, step: step("echo $DD_LIVE_SHELL_ENV", { args: ["$DD_LIVE_SHELL_ENV"] }), driver: null, processRegistry });
+        assert.equal(result.outputs.stdio.stdout, "from-shell from-shell");
+        const code = await runStep({
+          config,
+          context: {},
+          step: { runCode: { language: "bash", code: "echo $DD_LIVE_SHELL_ENV", surface: "term" } },
+          driver: null,
+          processRegistry,
+        });
+        assert.equal(code.outputs.stdio.stdout, "from-shell");
+        await runStep({ config, context: {}, step: step("echo $DD_LIVE_SHELL_TOKEN"), driver: null, processRegistry });
+        assert.equal(maskString("live-shell-secret-value"), "***DD_LIVE_SHELL_TOKEN***");
+      } finally {
+        delete process.env.DD_LIVE_SHELL_ENV;
+        delete process.env.DD_LIVE_SHELL_TOKEN;
+      }
+    });
+
+    it("runs in workingDirectory and stays there", async function () {
+      const result = await sh(processRegistry, "basename \"$PWD\"", { workingDirectory: dir });
+      assert.equal(result.outputs.stdio.stdout, path.basename(dir));
+      const next = await sh(processRegistry, "basename \"$PWD\"");
+      assert.equal(next.outputs.stdio.stdout, path.basename(dir));
+    });
+
+    it("passes args the way a one-shot command does", async function () {
+      const result = await sh(processRegistry, "echo", { args: ["a", "b"] });
+      assert.equal(result.outputs.stdio.stdout, "a b");
+    });
+
+    it("saves the command's output to path", async function () {
+      const file = path.join(dir, "saved.txt");
+      const result = await sh(processRegistry, "echo saved-output", { path: file });
+      assert.equal(result.status, "PASS", result.description);
+      assert.equal(fs.readFileSync(file, "utf8"), "saved-output");
+    });
+  });
+
+  describe("runCode with a bash surface", function () {
+    const processRegistry = new Map();
+    before(() => startShell(processRegistry, "term"));
+    after(() => stopAll(processRegistry));
+
+    it("runs bash code inside the shell, with args", async function () {
+      const result = await runCode({
+        config,
+        step: { runCode: { language: "bash", code: 'export DD_CODE="$1-$2"', args: ["one", "two"], surface: "term" } },
+        processRegistry,
+      });
+      assert.equal(result.status, "PASS", result.description);
+      const next = await sh(processRegistry, "echo $DD_CODE");
+      assert.equal(next.outputs.stdio.stdout, "one-two");
+    });
+
+    it("starts other languages in the shell's folder with its variables", async function () {
+      await sh(processRegistry, "cd .. && export DD_FOR_NODE=seen");
+      const where = await sh(processRegistry, isWindows ? "pwd -W" : "pwd -P");
+      const result = await runCode({
+        config,
+        step: {
+          runCode: {
+            language: "javascript",
+            code: "console.log(process.env.DD_FOR_NODE); console.log(process.cwd().replace(/\\\\/g, '/'))",
+            surface: { process: "term" },
+          },
+        },
+        processRegistry,
+      });
+      assert.equal(result.status, "PASS", result.description);
+      const [seen, cwd] = result.outputs.stdio.stdout.split(/\r?\n/);
+      assert.equal(seen, "seen");
+      assert.equal(cwd.toLowerCase(), where.outputs.stdio.stdout.toLowerCase());
+    });
+  });
+
+  describe("a command that ends or outlives the shell", function () {
+    it("reports the shell's exit code and deregisters it after exit", async function () {
+      const processRegistry = new Map();
+      await startShell(processRegistry, "term");
+      const result = await sh(processRegistry, "echo bye; exit 3", { exitCodes: [3] });
+      assert.equal(result.status, "PASS", result.description);
+      assert.equal(result.outputs.exitCode, 3);
+      assert.equal(result.outputs.stdio.stdout, "bye");
+      assert.match(result.description, /The command ended `term`\./);
+      assert.equal(processRegistry.has("term"), false);
+      await stopAll(processRegistry);
+    });
+
+    it("stops the shell when a command times out", async function () {
+      const processRegistry = new Map();
+      await startShell(processRegistry, "term");
+      const result = await sh(processRegistry, "sleep 30", { timeout: 1000 });
+      assert.equal(result.status, "FAIL");
+      assert.equal(
+        result.description,
+        "Command timed out after 1000 milliseconds. Stopped `term`, because the command was still running."
+      );
+      assert.equal(processRegistry.has("term"), false);
+      await stopAll(processRegistry);
+    });
+  });
+
+  describe("surfaces that can't run commands", function () {
+    it("says surface can't be combined with shell or background", async function () {
+      const cases = [
+        [{ runShell: { command: "x", surface: "term", shell: "bash" } }, "runShell: set only one of shell, surface."],
+        [{ runShell: { command: "x", surface: "term", background: { name: "b" } } }, "runShell: set only one of background, surface."],
+        [{ runCode: { language: "bash", code: "x", surface: "term", background: { name: "b" } } }, "runCode: set only one of background, surface."],
+      ];
+      for (const [step, message] of cases) {
+        const run = step.runShell ? runShell : runCode;
+        const result = await run({ config, step, processRegistry: new Map() });
+        assert.equal(result.status, "FAIL");
+        assert.equal(result.description, `Couldn't run the step: its definition isn't valid. ${message}`);
+      }
+    });
+
+    it("fails when no process has the name", async function () {
+      const result = await sh(new Map(), "echo hi");
+      assert.equal(result.status, "FAIL");
+      assert.equal(
+        result.description,
+        "Couldn't find a running process named `term`. Start it with `startSurface` or a `background` step first."
+      );
+    });
+
+    it("fails for a browser surface", async function () {
+      const result = await runShell({
+        config,
+        step: { runShell: { command: "echo hi", surface: "chrome" } },
+        processRegistry: new Map(),
+      });
+      assert.equal(result.status, "FAIL");
+      assert.equal(result.description, "Couldn't run the command in `chrome`, because it isn't a process surface.");
+    });
+
+    it("fails for a process that isn't a shell", async function () {
+      const processRegistry = new Map();
+      await startShell(processRegistry, "term", "node -e \"setInterval(() => {}, 1000)\"");
+      try {
+        const result = await sh(processRegistry, "echo hi");
+        assert.equal(result.status, "FAIL");
+        assert.equal(
+          result.description,
+          "Couldn't run the command in `term`, because `node` isn't a shell Doc Detective can drive. Start `bash`, `sh`, `zsh`, `powershell`, or `pwsh`."
+        );
+      } finally {
+        await stopAll(processRegistry);
+      }
+    });
+
+    it("fails for a shell running in a terminal", async function () {
+      const processRegistry = new Map([["term", { name: "term", command: "bash", bg: { isPty: true } }]]);
+      const result = await sh(processRegistry, "echo hi");
+      assert.equal(result.status, "FAIL");
+      assert.equal(
+        result.description,
+        "Couldn't run the command in `term`, because it runs in a terminal (`tty`). Start it without `tty`."
+      );
+    });
+  });
+
+  (isWindows ? describe : describe.skip)("runShell with a PowerShell surface", function () {
+    const processRegistry = new Map();
+    before(() => startShell(processRegistry, "term", "powershell"));
+    after(() => stopAll(processRegistry));
+
+    it("keeps the location and variables, and reports native exit codes", async function () {
+      const first = await sh(processRegistry, "Set-Location $env:SystemRoot; $ddX = 'kept'");
+      assert.equal(first.status, "PASS", first.description);
+      assert.equal(first.outputs.exitCode, 0);
+      const second = await sh(processRegistry, "Split-Path -Leaf (Get-Location); $ddX");
+      assert.equal(second.outputs.stdio.stdout.split(/\r?\n/).join("|").toLowerCase(), "windows|kept");
+      const native = await sh(processRegistry, "cmd /c exit 7", { exitCodes: [7] });
+      assert.equal(native.status, "PASS", native.description);
+      const thrown = await sh(processRegistry, "throw 'boom'; 'not reached'", { exitCodes: [1] });
+      assert.equal(thrown.status, "PASS", thrown.description);
+      assert.match(thrown.outputs.stdio.stderr, /boom/);
+      assert.doesNotMatch(thrown.outputs.stdio.stdout, /not reached/);
+      const after = await sh(processRegistry, "$ddX");
+      assert.equal(after.outputs.stdio.stdout, "kept");
+    });
+
+    it("runs powershell code inside the shell, with args", async function () {
+      const result = await runCode({
+        config,
+        step: { runCode: { language: "powershell", code: "$global:ddArgs = $args -join '+'", args: ["a", "b"], surface: "term" } },
+        processRegistry,
+      });
+      assert.equal(result.status, "PASS", result.description);
+      const next = await sh(processRegistry, "$ddArgs");
+      assert.equal(next.outputs.stdio.stdout, "a+b");
+    });
+  });
+});

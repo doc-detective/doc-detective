@@ -194,7 +194,18 @@
                 ]
               }
             }
+          },
+          "surface": {
+            "description": "Run the code in a live shell: a process surface started with `startSurface` or a `background` step, whose command is `bash`, `sh`, `zsh`, `dash`, `ksh`, `powershell`, or `pwsh`. `bash` code in an sh-family shell, and `powershell` code in a PowerShell shell, run inside the shell itself, so their folder, variables, and functions stay for later steps. Other languages run as a program the shell starts, in its folder and with its variables. Each run still gets its own exit code, stdout, and stderr. With `surface`, Doc Detective doesn't replace `$NAME` in `code` or `args`. Can't be combined with `background`.",
+            "anyOf": [
+              { "$ref": "surface_v3.schema.json#/components/schemas/byName" },
+              { "$ref": "surface_v3.schema.json#/components/schemas/process" }
+            ]
           }
+        },
+        "dependencies": {
+          "surface": { "properties": { "background": false } },
+          "background": { "properties": { "surface": false } }
         },
         "additionalProperties": false,
         "title": "Run code (detailed)"
@@ -248,6 +259,11 @@
         }
       },
       "timeout": 15000
+    },
+    {
+      "language": "bash",
+      "code": "cd docs-site && export API_URL=http://localhost:3000",
+      "surface": "term"
     }
   ]
 }
