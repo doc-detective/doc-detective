@@ -1,0 +1,360 @@
+{
+  "specId": "live-shell",
+  "description": "runShell and runCode steps with `surface` run in a live shell (ADR 01265): the shell keeps its folder, variables, and functions between steps, and each step still gets its own exit code, stdout, and stderr. Bash runs on every OS (Git Bash on Windows), PowerShell on Windows, and sh on Linux and macOS.",
+  "tests": [
+    {
+      "testId": "live-shell-bash-state",
+      "description": "A bash shell started with startSurface keeps `cd`, exported and plain variables, and functions between runShell steps.",
+      "steps": [
+        {
+          "startSurface": {
+            "process": "bash",
+            "name": "ls-bash"
+          }
+        },
+        {
+          "runShell": {
+            "command": "mkdir -p live-shell-dir && cd live-shell-dir && export LS_X=exported && LS_Y=plain && greet() { echo \"hi $1\"; }",
+            "surface": "ls-bash"
+          }
+        },
+        {
+          "runShell": {
+            "command": "basename \"$PWD\"; echo \"$LS_X $LS_Y\"; greet you",
+            "surface": "ls-bash",
+            "stdio": "/live-shell-dir\\s+exported plain\\s+hi you/"
+          }
+        },
+        {
+          "runShell": {
+            "command": "cd .. && rmdir live-shell-dir",
+            "surface": {
+              "process": "ls-bash"
+            }
+          }
+        },
+        {
+          "closeSurface": "ls-bash"
+        }
+      ]
+    },
+    {
+      "testId": "live-shell-bash-results",
+      "description": "Each command gets its own exit code and output: `exitCodes` and `stdio` check this command only, stdin is at end of file, and an unclosed quote fails the command without ending the shell.",
+      "steps": [
+        {
+          "runShell": {
+            "command": "bash",
+            "background": {
+              "name": "ls-results"
+            }
+          }
+        },
+        {
+          "runShell": {
+            "command": "echo out; echo err >&2; (exit 4)",
+            "surface": "ls-results",
+            "exitCodes": [
+              4
+            ],
+            "stdio": "out"
+          }
+        },
+        {
+          "runShell": {
+            "command": "echo only-this",
+            "surface": "ls-results",
+            "stdio": "/^only-this$/"
+          }
+        },
+        {
+          "runShell": {
+            "command": "read line; echo \"read=$?\"",
+            "surface": "ls-results",
+            "stdio": "read=1"
+          }
+        },
+        {
+          "runShell": {
+            "command": "export LS_KEEP=kept",
+            "surface": "ls-results"
+          }
+        },
+        {
+          "runShell": {
+            "command": "echo \"unclosed",
+            "surface": "ls-results",
+            "exitCodes": [
+              1,
+              2
+            ]
+          }
+        },
+        {
+          "runShell": {
+            "command": "echo $LS_KEEP",
+            "surface": "ls-results",
+            "stdio": "kept"
+          }
+        },
+        {
+          "closeSurface": "ls-results"
+        }
+      ]
+    },
+    {
+      "testId": "live-shell-bash-options",
+      "description": "`args`, `workingDirectory` (which stays in effect), and `path` work as they do for a one-shot command.",
+      "steps": [
+        {
+          "startSurface": {
+            "process": "bash",
+            "name": "ls-options"
+          }
+        },
+        {
+          "runShell": {
+            "command": "echo",
+            "args": [
+              "a",
+              "b"
+            ],
+            "surface": "ls-options",
+            "stdio": "a b"
+          }
+        },
+        {
+          "runShell": {
+            "command": "basename \"$PWD\"",
+            "workingDirectory": "..",
+            "surface": "ls-options",
+            "stdio": "core-artifacts"
+          }
+        },
+        {
+          "runShell": {
+            "command": "basename \"$PWD\"",
+            "surface": "ls-options",
+            "stdio": "core-artifacts"
+          }
+        },
+        {
+          "runShell": {
+            "command": "echo saved-by-live-shell",
+            "surface": "ls-options",
+            "path": "live-shell-output.txt",
+            "directory": "output",
+            "overwrite": "true"
+          }
+        },
+        {
+          "closeSurface": "ls-options"
+        }
+      ]
+    },
+    {
+      "testId": "live-shell-type-and-runShell",
+      "description": "`type` and runShell steps can drive the same shell.",
+      "steps": [
+        {
+          "startSurface": {
+            "process": "bash",
+            "name": "ls-typed"
+          }
+        },
+        {
+          "type": {
+            "keys": [
+              "export LS_TYPED=typed",
+              "$ENTER$"
+            ],
+            "surface": "ls-typed"
+          }
+        },
+        {
+          "runShell": {
+            "command": "echo $LS_TYPED",
+            "surface": "ls-typed",
+            "stdio": "typed"
+          }
+        },
+        {
+          "closeSurface": "ls-typed"
+        }
+      ]
+    },
+    {
+      "testId": "live-shell-runCode",
+      "description": "bash code runs inside the shell with `args`, and other languages run in the shell's folder with its variables.",
+      "steps": [
+        {
+          "startSurface": {
+            "process": "bash",
+            "name": "ls-code"
+          }
+        },
+        {
+          "runCode": {
+            "language": "bash",
+            "code": "export LS_CODE=\"$1-$2\"",
+            "args": [
+              "one",
+              "two"
+            ],
+            "surface": "ls-code"
+          }
+        },
+        {
+          "runShell": {
+            "command": "echo $LS_CODE",
+            "surface": "ls-code",
+            "stdio": "one-two"
+          }
+        },
+        {
+          "runShell": {
+            "command": "mkdir -p ls-code-dir && cd ls-code-dir && export LS_FOR_NODE=seen",
+            "surface": "ls-code"
+          }
+        },
+        {
+          "runCode": {
+            "language": "javascript",
+            "code": "console.log(process.env.LS_FOR_NODE + ' ' + require('path').basename(process.cwd()))",
+            "surface": "ls-code",
+            "stdio": "seen ls-code-dir"
+          }
+        },
+        {
+          "runShell": {
+            "command": "cd .. && rmdir ls-code-dir",
+            "surface": "ls-code"
+          }
+        },
+        {
+          "closeSurface": "ls-code"
+        }
+      ]
+    },
+    {
+      "testId": "live-shell-exit-ends-surface",
+      "description": "`exit` ends the shell, and the step gets the shell exit code and the output that arrived.",
+      "steps": [
+        {
+          "startSurface": {
+            "process": "bash",
+            "name": "ls-exit"
+          }
+        },
+        {
+          "runShell": {
+            "command": "echo bye; exit 3",
+            "surface": "ls-exit",
+            "exitCodes": [
+              3
+            ],
+            "stdio": "bye"
+          }
+        }
+      ]
+    },
+    {
+      "testId": "live-shell-powershell",
+      "description": "A PowerShell shell keeps its location and variables, reports a native program's exit code, and runs powershell code inside the shell.",
+      "runOn": [
+        {
+          "platforms": [
+            "windows"
+          ]
+        }
+      ],
+      "steps": [
+        {
+          "startSurface": {
+            "process": "powershell",
+            "name": "ls-ps"
+          }
+        },
+        {
+          "runShell": {
+            "command": "Set-Location $env:SystemRoot; $lsX = 'kept'",
+            "surface": "ls-ps"
+          }
+        },
+        {
+          "runShell": {
+            "command": "\"$((Split-Path -Leaf (Get-Location)).ToLower()) $lsX\"",
+            "surface": "ls-ps",
+            "stdio": "windows kept"
+          }
+        },
+        {
+          "runShell": {
+            "command": "cmd /c exit 7",
+            "surface": "ls-ps",
+            "exitCodes": [
+              7
+            ]
+          }
+        },
+        {
+          "runCode": {
+            "language": "powershell",
+            "code": "$global:lsArgs = $args -join '+'",
+            "args": [
+              "a",
+              "b"
+            ],
+            "surface": "ls-ps"
+          }
+        },
+        {
+          "runShell": {
+            "command": "$lsArgs",
+            "surface": "ls-ps",
+            "stdio": "a+b"
+          }
+        },
+        {
+          "closeSurface": "ls-ps"
+        }
+      ]
+    },
+    {
+      "testId": "live-shell-sh",
+      "description": "A POSIX sh shell keeps its folder and variables.",
+      "runOn": [
+        {
+          "platforms": [
+            "linux",
+            "mac"
+          ]
+        }
+      ],
+      "steps": [
+        {
+          "startSurface": {
+            "process": "sh",
+            "name": "ls-sh"
+          }
+        },
+        {
+          "runShell": {
+            "command": "cd / && LS_SH=kept",
+            "surface": "ls-sh"
+          }
+        },
+        {
+          "runShell": {
+            "command": "echo \"$PWD $LS_SH\"",
+            "surface": "ls-sh",
+            "stdio": "/ kept"
+          }
+        },
+        {
+          "closeSurface": "ls-sh"
+        }
+      ]
+    }
+  ]
+}

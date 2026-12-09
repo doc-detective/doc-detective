@@ -497,6 +497,42 @@ import { schemas } from "../dist/index.js";
         expect(result.object.runShell.shell).to.equal(undefined);
       });
 
+      it("should validate runShell and runCode steps that name a process surface", function () {
+        for (const surface of ["term", { process: "term" }]) {
+          for (const object of [
+            { runShell: { command: "cd app", surface } },
+            { runCode: { language: "bash", code: "cd app", surface } },
+          ]) {
+            const result = validate({ schemaKey: "step_v3", object });
+            expect(result.valid, `${JSON.stringify(object)} — ${result.errors}`).to.be.true;
+            expect(Object.values(result.object)[0].surface).to.deep.equal(surface);
+          }
+        }
+      });
+
+      it("should reject a surface on runShell or runCode that can't name a process", function () {
+        for (const surface of ["", " ", { browser: "chrome" }, { app: "notepad" }]) {
+          for (const object of [
+            { runShell: { command: "cd app", surface } },
+            { runCode: { language: "bash", code: "cd app", surface } },
+          ]) {
+            const result = validate({ schemaKey: "step_v3", object });
+            expect(result.valid, `expected invalid: ${JSON.stringify(object)}`).to.be.false;
+          }
+        }
+      });
+
+      it("should reject a surface alongside shell or background", function () {
+        for (const object of [
+          { runShell: { command: "cd app", surface: "term", shell: "bash" } },
+          { runShell: { command: "cd app", surface: "term", background: { name: "x" } } },
+          { runCode: { language: "bash", code: "cd app", surface: "term", background: { name: "x" } } },
+        ]) {
+          const result = validate({ schemaKey: "step_v3", object });
+          expect(result.valid, `expected invalid: ${JSON.stringify(object)}`).to.be.false;
+        }
+      });
+
       it("should reject a runShell step whose shell is not a supported shell", function () {
         for (const bad of ["zsh", "sh", "", 5]) {
           const result = validate({

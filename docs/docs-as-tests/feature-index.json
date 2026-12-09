@@ -20745,6 +20745,10 @@
       "page": "/reference/docs-as-tests/sessions-surfaces#newtab-notes-newwindow-about"
     },
     {
+      "example": "sessions-live-shell",
+      "page": "/reference/docs-as-tests/sessions-surfaces#live-shell-named-by-string-and-by-object"
+    },
+    {
       "example": "sessions-origin",
       "page": "/reference/docs-as-tests/sessions-surfaces#test-pages-on-your-own-site"
     },
@@ -22737,6 +22741,10 @@
     {
       "example": "sessions-goto-new-string",
       "page": "/reference/docs-as-tests/sessions-surfaces#newtab-notes-newwindow-about"
+    },
+    {
+      "example": "sessions-live-shell",
+      "page": "/reference/docs-as-tests/sessions-surfaces#live-shell-named-by-string-and-by-object"
     },
     {
       "example": "sessions-origin",
@@ -26499,6 +26507,10 @@
     {
       "example": "http-run-code",
       "page": "/reference/docs-as-tests/http-code#run-code-blocks"
+    },
+    {
+      "example": "sessions-live-shell",
+      "page": "/reference/docs-as-tests/sessions-surfaces#live-shell-named-by-string-and-by-object"
     }
   ],
   "runCode.directory": [
@@ -26589,6 +26601,10 @@
     {
       "example": "http-run-code",
       "page": "/reference/docs-as-tests/http-code#run-code-blocks"
+    },
+    {
+      "example": "sessions-live-shell",
+      "page": "/reference/docs-as-tests/sessions-surfaces#live-shell-named-by-string-and-by-object"
     }
   ],
   "runCode.maxVariation": [
@@ -26649,6 +26665,10 @@
     {
       "example": "http-run-code",
       "page": "/reference/docs-as-tests/http-code#run-code-blocks"
+    },
+    {
+      "example": "sessions-live-shell",
+      "page": "/reference/docs-as-tests/sessions-surfaces#live-shell-named-by-string-and-by-object"
     }
   ],
   "runCode.timeout": [
@@ -27003,6 +27023,10 @@
     {
       "example": "http-shell-workingdirectory",
       "page": "/reference/docs-as-tests/http-code#workingdirectory"
+    },
+    {
+      "example": "sessions-live-shell",
+      "page": "/reference/docs-as-tests/sessions-surfaces#live-shell-named-by-string-and-by-object"
     },
     {
       "example": "sessions-process",
@@ -28873,6 +28897,10 @@
       "page": "/reference/docs-as-tests/sessions-surfaces#newtab-notes-newwindow-about"
     },
     {
+      "example": "sessions-live-shell",
+      "page": "/reference/docs-as-tests/sessions-surfaces#live-shell-named-by-string-and-by-object"
+    },
+    {
       "example": "sessions-process",
       "page": "/reference/docs-as-tests/sessions-surfaces#evaluate-expressions-in-the-nodejs-repl"
     },
@@ -28941,6 +28969,10 @@
     {
       "example": "nav-wait-load",
       "page": "/reference/docs-as-tests/navigation-interaction#wait-for-a-slow-page-to-load"
+    },
+    {
+      "example": "sessions-live-shell",
+      "page": "/reference/docs-as-tests/sessions-surfaces#live-shell-named-by-string-and-by-object"
     },
     {
       "example": "sessions-process",
@@ -30777,6 +30809,10 @@
       "page": "/reference/docs-as-tests/sessions-surfaces#newtab-notes-newwindow-about"
     },
     {
+      "example": "sessions-live-shell",
+      "page": "/reference/docs-as-tests/sessions-surfaces#live-shell-named-by-string-and-by-object"
+    },
+    {
       "example": "sessions-origin",
       "page": "/reference/docs-as-tests/sessions-surfaces#test-pages-on-your-own-site"
     },
@@ -31173,6 +31209,10 @@
       "page": "/reference/docs-as-tests/sessions-surfaces#open-a-built-in-app"
     },
     {
+      "example": "sessions-live-shell",
+      "page": "/reference/docs-as-tests/sessions-surfaces#live-shell-named-by-string-and-by-object"
+    },
+    {
       "example": "sessions-process",
       "page": "/reference/docs-as-tests/sessions-surfaces#evaluate-expressions-in-the-nodejs-repl"
     },
@@ -31194,6 +31234,10 @@
     }
   ],
   "startSurface.process": [
+    {
+      "example": "sessions-live-shell",
+      "page": "/reference/docs-as-tests/sessions-surfaces#live-shell-named-by-string-and-by-object"
+    },
     {
       "example": "sessions-process",
       "page": "/reference/docs-as-tests/sessions-surfaces#evaluate-expressions-in-the-nodejs-repl"
@@ -32785,6 +32829,10 @@
     {
       "example": "sessions-apps",
       "page": "/reference/docs-as-tests/sessions-surfaces#open-a-built-in-app"
+    },
+    {
+      "example": "sessions-live-shell",
+      "page": "/reference/docs-as-tests/sessions-surfaces#live-shell-named-by-string-and-by-object"
     },
     {
       "example": "sessions-process",
@@ -35497,6 +35545,10 @@
     {
       "example": "http-run-code",
       "page": "/reference/docs-as-tests/http-code#run-code-blocks"
+    },
+    {
+      "example": "sessions-live-shell",
+      "page": "/reference/docs-as-tests/sessions-surfaces#live-shell-named-by-string-and-by-object"
     }
   ],
   "step.runShell (object)": [
@@ -35599,6 +35651,10 @@
     {
       "example": "http-shell-workingdirectory",
       "page": "/reference/docs-as-tests/http-code#workingdirectory"
+    },
+    {
+      "example": "sessions-live-shell",
+      "page": "/reference/docs-as-tests/sessions-surfaces#live-shell-named-by-string-and-by-object"
     },
     {
       "example": "sessions-process",
@@ -36055,6 +36111,10 @@
     {
       "example": "sessions-apps",
       "page": "/reference/docs-as-tests/sessions-surfaces#open-a-built-in-app"
+    },
+    {
+      "example": "sessions-live-shell",
+      "page": "/reference/docs-as-tests/sessions-surfaces#live-shell-named-by-string-and-by-object"
     },
     {
       "example": "sessions-process",
@@ -36845,6 +36905,12 @@
     {
       "example": "sessions-tabs",
       "page": "/reference/docs-as-tests/sessions-surfaces#compare-pages-in-tabs-windows-and-sessions"
+    }
+  ],
+  "surface#process.process": [
+    {
+      "example": "sessions-live-shell",
+      "page": "/reference/docs-as-tests/sessions-surfaces#live-shell-named-by-string-and-by-object"
     }
   ],
   "swipe.direction": [
@@ -40989,6 +41055,10 @@
       "page": "/reference/docs-as-tests/sessions-surfaces#newtab-notes-newwindow-about"
     },
     {
+      "example": "sessions-live-shell",
+      "page": "/reference/docs-as-tests/sessions-surfaces#live-shell-named-by-string-and-by-object"
+    },
+    {
       "example": "sessions-origin",
       "page": "/reference/docs-as-tests/sessions-surfaces#test-pages-on-your-own-site"
     },
@@ -42813,6 +42883,10 @@
     {
       "example": "sessions-goto-new-string",
       "page": "/reference/docs-as-tests/sessions-surfaces#newtab-notes-newwindow-about"
+    },
+    {
+      "example": "sessions-live-shell",
+      "page": "/reference/docs-as-tests/sessions-surfaces#live-shell-named-by-string-and-by-object"
     },
     {
       "example": "sessions-origin",

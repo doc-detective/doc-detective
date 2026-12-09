@@ -97,6 +97,12 @@ function getEffectiveProperties(schema) {
       if (Array.isArray(sub?.not?.required)) exclusive.push(sub.not.required);
     }
   }
+  // `dependencies: { a: { properties: { b: false } } }` forbids `a` with `b`.
+  for (const [key, dep] of Object.entries(schema.dependencies || {})) {
+    for (const [other, allowed] of Object.entries(dep?.properties || {})) {
+      if (allowed === false) exclusive.push([key, other]);
+    }
+  }
   // A step that sets both fails when it runs (ADR 01255).
   exclusive.push(["elementImage", "frame"]);
   return properties ? { properties, required, exclusive } : null;

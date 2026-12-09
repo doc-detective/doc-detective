@@ -10,6 +10,8 @@ The `startSurface` action opens (provisions) a surface and registers it by name 
 - **Browser** (`browser`): open a browser session explicitly, with per-session launch options. The session opens blank and ready. Navigate it with [`goTo`](goto).
 - **Process** (`process`): start a long-running background process. This is first-class sugar over [`runShell`](/docs/actions/runshell) with a `background` object, and both forms share one launcher.
 
+  Start a shell, such as `bash` or `powershell`, and `runShell` and `runCode` steps can run commands in it with `surface`. See [Run commands in one shell](/docs/test-docs/run-shell-and-code#run-commands-in-one-shell).
+
 Pass a single descriptor to open one surface, or an **array of descriptors to open several concurrently**. Browser and process descriptors launch in parallel, and app descriptors boot their devices in parallel (the sessions themselves open in authored order). One step can boot two emulators for a two-phone conversation instead of waiting out two serial boots.
 
 <Note>

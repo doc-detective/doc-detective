@@ -6550,10 +6550,23 @@ async function runStep({
   for (const key of ["onPass", "onFail", "onWarning", "onSkip"]) {
     if (Array.isArray(step?.[key])) step[key].forEach((entry: any) => holdCondition(entry, "if"));
   }
+  // A live shell expands its own variables (ADR 01265). replaceEnvs still
+  // walks these fields, which registers what it substitutes for masking, and
+  // then they get their authored text back.
+  const liveShellFields: [any, string, any][] = [];
+  for (const action of ["runShell", "runCode"]) {
+    const payload = step?.[action];
+    if (payload && typeof payload === "object" && payload.surface !== undefined) {
+      for (const key of ["command", "args", "code"]) {
+        if (key in payload) liveShellFields.push([payload, key, structuredClone(payload[key])]);
+      }
+    }
+  }
   try {
     step = replaceEnvs(step);
   } finally {
     for (const [owner, key, condition] of conditions) owner[key] = condition;
+    for (const [owner, key, authored] of liveShellFields) owner[key] = authored;
   }
   // Not a redundant re-validation. validate() leaves a whole-variable value such
   // as "goTo": "$URL" as authored, so this pass normalizes it now that it's
