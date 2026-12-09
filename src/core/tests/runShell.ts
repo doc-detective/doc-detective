@@ -101,6 +101,11 @@ async function runShell({
       result.description = `Couldn't run the command in \`${live.name}\`, because the shell had exited. Start it again with \`startSurface\` or a \`background\` step.`;
       return result;
     }
+    if (ran.message) {
+      result.status = "FAIL";
+      result.description = `Couldn't run the command in \`${live.name}\`, because ${ran.message}`;
+      return result;
+    }
     result.outputs.stdio.stdout = ran.stdout.replace(/\r?\n$/, "");
     result.outputs.stdio.stderr = ran.stderr.replace(/\r?\n$/, "");
     result.outputs.exitCode = ran.exitCode;
