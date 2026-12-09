@@ -272,13 +272,14 @@ describe("runShell articulated assertions (Phase 4a.1)", function () {
     try {
       const marker = path.join(dir, "marker.txt");
       const script = path.join(dir, "late.js");
+      // The marker path arrives as an argument, not spliced into the code.
       fs.writeFileSync(
         script,
-        `setTimeout(() => require("fs").writeFileSync(${JSON.stringify(marker)}, "x"), 1500);\n`
+        'setTimeout(() => require("fs").writeFileSync(process.argv[2], "x"), 1500);\n'
       );
       const result = await runShell({
         config,
-        step: { runShell: { command: `node "${script}"`, timeout: 300 } },
+        step: { runShell: { command: `node "${script}" "${marker}"`, timeout: 300 } },
       });
       assert.equal(result.status, "FAIL");
       await new Promise((r) => setTimeout(r, 2500));
