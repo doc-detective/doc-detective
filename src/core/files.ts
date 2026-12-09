@@ -412,4 +412,4 @@ async function resolvePaths({
   return object;
 }
 
-export { readFile, parseFileContent, locationOf, resolvePaths };
+export { readFile, parseFileContent, locationOf, resolvePaths, reason };

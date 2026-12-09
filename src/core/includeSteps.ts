@@ -7,7 +7,7 @@ import path from "node:path";
 import { validate } from "../common/src/validate.js";
 import { getLineNumber, getLineStarts } from "../common/src/textUtils.js";
 import { matrixReferences, substituteMatrix } from "../common/src/matrix.js";
-import { readFile, resolvePaths } from "./files.js";
+import { parseFileContent, reason, resolvePaths } from "./files.js";
 import { summarizeSchemaErrors } from "./utils.js";
 import { requireYaml } from "./lazyYaml.js";
 
@@ -47,6 +47,7 @@ const orList = (items: string[]) =>
   items.length <= 2 ? items.join(" or ") : `${items.slice(0, -1).join(", ")}, or ${items[items.length - 1]}`;
 
 // Rename `old` to `next` in routing targets and `$$steps.<id>` references.
+// It edits objects in place, so pass a copy: here, the block resolvePaths made.
 function renameStepId(value: any, old: string, next: string): any {
   if (Array.isArray(value)) return value.map((item) => renameStepId(item, old, next));
   if (value && typeof value === "object") {
@@ -101,7 +102,14 @@ async function includeOne(context: Context, step: any, chain: { key: string; lab
     validate({ schemaKey: "spec_v3", object: { tests: [test] }, addDefaults: false, structuredErrors: true });
   const invalid = (validation: any, object: any) => summarizeSchemaErrors(validation.errorObjects, object, "spec_v3");
 
-  const source: any = await readFile({ fileURLOrPath: file, throwOnError: true });
+  // One read serves both the parse and the step locations, so they can't disagree.
+  let raw: string;
+  try {
+    raw = fs.readFileSync(file, "utf8");
+  } catch (error: any) {
+    throw new Error(`Couldn't read ${file}${error.code === "ENOENT" ? ": the file doesn't exist." : reason(error.message)}`);
+  }
+  const source: any = parseFileContent(raw, file, { throwOnError: true });
   if (!source || typeof source !== "object" || !Array.isArray(source.tests)) {
     const validation = validate({ schemaKey: "spec_v3", object: source, addDefaults: false, structuredErrors: true });
     throw fail(`it isn't a valid spec. ${invalid(validation, source)}`);
@@ -166,11 +174,7 @@ async function includeOne(context: Context, step: any, chain: { key: string; lab
   });
   const block: any[] = holder.tests[0].steps;
 
-  let raw: string | undefined;
-  try {
-    raw = fs.readFileSync(file, "utf8");
-  } catch {}
-  const locations = raw ? stepLocations(raw, tests).get(index) : undefined;
+  const locations = stepLocations(raw, tests).get(index);
   block.forEach((included, s) => {
     const location = locations?.get(s);
     if (location) included.location = file === contentPath ? location : { ...location, file };
