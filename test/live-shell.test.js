@@ -6,7 +6,7 @@ import path from "node:path";
 import { createRequire } from "node:module";
 import { runShell } from "../dist/core/tests/runShell.js";
 import { runCode } from "../dist/core/tests/runCode.js";
-import { shellKind, liveShellLine, runInLiveShell } from "../dist/core/tests/liveShell.js";
+import { shellKind, liveShellLine, runInLiveShell, cmdWrapper } from "../dist/core/tests/liveShell.js";
 
 const require = createRequire(import.meta.url);
 const treeKill = require("tree-kill");
@@ -55,7 +55,10 @@ describe("live shell surfaces", function () {
         "powershell": "powershell",
         "powershell.exe -NoLogo": "powershell",
         "PWSH": "powershell",
-        "cmd": null,
+        "cmd": "cmd",
+        "cmd.exe /q": "cmd",
+        '"C:\\Windows\\System32\\cmd.exe"': "cmd",
+        "CMD": "cmd",
         "node -i": null,
         "": null,
       };
@@ -332,6 +335,71 @@ describe("live shell surfaces", function () {
       assert.match(line, /finally \{ foreach \(\$__ddName in \$__ddEnv\.Keys\) \{ if \(\[Environment\]::GetEnvironmentVariable\(\$__ddName\) -ceq \$__ddSet\[\$__ddName\]\)/);
     });
 
+    it("runs a cmd command as a called batch file between markers", function () {
+      const { run, end } = cmdWrapper({
+        nonce: "n1",
+        file: "C:\\t\\command.cmd",
+        args: ["a", '"b c"'],
+        workingDirectory: "C:\\work dir",
+        env: { PATH: "C:\\tools\\bin;D:\\x", TOOL_HOME: "C:\\100%" },
+      });
+      const finish = [
+        "setlocal EnableDelayedExpansion",
+        'if "!TOOL_HOME!"=="!__dd_new_TOOL_HOME!" (set "__dd_same_TOOL_HOME=1") else set "__dd_same_TOOL_HOME="',
+        'if "!PATH!"=="!__dd_new_PATH!" (set "__dd_same_PATH=1") else set "__dd_same_PATH="',
+        'endlocal & set "__dd_same_TOOL_HOME=%__dd_same_TOOL_HOME%" & set "__dd_same_PATH=%__dd_same_PATH%"',
+        'if defined __dd_same_TOOL_HOME set "TOOL_HOME=%__dd_old_TOOL_HOME%"',
+        'set "__dd_old_TOOL_HOME=" & set "__dd_new_TOOL_HOME=" & set "__dd_same_TOOL_HOME="',
+        'if defined __dd_same_PATH set "PATH=%__dd_old_PATH%"',
+        'set "__dd_old_PATH=" & set "__dd_new_PATH=" & set "__dd_same_PATH="',
+        "echo(",
+        "echo __DD_E_n1_%__dd_rc%__",
+        ">&2 echo(",
+        ">&2 echo __DD_E_n1__",
+      ];
+      assert.deepEqual(run.split("\r\n"), [
+        "@echo off",
+        'set "__dd_rc="',
+        "echo __DD_S_n1__",
+        ">&2 echo __DD_S_n1__",
+        'set "__dd_old_TOOL_HOME=%TOOL_HOME%"',
+        'set "TOOL_HOME=C:\\100%%"',
+        'set "__dd_new_TOOL_HOME=%TOOL_HOME%"',
+        'set "__dd_old_PATH=%PATH%"',
+        'set "PATH=C:\\tools\\bin;D:\\x;%PATH%"',
+        'set "__dd_new_PATH=%PATH%"',
+        'cd /d "C:\\work dir" || goto :__dd_end',
+        'set "ERRORLEVEL="',
+        "(call )",
+        'call "C:\\t\\command.cmd" a "b c"',
+        ":__dd_end",
+        "@echo off",
+        'set "__dd_rc=%ERRORLEVEL%"',
+        ...finish,
+        "",
+      ]);
+      // Called only when cmd aborted the batch files over a syntax error.
+      assert.deepEqual(end.split("\r\n"), ["@echo off", 'set "__dd_rc=255"', ...finish, 'set "__dd_rc="', ""]);
+    });
+
+    it("runs a cmd command with no env or folder as just the call", function () {
+      const { run, end } = cmdWrapper({ nonce: "n2", file: "C:\\t\\command.cmd" });
+      assert.deepEqual(run.split("\r\n").slice(4), [
+        'set "ERRORLEVEL="',
+        "(call )",
+        'call "C:\\t\\command.cmd"',
+        ":__dd_end",
+        "@echo off",
+        'set "__dd_rc=%ERRORLEVEL%"',
+        "echo(",
+        "echo __DD_E_n2_%__dd_rc%__",
+        ">&2 echo(",
+        ">&2 echo __DD_E_n2__",
+        "",
+      ]);
+      assert.equal(end.split("\r\n")[2], "echo(");
+    });
+
     it("finds an end marker split across chunks in large output", async function () {
       const result = await sh(processRegistry, "head -c 3000000 /dev/zero | tr '\\0' x; echo; echo done");
       assert.equal(result.status, "PASS", result.description);
@@ -428,7 +496,7 @@ describe("live shell surfaces", function () {
         assert.equal(result.status, "FAIL");
         assert.equal(
           result.description,
-          "Couldn't run the command in `term`, because `node` isn't a shell Doc Detective can drive. Start `bash`, `sh`, `zsh`, `dash`, `ksh`, `powershell`, or `pwsh`."
+          "Couldn't run the command in `term`, because `node` isn't a shell Doc Detective can drive. Start `bash`, `sh`, `zsh`, `dash`, `ksh`, `powershell`, `pwsh`, or `cmd`."
         );
       } finally {
         await stopAll(processRegistry);
@@ -482,6 +550,202 @@ describe("live shell surfaces", function () {
       assert.equal(result.status, "PASS", result.description);
       const next = await sh(processRegistry, "$ddArgs");
       assert.equal(next.outputs.stdio.stdout, "a+b");
+    });
+  });
+
+  (isWindows ? describe : describe.skip)("runShell with a cmd surface", function () {
+    const processRegistry = new Map();
+    let dir;
+    before(async function () {
+      dir = fs.mkdtempSync(path.join(os.tmpdir(), "dd-live-cmd-"));
+      fs.mkdirSync(path.join(dir, "sub"));
+      await startShell(processRegistry, "term", "cmd");
+    });
+    after(async function () {
+      await stopAll(processRegistry);
+      fs.rmSync(dir, { recursive: true, force: true });
+    });
+
+    it("keeps the folder and variables between steps", async function () {
+      const first = await sh(processRegistry, `cd /d "${dir}"\r\nset DD_X=kept`);
+      assert.equal(first.status, "PASS", first.description);
+      assert.equal(first.outputs.stdio.stdout, "");
+      const second = await sh(processRegistry, "cd\r\necho %DD_X%");
+      assert.equal(second.outputs.stdio.stdout, `${dir}\r\nkept`);
+    });
+
+    it("returns each command's exit code and separates stdout from stderr", async function () {
+      const result = await sh(processRegistry, "echo out\r\n>&2 echo err\r\nexit /b 4", { exitCodes: [4] });
+      assert.equal(result.status, "PASS", result.description);
+      assert.equal(result.outputs.exitCode, 4);
+      assert.equal(result.outputs.stdio.stdout, "out");
+      assert.equal(result.outputs.stdio.stderr, "err");
+      const failed = await sh(processRegistry, "dir dd_no_such_file_zz >nul", { exitCodes: [1] });
+      assert.equal(failed.status, "PASS", failed.description);
+      const reset = await sh(processRegistry, "echo fine");
+      assert.equal(reset.outputs.exitCode, 0);
+    });
+
+    it("runs blocks with batch-file %%, and LF line endings", async function () {
+      const result = await sh(processRegistry, "if 1==1 (\n  echo 100%%\n  for %%i in (a b) do @echo %%i\n)\ngoto :skip\necho skipped\n:skip");
+      assert.equal(result.status, "PASS", result.description);
+      assert.equal(result.outputs.stdio.stdout, "100%\r\na\r\nb");
+    });
+
+    it("appends args to the command, as a one-shot command does", async function () {
+      const result = await sh(processRegistry, "echo", { args: ["one", '"two three"'] });
+      assert.equal(result.outputs.stdio.stdout, 'one "two three"');
+    });
+
+    it("gives the command end of file on stdin", async function () {
+      const result = await sh(processRegistry, "set /p DD_IN=\r\necho [%DD_IN%]", { exitCodes: [0, 1] });
+      assert.equal(result.status, "PASS", result.description);
+      assert.equal(result.outputs.stdio.stdout, "[]");
+      const next = await sh(processRegistry, "echo next");
+      assert.equal(next.outputs.stdio.stdout, "next");
+    });
+
+    it("runs in workingDirectory and stays there, and fails for a missing one", async function () {
+      const moved = await sh(processRegistry, "cd", { workingDirectory: path.join(dir, "sub") });
+      assert.equal(moved.outputs.stdio.stdout, path.join(dir, "sub"));
+      const stayed = await sh(processRegistry, "cd");
+      assert.equal(stayed.outputs.stdio.stdout, path.join(dir, "sub"));
+      const missing = await sh(processRegistry, "echo not reached", { workingDirectory: path.join(dir, "nope"), exitCodes: [1] });
+      assert.equal(missing.status, "PASS", missing.description);
+      assert.equal(missing.outputs.stdio.stdout, "");
+    });
+
+    it("sets env for one command and keeps the command's own changes", async function () {
+      const result = await runShell({
+        config,
+        step: { runShell: { command: "echo %DD_TOOL%\r\nset DD_MINE=1", surface: "term" } },
+        processRegistry,
+        env: { DD_TOOL: "50%" },
+      });
+      assert.equal(result.status, "PASS", result.description);
+      assert.equal(result.outputs.stdio.stdout, "50%");
+      const after = await sh(processRegistry, "echo [%DD_TOOL%] [%DD_MINE%]");
+      assert.equal(after.outputs.stdio.stdout, "[] [1]");
+    });
+
+    it("sets and puts back an env value that holds a quote", async function () {
+      const result = await runShell({
+        config,
+        step: { runShell: { command: "echo [%DD_Q%]", surface: "term", timeout: 10000 } },
+        processRegistry,
+        env: { DD_Q: 'a"b' },
+      });
+      assert.equal(result.status, "PASS", result.description);
+      assert.equal(result.outputs.stdio.stdout, '[a"b]');
+      const after = await sh(processRegistry, "if defined DD_Q (echo set) else echo unset");
+      assert.equal(after.outputs.stdio.stdout, "unset");
+    });
+
+    it("tells a changed env value that holds ! from an unchanged one", async function () {
+      const env = { DD_B: "a!b" };
+      await runShell({ config, step: { runShell: { command: "set DD_B=mine", surface: "term" } }, processRegistry, env });
+      assert.equal((await sh(processRegistry, "echo %DD_B%")).outputs.stdio.stdout, "mine");
+      await sh(processRegistry, 'set "DD_B="');
+      await runShell({ config, step: { runShell: { command: "echo.", surface: "term" } }, processRegistry, env });
+      assert.equal((await sh(processRegistry, "if defined DD_B (echo set) else echo unset")).outputs.stdio.stdout, "unset");
+    });
+
+    it("fails before running when the temporary folder's path holds %", async function () {
+      const dir = fs.mkdtempSync(path.join(os.tmpdir(), "dd-pct%USERNAME%-"));
+      const saved = { TEMP: process.env.TEMP, TMP: process.env.TMP };
+      process.env.TEMP = process.env.TMP = dir;
+      try {
+        const result = await sh(processRegistry, "echo hi");
+        assert.equal(result.status, "FAIL");
+        assert.match(result.description, /^Couldn't run the command in `term`, because the temporary folder's path .* holds `%`\. Set `TEMP` to a folder without `%`\.$/);
+      } finally {
+        Object.assign(process.env, saved);
+        fs.rmSync(dir, { recursive: true, force: true });
+      }
+      assert.equal((await sh(processRegistry, "echo still")).outputs.stdio.stdout, "still");
+    });
+
+    it("reports the real exit code when a variable named ERRORLEVEL is set", async function () {
+      await sh(processRegistry, "set ERRORLEVEL=0");
+      const result = await sh(processRegistry, "exit /b 7", { exitCodes: [7] });
+      assert.equal(result.status, "PASS", result.description);
+    });
+
+    it("keeps the wrapper's lines out of stdout after the command turns echo on", async function () {
+      const result = await sh(processRegistry, "echo on");
+      assert.equal(result.outputs.stdio.stdout, "");
+      const withEnv = await runShell({
+        config,
+        step: { runShell: { command: "echo on", surface: "term" } },
+        processRegistry,
+        env: { DD_ECHO: "1", PATH: "C:\\dd-echo" },
+      });
+      assert.equal(withEnv.outputs.stdio.stdout, "");
+    });
+
+    it("fails a command cmd can't parse with exit code 255, and keeps the shell", async function () {
+      for (const command of ["if ==x echo y", "if 1==1 (\necho a", `set "DD_A=${"y".repeat(5000)}"\necho %DD_A%%DD_A%`]) {
+        const result = await sh(processRegistry, command, { exitCodes: [255], timeout: 10000 });
+        assert.equal(result.status, "PASS", `${command.slice(0, 20)}: ${result.description}`);
+        assert.equal(result.outputs.stdio.stdout, "", "the shell's echo of the line after the call stays out");
+      }
+      const next = await sh(processRegistry, "echo alive");
+      assert.equal(next.outputs.stdio.stdout, "alive");
+    });
+
+    it("puts PATH back after a command when PATH is long", async function () {
+      const registry = new Map();
+      await startShell(registry, "term", "cmd");
+      try {
+        // About 5,000 characters: one copy fits on a cmd line, two don't.
+        const filler = Array.from({ length: 60 }, (_, i) => `C:\\dd-filler-${String(i).padStart(3, "0")}\\${"x".repeat(60)}`).join(";");
+        const set = await sh(registry, `set "PATH=%SystemRoot%\\system32;${filler}"`);
+        assert.equal(set.outputs.exitCode, 0, set.outputs.stdio.stderr);
+        const result = await runShell({
+          config,
+          step: { runShell: { command: "echo %PATH%", surface: "term" } },
+          processRegistry: registry,
+          env: { PATH: "C:\\dd-tool\\bin" },
+        });
+        assert.match(result.outputs.stdio.stdout, /^C:\\dd-tool\\bin;/);
+        const after = await sh(registry, "echo %PATH%");
+        assert.doesNotMatch(after.outputs.stdio.stdout, /dd-tool/);
+        assert.match(after.outputs.stdio.stdout, /dd-filler-059/);
+      } finally {
+        await stopAll(registry);
+      }
+    });
+
+    it("runs other languages in the shell's folder", async function () {
+      await sh(processRegistry, `cd /d "${dir}"\r\nset DD_SEEN=yes`);
+      const result = await runCode({
+        config,
+        step: { runCode: { language: "javascript", code: "console.log(process.env.DD_SEEN); console.log(process.cwd())", surface: "term" } },
+        processRegistry,
+      });
+      assert.equal(result.status, "PASS", result.description);
+      assert.deepEqual(result.outputs.stdio.stdout.split(/\r?\n/), ["yes", dir]);
+    });
+
+    it("reports the shell's exit code and deregisters it after exit", async function () {
+      const registry = new Map();
+      await startShell(registry, "term", "cmd");
+      const result = await sh(registry, "echo bye\r\nexit 3", { exitCodes: [3] });
+      assert.equal(result.status, "PASS", result.description);
+      assert.equal(result.outputs.stdio.stdout, "bye");
+      assert.match(result.description, /The command ended `term`\./);
+      assert.equal(registry.has("term"), false);
+      await stopAll(registry);
+    });
+
+    it("stops the shell when a command times out", async function () {
+      const registry = new Map();
+      await startShell(registry, "term", "cmd");
+      const result = await sh(registry, "ping -n 30 127.0.0.1 >nul", { timeout: 1000 });
+      assert.equal(result.status, "FAIL");
+      assert.match(result.description, /Stopped `term`, because the command was still running\./);
+      assert.equal(registry.has("term"), false);
+      await stopAll(registry);
     });
   });
 });
