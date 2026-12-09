@@ -1,3 +1,13 @@
+## [5.13.0-inline-before-after.1](https://github.com/doc-detective/doc-detective/compare/v5.12.0...v5.13.0-inline-before-after.1) (2026-12-09)
+
+### Features
+
+* **tests:** accept inline steps in a test's before and after ([77e820d](https://github.com/doc-detective/doc-detective/commit/77e820d29fb62a10f5a02a033fcb6bf2b3e3ab04))
+
+### Bug Fixes
+
+* **tests:** drop an invalid inline step like a file's, and add an inline example ([f494c29](https://github.com/doc-detective/doc-detective/commit/f494c29084c778998493d051b231db1467f35e6e))
+
 ## [5.12.0](https://github.com/doc-detective/doc-detective/compare/v5.11.2...v5.12.0) (2026-12-08)
 
 ### Features
