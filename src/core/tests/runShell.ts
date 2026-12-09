@@ -93,7 +93,14 @@ async function runShell({
       extension: liveScript?.extension,
       workingDirectory: step.runShell.workingDirectory,
       timeoutMs: step.runShell.timeout,
+      env,
     });
+    if (ran.notRunning) {
+      processRegistry?.delete(live.name);
+      result.status = "FAIL";
+      result.description = `Couldn't find a running process named \`${live.name}\`. Start it with \`startSurface\` or a \`background\` step first.`;
+      return result;
+    }
     result.outputs.stdio.stdout = ran.stdout.replace(/\r?\n$/, "");
     result.outputs.stdio.stderr = ran.stderr.replace(/\r?\n$/, "");
     result.outputs.exitCode = ran.exitCode;

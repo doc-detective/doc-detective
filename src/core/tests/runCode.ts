@@ -340,6 +340,8 @@ async function runCode({
             exitCodes: [0],
           },
         },
+        driver,
+        processRegistry,
         env: shellEnv,
       });
       if (compileResult.status !== "PASS") {

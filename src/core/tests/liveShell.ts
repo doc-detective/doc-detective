@@ -48,18 +48,35 @@ function liveShellLine({
   file,
   args = [],
   workingDirectory,
+  env,
+  platform = process.platform,
 }: {
   kind: ShellKind;
   nonce: string;
   file: string;
+  // Joined as written, as a one-shot command's are, so the shell expands them.
   args?: string[];
   workingDirectory?: string;
+  // Variables for this command only. PATH entries go before the shell's own.
+  env?: Record<string, string>;
+  platform?: string;
 }): string {
   // Forward slashes work for both shells on Windows, and Git Bash needs them.
   const script = file.replace(/\\/g, "/");
+  const vars = Object.entries(env ?? {}).filter(([key]) => key.toUpperCase() !== "PATH");
+  const pathValue = Object.entries(env ?? {}).find(([key]) => key.toUpperCase() === "PATH")?.[1];
+  const pathEntries = pathValue ? pathValue.split(platform === "win32" ? ";" : ":").filter(Boolean) : [];
   if (kind === "sh") {
     const cd = workingDirectory ? `command cd -- ${shQuote(workingDirectory.replace(/\\/g, "/"))} && ` : "";
-    const run = [`command .`, shQuote(script), ...args.map(shQuote)].join(" ");
+    let run = [`command .`, shQuote(script), ...args].join(" ");
+    if (vars.length || pathEntries.length) {
+      // A subshell, so the variables end with the command.
+      const posix = (entry: string) =>
+        platform === "win32" ? entry.replace(/^([A-Za-z]):/, (_m, d) => `/${d.toLowerCase()}`).replace(/\\/g, "/") : entry;
+      const exports = vars.map(([key, value]) => `export ${key}=${shQuote(value)}; `).join("");
+      const prefix = pathEntries.length ? `export PATH=${shQuote(pathEntries.map(posix).join(":"))}:"$PATH"; ` : "";
+      run = `( ${exports}${prefix}${run} )`;
+    }
     return [
       `command printf '%s%s\\n' '__DD_S_' ${shQuote(nonce + "__")}`,
       `command printf '%s%s\\n' '__DD_S_' ${shQuote(nonce + "__")} >&2`,
@@ -72,16 +89,30 @@ function liveShellLine({
   // command raised an error, else 0. A terminating error is caught, so the
   // end markers always print.
   const cd = workingDirectory ? `Set-Location -LiteralPath ${psQuote(workingDirectory)} -ErrorAction Stop; ` : "";
-  const run = [
-    `. ([ScriptBlock]::Create([IO.File]::ReadAllText(${psQuote(script)})))`,
-    ...args.map(psQuote),
-  ].join(" ");
+  let run = [`. ([ScriptBlock]::Create([IO.File]::ReadAllText(${psQuote(script)})))`, ...args].join(" ");
+  let restore = "";
+  if (vars.length || pathEntries.length) {
+    // Set for this command, then put back.
+    const sets: [string, string][] = [...vars];
+    if (pathEntries.length) sets.push(["PATH", `${pathEntries.join(";")};`]);
+    const names = sets.map(([key]) => psQuote(key)).join(", ");
+    const assign = sets
+      .map(([key, value]) =>
+        key === "PATH"
+          ? `$env:PATH = ${psQuote(value)} + $env:PATH; `
+          : `[Environment]::SetEnvironmentVariable(${psQuote(key)}, ${psQuote(value)}); `
+      )
+      .join("");
+    run = `$__ddEnv = @{}; foreach ($__ddName in @(${names})) { $__ddEnv[$__ddName] = [Environment]::GetEnvironmentVariable($__ddName) }; ${assign}${run}`;
+    restore = ` finally { foreach ($__ddName in $__ddEnv.Keys) { [Environment]::SetEnvironmentVariable($__ddName, $__ddEnv[$__ddName]) } }`;
+  }
   return [
     `[Console]::Out.WriteLine('__DD_S_' + ${psQuote(nonce + "__")})`,
     `[Console]::Error.WriteLine('__DD_S_' + ${psQuote(nonce + "__")})`,
-    `$__ddErrors = $Error.Count; $__ddFailed = $false; $global:LASTEXITCODE = $null`,
-    `try { ${cd}${run} } catch { $__ddFailed = $true; [Console]::Error.WriteLine(($_ | Out-String).TrimEnd()) }`,
-    `$__ddCode = if ($null -ne $global:LASTEXITCODE) { $global:LASTEXITCODE } elseif ($__ddFailed -or $Error.Count -gt $__ddErrors) { 1 } else { 0 }`,
+    // The newest error record, not the count: $Error stops growing when full.
+    `$__ddLast = if ($Error.Count) { $Error[0] } else { $null }; $__ddFailed = $false; $global:LASTEXITCODE = $null`,
+    `try { ${cd}${run} } catch { $__ddFailed = $true; [Console]::Error.WriteLine(($_ | Out-String).TrimEnd()) }${restore}`,
+    `$__ddCode = if ($null -ne $global:LASTEXITCODE) { $global:LASTEXITCODE } elseif ($__ddFailed -or ($Error.Count -and -not [object]::ReferenceEquals($Error[0], $__ddLast))) { 1 } else { 0 }`,
     `[Console]::Out.Write([Environment]::NewLine + '__DD_E_' + ${psQuote(nonce)} + '_' + $__ddCode + '__' + [Environment]::NewLine)`,
     `[Console]::Error.Write([Environment]::NewLine + '__DD_E_' + ${psQuote(nonce)} + '__' + [Environment]::NewLine)`,
   ].join("; ");
@@ -109,6 +140,8 @@ interface LiveShellResult {
   // The command ended the shell.
   ended: boolean;
   timedOut: boolean;
+  // The shell had ended before the command could run.
+  notRunning: boolean;
 }
 
 // Run a script in a live shell. `entry` is the process registry entry, and
@@ -121,6 +154,7 @@ async function runInLiveShell({
   workingDirectory,
   timeoutMs,
   extension,
+  env,
 }: {
   entry: any;
   kind: ShellKind;
@@ -129,8 +163,14 @@ async function runInLiveShell({
   workingDirectory?: string;
   timeoutMs: number;
   extension?: string;
+  env?: Record<string, string>;
 }): Promise<LiveShellResult> {
   const bg = entry.bg;
+  const none = { stdout: "", stderr: "", exitCode: null, ended: true, timedOut: false, notRunning: true };
+  // A shell that already exited (say, after a `type` step sent `exit`).
+  // A settled `exited` wins the race, because its handler queues first.
+  const pending = Symbol();
+  if ((await Promise.race([bg.exited, Promise.resolve(pending)])) !== pending) return none;
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "doc-detective-shell-"));
   const file = path.join(dir, `command${extension ?? (kind === "sh" ? ".sh" : ".ps1")}`);
   fs.writeFileSync(file, script);
@@ -138,6 +178,14 @@ async function runInLiveShell({
   let stdout = "";
   let stderr = "";
   let notify = () => {};
+  // Search only new text, with room for a marker split across chunks, so
+  // large output isn't rescanned on every chunk.
+  const outEnd = new RegExp(`\\n__DD_E_${nonce}_-?\\d+__`);
+  const errEnd = new RegExp(`\\n__DD_E_${nonce}__`);
+  let outScanned = 0;
+  let errScanned = 0;
+  let outDone = false;
+  let errDone = false;
   const unsubscribe = bg.onChunk((chunk: string, stream: "stdout" | "stderr") => {
     if (stream === "stderr") stderr += chunk;
     else stdout += chunk;
@@ -147,33 +195,40 @@ async function runInLiveShell({
   try {
     const finished = new Promise<"done">((resolve) => {
       notify = () => {
-        if (between(stdout, nonce, true).done && between(stderr, nonce, false).done) resolve("done");
+        if (!outDone) outDone = outEnd.test(stdout.slice(Math.max(0, outScanned - 64)));
+        if (!errDone) errDone = errEnd.test(stderr.slice(Math.max(0, errScanned - 64)));
+        outScanned = stdout.length;
+        errScanned = stderr.length;
+        if (outDone && errDone) resolve("done");
       };
     });
     const exited = bg.exited.then((code: number | null) => ({ code }));
     const timedOut = new Promise<"timeout">((resolve) => {
       timer = setTimeout(() => resolve("timeout"), timeoutMs);
     });
-    bg.write(liveShellLine({ kind, nonce, file, args, workingDirectory }) + "\n");
+    if (bg.write(liveShellLine({ kind, nonce, file, args, workingDirectory, env }) + "\n") === false) return none;
     const outcome = await Promise.race([finished, exited, timedOut]);
     const out = between(stdout, nonce, true);
     const err = between(stderr, nonce, false);
     if (outcome === "timeout") {
       await stopShell(entry);
-      return { stdout: out.text, stderr: err.text, exitCode: null, ended: false, timedOut: true };
+      return { stdout: out.text, stderr: err.text, exitCode: null, ended: false, timedOut: true, notRunning: false };
     }
     if (outcome === "done") {
-      return { stdout: out.text, stderr: err.text, exitCode: out.code ?? null, ended: false, timedOut: false };
+      return { stdout: out.text, stderr: err.text, exitCode: out.code ?? null, ended: false, timedOut: false, notRunning: false };
     }
     // The shell exited before printing its end markers. Let the last chunks
     // of its pipes arrive first: 50 ms covers a local pipe's final reads.
     await new Promise((resolve) => setTimeout(resolve, 50));
+    // Without this command's start marker, the shell ended before running it.
+    if (!stdout.includes(`__DD_S_${nonce}__`)) return none;
     return {
       stdout: between(stdout, nonce, true).text,
       stderr: between(stderr, nonce, false).text,
       exitCode: outcome.code,
       ended: true,
       timedOut: false,
+      notRunning: false,
     };
   } finally {
     clearTimeout(timer);

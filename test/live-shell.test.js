@@ -6,7 +6,7 @@ import path from "node:path";
 import { createRequire } from "node:module";
 import { runShell } from "../dist/core/tests/runShell.js";
 import { runCode } from "../dist/core/tests/runCode.js";
-import { shellKind } from "../dist/core/tests/liveShell.js";
+import { shellKind, liveShellLine } from "../dist/core/tests/liveShell.js";
 
 const require = createRequire(import.meta.url);
 const treeKill = require("tree-kill");
@@ -212,6 +212,67 @@ describe("live shell surfaces", function () {
     });
   });
 
+  describe("review fixes", function () {
+    const processRegistry = new Map();
+    before(() => startShell(processRegistry, "term"));
+    after(() => stopAll(processRegistry));
+
+    it("lets the shell expand runCode args", async function () {
+      await sh(processRegistry, "export DD_ARG=kept");
+      const result = await runCode({
+        config,
+        step: { runCode: { language: "bash", code: 'printf "%s" "$1"', args: ["$DD_ARG"], surface: "term" } },
+        processRegistry,
+      });
+      assert.equal(result.outputs.stdio.stdout, "kept");
+    });
+
+    it("compiles in the live shell", async function () {
+      const result = await runCode({
+        config: {
+          ...config,
+          codeLanguages: {
+            twostep: {
+              file: "main.txt",
+              compile: "node -e \"require('fs').writeFileSync(process.argv[1], 'console.log(42)')\" {output}",
+              run: "node {output}",
+            },
+          },
+        },
+        step: { runCode: { language: "twostep", code: "unused", surface: "term", stdio: "42" } },
+        processRegistry,
+      });
+      assert.equal(result.status, "PASS", result.description);
+    });
+
+    it("puts env on one command only, with PATH ahead of the shell's", function () {
+      const line = liveShellLine({
+        kind: "sh",
+        nonce: "n",
+        file: "C:\\t\\c.sh",
+        env: { PATH: "C:\\tools\\bin;D:\\x", TOOL_HOME: "C:\\tools" },
+        platform: "win32",
+      });
+      assert.match(line, /\( export TOOL_HOME='C:\\tools'; export PATH='\/c\/tools\/bin:\/d\/x':"\$PATH"; command \. /);
+    });
+
+    it("fails a command sent to a shell that already exited", async function () {
+      const registry = new Map();
+      await startShell(registry, "gone");
+      const { bg } = registry.get("gone");
+      bg.write("exit 0\n");
+      await bg.exited;
+      const result = await runShell({
+        config,
+        step: { runShell: { command: "echo hi", surface: "gone" } },
+        processRegistry: registry,
+      });
+      assert.equal(result.status, "FAIL");
+      assert.match(result.description, /^Couldn't find a running process named `gone`\./);
+      assert.equal(registry.has("gone"), false);
+    });
+  });
+
   describe("a command that ends or outlives the shell", function () {
     it("reports the shell's exit code and deregisters it after exit", async function () {
       const processRegistry = new Map();
@@ -318,6 +379,12 @@ describe("live shell surfaces", function () {
       assert.doesNotMatch(thrown.outputs.stdio.stdout, /not reached/);
       const after = await sh(processRegistry, "$ddX");
       assert.equal(after.outputs.stdio.stdout, "kept");
+    });
+
+    it("sees a new error when $Error is full", async function () {
+      await sh(processRegistry, "1..300 | ForEach-Object { Write-Error old -ErrorAction SilentlyContinue }; $global:LASTEXITCODE = $null", { exitCodes: [0, 1] });
+      const fresh = await sh(processRegistry, "Write-Error fresh", { exitCodes: [1] });
+      assert.equal(fresh.status, "PASS", fresh.description);
     });
 
     it("runs powershell code inside the shell, with args", async function () {
