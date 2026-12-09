@@ -123,7 +123,7 @@ async function includeOne(context: Context, step: any, chain: { key: string; lab
   // One read serves both the parse and the step locations, so they can't disagree.
   let raw: string;
   try {
-    raw = fs.readFileSync(file, "utf8");
+    raw = await fs.promises.readFile(file, "utf8");
   } catch (error: any) {
     throw new Error(`Couldn't read ${file}${error.code === "ENOENT" ? ": the file doesn't exist." : reason(error.message)}`);
   }
@@ -226,7 +226,7 @@ async function includeOne(context: Context, step: any, chain: { key: string; lab
     const ids = [...renames.keys()].sort((x, y) => y.length - x.length);
     const escaped = ids.map((id) => id.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|");
     const pattern = new RegExp(`\\$\\$steps\\.(${escaped})(?![\\w\\-~])`, "g");
-    for (const included of block) renameStepIds(included, renames, pattern);
+    block.forEach((included, s) => (block[s] = renameStepIds(included, renames, pattern)));
   }
 
   let expanded: any[];
