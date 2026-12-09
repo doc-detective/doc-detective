@@ -85,12 +85,12 @@ describe("matrix helpers (ADR 01240)", function () {
       assert.equal(substituteMatrix("$$matrix.locale.png", combination), "de-DE.png");
     });
 
-    it("keeps __proto__ keys as written, off the prototype", function () {
+    it("substitutes under __proto__ keys, off the prototype", function () {
       const value = JSON.parse('{"__proto__": "$$matrix.locale", "a": "$$matrix.locale"}');
       const out = substituteMatrix(value, combination);
       assert.equal(out.a, "de-DE");
       assert.equal(Object.getPrototypeOf(out), Object.prototype);
-      assert.equal(Object.getOwnPropertyDescriptor(out, "__proto__").value, "$$matrix.locale");
+      assert.equal(Object.getOwnPropertyDescriptor(out, "__proto__").value, "de-DE");
     });
   });
 

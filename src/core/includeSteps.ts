@@ -60,14 +60,14 @@ function renameReferences(value: any, renames: Map<string, string>, pattern: Reg
 // Rename step IDs by `renames` (old → new) in steps' routing targets and
 // `$$steps.<id>` references, all at once, so one rename can't feed another.
 // It edits the steps in place, so pass copies: here, the block resolvePaths made.
-function applyRenames(steps: any[], renames: Map<string, string>) {
+function applyRenames(steps: any[], renames: Map<string, string>, routingOnly = false) {
   if (!renames.size) return;
   // Longest first, so `a-2` isn't read as `a` followed by `-2`.
   const ids = [...renames.keys()].sort((x, y) => y.length - x.length);
   const escaped = ids.map((id) => id.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|");
   const pattern = new RegExp(`\\$\\$steps\\.(${escaped})(?![\\w\\-~])`, "g");
   steps.forEach((step, s) => {
-    steps[s] = renameReferences(step, renames, pattern);
+    if (!routingOnly) steps[s] = renameReferences(step, renames, pattern);
     for (const key of handlers) {
       for (const entry of [].concat(steps[s]?.[key] ?? []) as any[]) {
         // Trimmed, as the runner reads it.
@@ -78,8 +78,9 @@ function applyRenames(steps: any[], renames: Map<string, string>) {
   });
 }
 
-// `included` collects the tests this test's includes name, kept only if all succeed.
-type Context = { config: any; contentPath: string; used: Set<string>; included: Set<string> };
+// `included` collects the tests a spec's includes name, kept only if all succeed.
+// `next` is each ID's lowest suffix that `used` might not have yet.
+type Context = { config: any; contentPath: string; used: Set<string>; included: Set<string>; next: Map<string, number> };
 
 /**
  * A test's identity: its file's real path, so a symlink names the same test,
@@ -100,6 +101,7 @@ export function testKey(file: string, index: number): string {
 export async function expandIncludeSteps(config: any, spec: any, file: string): Promise<string[]> {
   const problems: string[] = [];
   const contentPath = path.resolve(file);
+  const included = new Set<string>();
   for (const [t, test] of (spec.tests ?? []).entries()) {
     if (!Array.isArray(test?.steps) || !test.steps.some(isInclude)) continue;
     // A `$$with` test runs only where it's included, and each include expands
@@ -108,14 +110,16 @@ export async function expandIncludeSteps(config: any, spec: any, file: string): 
     // The test's own step IDs never change, so they're taken first.
     const used = new Set<string>(test.steps.map((step: any) => step?.stepId).filter(Boolean));
     const chain = [{ key: testKey(contentPath, t), label: `${path.basename(file)}#${test.testId ?? t}` }];
-    const included = new Set<string>();
     try {
-      test.steps = (await expandSteps({ config, contentPath, used, included }, test.steps, chain)).steps;
-      if (!config._includedTests) Object.defineProperty(config, "_includedTests", { value: new Set(), enumerable: false });
-      for (const key of included) config._includedTests.add(key);
+      test.steps = (await expandSteps({ config, contentPath, used, included, next: new Map() }, test.steps, chain)).steps;
     } catch (error: any) {
       problems.push(`tests[${t}]: ${error.message}`);
     }
+  }
+  // An invalid spec doesn't run, so its includes don't count.
+  if (!problems.length && included.size) {
+    if (!config._includedTests) Object.defineProperty(config, "_includedTests", { value: new Set(), enumerable: false });
+    for (const key of included) config._includedTests.add(key);
   }
   return problems;
 }
@@ -123,8 +127,10 @@ export async function expandIncludeSteps(config: any, spec: any, file: string): 
 type Expanded = { steps: any[]; renames: Map<string, string> };
 
 // `own` holds the IDs of the included copy being expanded. After a nested
-// include renames a step, that copy's later references follow it, unless the
-// copy has a step with the old ID itself. The test's own steps never follow.
+// include renames a step, that copy's later references and all its routing
+// follow it, unless the copy has a step with the old ID itself, or an earlier
+// nested rename already gave a reference that ID. The test's own steps never
+// follow.
 async function expandSteps(
   context: Context,
   steps: any[],
@@ -133,6 +139,7 @@ async function expandSteps(
 ): Promise<Expanded> {
   const out: any[] = [];
   const renames = new Map<string, string>();
+  const claimed = new Set<string>();
   for (const [i, step] of steps.entries()) {
     // The schema's oneOf passes a step whose other action has a bad value, and
     // expansion would drop that action, so check the keys themselves.
@@ -147,9 +154,13 @@ async function expandSteps(
     const included = await includeOne(context, step, chain);
     out.push(...included.steps);
     if (!own) continue;
-    const followed = new Map([...included.renames].filter(([from]) => !own.has(from)));
+    const followed = new Map([...included.renames].filter(([from]) => !own.has(from) && !claimed.has(from)));
     applyRenames(steps.slice(i + 1), followed);
-    for (const [from, to] of followed) renames.set(from, to);
+    applyRenames(steps.slice(0, i), followed, true);
+    for (const [from, to] of followed) {
+      renames.set(from, to);
+      claimed.add(to);
+    }
   }
   return { steps: out, renames };
 }
@@ -233,7 +244,8 @@ async function includeOne(context: Context, step: any, chain: { key: string; lab
   const holder = await resolvePaths({
     config,
     object: { tests: [{ steps: validation.object.tests[0].steps }] },
-    filePath: file,
+    // The folder, so a symlinked spec's paths resolve beside the link.
+    filePath: path.dirname(file) + path.sep,
     objectType: "spec",
   });
   const block: any[] = holder.tests[0].steps;
@@ -245,27 +257,21 @@ async function includeOne(context: Context, step: any, chain: { key: string; lab
   });
 
   // An ID the test already has gets the next suffix that neither the test nor
-  // this copy uses. This copy's references follow it, to the first step with
-  // the ID, as a run routes a repeated ID.
+  // this copy uses, on every step of this copy that has it, so a run reads
+  // and routes them as it would the steps as written. References follow.
   const ownIds = new Set<string>(block.map((included) => included?.stepId).filter(Boolean));
   const renames = new Map<string, string>();
-  const seen = new Set<string>();
-  for (const included of block) {
-    const id = included?.stepId;
-    if (!id) continue;
-    const first = !seen.has(id);
-    seen.add(id);
-    if (!used.has(id)) {
-      used.add(id);
-      continue;
-    }
-    let suffix = 2;
+  for (const id of ownIds) {
+    if (!used.has(id)) continue;
+    let suffix = context.next.get(id) ?? 2;
+    while (used.has(`${id}-${suffix}`)) suffix++;
+    context.next.set(id, suffix);
     while (used.has(`${id}-${suffix}`) || ownIds.has(`${id}-${suffix}`)) suffix++;
-    const next = `${id}-${suffix}`;
-    used.add(next);
-    if (first) renames.set(id, next);
-    included.stepId = next;
+    used.add(`${id}-${suffix}`);
+    renames.set(id, `${id}-${suffix}`);
   }
+  for (const id of ownIds) used.add(renames.get(id) ?? id);
+  for (const included of block) if (renames.has(included?.stepId)) included.stepId = renames.get(included.stepId);
   applyRenames(block, renames);
 
   // This copy's IDs as renamed: a nested rename of one of them isn't followed.

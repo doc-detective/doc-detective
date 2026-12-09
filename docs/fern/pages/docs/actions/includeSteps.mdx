@@ -52,7 +52,7 @@ A test that uses `$$with` runs only where another test includes it. If its file 
 
 ## Step IDs
 
-If an included step's `stepId` is already in the test, the copy gets a suffix, such as `submit-2`. Within that copy, `goToStep` and `$$steps.submit` follow the new ID. The including test's own step IDs never change.
+If an included step's `stepId` is already in the test, every step in the copy with that ID gets a suffix, such as `submit-2`. Within that copy, `goToStep` and `$$steps.submit` follow the new ID. The including test's own step IDs never change.
 
 ## Failures
 

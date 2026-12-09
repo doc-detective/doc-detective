@@ -77,8 +77,8 @@ Detection replaces each `includeSteps` step with the steps of the test it names,
   `with: { user: $$with.user }`. A value can hold `$VAR`, which resolves and is masked at run time, or `$$matrix.<key>`.
   Substitution happens on that copy of the steps, never in `process.env`.
 - A variable an included step sets is visible to later steps, as if the step were typed there.
-- An included `stepId` already taken in the test gets the suffix generated IDs use, such as `submit-2`. `goToStep` and
-  `$$steps.<stepId>` inside that copy follow the new ID. The including test's own IDs never change.
+- An included `stepId` already taken in the test gets the suffix generated IDs use, such as `submit-2`, on every step of
+  that copy that has it. `goToStep` and `$$steps.<stepId>` inside that copy follow the new ID. The including test's own IDs never change.
 - Included steps can include more. A chain that reaches a test it's already in is an error that names the chain. A
   chain can't repeat a test, so it always ends, and there's no depth limit.
 - In an `after` file or an inline `after`, the included steps are cleanup steps too. A `path` in a `before` or `after`

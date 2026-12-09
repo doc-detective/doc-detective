@@ -119,7 +119,7 @@ describe("includeSteps", function () {
       assert.deepEqual(steps[3].onFail, [{ goToStep: "a-3" }, { goToStep: "a-2" }]);
     });
 
-    it("keeps references to a repeated ID on its first step", async function () {
+    it("gives every step with a repeated ID the same ID, as a run reads them", async function () {
       write("shared/s.spec.json", spec({
         steps: [
           { stepId: "a", runShell: "echo first" },
@@ -129,15 +129,61 @@ describe("includeSteps", function () {
       }));
       const alone = write("alone.spec.json", spec({ steps: [{ includeSteps: "shared/s.spec.json" }] }));
       let steps = (await parse(alone)).specs[0].tests[0].steps;
-      assert.deepEqual(steps.map((s) => s.stepId), ["a", "a-2", undefined]);
+      assert.deepEqual(steps.map((s) => s.stepId), ["a", "a", undefined]);
       assert.equal(steps[2].runShell, "echo $$steps.a.outputs.stdio");
       assert.deepEqual(steps[2].onFail, [{ goToStep: "a" }]);
 
       const taken = write("taken.spec.json", spec({ steps: [{ stepId: "a", runShell: "echo own" }, { includeSteps: "shared/s.spec.json" }] }));
       steps = (await parse(taken)).specs[0].tests[0].steps;
-      assert.deepEqual(steps.map((s) => s.stepId), ["a", "a-2", "a-3", undefined]);
+      assert.deepEqual(steps.map((s) => s.stepId), ["a", "a-2", "a-2", undefined]);
       assert.equal(steps[3].runShell, "echo $$steps.a-2.outputs.stdio");
       assert.deepEqual(steps[3].onFail, [{ goToStep: "a-2" }]);
+    });
+
+    it("doesn't move a target that an earlier nested include renamed", async function () {
+      write("shared/one.spec.json", spec({ steps: [{ stepId: "a", runShell: "echo one" }] }));
+      write("shared/two.spec.json", spec({ steps: [{ stepId: "a-2", runShell: "echo two" }] }));
+      write("shared/outer.spec.json", spec({
+        steps: [{ includeSteps: "one.spec.json" }, { includeSteps: "two.spec.json" }, { runShell: "echo $$steps.a.outputs.stdio", onFail: [{ goToStep: "a" }] }],
+      }));
+      const main = write("main.spec.json", spec({ steps: [{ stepId: "a", runShell: "echo own" }, { includeSteps: "shared/outer.spec.json" }] }));
+      const steps = (await parse(main)).specs[0].tests[0].steps;
+      assert.deepEqual(steps.map((s) => s.stepId), ["a", "a-2", "a-2-2", undefined]);
+      assert.equal(steps[3].runShell, "echo $$steps.a-2.outputs.stdio");
+      assert.deepEqual(steps[3].onFail, [{ goToStep: "a-2" }]);
+    });
+
+    it("routes a jump forward to a step a nested include renamed", async function () {
+      write("shared/inner.spec.json", spec({ steps: [{ stepId: "a", runShell: "echo inner" }] }));
+      write("shared/outer.spec.json", spec({
+        steps: [{ runShell: "echo $$steps.a.outputs.stdio", onFail: [{ goToStep: "a" }] }, { includeSteps: "inner.spec.json" }],
+      }));
+      const main = write("main.spec.json", spec({ steps: [{ stepId: "a", runShell: "echo own" }, { includeSteps: "shared/outer.spec.json" }] }));
+      const steps = (await parse(main)).specs[0].tests[0].steps;
+      assert.deepEqual(steps[1].onFail, [{ goToStep: "a-2" }]);
+      assert.equal(steps[1].runShell, "echo $$steps.a.outputs.stdio");
+    });
+
+    it("resolves an included spec's paths against a symlink's folder", async function () {
+      write("shared/leaf.spec.json", spec({ steps: [shell("leaf")] }));
+      const real = write("shared/real.spec.json", spec({ steps: [{ includeSteps: "leaf.spec.json" }] }));
+      try {
+        fs.symlinkSync(real, path.join(dir, "shared", "alias.spec.json"), "file");
+      } catch {
+        this.skip(); // Windows without the symlink privilege.
+      }
+      const main = write("main.spec.json", spec({ steps: [{ includeSteps: "shared/alias.spec.json" }] }));
+      const { specs, problems } = await parse(main);
+      assert.deepEqual(problems, []);
+      assert.deepEqual(commands(specs[0].tests[0]), ["echo leaf"]);
+    });
+
+    it("substitutes with values under prototype-named keys", async function () {
+      write("shared/s.spec.json", '{"tests":[{"steps":[{"httpRequest":{"url":"http://localhost:8092/api/users","method":"post","request":{"body":{"constructor":"$$with.label"}}}}]}]}');
+      const main = write("main.spec.json", spec({ steps: [{ includeSteps: { path: "shared/s.spec.json", with: { label: "x" } } }] }));
+      const { specs, problems } = await parse(main);
+      assert.deepEqual(problems, []);
+      assert.equal(Object.getOwnPropertyDescriptor(specs[0].tests[0].steps[0].httpRequest.request.body, "constructor").value, "x");
     });
 
     it("renames goToStep only in routing, never in a request body", async function () {
@@ -346,6 +392,17 @@ describe("includeSteps", function () {
       const main = write("main.spec.json", spec(
         { steps: [{ includeSteps: "shared.spec.json" }] },
         { steps: [{ includeSteps: { path: "shared.spec.json", with: { user: "a" } } }, { includeSteps: "missing.spec.json" }] }
+      ));
+      const { specs, config } = await parse([shared, main]);
+      await resolveTests({ config, detectedTests: specs });
+      assert.ok(config._invalidSpecs.some((p) => p.reason === "tests[0]: `$$with.user` has no value. Only steps that `includeSteps` adds can use `$$with`."));
+    });
+
+    it("makes a spec invalid when another test's include in its caller fails", async function () {
+      const shared = write("shared.spec.json", spec({ steps: [{ runShell: "echo $$with.user" }] }));
+      const main = write("main.spec.json", spec(
+        { steps: [{ includeSteps: { path: "shared.spec.json", with: { user: "a" } } }] },
+        { steps: [{ includeSteps: "missing.spec.json" }] }
       ));
       const { specs, config } = await parse([shared, main]);
       await resolveTests({ config, detectedTests: specs });

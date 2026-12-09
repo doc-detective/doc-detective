@@ -215,9 +215,8 @@ export async function runAudit(args: Record<string, any>): Promise<void> {
       // are another file's.
       steps: (testsByFile.get(file) ?? []).flatMap((test) =>
         (test.steps ?? []).map((step: any) => {
-          if (step._includedAt) return { ...step, location: step._includedAt };
-          if (step.location?.file && path.resolve(step.location.file) !== file) return { ...step, location: undefined };
-          return step;
+          const location = step._includedAt ?? step.location;
+          return { ...step, location: location?.file && path.resolve(location.file) !== file ? undefined : location };
         })
       ),
       tests: testsByFile.get(file) ?? [],

@@ -19,8 +19,6 @@ function patterns(namespace: string) {
   }
   return compiled.get(namespace)!;
 }
-const UNSAFE_KEYS = new Set(["__proto__", "constructor", "prototype"]);
-
 const isObject = (value: unknown): value is Record<string, any> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
@@ -28,7 +26,7 @@ function walkStrings(value: any, visit: (text: string) => void): void {
   if (typeof value === "string") visit(value);
   else if (Array.isArray(value)) value.forEach((item) => walkStrings(item, visit));
   else if (isObject(value)) {
-    for (const key of Object.keys(value)) if (!UNSAFE_KEYS.has(key)) walkStrings(value[key], visit);
+    for (const key of Object.keys(value)) walkStrings(value[key], visit);
   }
 }
 
@@ -90,9 +88,13 @@ export function substituteMatrix(value: any, combination: MatrixCombination, nam
   if (isObject(value)) {
     const copy: Record<string, any> = {};
     for (const key of Object.keys(value)) {
-      // Kept as written, as an own property, so it can't reach the prototype.
-      if (UNSAFE_KEYS.has(key)) Object.defineProperty(copy, key, { value: value[key], enumerable: true, writable: true, configurable: true });
-      else copy[key] = substituteMatrix(value[key], combination, namespace);
+      // An own property, so `__proto__` can't reach the prototype.
+      Object.defineProperty(copy, key, {
+        value: substituteMatrix(value[key], combination, namespace),
+        enumerable: true,
+        writable: true,
+        configurable: true,
+      });
     }
     return copy;
   }
