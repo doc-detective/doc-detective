@@ -9,7 +9,7 @@ import { getLineNumber, getLineStarts } from "../common/src/textUtils.js";
 import { matrixReferences, substituteMatrix } from "../common/src/matrix.js";
 import { stepActions } from "../common/src/stepActions.js";
 import { parseFileContent, reason, resolvePaths } from "./files.js";
-import { summarizeSchemaErrors } from "./utils.js";
+import { andList, orList, summarizeSchemaErrors } from "./utils.js";
 import { requireYaml } from "./lazyYaml.js";
 
 type Location = { line: number; startIndex: number; endIndex: number };
@@ -43,11 +43,6 @@ const isInclude = (step: any) => step && typeof step === "object" && "includeSte
 function mark(step: any, name: string, value: any) {
   Object.defineProperty(step, name, { value, enumerable: false, writable: true, configurable: true });
 }
-
-const joinList = (word: string) => (items: string[]) =>
-  items.length <= 2 ? items.join(` ${word} `) : `${items.slice(0, -1).join(", ")}, ${word} ${items[items.length - 1]}`;
-const orList = joinList("or");
-export const andList = joinList("and");
 
 // Rename step IDs by `renames` (old → new) in routing targets and
 // `$$steps.<id>` references, all at once, so one rename can't feed another.
@@ -90,7 +85,7 @@ export async function expandIncludeSteps(config: any, spec: any, file: string): 
     if (!Array.isArray(test?.steps) || !test.steps.some(isInclude)) continue;
     // A `$$with` test runs only where it's included, and each include expands
     // it from its file with values, so expanding it here could only fail.
-    if (matrixReferences(test, "with").size) continue;
+    if (matrixReferences(test.steps, "with").size) continue;
     // The test's own step IDs never change, so they're taken first.
     const used = new Set<string>(test.steps.map((step: any) => step?.stepId).filter(Boolean));
     const chain = [{ key: testKey(contentPath, t), label: `${path.basename(file)}#${test.testId ?? t}` }];

@@ -1470,9 +1470,11 @@ function knownKeysAt(parts: string[], root: string | object): string[] {
 
 const ONE_ACTION_MESSAGE = "a step can only have one action.";
 
-// "a or b", "a, b, or c".
+// "a or b", "a, b, or c"; "a and b", "a, b, and c".
 const disjunction = new Intl.ListFormat("en", { type: "disjunction" });
-const orList = (items: unknown[]) => disjunction.format(items.map(String));
+const conjunction = new Intl.ListFormat("en", { type: "conjunction" });
+export const orList = (items: unknown[]) => disjunction.format(items.map(String));
+export const andList = (items: unknown[]) => conjunction.format(items.map(String));
 
 // A value as JSON, cut to 40 characters. The cut counts the encoded text and
 // never splits an escape such as `\n` or `é`. A string keeps both quotes; a cut

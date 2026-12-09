@@ -201,6 +201,14 @@ describe("includeSteps", function () {
       assert.deepEqual(specs.map((s) => path.basename(s.contentPath)), ["main.spec.json"]);
     });
 
+    it("treats only a test whose steps use $$with as a $$with test", async function () {
+      write("shared/banner.spec.json", spec({ steps: [shell("one")] }));
+      const main = write("main.spec.json", spec({ description: "Not $$with.user", steps: [{ includeSteps: "shared/banner.spec.json" }] }));
+      const { specs, problems } = await parse(main);
+      assert.deepEqual(problems, []);
+      assert.deepEqual(commands(specs[0].tests[0]), ["echo one"]);
+    });
+
     it("doesn't expand a $$with test in the input on its own, so a typed field can take a forwarded value", async function () {
       write("inner.spec.json", spec({ steps: [{ wait: "$$with.waitMs" }] }));
       const outer = write("outer.spec.json", spec({ steps: [{ includeSteps: { path: "inner.spec.json", with: { waitMs: "$$with.waitMs" } } }] }));

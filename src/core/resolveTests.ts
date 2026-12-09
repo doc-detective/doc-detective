@@ -6,9 +6,8 @@
 
 import crypto from "node:crypto";
 import path from "node:path";
-import { log, logLevelEnabled } from "./utils.js";
+import { andList, log, logLevelEnabled } from "./utils.js";
 import { generateSpecId, noteInvalidSpec } from "./detectTests.js";
-import { andList } from "./includeSteps.js";
 import { contentHash } from "../common/src/textUtils.js";
 import { loadDescription } from "./openapi.js";
 // Single source of truth for browser/driver-requiring step keys.
