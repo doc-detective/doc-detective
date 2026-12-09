@@ -112,7 +112,7 @@ function liveShellLine({
   if (vars.length || pathEntries.length) {
     // Set for this command, then put back unless the command changed it.
     const sets: [string, string][] = [...vars];
-    if (pathEntries.length) sets.push(["PATH", pathEntries.map((entry) => entry + pathSeparator).join("")]);
+    if (pathEntries.length) sets.push(["PATH", pathEntries.join(pathSeparator) + pathSeparator]);
     const names = sets.map(([key]) => psQuote(key)).join(", ");
     const assign = sets
       .map(([key, value]) =>
@@ -222,7 +222,14 @@ async function runInLiveShell({
     const timedOut = new Promise<"timeout">((resolve) => {
       timer = setTimeout(() => resolve("timeout"), timeoutMs);
     });
-    if (bg.write(liveShellLine({ kind, nonce, file, args, workingDirectory, env }) + "\n") === false) return none();
+    // A shell that exits now can make the write throw, not return false.
+    let wrote: boolean;
+    try {
+      wrote = bg.write(liveShellLine({ kind, nonce, file, args, workingDirectory, env }) + "\n");
+    } catch {
+      return none();
+    }
+    if (wrote === false) return none();
     const outcome = await Promise.race([finished, exited, timedOut]);
     let stdout = text("stdout");
     let stderr = text("stderr");

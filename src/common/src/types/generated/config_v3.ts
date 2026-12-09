@@ -1639,7 +1639,7 @@ export interface RunShellCommandDetailed {
         };
   };
   /**
-   * Run the command in a live shell: a process surface started with `startSurface` or a `background` step, whose command is `bash`, `sh`, `zsh`, `dash`, `ksh`, `powershell`, or `pwsh`. The shell keeps its folder, variables, and functions between steps, and each command still gets its own exit code, stdout, and stderr. With `surface`, Doc Detective doesn't replace `$NAME` in `command` or `args`, so the shell expands its own variables. Can't be combined with `shell` or `background`.
+   * Run the command in a live shell: a process surface started without `tty` by `startSurface` or a `background` step, whose command is `bash`, `sh`, `zsh`, `dash`, `ksh`, `powershell`, or `pwsh`. The shell keeps its folder, variables, and functions between steps, and each command still gets its own exit code, stdout, and stderr. With `surface`, Doc Detective doesn't replace `$NAME` in `command` or `args`, so the shell expands its own variables. Can't be combined with `shell` or `background`.
    */
   surface?: SurfaceByName | ProcessSurface;
 }

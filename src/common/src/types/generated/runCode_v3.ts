@@ -133,7 +133,7 @@ export interface RunCodeDetailed {
         };
   };
   /**
-   * Run the code in a live shell: a process surface started with `startSurface` or a `background` step, whose command is `bash`, `sh`, `zsh`, `dash`, `ksh`, `powershell`, or `pwsh`. `bash` code in an sh-family shell, and `powershell` code in a PowerShell shell, run inside the shell itself, so their folder, variables, and functions stay for later steps. Other languages run as a program the shell starts, in its folder and with its variables. Each run still gets its own exit code, stdout, and stderr. With `surface`, Doc Detective doesn't replace `$NAME` in `code` or `args`. Can't be combined with `background`.
+   * Run the code in a live shell: a process surface started without `tty` by `startSurface` or a `background` step, whose command is `bash`, `sh`, `zsh`, `dash`, `ksh`, `powershell`, or `pwsh`. `bash` code in an sh-family shell, and `powershell` code in a PowerShell shell, run inside the shell itself, so their folder, variables, and functions stay for later steps. Other languages run as a program the shell starts, in its folder and with its variables. Each run still gets its own exit code, stdout, and stderr. With `surface`, Doc Detective doesn't replace `$NAME` in `code` or `args`. Can't be combined with `background`.
    */
   surface?: SurfaceByName | ProcessSurface;
 }
