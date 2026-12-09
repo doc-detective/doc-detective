@@ -11,7 +11,7 @@ decision-makers: hawkeyexl
 `runShell` races the command against a timer. When the timer wins, the step
 fails with `Command timed out after <timeout> milliseconds`, but the command
 keeps running. It can still write files, hold ports, or use CPU while later
-steps and tests run, and it can keep the run's process alive after the run
+steps and tests run. It can also keep the run's process alive after the run
 ends. `runCode` runs its code, and its compile step, through `runShell`, so it
 has the same problem.
 
