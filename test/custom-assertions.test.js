@@ -311,7 +311,7 @@ describe("routing: customAssertionsReferenceSteps (finding 5)", function () {
 });
 
 // Custom assertions bind `$VAR` environment variables as data, like guards
-// (ADR 01259). runStep no longer splices raw values into `assertions`.
+// (ADR 01264). runStep no longer splices raw values into `assertions`.
 describe("routing: evaluateCustomAssertions binds environment variables as data", function () {
   afterEach(function () {
     delete process.env.DD_ASSERT_VAR;

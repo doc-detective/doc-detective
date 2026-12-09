@@ -1,6 +1,6 @@
 {
   "specId": "guard-if-variables",
-  "description": "Guard `if` conditions substitute `$VAR` environment variables before evaluating (ADR 01259), so a value exported with a step's `variables` can gate a later step or routing entry. Each test exports its own uniquely named variable and gates on it within the same test, because the fixture config runs tests concurrently and cross-test ordering isn't guaranteed. Test- and spec-level guards share the same evaluator and are covered by test/guard-if.test.js. Positive cases end with a step that FAILs unless the gated step ran, so a regression fails the gate instead of silently skipping. Cross-platform `node -e` runShell, so every permutation resolves PASS or SKIPPED on every OS.",
+  "description": "Guard `if` conditions substitute `$VAR` environment variables before evaluating (ADR 01264), so a value exported with a step's `variables` can gate a later step or routing entry. Each test exports its own uniquely named variable and gates on it within the same test, because the fixture config runs tests concurrently and cross-test ordering isn't guaranteed. Test- and spec-level guards share the same evaluator and are covered by test/guard-if.test.js. Positive cases end with a step that FAILs unless the gated step ran, so a regression fails the gate instead of silently skipping. Cross-platform `node -e` runShell, so every permutation resolves PASS or SKIPPED on every OS.",
   "tests": [
     {
       "testId": "guard-if-variable-true-runs",

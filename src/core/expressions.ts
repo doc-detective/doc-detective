@@ -126,7 +126,7 @@ function replaceMetaValues(expression: string, context: any, allowOperators: boo
 
   // One pass over the authored expression: an inserted value is never scanned
   // again, so a value that looks like a `$$` reference can't pull a second
-  // value into the code (ADR 01259).
+  // value into the code (ADR 01264).
   return expression.replace(metaValueRegex, (...match: any[]) => {
     const metaValuePath = match[1];
     const metaValue = getMetaValue(metaValuePath, context);

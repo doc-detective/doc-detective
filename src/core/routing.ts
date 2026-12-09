@@ -140,7 +140,7 @@ async function evaluateImplicitAssertions(
       continue;
     }
 
-    // Bind `$VAR` as data, as guards do (ADR 01259). The record keeps the
+    // Bind `$VAR` as data, as guards do (ADR 01264). The record keeps the
     // authored statement, so a variable's value never reaches the report.
     const env: Record<string, string> = Object.create(null);
     const ok = await evaluateAssertion(bindGuardEnvs(spec.statement, env), {
@@ -296,7 +296,7 @@ async function evaluateCustomAssertions(args: {
 type GuardCondition = string | string[];
 
 /**
- * Bind `$VAR` environment variables in a guard condition as data (ADR 01259).
+ * Bind `$VAR` environment variables in a guard condition as data (ADR 01264).
  * Guards run before `runStep`'s own substitution, so without this a value
  * exported by an earlier test's `variables` could never gate a later spec,
  * test, step, or routing entry.

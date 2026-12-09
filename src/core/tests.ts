@@ -2382,7 +2382,7 @@ async function runSpecs({ resolvedTests }: { resolvedTests: any }) {
     // that bypass detection) default to "main". With limit===1 this is identical
     // ordering to a single pool over input-ordered jobs.
     // A test guard that reads `$VAR` is checked when the test's first context
-    // starts, once per test so every context agrees (ADR 01259).
+    // starts, once per test so every context agrees (ADR 01264).
     const deferredGuards = new Map<any, Promise<boolean>>();
     const runJob = async (job: any) => {
       try {
@@ -3846,7 +3846,7 @@ async function prepareTestPreflight({
       );
     }
     // A guard that reads `$VAR` waits for the test to start (the flat pool's
-    // runJob), so it sees variables earlier phases set (ADR 01259).
+    // runJob), so it sees variables earlier phases set (ADR 01264).
     if (deferEnvGuard && guardReferencesEnv(test.if)) {
       deferredGuard = true;
     } else {
@@ -6534,7 +6534,7 @@ async function runStep({
   let actionResult: any;
   // Load values from environment variables, except in conditions: the step's
   // `if` and `assertions`, and its routing entries' `if`. Those bind variables
-  // as data when they're evaluated (ADR 01259); splicing a raw value in here
+  // as data when they're evaluated (ADR 01264); splicing a raw value in here
   // would let it run as code.
   const conditions: Array<[any, string, any]> = [];
   const holdCondition = (owner: any, key: string) => {

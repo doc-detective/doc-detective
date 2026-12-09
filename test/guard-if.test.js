@@ -129,7 +129,7 @@ describe("routing: evaluateGuard", function () {
 // guardReferencesSteps: authoring-time detector for spec/test `if` that
 // reference `$$steps.*` (only available at step scope) — used to warn that the
 // guard will always fail closed at spec/test scope.
-// Guards substitute $VAR environment variables before evaluating (ADR 01259),
+// Guards substitute $VAR environment variables before evaluating (ADR 01264),
 // so a value exported with a step's `variables` in one test can gate a later
 // test, step, or routing entry. `$$` runtime expressions are never touched.
 describe("routing: evaluateGuard substitutes environment variables", function () {
