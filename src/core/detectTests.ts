@@ -737,7 +737,7 @@ async function mergeBeforeAfter(config: any, file: string, content: any): Promis
 }
 
 async function parseTests({ config, files }: { config: any; files: string[] }) {
-  // Which tests this run's includeSteps steps name (ADR 01265).
+  // Which tests this run's includeSteps steps name (ADR 01266).
   config._includedTests?.clear();
   const expansions = expandAll(config, files);
   // A file another input includes runs inside that input, not on its own.
@@ -764,7 +764,7 @@ async function parseTests({ config, files }: { config: any; files: string[] }) {
   const parseOneFile = async (file: string): Promise<any | null> => {
     log(config, "debug", `file: ${file}`);
     // Last step for every spec, after before/after merging and locations
-    // (ADR 01265). A spec whose includes fail is invalid.
+    // (ADR 01266). A spec whose includes fail is invalid.
     const includeSteps = async (spec: any): Promise<boolean> => {
       const problems = await expandIncludeSteps(config, spec, file);
       if (!problems.length) return true;
@@ -1109,7 +1109,7 @@ async function parseTests({ config, files }: { config: any; files: string[] }) {
       slots[i] = await parseOneFile(files[i]);
     }
   );
-  // A test that uses `$$with` runs only where it's included (ADR 01265). One
+  // A test that uses `$$with` runs only where it's included (ADR 01266). One
   // that nothing includes stays, and resolveTests rejects it.
   const included: Set<string> | undefined = config._includedTests;
   for (const [i, spec] of slots.entries()) {

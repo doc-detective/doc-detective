@@ -369,7 +369,7 @@ async function resolveTest({ config, spec, test }: { config: any; spec: any; tes
   };
   delete resolvedTest.steps;
 
-  // Only `includeSteps` fills `$$with` (ADR 01265). Detection drops a test
+  // Only `includeSteps` fills `$$with` (ADR 01266). Detection drops a test
   // the run includes elsewhere, so this one has no values.
   const withKeys = [...matrixReferences(test.steps, "with")];
   if (withKeys.length) {

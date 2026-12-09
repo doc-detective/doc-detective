@@ -1,6 +1,6 @@
 {
   "specId": "include-steps",
-  "description": "Every form of `includeSteps` through the real runner (ADR 01265). Each test asserts the included steps' output with `stdio`. Specs under shared/ run too: the ones that use `$$with` only where they're included.",
+  "description": "Every form of `includeSteps` through the real runner (ADR 01266). Each test asserts the included steps' output with `stdio`. Specs under shared/ run too: the ones that use `$$with` only where they're included.",
   "tests": [
     {
       "testId": "helper",

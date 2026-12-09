@@ -6,7 +6,7 @@ import { parseTests } from "../dist/core/detectTests.js";
 import { resolveTests } from "../dist/core/resolveTests.js";
 import { setConfig } from "../dist/core/config.js";
 
-// ADR 01265: an `includeSteps` step is replaced, during detection, by the steps
+// ADR 01266: an `includeSteps` step is replaced, during detection, by the steps
 // of the test it names.
 describe("includeSteps", function () {
   this.timeout(30000);

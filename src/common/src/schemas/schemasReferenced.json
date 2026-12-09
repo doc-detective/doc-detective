@@ -7216,6 +7216,28 @@
                     ]
                   }
                 }
+              },
+              "surface": {
+                "anyOf": [
+                  {
+                    "$ref": "surface_v3.nodefaults.schema.json#/components/schemas/byName"
+                  },
+                  {
+                    "$ref": "surface_v3.nodefaults.schema.json#/components/schemas/process"
+                  }
+                ]
+              }
+            },
+            "dependencies": {
+              "surface": {
+                "properties": {
+                  "background": false
+                }
+              },
+              "background": {
+                "properties": {
+                  "surface": false
+                }
               }
             },
             "additionalProperties": false
@@ -7380,6 +7402,34 @@
                       }
                     ]
                   }
+                }
+              },
+              "surface": {
+                "anyOf": [
+                  {
+                    "$ref": "surface_v3.nodefaults.schema.json#/components/schemas/byName"
+                  },
+                  {
+                    "$ref": "surface_v3.nodefaults.schema.json#/components/schemas/process"
+                  }
+                ]
+              }
+            },
+            "dependencies": {
+              "surface": {
+                "properties": {
+                  "shell": false,
+                  "background": false
+                }
+              },
+              "shell": {
+                "properties": {
+                  "surface": false
+                }
+              },
+              "background": {
+                "properties": {
+                  "surface": false
                 }
               }
             }
@@ -16707,6 +16757,28 @@
                     ]
                   }
                 }
+              },
+              "surface": {
+                "anyOf": [
+                  {
+                    "$ref": "surface_v3.nodefaults.schema.json#/components/schemas/byName"
+                  },
+                  {
+                    "$ref": "surface_v3.nodefaults.schema.json#/components/schemas/process"
+                  }
+                ]
+              }
+            },
+            "dependencies": {
+              "surface": {
+                "properties": {
+                  "background": false
+                }
+              },
+              "background": {
+                "properties": {
+                  "surface": false
+                }
               }
             },
             "additionalProperties": false
@@ -16861,6 +16933,34 @@
                       }
                     ]
                   }
+                }
+              },
+              "surface": {
+                "anyOf": [
+                  {
+                    "$ref": "surface_v3.nodefaults.schema.json#/components/schemas/byName"
+                  },
+                  {
+                    "$ref": "surface_v3.nodefaults.schema.json#/components/schemas/process"
+                  }
+                ]
+              }
+            },
+            "dependencies": {
+              "surface": {
+                "properties": {
+                  "shell": false,
+                  "background": false
+                }
+              },
+              "shell": {
+                "properties": {
+                  "surface": false
+                }
+              },
+              "background": {
+                "properties": {
+                  "surface": false
                 }
               }
             }

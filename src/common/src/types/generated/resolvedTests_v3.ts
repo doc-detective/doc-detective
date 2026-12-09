@@ -584,6 +584,10 @@ export type RunShell = RunShellCommandSimple | RunShellCommandDetailed;
  */
 export type RunShellCommandSimple = string;
 /**
+ * Name of the surface. A browser engine keyword (chrome|firefox|safari|webkit) targets that browser; any other string names a background process. To target a browser window or tab, use the object form ({ "browser": …, "window": …, "tab": … }) — a plain string is never a window/tab name.
+ */
+export type SurfaceByName = string;
+/**
  * OpenAPI description and configuration.
  */
 export type OpenApi = {
@@ -2304,11 +2308,11 @@ export type TypeKeysSimple1 = string | string[];
 /**
  * The surface a step acts on. Omit to act on the active surface — the most recently opened, focused, or explicitly targeted surface, whatever its kind. Specifying a surface switches the active surface for the steps that follow. Supports background processes, browser windows/tabs, and native app windows.
  */
-export type Surface = SurfaceByName | ProcessSurface | BrowserSurface2 | AppSurface2;
+export type Surface = SurfaceByName1 | ProcessSurface1 | BrowserSurface2 | AppSurface2;
 /**
  * Name of the surface. A browser engine keyword (chrome|firefox|safari|webkit) targets that browser; any other string names a background process. To target a browser window or tab, use the object form ({ "browser": …, "window": …, "tab": … }) — a plain string is never a window/tab name.
  */
-export type SurfaceByName = string;
+export type SurfaceByName1 = string;
 /**
  * Which window to act on. Omit to use the active window.
  */
@@ -3372,6 +3376,10 @@ export type RunShell2 = RunShellCommandSimple1 | RunShellCommandDetailed1;
  */
 export type RunShellCommandSimple1 = string;
 /**
+ * Name of the surface. A browser engine keyword (chrome|firefox|safari|webkit) targets that browser; any other string names a background process. To target a browser window or tab, use the object form ({ "browser": …, "window": …, "tab": … }) — a plain string is never a window/tab name.
+ */
+export type SurfaceByName2 = string;
+/**
  * A condition expression, or an array of expressions combined with logical AND.
  */
 export type Condition48 = string | [string, ...string[]];
@@ -3527,6 +3535,10 @@ export type Condition53 = string | [string, ...string[]];
  * Assemble and run code.
  */
 export type RunCode1 = RunCodeDetailed;
+/**
+ * Name of the surface. A browser engine keyword (chrome|firefox|safari|webkit) targets that browser; any other string names a background process. To target a browser window or tab, use the object form ({ "browser": …, "window": …, "tab": … }) — a plain string is never a window/tab name.
+ */
+export type SurfaceByName3 = string;
 /**
  * A condition expression, or an array of expressions combined with logical AND.
  */
@@ -3935,11 +3947,11 @@ export type TypeKeysSimple3 = string | string[];
 /**
  * The surface a step acts on. Omit to act on the active surface — the most recently opened, focused, or explicitly targeted surface, whatever its kind. Specifying a surface switches the active surface for the steps that follow. Supports background processes, browser windows/tabs, and native app windows.
  */
-export type Surface1 = SurfaceByName1 | ProcessSurface1 | BrowserSurface5 | AppSurface3;
+export type Surface1 = SurfaceByName4 | ProcessSurface4 | BrowserSurface5 | AppSurface3;
 /**
  * Name of the surface. A browser engine keyword (chrome|firefox|safari|webkit) targets that browser; any other string names a background process. To target a browser window or tab, use the object form ({ "browser": …, "window": …, "tab": … }) — a plain string is never a window/tab name.
  */
-export type SurfaceByName1 = string;
+export type SurfaceByName4 = string;
 /**
  * Which window to act on. Omit to use the active window.
  */
@@ -5783,11 +5795,11 @@ export type CloseSurface1 = Surface2 | [Surface3, ...Surface3[]];
 /**
  * The surface a step acts on. Omit to act on the active surface — the most recently opened, focused, or explicitly targeted surface, whatever its kind. Specifying a surface switches the active surface for the steps that follow. Supports background processes, browser windows/tabs, and native app windows.
  */
-export type Surface2 = SurfaceByName2 | ProcessSurface2 | BrowserSurface8 | AppSurface6;
+export type Surface2 = SurfaceByName5 | ProcessSurface5 | BrowserSurface8 | AppSurface6;
 /**
  * Name of the surface. A browser engine keyword (chrome|firefox|safari|webkit) targets that browser; any other string names a background process. To target a browser window or tab, use the object form ({ "browser": …, "window": …, "tab": … }) — a plain string is never a window/tab name.
  */
-export type SurfaceByName2 = string;
+export type SurfaceByName5 = string;
 /**
  * Which window to act on. Omit to use the active window.
  */
@@ -5827,11 +5839,11 @@ export type ByName24 = string;
 /**
  * The surface a step acts on. Omit to act on the active surface — the most recently opened, focused, or explicitly targeted surface, whatever its kind. Specifying a surface switches the active surface for the steps that follow. Supports background processes, browser windows/tabs, and native app windows.
  */
-export type Surface3 = SurfaceByName3 | ProcessSurface3 | BrowserSurface9 | AppSurface7;
+export type Surface3 = SurfaceByName6 | ProcessSurface6 | BrowserSurface9 | AppSurface7;
 /**
  * Name of the surface. A browser engine keyword (chrome|firefox|safari|webkit) targets that browser; any other string names a background process. To target a browser window or tab, use the object form ({ "browser": …, "window": …, "tab": … }) — a plain string is never a window/tab name.
  */
-export type SurfaceByName3 = string;
+export type SurfaceByName6 = string;
 /**
  * Which window to act on. Omit to use the active window.
  */
@@ -10676,11 +10688,11 @@ export type TypeKeysSimple5 = string | string[];
 /**
  * The surface a step acts on. Omit to act on the active surface — the most recently opened, focused, or explicitly targeted surface, whatever its kind. Specifying a surface switches the active surface for the steps that follow. Supports background processes, browser windows/tabs, and native app windows.
  */
-export type Surface4 = SurfaceByName4 | ProcessSurface4 | BrowserSurface16 | AppSurface13;
+export type Surface4 = SurfaceByName7 | ProcessSurface7 | BrowserSurface16 | AppSurface13;
 /**
  * Name of the surface. A browser engine keyword (chrome|firefox|safari|webkit) targets that browser; any other string names a background process. To target a browser window or tab, use the object form ({ "browser": …, "window": …, "tab": … }) — a plain string is never a window/tab name.
  */
-export type SurfaceByName4 = string;
+export type SurfaceByName7 = string;
 /**
  * Which window to act on. Omit to use the active window.
  */
@@ -11744,6 +11756,10 @@ export type RunShell4 = RunShellCommandSimple2 | RunShellCommandDetailed2;
  */
 export type RunShellCommandSimple2 = string;
 /**
+ * Name of the surface. A browser engine keyword (chrome|firefox|safari|webkit) targets that browser; any other string names a background process. To target a browser window or tab, use the object form ({ "browser": …, "window": …, "tab": … }) — a plain string is never a window/tab name.
+ */
+export type SurfaceByName8 = string;
+/**
  * A condition expression, or an array of expressions combined with logical AND.
  */
 export type Condition210 = string | [string, ...string[]];
@@ -11899,6 +11915,10 @@ export type Condition215 = string | [string, ...string[]];
  * Assemble and run code.
  */
 export type RunCode3 = RunCodeDetailed1;
+/**
+ * Name of the surface. A browser engine keyword (chrome|firefox|safari|webkit) targets that browser; any other string names a background process. To target a browser window or tab, use the object form ({ "browser": …, "window": …, "tab": … }) — a plain string is never a window/tab name.
+ */
+export type SurfaceByName9 = string;
 /**
  * A condition expression, or an array of expressions combined with logical AND.
  */
@@ -12307,11 +12327,11 @@ export type TypeKeysSimple7 = string | string[];
 /**
  * The surface a step acts on. Omit to act on the active surface — the most recently opened, focused, or explicitly targeted surface, whatever its kind. Specifying a surface switches the active surface for the steps that follow. Supports background processes, browser windows/tabs, and native app windows.
  */
-export type Surface5 = SurfaceByName5 | ProcessSurface5 | BrowserSurface19 | AppSurface14;
+export type Surface5 = SurfaceByName10 | ProcessSurface10 | BrowserSurface19 | AppSurface14;
 /**
  * Name of the surface. A browser engine keyword (chrome|firefox|safari|webkit) targets that browser; any other string names a background process. To target a browser window or tab, use the object form ({ "browser": …, "window": …, "tab": … }) — a plain string is never a window/tab name.
  */
-export type SurfaceByName5 = string;
+export type SurfaceByName10 = string;
 /**
  * Which window to act on. Omit to use the active window.
  */
@@ -14155,11 +14175,11 @@ export type CloseSurface3 = Surface6 | [Surface7, ...Surface7[]];
 /**
  * The surface a step acts on. Omit to act on the active surface — the most recently opened, focused, or explicitly targeted surface, whatever its kind. Specifying a surface switches the active surface for the steps that follow. Supports background processes, browser windows/tabs, and native app windows.
  */
-export type Surface6 = SurfaceByName6 | ProcessSurface6 | BrowserSurface22 | AppSurface17;
+export type Surface6 = SurfaceByName11 | ProcessSurface11 | BrowserSurface22 | AppSurface17;
 /**
  * Name of the surface. A browser engine keyword (chrome|firefox|safari|webkit) targets that browser; any other string names a background process. To target a browser window or tab, use the object form ({ "browser": …, "window": …, "tab": … }) — a plain string is never a window/tab name.
  */
-export type SurfaceByName6 = string;
+export type SurfaceByName11 = string;
 /**
  * Which window to act on. Omit to use the active window.
  */
@@ -14199,11 +14219,11 @@ export type ByName63 = string;
 /**
  * The surface a step acts on. Omit to act on the active surface — the most recently opened, focused, or explicitly targeted surface, whatever its kind. Specifying a surface switches the active surface for the steps that follow. Supports background processes, browser windows/tabs, and native app windows.
  */
-export type Surface7 = SurfaceByName7 | ProcessSurface7 | BrowserSurface23 | AppSurface18;
+export type Surface7 = SurfaceByName12 | ProcessSurface12 | BrowserSurface23 | AppSurface18;
 /**
  * Name of the surface. A browser engine keyword (chrome|firefox|safari|webkit) targets that browser; any other string names a background process. To target a browser window or tab, use the object form ({ "browser": …, "window": …, "tab": … }) — a plain string is never a window/tab name.
  */
-export type SurfaceByName7 = string;
+export type SurfaceByName12 = string;
 /**
  * Which window to act on. Omit to use the active window.
  */
@@ -18812,6 +18832,16 @@ export interface RunShellCommandDetailed {
           rows?: number;
         };
   };
+  /**
+   * Run the command in a live shell: a process surface started without `tty` by `startSurface` or a `background` step, whose command is `bash`, `sh`, `zsh`, `dash`, `ksh`, `powershell`, or `pwsh`. The shell keeps its folder, variables, and functions between steps, and each command still gets its own exit code, stdout, and stderr. With `surface`, Doc Detective doesn't replace `$NAME` in `command` or `args`, so the shell expands its own variables. Can't be combined with `shell` or `background`.
+   */
+  surface?: SurfaceByName | ProcessSurface;
+}
+export interface ProcessSurface {
+  /**
+   * Name of a background process started by a runShell/runCode `background` step.
+   */
+  process: string;
 }
 /**
  * Options for connecting to external services.
@@ -21557,7 +21587,7 @@ export interface FindElementAndClick {
    */
   duration?: number;
 }
-export interface ProcessSurface {
+export interface ProcessSurface1 {
   /**
    * Name of a background process started by a runShell/runCode `background` step.
    */
@@ -22542,6 +22572,16 @@ export interface RunShellCommandDetailed1 {
           rows?: number;
         };
   };
+  /**
+   * Run the command in a live shell: a process surface started without `tty` by `startSurface` or a `background` step, whose command is `bash`, `sh`, `zsh`, `dash`, `ksh`, `powershell`, or `pwsh`. The shell keeps its folder, variables, and functions between steps, and each command still gets its own exit code, stdout, and stderr. With `surface`, Doc Detective doesn't replace `$NAME` in `command` or `args`, so the shell expands its own variables. Can't be combined with `shell` or `background`.
+   */
+  surface?: SurfaceByName2 | ProcessSurface2;
+}
+export interface ProcessSurface2 {
+  /**
+   * Name of a background process started by a runShell/runCode `background` step.
+   */
+  process: string;
 }
 export interface Common7 {
   /**
@@ -22877,6 +22917,16 @@ export interface RunCodeDetailed {
           rows?: number;
         };
   };
+  /**
+   * Run the code in a live shell: a process surface started without `tty` by `startSurface` or a `background` step, whose command is `bash`, `sh`, `zsh`, `dash`, `ksh`, `powershell`, or `pwsh`. `bash` code in an sh-family shell, and `powershell` code in a PowerShell shell, run inside the shell itself, so their folder, variables, and functions stay for later steps. Other languages run as a program the shell starts, in its folder and with its variables. Each run still gets its own exit code, stdout, and stderr. With `surface`, Doc Detective doesn't replace `$NAME` in `code` or `args`. Can't be combined with `background`.
+   */
+  surface?: SurfaceByName3 | ProcessSurface3;
+}
+export interface ProcessSurface3 {
+  /**
+   * Name of a background process started by a runShell/runCode `background` step.
+   */
+  process: string;
 }
 export interface Common8 {
   /**
@@ -23395,7 +23445,7 @@ export interface Type {
   type: TypeKeys1;
   [k: string]: unknown;
 }
-export interface ProcessSurface1 {
+export interface ProcessSurface4 {
   /**
    * Name of a background process started by a runShell/runCode `background` step.
    */
@@ -25423,7 +25473,7 @@ export interface CloseSurface {
   closeSurface: CloseSurface1;
   [k: string]: unknown;
 }
-export interface ProcessSurface2 {
+export interface ProcessSurface5 {
   /**
    * Name of a background process started by a runShell/runCode `background` step.
    */
@@ -25498,7 +25548,7 @@ export interface ByCriteria24 {
    */
   title?: string;
 }
-export interface ProcessSurface3 {
+export interface ProcessSurface6 {
   /**
    * Name of a background process started by a runShell/runCode `background` step.
    */
@@ -31133,7 +31183,7 @@ export interface FindElementAndClick1 {
    */
   duration?: number;
 }
-export interface ProcessSurface4 {
+export interface ProcessSurface7 {
   /**
    * Name of a background process started by a runShell/runCode `background` step.
    */
@@ -32118,6 +32168,16 @@ export interface RunShellCommandDetailed2 {
           rows?: number;
         };
   };
+  /**
+   * Run the command in a live shell: a process surface started without `tty` by `startSurface` or a `background` step, whose command is `bash`, `sh`, `zsh`, `dash`, `ksh`, `powershell`, or `pwsh`. The shell keeps its folder, variables, and functions between steps, and each command still gets its own exit code, stdout, and stderr. With `surface`, Doc Detective doesn't replace `$NAME` in `command` or `args`, so the shell expands its own variables. Can't be combined with `shell` or `background`.
+   */
+  surface?: SurfaceByName8 | ProcessSurface8;
+}
+export interface ProcessSurface8 {
+  /**
+   * Name of a background process started by a runShell/runCode `background` step.
+   */
+  process: string;
 }
 export interface Common34 {
   /**
@@ -32453,6 +32513,16 @@ export interface RunCodeDetailed1 {
           rows?: number;
         };
   };
+  /**
+   * Run the code in a live shell: a process surface started without `tty` by `startSurface` or a `background` step, whose command is `bash`, `sh`, `zsh`, `dash`, `ksh`, `powershell`, or `pwsh`. `bash` code in an sh-family shell, and `powershell` code in a PowerShell shell, run inside the shell itself, so their folder, variables, and functions stay for later steps. Other languages run as a program the shell starts, in its folder and with its variables. Each run still gets its own exit code, stdout, and stderr. With `surface`, Doc Detective doesn't replace `$NAME` in `code` or `args`. Can't be combined with `background`.
+   */
+  surface?: SurfaceByName9 | ProcessSurface9;
+}
+export interface ProcessSurface9 {
+  /**
+   * Name of a background process started by a runShell/runCode `background` step.
+   */
+  process: string;
 }
 export interface Common35 {
   /**
@@ -32971,7 +33041,7 @@ export interface Type1 {
   type: TypeKeys3;
   [k: string]: unknown;
 }
-export interface ProcessSurface5 {
+export interface ProcessSurface10 {
   /**
    * Name of a background process started by a runShell/runCode `background` step.
    */
@@ -34999,7 +35069,7 @@ export interface CloseSurface2 {
   closeSurface: CloseSurface3;
   [k: string]: unknown;
 }
-export interface ProcessSurface6 {
+export interface ProcessSurface11 {
   /**
    * Name of a background process started by a runShell/runCode `background` step.
    */
@@ -35074,7 +35144,7 @@ export interface ByCriteria63 {
    */
   title?: string;
 }
-export interface ProcessSurface7 {
+export interface ProcessSurface12 {
   /**
    * Name of a background process started by a runShell/runCode `background` step.
    */

@@ -146,8 +146,8 @@ describe("matrix helpers (ADR 01240)", function () {
   });
 });
 
-// ADR 01265: `includeSteps` reuses these helpers for `$$with.<key>`.
-describe("the with namespace (ADR 01265)", function () {
+// ADR 01266: `includeSteps` reuses these helpers for `$$with.<key>`.
+describe("the with namespace (ADR 01266)", function () {
   it("collects and substitutes only its own namespace", function () {
     const step = { goTo: "$$with.base/x", type: "$$with.count", find: "$$matrix.locale" };
     assert.deepEqual([...matrixReferences(step, "with")].sort(), ["base", "count"]);

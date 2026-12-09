@@ -300,7 +300,7 @@ async function resolvePaths({
     // A `matrix` key can be named like a path key, such as `path`, but its
     // values are data, not paths (ADR 01240). Only a `{ file }` source is a
     // path, resolved against the file that declares it (ADR 01241).
-    // `includeSteps` `with` values are data too (ADR 01265).
+    // `includeSteps` `with` values are data too (ADR 01266).
     if (property === "with") continue;
     if (property === "matrix") {
       for (const source of Object.values(object.matrix ?? {}) as any[]) {

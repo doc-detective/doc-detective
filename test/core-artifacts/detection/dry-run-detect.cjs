@@ -104,7 +104,7 @@ const includeCases = {
   },
 };
 
-// includeSteps cases (ADR 01265): the errors that make a spec invalid, and a
+// includeSteps cases (ADR 01266): the errors that make a spec invalid, and a
 // path that resolves against the working directory.
 const specOf = (...steps) => JSON.stringify({ tests: [{ steps }] });
 const includeStepsCases = {

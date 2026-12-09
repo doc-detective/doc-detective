@@ -1,5 +1,5 @@
 # Two tests, so an include names one with `testId`. `sign-in` uses `$$with`, so it
-# runs only where it's included (ADR 01265).
+# runs only where it's included (ADR 01266).
 specId: include-steps-shared-auth
 tests:
   - testId: sign-in
