@@ -35,7 +35,7 @@ Only the test's `steps` come along. Its `runOn`, `if`, `before`, `after`, and ro
 
 Paths in the included steps, such as a `screenshot` file, resolve against the included file, so a shared file works from any folder. Included steps can include more steps. A test that includes itself is an error, whether directly or through other files.
 
-Each included step reports as an ordinary step, in order. Its `location` names the file it came from. The `includeSteps` step itself doesn't appear in results.
+Each included step reports as an ordinary step, in order. A step included from another file names that file in `location.file`. The `includeSteps` step itself doesn't appear in results.
 
 ## Pass values
 
