@@ -398,6 +398,40 @@ Combine `elementClass` with `elementAttribute` to pin down an element by how it'
 {/* step {"stepId":"find-regex-id","description":"Find a button by an ID regular expression","find":{"elementId":"/^submit-.*-action$/"}} */}
 {/* test end */}
 
+### Find an element in a table row
+
+A table often repeats a control, such as an **Edit** button, in every row. To act on one row's control, find the row by the exact text of one of its cells. In a browser, an [XPath selector](/docs/selectors/xpath) can do that. `normalize-space()` trims the cell's text and collapses its internal whitespace before the comparison.
+
+{/* test {"testId":"find-table-row","detectSteps":false} */}
+
+```json
+{
+  "tests": [
+    {
+      "steps": [
+        {
+          "description": "Click Edit in the row whose name cell is exactly Billing.",
+          "find": {
+            "selector": "//tr[td[normalize-space()='Billing']]//button[normalize-space()='Edit']",
+            "click": true
+          }
+        }
+      ]
+    }
+  ]
+}
+```
+
+Don't find the row with `contains()`. It matches a substring, so `//tr[contains(., 'Billing')]` also matches a row named `Billing Admin`. The step acts on the first row that matches. If that's the `Billing Admin` row, the step clicks the wrong button and still passes.
+
+{/* step {"stepId":"goto-find-table-row","description":"Open the test page","goTo":"http://localhost:8092"} */}
+{/* step {"stepId":"build-find-table-row","description":"Replace the page with a table whose first row's name starts with the second row's name","runBrowserScript":"const table = document.createElement('table'); const message = document.createElement('p'); ['Billing Admin', 'Billing'].forEach((name) => { const row = table.insertRow(); row.insertCell().textContent = name; const button = document.createElement('button'); button.textContent = 'Edit'; button.onclick = () => { message.textContent = 'Editing ' + name; }; row.insertCell().appendChild(button); }); document.body.replaceChildren(table, message);"} */}
+{/* step {"stepId":"click-find-table-row-contains","description":"contains() matches both rows, so the step clicks Edit in the first one","find":{"selector":"//tr[contains(., 'Billing')]//button[normalize-space()='Edit']","click":true}} */}
+{/* step {"stepId":"verify-find-table-row-contains","description":"The wrong row's button ran","find":{"elementText":"Editing Billing Admin"}} */}
+{/* step {"stepId":"click-find-table-row-exact","description":"The exact match on the name cell clicks Edit in the Billing row","find":{"selector":"//tr[td[normalize-space()='Billing']]//button[normalize-space()='Edit']","click":true}} */}
+{/* step {"stepId":"verify-find-table-row-exact","description":"The right row's button ran","find":{"elementText":"Editing Billing"}} */}
+{/* test end */}
+
 ### Move the cursor to an element
 
 Set `moveTo` to `true` to move the cursor to the element. If the element isn't visible, Doc Detective scrolls it into view. A bare `find` leaves the viewport and cursor in place, so set `moveTo` when a step should scroll or when a recording needs the cursor to travel.
