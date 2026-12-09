@@ -96,8 +96,9 @@ spec, which then serves both.
 
 ### Results
 
-Included steps appear in results as ordinary steps, in order. The `includeSteps` step doesn't. Each included step's
-`location` names its own file through `location.file`, which ADR 01212 added, so the report schema doesn't change.
+Included steps appear in results as ordinary steps, in order. The `includeSteps` step doesn't. An included step
+from another file names that file in `location.file`, which ADR 01212 added, so the report schema doesn't change. One
+from the same file has no `location.file`, like any other step there.
 `validate` reports include errors, and `audit` credits an inline `includeSteps` statement to where it's written. The
 LSP checks the step's shape from the schema, and doesn't read the file it names.
 

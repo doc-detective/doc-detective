@@ -171,6 +171,37 @@ describe("includeSteps", function () {
       assert.equal(steps[4].runShell, "echo $$steps.a.outputs.stdio");
     });
 
+    it("keeps an included test's references on its renamed step when a nested include renames the new ID", async function () {
+      write("shared/inner.spec.json", spec({ steps: [{ stepId: "a-2", runShell: "echo inner" }] }));
+      write("shared/outer.spec.json", spec({
+        steps: [
+          { stepId: "a", runShell: "echo outer" },
+          { includeSteps: "inner.spec.json" },
+          { runShell: "echo $$steps.a.outputs.stdio", onFail: [{ goToStep: "a" }] },
+        ],
+      }));
+      const main = write("main.spec.json", spec({ steps: [{ stepId: "a", runShell: "echo own" }, { includeSteps: "shared/outer.spec.json" }] }));
+      const steps = (await parse(main)).specs[0].tests[0].steps;
+      assert.deepEqual(steps.map((s) => s.stepId), ["a", "a-2", "a-2-2", undefined]);
+      assert.equal(steps[3].runShell, "echo $$steps.a-2.outputs.stdio");
+      assert.deepEqual(steps[3].onFail, [{ goToStep: "a-2" }]);
+    });
+
+    it("renames a routing target written with spaces around it", async function () {
+      write("shared/s.spec.json", spec({ steps: [{ stepId: "a", runShell: "echo in" }, { runShell: "echo next", onFail: [{ goToStep: " a " }] }] }));
+      const main = write("main.spec.json", spec({ steps: [{ stepId: "a", runShell: "echo own" }, { includeSteps: "shared/s.spec.json" }] }));
+      const steps = (await parse(main)).specs[0].tests[0].steps;
+      assert.deepEqual(steps[2].onFail, [{ goToStep: "a-2" }]);
+    });
+
+    it("keeps prototype-named keys in an included request body", async function () {
+      write("shared/s.spec.json", '{"tests":[{"steps":[{"httpRequest":{"url":"http://localhost:8092/api/users","method":"post","request":{"body":{"prototype":"v1","constructor":"widget","keep":"$$with.keep"}}}}]}]}');
+      const main = write("main.spec.json", spec({ steps: [{ includeSteps: { path: "shared/s.spec.json", with: { keep: 1 } } }] }));
+      const { specs, problems } = await parse(main);
+      assert.deepEqual(problems, []);
+      assert.deepEqual({ ...specs[0].tests[0].steps[0].httpRequest.request.body }, { prototype: "v1", constructor: "widget", keep: 1 });
+    });
+
     it("expands nested includes, forwarding with values", async function () {
       write("shared/inner.spec.json", spec({ steps: [{ runShell: "echo inner $$with.user" }] }));
       write("shared/outer.spec.json", spec({ steps: [{ includeSteps: { path: "inner.spec.json", with: { user: "$$with.user" } } }, shell("outer")] }));
@@ -308,6 +339,17 @@ describe("includeSteps", function () {
       assert.deepEqual(config._invalidSpecs.map((p) => p.reason), [
         "tests[0]: `$$with.user` has no value. Only steps that `includeSteps` adds can use `$$with`.",
       ]);
+    });
+
+    it("makes a spec invalid when only a failed include names its $$with test", async function () {
+      const shared = write("shared.spec.json", spec({ steps: [{ runShell: "echo $$with.user" }] }));
+      const main = write("main.spec.json", spec(
+        { steps: [{ includeSteps: "shared.spec.json" }] },
+        { steps: [{ includeSteps: { path: "shared.spec.json", with: { user: "a" } } }, { includeSteps: "missing.spec.json" }] }
+      ));
+      const { specs, config } = await parse([shared, main]);
+      await resolveTests({ config, detectedTests: specs });
+      assert.ok(config._invalidSpecs.some((p) => p.reason === "tests[0]: `$$with.user` has no value. Only steps that `includeSteps` adds can use `$$with`."));
     });
 
     it("names every $$with key when nothing includes the test", async function () {

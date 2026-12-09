@@ -90,8 +90,9 @@ export function substituteMatrix(value: any, combination: MatrixCombination, nam
   if (isObject(value)) {
     const copy: Record<string, any> = {};
     for (const key of Object.keys(value)) {
-      if (UNSAFE_KEYS.has(key)) continue;
-      copy[key] = substituteMatrix(value[key], combination, namespace);
+      // Kept as written, as an own property, so it can't reach the prototype.
+      if (UNSAFE_KEYS.has(key)) Object.defineProperty(copy, key, { value: value[key], enumerable: true, writable: true, configurable: true });
+      else copy[key] = substituteMatrix(value[key], combination, namespace);
     }
     return copy;
   }

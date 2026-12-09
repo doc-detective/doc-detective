@@ -211,8 +211,14 @@ export async function runAudit(args: Record<string, any>): Promise<void> {
       fileType,
       filePath: file,
       // An included step counts where its `includeSteps` statement is (ADR 01267).
+      // One without a statement on this page has no place on it: its offsets
+      // are another file's.
       steps: (testsByFile.get(file) ?? []).flatMap((test) =>
-        (test.steps ?? []).map((step: any) => (step._includedAt ? { ...step, location: step._includedAt } : step))
+        (test.steps ?? []).map((step: any) => {
+          if (step._includedAt) return { ...step, location: step._includedAt };
+          if (step.location?.file && path.resolve(step.location.file) !== file) return { ...step, location: undefined };
+          return step;
+        })
       ),
       tests: testsByFile.get(file) ?? [],
       index,

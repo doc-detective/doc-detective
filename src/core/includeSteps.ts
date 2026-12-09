@@ -70,13 +70,16 @@ function applyRenames(steps: any[], renames: Map<string, string>) {
     steps[s] = renameReferences(step, renames, pattern);
     for (const key of handlers) {
       for (const entry of [].concat(steps[s]?.[key] ?? []) as any[]) {
-        if (entry && renames.has(entry.goToStep)) entry.goToStep = renames.get(entry.goToStep);
+        // Trimmed, as the runner reads it.
+        const target = typeof entry?.goToStep === "string" ? entry.goToStep.trim() : undefined;
+        if (target !== undefined && renames.has(target)) entry.goToStep = renames.get(target);
       }
     }
   });
 }
 
-type Context = { config: any; contentPath: string; used: Set<string> };
+// `included` collects the tests this test's includes name, kept only if all succeed.
+type Context = { config: any; contentPath: string; used: Set<string>; included: Set<string> };
 
 /**
  * A test's identity: its file's real path, so a symlink names the same test,
@@ -105,8 +108,11 @@ export async function expandIncludeSteps(config: any, spec: any, file: string): 
     // The test's own step IDs never change, so they're taken first.
     const used = new Set<string>(test.steps.map((step: any) => step?.stepId).filter(Boolean));
     const chain = [{ key: testKey(contentPath, t), label: `${path.basename(file)}#${test.testId ?? t}` }];
+    const included = new Set<string>();
     try {
-      test.steps = (await expandSteps({ config, contentPath, used }, test.steps, chain)).steps;
+      test.steps = (await expandSteps({ config, contentPath, used, included }, test.steps, chain)).steps;
+      if (!config._includedTests) Object.defineProperty(config, "_includedTests", { value: new Set(), enumerable: false });
+      for (const key of included) config._includedTests.add(key);
     } catch (error: any) {
       problems.push(`tests[${t}]: ${error.message}`);
     }
@@ -188,8 +194,6 @@ async function includeOne(context: Context, step: any, chain: { key: string; lab
     const labels = [...chain.slice(repeat), entry].map((link) => `\`${link.label}\``);
     throw fail(`it includes itself (${labels.join(" → ")}).`);
   }
-  if (!config._includedTests) Object.defineProperty(config, "_includedTests", { value: new Set(), enumerable: false });
-  config._includedTests.add(entry.key);
 
   // `with` fills `$$with` in this test's steps, and nowhere else.
   const written = tests[index];
@@ -264,9 +268,11 @@ async function includeOne(context: Context, step: any, chain: { key: string; lab
   }
   applyRenames(block, renames);
 
+  // This copy's IDs as renamed: a nested rename of one of them isn't followed.
+  const current = new Set<string>(block.map((included) => included?.stepId).filter(Boolean));
   let expanded: Expanded;
   try {
-    expanded = await expandSteps(context, block, [...chain, entry], ownIds);
+    expanded = await expandSteps(context, block, [...chain, entry], current);
   } catch (error: any) {
     if (!error.nested) {
       error.message += ` (included by \`${file}\`)`;
@@ -282,5 +288,6 @@ async function includeOne(context: Context, step: any, chain: { key: string; lab
     // The outermost include wins: it runs last.
     if (step.location) mark(included, "_includedAt", step.location);
   }
+  context.included.add(entry.key);
   return { steps: expanded.steps, renames: new Map([...renames, ...expanded.renames]) };
 }
