@@ -236,7 +236,11 @@ async function runInLiveShell({
       return none();
     }
     if (wrote === false) return none();
-    const outcome = await Promise.race([finished, exited, timedOut]);
+    // The write can also fail after it was accepted, when the shell closed
+    // its stdin.
+    const writeFailed = new Promise<"writeFailed">((resolve) => bg.writeFailed?.then(() => resolve("writeFailed")));
+    const outcome = await Promise.race([finished, exited, timedOut, writeFailed]);
+    if (outcome === "writeFailed") return none();
     let stdout = text("stdout");
     let stderr = text("stderr");
     const out = between(stdout, nonce, true);

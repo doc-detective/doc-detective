@@ -6,7 +6,7 @@ import path from "node:path";
 import { createRequire } from "node:module";
 import { runShell } from "../dist/core/tests/runShell.js";
 import { runCode } from "../dist/core/tests/runCode.js";
-import { shellKind, liveShellLine } from "../dist/core/tests/liveShell.js";
+import { shellKind, liveShellLine, runInLiveShell } from "../dist/core/tests/liveShell.js";
 
 const require = createRequire(import.meta.url);
 const treeKill = require("tree-kill");
@@ -483,5 +483,20 @@ describe("live shell surfaces", function () {
       const next = await sh(processRegistry, "$ddArgs");
       assert.equal(next.outputs.stdio.stdout, "a+b");
     });
+  });
+});
+
+describe("live shell write failures", function () {
+  it("reports not running when a write fails after it was accepted", async function () {
+    let failWrite;
+    const bg = {
+      exited: new Promise(() => {}),
+      writeFailed: new Promise((resolve) => (failWrite = resolve)),
+      write: () => (setImmediate(failWrite), true),
+      onChunk: () => () => {},
+    };
+    const result = await runInLiveShell({ entry: { name: "x", bg }, kind: "sh", script: "echo hi", timeoutMs: 5000 });
+    assert.equal(result.notRunning, true);
+    assert.equal(result.timedOut, false);
   });
 });
