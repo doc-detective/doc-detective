@@ -147,6 +147,7 @@ describe("detectTests: inline before and after steps", function () {
       JSON.stringify({
         tests: [
           {
+            before: [{ screenshot: "before.png" }],
             steps: [{ screenshot: "main.png" }],
             after: [{ screenshot: "after.png" }],
           },
@@ -154,8 +155,10 @@ describe("detectTests: inline before and after steps", function () {
       })
     );
     const [parsed] = await parse(spec, { relativePathBase: "file" });
-    const [main, after] = parsed.tests[0].steps;
-    assert.equal(path.dirname(after.screenshot.path ?? after.screenshot), path.dirname(main.screenshot.path ?? main.screenshot));
+    const [before, main, after] = parsed.tests[0].steps;
+    const dir = (s) => path.dirname(s.screenshot.path ?? s.screenshot);
+    assert.equal(dir(before), dir(main));
+    assert.equal(dir(after), dir(main));
   });
 
   it("merges inline after steps from an inline test in Markdown", async function () {
@@ -212,5 +215,21 @@ describe("detectTests: inline before and after steps", function () {
       ].join("\n")
     );
     await parse(md);
+  });
+});
+
+describe("detectTests: empty inline before and after", function () {
+  it("rejects the spec instead of silently dropping an empty array", async function () {
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "dd-inline-empty-"));
+    try {
+      const spec = path.join(tmp, "main.spec.json");
+      fs.writeFileSync(spec, JSON.stringify({ tests: [{ before: [], steps: [{ runShell: "echo main" }] }] }));
+      const config = await setConfig({ config: { logLevel: "silent", input: [spec] } });
+      const specs = await detectTests({ config });
+      assert.equal(specs.length, 0);
+      assert.equal(config._invalidSpecs?.length, 1);
+    } finally {
+      fs.rmSync(tmp, { recursive: true, force: true });
+    }
   });
 });
