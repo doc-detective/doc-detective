@@ -194,6 +194,46 @@ Keep only the languages you use, and install each one's toolchain. Then name the
 
 For every key and placeholder, see [Add or change a language](/docs/actions/runcode#add-or-change-a-language). To run code blocks in these languages straight from your docs, add a detection rule. See [Run code blocks in more languages](/docs/test-docs/input-formats/custom#run-code-blocks-in-more-languages).
 
+## Run commands in one shell
+
+Each `runShell` and `runCode` step normally runs in a new process, so a `cd` or `export` in one step is gone by the next. When your docs walk the reader through commands in one terminal, start a shell as a process surface and name it in each step's `surface`. The commands then run in that shell, which keeps its folder, variables, and functions. Each step still gets its own exit code and output for `exitCodes`, `stdio`, and `path`:
+
+{/* test {"testId":"runcode-guide-live-shell","detectSteps":false} */}
+
+```json title="one-shell.spec.json"
+{
+  "tests": [
+    {
+      "steps": [
+        { "startSurface": { "process": "bash", "name": "term" } },
+        { "runShell": { "command": "mkdir -p demo && cd demo && export GREETING=hello", "surface": "term" } },
+        { "runShell": { "command": "echo \"$GREETING from $(basename \"$PWD\")\"", "surface": "term", "stdio": "hello from demo" } },
+        { "runShell": { "command": "cd .. && rmdir demo", "surface": "term" } },
+        { "closeSurface": "term" }
+      ]
+    }
+  ]
+}
+```
+
+{/* step {"startSurface":{"process":"bash","name":"term"}} */}
+{/* step {"runShell":{"command":"mkdir -p demo && cd demo && export GREETING=hello","surface":"term"}} */}
+{/* step {"runShell":{"command":"echo \"$GREETING from $(basename \"$PWD\")\"","surface":"term","stdio":"hello from demo"}} */}
+{/* step {"runShell":{"command":"cd .. && rmdir demo","surface":"term"}} */}
+{/* step {"closeSurface":"term"} */}
+{/* test end */}
+
+Keep these in mind:
+
+- The shell must be `bash`, `sh`, `zsh`, `dash`, `ksh`, `powershell`, or `pwsh`, started without `tty`. You can also start it with a `runShell` step's `background`.
+- With `surface`, Doc Detective doesn't replace `$NAME` in the command, so the shell expands its own variables.
+- In `runCode`, `bash` code in an sh-family shell and `powershell` code in a PowerShell shell run inside the shell, so what they change stays. Other languages run as a program the shell starts, in its folder and with its variables.
+- A command's stdin is empty, so a prompt such as `read` gets end of file.
+- A command that ends the shell, such as `exit`, ends the surface. A command that runs past its `timeout` fails the step and stops the shell.
+- Output from a job left running with `&` shows up in whichever step is running when it prints.
+
+To run your docs' detected code blocks in the shell too, add a rule whose `actions` set `surface`, as in [Run code blocks in more languages](/docs/input-formats/custom#run-code-blocks-in-more-languages), with `"runCode": { "language": "$1", "code": "$2", "surface": "term" }`.
+
 ## Long-running processes
 
 Some docs ask the reader to start a server or container and leave it running while they do something else. Add a `background` object to `runShell` or `runCode` to start a long-running process. The step returns as soon as the process is ready, and the process keeps running for later steps. Stop it with a [`closeSurface`](/docs/actions/closesurface) step. For readiness conditions and interactive processes, see [Background processes](/docs/actions/runshell#background-processes).
