@@ -3969,7 +3969,7 @@ async function spawnCommand(cmd: string, args: string[] = [], options: any = {})
             killGroup(groupPid);
             closePipes();
           } else if (runCommand.pid) {
-            // ponytail: Windows has no process groups here, so a child whose
+            // Limitation: Windows has no process groups here, so a child whose
             // shell already exited isn't found. A job object would catch it.
             treeKill(runCommand.pid, "SIGKILL", closePipes);
           } else closePipes();
