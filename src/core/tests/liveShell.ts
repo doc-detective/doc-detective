@@ -17,7 +17,7 @@ export type { ShellKind, LiveShellResult };
 // shell's stdout and stderr delimit the command's output and carry its exit
 // code.
 
-type ShellKind = "sh" | "powershell";
+type ShellKind = "sh" | "powershell" | "cmd";
 
 const SH_SHELLS = new Set(["bash", "sh", "zsh", "dash", "ksh"]);
 const POWERSHELL_SHELLS = new Set(["powershell", "pwsh"]);
@@ -28,6 +28,7 @@ function shellKind(command: string): ShellKind | null {
   const base = firstWord(command).toLowerCase().replace(/\.exe$/, "");
   if (SH_SHELLS.has(base)) return "sh";
   if (POWERSHELL_SHELLS.has(base)) return "powershell";
+  if (base === "cmd") return "cmd";
   return null;
 }
 
@@ -72,6 +73,7 @@ function liveShellLine({
   const pathValue = Object.entries(env ?? {}).find(([key]) => key.toUpperCase() === "PATH")?.[1];
   const pathSeparator = platform === "win32" ? ";" : ":";
   const pathEntries = pathValue ? pathValue.split(pathSeparator).filter(Boolean) : [];
+  if (kind === "cmd") return cmdWrapper({ nonce, file, args, workingDirectory, vars, pathEntries });
   if (kind === "sh") {
     const cd = workingDirectory ? `command cd -- ${shQuote(workingDirectory.replace(/\\/g, "/"))} && ` : "";
     let run = [`command .`, shQuote(script), ...args].join(" ");
@@ -136,6 +138,56 @@ function liveShellLine({
   ].join("; ");
 }
 
+// For cmd, the batch file that wraps the command (ADR 01268). The shell runs
+// it with `call`, so `cd` and `set` stay, and its `echo off` ends with it.
+// `%` in a literal is doubled, as a batch file needs.
+// ponytail: a value or path holding `"` breaks the `set "…"` quoting.
+function cmdWrapper({
+  nonce,
+  file,
+  args,
+  workingDirectory,
+  vars,
+  pathEntries,
+}: {
+  nonce: string;
+  file: string;
+  args: string[];
+  workingDirectory?: string;
+  vars: [string, string][];
+  pathEntries: string[];
+}): string {
+  const lit = (value: string) => value.replace(/%/g, "%%");
+  const lines = ["@echo off", `echo __DD_S_${nonce}__`, `>&2 echo __DD_S_${nonce}__`];
+  const restore: string[] = [];
+  // Each variable is put back after the command, unless the command changed it.
+  for (const [key, value] of vars) {
+    lines.push(`set "__dd_old_${key}=%${key}%"`, `set "${key}=${lit(value)}"`);
+    restore.push(`if "%${key}%"=="${lit(value)}" set "${key}=%__dd_old_${key}%"`, `set "__dd_old_${key}="`);
+  }
+  if (pathEntries.length) {
+    lines.push(`set "__dd_old_PATH=%PATH%"`, `set "PATH=${lit(pathEntries.join(";"))};%PATH%"`, `set "__dd_new_PATH=%PATH%"`);
+    restore.push(`if "%PATH%"=="%__dd_new_PATH%" set "PATH=%__dd_old_PATH%"`, `set "__dd_old_PATH=" & set "__dd_new_PATH="`);
+  }
+  if (workingDirectory) lines.push(`cd /d "${lit(workingDirectory)}" || goto :__dd_end`);
+  return [
+    ...lines,
+    // ERRORLEVEL starts at 0, then the command sets it.
+    "(call )",
+    [`call "${lit(file)}"`, ...args].join(" "),
+    ":__dd_end",
+    // Saved first: `set` in a .cmd file resets ERRORLEVEL.
+    `set "__dd_rc=%ERRORLEVEL%"`,
+    ...restore,
+    "echo(",
+    `echo __DD_E_${nonce}_%__dd_rc%__`,
+    ">&2 echo(",
+    `>&2 echo __DD_E_${nonce}__`,
+    `set "__dd_rc="`,
+    "",
+  ].join("\r\n");
+}
+
 // The text between a stream's start marker line and the newline before its
 // end marker. Without an end marker (the shell ended), everything after the
 // start marker. Without a start marker, everything.
@@ -190,9 +242,10 @@ async function runInLiveShell({
   const pending = Symbol();
   if ((await Promise.race([bg.exited, Promise.resolve(pending)])) !== pending) return none();
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "doc-detective-shell-"));
-  const file = path.join(dir, `command${extension ?? (kind === "sh" ? ".sh" : ".ps1")}`);
+  const file = path.join(dir, `command${extension ?? { sh: ".sh", powershell: ".ps1", cmd: ".cmd" }[kind]}`);
   try {
-    fs.writeFileSync(file, script);
+    // cmd reads labels and `goto` reliably only with CRLF.
+    fs.writeFileSync(file, kind === "cmd" ? script.replace(/\r?\n/g, "\r\n") : script);
   } catch (error) {
     // The try below owns cleanup from here on, but not yet.
     fs.rmSync(dir, { recursive: true, force: true });
@@ -229,9 +282,17 @@ async function runInLiveShell({
       timer = setTimeout(() => resolve("timeout"), timeoutMs);
     });
     // A shell that exits now can make the write throw, not return false.
+    let line = liveShellLine({ kind, nonce, file, args, workingDirectory, env });
+    if (kind === "cmd") {
+      // cmd gets the wrapper as a file, and the line that calls it holds no
+      // nonce, so the shell's echo of it can't fake a marker.
+      const wrapper = path.join(dir, "run.cmd");
+      fs.writeFileSync(wrapper, line);
+      line = `@call "${wrapper}" <nul`;
+    }
     let wrote: boolean;
     try {
-      wrote = bg.write(liveShellLine({ kind, nonce, file, args, workingDirectory, env }) + "\n");
+      wrote = bg.write(line + "\n");
     } catch {
       wrote = false;
     }
@@ -323,7 +384,7 @@ function resolveLiveShell({
   if (!kind) {
     return {
       ok: false,
-      message: `Couldn't run the command in \`${name}\`, because \`${firstWord(entry.command)}\` isn't a shell Doc Detective can drive. Start \`bash\`, \`sh\`, \`zsh\`, \`dash\`, \`ksh\`, \`powershell\`, or \`pwsh\`.`,
+      message: `Couldn't run the command in \`${name}\`, because \`${firstWord(entry.command)}\` isn't a shell Doc Detective can drive. Start \`bash\`, \`sh\`, \`zsh\`, \`dash\`, \`ksh\`, \`powershell\`, \`pwsh\`, or \`cmd\`.`,
     };
   }
   return { ok: true, name, entry, kind };

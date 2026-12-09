@@ -1,6 +1,6 @@
 {
   "specId": "live-shell",
-  "description": "runShell and runCode steps with `surface` run in a live shell (ADR 01265): the shell keeps its folder, variables, and functions between steps, and each step still gets its own exit code, stdout, and stderr. Bash runs on every OS (Git Bash on Windows), PowerShell on Windows, and sh on Linux and macOS.",
+  "description": "runShell and runCode steps with `surface` run in a live shell (ADR 01265): the shell keeps its folder, variables, and functions between steps, and each step still gets its own exit code, stdout, and stderr. Bash runs on every OS (Git Bash on Windows), PowerShell and cmd on Windows, and sh on Linux and macOS.",
   "tests": [
     {
       "testId": "live-shell-bash-state",
@@ -317,6 +317,180 @@
         },
         {
           "closeSurface": "ls-ps"
+        }
+      ]
+    },
+    {
+      "testId": "live-shell-cmd-state-and-results",
+      "description": "A cmd shell keeps `cd` and `set` between steps. Each command gets its own exit code, stdout, and stderr, stdin is at end of file, and the command runs as a batch file, so `%%` is a literal `%` and blocks work.",
+      "runOn": [
+        {
+          "platforms": [
+            "windows"
+          ]
+        }
+      ],
+      "steps": [
+        {
+          "startSurface": {
+            "process": "cmd",
+            "name": "ls-cmd"
+          }
+        },
+        {
+          "runShell": {
+            "command": "cd /d %SystemRoot%\nset LS_CMD=kept",
+            "surface": "ls-cmd"
+          }
+        },
+        {
+          "runShell": {
+            "command": "for %%I in (.) do @echo %%~nxI %LS_CMD%",
+            "surface": "ls-cmd",
+            "stdio": "/^[Ww]indows kept$/"
+          }
+        },
+        {
+          "runShell": {
+            "command": "echo out\n>&2 echo err\nexit /b 4",
+            "surface": "ls-cmd",
+            "exitCodes": [
+              4
+            ],
+            "stdio": "/^out$/"
+          }
+        },
+        {
+          "runShell": {
+            "command": "echo fine",
+            "surface": "ls-cmd",
+            "exitCodes": [
+              0
+            ]
+          }
+        },
+        {
+          "runShell": {
+            "command": "set /p LS_IN=\necho [%LS_IN%]",
+            "surface": "ls-cmd",
+            "exitCodes": [
+              0,
+              1
+            ],
+            "stdio": "[]"
+          }
+        },
+        {
+          "runShell": {
+            "command": "if defined LS_CMD (\n  echo 100%%\n)",
+            "surface": "ls-cmd",
+            "stdio": "/^100%$/"
+          }
+        },
+        {
+          "closeSurface": "ls-cmd"
+        }
+      ]
+    },
+    {
+      "testId": "live-shell-cmd-options",
+      "description": "In a cmd shell, `args`, `workingDirectory` (which stays in effect), and `path` work as they do for a one-shot command, and other languages run in the shell's folder with its variables.",
+      "runOn": [
+        {
+          "platforms": [
+            "windows"
+          ]
+        }
+      ],
+      "steps": [
+        {
+          "runShell": {
+            "command": "cmd",
+            "background": {
+              "name": "ls-cmd-options"
+            }
+          }
+        },
+        {
+          "runShell": {
+            "command": "echo",
+            "args": [
+              "a",
+              "b"
+            ],
+            "surface": "ls-cmd-options",
+            "stdio": "/^a b$/"
+          }
+        },
+        {
+          "runShell": {
+            "command": "for %%I in (.) do @echo %%~nxI",
+            "workingDirectory": "..",
+            "surface": "ls-cmd-options",
+            "stdio": "/^core-artifacts$/"
+          }
+        },
+        {
+          "runShell": {
+            "command": "for %%I in (.) do @echo %%~nxI",
+            "surface": "ls-cmd-options",
+            "stdio": "/^core-artifacts$/"
+          }
+        },
+        {
+          "runShell": {
+            "command": "echo saved-by-live-cmd",
+            "surface": "ls-cmd-options",
+            "path": "live-shell-cmd-output.txt",
+            "directory": "output",
+            "overwrite": "true"
+          }
+        },
+        {
+          "runShell": {
+            "command": "set LS_FOR_NODE=seen",
+            "surface": "ls-cmd-options"
+          }
+        },
+        {
+          "runCode": {
+            "language": "javascript",
+            "code": "console.log(process.env.LS_FOR_NODE + ' ' + require('path').basename(process.cwd()))",
+            "surface": "ls-cmd-options",
+            "stdio": "seen core-artifacts"
+          }
+        },
+        {
+          "closeSurface": "ls-cmd-options"
+        }
+      ]
+    },
+    {
+      "testId": "live-shell-cmd-exit-ends-surface",
+      "description": "`exit` ends a cmd shell, and the step gets the shell exit code and the output that arrived.",
+      "runOn": [
+        {
+          "platforms": [
+            "windows"
+          ]
+        }
+      ],
+      "steps": [
+        {
+          "startSurface": {
+            "process": "cmd",
+            "name": "ls-cmd-exit"
+          }
+        },
+        {
+          "runShell": {
+            "command": "echo bye\nexit 3",
+            "surface": "ls-cmd-exit",
+            "exitCodes": [
+              3
+            ],
+            "stdio": "/^bye$/"
+          }
         }
       ]
     },

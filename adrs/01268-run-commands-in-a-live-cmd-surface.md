@@ -45,15 +45,17 @@ Chosen option: 1, because it's the only one that runs blocks, keeps state, and n
 `shellKind` recognizes `cmd` (`cmd`, `cmd.exe`, any path to it) as a third kind, `cmd`. For each
 command, Doc Detective writes two files to the private temporary folder:
 
-- `command.cmd`: the command, as written.
+- `command.cmd`: the command and its `args`, joined as a one-shot command's are, with CRLF line endings.
 - `run.cmd`, the wrapper, which:
   1. Turns echo off for the batch run. The interactive shell's echo state comes back when it ends.
   2. Prints the start marker on stdout and on stderr.
-  3. `cd /d`s to `workingDirectory` when it's set. The new folder stays, as in the other shells.
-  4. Starts `setlocal` and sets the `env` variables (a `requires` toolchain's, with PATH entries
-     first) when there are any. They end with the command, so they're put back.
-  5. Resets `ERRORLEVEL` to 0 with `(call )`, then runs `call "command.cmd" <args>`.
-  6. Prints a newline and the end marker carrying `%ERRORLEVEL%` on stdout, and a newline and the end
+  3. Sets the `env` variables (a `requires` toolchain's, with PATH entries first), saving the old values.
+  4. `cd /d`s to `workingDirectory` when it's set. The new folder stays, as in the other shells. When
+     the folder doesn't exist, the command doesn't run and the exit code is 1.
+  5. Resets `ERRORLEVEL` to 0 with `(call )`, then runs `call "command.cmd"`.
+  6. Saves `ERRORLEVEL`, then puts back each `env` variable the command didn't change, as in the other
+     shells.
+  7. Prints a newline and the end marker carrying the saved code on stdout, and a newline and the end
      marker on stderr.
 
 The line sent to the shell's stdin is `@call "<folder>\run.cmd" <nul`. The `<nul` gives every command
@@ -61,12 +63,12 @@ in the batch end of file on stdin. The line holds no nonce, so the shell's echo 
 marker. Its banner, prompts, and echoed lines fall outside the markers.
 
 The exit code is `ERRORLEVEL` after the command, starting from 0: `exit /b <n>`, else the last command
-that set it. Some built-ins, such as `echo` and `set`, don't set it, so a command ending in `echo` after
-a failure exits with the failure's code, as it does in a batch file.
+that set it. Some built-ins, such as `echo`, don't set it, so a command ending in `echo` after a failure
+exits with the failure's code, as it does in a batch file.
 
 The command runs with batch-file semantics. Write `%%` for a literal `%` and `%%i` for a `for` variable.
-`%1` and `%*` are the step's `args`. That's a change from a one-shot `runShell` with `shell: "cmd"`,
-which runs `cmd /c` with command-prompt semantics. Docs and help say so where they list `cmd`.
+That's a change from a one-shot `runShell` with `shell: "cmd"`, which runs `cmd /c` with command-prompt
+semantics. Docs and schema descriptions say so where they list `cmd`.
 
 `setlocal` and `echo off` in the command end with it, as they do in any called batch file. `exit` without
 `/b` ends the shell, which 01265 handles: the step gets its code and the surface is deregistered.
@@ -93,7 +95,7 @@ No other message changes. A `cmd` surface off Windows can't start, so it never g
 
 - Unit tests in `test/live-shell.test.js` check `shellKind("cmd")`, `cmd.exe`, and a quoted path, the
   wrapper's text, and, on Windows, a real `cmd` surface. They cover the exit code, `exit /b`, the
-  stdout and stderr split, `cd` and `set` kept across steps, `workingDirectory`, `args` as `%1`, a
+  stdout and stderr split, `cd` and `set` kept across steps, `workingDirectory`, `args`, `env` kept only for the command, a
   `set /p` getting end of file, an `if` block, `exit` ending the shell, and a timeout.
 - `test/core-artifacts/process/live-shell.spec.json` gets `runOn: windows` tests for `runShell` and
   `runCode` in a `cmd` surface, each PASS on Windows and SKIPPED elsewhere.
