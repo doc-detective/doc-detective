@@ -233,9 +233,14 @@ async function runInLiveShell({
     try {
       wrote = bg.write(liveShellLine({ kind, nonce, file, args, workingDirectory, env }) + "\n");
     } catch {
+      wrote = false;
+    }
+    // The shell can be alive with a closed stdin. The caller deregisters it,
+    // so stop it rather than leave it running.
+    if (wrote === false) {
+      await stopShell(entry);
       return none();
     }
-    if (wrote === false) return none();
     // The write can also fail after it was accepted, when the shell closed
     // its stdin.
     const writeFailed = new Promise<"writeFailed">((resolve) => bg.writeFailed?.then(() => resolve("writeFailed")));

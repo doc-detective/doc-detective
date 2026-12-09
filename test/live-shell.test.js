@@ -502,4 +502,12 @@ describe("live shell write failures", function () {
     assert.equal(result.timedOut, false);
     assert.equal(killed, true);
   });
+
+  it("stops the shell when the write is refused", async function () {
+    let killed = false;
+    const bg = { exited: new Promise(() => {}), write: () => false, onChunk: () => () => {}, kill: () => (killed = true) };
+    const result = await runInLiveShell({ entry: { name: "x", bg }, kind: "sh", script: "echo hi", timeoutMs: 5000 });
+    assert.equal(result.notRunning, true);
+    assert.equal(killed, true);
+  });
 });
