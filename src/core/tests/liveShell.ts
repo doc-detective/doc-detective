@@ -240,7 +240,12 @@ async function runInLiveShell({
     // its stdin.
     const writeFailed = new Promise<"writeFailed">((resolve) => bg.writeFailed?.then(() => resolve("writeFailed")));
     const outcome = await Promise.race([finished, exited, timedOut, writeFailed]);
-    if (outcome === "writeFailed") return none();
+    if (outcome === "writeFailed") {
+      // A shell that can't read commands is no use. Stop it, since the caller
+      // deregisters it.
+      await stopShell(entry);
+      return none();
+    }
     let stdout = text("stdout");
     let stderr = text("stderr");
     const out = between(stdout, nonce, true);

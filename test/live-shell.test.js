@@ -489,14 +489,17 @@ describe("live shell surfaces", function () {
 describe("live shell write failures", function () {
   it("reports not running when a write fails after it was accepted", async function () {
     let failWrite;
+    let killed = false;
     const bg = {
       exited: new Promise(() => {}),
       writeFailed: new Promise((resolve) => (failWrite = resolve)),
       write: () => (setImmediate(failWrite), true),
       onChunk: () => () => {},
+      kill: () => (killed = true),
     };
     const result = await runInLiveShell({ entry: { name: "x", bg }, kind: "sh", script: "echo hi", timeoutMs: 5000 });
     assert.equal(result.notRunning, true);
     assert.equal(result.timedOut, false);
+    assert.equal(killed, true);
   });
 });
