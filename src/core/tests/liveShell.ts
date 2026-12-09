@@ -341,7 +341,11 @@ async function runInLiveShell({
   } finally {
     clearTimeout(timer);
     unsubscribe();
-    fs.rmSync(dir, { recursive: true, force: true });
+    // cmd can still hold its batch file open just after the end markers
+    // (EPERM on Windows), so retry, and never fail the step over a temp folder.
+    try {
+      fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
+    } catch {}
   }
 }
 
