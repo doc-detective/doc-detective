@@ -308,7 +308,8 @@
     "annotate": {},
     "saveState": {},
     "loadState": {},
-    "upload": {}
+    "upload": {},
+    "includeSteps": {}
   },
   "additionalProperties": false,
   "oneOf": [
@@ -793,6 +794,32 @@
           "$ref": "#/components/schemas/common"
         },
         {
+          "title": "includeSteps",
+          "type": "object",
+          "required": [
+            "includeSteps"
+          ],
+          "properties": {
+            "includeSteps": {
+              "$ref": "includeSteps_v3.schema.json#"
+            },
+            "stepId": false,
+            "variables": false,
+            "assertions": false,
+            "onPass": false,
+            "onFail": false,
+            "onWarning": false,
+            "onSkip": false
+          }
+        }
+      ]
+    },
+    {
+      "allOf": [
+        {
+          "$ref": "#/components/schemas/common"
+        },
+        {
           "title": "loadState",
           "type": "object",
           "required": [
@@ -992,6 +1019,19 @@
     },
     {
       "saveState": "auth.json"
+    },
+    {
+      "includeSteps": "shared/sign-in.spec.yaml"
+    },
+    {
+      "description": "Sign in as an admin.",
+      "includeSteps": {
+        "path": "shared/auth.spec.yaml",
+        "testId": "sign-in",
+        "with": {
+          "user": "admin"
+        }
+      }
     },
     {
       "loadState": {

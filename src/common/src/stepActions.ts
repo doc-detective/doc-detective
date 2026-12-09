@@ -15,6 +15,7 @@ export const stepActions = [
   "find",
   "goTo",
   "httpRequest",
+  "includeSteps",
   "loadCookie",
   "loadState",
   "loadVariables",

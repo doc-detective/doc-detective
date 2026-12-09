@@ -39,6 +39,7 @@ async function dereferenceSchemas() {
     "find_v3.schema.json",
     "frame_v3.schema.json",
     "goTo_v3.schema.json",
+    "includeSteps_v3.schema.json",
     "loadCookie_v3.schema.json",
     "loadState_v3.schema.json",
     "loadVariables_v3.schema.json",

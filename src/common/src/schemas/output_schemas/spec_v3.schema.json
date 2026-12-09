@@ -6409,7 +6409,8 @@
                     "annotate": {},
                     "saveState": {},
                     "loadState": {},
-                    "upload": {}
+                    "upload": {},
+                    "includeSteps": {}
                   },
                   "additionalProperties": false,
                   "oneOf": [
@@ -8114,7 +8115,7 @@
                                   "title": "Check link (simple)",
                                   "description": "Check that a URL returns an accepted status code to a GET request: an absolute `http://` or `https://` URL, a path that starts with one `/`, or a value that starts with an environment variable. A path is joined to `origin` from the config.",
                                   "type": "string",
-                                  "pattern": "^(https?://|/(?!/)|\\$[A-Za-z0-9_]+|\\$\\$matrix\\.[A-Za-z0-9_]+)",
+                                  "pattern": "^(https?://|/(?!/)|\\$[A-Za-z0-9_]+|\\$\\$(matrix|with)\\.[A-Za-z0-9_]+)",
                                   "transform": [
                                     "trim"
                                   ]
@@ -8130,9 +8131,9 @@
                                   "properties": {
                                     "url": {
                                       "title": "Target URL",
-                                      "description": "An absolute `http://` or `https://` URL, a path that starts with one `/`, or a value that starts with an environment variable, such as `$BASE_URL/docs`, or a `$$matrix.<key>` reference. A path is joined to `origin`.",
+                                      "description": "An absolute `http://` or `https://` URL, a path that starts with one `/`, or a value that starts with an environment variable, such as `$BASE_URL/docs`, or a `$$matrix.<key>` or `$$with.<key>` reference. A path is joined to `origin`.",
                                       "type": "string",
-                                      "pattern": "^(https?://|/(?!/)|\\$[A-Za-z0-9_]+|\\$\\$matrix\\.[A-Za-z0-9_]+)",
+                                      "pattern": "^(https?://|/(?!/)|\\$[A-Za-z0-9_]+|\\$\\$(matrix|with)\\.[A-Za-z0-9_]+)",
                                       "transform": [
                                         "trim"
                                       ]
@@ -8217,7 +8218,7 @@
                                     "title": "Check link (simple)",
                                     "description": "Check that a URL returns an accepted status code to a GET request: an absolute `http://` or `https://` URL, a path that starts with one `/`, or a value that starts with an environment variable. A path is joined to `origin` from the config.",
                                     "type": "string",
-                                    "pattern": "^(https?://|/(?!/)|\\$[A-Za-z0-9_]+|\\$\\$matrix\\.[A-Za-z0-9_]+)",
+                                    "pattern": "^(https?://|/(?!/)|\\$[A-Za-z0-9_]+|\\$\\$(matrix|with)\\.[A-Za-z0-9_]+)",
                                     "transform": [
                                       "trim"
                                     ]
@@ -8233,9 +8234,9 @@
                                     "properties": {
                                       "url": {
                                         "title": "Target URL",
-                                        "description": "An absolute `http://` or `https://` URL, a path that starts with one `/`, or a value that starts with an environment variable, such as `$BASE_URL/docs`, or a `$$matrix.<key>` reference. A path is joined to `origin`.",
+                                        "description": "An absolute `http://` or `https://` URL, a path that starts with one `/`, or a value that starts with an environment variable, such as `$BASE_URL/docs`, or a `$$matrix.<key>` or `$$with.<key>` reference. A path is joined to `origin`.",
                                         "type": "string",
-                                        "pattern": "^(https?://|/(?!/)|\\$[A-Za-z0-9_]+|\\$\\$matrix\\.[A-Za-z0-9_]+)",
+                                        "pattern": "^(https?://|/(?!/)|\\$[A-Za-z0-9_]+|\\$\\$(matrix|with)\\.[A-Za-z0-9_]+)",
                                         "transform": [
                                           "trim"
                                         ]
@@ -22119,9 +22120,9 @@
                               "anyOf": [
                                 {
                                   "title": "Go to URL (simple)",
-                                  "description": "Navigate to a URL: an absolute `http://` or `https://` URL, a path that starts with one `/`, or a value that starts with an environment variable or a `$$matrix.<key>` reference. A path is joined to `origin` from the config.",
+                                  "description": "Navigate to a URL: an absolute `http://` or `https://` URL, a path that starts with one `/`, or a value that starts with an environment variable or a `$$matrix.<key>` or `$$with.<key>` reference. A path is joined to `origin` from the config.",
                                   "type": "string",
-                                  "pattern": "^(https?://|/(?!/)|\\$[A-Za-z0-9_]+|\\$\\$matrix\\.[A-Za-z0-9_]+)",
+                                  "pattern": "^(https?://|/(?!/)|\\$[A-Za-z0-9_]+|\\$\\$(matrix|with)\\.[A-Za-z0-9_]+)",
                                   "transform": [
                                     "trim"
                                   ]
@@ -22364,9 +22365,9 @@
                                         },
                                         "url": {
                                           "title": "Target URL",
-                                          "description": "An absolute `http://` or `https://` URL, a path that starts with one `/`, or a value that starts with an environment variable, such as `$BASE_URL/docs`, or a `$$matrix.<key>` reference. A path is joined to `origin`.",
+                                          "description": "An absolute `http://` or `https://` URL, a path that starts with one `/`, or a value that starts with an environment variable, such as `$BASE_URL/docs`, or a `$$matrix.<key>` or `$$with.<key>` reference. A path is joined to `origin`.",
                                           "type": "string",
-                                          "pattern": "^(https?://|/(?!/)|\\$[A-Za-z0-9_]+|\\$\\$matrix\\.[A-Za-z0-9_]+)",
+                                          "pattern": "^(https?://|/(?!/)|\\$[A-Za-z0-9_]+|\\$\\$(matrix|with)\\.[A-Za-z0-9_]+)",
                                           "transform": [
                                             "trim"
                                           ]
@@ -22769,18 +22770,18 @@
                                 "schemas": {
                                   "url": {
                                     "title": "Target URL",
-                                    "description": "An absolute `http://` or `https://` URL, a path that starts with one `/`, or a value that starts with an environment variable, such as `$BASE_URL/docs`, or a `$$matrix.<key>` reference. A path is joined to `origin`.",
+                                    "description": "An absolute `http://` or `https://` URL, a path that starts with one `/`, or a value that starts with an environment variable, such as `$BASE_URL/docs`, or a `$$matrix.<key>` or `$$with.<key>` reference. A path is joined to `origin`.",
                                     "type": "string",
-                                    "pattern": "^(https?://|/(?!/)|\\$[A-Za-z0-9_]+|\\$\\$matrix\\.[A-Za-z0-9_]+)",
+                                    "pattern": "^(https?://|/(?!/)|\\$[A-Za-z0-9_]+|\\$\\$(matrix|with)\\.[A-Za-z0-9_]+)",
                                     "transform": [
                                       "trim"
                                     ]
                                   },
                                   "string": {
                                     "title": "Go to URL (simple)",
-                                    "description": "Navigate to a URL: an absolute `http://` or `https://` URL, a path that starts with one `/`, or a value that starts with an environment variable or a `$$matrix.<key>` reference. A path is joined to `origin` from the config.",
+                                    "description": "Navigate to a URL: an absolute `http://` or `https://` URL, a path that starts with one `/`, or a value that starts with an environment variable or a `$$matrix.<key>` or `$$with.<key>` reference. A path is joined to `origin` from the config.",
                                     "type": "string",
-                                    "pattern": "^(https?://|/(?!/)|\\$[A-Za-z0-9_]+|\\$\\$matrix\\.[A-Za-z0-9_]+)",
+                                    "pattern": "^(https?://|/(?!/)|\\$[A-Za-z0-9_]+|\\$\\$(matrix|with)\\.[A-Za-z0-9_]+)",
                                     "transform": [
                                       "trim"
                                     ]
@@ -23023,9 +23024,9 @@
                                           },
                                           "url": {
                                             "title": "Target URL",
-                                            "description": "An absolute `http://` or `https://` URL, a path that starts with one `/`, or a value that starts with an environment variable, such as `$BASE_URL/docs`, or a `$$matrix.<key>` reference. A path is joined to `origin`.",
+                                            "description": "An absolute `http://` or `https://` URL, a path that starts with one `/`, or a value that starts with an environment variable, such as `$BASE_URL/docs`, or a `$$matrix.<key>` or `$$with.<key>` reference. A path is joined to `origin`.",
                                             "type": "string",
-                                            "pattern": "^(https?://|/(?!/)|\\$[A-Za-z0-9_]+|\\$\\$matrix\\.[A-Za-z0-9_]+)",
+                                            "pattern": "^(https?://|/(?!/)|\\$[A-Za-z0-9_]+|\\$\\$(matrix|with)\\.[A-Za-z0-9_]+)",
                                             "transform": [
                                               "trim"
                                             ]
@@ -24317,7 +24318,7 @@
                                   "title": "HTTP request (simple)",
                                   "description": "Send a GET request to a URL: an absolute `http://` or `https://` URL, a path that starts with one `/`, or a value that starts with an environment variable. A path is joined to `origin` from the config.",
                                   "type": "string",
-                                  "pattern": "^(https?://|/(?!/)|\\$[A-Za-z0-9_]+|\\$\\$matrix\\.[A-Za-z0-9_]+)",
+                                  "pattern": "^(https?://|/(?!/)|\\$[A-Za-z0-9_]+|\\$\\$(matrix|with)\\.[A-Za-z0-9_]+)",
                                   "transform": [
                                     "trim"
                                   ]
@@ -24341,9 +24342,9 @@
                                   "properties": {
                                     "url": {
                                       "title": "Target URL",
-                                      "description": "An absolute `http://` or `https://` URL, a path that starts with one `/`, or a value that starts with an environment variable, such as `$BASE_URL/docs`, or a `$$matrix.<key>` reference. A path is joined to `origin`.",
+                                      "description": "An absolute `http://` or `https://` URL, a path that starts with one `/`, or a value that starts with an environment variable, such as `$BASE_URL/docs`, or a `$$matrix.<key>` or `$$with.<key>` reference. A path is joined to `origin`.",
                                       "type": "string",
-                                      "pattern": "^(https?://|/(?!/)|\\$[A-Za-z0-9_]+|\\$\\$matrix\\.[A-Za-z0-9_]+)",
+                                      "pattern": "^(https?://|/(?!/)|\\$[A-Za-z0-9_]+|\\$\\$(matrix|with)\\.[A-Za-z0-9_]+)",
                                       "transform": [
                                         "trim"
                                       ]
@@ -24809,7 +24810,7 @@
                                     "title": "HTTP request (simple)",
                                     "description": "Send a GET request to a URL: an absolute `http://` or `https://` URL, a path that starts with one `/`, or a value that starts with an environment variable. A path is joined to `origin` from the config.",
                                     "type": "string",
-                                    "pattern": "^(https?://|/(?!/)|\\$[A-Za-z0-9_]+|\\$\\$matrix\\.[A-Za-z0-9_]+)",
+                                    "pattern": "^(https?://|/(?!/)|\\$[A-Za-z0-9_]+|\\$\\$(matrix|with)\\.[A-Za-z0-9_]+)",
                                     "transform": [
                                       "trim"
                                     ]
@@ -24857,9 +24858,9 @@
                                     "properties": {
                                       "url": {
                                         "title": "Target URL",
-                                        "description": "An absolute `http://` or `https://` URL, a path that starts with one `/`, or a value that starts with an environment variable, such as `$BASE_URL/docs`, or a `$$matrix.<key>` reference. A path is joined to `origin`.",
+                                        "description": "An absolute `http://` or `https://` URL, a path that starts with one `/`, or a value that starts with an environment variable, such as `$BASE_URL/docs`, or a `$$matrix.<key>` or `$$with.<key>` reference. A path is joined to `origin`.",
                                         "type": "string",
-                                        "pattern": "^(https?://|/(?!/)|\\$[A-Za-z0-9_]+|\\$\\$matrix\\.[A-Za-z0-9_]+)",
+                                        "pattern": "^(https?://|/(?!/)|\\$[A-Za-z0-9_]+|\\$\\$(matrix|with)\\.[A-Za-z0-9_]+)",
                                         "transform": [
                                           "trim"
                                         ]
@@ -74208,6 +74209,937 @@
                           "title": "Common"
                         },
                         {
+                          "title": "includeSteps",
+                          "type": "object",
+                          "required": [
+                            "includeSteps"
+                          ],
+                          "properties": {
+                            "includeSteps": {
+                              "$schema": "http://json-schema.org/draft-07/schema#",
+                              "title": "includeSteps",
+                              "description": "Put the steps of a test from another spec file here, as if they were typed in this place. Only the test's `steps` come along. In the included steps, `$$with.<key>` takes its value from `with`.",
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "title": "Spec file path",
+                                  "description": "Path of a spec file ending in `.json`, `.yaml`, or `.yml`. A relative path resolves against the file that names it, or the working directory with `relativePathBase: \"cwd\"`. The file must hold one test, or use the object form to name one.",
+                                  "pattern": "^(?!https?://).*\\S.*\\.(json|ya?ml)$",
+                                  "transform": [
+                                    "trim"
+                                  ]
+                                },
+                                {
+                                  "type": "object",
+                                  "additionalProperties": false,
+                                  "properties": {
+                                    "path": {
+                                      "type": "string",
+                                      "title": "Spec file path",
+                                      "description": "Path of a spec file ending in `.json`, `.yaml`, or `.yml`. A relative path resolves against the file that names it, or the working directory with `relativePathBase: \"cwd\"`.",
+                                      "pattern": "^(?!https?://).*\\S.*\\.(json|ya?ml)$",
+                                      "transform": [
+                                        "trim"
+                                      ]
+                                    },
+                                    "testId": {
+                                      "type": "string",
+                                      "description": "ID of the test whose steps to include. Required when the file has more than one test.",
+                                      "minLength": 1,
+                                      "pattern": "\\S"
+                                    },
+                                    "with": {
+                                      "type": "object",
+                                      "description": "Values for `$$with.<key>` references in the included steps. A reference that is the whole string keeps the value's type; one inside a longer string is spliced in as text. Each key must be used, and each reference must have a value. A value can hold `$VAR` or `$$matrix.<key>`.",
+                                      "propertyNames": {
+                                        "pattern": "^[A-Za-z0-9_]+$"
+                                      },
+                                      "additionalProperties": {
+                                        "type": [
+                                          "string",
+                                          "number",
+                                          "boolean"
+                                        ]
+                                      }
+                                    }
+                                  },
+                                  "required": [
+                                    "path"
+                                  ],
+                                  "title": "Include steps (detailed)",
+                                  "examples": [
+                                    {
+                                      "path": "shared/sign-in.spec.yaml"
+                                    },
+                                    {
+                                      "path": "shared/auth.spec.yaml",
+                                      "testId": "sign-in",
+                                      "with": {
+                                        "user": "admin"
+                                      }
+                                    }
+                                  ]
+                                }
+                              ],
+                              "components": {
+                                "schemas": {
+                                  "string": {
+                                    "type": "string",
+                                    "title": "Spec file path",
+                                    "description": "Path of a spec file ending in `.json`, `.yaml`, or `.yml`. A relative path resolves against the file that names it, or the working directory with `relativePathBase: \"cwd\"`. The file must hold one test, or use the object form to name one.",
+                                    "pattern": "^(?!https?://).*\\S.*\\.(json|ya?ml)$",
+                                    "transform": [
+                                      "trim"
+                                    ]
+                                  },
+                                  "object": {
+                                    "type": "object",
+                                    "additionalProperties": false,
+                                    "properties": {
+                                      "path": {
+                                        "type": "string",
+                                        "title": "Spec file path",
+                                        "description": "Path of a spec file ending in `.json`, `.yaml`, or `.yml`. A relative path resolves against the file that names it, or the working directory with `relativePathBase: \"cwd\"`.",
+                                        "pattern": "^(?!https?://).*\\S.*\\.(json|ya?ml)$",
+                                        "transform": [
+                                          "trim"
+                                        ]
+                                      },
+                                      "testId": {
+                                        "type": "string",
+                                        "description": "ID of the test whose steps to include. Required when the file has more than one test.",
+                                        "minLength": 1,
+                                        "pattern": "\\S"
+                                      },
+                                      "with": {
+                                        "type": "object",
+                                        "description": "Values for `$$with.<key>` references in the included steps. A reference that is the whole string keeps the value's type; one inside a longer string is spliced in as text. Each key must be used, and each reference must have a value. A value can hold `$VAR` or `$$matrix.<key>`.",
+                                        "propertyNames": {
+                                          "pattern": "^[A-Za-z0-9_]+$"
+                                        },
+                                        "additionalProperties": {
+                                          "type": [
+                                            "string",
+                                            "number",
+                                            "boolean"
+                                          ]
+                                        }
+                                      }
+                                    },
+                                    "required": [
+                                      "path"
+                                    ],
+                                    "title": "Include steps (detailed)",
+                                    "examples": [
+                                      {
+                                        "path": "shared/sign-in.spec.yaml"
+                                      },
+                                      {
+                                        "path": "shared/auth.spec.yaml",
+                                        "testId": "sign-in",
+                                        "with": {
+                                          "user": "admin"
+                                        }
+                                      }
+                                    ]
+                                  }
+                                }
+                              },
+                              "examples": [
+                                "shared/sign-in.spec.yaml",
+                                {
+                                  "path": "shared/auth.spec.yaml",
+                                  "testId": "sign-in",
+                                  "with": {
+                                    "user": "admin",
+                                    "password": "$ADMIN_PASSWORD"
+                                  }
+                                }
+                              ]
+                            },
+                            "stepId": false,
+                            "variables": false,
+                            "assertions": false,
+                            "onPass": false,
+                            "onFail": false,
+                            "onWarning": false,
+                            "onSkip": false
+                          }
+                        }
+                      ]
+                    },
+                    {
+                      "allOf": [
+                        {
+                          "type": "object",
+                          "dynamicDefaults": {
+                            "stepId": "uuid"
+                          },
+                          "properties": {
+                            "$schema": {
+                              "description": "JSON Schema URL for editor support. Doc Detective ignores it.",
+                              "type": "string",
+                              "minLength": 1
+                            },
+                            "stepId": {
+                              "type": "string",
+                              "description": "ID of the step."
+                            },
+                            "description": {
+                              "type": "string",
+                              "description": "Description of the step."
+                            },
+                            "unsafe": {
+                              "type": "boolean",
+                              "description": "Whether or not the step may be unsafe. Unsafe steps may perform actions that could modify the system or environment in unexpected ways. Unsafe steps are only performed within Docker containers or if unsafe steps are enabled with the `allowUnsafeSteps` config property or the `--allow-unsafe` flag.",
+                              "default": false
+                            },
+                            "outputs": {
+                              "type": "object",
+                              "description": "The values this step produced, keyed by name, such as `exitCode` or `stdio`. Present only in test results. Doc Detective populates it, and a value set in a spec does nothing. To keep a value for later steps, capture it with `variables`.",
+                              "default": {},
+                              "patternProperties": {
+                                "^[A-Za-z0-9_]+$": {
+                                  "description": "A value the step produced, which can be any type."
+                                }
+                              },
+                              "title": "Outputs (step)"
+                            },
+                            "result": {
+                              "type": "string",
+                              "enum": [
+                                "PASS",
+                                "FAIL",
+                                "WARNING",
+                                "SKIPPED"
+                              ],
+                              "description": "Outcome of this step. Doc Detective populates it. You never set it yourself.",
+                              "readOnly": true
+                            },
+                            "resultDescription": {
+                              "type": "string",
+                              "description": "Why this step had its outcome. Doc Detective populates it. You never set it yourself.",
+                              "readOnly": true
+                            },
+                            "resultCode": {
+                              "type": "string",
+                              "enum": [
+                                "environment",
+                                "drift",
+                                "assertion"
+                              ],
+                              "description": "What kind of failure this was, present only when `result` is `FAIL`. `environment` means the network, the browser session, or the page load failed. `drift` means the element wasn't found, but similar ones were, so the page probably changed. `assertion` means anything else. Doc Detective populates it. You never set it yourself.",
+                              "readOnly": true
+                            },
+                            "resultHint": {
+                              "type": "string",
+                              "description": "A suggested fix for a failed step, such as the closest elements to one a `find` couldn't locate. Present only when Doc Detective has a suggestion. Doc Detective populates it. You never set it yourself.",
+                              "readOnly": true
+                            },
+                            "variables": {
+                              "type": "object",
+                              "description": "Environment variables to set from user-defined expressions.",
+                              "default": {},
+                              "patternProperties": {
+                                "^[A-Za-z0-9_]+$": {
+                                  "type": "string",
+                                  "description": "Runtime expression for a user-defined output value."
+                                }
+                              },
+                              "title": "Variables (step)"
+                            },
+                            "if": {
+                              "title": "Condition",
+                              "description": "A condition expression, or an array of expressions combined with logical AND.",
+                              "oneOf": [
+                                {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "pattern": "\\S"
+                                },
+                                {
+                                  "type": "array",
+                                  "minItems": 1,
+                                  "items": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "pattern": "\\S"
+                                  }
+                                }
+                              ]
+                            },
+                            "assertions": {
+                              "description": "Assertions for this step. As authored input, a custom condition expression (or array of expressions, combined with logical AND). In a test result, the runner replaces this with the array of articulated assertion records it evaluated (implicit then custom).",
+                              "anyOf": [
+                                {
+                                  "title": "Condition",
+                                  "description": "A condition expression, or an array of expressions combined with logical AND.",
+                                  "oneOf": [
+                                    {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "pattern": "\\S"
+                                    },
+                                    {
+                                      "type": "array",
+                                      "minItems": 1,
+                                      "items": {
+                                        "type": "string",
+                                        "minLength": 1,
+                                        "pattern": "\\S"
+                                      }
+                                    }
+                                  ]
+                                },
+                                {
+                                  "type": "array",
+                                  "items": {
+                                    "$schema": "http://json-schema.org/draft-07/schema#",
+                                    "title": "assertion",
+                                    "description": "An articulated assertion record produced by the runner for a step result. Each record names a single verification check, whether it passed, and the values it compared. The step's result is the roll-up of its assertion results (FAIL > WARNING > all-SKIPPED > PASS). System-populated; appears in test results, not in authored specs.",
+                                    "type": "object",
+                                    "additionalProperties": false,
+                                    "required": [
+                                      "statement",
+                                      "source",
+                                      "result"
+                                    ],
+                                    "properties": {
+                                      "statement": {
+                                        "description": "Human-readable articulation of the check, e.g. `exitCode in [0]`.",
+                                        "type": "string",
+                                        "minLength": 1,
+                                        "pattern": "\\S"
+                                      },
+                                      "source": {
+                                        "description": "Who defined the assertion: `implicit` (runner-defined) or `custom` (user-defined).",
+                                        "type": "string",
+                                        "enum": [
+                                          "implicit",
+                                          "custom"
+                                        ]
+                                      },
+                                      "result": {
+                                        "description": "Outcome of evaluating the assertion.",
+                                        "type": "string",
+                                        "enum": [
+                                          "PASS",
+                                          "FAIL",
+                                          "WARNING",
+                                          "SKIPPED"
+                                        ]
+                                      }
+                                    },
+                                    "examples": [
+                                      {
+                                        "statement": "exitCode in [0]",
+                                        "source": "implicit",
+                                        "result": "PASS"
+                                      },
+                                      {
+                                        "statement": "exitCode in [0]",
+                                        "source": "implicit",
+                                        "result": "FAIL"
+                                      },
+                                      {
+                                        "statement": "saved-file variation <= 0.1",
+                                        "source": "implicit",
+                                        "result": "WARNING"
+                                      },
+                                      {
+                                        "statement": "$$outputs.exitCode == 0",
+                                        "source": "custom",
+                                        "result": "SKIPPED"
+                                      }
+                                    ]
+                                  }
+                                }
+                              ]
+                            },
+                            "onPass": {
+                              "description": "Routing entries evaluated when this step passes. The first entry whose `if` matches applies. Each entry is one of `continue`, `stop: \"test\"`, `retry`, or `goToStep`.",
+                              "type": "array",
+                              "items": {
+                                "title": "Step routing",
+                                "description": "A single routing entry on a step handler (`onPass`, `onFail`, `onWarning`, `onSkip`): an optional condition (`if`) plus exactly one of `continue`, `stop` (`test`), `retry`, or `goToStep`.",
+                                "type": "object",
+                                "additionalProperties": false,
+                                "properties": {
+                                  "if": {
+                                    "title": "Condition",
+                                    "description": "A condition expression, or an array of expressions combined with logical AND.",
+                                    "oneOf": [
+                                      {
+                                        "type": "string",
+                                        "minLength": 1,
+                                        "pattern": "\\S"
+                                      },
+                                      {
+                                        "type": "array",
+                                        "minItems": 1,
+                                        "items": {
+                                          "type": "string",
+                                          "minLength": 1,
+                                          "pattern": "\\S"
+                                        }
+                                      }
+                                    ]
+                                  },
+                                  "continue": {
+                                    "description": "Continue execution with the next step. Use to explicitly suppress a default handler behavior.",
+                                    "const": true
+                                  },
+                                  "stop": {
+                                    "description": "Stop the test's remaining steps in this context.",
+                                    "type": "string",
+                                    "enum": [
+                                      "test"
+                                    ]
+                                  },
+                                  "retry": {
+                                    "description": "Retry the current step.",
+                                    "type": "object",
+                                    "additionalProperties": false,
+                                    "required": [
+                                      "limit"
+                                    ],
+                                    "properties": {
+                                      "limit": {
+                                        "description": "Maximum number of retries — re-runs after the first attempt. A step that still fails after `limit` retries (so `limit + 1` total runs) falls through to the next matching handler entry or the status default. The step's `attempts` result field reports how many times it ran. Not the same as the config and context `retries` field, which re-runs a whole context on a new session.",
+                                        "type": "integer",
+                                        "minimum": 1,
+                                        "maximum": 100
+                                      },
+                                      "delay": {
+                                        "description": "Delay in milliseconds before each retry.",
+                                        "type": "integer",
+                                        "minimum": 0,
+                                        "maximum": 3600000
+                                      },
+                                      "backoff": {
+                                        "description": "Backoff strategy applied to the delay between retries.",
+                                        "type": "string",
+                                        "enum": [
+                                          "fixed",
+                                          "exponential"
+                                        ]
+                                      }
+                                    },
+                                    "title": "Retry"
+                                  },
+                                  "goToStep": {
+                                    "description": "Identifier of the step to jump to, within the same test.",
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "pattern": "\\S"
+                                  }
+                                },
+                                "oneOf": [
+                                  {
+                                    "required": [
+                                      "continue"
+                                    ]
+                                  },
+                                  {
+                                    "required": [
+                                      "stop"
+                                    ]
+                                  },
+                                  {
+                                    "required": [
+                                      "retry"
+                                    ]
+                                  },
+                                  {
+                                    "required": [
+                                      "goToStep"
+                                    ]
+                                  }
+                                ],
+                                "examples": [
+                                  {
+                                    "continue": true
+                                  },
+                                  {
+                                    "stop": "test"
+                                  },
+                                  {
+                                    "if": [
+                                      "$$platform == linux",
+                                      "$$outputs.exitCode == 0"
+                                    ],
+                                    "goToStep": "verify"
+                                  },
+                                  {
+                                    "retry": {
+                                      "limit": 3,
+                                      "delay": 1000,
+                                      "backoff": "exponential"
+                                    }
+                                  },
+                                  {
+                                    "retry": {
+                                      "limit": 1
+                                    }
+                                  }
+                                ]
+                              }
+                            },
+                            "onFail": {
+                              "description": "Routing entries evaluated when this step fails. The first entry whose `if` matches applies; the default when none is set stops the test. Each entry is one of `continue`, `stop: \"test\"`, `retry`, or `goToStep`.",
+                              "type": "array",
+                              "items": {
+                                "title": "Step routing",
+                                "description": "A single routing entry on a step handler (`onPass`, `onFail`, `onWarning`, `onSkip`): an optional condition (`if`) plus exactly one of `continue`, `stop` (`test`), `retry`, or `goToStep`.",
+                                "type": "object",
+                                "additionalProperties": false,
+                                "properties": {
+                                  "if": {
+                                    "title": "Condition",
+                                    "description": "A condition expression, or an array of expressions combined with logical AND.",
+                                    "oneOf": [
+                                      {
+                                        "type": "string",
+                                        "minLength": 1,
+                                        "pattern": "\\S"
+                                      },
+                                      {
+                                        "type": "array",
+                                        "minItems": 1,
+                                        "items": {
+                                          "type": "string",
+                                          "minLength": 1,
+                                          "pattern": "\\S"
+                                        }
+                                      }
+                                    ]
+                                  },
+                                  "continue": {
+                                    "description": "Continue execution with the next step. Use to explicitly suppress a default handler behavior.",
+                                    "const": true
+                                  },
+                                  "stop": {
+                                    "description": "Stop the test's remaining steps in this context.",
+                                    "type": "string",
+                                    "enum": [
+                                      "test"
+                                    ]
+                                  },
+                                  "retry": {
+                                    "description": "Retry the current step.",
+                                    "type": "object",
+                                    "additionalProperties": false,
+                                    "required": [
+                                      "limit"
+                                    ],
+                                    "properties": {
+                                      "limit": {
+                                        "description": "Maximum number of retries — re-runs after the first attempt. A step that still fails after `limit` retries (so `limit + 1` total runs) falls through to the next matching handler entry or the status default. The step's `attempts` result field reports how many times it ran. Not the same as the config and context `retries` field, which re-runs a whole context on a new session.",
+                                        "type": "integer",
+                                        "minimum": 1,
+                                        "maximum": 100
+                                      },
+                                      "delay": {
+                                        "description": "Delay in milliseconds before each retry.",
+                                        "type": "integer",
+                                        "minimum": 0,
+                                        "maximum": 3600000
+                                      },
+                                      "backoff": {
+                                        "description": "Backoff strategy applied to the delay between retries.",
+                                        "type": "string",
+                                        "enum": [
+                                          "fixed",
+                                          "exponential"
+                                        ]
+                                      }
+                                    },
+                                    "title": "Retry"
+                                  },
+                                  "goToStep": {
+                                    "description": "Identifier of the step to jump to, within the same test.",
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "pattern": "\\S"
+                                  }
+                                },
+                                "oneOf": [
+                                  {
+                                    "required": [
+                                      "continue"
+                                    ]
+                                  },
+                                  {
+                                    "required": [
+                                      "stop"
+                                    ]
+                                  },
+                                  {
+                                    "required": [
+                                      "retry"
+                                    ]
+                                  },
+                                  {
+                                    "required": [
+                                      "goToStep"
+                                    ]
+                                  }
+                                ],
+                                "examples": [
+                                  {
+                                    "continue": true
+                                  },
+                                  {
+                                    "stop": "test"
+                                  },
+                                  {
+                                    "if": [
+                                      "$$platform == linux",
+                                      "$$outputs.exitCode == 0"
+                                    ],
+                                    "goToStep": "verify"
+                                  },
+                                  {
+                                    "retry": {
+                                      "limit": 3,
+                                      "delay": 1000,
+                                      "backoff": "exponential"
+                                    }
+                                  },
+                                  {
+                                    "retry": {
+                                      "limit": 1
+                                    }
+                                  }
+                                ]
+                              }
+                            },
+                            "onWarning": {
+                              "description": "Routing entries evaluated when this step produces a warning. The first entry whose `if` matches applies. Each entry is one of `continue`, `stop: \"test\"`, `retry`, or `goToStep`.",
+                              "type": "array",
+                              "items": {
+                                "title": "Step routing",
+                                "description": "A single routing entry on a step handler (`onPass`, `onFail`, `onWarning`, `onSkip`): an optional condition (`if`) plus exactly one of `continue`, `stop` (`test`), `retry`, or `goToStep`.",
+                                "type": "object",
+                                "additionalProperties": false,
+                                "properties": {
+                                  "if": {
+                                    "title": "Condition",
+                                    "description": "A condition expression, or an array of expressions combined with logical AND.",
+                                    "oneOf": [
+                                      {
+                                        "type": "string",
+                                        "minLength": 1,
+                                        "pattern": "\\S"
+                                      },
+                                      {
+                                        "type": "array",
+                                        "minItems": 1,
+                                        "items": {
+                                          "type": "string",
+                                          "minLength": 1,
+                                          "pattern": "\\S"
+                                        }
+                                      }
+                                    ]
+                                  },
+                                  "continue": {
+                                    "description": "Continue execution with the next step. Use to explicitly suppress a default handler behavior.",
+                                    "const": true
+                                  },
+                                  "stop": {
+                                    "description": "Stop the test's remaining steps in this context.",
+                                    "type": "string",
+                                    "enum": [
+                                      "test"
+                                    ]
+                                  },
+                                  "retry": {
+                                    "description": "Retry the current step.",
+                                    "type": "object",
+                                    "additionalProperties": false,
+                                    "required": [
+                                      "limit"
+                                    ],
+                                    "properties": {
+                                      "limit": {
+                                        "description": "Maximum number of retries — re-runs after the first attempt. A step that still fails after `limit` retries (so `limit + 1` total runs) falls through to the next matching handler entry or the status default. The step's `attempts` result field reports how many times it ran. Not the same as the config and context `retries` field, which re-runs a whole context on a new session.",
+                                        "type": "integer",
+                                        "minimum": 1,
+                                        "maximum": 100
+                                      },
+                                      "delay": {
+                                        "description": "Delay in milliseconds before each retry.",
+                                        "type": "integer",
+                                        "minimum": 0,
+                                        "maximum": 3600000
+                                      },
+                                      "backoff": {
+                                        "description": "Backoff strategy applied to the delay between retries.",
+                                        "type": "string",
+                                        "enum": [
+                                          "fixed",
+                                          "exponential"
+                                        ]
+                                      }
+                                    },
+                                    "title": "Retry"
+                                  },
+                                  "goToStep": {
+                                    "description": "Identifier of the step to jump to, within the same test.",
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "pattern": "\\S"
+                                  }
+                                },
+                                "oneOf": [
+                                  {
+                                    "required": [
+                                      "continue"
+                                    ]
+                                  },
+                                  {
+                                    "required": [
+                                      "stop"
+                                    ]
+                                  },
+                                  {
+                                    "required": [
+                                      "retry"
+                                    ]
+                                  },
+                                  {
+                                    "required": [
+                                      "goToStep"
+                                    ]
+                                  }
+                                ],
+                                "examples": [
+                                  {
+                                    "continue": true
+                                  },
+                                  {
+                                    "stop": "test"
+                                  },
+                                  {
+                                    "if": [
+                                      "$$platform == linux",
+                                      "$$outputs.exitCode == 0"
+                                    ],
+                                    "goToStep": "verify"
+                                  },
+                                  {
+                                    "retry": {
+                                      "limit": 3,
+                                      "delay": 1000,
+                                      "backoff": "exponential"
+                                    }
+                                  },
+                                  {
+                                    "retry": {
+                                      "limit": 1
+                                    }
+                                  }
+                                ]
+                              }
+                            },
+                            "onSkip": {
+                              "description": "Routing entries evaluated when this step is SKIPPED: its action ran and reported SKIPPED (such as `wait: false`), or it was skipped before running because its `if` was false or it's an unsafe step that isn't allowed. A step skipped because an earlier step stopped the test fires no handler. The first entry whose `if` matches applies. Each entry is one of `continue`, `stop: \"test\"`, `retry`, or `goToStep`. `retry` re-runs only a step whose action ran and reported SKIPPED. For a step skipped before running, `retry` entries are passed over and the next matching entry applies.",
+                              "type": "array",
+                              "items": {
+                                "title": "Step routing",
+                                "description": "A single routing entry on a step handler (`onPass`, `onFail`, `onWarning`, `onSkip`): an optional condition (`if`) plus exactly one of `continue`, `stop` (`test`), `retry`, or `goToStep`.",
+                                "type": "object",
+                                "additionalProperties": false,
+                                "properties": {
+                                  "if": {
+                                    "title": "Condition",
+                                    "description": "A condition expression, or an array of expressions combined with logical AND.",
+                                    "oneOf": [
+                                      {
+                                        "type": "string",
+                                        "minLength": 1,
+                                        "pattern": "\\S"
+                                      },
+                                      {
+                                        "type": "array",
+                                        "minItems": 1,
+                                        "items": {
+                                          "type": "string",
+                                          "minLength": 1,
+                                          "pattern": "\\S"
+                                        }
+                                      }
+                                    ]
+                                  },
+                                  "continue": {
+                                    "description": "Continue execution with the next step. Use to explicitly suppress a default handler behavior.",
+                                    "const": true
+                                  },
+                                  "stop": {
+                                    "description": "Stop the test's remaining steps in this context.",
+                                    "type": "string",
+                                    "enum": [
+                                      "test"
+                                    ]
+                                  },
+                                  "retry": {
+                                    "description": "Retry the current step.",
+                                    "type": "object",
+                                    "additionalProperties": false,
+                                    "required": [
+                                      "limit"
+                                    ],
+                                    "properties": {
+                                      "limit": {
+                                        "description": "Maximum number of retries — re-runs after the first attempt. A step that still fails after `limit` retries (so `limit + 1` total runs) falls through to the next matching handler entry or the status default. The step's `attempts` result field reports how many times it ran. Not the same as the config and context `retries` field, which re-runs a whole context on a new session.",
+                                        "type": "integer",
+                                        "minimum": 1,
+                                        "maximum": 100
+                                      },
+                                      "delay": {
+                                        "description": "Delay in milliseconds before each retry.",
+                                        "type": "integer",
+                                        "minimum": 0,
+                                        "maximum": 3600000
+                                      },
+                                      "backoff": {
+                                        "description": "Backoff strategy applied to the delay between retries.",
+                                        "type": "string",
+                                        "enum": [
+                                          "fixed",
+                                          "exponential"
+                                        ]
+                                      }
+                                    },
+                                    "title": "Retry"
+                                  },
+                                  "goToStep": {
+                                    "description": "Identifier of the step to jump to, within the same test.",
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "pattern": "\\S"
+                                  }
+                                },
+                                "oneOf": [
+                                  {
+                                    "required": [
+                                      "continue"
+                                    ]
+                                  },
+                                  {
+                                    "required": [
+                                      "stop"
+                                    ]
+                                  },
+                                  {
+                                    "required": [
+                                      "retry"
+                                    ]
+                                  },
+                                  {
+                                    "required": [
+                                      "goToStep"
+                                    ]
+                                  }
+                                ],
+                                "examples": [
+                                  {
+                                    "continue": true
+                                  },
+                                  {
+                                    "stop": "test"
+                                  },
+                                  {
+                                    "if": [
+                                      "$$platform == linux",
+                                      "$$outputs.exitCode == 0"
+                                    ],
+                                    "goToStep": "verify"
+                                  },
+                                  {
+                                    "retry": {
+                                      "limit": 3,
+                                      "delay": 1000,
+                                      "backoff": "exponential"
+                                    }
+                                  },
+                                  {
+                                    "retry": {
+                                      "limit": 1
+                                    }
+                                  }
+                                ]
+                              }
+                            },
+                            "location": {
+                              "type": "object",
+                              "description": "Source location where this step was detected in the original file. This is system-populated metadata and should not be set manually.",
+                              "readOnly": true,
+                              "properties": {
+                                "line": {
+                                  "type": "integer",
+                                  "description": "1-indexed line number in the source file where the step was detected.",
+                                  "minimum": 1
+                                },
+                                "startIndex": {
+                                  "type": "integer",
+                                  "description": "0-indexed character offset from the start of the source file where the step begins.",
+                                  "minimum": 0
+                                },
+                                "endIndex": {
+                                  "type": "integer",
+                                  "description": "0-indexed character offset from the start of the source file where the step ends (exclusive).",
+                                  "minimum": 0
+                                },
+                                "file": {
+                                  "type": "string",
+                                  "description": "Absolute path of the file that holds the step, present when it came from an included file rather than the spec's `contentPath`. `line`, `startIndex`, and `endIndex` then refer to this file."
+                                }
+                              },
+                              "required": [
+                                "line",
+                                "startIndex",
+                                "endIndex"
+                              ],
+                              "additionalProperties": false,
+                              "title": "Source Location"
+                            },
+                            "autoScreenshotPath": {
+                              "type": "string",
+                              "minLength": 1,
+                              "pattern": "^(?![A-Za-z]:|[\\\\/])[^\\\\]+$",
+                              "description": "Path, relative to the run's artifact directory (the report's `runDir`), of the screenshot captured automatically after this step. Always a non-empty, forward-slash, relative path. Present only in test results, when the test's `autoScreenshot` setting is on and the capture succeeded. To turn automatic screenshots off, set `autoScreenshot` on the test, spec, or config, not on a step. This is system-populated metadata and should not be set manually.",
+                              "readOnly": true
+                            },
+                            "attempts": {
+                              "type": "integer",
+                              "minimum": 2,
+                              "description": "Total number of times this step ran (the initial attempt plus retries) when a routing `retry` action re-ran it. Present only in test results, and only when the step was retried at least once (so the value is always >= 2). The routing entry's `retry.limit` caps the retries. Not the same as the config and context `retries` field, which re-runs a whole context on a new session. This is system-populated metadata and should not be set manually.",
+                              "readOnly": true
+                            },
+                            "visit": {
+                              "type": "integer",
+                              "minimum": 2,
+                              "description": "Which visit of this step produced this report, when a routing goToStep re-ran it (the first visit omits this field). Present only in test results; system-populated.",
+                              "readOnly": true
+                            },
+                            "durationMs": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "description": "Wall-clock duration of this step in milliseconds. When a routing `retry` action re-ran the step, this is the FINAL attempt's elapsed time — the attempt the reported `result` describes — not the sum across attempts. A step that was skipped or never executed reports `0`. Distinct from the `duration` input that some actions accept (for example a `click`'s press duration). Present only in test results; system-populated.",
+                              "readOnly": true
+                            },
+                            "startedAt": {
+                              "type": "string",
+                              "format": "date-time",
+                              "description": "When this step started, as an ISO 8601 UTC timestamp with milliseconds. When a routing `retry` action re-ran the step, this is the FINAL attempt's start, matching `durationMs`. Absent for a step that was skipped or never executed. Present only in test results; system-populated.",
+                              "readOnly": true
+                            }
+                          },
+                          "title": "Common"
+                        },
+                        {
                           "title": "loadState",
                           "type": "object",
                           "required": [
@@ -74514,6 +75446,19 @@
                     },
                     {
                       "saveState": "auth.json"
+                    },
+                    {
+                      "includeSteps": "shared/sign-in.spec.yaml"
+                    },
+                    {
+                      "description": "Sign in as an admin.",
+                      "includeSteps": {
+                        "path": "shared/auth.spec.yaml",
+                        "testId": "sign-in",
+                        "with": {
+                          "user": "admin"
+                        }
+                      }
                     },
                     {
                       "loadState": {
@@ -76956,7 +77901,8 @@
                           "annotate": {},
                           "saveState": {},
                           "loadState": {},
-                          "upload": {}
+                          "upload": {},
+                          "includeSteps": {}
                         },
                         "additionalProperties": false,
                         "oneOf": [
@@ -78661,7 +79607,7 @@
                                         "title": "Check link (simple)",
                                         "description": "Check that a URL returns an accepted status code to a GET request: an absolute `http://` or `https://` URL, a path that starts with one `/`, or a value that starts with an environment variable. A path is joined to `origin` from the config.",
                                         "type": "string",
-                                        "pattern": "^(https?://|/(?!/)|\\$[A-Za-z0-9_]+|\\$\\$matrix\\.[A-Za-z0-9_]+)",
+                                        "pattern": "^(https?://|/(?!/)|\\$[A-Za-z0-9_]+|\\$\\$(matrix|with)\\.[A-Za-z0-9_]+)",
                                         "transform": [
                                           "trim"
                                         ]
@@ -78677,9 +79623,9 @@
                                         "properties": {
                                           "url": {
                                             "title": "Target URL",
-                                            "description": "An absolute `http://` or `https://` URL, a path that starts with one `/`, or a value that starts with an environment variable, such as `$BASE_URL/docs`, or a `$$matrix.<key>` reference. A path is joined to `origin`.",
+                                            "description": "An absolute `http://` or `https://` URL, a path that starts with one `/`, or a value that starts with an environment variable, such as `$BASE_URL/docs`, or a `$$matrix.<key>` or `$$with.<key>` reference. A path is joined to `origin`.",
                                             "type": "string",
-                                            "pattern": "^(https?://|/(?!/)|\\$[A-Za-z0-9_]+|\\$\\$matrix\\.[A-Za-z0-9_]+)",
+                                            "pattern": "^(https?://|/(?!/)|\\$[A-Za-z0-9_]+|\\$\\$(matrix|with)\\.[A-Za-z0-9_]+)",
                                             "transform": [
                                               "trim"
                                             ]
@@ -78764,7 +79710,7 @@
                                           "title": "Check link (simple)",
                                           "description": "Check that a URL returns an accepted status code to a GET request: an absolute `http://` or `https://` URL, a path that starts with one `/`, or a value that starts with an environment variable. A path is joined to `origin` from the config.",
                                           "type": "string",
-                                          "pattern": "^(https?://|/(?!/)|\\$[A-Za-z0-9_]+|\\$\\$matrix\\.[A-Za-z0-9_]+)",
+                                          "pattern": "^(https?://|/(?!/)|\\$[A-Za-z0-9_]+|\\$\\$(matrix|with)\\.[A-Za-z0-9_]+)",
                                           "transform": [
                                             "trim"
                                           ]
@@ -78780,9 +79726,9 @@
                                           "properties": {
                                             "url": {
                                               "title": "Target URL",
-                                              "description": "An absolute `http://` or `https://` URL, a path that starts with one `/`, or a value that starts with an environment variable, such as `$BASE_URL/docs`, or a `$$matrix.<key>` reference. A path is joined to `origin`.",
+                                              "description": "An absolute `http://` or `https://` URL, a path that starts with one `/`, or a value that starts with an environment variable, such as `$BASE_URL/docs`, or a `$$matrix.<key>` or `$$with.<key>` reference. A path is joined to `origin`.",
                                               "type": "string",
-                                              "pattern": "^(https?://|/(?!/)|\\$[A-Za-z0-9_]+|\\$\\$matrix\\.[A-Za-z0-9_]+)",
+                                              "pattern": "^(https?://|/(?!/)|\\$[A-Za-z0-9_]+|\\$\\$(matrix|with)\\.[A-Za-z0-9_]+)",
                                               "transform": [
                                                 "trim"
                                               ]
@@ -92666,9 +93612,9 @@
                                     "anyOf": [
                                       {
                                         "title": "Go to URL (simple)",
-                                        "description": "Navigate to a URL: an absolute `http://` or `https://` URL, a path that starts with one `/`, or a value that starts with an environment variable or a `$$matrix.<key>` reference. A path is joined to `origin` from the config.",
+                                        "description": "Navigate to a URL: an absolute `http://` or `https://` URL, a path that starts with one `/`, or a value that starts with an environment variable or a `$$matrix.<key>` or `$$with.<key>` reference. A path is joined to `origin` from the config.",
                                         "type": "string",
-                                        "pattern": "^(https?://|/(?!/)|\\$[A-Za-z0-9_]+|\\$\\$matrix\\.[A-Za-z0-9_]+)",
+                                        "pattern": "^(https?://|/(?!/)|\\$[A-Za-z0-9_]+|\\$\\$(matrix|with)\\.[A-Za-z0-9_]+)",
                                         "transform": [
                                           "trim"
                                         ]
@@ -92911,9 +93857,9 @@
                                               },
                                               "url": {
                                                 "title": "Target URL",
-                                                "description": "An absolute `http://` or `https://` URL, a path that starts with one `/`, or a value that starts with an environment variable, such as `$BASE_URL/docs`, or a `$$matrix.<key>` reference. A path is joined to `origin`.",
+                                                "description": "An absolute `http://` or `https://` URL, a path that starts with one `/`, or a value that starts with an environment variable, such as `$BASE_URL/docs`, or a `$$matrix.<key>` or `$$with.<key>` reference. A path is joined to `origin`.",
                                                 "type": "string",
-                                                "pattern": "^(https?://|/(?!/)|\\$[A-Za-z0-9_]+|\\$\\$matrix\\.[A-Za-z0-9_]+)",
+                                                "pattern": "^(https?://|/(?!/)|\\$[A-Za-z0-9_]+|\\$\\$(matrix|with)\\.[A-Za-z0-9_]+)",
                                                 "transform": [
                                                   "trim"
                                                 ]
@@ -93316,18 +94262,18 @@
                                       "schemas": {
                                         "url": {
                                           "title": "Target URL",
-                                          "description": "An absolute `http://` or `https://` URL, a path that starts with one `/`, or a value that starts with an environment variable, such as `$BASE_URL/docs`, or a `$$matrix.<key>` reference. A path is joined to `origin`.",
+                                          "description": "An absolute `http://` or `https://` URL, a path that starts with one `/`, or a value that starts with an environment variable, such as `$BASE_URL/docs`, or a `$$matrix.<key>` or `$$with.<key>` reference. A path is joined to `origin`.",
                                           "type": "string",
-                                          "pattern": "^(https?://|/(?!/)|\\$[A-Za-z0-9_]+|\\$\\$matrix\\.[A-Za-z0-9_]+)",
+                                          "pattern": "^(https?://|/(?!/)|\\$[A-Za-z0-9_]+|\\$\\$(matrix|with)\\.[A-Za-z0-9_]+)",
                                           "transform": [
                                             "trim"
                                           ]
                                         },
                                         "string": {
                                           "title": "Go to URL (simple)",
-                                          "description": "Navigate to a URL: an absolute `http://` or `https://` URL, a path that starts with one `/`, or a value that starts with an environment variable or a `$$matrix.<key>` reference. A path is joined to `origin` from the config.",
+                                          "description": "Navigate to a URL: an absolute `http://` or `https://` URL, a path that starts with one `/`, or a value that starts with an environment variable or a `$$matrix.<key>` or `$$with.<key>` reference. A path is joined to `origin` from the config.",
                                           "type": "string",
-                                          "pattern": "^(https?://|/(?!/)|\\$[A-Za-z0-9_]+|\\$\\$matrix\\.[A-Za-z0-9_]+)",
+                                          "pattern": "^(https?://|/(?!/)|\\$[A-Za-z0-9_]+|\\$\\$(matrix|with)\\.[A-Za-z0-9_]+)",
                                           "transform": [
                                             "trim"
                                           ]
@@ -93570,9 +94516,9 @@
                                                 },
                                                 "url": {
                                                   "title": "Target URL",
-                                                  "description": "An absolute `http://` or `https://` URL, a path that starts with one `/`, or a value that starts with an environment variable, such as `$BASE_URL/docs`, or a `$$matrix.<key>` reference. A path is joined to `origin`.",
+                                                  "description": "An absolute `http://` or `https://` URL, a path that starts with one `/`, or a value that starts with an environment variable, such as `$BASE_URL/docs`, or a `$$matrix.<key>` or `$$with.<key>` reference. A path is joined to `origin`.",
                                                   "type": "string",
-                                                  "pattern": "^(https?://|/(?!/)|\\$[A-Za-z0-9_]+|\\$\\$matrix\\.[A-Za-z0-9_]+)",
+                                                  "pattern": "^(https?://|/(?!/)|\\$[A-Za-z0-9_]+|\\$\\$(matrix|with)\\.[A-Za-z0-9_]+)",
                                                   "transform": [
                                                     "trim"
                                                   ]
@@ -94864,7 +95810,7 @@
                                         "title": "HTTP request (simple)",
                                         "description": "Send a GET request to a URL: an absolute `http://` or `https://` URL, a path that starts with one `/`, or a value that starts with an environment variable. A path is joined to `origin` from the config.",
                                         "type": "string",
-                                        "pattern": "^(https?://|/(?!/)|\\$[A-Za-z0-9_]+|\\$\\$matrix\\.[A-Za-z0-9_]+)",
+                                        "pattern": "^(https?://|/(?!/)|\\$[A-Za-z0-9_]+|\\$\\$(matrix|with)\\.[A-Za-z0-9_]+)",
                                         "transform": [
                                           "trim"
                                         ]
@@ -94888,9 +95834,9 @@
                                         "properties": {
                                           "url": {
                                             "title": "Target URL",
-                                            "description": "An absolute `http://` or `https://` URL, a path that starts with one `/`, or a value that starts with an environment variable, such as `$BASE_URL/docs`, or a `$$matrix.<key>` reference. A path is joined to `origin`.",
+                                            "description": "An absolute `http://` or `https://` URL, a path that starts with one `/`, or a value that starts with an environment variable, such as `$BASE_URL/docs`, or a `$$matrix.<key>` or `$$with.<key>` reference. A path is joined to `origin`.",
                                             "type": "string",
-                                            "pattern": "^(https?://|/(?!/)|\\$[A-Za-z0-9_]+|\\$\\$matrix\\.[A-Za-z0-9_]+)",
+                                            "pattern": "^(https?://|/(?!/)|\\$[A-Za-z0-9_]+|\\$\\$(matrix|with)\\.[A-Za-z0-9_]+)",
                                             "transform": [
                                               "trim"
                                             ]
@@ -95356,7 +96302,7 @@
                                           "title": "HTTP request (simple)",
                                           "description": "Send a GET request to a URL: an absolute `http://` or `https://` URL, a path that starts with one `/`, or a value that starts with an environment variable. A path is joined to `origin` from the config.",
                                           "type": "string",
-                                          "pattern": "^(https?://|/(?!/)|\\$[A-Za-z0-9_]+|\\$\\$matrix\\.[A-Za-z0-9_]+)",
+                                          "pattern": "^(https?://|/(?!/)|\\$[A-Za-z0-9_]+|\\$\\$(matrix|with)\\.[A-Za-z0-9_]+)",
                                           "transform": [
                                             "trim"
                                           ]
@@ -95404,9 +96350,9 @@
                                           "properties": {
                                             "url": {
                                               "title": "Target URL",
-                                              "description": "An absolute `http://` or `https://` URL, a path that starts with one `/`, or a value that starts with an environment variable, such as `$BASE_URL/docs`, or a `$$matrix.<key>` reference. A path is joined to `origin`.",
+                                              "description": "An absolute `http://` or `https://` URL, a path that starts with one `/`, or a value that starts with an environment variable, such as `$BASE_URL/docs`, or a `$$matrix.<key>` or `$$with.<key>` reference. A path is joined to `origin`.",
                                               "type": "string",
-                                              "pattern": "^(https?://|/(?!/)|\\$[A-Za-z0-9_]+|\\$\\$matrix\\.[A-Za-z0-9_]+)",
+                                              "pattern": "^(https?://|/(?!/)|\\$[A-Za-z0-9_]+|\\$\\$(matrix|with)\\.[A-Za-z0-9_]+)",
                                               "transform": [
                                                 "trim"
                                               ]
@@ -144755,6 +145701,937 @@
                                 "title": "Common"
                               },
                               {
+                                "title": "includeSteps",
+                                "type": "object",
+                                "required": [
+                                  "includeSteps"
+                                ],
+                                "properties": {
+                                  "includeSteps": {
+                                    "$schema": "http://json-schema.org/draft-07/schema#",
+                                    "title": "includeSteps",
+                                    "description": "Put the steps of a test from another spec file here, as if they were typed in this place. Only the test's `steps` come along. In the included steps, `$$with.<key>` takes its value from `with`.",
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "title": "Spec file path",
+                                        "description": "Path of a spec file ending in `.json`, `.yaml`, or `.yml`. A relative path resolves against the file that names it, or the working directory with `relativePathBase: \"cwd\"`. The file must hold one test, or use the object form to name one.",
+                                        "pattern": "^(?!https?://).*\\S.*\\.(json|ya?ml)$",
+                                        "transform": [
+                                          "trim"
+                                        ]
+                                      },
+                                      {
+                                        "type": "object",
+                                        "additionalProperties": false,
+                                        "properties": {
+                                          "path": {
+                                            "type": "string",
+                                            "title": "Spec file path",
+                                            "description": "Path of a spec file ending in `.json`, `.yaml`, or `.yml`. A relative path resolves against the file that names it, or the working directory with `relativePathBase: \"cwd\"`.",
+                                            "pattern": "^(?!https?://).*\\S.*\\.(json|ya?ml)$",
+                                            "transform": [
+                                              "trim"
+                                            ]
+                                          },
+                                          "testId": {
+                                            "type": "string",
+                                            "description": "ID of the test whose steps to include. Required when the file has more than one test.",
+                                            "minLength": 1,
+                                            "pattern": "\\S"
+                                          },
+                                          "with": {
+                                            "type": "object",
+                                            "description": "Values for `$$with.<key>` references in the included steps. A reference that is the whole string keeps the value's type; one inside a longer string is spliced in as text. Each key must be used, and each reference must have a value. A value can hold `$VAR` or `$$matrix.<key>`.",
+                                            "propertyNames": {
+                                              "pattern": "^[A-Za-z0-9_]+$"
+                                            },
+                                            "additionalProperties": {
+                                              "type": [
+                                                "string",
+                                                "number",
+                                                "boolean"
+                                              ]
+                                            }
+                                          }
+                                        },
+                                        "required": [
+                                          "path"
+                                        ],
+                                        "title": "Include steps (detailed)",
+                                        "examples": [
+                                          {
+                                            "path": "shared/sign-in.spec.yaml"
+                                          },
+                                          {
+                                            "path": "shared/auth.spec.yaml",
+                                            "testId": "sign-in",
+                                            "with": {
+                                              "user": "admin"
+                                            }
+                                          }
+                                        ]
+                                      }
+                                    ],
+                                    "components": {
+                                      "schemas": {
+                                        "string": {
+                                          "type": "string",
+                                          "title": "Spec file path",
+                                          "description": "Path of a spec file ending in `.json`, `.yaml`, or `.yml`. A relative path resolves against the file that names it, or the working directory with `relativePathBase: \"cwd\"`. The file must hold one test, or use the object form to name one.",
+                                          "pattern": "^(?!https?://).*\\S.*\\.(json|ya?ml)$",
+                                          "transform": [
+                                            "trim"
+                                          ]
+                                        },
+                                        "object": {
+                                          "type": "object",
+                                          "additionalProperties": false,
+                                          "properties": {
+                                            "path": {
+                                              "type": "string",
+                                              "title": "Spec file path",
+                                              "description": "Path of a spec file ending in `.json`, `.yaml`, or `.yml`. A relative path resolves against the file that names it, or the working directory with `relativePathBase: \"cwd\"`.",
+                                              "pattern": "^(?!https?://).*\\S.*\\.(json|ya?ml)$",
+                                              "transform": [
+                                                "trim"
+                                              ]
+                                            },
+                                            "testId": {
+                                              "type": "string",
+                                              "description": "ID of the test whose steps to include. Required when the file has more than one test.",
+                                              "minLength": 1,
+                                              "pattern": "\\S"
+                                            },
+                                            "with": {
+                                              "type": "object",
+                                              "description": "Values for `$$with.<key>` references in the included steps. A reference that is the whole string keeps the value's type; one inside a longer string is spliced in as text. Each key must be used, and each reference must have a value. A value can hold `$VAR` or `$$matrix.<key>`.",
+                                              "propertyNames": {
+                                                "pattern": "^[A-Za-z0-9_]+$"
+                                              },
+                                              "additionalProperties": {
+                                                "type": [
+                                                  "string",
+                                                  "number",
+                                                  "boolean"
+                                                ]
+                                              }
+                                            }
+                                          },
+                                          "required": [
+                                            "path"
+                                          ],
+                                          "title": "Include steps (detailed)",
+                                          "examples": [
+                                            {
+                                              "path": "shared/sign-in.spec.yaml"
+                                            },
+                                            {
+                                              "path": "shared/auth.spec.yaml",
+                                              "testId": "sign-in",
+                                              "with": {
+                                                "user": "admin"
+                                              }
+                                            }
+                                          ]
+                                        }
+                                      }
+                                    },
+                                    "examples": [
+                                      "shared/sign-in.spec.yaml",
+                                      {
+                                        "path": "shared/auth.spec.yaml",
+                                        "testId": "sign-in",
+                                        "with": {
+                                          "user": "admin",
+                                          "password": "$ADMIN_PASSWORD"
+                                        }
+                                      }
+                                    ]
+                                  },
+                                  "stepId": false,
+                                  "variables": false,
+                                  "assertions": false,
+                                  "onPass": false,
+                                  "onFail": false,
+                                  "onWarning": false,
+                                  "onSkip": false
+                                }
+                              }
+                            ]
+                          },
+                          {
+                            "allOf": [
+                              {
+                                "type": "object",
+                                "dynamicDefaults": {
+                                  "stepId": "uuid"
+                                },
+                                "properties": {
+                                  "$schema": {
+                                    "description": "JSON Schema URL for editor support. Doc Detective ignores it.",
+                                    "type": "string",
+                                    "minLength": 1
+                                  },
+                                  "stepId": {
+                                    "type": "string",
+                                    "description": "ID of the step."
+                                  },
+                                  "description": {
+                                    "type": "string",
+                                    "description": "Description of the step."
+                                  },
+                                  "unsafe": {
+                                    "type": "boolean",
+                                    "description": "Whether or not the step may be unsafe. Unsafe steps may perform actions that could modify the system or environment in unexpected ways. Unsafe steps are only performed within Docker containers or if unsafe steps are enabled with the `allowUnsafeSteps` config property or the `--allow-unsafe` flag.",
+                                    "default": false
+                                  },
+                                  "outputs": {
+                                    "type": "object",
+                                    "description": "The values this step produced, keyed by name, such as `exitCode` or `stdio`. Present only in test results. Doc Detective populates it, and a value set in a spec does nothing. To keep a value for later steps, capture it with `variables`.",
+                                    "default": {},
+                                    "patternProperties": {
+                                      "^[A-Za-z0-9_]+$": {
+                                        "description": "A value the step produced, which can be any type."
+                                      }
+                                    },
+                                    "title": "Outputs (step)"
+                                  },
+                                  "result": {
+                                    "type": "string",
+                                    "enum": [
+                                      "PASS",
+                                      "FAIL",
+                                      "WARNING",
+                                      "SKIPPED"
+                                    ],
+                                    "description": "Outcome of this step. Doc Detective populates it. You never set it yourself.",
+                                    "readOnly": true
+                                  },
+                                  "resultDescription": {
+                                    "type": "string",
+                                    "description": "Why this step had its outcome. Doc Detective populates it. You never set it yourself.",
+                                    "readOnly": true
+                                  },
+                                  "resultCode": {
+                                    "type": "string",
+                                    "enum": [
+                                      "environment",
+                                      "drift",
+                                      "assertion"
+                                    ],
+                                    "description": "What kind of failure this was, present only when `result` is `FAIL`. `environment` means the network, the browser session, or the page load failed. `drift` means the element wasn't found, but similar ones were, so the page probably changed. `assertion` means anything else. Doc Detective populates it. You never set it yourself.",
+                                    "readOnly": true
+                                  },
+                                  "resultHint": {
+                                    "type": "string",
+                                    "description": "A suggested fix for a failed step, such as the closest elements to one a `find` couldn't locate. Present only when Doc Detective has a suggestion. Doc Detective populates it. You never set it yourself.",
+                                    "readOnly": true
+                                  },
+                                  "variables": {
+                                    "type": "object",
+                                    "description": "Environment variables to set from user-defined expressions.",
+                                    "default": {},
+                                    "patternProperties": {
+                                      "^[A-Za-z0-9_]+$": {
+                                        "type": "string",
+                                        "description": "Runtime expression for a user-defined output value."
+                                      }
+                                    },
+                                    "title": "Variables (step)"
+                                  },
+                                  "if": {
+                                    "title": "Condition",
+                                    "description": "A condition expression, or an array of expressions combined with logical AND.",
+                                    "oneOf": [
+                                      {
+                                        "type": "string",
+                                        "minLength": 1,
+                                        "pattern": "\\S"
+                                      },
+                                      {
+                                        "type": "array",
+                                        "minItems": 1,
+                                        "items": {
+                                          "type": "string",
+                                          "minLength": 1,
+                                          "pattern": "\\S"
+                                        }
+                                      }
+                                    ]
+                                  },
+                                  "assertions": {
+                                    "description": "Assertions for this step. As authored input, a custom condition expression (or array of expressions, combined with logical AND). In a test result, the runner replaces this with the array of articulated assertion records it evaluated (implicit then custom).",
+                                    "anyOf": [
+                                      {
+                                        "title": "Condition",
+                                        "description": "A condition expression, or an array of expressions combined with logical AND.",
+                                        "oneOf": [
+                                          {
+                                            "type": "string",
+                                            "minLength": 1,
+                                            "pattern": "\\S"
+                                          },
+                                          {
+                                            "type": "array",
+                                            "minItems": 1,
+                                            "items": {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "pattern": "\\S"
+                                            }
+                                          }
+                                        ]
+                                      },
+                                      {
+                                        "type": "array",
+                                        "items": {
+                                          "$schema": "http://json-schema.org/draft-07/schema#",
+                                          "title": "assertion",
+                                          "description": "An articulated assertion record produced by the runner for a step result. Each record names a single verification check, whether it passed, and the values it compared. The step's result is the roll-up of its assertion results (FAIL > WARNING > all-SKIPPED > PASS). System-populated; appears in test results, not in authored specs.",
+                                          "type": "object",
+                                          "additionalProperties": false,
+                                          "required": [
+                                            "statement",
+                                            "source",
+                                            "result"
+                                          ],
+                                          "properties": {
+                                            "statement": {
+                                              "description": "Human-readable articulation of the check, e.g. `exitCode in [0]`.",
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "pattern": "\\S"
+                                            },
+                                            "source": {
+                                              "description": "Who defined the assertion: `implicit` (runner-defined) or `custom` (user-defined).",
+                                              "type": "string",
+                                              "enum": [
+                                                "implicit",
+                                                "custom"
+                                              ]
+                                            },
+                                            "result": {
+                                              "description": "Outcome of evaluating the assertion.",
+                                              "type": "string",
+                                              "enum": [
+                                                "PASS",
+                                                "FAIL",
+                                                "WARNING",
+                                                "SKIPPED"
+                                              ]
+                                            }
+                                          },
+                                          "examples": [
+                                            {
+                                              "statement": "exitCode in [0]",
+                                              "source": "implicit",
+                                              "result": "PASS"
+                                            },
+                                            {
+                                              "statement": "exitCode in [0]",
+                                              "source": "implicit",
+                                              "result": "FAIL"
+                                            },
+                                            {
+                                              "statement": "saved-file variation <= 0.1",
+                                              "source": "implicit",
+                                              "result": "WARNING"
+                                            },
+                                            {
+                                              "statement": "$$outputs.exitCode == 0",
+                                              "source": "custom",
+                                              "result": "SKIPPED"
+                                            }
+                                          ]
+                                        }
+                                      }
+                                    ]
+                                  },
+                                  "onPass": {
+                                    "description": "Routing entries evaluated when this step passes. The first entry whose `if` matches applies. Each entry is one of `continue`, `stop: \"test\"`, `retry`, or `goToStep`.",
+                                    "type": "array",
+                                    "items": {
+                                      "title": "Step routing",
+                                      "description": "A single routing entry on a step handler (`onPass`, `onFail`, `onWarning`, `onSkip`): an optional condition (`if`) plus exactly one of `continue`, `stop` (`test`), `retry`, or `goToStep`.",
+                                      "type": "object",
+                                      "additionalProperties": false,
+                                      "properties": {
+                                        "if": {
+                                          "title": "Condition",
+                                          "description": "A condition expression, or an array of expressions combined with logical AND.",
+                                          "oneOf": [
+                                            {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "pattern": "\\S"
+                                            },
+                                            {
+                                              "type": "array",
+                                              "minItems": 1,
+                                              "items": {
+                                                "type": "string",
+                                                "minLength": 1,
+                                                "pattern": "\\S"
+                                              }
+                                            }
+                                          ]
+                                        },
+                                        "continue": {
+                                          "description": "Continue execution with the next step. Use to explicitly suppress a default handler behavior.",
+                                          "const": true
+                                        },
+                                        "stop": {
+                                          "description": "Stop the test's remaining steps in this context.",
+                                          "type": "string",
+                                          "enum": [
+                                            "test"
+                                          ]
+                                        },
+                                        "retry": {
+                                          "description": "Retry the current step.",
+                                          "type": "object",
+                                          "additionalProperties": false,
+                                          "required": [
+                                            "limit"
+                                          ],
+                                          "properties": {
+                                            "limit": {
+                                              "description": "Maximum number of retries — re-runs after the first attempt. A step that still fails after `limit` retries (so `limit + 1` total runs) falls through to the next matching handler entry or the status default. The step's `attempts` result field reports how many times it ran. Not the same as the config and context `retries` field, which re-runs a whole context on a new session.",
+                                              "type": "integer",
+                                              "minimum": 1,
+                                              "maximum": 100
+                                            },
+                                            "delay": {
+                                              "description": "Delay in milliseconds before each retry.",
+                                              "type": "integer",
+                                              "minimum": 0,
+                                              "maximum": 3600000
+                                            },
+                                            "backoff": {
+                                              "description": "Backoff strategy applied to the delay between retries.",
+                                              "type": "string",
+                                              "enum": [
+                                                "fixed",
+                                                "exponential"
+                                              ]
+                                            }
+                                          },
+                                          "title": "Retry"
+                                        },
+                                        "goToStep": {
+                                          "description": "Identifier of the step to jump to, within the same test.",
+                                          "type": "string",
+                                          "minLength": 1,
+                                          "pattern": "\\S"
+                                        }
+                                      },
+                                      "oneOf": [
+                                        {
+                                          "required": [
+                                            "continue"
+                                          ]
+                                        },
+                                        {
+                                          "required": [
+                                            "stop"
+                                          ]
+                                        },
+                                        {
+                                          "required": [
+                                            "retry"
+                                          ]
+                                        },
+                                        {
+                                          "required": [
+                                            "goToStep"
+                                          ]
+                                        }
+                                      ],
+                                      "examples": [
+                                        {
+                                          "continue": true
+                                        },
+                                        {
+                                          "stop": "test"
+                                        },
+                                        {
+                                          "if": [
+                                            "$$platform == linux",
+                                            "$$outputs.exitCode == 0"
+                                          ],
+                                          "goToStep": "verify"
+                                        },
+                                        {
+                                          "retry": {
+                                            "limit": 3,
+                                            "delay": 1000,
+                                            "backoff": "exponential"
+                                          }
+                                        },
+                                        {
+                                          "retry": {
+                                            "limit": 1
+                                          }
+                                        }
+                                      ]
+                                    }
+                                  },
+                                  "onFail": {
+                                    "description": "Routing entries evaluated when this step fails. The first entry whose `if` matches applies; the default when none is set stops the test. Each entry is one of `continue`, `stop: \"test\"`, `retry`, or `goToStep`.",
+                                    "type": "array",
+                                    "items": {
+                                      "title": "Step routing",
+                                      "description": "A single routing entry on a step handler (`onPass`, `onFail`, `onWarning`, `onSkip`): an optional condition (`if`) plus exactly one of `continue`, `stop` (`test`), `retry`, or `goToStep`.",
+                                      "type": "object",
+                                      "additionalProperties": false,
+                                      "properties": {
+                                        "if": {
+                                          "title": "Condition",
+                                          "description": "A condition expression, or an array of expressions combined with logical AND.",
+                                          "oneOf": [
+                                            {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "pattern": "\\S"
+                                            },
+                                            {
+                                              "type": "array",
+                                              "minItems": 1,
+                                              "items": {
+                                                "type": "string",
+                                                "minLength": 1,
+                                                "pattern": "\\S"
+                                              }
+                                            }
+                                          ]
+                                        },
+                                        "continue": {
+                                          "description": "Continue execution with the next step. Use to explicitly suppress a default handler behavior.",
+                                          "const": true
+                                        },
+                                        "stop": {
+                                          "description": "Stop the test's remaining steps in this context.",
+                                          "type": "string",
+                                          "enum": [
+                                            "test"
+                                          ]
+                                        },
+                                        "retry": {
+                                          "description": "Retry the current step.",
+                                          "type": "object",
+                                          "additionalProperties": false,
+                                          "required": [
+                                            "limit"
+                                          ],
+                                          "properties": {
+                                            "limit": {
+                                              "description": "Maximum number of retries — re-runs after the first attempt. A step that still fails after `limit` retries (so `limit + 1` total runs) falls through to the next matching handler entry or the status default. The step's `attempts` result field reports how many times it ran. Not the same as the config and context `retries` field, which re-runs a whole context on a new session.",
+                                              "type": "integer",
+                                              "minimum": 1,
+                                              "maximum": 100
+                                            },
+                                            "delay": {
+                                              "description": "Delay in milliseconds before each retry.",
+                                              "type": "integer",
+                                              "minimum": 0,
+                                              "maximum": 3600000
+                                            },
+                                            "backoff": {
+                                              "description": "Backoff strategy applied to the delay between retries.",
+                                              "type": "string",
+                                              "enum": [
+                                                "fixed",
+                                                "exponential"
+                                              ]
+                                            }
+                                          },
+                                          "title": "Retry"
+                                        },
+                                        "goToStep": {
+                                          "description": "Identifier of the step to jump to, within the same test.",
+                                          "type": "string",
+                                          "minLength": 1,
+                                          "pattern": "\\S"
+                                        }
+                                      },
+                                      "oneOf": [
+                                        {
+                                          "required": [
+                                            "continue"
+                                          ]
+                                        },
+                                        {
+                                          "required": [
+                                            "stop"
+                                          ]
+                                        },
+                                        {
+                                          "required": [
+                                            "retry"
+                                          ]
+                                        },
+                                        {
+                                          "required": [
+                                            "goToStep"
+                                          ]
+                                        }
+                                      ],
+                                      "examples": [
+                                        {
+                                          "continue": true
+                                        },
+                                        {
+                                          "stop": "test"
+                                        },
+                                        {
+                                          "if": [
+                                            "$$platform == linux",
+                                            "$$outputs.exitCode == 0"
+                                          ],
+                                          "goToStep": "verify"
+                                        },
+                                        {
+                                          "retry": {
+                                            "limit": 3,
+                                            "delay": 1000,
+                                            "backoff": "exponential"
+                                          }
+                                        },
+                                        {
+                                          "retry": {
+                                            "limit": 1
+                                          }
+                                        }
+                                      ]
+                                    }
+                                  },
+                                  "onWarning": {
+                                    "description": "Routing entries evaluated when this step produces a warning. The first entry whose `if` matches applies. Each entry is one of `continue`, `stop: \"test\"`, `retry`, or `goToStep`.",
+                                    "type": "array",
+                                    "items": {
+                                      "title": "Step routing",
+                                      "description": "A single routing entry on a step handler (`onPass`, `onFail`, `onWarning`, `onSkip`): an optional condition (`if`) plus exactly one of `continue`, `stop` (`test`), `retry`, or `goToStep`.",
+                                      "type": "object",
+                                      "additionalProperties": false,
+                                      "properties": {
+                                        "if": {
+                                          "title": "Condition",
+                                          "description": "A condition expression, or an array of expressions combined with logical AND.",
+                                          "oneOf": [
+                                            {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "pattern": "\\S"
+                                            },
+                                            {
+                                              "type": "array",
+                                              "minItems": 1,
+                                              "items": {
+                                                "type": "string",
+                                                "minLength": 1,
+                                                "pattern": "\\S"
+                                              }
+                                            }
+                                          ]
+                                        },
+                                        "continue": {
+                                          "description": "Continue execution with the next step. Use to explicitly suppress a default handler behavior.",
+                                          "const": true
+                                        },
+                                        "stop": {
+                                          "description": "Stop the test's remaining steps in this context.",
+                                          "type": "string",
+                                          "enum": [
+                                            "test"
+                                          ]
+                                        },
+                                        "retry": {
+                                          "description": "Retry the current step.",
+                                          "type": "object",
+                                          "additionalProperties": false,
+                                          "required": [
+                                            "limit"
+                                          ],
+                                          "properties": {
+                                            "limit": {
+                                              "description": "Maximum number of retries — re-runs after the first attempt. A step that still fails after `limit` retries (so `limit + 1` total runs) falls through to the next matching handler entry or the status default. The step's `attempts` result field reports how many times it ran. Not the same as the config and context `retries` field, which re-runs a whole context on a new session.",
+                                              "type": "integer",
+                                              "minimum": 1,
+                                              "maximum": 100
+                                            },
+                                            "delay": {
+                                              "description": "Delay in milliseconds before each retry.",
+                                              "type": "integer",
+                                              "minimum": 0,
+                                              "maximum": 3600000
+                                            },
+                                            "backoff": {
+                                              "description": "Backoff strategy applied to the delay between retries.",
+                                              "type": "string",
+                                              "enum": [
+                                                "fixed",
+                                                "exponential"
+                                              ]
+                                            }
+                                          },
+                                          "title": "Retry"
+                                        },
+                                        "goToStep": {
+                                          "description": "Identifier of the step to jump to, within the same test.",
+                                          "type": "string",
+                                          "minLength": 1,
+                                          "pattern": "\\S"
+                                        }
+                                      },
+                                      "oneOf": [
+                                        {
+                                          "required": [
+                                            "continue"
+                                          ]
+                                        },
+                                        {
+                                          "required": [
+                                            "stop"
+                                          ]
+                                        },
+                                        {
+                                          "required": [
+                                            "retry"
+                                          ]
+                                        },
+                                        {
+                                          "required": [
+                                            "goToStep"
+                                          ]
+                                        }
+                                      ],
+                                      "examples": [
+                                        {
+                                          "continue": true
+                                        },
+                                        {
+                                          "stop": "test"
+                                        },
+                                        {
+                                          "if": [
+                                            "$$platform == linux",
+                                            "$$outputs.exitCode == 0"
+                                          ],
+                                          "goToStep": "verify"
+                                        },
+                                        {
+                                          "retry": {
+                                            "limit": 3,
+                                            "delay": 1000,
+                                            "backoff": "exponential"
+                                          }
+                                        },
+                                        {
+                                          "retry": {
+                                            "limit": 1
+                                          }
+                                        }
+                                      ]
+                                    }
+                                  },
+                                  "onSkip": {
+                                    "description": "Routing entries evaluated when this step is SKIPPED: its action ran and reported SKIPPED (such as `wait: false`), or it was skipped before running because its `if` was false or it's an unsafe step that isn't allowed. A step skipped because an earlier step stopped the test fires no handler. The first entry whose `if` matches applies. Each entry is one of `continue`, `stop: \"test\"`, `retry`, or `goToStep`. `retry` re-runs only a step whose action ran and reported SKIPPED. For a step skipped before running, `retry` entries are passed over and the next matching entry applies.",
+                                    "type": "array",
+                                    "items": {
+                                      "title": "Step routing",
+                                      "description": "A single routing entry on a step handler (`onPass`, `onFail`, `onWarning`, `onSkip`): an optional condition (`if`) plus exactly one of `continue`, `stop` (`test`), `retry`, or `goToStep`.",
+                                      "type": "object",
+                                      "additionalProperties": false,
+                                      "properties": {
+                                        "if": {
+                                          "title": "Condition",
+                                          "description": "A condition expression, or an array of expressions combined with logical AND.",
+                                          "oneOf": [
+                                            {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "pattern": "\\S"
+                                            },
+                                            {
+                                              "type": "array",
+                                              "minItems": 1,
+                                              "items": {
+                                                "type": "string",
+                                                "minLength": 1,
+                                                "pattern": "\\S"
+                                              }
+                                            }
+                                          ]
+                                        },
+                                        "continue": {
+                                          "description": "Continue execution with the next step. Use to explicitly suppress a default handler behavior.",
+                                          "const": true
+                                        },
+                                        "stop": {
+                                          "description": "Stop the test's remaining steps in this context.",
+                                          "type": "string",
+                                          "enum": [
+                                            "test"
+                                          ]
+                                        },
+                                        "retry": {
+                                          "description": "Retry the current step.",
+                                          "type": "object",
+                                          "additionalProperties": false,
+                                          "required": [
+                                            "limit"
+                                          ],
+                                          "properties": {
+                                            "limit": {
+                                              "description": "Maximum number of retries — re-runs after the first attempt. A step that still fails after `limit` retries (so `limit + 1` total runs) falls through to the next matching handler entry or the status default. The step's `attempts` result field reports how many times it ran. Not the same as the config and context `retries` field, which re-runs a whole context on a new session.",
+                                              "type": "integer",
+                                              "minimum": 1,
+                                              "maximum": 100
+                                            },
+                                            "delay": {
+                                              "description": "Delay in milliseconds before each retry.",
+                                              "type": "integer",
+                                              "minimum": 0,
+                                              "maximum": 3600000
+                                            },
+                                            "backoff": {
+                                              "description": "Backoff strategy applied to the delay between retries.",
+                                              "type": "string",
+                                              "enum": [
+                                                "fixed",
+                                                "exponential"
+                                              ]
+                                            }
+                                          },
+                                          "title": "Retry"
+                                        },
+                                        "goToStep": {
+                                          "description": "Identifier of the step to jump to, within the same test.",
+                                          "type": "string",
+                                          "minLength": 1,
+                                          "pattern": "\\S"
+                                        }
+                                      },
+                                      "oneOf": [
+                                        {
+                                          "required": [
+                                            "continue"
+                                          ]
+                                        },
+                                        {
+                                          "required": [
+                                            "stop"
+                                          ]
+                                        },
+                                        {
+                                          "required": [
+                                            "retry"
+                                          ]
+                                        },
+                                        {
+                                          "required": [
+                                            "goToStep"
+                                          ]
+                                        }
+                                      ],
+                                      "examples": [
+                                        {
+                                          "continue": true
+                                        },
+                                        {
+                                          "stop": "test"
+                                        },
+                                        {
+                                          "if": [
+                                            "$$platform == linux",
+                                            "$$outputs.exitCode == 0"
+                                          ],
+                                          "goToStep": "verify"
+                                        },
+                                        {
+                                          "retry": {
+                                            "limit": 3,
+                                            "delay": 1000,
+                                            "backoff": "exponential"
+                                          }
+                                        },
+                                        {
+                                          "retry": {
+                                            "limit": 1
+                                          }
+                                        }
+                                      ]
+                                    }
+                                  },
+                                  "location": {
+                                    "type": "object",
+                                    "description": "Source location where this step was detected in the original file. This is system-populated metadata and should not be set manually.",
+                                    "readOnly": true,
+                                    "properties": {
+                                      "line": {
+                                        "type": "integer",
+                                        "description": "1-indexed line number in the source file where the step was detected.",
+                                        "minimum": 1
+                                      },
+                                      "startIndex": {
+                                        "type": "integer",
+                                        "description": "0-indexed character offset from the start of the source file where the step begins.",
+                                        "minimum": 0
+                                      },
+                                      "endIndex": {
+                                        "type": "integer",
+                                        "description": "0-indexed character offset from the start of the source file where the step ends (exclusive).",
+                                        "minimum": 0
+                                      },
+                                      "file": {
+                                        "type": "string",
+                                        "description": "Absolute path of the file that holds the step, present when it came from an included file rather than the spec's `contentPath`. `line`, `startIndex`, and `endIndex` then refer to this file."
+                                      }
+                                    },
+                                    "required": [
+                                      "line",
+                                      "startIndex",
+                                      "endIndex"
+                                    ],
+                                    "additionalProperties": false,
+                                    "title": "Source Location"
+                                  },
+                                  "autoScreenshotPath": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "pattern": "^(?![A-Za-z]:|[\\\\/])[^\\\\]+$",
+                                    "description": "Path, relative to the run's artifact directory (the report's `runDir`), of the screenshot captured automatically after this step. Always a non-empty, forward-slash, relative path. Present only in test results, when the test's `autoScreenshot` setting is on and the capture succeeded. To turn automatic screenshots off, set `autoScreenshot` on the test, spec, or config, not on a step. This is system-populated metadata and should not be set manually.",
+                                    "readOnly": true
+                                  },
+                                  "attempts": {
+                                    "type": "integer",
+                                    "minimum": 2,
+                                    "description": "Total number of times this step ran (the initial attempt plus retries) when a routing `retry` action re-ran it. Present only in test results, and only when the step was retried at least once (so the value is always >= 2). The routing entry's `retry.limit` caps the retries. Not the same as the config and context `retries` field, which re-runs a whole context on a new session. This is system-populated metadata and should not be set manually.",
+                                    "readOnly": true
+                                  },
+                                  "visit": {
+                                    "type": "integer",
+                                    "minimum": 2,
+                                    "description": "Which visit of this step produced this report, when a routing goToStep re-ran it (the first visit omits this field). Present only in test results; system-populated.",
+                                    "readOnly": true
+                                  },
+                                  "durationMs": {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "description": "Wall-clock duration of this step in milliseconds. When a routing `retry` action re-ran the step, this is the FINAL attempt's elapsed time — the attempt the reported `result` describes — not the sum across attempts. A step that was skipped or never executed reports `0`. Distinct from the `duration` input that some actions accept (for example a `click`'s press duration). Present only in test results; system-populated.",
+                                    "readOnly": true
+                                  },
+                                  "startedAt": {
+                                    "type": "string",
+                                    "format": "date-time",
+                                    "description": "When this step started, as an ISO 8601 UTC timestamp with milliseconds. When a routing `retry` action re-ran the step, this is the FINAL attempt's start, matching `durationMs`. Absent for a step that was skipped or never executed. Present only in test results; system-populated.",
+                                    "readOnly": true
+                                  }
+                                },
+                                "title": "Common"
+                              },
+                              {
                                 "title": "loadState",
                                 "type": "object",
                                 "required": [
@@ -145061,6 +146938,19 @@
                           },
                           {
                             "saveState": "auth.json"
+                          },
+                          {
+                            "includeSteps": "shared/sign-in.spec.yaml"
+                          },
+                          {
+                            "description": "Sign in as an admin.",
+                            "includeSteps": {
+                              "path": "shared/auth.spec.yaml",
+                              "testId": "sign-in",
+                              "with": {
+                                "user": "admin"
+                              }
+                            }
                           },
                           {
                             "loadState": {

@@ -1903,7 +1903,7 @@ import { schemas } from "../dist/index.js";
           for (const object of [{ goTo: url }, { checkLink: { url } }, { httpRequest: url }, { httpRequest: { url } }]) {
             const result = step(object);
             expect(result.valid, `expected invalid: ${JSON.stringify(object)}`).to.be.false;
-            expect(result.errors).to.include('must match pattern "^(https?://|/(?!/)|\\$[A-Za-z0-9_]+|\\$\\$matrix\\.[A-Za-z0-9_]+)"');
+            expect(result.errors).to.include('must match pattern "^(https?://|/(?!/)|\\$[A-Za-z0-9_]+|\\$\\$(matrix|with)\\.[A-Za-z0-9_]+)"');
           }
         }
       });
@@ -2081,6 +2081,54 @@ import { schemas } from "../dist/index.js";
       it("fills timeout, and lists elementClass as find does", function () {
         const result = validate({ schemaKey: "step_v3", object: { upload: { elementClass: "file", path: "a.png" } } });
         expect(result.object.upload).to.deep.equal({ elementClass: ["file"], path: "a.png", timeout: 5000 });
+      });
+    });
+
+    // ADR 01265.
+    describe("includeSteps", function () {
+      it("accepts a path, or an object with testId and with, beside if, unsafe, and description", function () {
+        for (const step of [
+          { includeSteps: "shared/sign-in.spec.yaml" },
+          { includeSteps: { path: "shared/sign-in.spec.json" } },
+          { includeSteps: { path: "auth.spec.yml", testId: "sign-in" } },
+          { includeSteps: { path: "a.spec.yaml", with: { user: "admin", waitMs: 500, headless: true } } },
+          { includeSteps: "a.spec.yaml", if: "$$platform == 'linux'", unsafe: true, description: "Sign in." },
+          { includeSteps: "a.spec.yaml", if: ["$$platform != 'windows'"] },
+        ]) {
+          const result = validate({ schemaKey: "step_v3", object: step });
+          expect(result.valid, `expected valid: ${JSON.stringify(step)}: ${result.errors}`).to.be.true;
+        }
+      });
+
+      it("rejects other file types, URLs, empty values, unknown keys, and nested with values", function () {
+        for (const value of [
+          "",
+          " ",
+          "setup.md",
+          "https://example.com/a.spec.json",
+          {},
+          { path: "a.spec.json", testId: "" },
+          { path: "a.spec.json", other: 1 },
+          { path: "a.spec.json", with: { "bad-key": "x" } },
+          { path: "a.spec.json", with: { user: { name: "x" } } },
+          { path: "a.spec.json", with: { users: ["x"] } },
+        ]) {
+          const result = validate({ schemaKey: "step_v3", object: { includeSteps: value } });
+          expect(result.valid, `expected invalid: ${JSON.stringify(value)}`).to.be.false;
+        }
+      });
+
+      it("rejects step keys that need a single result", function () {
+        for (const key of ["stepId", "variables", "assertions", "onPass", "onFail", "onWarning", "onSkip"]) {
+          const value = key === "stepId" || key === "assertions" ? "x" : key === "variables" ? { A: "1" } : [{ continue: true }];
+          const result = validate({ schemaKey: "step_v3", object: { includeSteps: "a.spec.json", [key]: value } });
+          expect(result.valid, `expected invalid with ${key}`).to.be.false;
+        }
+      });
+
+      it("lets a goTo URL start with a $$with reference", function () {
+        const result = validate({ schemaKey: "step_v3", object: { goTo: "$$with.baseUrl/login" } });
+        expect(result.valid, result.errors).to.be.true;
       });
     });
 

@@ -1,0 +1,142 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "includeSteps",
+  "description": "Put the steps of a test from another spec file here, as if they were typed in this place. Only the test's `steps` come along. In the included steps, `$$with.<key>` takes its value from `with`.",
+  "anyOf": [
+    {
+      "type": "string",
+      "title": "Spec file path",
+      "description": "Path of a spec file ending in `.json`, `.yaml`, or `.yml`. A relative path resolves against the file that names it, or the working directory with `relativePathBase: \"cwd\"`. The file must hold one test, or use the object form to name one.",
+      "pattern": "^(?!https?://).*\\S.*\\.(json|ya?ml)$",
+      "transform": [
+        "trim"
+      ]
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "path": {
+          "type": "string",
+          "title": "Spec file path",
+          "description": "Path of a spec file ending in `.json`, `.yaml`, or `.yml`. A relative path resolves against the file that names it, or the working directory with `relativePathBase: \"cwd\"`.",
+          "pattern": "^(?!https?://).*\\S.*\\.(json|ya?ml)$",
+          "transform": [
+            "trim"
+          ]
+        },
+        "testId": {
+          "type": "string",
+          "description": "ID of the test whose steps to include. Required when the file has more than one test.",
+          "minLength": 1,
+          "pattern": "\\S"
+        },
+        "with": {
+          "type": "object",
+          "description": "Values for `$$with.<key>` references in the included steps. A reference that is the whole string keeps the value's type; one inside a longer string is spliced in as text. Each key must be used, and each reference must have a value. A value can hold `$VAR` or `$$matrix.<key>`.",
+          "propertyNames": {
+            "pattern": "^[A-Za-z0-9_]+$"
+          },
+          "additionalProperties": {
+            "type": [
+              "string",
+              "number",
+              "boolean"
+            ]
+          }
+        }
+      },
+      "required": [
+        "path"
+      ],
+      "title": "Include steps (detailed)",
+      "examples": [
+        {
+          "path": "shared/sign-in.spec.yaml"
+        },
+        {
+          "path": "shared/auth.spec.yaml",
+          "testId": "sign-in",
+          "with": {
+            "user": "admin"
+          }
+        }
+      ]
+    }
+  ],
+  "components": {
+    "schemas": {
+      "string": {
+        "type": "string",
+        "title": "Spec file path",
+        "description": "Path of a spec file ending in `.json`, `.yaml`, or `.yml`. A relative path resolves against the file that names it, or the working directory with `relativePathBase: \"cwd\"`. The file must hold one test, or use the object form to name one.",
+        "pattern": "^(?!https?://).*\\S.*\\.(json|ya?ml)$",
+        "transform": [
+          "trim"
+        ]
+      },
+      "object": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "path": {
+            "type": "string",
+            "title": "Spec file path",
+            "description": "Path of a spec file ending in `.json`, `.yaml`, or `.yml`. A relative path resolves against the file that names it, or the working directory with `relativePathBase: \"cwd\"`.",
+            "pattern": "^(?!https?://).*\\S.*\\.(json|ya?ml)$",
+            "transform": [
+              "trim"
+            ]
+          },
+          "testId": {
+            "type": "string",
+            "description": "ID of the test whose steps to include. Required when the file has more than one test.",
+            "minLength": 1,
+            "pattern": "\\S"
+          },
+          "with": {
+            "type": "object",
+            "description": "Values for `$$with.<key>` references in the included steps. A reference that is the whole string keeps the value's type; one inside a longer string is spliced in as text. Each key must be used, and each reference must have a value. A value can hold `$VAR` or `$$matrix.<key>`.",
+            "propertyNames": {
+              "pattern": "^[A-Za-z0-9_]+$"
+            },
+            "additionalProperties": {
+              "type": [
+                "string",
+                "number",
+                "boolean"
+              ]
+            }
+          }
+        },
+        "required": [
+          "path"
+        ],
+        "title": "Include steps (detailed)",
+        "examples": [
+          {
+            "path": "shared/sign-in.spec.yaml"
+          },
+          {
+            "path": "shared/auth.spec.yaml",
+            "testId": "sign-in",
+            "with": {
+              "user": "admin"
+            }
+          }
+        ]
+      }
+    }
+  },
+  "examples": [
+    "shared/sign-in.spec.yaml",
+    {
+      "path": "shared/auth.spec.yaml",
+      "testId": "sign-in",
+      "with": {
+        "user": "admin",
+        "password": "$ADMIN_PASSWORD"
+      }
+    }
+  ]
+}
