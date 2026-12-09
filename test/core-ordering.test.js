@@ -397,4 +397,52 @@ describe("Advanced ordering under concurrentRunners", function () {
       fs.rmSync(dir, { recursive: true, force: true });
     }
   });
+
+  it("a test's `if` sees variables a beforeAll spec set (checked when the test starts)", async () => {
+    const dir = mkTempDir();
+    try {
+      const b = writeSpec(dir, "b.json", {
+        tests: [
+          {
+            steps: [
+              { runShell: "echo gate", variables: { DD_TEST_IF_GATE: "on" } },
+            ],
+          },
+        ],
+      });
+      const m = writeSpec(dir, "m.json", {
+        tests: [
+          {
+            testId: "runs",
+            if: "$DD_TEST_IF_GATE == 'on'",
+            steps: [{ runShell: "echo runs" }],
+          },
+          {
+            testId: "skips",
+            if: "$DD_TEST_IF_GATE == 'off'",
+            steps: [{ runShell: "echo skips" }],
+          },
+        ],
+      });
+      const result = await runTests({
+        beforeAll: [b],
+        input: [m],
+        concurrentRunners: 2,
+        logLevel: "error",
+      });
+      const main = result.specs.find(
+        (s) => path.basename(s.contentPath) === "m.json"
+      );
+      const byId = Object.fromEntries(main.tests.map((t) => [t.testId, t]));
+      assert.equal(byId.runs.result, "PASS");
+      assert.equal(byId.skips.result, "SKIPPED");
+      assert.match(
+        byId.skips.contexts[0].resultDescription,
+        /test guard `if` condition not met/
+      );
+    } finally {
+      delete process.env.DD_TEST_IF_GATE;
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
 });
