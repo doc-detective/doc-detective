@@ -3966,7 +3966,12 @@ async function spawnCommand(cmd: string, args: string[] = [], options: any = {})
           } else closePipes();
         }, options.timeout)
       : undefined;
-  exitCodePromise.then(() => clearTimeout(timer));
+  // On close, not after the awaits below, so a stream error can't leave the
+  // group tracked and the signal listeners installed.
+  exitCodePromise.then(() => {
+    clearTimeout(timer);
+    if (groupPid) untrackTimedGroup(groupPid);
+  });
 
   // Capture stdout and stderr concurrently to avoid deadlock
   let stdout = "";
@@ -3984,9 +3989,13 @@ async function spawnCommand(cmd: string, args: string[] = [], options: any = {})
     }
   })();
   // A pipe destroyed on timeout ends its loop with a premature-close error.
+  // Any other error still throws.
   await Promise.all([stdoutPromise, stderrPromise].map((p) =>
       p.catch((error) => {
-        if (!timedOut) throw error;
+        const destroyed =
+          error?.code === "ERR_STREAM_PREMATURE_CLOSE" ||
+          error?.code === "ERR_STREAM_DESTROYED";
+        if (!(timedOut && destroyed)) throw error;
       })
     )
   );
@@ -3996,8 +4005,6 @@ async function spawnCommand(cmd: string, args: string[] = [], options: any = {})
 
   // Capture exit code
   const exitCode = await exitCodePromise;
-
-  if (groupPid) untrackTimedGroup(groupPid);
 
   return { stdout, stderr, exitCode, spawnError, timedOut };
 }
