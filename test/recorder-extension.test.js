@@ -63,13 +63,15 @@ describe("recorder extension build", function () {
   // background.js in a VM with fake chrome APIs. `tabMessage` answers
   // chrome.tabs.sendMessage.
   // `failWrites`: how many of the next storage writes reject.
-  function loadBackground({ store = { tabId: null, events: [] }, tabMessage = async () => ({ ok: true }), get, failWrites = 0 } = {}) {
+  // `writeGate`: a promise every storage write waits on.
+  function loadBackground({ store = { tabId: null, events: [] }, tabMessage = async () => ({ ok: true }), get, failWrites = 0, writeGate } = {}) {
     let listener;
     const chrome = {
       storage: {
         session: {
           get: async (defaults) => (get ? get(defaults, store) : { ...defaults, ...store }),
           set: async (value) => {
+            await writeGate;
             if (failWrites-- > 0) throw new Error("quota");
             store = { ...store, ...value };
           },
@@ -111,6 +113,30 @@ describe("recorder extension build", function () {
     assert.deepEqual(await bg.send({ type: "dd-stop" }), { error: STORAGE_ERROR });
     assert.deepEqual(await bg.send({ type: "dd-stop" }), null);
     assert.deepEqual(await bg.send({ type: "dd-get" }), { tabId: null, events: [], pick: null });
+  });
+
+  it("keeps the last recording when Start fails", async function () {
+    const bg = loadBackground({
+      store: { tabId: null, events: [{ type: "click" }] },
+      tabMessage: async () => {
+        throw new Error("Receiving end does not exist.");
+      },
+    });
+    assert.ok((await bg.send({ type: "dd-start", tabId: 7 })).error);
+    assert.deepEqual((await bg.send({ type: "dd-get" })).events, [{ type: "click" }]);
+  });
+
+  it("answers dd-status after pending writes, so a page loading during Stop doesn't restart capture", async function () {
+    let release;
+    const gate = new Promise((r) => (release = r));
+    // Stop's clear is held until dd-status has been asked.
+    const bg = loadBackground({ store: { tabId: 7, events: [] }, writeGate: gate });
+    const stop = bg.send({ type: "dd-stop" }, 7);
+    await new Promise((r) => setTimeout(r, 5));
+    const status = bg.send({ type: "dd-status" }, 7);
+    setTimeout(release, 20);
+    await stop;
+    assert.deepEqual(await status, { recordingThisTab: false });
   });
 
   it("starts recording when the page's recorder answers", async function () {

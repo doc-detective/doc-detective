@@ -342,6 +342,52 @@ describe("record command", function () {
     assert.match(order[0][1], /__ddRecorder/);
   });
 
+  it("records events the page sends over the BiDi channel", async function () {
+    const runner = fakeRunner([]);
+    let handler;
+    runner.scriptAddPreloadScript = async () => {};
+    runner.sessionSubscribe = async () => {};
+    runner.on = (_name, fn) => (handler = fn);
+    const send = (event) => handler({ channel: "doc-detective-recorder", data: { type: "string", value: JSON.stringify(event) } });
+    const output = path.join(dir, "o.json");
+    const d = deps(runner, {
+      waitForStop: () =>
+        new Promise((r) => {
+          send(EVENTS[0]);
+          send(EVENTS[1]);
+          setTimeout(r, 30);
+        }),
+    });
+    assert.equal(await runRecording({ url: "http://a/", output }, d), 0);
+    assert.deepEqual(JSON.parse(fs.readFileSync(output, "utf8")).tests[0].steps, [
+      { goTo: "http://a/" },
+      { click: { elementText: "Go" } },
+    ]);
+  });
+
+  it("retries the last collection, then saves and says steps may be missing", async function () {
+    const runner = fakeRunner([EVENTS]);
+    let stopped = false;
+    let tries = 0;
+    const execute = runner.execute;
+    runner.execute = async (script) => {
+      if (stopped) {
+        tries++;
+        throw new Error("page is navigating");
+      }
+      return execute(script);
+    };
+    const output = path.join(dir, "o.json");
+    const d = deps(runner, { waitForStop: () => new Promise((r) => setTimeout(() => ((stopped = true), r()), 50)) });
+    assert.equal(await runRecording({ url: "http://a/", output, quiet: true }, d), 0);
+    assert.ok(tries > 1, `tries: ${tries}`);
+    assert.equal(
+      d.state.err,
+      "Couldn't collect the last steps: the page didn't answer. The saved test may be missing them.\n"
+    );
+    assert.ok(fs.existsSync(output));
+  });
+
   it("still records where the session can't preload scripts", async function () {
     const runner = fakeRunner([EVENTS]);
     runner.scriptAddPreloadScript = async () => {

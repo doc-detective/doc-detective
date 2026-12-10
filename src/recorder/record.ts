@@ -5,7 +5,7 @@ import path from "node:path";
 import readline from "node:readline";
 import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { drainPage, buildSpec, preloadRecorder } from "./session.js";
+import { drainPage, buildSpec, preloadRecorder, checkLocators } from "./session.js";
 import type { EditorServer } from "./server.js";
 import { diag, isInteractive } from "../cliOutput.js";
 import { maskString } from "../core/masking.js";
@@ -126,7 +126,19 @@ export async function runRecording(args: RecordArgv, deps: RecordDeps = defaultD
   let editor: EditorServer | null = null;
   let editorSpec: any = null;
   try {
-    await preloadRecorder(runner);
+    // Events a preloaded page sends over BiDi as they happen; the page's own
+    // buffer is the fallback for pages the preload missed.
+    const sent: any[] = [];
+    await preloadRecorder(runner, (event) => sent.push(event));
+    const take = (batch: any[]) => {
+      events.push(...batch);
+      editor?.addEvents(batch);
+    };
+    // The page may be gone by now, so locators it can't check keep the capture's choice.
+    const collect = async () => {
+      const batch = sent.splice(0);
+      take([...(await checkLocators(runner, batch).catch(() => batch)), ...(await drainPage(runner))]);
+    };
     await runner.url(args.url);
     let page: string | undefined;
     if (useEditor) {
@@ -151,13 +163,9 @@ export async function runRecording(args: RecordArgv, deps: RecordDeps = defaultD
       editorSpec = spec;
       stopped = true;
     });
-    const take = (batch: any[]) => {
-      events.push(...batch);
-      editor?.addEvents(batch);
-    };
     while (!stopped) {
       try {
-        take(await drainPage(runner));
+        await collect();
         if (editor?.takePickRequest()) await runner.execute("window.__ddRecorder && window.__ddRecorder.pick();");
       } catch {
         // A page mid-navigation or showing a dialog can't run scripts; only a
@@ -166,7 +174,21 @@ export async function runRecording(args: RecordArgv, deps: RecordDeps = defaultD
       }
       await new Promise((r) => setTimeout(r, deps.pollMs ?? 250));
     }
-    if (stopped && !editorSpec) take(await drainPage(runner).catch(() => []));
+    if (stopped && !editorSpec) {
+      // A page mid-navigation answers shortly; give it a few tries.
+      let collected = false;
+      for (let attempt = 0; attempt < 5 && !collected; attempt++) {
+        try {
+          await collect();
+          collected = true;
+        } catch {
+          await new Promise((r) => setTimeout(r, deps.pollMs ?? 250));
+        }
+      }
+      if (!collected)
+        deps.diag("Couldn't collect the last steps: the page didn't answer. The saved test may be missing them.");
+    }
+    take(sent.splice(0));
   } finally {
     stopReader.abort();
     await editor?.close();

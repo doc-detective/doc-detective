@@ -22,7 +22,14 @@ const PAGES = {
     <div role="button">Pressable</div>`,
   "/cancel.html": `<!doctype html><title>Cancel</title>
     <form onsubmit="event.preventDefault()"><input id="f"></form>
+    <form><input id="g"><input id="h"></form>
     <a href="/two.html" onclick="event.preventDefault(); setTimeout(() => (location = '/two.html?n=T'), 50)">Stay</a>`,
+  "/literal.html": `<!doctype html><title>Literal</title>
+    <input id="t" oninput="echo.textContent='T='+this.value"><p id="echo"></p>`,
+  // Posts to the other origin (localhost vs 127.0.0.1) of the same server.
+  "/post.html": `<!doctype html><title>Post</title>
+    <form method="post" id="f"><button>Send</button></form>
+    <script>f.action = location.href.replace("127.0.0.1", "localhost").replace("post.html", "two.html?n=P")</script>`,
   "/edit.html": `<!doctype html><title>Edit</title>
     <input id="q" value="old" oninput="echo.textContent='Q='+this.value"><p id="echo"></p>
     <button id="close">Close</button>`,
@@ -191,6 +198,9 @@ describe("recorder end to end", function () {
       await runner.url(`${base}/cancel.html`);
       await (await runner.$("#f")).click();
       await runner.keys(["x", ""]);
+      // Two text fields and no submit button: Enter doesn't submit.
+      await (await runner.$("#g")).click();
+      await runner.keys(["y", ""]);
       await (await runner.$("a")).click();
       await runner.waitUntil(async () => (await runner.getUrl()).includes("n=T"));
       events = await drainPage(runner);
@@ -200,10 +210,49 @@ describe("recorder end to end", function () {
     const key = events.find((e) => e.type === "key");
     const click = events.find((e) => e.type === "click");
     assert.equal(key.navigates, false, JSON.stringify(key));
+    const enterG = events.find((e) => e.type === "key" && e.locator?.elementId === "g");
+    assert.equal(enterG.navigates, false, JSON.stringify(enterG));
     assert.equal(click.navigates, false, JSON.stringify(click));
     assert.deepEqual(buildSpec(events, `${base}/cancel.html`).tests[0].steps.slice(-2), [
       { click: { elementText: "Stay" } },
       { goTo: `${base}/two.html?n=T` },
+    ]);
+  });
+
+  it("replays typed text that looks like a key token as text", async function () {
+    const { runner, cleanup } = await getRunner({ headless: true });
+    let events;
+    try {
+      await runner.url(`${base}/literal.html`);
+      await drainPage(runner);
+      await (await runner.$("#t")).setValue("$HOME$");
+      events = [{ type: "navigate", url: `${base}/literal.html` }, ...(await drainPage(runner))];
+    } finally {
+      await cleanup();
+    }
+    const spec = buildSpec(events, `${base}/literal.html`);
+    spec.tests[0].steps.push({ find: "T=$HOME$" });
+    const file = path.join(dir, "literal.spec.json");
+    fs.writeFileSync(file, JSON.stringify(spec));
+    const result = await runTests({ input: file, logLevel: "error", output: dir });
+    assert.equal(result.summary.specs.fail, 0, JSON.stringify(result.specs, null, 2));
+  });
+
+  it("keeps a form submit that posts to another origin before a poll", async function () {
+    const { runner, cleanup } = await getRunner({ headless: true });
+    const events = [];
+    try {
+      await preloadRecorder(runner, (event) => events.push(event));
+      await runner.url(`${base}/post.html`);
+      await (await runner.$("button")).click();
+      await runner.waitUntil(async () => (await runner.getUrl()).includes("localhost"));
+      events.push(...(await drainPage(runner)));
+    } finally {
+      await cleanup();
+    }
+    assert.deepEqual(buildSpec(events, `${base}/post.html`).tests[0].steps, [
+      { goTo: `${base}/post.html` },
+      { click: { elementText: "Send" } },
     ]);
   });
 
