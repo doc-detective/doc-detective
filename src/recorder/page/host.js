@@ -300,7 +300,7 @@ function render() {
       locators
         .map(
           (l, i) => `<label class="loc"><input type="radio" name="loc" value="${i}" ${JSON.stringify(l.locator) === JSON.stringify(locator) ? "checked" : ""}>
-            <code>${esc(JSON.stringify(l.locator))}</code><span class="badge ${l.rating}">${l.rating}</span>
+            <code>${esc(JSON.stringify(l.locator))}</code><span class="badge ${esc(l.rating)}">${esc(l.rating)}</span>
             <span class="note muted">${esc(l.note)}</span></label>`
         )
         .join("");

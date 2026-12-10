@@ -7,7 +7,7 @@ const DRAIN = "return window.__ddRecorder ? window.__ddRecorder.drain() : null;"
 const INSTALL = `(${installRecorder.toString()})(); return window.__ddRecorder.drain();`;
 // Top frame only: an iframe's page load isn't a step. `out`, when given, is
 // a BiDi channel that carries each event out of the page as JSON.
-const PRELOAD = `(out) => { if (window.top === window) (${installRecorder.toString()})(out && ((event) => out(JSON.stringify(event)))); }`;
+const PRELOAD = `(out) => { if (window.top === window) (${installRecorder.toString()})(out && ((event) => out(JSON.stringify(event))), true); }`;
 const CHANNEL = "doc-detective-recorder";
 
 /**
@@ -16,11 +16,12 @@ const CHANNEL = "doc-detective-recorder";
  * `drainPage` installs it on the next poll. With `onEvent`, each event leaves
  * the page over a BiDi channel as it happens, so a form posted to another
  * origin between polls isn't lost with the first origin's sessionStorage.
+ * Returns whether that channel is open.
  */
-export async function preloadRecorder(runner: any, onEvent?: (event: RecorderEvent) => void): Promise<void> {
+export async function preloadRecorder(runner: any, onEvent?: (event: RecorderEvent) => void): Promise<boolean> {
+  let channel = false;
   try {
-    if (!runner.scriptAddPreloadScript) return;
-    let channel = false;
+    if (!runner.scriptAddPreloadScript) return false;
     if (onEvent) {
       try {
         await runner.sessionSubscribe({ events: ["script.message"] });
@@ -36,8 +37,10 @@ export async function preloadRecorder(runner: any, onEvent?: (event: RecorderEve
       functionDeclaration: PRELOAD,
       ...(channel ? { arguments: [{ type: "channel", value: { channel: CHANNEL } }] } : {}),
     });
+    return channel;
   } catch {
     // No BiDi: polling installs the capture instead.
+    return false;
   }
 }
 

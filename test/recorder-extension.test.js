@@ -64,7 +64,7 @@ describe("recorder extension build", function () {
   // chrome.tabs.sendMessage.
   // `failWrites`: how many of the next storage writes reject.
   // `writeGate`: a promise every storage write waits on.
-  function loadBackground({ store = { tabId: null, events: [] }, tabMessage = async () => ({ ok: true }), get, failWrites = 0, writeGate } = {}) {
+  function loadBackground({ store = { tabId: null, events: [] }, tabMessage = async () => ({ ok: true }), get, failWrites = 0, writeGate, failWriteAt } = {}) {
     let listener;
     const chrome = {
       storage: {
@@ -72,7 +72,7 @@ describe("recorder extension build", function () {
           get: async (defaults) => (get ? get(defaults, store) : { ...defaults, ...store }),
           set: async (value) => {
             await writeGate;
-            if (failWrites-- > 0) throw new Error("quota");
+            if (failWrites-- > 0 || --failWriteAt === 0) throw new Error("quota");
             store = { ...store, ...value };
           },
         },
@@ -137,6 +137,13 @@ describe("recorder extension build", function () {
     setTimeout(release, 20);
     await stop;
     assert.deepEqual(await status, { recordingThisTab: false });
+  });
+
+  it("starts with one write, so no later write can leave a half-started recording", async function () {
+    // Only the first write succeeds.
+    const bg = loadBackground({ store: { tabId: null, events: [], pick: null }, failWriteAt: 2 });
+    assert.deepEqual(await bg.send({ type: "dd-start", tabId: 7 }), {});
+    assert.deepEqual(JSON.parse(JSON.stringify(bg.store())), { tabId: 7, events: [], pick: null });
   });
 
   it("starts recording when the page's recorder answers", async function () {

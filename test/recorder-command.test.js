@@ -155,7 +155,9 @@ describe("record command", function () {
         return base(script);
       };
       runner.url = async (u) => calls.url.push([current, u]);
-      runner.closeWindow = (h) => open.delete(h);
+      // WebDriver closes the current window; the tests also close one by handle.
+      runner.closeWindow = async (h = current) => open.delete(h);
+      runner.open = open;
       return runner;
     }
     function fakeEditor({ saved, draft = null, picks = 0 } = {}) {
@@ -265,6 +267,19 @@ describe("record command", function () {
       assert.equal(selected, true);
       assert.equal(editor.closed, true);
       assert.match(d.state.err, /Couldn't open the Recorder window, so review the steps here when you stop\.\n/);
+    });
+
+    it("closes the Recorder window when it can't be set up", async function () {
+      const runner = windowRunner();
+      const url = runner.url;
+      runner.url = async (u) => {
+        if (/127\.0\.0\.1/.test(u)) throw new Error("navigation failed");
+        return url(u);
+      };
+      const d = deps(runner, { interactive: true, startEditor: async () => fakeEditor(), select: async (s) => s });
+      assert.equal(await runRecording({ url: "http://a/", output: path.join(dir, "o.json") }, d), 0);
+      assert.deepEqual([...runner.open], ["page"]);
+      assert.equal(runner.calls.switched.at(-1), "page");
     });
 
     for (const [name, args, interactive] of [
@@ -405,6 +420,86 @@ describe("record command", function () {
     const d = deps(runner, { waitForStop: () => new Promise((r) => setTimeout(() => ((stopped = true), r()), 50)) });
     assert.equal(await runRecording({ url: "http://a/", output, quiet: true }, d), 0);
     assert.ok(tries > 1, `tries: ${tries}`);
+    assert.equal(
+      d.state.err,
+      "Couldn't collect the last steps: the page didn't answer. The saved test may be missing them.\n"
+    );
+    assert.ok(fs.existsSync(output));
+  });
+
+  // A runner whose page sends events over the channel; `send` delivers one.
+  function channelRunner() {
+    const runner = fakeRunner([]);
+    let handler;
+    runner.scriptAddPreloadScript = async () => {};
+    runner.sessionSubscribe = async () => {};
+    runner.on = (_name, fn) => (handler = fn);
+    runner.send = (event) =>
+      handler({ channel: "doc-detective-recorder", data: { type: "string", value: JSON.stringify(event) } });
+    return runner;
+  }
+
+  it("keeps sent events when the page's drain fails, with no warning after a later success", async function () {
+    const runner = channelRunner();
+    let stopped = false;
+    let failures = 0;
+    const execute = runner.execute;
+    // The first drain after Stop fails; the retry succeeds.
+    runner.execute = async (script) => {
+      if (stopped && failures++ === 0) throw new Error("page is navigating");
+      return execute(script);
+    };
+    const output = path.join(dir, "o.json");
+    const d = deps(runner, {
+      waitForStop: () =>
+        new Promise((r) =>
+          setTimeout(() => {
+            runner.send(EVENTS[0]);
+            runner.send(EVENTS[1]);
+            stopped = true;
+            r();
+          }, 30)
+        ),
+    });
+    assert.equal(await runRecording({ url: "http://a/", output, quiet: true }, d), 0);
+    assert.deepEqual(JSON.parse(fs.readFileSync(output, "utf8")).tests[0].steps, [
+      { goTo: "http://a/" },
+      { click: { elementText: "Go" } },
+    ]);
+    assert.equal(d.state.err, undefined);
+  });
+
+  const NO_CHANNEL =
+    "Couldn't open the event channel to Chrome, so a form that submits to another site may lose its last click.";
+
+  it("warns once when the event channel can't be opened", async function () {
+    const d = deps(fakeRunner([EVENTS]));
+    await runRecording({ url: "http://a/", output: path.join(dir, "o.json") }, d);
+    assert.equal(d.state.err.split(NO_CHANNEL).length - 1, 1, d.state.err);
+  });
+
+  it("doesn't warn about the channel when it opens", async function () {
+    const runner = channelRunner();
+    runner.url = async () => runner.send(EVENTS[0]);
+    const d = deps(runner);
+    await runRecording({ url: "http://a/", output: path.join(dir, "o.json") }, d);
+    assert.ok(!d.state.err.includes(NO_CHANNEL), d.state.err);
+  });
+
+  it("warns that the last steps may be missing when Chrome closes", async function () {
+    const runner = fakeRunner([EVENTS]);
+    let closed = false;
+    const execute = runner.execute;
+    runner.execute = async (script) => {
+      if (closed) throw new Error("no such window");
+      const result = await execute(script);
+      closed = true; // Chrome closes after the first poll.
+      return result;
+    };
+    runner.getWindowHandles = async () => (closed ? [] : ["w"]);
+    const output = path.join(dir, "o.json");
+    const d = deps(runner, { waitForStop: () => new Promise(() => {}) });
+    assert.equal(await runRecording({ url: "http://a/", output, quiet: true }, d), 0);
     assert.equal(
       d.state.err,
       "Couldn't collect the last steps: the page didn't answer. The saved test may be missing them.\n"
