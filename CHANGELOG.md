@@ -1,3 +1,12 @@
+## [5.13.1](https://github.com/doc-detective/doc-detective/compare/v5.13.0...v5.13.1) (2026-12-10)
+
+### Bug Fixes
+
+* **record:** keep the requested viewport as the held size if the read fails ([5de7c12](https://github.com/doc-detective/doc-detective/commit/5de7c126b583634f16f42f569999184ecf326184))
+* **record:** take the held size from the hold itself ([e76230b](https://github.com/doc-detective/doc-detective/commit/e76230b577038520a83c5e511d1d6208d6360230))
+* **record:** wait for Chrome's sharing bar to leave before shrinking the window ([be5e9e9](https://github.com/doc-detective/doc-detective/commit/be5e9e943b954221c6fc837abe66d5fbacc10881))
+* **record:** wait on the page's realized size under the sharing bar ([8337596](https://github.com/doc-detective/doc-detective/commit/8337596fe6c6a80d3e7fb119627c379b9c2f2b51))
+
 ## [5.13.0](https://github.com/doc-detective/doc-detective/compare/v5.12.0...v5.13.0) (2026-12-10)
 
 ### Features
