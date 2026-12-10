@@ -1,5 +1,5 @@
 ---
-status: proposed
+status: accepted
 date: 2026-12-10
 decision-makers: hawkeyexl
 ---
@@ -25,12 +25,14 @@ option B.
 A spike on Windows (below) disproved reason 2. The element under a click carries the same
 `AutomationId`, `Name`, and control type that the Windows app driver's page source carries. Those
 are exactly the fields ADR 01271 maps to `elementId` and `elementAria`. Reason 1 still holds, and
-this ADR accepts it as the price. Reason 3 is half true. Android and iOS get no observer here,
-but the emulator's touchscreen and the Simulator window can be read from the host.
+this ADR accepts it as the price. Reason 3 is half true. Android gets no observer here, but the
+emulator's touchscreen can be read from the host.
 
-How does `doc-detective record` capture the user's clicks and typing in a native app, on Windows,
-macOS, Android, and iOS? The result must be the same steps, locators, and Recorder window that
-`inspect` produces.
+How does `doc-detective record` capture the user's clicks and typing in a native app? The result
+must be the same steps, locators, and Recorder window that `inspect` produces.
+
+This ADR implements recording on Windows and on Android emulators. macOS and iOS are deferred to a
+later ADR. Their research and decisions so far are kept under "Deferred: macOS and iOS".
 
 ## Decision Drivers
 
@@ -56,8 +58,8 @@ Within A, each platform has its own choice. They're listed under "Per platform" 
 
 ## Decision Outcome
 
-Chosen option: **A**. It's the only option that sees what the user does, and names the element
-with the platform's own identifiers.
+Chosen option: **A**, on Windows and on Android emulators. It's the only option that sees what the
+user does, and names the element with the platform's own identifiers.
 
 ### How it fits with `inspect`
 
@@ -84,15 +86,67 @@ belongs to the surface's windows. That covers the Recorder window, the terminal,
 
 When the test has more than one surface, every element step gets `surface`, as in ADR 01271.
 
+### Helper event shape
+
+The Windows helper writes these objects to stdout, one JSON object per line, in UTF-8. Android has
+no helper process. Its Node code builds the same objects from `getevent` and the page source, so
+one consumer handles both platforms. The shape is internal, not a public interface.
+
+`element` is ADR 01271's tree shape without `ref`, `testId`, and `children`. Points and `bounds`
+are physical screen pixels on Windows and device pixels on Android.
+
+```jsonc
+// Once, when the hooks are installed (Windows) or getevent is streaming (Android).
+{"event":"ready"}
+
+// A click or tap inside the surface's windows.
+{"event":"click","x":1312,"y":840,
+ "element":{"role":"Pane","name":"Select","text":"Select","id":"103",
+            "bounds":{"x":1290,"y":826,"width":110,"height":34}}}
+
+// The focused field's value after it changed. Windows: UIA value-changed or text-changed.
+// Android: the page source's `text` after typing pauses.
+{"event":"input","value":"!abc",
+ "element":{"role":"Edit","name":"Characters to copy :","text":"!abc","id":"104",
+            "bounds":{"x":820,"y":1180,"width":600,"height":34}}}
+
+// A password field: no `value` key, and the element's `text` is null. The helper never reads it.
+{"event":"input","password":true,
+ "element":{"role":"android.widget.EditText","name":"Device password","text":null,
+            "id":"com.android.settings:id/password_entry",
+            "bounds":{"x":63,"y":980,"width":954,"height":147}}}
+
+// Enter, Tab, or Escape only. `element` is the focused element, or null when nothing in the
+// surface has focus.
+{"event":"key","key":"Enter","element":{"role":"Edit","name":"Characters to copy :","text":"!abc","id":"104",
+                                        "bounds":{"x":820,"y":1180,"width":600,"height":34}}}
+
+// Windows only, once per window: a click landed in a window of an elevated process.
+{"event":"elevated","window":"Registry Editor"}
+
+// The helper can't continue. It exits non-zero after this line.
+{"event":"error","message":"Couldn't install the mouse hook."}
+```
+
+The recorder writes commands to the Windows helper's stdin, one JSON object per line:
+
+| Command | Effect |
+|---|---|
+| `{"command":"windows","handles":[1180342, 66930]}` | The surface's top-level window handles. Sent at start and whenever they change. The helper keeps an event only when its element's top-level window is one of them. |
+| `{"command":"pause"}` | Stop emitting events, during **Run and add**. |
+| `{"command":"resume"}` | Emit events again. |
+| `{"command":"stop"}` | Remove the hooks and exit 0. Closing stdin does the same. |
+
 ### Per platform
 
 | Platform | Clicks | Typing | Secure fields | Permission | Helper |
 |---|---|---|---|---|---|
 | Windows | Low-level mouse hook, then UI Automation `ElementFromPoint` | UIA value-changed and text-changed events on the focused element. The keyboard hook reports only Enter, Tab, and Escape. | UIA `IsPassword` | None | PowerShell script with inline C#, shipped in the npm package |
-| macOS | Listen-only `CGEventTap`, then `AXUIElementCopyElementAtPosition` | `AXObserver` value-changed notifications. The tap reports only Return, Tab, and Escape. | `AXSecureTextField` subrole. Secure Event Input also hides keys from taps. | Accessibility and Input Monitoring, for the app that runs Doc Detective | Swift source in the npm package, built on first use with `swiftc` |
 | Android emulator | `adb shell getevent` on the touchscreen, then a hit-test of the UiAutomator2 page source | Page source `text` of the focused field after typing pauses. On-device `getevent` filtering passes only Enter, Tab, and Escape. | Page source `password="true"` | None beyond adb | None. Uses adb and the Appium session the surface already has. |
-| iOS Simulator | The macOS tap, on the Simulator window, then a hit-test of the XCUITest page source | Page source `value` after typing pauses. The tap reports only Return, Tab, and Escape. | `XCUIElementTypeSecureTextField` | Accessibility and Input Monitoring, as on macOS | The macOS helper |
-| iOS device | Not supported | | | | |
+
+Every other target is a usage error, exit 2: `--app` on macOS or Linux without `--platform android`,
+`--platform ios`, and an Android device that isn't an emulator. The message is in the messages
+table below.
 
 #### Windows
 
@@ -108,39 +162,11 @@ driver, NovaWindows, already runs on PowerShell and UI Automation, so nothing ne
 - An app running as administrator can't be read from a normal process. The helper reports that
   once, and records nothing from it.
 - A Group Policy that forces `AllSigned` blocks the script. NovaWindows has the same limit.
+- Recording needs the interactive desktop. Without one, `record --app` fails with the "needs a
+  display" message.
 
 A .NET single-file helper was the alternative. It needs a signed binary, a download, and
 SmartScreen trust, and gains nothing the spike needed.
-
-#### macOS
-
-The helper is one Swift file, `src/recorder/native/macos.swift`, shipped in the npm package. On
-first use the recorder builds it with `swiftc` from the Xcode command-line tools. The binary goes
-in the cache directory, keyed by the source's sha256, so an upgrade rebuilds it once.
-
-- No Apple Developer ID is needed. The linker ad-hoc signs the binary, which Apple Silicon
-  requires. A file built locally has no quarantine attribute, so Gatekeeper doesn't check it.
-- macOS grants Accessibility and Input Monitoring to the responsible process. For a child process
-  that's the terminal or IDE that launched Doc Detective. The Mac2 app driver already needs
-  Accessibility there.
-- Because the grant belongs to the terminal, a rebuilt helper keeps it. The helper's own ad-hoc
-  signature changes with each build, so a grant to the helper itself would be lost. The recorder
-  therefore always spawns it as a child, never through `open` or launchd.
-- The helper calls `CGRequestListenEventAccess()` once, which shows the system prompt. Some macOS
-  versions need the terminal restarted after the grant.
-- The tap and AX positions are both global display points, top-left origin. Retina scaling doesn't
-  enter.
-
-Two other routes need no Developer ID, and both lose:
-
-- A prebuilt binary, downloaded. Without notarization it still runs, because a download by Node
-  carries no quarantine attribute. But Doc Detective would publish an unsigned executable, and any
-  browser download of it would be blocked.
-- JXA through `osascript`. Its Objective-C bridge can't create the C function pointers that
-  `CGEventTapCreate` and `AXObserverCreate` take as callbacks. So it can't tap events or observe
-  values.
-
-The command-line tools are a one-time `xcode-select --install`. iOS users already have Xcode.
 
 #### Android
 
@@ -152,8 +178,9 @@ getevent`, and the element tree from the UiAutomator2 session the surface alread
 - The recorder scales units to pixels with the axis maximum from `getevent -p` and the size from
   `wm size`. It swaps axes for the current rotation.
 - It hit-tests the latest page source from the Appium session, as the Inspect tab does for a
-  screenshot click. It refreshes the page source after every event and when idle. A tap before
-  the refresh finishes uses the previous tree, with the same note as on iOS.
+  screenshot click. It refreshes the page source after every event and when idle. A tap that
+  lands before the refresh finishes uses the previous tree. Its step shows "Checked against the
+  screen before this tap." in the Recorder window.
 - Typing comes from the page source: the focused field's `text` after typing pauses. Taps on
   the on-screen keyboard fall outside the app's tree, so they aren't clicks.
 - A field with `password="true"` is never read. Its step types a variable.
@@ -161,8 +188,11 @@ getevent`, and the element tree from the UiAutomator2 session the surface alread
   key before the stream leaves it.
 - Locators come from `resource-id`, then `content-desc`, then `text`, as in ADR 01271. The
   smallest element at the point is often a row's title, so `elementText` names the row.
-- Recording runs on the emulators `startSurface` manages. Every adb command names the emulator's
-  serial, so a phone plugged into the same machine is never touched.
+- Recording runs on emulators only, whether `startSurface` boots one or reuses one that's
+  running. An emulator's serial starts with `emulator-`. Every adb command names that serial with
+  `-s emulator-NNNN`, so a phone plugged into the same machine is never touched.
+- The emulator shows its window when the host has a display. Without one, it runs headless, and
+  `getevent` still reads every touch it receives.
 - `adb shell input` injects above the touchscreen device, so `getevent` doesn't see it. Fixtures
   send touches with the emulator console's `adb -s <emulator> emu event send` instead.
 
@@ -175,21 +205,83 @@ Two other routes were tried, and both lose:
   build, a signing key, and an install on the emulator. A debug signature would do for emulators,
   with an uninstall before each reinstall. The `getevent` route needs none of that.
 
-#### iOS
+### Deferred: macOS and iOS
 
-iOS has no accessibility observer one app can use on another. So recording works on the Simulator
-only.
+This ADR doesn't implement recording on macOS or iOS. `record --app` on a macOS host without
+`--platform android`, and `record --platform ios`, fail with the usage error in the messages table.
+The research below is the plan for a later ADR, which will amend this one's interface.
+
+| Platform | Clicks | Typing | Secure fields | Permission | Helper |
+|---|---|---|---|---|---|
+| macOS | Listen-only `CGEventTap`, then `AXUIElementCopyElementAtPosition` | `AXObserver` value-changed notifications. The tap reports only Return, Tab, and Escape. | `AXSecureTextField` subrole. Secure Event Input also hides keys from taps. | Accessibility and Input Monitoring, for the app that runs Doc Detective | Swift source in the npm package, built on first use with `swiftc` |
+| iOS Simulator | The macOS tap, on the Simulator window, then a hit-test of the XCUITest page source | Page source `value` after typing pauses. The tap reports only Return, Tab, and Escape. | `XCUIElementTypeSecureTextField` | Accessibility and Input Monitoring, as on macOS | The macOS helper |
+| iOS device | Not planned | | | | |
+
+#### macOS plan
+
+The helper would be one Swift file, `src/recorder/native/macos.swift`, shipped in the npm package.
+On first use the recorder would build it with `swiftc` from the Xcode command-line tools. The binary
+would go in the cache directory, keyed by the source's sha256, so an upgrade rebuilds it once.
+
+- No Apple Developer ID is needed. The linker ad-hoc signs the binary, which Apple Silicon
+  requires. A file built locally has no quarantine attribute, so Gatekeeper doesn't check it.
+- macOS grants Accessibility and Input Monitoring to the responsible process. For a child process
+  that's the terminal or IDE that launched Doc Detective. The Mac2 app driver already needs
+  Accessibility there.
+- Because the grant belongs to the terminal, a rebuilt helper keeps it. The helper's own ad-hoc
+  signature changes with each build, so a grant to the helper itself would be lost. The recorder
+  would therefore always spawn it as a child, never through `open` or launchd.
+- The helper would call `CGRequestListenEventAccess()` once, which shows the system prompt. Some
+  macOS versions need the terminal restarted after the grant.
+- The tap and AX positions are both global display points, top-left origin. Retina scaling doesn't
+  enter.
+- In password naming, the macOS `id` is the element's `identifier`.
+
+Two other routes need no Developer ID, and both lose:
+
+- A prebuilt binary, downloaded. Without notarization it still runs, because a download by Node
+  carries no quarantine attribute. But Doc Detective would publish an unsigned executable, and any
+  browser download of it would be blocked.
+- JXA through `osascript`. Its Objective-C bridge can't create the C function pointers that
+  `CGEventTapCreate` and `AXObserverCreate` take as callbacks. So it can't tap events or observe
+  values.
+
+The command-line tools are a one-time `xcode-select --install`. iOS users already have Xcode.
+
+#### iOS plan
+
+iOS has no accessibility observer one app can use on another. So recording would work on the
+Simulator only.
 
 - The macOS helper taps clicks and keys on the Simulator window.
 - It maps the click to device points. It subtracts the device screen's frame in the window, then
   scales by device width over frame width. The frame is read on every click, since the window can
   be resized.
-- The recorder hit-tests the latest XCUITest page source at that point, as the Inspect tab does
-  for a screenshot click. It refreshes the page source after every event and when idle.
-- A tap that lands before the refresh finishes uses the previous tree. Its step shows "Checked
-  against the screen before this tap." in the Recorder window.
+- The recorder hit-tests the latest XCUITest page source at that point, as on Android.
+- In password naming, the iOS `id` is the element's `name`.
 
-A real device fails at start with the message below.
+#### Messages the later ADR proposes
+
+| When | Message | Exit |
+|---|---|---|
+| macOS Accessibility not granted | ``Couldn't record `<app>`: macOS Accessibility permission isn't granted. Open System Settings → Privacy & Security → Accessibility, enable the app that runs Doc Detective, then rerun.`` | 2 |
+| macOS Input Monitoring not granted | ``Couldn't record `<app>`: macOS Input Monitoring permission isn't granted. Open System Settings → Privacy & Security → Input Monitoring, enable the app that runs Doc Detective, then restart it and rerun.`` | 2 |
+| macOS without the Xcode command-line tools | ``Couldn't build the macOS app recorder: it needs the Xcode command-line tools. Run `xcode-select --install`, then rerun.`` | 2 |
+| `swiftc` fails | ``Couldn't build the macOS app recorder. <first compiler error>.`` | 2 |
+| `--platform ios` with a real device | ``Couldn't record on `<device>`: recording works on iOS simulators only.`` | 2 |
+
+#### Confirmation the later ADR needs
+
+- `test/recorder-macos-build.test.js`: the build is keyed by source hash, reused when present, and
+  reports missing command-line tools.
+- `test/recorder-ios-mapping.test.js`: Simulator window points map to device points across window
+  sizes.
+- On a Mac, before that ADR is accepted: build the helper with `swiftc`, grant the terminal, and
+  rebuild. The grant must survive the rebuild.
+- Fixtures: TextEdit through `test/core-artifacts/cli/record-app.spec.json`, and
+  `test/core-artifacts/apps-ios/record-ios.spec.json` on the Simulator. GitHub-hosted macOS
+  runners don't grant Accessibility or Input Monitoring to the runner's terminal, so both would
+  skip there.
 
 ### Password fields, on web pages and in apps
 
@@ -200,8 +292,8 @@ then share one variable, and nothing tells the user to set it.
 This ADR changes that for `record <url>` and `record --app` alike. The first password field still
 types `$PASSWORD`. Each later password field gets its own variable, named from the field:
 
-1. Take the field's `id`: the web `id`, `AutomationId`, the macOS `identifier`, the part of the
-   Android `resource-id` after `:id/`, or the iOS `name`. Skip an `id` made only of digits.
+1. Take the field's `id`: the web `id`, `AutomationId`, or the part of the Android `resource-id`
+   after `:id/`. Skip an `id` made only of digits.
 2. Without a usable `id`, take its name: the web `name` attribute, else the accessible name.
 3. Split camelCase words, turn each run of other characters into `_`, and uppercase the result.
 4. Add `_PASSWORD` unless the result already contains `PASSWORD`. Use `PASSWORD` when nothing is
@@ -244,24 +336,23 @@ commands use the same names, values, and messages.
 | Argument or flag | Type | Default | Effect |
 |---|---|---|---|
 | `[url]` | string | none | Page to record, as before. |
-| `--app <app>` | string | none | Starts this app and records it, as `startSurface`'s `app`: a path, AUMID, bundle ID, or package. |
-| `--device <name>` | string | the context's default device | Android emulator or iOS simulator to use, as `startSurface`'s `device.name`. Needs `--app`. |
-| `--platform <platform>` | `android` or `ios` | none | Mobile platform for `--app`, as `startSurface`'s `device.platform`. Needs `--app`. |
+| `--app <app>` | string | none | Starts this app and records it, as `startSurface`'s `app`: a Windows path or AUMID, or an Android package with `--platform android`. |
+| `--device <name>` | string | the context's default device | Android emulator to use, as `startSurface`'s `device.name`. Needs `--app`. |
+| `--platform <platform>` | `android` or `ios` | none | Mobile platform for `--app`, as `startSurface`'s `device.platform`. Needs `--app`. `record` records `android`. `ios` is a usage error. |
 
 `inspect`, with the rows ADR 01271 already has (`[url]`, `--app`, `-o`, `--stdio`):
 
 | Flag | Type | Default | Effect |
 |---|---|---|---|
-| `--device <name>` | string | the context's default device | As `record`'s `--device`. Needs `--app`. |
-| `--platform <platform>` | `android` or `ios` | none | As `record`'s `--platform`. Needs `--app`. |
+| `--device <name>` | string | the context's default device | Android emulator or iOS simulator to use, as `startSurface`'s `device.name`. Needs `--app`. |
+| `--platform <platform>` | `android` or `ios` | none | Mobile platform for `--app`, as `startSurface`'s `device.platform`. Needs `--app`. |
 
 Under `inspect --stdio`, a `start` request with a full `startSurface` value still covers anything
 the flags can't say.
 
 For `record`, `[url]` and `--app` combine into one test with two surfaces. One of them is
 required. Every other flag (`-o`, `-y`, `--replay`, `--no-editor`, `--quiet`, `--json`) works as in
-ADRs 01269 and 01270. Recording an app always shows its window. A headless emulator setting is
-ignored.
+ADRs 01269 and 01270.
 
 The saved spec is an ordinary v3 spec. The first step starts the app:
 
@@ -286,8 +377,7 @@ With `--json`, `record` prints one object, for web pages and apps:
 { "output": "/work/sign-up.spec.json", "steps": 5, "variables": ["PASSWORD", "CONFIRM_PASSWORD"] }
 ```
 
-The helpers' JSON-lines events are internal and aren't a public interface. The programmatic API
-doesn't change.
+The programmatic API doesn't change.
 
 #### Messages
 
@@ -300,16 +390,11 @@ Stderr unless noted. Exit codes follow ADR 01146: `2` when the CLI couldn't proc
 | Neither `[url]` nor `--app` | ``Couldn't start recording: give a URL or `--app`.`` | 2 |
 | `--device` or `--platform` without `--app` | ``Couldn't start recording: `--device` and `--platform` need `--app`.`` (`inspect`: ``Couldn't start inspecting: `--device` and `--platform` need `--app`.``) | 2 |
 | `--platform` isn't `android` or `ios` | ``error: option '--platform <platform>' argument '<value>' is invalid. Allowed choices are android, ios.``, from commander, for both commands | 2 |
-| `--app` on a host other than Windows or macOS, with no `--platform` | ``Couldn't record `<app>`: app recording runs on Windows and macOS, and on Android emulators and iOS simulators.`` | 2 |
-| No display | ``Couldn't record `<app>`: recording an app needs a display, and none is available.`` | 2 |
-| macOS Accessibility not granted | ``Couldn't record `<app>`: macOS Accessibility permission isn't granted. Open System Settings → Privacy & Security → Accessibility, enable the app that runs Doc Detective, then rerun.`` | 2 |
-| macOS Input Monitoring not granted | ``Couldn't record `<app>`: macOS Input Monitoring permission isn't granted. Open System Settings → Privacy & Security → Input Monitoring, enable the app that runs Doc Detective, then restart it and rerun.`` | 2 |
-| `--platform ios` with a real device | ``Couldn't record on `<device>`: recording works on iOS simulators only.`` | 2 |
-| macOS without the Xcode command-line tools | ``Couldn't build the macOS app recorder: it needs the Xcode command-line tools. Run `xcode-select --install`, then rerun.`` | 2 |
-| `swiftc` fails | ``Couldn't build the macOS app recorder. <first compiler error>.`` | 2 |
+| `--app` on a host other than Windows with no `--platform`, `--platform ios`, or an Android device that isn't an emulator | ``Couldn't start recording: recording an app works on Windows and on Android emulators.`` | 2 |
+| Windows with no interactive desktop | ``Couldn't record `<app>`: recording an app needs a display, and none is available.`` | 2 |
 | Android touch input can't be read | ``Couldn't record on `<device>`: Doc Detective couldn't read the emulator's touchscreen.`` | 2 |
 | The helper stops mid-recording | ``Couldn't keep recording `<app>`: the recorder stopped. The steps so far are kept.`` Then the save flow. | per the save |
-| A click lands in an app running as administrator (Windows, once) | ``Couldn't record clicks in `<window>`: it runs as administrator and Doc Detective doesn't. Run the terminal as administrator to record it.`` | none |
+| A click lands in an app running as administrator (Windows, once per window) | ``Couldn't record clicks in `<window>`: it runs as administrator and Doc Detective doesn't. Run the terminal as administrator to record it.`` | none |
 | The surface can't start | the `startSurface` step's own failure message | 2 |
 | Saved with one password field (also with `--quiet`) | ``Set `PASSWORD` before you run the test. The recording kept no password, so its step types that variable. Set it in your shell or in the project's `.env` file.`` | 0 |
 | Saved with several password fields (also with `--quiet`) | ``Set `PASSWORD` and `CONFIRM_PASSWORD` before you run the test. The recording kept no passwords, so their steps type those variables. Set them in your shell or in the project's `.env` file.`` Three or more join as `` `A`, `B`, and `C` ``. | 0 |
@@ -325,16 +410,18 @@ $ npx doc-detective record --app "C:\Windows\System32\charmap.exe"
 Recording. Use the app, and edit the test in the Recorder window. Save there, or press Enter here, to finish.
 Saved 3 steps to `C:\work\recording.spec.json`. Run them with `npx doc-detective run C:\work\recording.spec.json`.
 
-$ npx doc-detective record --app com.apple.TextEdit --no-editor
+$ npx doc-detective record --app "C:\Windows\System32\charmap.exe" --no-editor
 Recording. Use the app, then press Enter here or close the app to stop.
 ? Steps to keep …
-Saved 4 steps to `/work/recording.spec.json`. …
+Saved 4 steps to `C:\work\recording.spec.json`. …
+
+$ npx doc-detective record --app com.android.settings --platform android
+Recording. Use the app, and edit the test in the Recorder window. Save there, or press Enter here, to finish.
+Saved 3 steps to `/work/recording.spec.json`. …
 
 $ npx doc-detective record --app com.example.notes --platform android --device Pixel_8 -o notes.spec.json --yes
 Recording. Use the app, then press Enter here or close the app to stop.
 Saved 5 steps to `/work/notes.spec.json`. …
-
-$ npx doc-detective record --app com.example.notes --platform ios --device "iPhone 16" -o notes-ios.spec.json --yes
 
 $ npx doc-detective record https://example.com/login -o sign-in.spec.json --yes --quiet
 Saved 4 steps to `/work/sign-in.spec.json`. Run them with `npx doc-detective run /work/sign-in.spec.json`.
@@ -363,30 +450,26 @@ Couldn't start inspecting: `--device` and `--platform` need `--app`.         # e
 $ npx doc-detective record --app com.example.notes --platform web
 error: option '--platform <platform>' argument 'web' is invalid. Allowed choices are android, ios.   # exit 2
 
-$ npx doc-detective record --app com.apple.TextEdit          # no Xcode command-line tools
-Couldn't build the macOS app recorder: it needs the Xcode command-line tools. Run `xcode-select --install`, then rerun.   # exit 2
+$ npx doc-detective record --app com.apple.TextEdit                          # on macOS
+Couldn't start recording: recording an app works on Windows and on Android emulators.   # exit 2
 
-$ npx doc-detective record --app com.apple.TextEdit          # Input Monitoring not granted
-Couldn't record `com.apple.TextEdit`: macOS Input Monitoring permission isn't granted. …   # exit 2
-
-$ npx doc-detective record --app com.example.notes --platform ios --device "Pat's iPhone"
-Couldn't record on `Pat's iPhone`: recording works on iOS simulators only.   # exit 2
+$ npx doc-detective record --app com.example.notes --platform ios --device "iPhone 16"
+Couldn't start recording: recording an app works on Windows and on Android emulators.   # exit 2
 ```
 
-With `--platform`, `--app` names a mobile app: an Android package or an iOS bundle ID. If that
-app isn't on the device, `startSurface` fails with its own message, and the exit code is 2.
+With `--platform android`, `--app` names an Android package. If that app isn't on the device,
+`startSurface` fails with its own message, and the exit code is 2.
 
 ### Security and privacy
 
-- No helper records characters from a keyboard hook. Hooks and taps report only Enter or Return,
-  Tab, and Escape. Text comes from the field's value after the user types.
-- Secure fields are never read. Each platform flags them: UIA `IsPassword`, the macOS
-  `AXSecureTextField` subrole, Android `password="true"`, and iOS
-  `XCUIElementTypeSecureTextField`. The step types a variable, and the user is told to set it.
+- No helper records characters from a keyboard hook. Hooks report only Enter, Tab, and Escape.
+  Text comes from the field's value after the user types.
+- Secure fields are never read. Each platform flags them: UIA `IsPassword` and Android
+  `password="true"`. The step types a variable, and the user is told to set it.
 - Events outside the app's windows are dropped in the helper, before they reach Node. On Android,
   the emulator filters keys before they leave it.
-- The helpers run only while `record --app` runs, and write nothing but the macOS build to disk.
-  Nothing is installed on the emulator.
+- The helpers run only while `record --app` runs, and write nothing to disk. Nothing is installed
+  on the emulator.
 - Every helper ships as source in the npm package, so users can read what runs. Nothing is
   downloaded.
 
@@ -460,12 +543,11 @@ machine's other AVD wasn't booted.
 - Good: users record an app by using it, and get the same steps and locators `inspect` writes.
 - Good: typed text never passes through a keyboard hook, so no helper is a keylogger.
 - Good: Windows needs no binary and no permission. Android needs nothing installed.
-- Good: nothing is signed or hosted outside npm, so no Developer ID or signing key is needed.
-- Bad: helpers in two languages, PowerShell with C#, and Swift. Android's logic lives in Node.
-- Bad: macOS needs the Xcode command-line tools, two permissions, and possibly a terminal restart
-  after the Input Monitoring grant.
-- Bad: on iOS and Android, a fast tap can be checked against the screen before it.
-- Bad: iOS works on the Simulator only, and Android on emulators only.
+- Good: nothing is signed or hosted outside npm, so no signing key is needed.
+- Bad: a helper in PowerShell with C#. Android's logic lives in Node.
+- Bad: on Android, a fast tap can be checked against the screen before it.
+- Bad: Android works on emulators only.
+- Bad: macOS and iOS can't record yet. They get a usage error until the later ADR.
 - Bad: as on the web, a `type` step appends to a field that was filled before recording.
 - Changed for web recordings: the second and later password fields get their own variables. A
   recording with one password field still types `$PASSWORD`, as before.
@@ -475,49 +557,46 @@ machine's other AVD wasn't booted.
 
 ### Confirmation
 
-- `test/recorder-native-events.test.js`: each platform's event shape maps onto ADR 01271's tree
-  shape and a `RecorderEvent`. Events outside the app's windows are dropped. Enter, Tab, and
-  Escape fold into `type`.
+- `test/recorder-native-events.test.js`: the Windows and Android event shapes above map onto ADR
+  01271's tree shape and a `RecorderEvent`. Events outside the app's windows are dropped. Enter,
+  Tab, and Escape fold into `type`. A password `input` carries no value.
 - `test/recorder-android-touch.test.js`: `getevent -lt` lines become pixel points across axis
   ranges, screen sizes, and rotations. Hit-testing picks the smallest element. A field with
-  `password="true"` is never read.
+  `password="true"` is never read. Every adb call names `-s emulator-NNNN`.
 - `test/recorder-steps.test.js`: the first password field types `$PASSWORD`. Then the naming rule,
   every row of its table, digits-only ids, collisions with `PASSWORD`, and one field reused. Web
   and app password events give the same steps.
 - `test/recorder-native-session.test.js`: against a fake helper, the helper pauses during
-  **Run and add**, and a helper crash keeps the steps.
-- `test/recorder-macos-build.test.js`: the build is keyed by source hash, reused when present, and
-  reports missing command-line tools with the message above.
+  **Run and add**, and a helper crash keeps the steps. The recorder resends the `windows` command
+  when the surface's windows change.
 - `test/recorder-command.test.js` and `test/inspect-command.test.js`: the new flags on both
-  commands, every message above, the variables message with and without `--quiet`, `variables` in
-  `--json`, and the exit codes.
-- `test/recorder-ios-mapping.test.js`: Simulator window points map to device points across window
-  sizes.
-- On a Mac, before this ADR is accepted: build the helper with `swiftc`, grant the terminal, and
-  rebuild. The grant must survive the rebuild.
+  commands, every message above, and the exit codes. The unsupported-target error covers macOS,
+  Linux, `--platform ios`, and a non-emulator Android device. The variables message prints with
+  and without `--quiet`, and `--json` carries `variables`.
 - Fixtures, each PASS or SKIPPED:
-  - `test/core-artifacts/cli/record-app.spec.json`, `runOn` Windows: a script starts
-    `record --app` on Character Map with `--yes`. It clicks and types with `SendInput`, then sends
-    Enter. `runShell` checks the saved steps' locators and that no typed password is in the
-    file, then replays. The same spec runs TextEdit on macOS.
-  - `test/core-artifacts/apps-android/record-android.spec.json`: an emulator, taps through
-    `adb -s <emulator> emu event send`, on the Linux job that already runs Android app surfaces.
-    It covers a row click, Settings search, and the screen-lock password field's variable.
+  - `test/core-artifacts/cli/record-app.spec.json`, in the `general` bundle. One test is `runOn`
+    Windows: a script starts `record --app` on Character Map with `--yes`. It clicks and types with
+    `SendInput`, then sends Enter. `runShell` checks the saved steps' locators and that no typed
+    password is in the file, then replays. Another test is `runOn` macOS and Linux: it asserts the
+    unsupported-target message and exit 2.
+  - `test/core-artifacts/apps-android/record-android.spec.json`, `runOn` platform `android`. It
+    runs on the Linux KVM legs that already run `apps-android` (`fixtures-android-reuse` and the
+    managed-boot leg in `.github/workflows/fixtures.yml`), which require a PASS. Taps go through
+    `adb -s <emulator> emu event send`. It covers a row click, Settings search, and the screen-lock
+    password field's variable. The general matrix SKIPs it, as it does every `apps-android` spec.
   - `test/core-artifacts/cli/record.spec.json` gains a password field on the local test page. It
     checks the step's variable, the stderr message, and `variables` in `--json`.
-  - `test/core-artifacts/apps-ios/record-ios.spec.json`: the Simulator on macOS.
-  - The macOS and iOS fixtures are SKIPPED on GitHub-hosted runners, which don't grant
-    Accessibility or Input Monitoring. They run on a Mac where the runner's terminal has both.
 - Never Notepad in tests: on Windows 11 it hands off to the Store app, which may hold the user's
   own windows.
 
 ### Documentation impact
 
 Yes. The CLI reference gains `--app`, `--device`, and `--platform` on `record`, `--device` and
-`--platform` on `inspect`, and the new messages. The journey page from ADR 01271 gains "Record yourself using the app". It serves Wren
-(W1, W3), with a permissions section for macOS. Priya (P1) gets the CI notes: which runners can
-record, and why macOS fixtures skip. The recording page for web pages changes too. It explains
-password variables and how to set them in the shell, `.env`, or CI secrets.
+`--platform` on `inspect`, and the new messages. The journey page from ADR 01271 gains "Record
+yourself using the app", for Windows and Android emulators. It serves Wren (W1, W3). Priya (P1)
+gets the CI notes: Windows runners record Windows apps, and Linux runners with KVM record Android.
+The recording page for web pages changes too. It explains password variables and how to set them in
+the shell, `.env`, or CI secrets.
 
 ## Pros and Cons of the Options
 
@@ -526,8 +605,8 @@ password variables and how to set them in the shell, `.env`, or CI secrets.
 - Good: sees the user's own actions, and names elements with the identifiers the drivers replay.
 - Good: typed values come from controls, so passwords can be skipped by the platform's own flag.
 - Bad: one helper per desktop platform.
-- Neutral: on Android and iOS, A falls back to B's hit-test, because no observer works there with
-  the Appium session attached.
+- Neutral: on Android, A falls back to B's hit-test, because no observer works there with the
+  Appium session attached.
 
 ### B. Coordinates plus page-source hit-test everywhere
 
