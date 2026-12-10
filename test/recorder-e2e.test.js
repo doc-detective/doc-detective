@@ -246,4 +246,25 @@ describe("recorder end to end", function () {
     assert.ok(!("elementAria" in clicks[2]), JSON.stringify(clicks[2]));
     assert.ok(!events.some((e) => "ref" in e || "candidates" in e), "internal fields leaked");
   });
+
+  // ADR 01270: a pick's match counts are what the runner's find counts.
+  it("counts a pick's matches with the runner's find", async function () {
+    const { runner, cleanup } = await getRunner({ headless: true });
+    const picks = [];
+    try {
+      await runner.url(`${base}/finder.html`);
+      await drainPage(runner);
+      for (const n of [1, 3]) {
+        await runner.execute("window.__ddRecorder.pick()");
+        await (await runner.$(`button:nth-of-type(${n})`)).click();
+        picks.push(...(await drainPage(runner)).filter((e) => e.type === "pick"));
+      }
+    } finally {
+      await cleanup();
+    }
+    const count = (pick, kind) => pick.element.locators.find((l) => l.kind === kind).matches;
+    assert.equal(count(picks[0], "text"), 1, "the hidden twin counted");
+    assert.equal(count(picks[1], "aria"), 2, "the other accessible name didn't count");
+    assert.ok(!picks.some((e) => "ref" in e), "internal fields leaked");
+  });
 });

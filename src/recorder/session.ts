@@ -41,12 +41,21 @@ export async function checkLocators(runner: any, events: any[]): Promise<Recorde
     const { ref, candidates } = event;
     delete event.ref;
     delete event.candidates;
-    if (!ref || !Array.isArray(candidates)) continue;
+    if (!ref) continue;
     const target = await runner
       .execute((r: string) => (window as any).__ddRecorder?.take(r) ?? null, ref)
       .catch(() => null);
     if (!target?.[ELEMENT_KEY]) continue;
     find ??= (await import("../core/tests/findStrategies.js")).findElementByCriteria;
+    // A pick (ADR 01270): every locator's count is the runner's.
+    if (event.type === "pick") {
+      for (const l of event.element?.locators ?? []) {
+        const found = await find({ ...l.locator, driver: runner, timeout: 0, all: true }).catch(() => ({}));
+        l.matches = found.elements?.length ?? 0;
+      }
+      continue;
+    }
+    if (!Array.isArray(candidates)) continue;
     // ponytail: one runner find per candidate, so an `elementAria` candidate
     // scans every element's accessible name, as a find step would.
     for (const locator of candidates) {
