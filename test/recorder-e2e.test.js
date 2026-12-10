@@ -20,6 +20,7 @@ const PAGES = {
   "/cancel.html": `<!doctype html><title>Cancel</title>
     <form onsubmit="event.preventDefault()"><input id="f"></form>
     <form><input id="g"><input id="h"></form>
+    <form><input id="k"><input type="image" alt="Go" disabled></form>
     <a href="/two.html" onclick="event.preventDefault(); setTimeout(() => (location = '/two.html?n=T'), 50)">Stay</a>`,
   "/literal.html": `<!doctype html><title>Literal</title>
     <input id="t" oninput="echo.textContent='T='+this.value"><p id="echo"></p>`,
@@ -159,6 +160,9 @@ describe("recorder end to end", function () {
       // Two text fields and no submit button: Enter doesn't submit.
       await (await runner.$("#g")).click();
       await runner.keys(["y", ""]);
+      // Its default button is a disabled image input: Enter doesn't submit.
+      await (await runner.$("#k")).click();
+      await runner.keys(["z", ""]);
       await (await runner.$("a")).click();
       await runner.waitUntil(async () => (await runner.getUrl()).includes("n=T"));
       events = await drainPage(runner);
@@ -170,6 +174,8 @@ describe("recorder end to end", function () {
     assert.equal(key.navigates, false, JSON.stringify(key));
     const enterG = events.find((e) => e.type === "key" && e.locator?.elementId === "g");
     assert.equal(enterG.navigates, false, JSON.stringify(enterG));
+    const enterK = events.find((e) => e.type === "key" && e.locator?.elementId === "k");
+    assert.equal(enterK.navigates, false, JSON.stringify(enterK));
     assert.equal(click.navigates, false, JSON.stringify(click));
     assert.deepEqual(buildSpec(events, `${base}/cancel.html`).tests[0].steps.slice(-2), [
       { click: { elementText: "Stay" } },

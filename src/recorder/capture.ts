@@ -180,11 +180,12 @@ export function installRecorder(emit?: (event: any) => void): void {
     const form = field.form;
     if (field.tagName !== "INPUT" || !form) return false;
     const controls: any[] = Array.from(form.elements);
-    const button = controls.find(
-      (c) =>
-        (c.tagName === "BUTTON" && (c.getAttribute("type") || "submit").toLowerCase() === "submit") ||
-        (c.tagName === "INPUT" && /^(submit|image)$/i.test(c.type))
-    );
+    // `form.elements` leaves out image inputs, so look for the default
+    // button among every submit control the form owns, in tree order.
+    const button = Array.from(document.querySelectorAll("button, input[type=submit], input[type=image]")).find(
+      (c: any) =>
+        c.form === form && (c.tagName !== "BUTTON" || (c.getAttribute("type") || "submit").toLowerCase() === "submit")
+    ) as any;
     if (button) return !button.disabled;
     const blocking = /^(text|search|url|tel|email|password|date|month|week|time|datetime-local|number)$/i;
     return controls.filter((c) => c.tagName === "INPUT" && blocking.test(c.type)).length === 1;
