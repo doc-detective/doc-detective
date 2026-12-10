@@ -62,13 +62,17 @@ describe("recorder extension build", function () {
 
   // background.js in a VM with fake chrome APIs. `tabMessage` answers
   // chrome.tabs.sendMessage.
-  function loadBackground({ store = { tabId: null, events: [] }, tabMessage = async () => ({ ok: true }), get } = {}) {
+  // `failWrites`: how many of the next storage writes reject.
+  function loadBackground({ store = { tabId: null, events: [] }, tabMessage = async () => ({ ok: true }), get, failWrites = 0 } = {}) {
     let listener;
     const chrome = {
       storage: {
         session: {
           get: async (defaults) => (get ? get(defaults, store) : { ...defaults, ...store }),
-          set: async (value) => (store = { ...store, ...value }),
+          set: async (value) => {
+            if (failWrites-- > 0) throw new Error("quota");
+            store = { ...store, ...value };
+          },
         },
       },
       runtime: { onMessage: { addListener: (fn) => (listener = fn) } },
@@ -90,6 +94,23 @@ describe("recorder extension build", function () {
     const reply = await bg.send({ type: "dd-start", tabId: 7 });
     assert.equal(reply.error, "Couldn't start recording on this page. Reload the page, then click Start recording again.");
     assert.equal(bg.store().tabId, null);
+  });
+
+  const STORAGE_ERROR = "Couldn't read or save the recording.";
+
+  it("answers a failed start write with an error, and Stop and dd-get still work", async function () {
+    const bg = loadBackground({ failWrites: 1 });
+    assert.deepEqual(await bg.send({ type: "dd-start", tabId: 7 }), { error: STORAGE_ERROR });
+    assert.deepEqual(await bg.send({ type: "dd-stop" }), null);
+    assert.equal((await bg.send({ type: "dd-get" })).tabId, null);
+  });
+
+  it("answers a dropped event and a failed stop write with an error", async function () {
+    const bg = loadBackground({ store: { tabId: 7, events: [] }, failWrites: 2 });
+    assert.deepEqual(await bg.send({ type: "dd-event", event: { type: "click" } }), { error: STORAGE_ERROR });
+    assert.deepEqual(await bg.send({ type: "dd-stop" }), { error: STORAGE_ERROR });
+    assert.deepEqual(await bg.send({ type: "dd-stop" }), null);
+    assert.deepEqual(await bg.send({ type: "dd-get" }), { tabId: null, events: [], pick: null });
   });
 
   it("starts recording when the page's recorder answers", async function () {
