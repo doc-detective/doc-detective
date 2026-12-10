@@ -155,7 +155,9 @@ describe("record command", function () {
         return base(script);
       };
       runner.url = async (u) => calls.url.push([current, u]);
-      runner.closeWindow = (h) => open.delete(h);
+      // WebDriver closes the current window; the tests also close one by handle.
+      runner.closeWindow = async (h = current) => open.delete(h);
+      runner.open = open;
       return runner;
     }
     function fakeEditor({ saved, draft = null, picks = 0 } = {}) {
@@ -265,6 +267,19 @@ describe("record command", function () {
       assert.equal(selected, true);
       assert.equal(editor.closed, true);
       assert.match(d.state.err, /Couldn't open the Recorder window, so review the steps here when you stop\.\n/);
+    });
+
+    it("closes the Recorder window when it can't be set up", async function () {
+      const runner = windowRunner();
+      const url = runner.url;
+      runner.url = async (u) => {
+        if (/127\.0\.0\.1/.test(u)) throw new Error("navigation failed");
+        return url(u);
+      };
+      const d = deps(runner, { interactive: true, startEditor: async () => fakeEditor(), select: async (s) => s });
+      assert.equal(await runRecording({ url: "http://a/", output: path.join(dir, "o.json") }, d), 0);
+      assert.deepEqual([...runner.open], ["page"]);
+      assert.equal(runner.calls.switched.at(-1), "page");
     });
 
     for (const [name, args, interactive] of [

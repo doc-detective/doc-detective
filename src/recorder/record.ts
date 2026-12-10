@@ -104,10 +104,17 @@ async function openRecorderWindow(runner: any, url: string): Promise<string> {
     await runner.switchToWindow(handle);
     await runner.url(url);
     await runner.setWindowRect(x + split, y, width - split, height);
-  } finally {
     await runner.switchToWindow(page);
+    await runner.setWindowRect(x, y, split, height);
+  } catch (err) {
+    // Don't leave a blank window behind for the terminal fallback.
+    await runner
+      .switchToWindow(handle)
+      .then(() => runner.closeWindow())
+      .catch(() => {});
+    await runner.switchToWindow(page).catch(() => {});
+    throw err;
   }
-  await runner.setWindowRect(x, y, split, height);
   return page;
 }
 
