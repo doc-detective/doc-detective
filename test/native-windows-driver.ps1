@@ -2,8 +2,9 @@
 #   start <charmap.exe>  Starts two Character Maps, keeps them on top, and prints their PIDs,
 #                        handles, and the points to click. `ok` is false when a point isn't on
 #                        the expected window.
-#   act <json>           Clicks Select and the field in the first, types "abc", presses Enter,
-#                        then clicks the second. Each click is checked with WindowFromPoint first,
+#   act <json>           Clicks Select and the field in the first, raises the field's focus event
+#                        again (Windows can send it twice), types "abc", presses Enter, then
+#                        clicks the second. Each click is checked with WindowFromPoint first,
 #                        so input never lands in another app.
 param([string]$Mode, [string]$Arg)
 $ErrorActionPreference = 'Stop'
@@ -24,6 +25,7 @@ public static class Drv {
   [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
   [DllImport("user32.dll")] public static extern void mouse_event(uint f, int x, int y, uint d, IntPtr e);
   [DllImport("user32.dll")] public static extern void keybd_event(byte vk, byte scan, uint f, IntPtr e);
+  [DllImport("user32.dll")] public static extern void NotifyWinEvent(uint ev, IntPtr h, int obj, int child);
   public static long RootAt(int x, int y) { var p = new POINT { x = x, y = y }; return GetAncestor(WindowFromPoint(p), 2).ToInt64(); }
 }
 '@
@@ -75,6 +77,9 @@ if ($Mode -eq 'act') {
   }
   Click $s.select $s.hwndA 'selectAt' | Out-Null
   Click $s.edit $s.hwndA 'editAt' | Out-Null
+  # EVENT_OBJECT_FOCUS on the field again: Windows can raise it twice for one focus change.
+  [Drv]::NotifyWinEvent(0x8005, [IntPtr](Find $s.hwndA '104').Current.NativeWindowHandle, -4, 0)
+  Start-Sleep -Milliseconds 300
   # Type only while Character Map is in front, so keys can't reach another window.
   $out.foreground = [Drv]::GetAncestor([Drv]::GetForegroundWindow(), 2).ToInt64() -eq $s.hwndA
   if ($out.foreground) {

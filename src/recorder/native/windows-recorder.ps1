@@ -2,7 +2,8 @@
 #
 # Reports what the user does in the windows the recorder names, as JSON lines on stdout:
 # clicks (low-level mouse hook, then UI Automation ElementFromPoint), field values after they
-# change (UIA value-changed and text-changed events on the focused element), and Enter, Tab,
+# change (UIA value-changed and text-changed events on the focused element, and a read before
+# each reported key and when focus leaves), and Enter, Tab,
 # and Escape (low-level keyboard hook). No other key is ever queued, so typed characters come
 # only from the field's value. A password field's value is never read.
 #
@@ -181,11 +182,16 @@ public static class DocDetectiveWindowsRecorder {
     // Queue order puts every earlier focus change before this key, so `focused` is the element
     // that had focus when the key went down. Null when focus is outside the surface.
     if (focused == null) return;
+    try { CatchUp(); } catch (Exception) { }   // the text the key submits, before the key
     Emit(Obj("event", "key", "key", key, "element", Describe(focused)));
   }
 
   static void OnFocus(AutomationElement el) {
+    // Windows can raise focus twice for one change. A repeat keeps the field's baseline, so
+    // text typed since the first one still counts as typed.
+    if (el != null && focused != null && Automation.Compare(el, focused)) return;
     if (focused != null) {
+      try { CatchUp(); } catch (Exception) { }   // the field's text before focus moves on
       try {
         Automation.RemoveAutomationPropertyChangedEventHandler(focused, valueHandler);
         Automation.RemoveAutomationEventHandler(TextPattern.TextChangedEvent, focused, textHandler);
@@ -197,6 +203,14 @@ public static class DocDetectiveWindowsRecorder {
     lastValue = el.Current.IsPassword ? null : ReadValue(el);
     Automation.AddAutomationPropertyChangedEventHandler(el, TreeScope.Element, valueHandler, ValuePattern.ValueProperty);
     Automation.AddAutomationEventHandler(TextPattern.TextChangedEvent, el, TreeScope.Element, textHandler);
+  }
+
+  // Value-changed and text-changed events can stop arriving for a field (seen on Character
+  // Map's edit after a repeated focus event), so the value is also read where it matters
+  // without them: before Enter, Tab, or Escape, and when focus leaves. Not for a password
+  // field, whose value is never read, so there's nothing to compare.
+  static void CatchUp() {
+    if (focused != null && !focused.Current.IsPassword) OnChange(focused);
   }
 
   static void OnChange(AutomationElement el) {

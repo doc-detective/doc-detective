@@ -104,7 +104,7 @@ are physical screen pixels on Windows and device pixels on Android.
  "element":{"role":"Button","name":"Select","text":"Select","id":"103",
             "bounds":{"x":1290,"y":826,"width":110,"height":34}}}
 
-// The focused field's value after it changed. Windows: UIA value-changed or text-changed.
+// The focused field's value after it changed. Windows: UIA value-changed or text-changed, or a read before a key or a focus change.
 // Android: the page source's `text` after typing pauses. Windows trims a trailing CR or LF.
 {"event":"input","value":"!abc",
  "element":{"role":"Edit","name":"Characters to copy :","text":"!abc","id":"104",
@@ -141,7 +141,7 @@ The recorder writes commands to the Windows helper's stdin, one JSON object per 
 
 | Platform | Clicks | Typing | Secure fields | Permission | Helper |
 |---|---|---|---|---|---|
-| Windows | Low-level mouse hook, then UI Automation `ElementFromPoint` | UIA value-changed and text-changed events on the focused element. The keyboard hook reports only Enter, Tab, and Escape. | UIA `IsPassword` | None | PowerShell script with inline C#, shipped in the npm package |
+| Windows | Low-level mouse hook, then UI Automation `ElementFromPoint` | UIA value-changed and text-changed events on the focused element, plus a read of its value before each reported key and when focus leaves, since those events can stop arriving. The keyboard hook reports only Enter, Tab, and Escape. | UIA `IsPassword` | None | PowerShell script with inline C#, shipped in the npm package |
 | Android emulator | `adb shell getevent` on the touchscreen, then a hit-test of the UiAutomator2 page source | Page source `text` of the focused field after typing pauses. On-device `getevent` filtering passes only Enter, Tab, and Escape. | Page source `password="true"` | None beyond adb | None. Uses adb and the Appium session the surface already has. |
 
 Every other target is a usage error, exit 2: `--app` on macOS or Linux without `--platform android`,

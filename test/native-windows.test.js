@@ -172,7 +172,7 @@ describe("native Windows capture (ADR 01272)", function () {
       assert.equal(select.element.name, "Select");
       const inputs = events.filter((e) => e.event === "input");
       const last = inputs.filter((e) => e.element && e.element.id === "104").pop();
-      assert.ok(last, `no input in the field: ${JSON.stringify(inputs)}`);
+      assert.ok(last, `no input in the field: ${JSON.stringify({ acts, events })}`);
       assert.equal(last.value, acts.value);
       assert.match(last.value, /abc/);
       const key = events.find((e) => e.event === "key");
