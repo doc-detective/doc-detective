@@ -7,6 +7,7 @@ import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { drainPage, buildSpec } from "./session.js";
 import { diag, isInteractive } from "../cliOutput.js";
+import { maskString } from "../core/masking.js";
 
 export interface RecordArgv {
   url: string;
@@ -62,7 +63,7 @@ const defaultDeps = (): RecordDeps => ({
         resolve(code ?? 1)
       );
     }),
-  log: (message) => console.log(message),
+  log: (message) => console.log(maskString(message)),
   diag,
 });
 /* c8 ignore stop */
