@@ -6,7 +6,7 @@ import path from "path";
 import { createRequire } from "module";
 import { fileURLToPath } from "url";
 import { stepActions } from "../dist/index.js";
-import { actionField, commonOptions, fieldFor, variantIndex, validateWith, describeStep } from "../dist/editor/model.js";
+import { actionField, commonOptions, fieldFor, variantIndex, validateWith, toEditorErrors, describeStep } from "../dist/editor/model.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const require = createRequire(import.meta.url);
@@ -101,6 +101,58 @@ describe("editor validation messages", function () {
   it("passes a valid step", function () {
     expect(check({ click: "Save" })).to.deep.equal({ valid: true, errors: [] });
   });
+
+  it("writes a sentence for each kind of schema error", function () {
+    const cases = [
+      [{ keyword: "maximum", instancePath: "/a", params: { limit: 9 } }, "`a` must be 9 or less."],
+      [{ keyword: "exclusiveMinimum", instancePath: "/a", params: { limit: 0 } }, "`a` must be more than 0."],
+      [{ keyword: "exclusiveMaximum", instancePath: "/a", params: { limit: 5 } }, "`a` must be less than 5."],
+      [{ keyword: "type", instancePath: "/a", params: { type: "boolean,number,thing" } }, "`a` must be `true` or `false` or a number or thing."],
+      [{ keyword: "const", instancePath: "/a", params: { allowedValue: 3 } }, "`a` must be `3`."],
+      [{ keyword: "additionalProperties", instancePath: "", params: { additionalProperty: "x" } }, "The value doesn't take the key `x`."],
+      [{ keyword: "minLength", instancePath: "/a", params: { limit: 1 } }, "`a` can't be empty."],
+      [{ keyword: "minLength", instancePath: "/a", params: { limit: 3 } }, "`a` must be at least 3 characters long."],
+      [{ keyword: "maxLength", instancePath: "/a", params: { limit: 3 } }, "`a` must be at most 3 characters long."],
+      [{ keyword: "minItems", instancePath: "/keys", params: { limit: 1 } }, "`keys` needs at least one item."],
+      [{ keyword: "minItems", instancePath: "/keys", params: { limit: 2 } }, "`keys` needs at least 2 items."],
+      [{ keyword: "maxItems", instancePath: "/keys", params: { limit: 2 } }, "`keys` takes at most 2 items."],
+      [{ keyword: "pattern", instancePath: "/keys/1", params: { pattern: "^a" } }, "`keys[1]` must match the pattern `^a`."],
+      [{ keyword: "format", instancePath: "/a~1b", params: { format: "uri" } }, "`a/b` must be a valid uri."],
+      [{ keyword: "oneOf", instancePath: "/a", params: { passingSchemas: [0, 1] } }, "`a` matches more than one of its allowed forms."],
+      [{ keyword: "oneOf", instancePath: "/0", params: { passingSchemas: null } }, "`0` doesn't match any of its allowed forms."],
+      [{ keyword: "uniqueItems", instancePath: "/a", params: {}, message: "must NOT have duplicate items" }, "`a` must NOT have duplicate items."],
+      [{ keyword: "errorMessage", instancePath: "/a", params: {}, message: "must be text. Quote it!" }, "`a` must be text. Quote it!"],
+    ];
+    for (const [error, message] of cases) expect(toEditorErrors([error])[0].message).to.equal(message);
+  });
+
+  it("dedupes repeated errors", function () {
+    const e = { keyword: "minimum", instancePath: "/a", params: { limit: 0 } };
+    expect(toEditorErrors([e, { ...e }])).to.have.length(1);
+  });
+});
+
+describe("editor form model edge cases", function () {
+  it("names a ref it can't resolve", function () {
+    expect(() => fieldFor(schemas, { $ref: "nope_v3.schema.json#" }, "step_v3")).to.throw("Couldn't resolve `nope_v3.schema.json#`.");
+  });
+
+  it("draws an untyped schema with properties as an object", function () {
+    expect(fieldFor(schemas, { properties: { a: { type: "string" } } }, "step_v3").kind).to.equal("object");
+    expect(fieldFor(schemas, { type: "array", properties: {} }, "step_v3").kind).to.equal("json");
+  });
+
+  it("matches lists, scalars, and unknown objects to a form", function () {
+    const cls = fieldFor(schemas, { $ref: "click_v3.schema.json#/components/schemas/object/properties/elementClass" }, "step_v3");
+    expect(variantIndex(cls, ["a"])).to.equal(1);
+    const record = actionField(schemas, "record");
+    expect(variantIndex(record, true)).to.equal(0);
+    expect(variantIndex(record, { nope: 1 })).to.equal(2);
+    const synthetic = { kind: "variants", options: [{ kind: "number" }, { kind: "boolean" }] };
+    expect(variantIndex(synthetic, 5)).to.equal(0);
+    expect(variantIndex(synthetic, false)).to.equal(1);
+    expect(variantIndex(synthetic, "x")).to.equal(0);
+  });
 });
 
 describe("describeStep", function () {
@@ -116,6 +168,22 @@ describe("describeStep", function () {
       [{ screenshot: { path: "a.png" } }, "Take a screenshot"],
       [{ checkLink: "https://x.test" }, "Check the link https://x.test"],
       [{ wait: 500 }, "wait step"],
+    ];
+    for (const [step, summary] of cases) expect(describeStep(step)).to.equal(summary);
+  });
+
+  it("summarizes every locator and value shape", function () {
+    const cases = [
+      [{ click: { elementId: "go" } }, "Click ID `go`"],
+      [{ click: { selector: "#go" } }, "Click `#go`"],
+      [{ click: { elementClass: ["a", "b"] } }, "Click class `a b`"],
+      [{ click: { timeout: 5 } }, "Click the element"],
+      [{ click: 5 }, "Click the element"],
+      [{ goTo: { url: "https://x.test" } }, "Go to https://x.test"],
+      [{ checkLink: { url: "https://x.test" } }, "Check the link https://x.test"],
+      [{ type: ["$TAB$", "a"] }, "Type Tab, “a”"],
+      [{ description: "only" }, "Empty step"],
+      [null, "Empty step"],
     ];
     for (const [step, summary] of cases) expect(describeStep(step)).to.equal(summary);
   });

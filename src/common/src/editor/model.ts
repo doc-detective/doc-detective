@@ -112,9 +112,9 @@ export function variantIndex(field: Field, value: any): number {
       : kind === "object" || kind === "map" ? !!value && typeof value === "object" && !Array.isArray(value)
       : kind === "enum" || kind === "string" ? typeof value === "string"
       : typeof value === kind);
-  const opts = field.options || [];
+  const opts = field.options!;
   const keys = value && typeof value === "object" ? Object.keys(value) : [];
-  const exact = opts.findIndex((o) => fits(o.kind) && (o.kind !== "object" || keys.every((k) => k in (o.schema.properties || {}))));
+  const exact = opts.findIndex((o) => fits(o.kind) && (o.kind !== "object" || keys.every((k) => k in o.schema.properties)));
   return exact >= 0 ? exact : Math.max(0, opts.findIndex((o) => fits(o.kind)));
 }
 
@@ -158,7 +158,7 @@ function sentence(path: string, e: any): string {
   const last = segs[segs.length - 1];
   const name = last === undefined ? "" : /^\d+$/.test(last) && segs.length > 1 ? `${segs[segs.length - 2]}[${last}]` : last;
   const s = name ? `\`${name}\`` : "The value";
-  const p = e.params || {};
+  const p = e.params;
   const tick = (v: any) => `\`${typeof v === "string" ? v : JSON.stringify(v)}\``;
   let text: string;
   switch (e.keyword) {
@@ -168,7 +168,7 @@ function sentence(path: string, e: any): string {
     case "exclusiveMinimum": text = `${s} must be more than ${p.limit}`; break;
     case "exclusiveMaximum": text = `${s} must be less than ${p.limit}`; break;
     case "type": text = `${s} must be ${String(p.type).split(",").map((t) => TYPE_WORDS[t] || t).join(" or ")}`; break;
-    case "enum": text = `${s} must be one of ${(p.allowedValues || []).map(tick).join(", ")}`; break;
+    case "enum": text = `${s} must be one of ${p.allowedValues.map(tick).join(", ")}`; break;
     case "const": text = `${s} must be ${tick(p.allowedValue)}`; break;
     case "additionalProperties": text = `${s} doesn't take the key ${tick(p.additionalProperty)}`; break;
     case "minLength": text = p.limit === 1 ? `${s} can't be empty` : `${s} must be at least ${p.limit} characters long`; break;
@@ -189,7 +189,7 @@ function sentence(path: string, e: any): string {
 /** Validates a clone with a compiled validator, so defaults and coercions don't leak into the value. */
 export function validateWith(validate: ((data: any) => boolean) & { errors?: any[] | null }, value: any): { valid: boolean; errors: EditorError[] } {
   const valid = !!validate(structuredClone(value));
-  return { valid, errors: valid ? [] : toEditorErrors(validate.errors || []) };
+  return { valid, errors: valid ? [] : toEditorErrors(validate.errors!) };
 }
 
 /** A step in one line of plain language. */
