@@ -82,25 +82,43 @@ export function installRecorder(emit?: (event: any) => void): void {
     }
     return parts.join(" > ");
   };
-  const locate = (el: Element): Record<string, string> => {
-    const testId = el.getAttribute("data-testid");
-    if (testId && count(`[data-testid=${quote(testId)}]`) === 1) return { elementTestId: testId };
-    if (el.id && count(`#${CSS.escape(el.id)}`) === 1) return { elementId: el.id };
+  // Every locator that finds the element, with how many elements it matches,
+  // in the recorder's order of preference (ADR 01270).
+  const candidates = (el: Element) => {
+    const found: { kind: string; locator: Record<string, any>; matches: number }[] = [];
     const tag = el.tagName.toLowerCase();
-    if (/^(a|button|summary|label|option)$/.test(tag) || el.getAttribute("role")) {
-      const text = normalize((el as HTMLElement).innerText || "");
-      if (text && text.length <= 60) {
-        const matches = textMatches(text);
-        if (matches.length === 1 && (matches[0] === el || el.contains(matches[0])))
-          return { elementText: text };
-      }
+    const testId = el.getAttribute("data-testid");
+    if (testId)
+      found.push({ kind: "testId", locator: { elementTestId: testId }, matches: count(`[data-testid=${quote(testId)}]`) });
+    if (el.id) found.push({ kind: "id", locator: { elementId: el.id }, matches: count(`#${CSS.escape(el.id)}`) });
+    const text = normalize((el as HTMLElement).innerText || "");
+    if (text && text.length <= 60) {
+      const matches = textMatches(text);
+      if (matches.some((m) => m === el || el.contains(m)))
+        found.push({ kind: "text", locator: { elementText: text }, matches: matches.length });
     }
     const aria = el.getAttribute("aria-label");
-    if (aria && count(`[aria-label=${quote(aria)}]`) === 1) return { elementAria: aria };
+    if (aria) found.push({ kind: "aria", locator: { elementAria: aria }, matches: count(`[aria-label=${quote(aria)}]`) });
     const name = el.getAttribute("name");
-    if (name && count(`${tag}[name=${quote(name)}]`) === 1)
-      return { selector: `${tag}[name=${quote(name)}]` };
-    return { selector: cssPath(el) };
+    if (name) {
+      const selector = `${tag}[name=${quote(name)}]`;
+      found.push({ kind: "name", locator: { selector }, matches: count(selector) });
+    }
+    const classes = Array.from(el.classList)
+      .filter((c) => /^[A-Za-z_-][\w-]*$/.test(c))
+      .slice(0, 3);
+    if (classes.length)
+      found.push({ kind: "class", locator: { elementClass: classes }, matches: count(`.${classes.join(".")}`) });
+    const path = cssPath(el);
+    found.push({ kind: "css", locator: { selector: path }, matches: count(path) });
+    return found;
+  };
+  const locate = (el: Element): Record<string, any> => {
+    // Text only for things people name by their text; never a styling class.
+    const named = /^(a|button|summary|label|option)$/i.test(el.tagName) || !!el.getAttribute("role");
+    const all = candidates(el);
+    const best = all.find((c) => c.matches === 1 && c.kind !== "class" && (c.kind !== "text" || named));
+    return (best || all[all.length - 1]).locator;
   };
   const NON_TEXT = /^(checkbox|radio|button|submit|reset|file|image|color|range|hidden)$/;
   const isTextField = (el: any) =>
@@ -116,9 +134,62 @@ export function installRecorder(emit?: (event: any) => void): void {
   // both would toggle or submit twice, so drop those follow-ups.
   let lastActivation = 0;
   let labelControl: Element | null = null;
+
+  // Inspector picking (ADR 01270): while on, the page doesn't see pointer
+  // events; the next click selects an element and emits a `pick` event.
+  let picking = false;
+  let overlay: HTMLElement | null = null;
+  const describe = (el: Element) => {
+    const field = isTextField(el);
+    const password = el.tagName === "INPUT" && (el as HTMLInputElement).type === "password";
+    const attributes: Record<string, string> = {};
+    for (const name of ["id", "name", "class", "data-testid", "aria-label", "role", "placeholder", "title", "alt", "href"]) {
+      const value = el.getAttribute(name);
+      if (value) attributes[name] = value;
+    }
+    return {
+      tag: el.tagName.toLowerCase(),
+      text: normalize((el as HTMLElement).innerText || "").slice(0, 80),
+      ...((el as HTMLInputElement).type && el.tagName === "INPUT" ? { type: (el as HTMLInputElement).type } : {}),
+      ...((el as HTMLAnchorElement).href && el.tagName === "A" ? { href: (el as HTMLAnchorElement).href } : {}),
+      ...(field && !password ? { value: (el as any).isContentEditable ? (el as HTMLElement).innerText : (el as any).value } : {}),
+      field,
+      attributes,
+      locators: candidates(el),
+    };
+  };
+  const endPick = () => {
+    picking = false;
+    overlay?.remove();
+    overlay = null;
+  };
+  const onMove = (e: MouseEvent) => {
+    if (!picking || !(e.target instanceof Element)) return;
+    if (!overlay) {
+      overlay = document.createElement("div");
+      overlay.style.cssText =
+        "position:fixed;pointer-events:none;z-index:2147483647;outline:2px solid #e8590c;background:rgba(232,89,12,.15)";
+      document.documentElement.appendChild(overlay);
+    }
+    const r = (e.target.closest(ACTIONABLE) || e.target).getBoundingClientRect();
+    Object.assign(overlay.style, { left: `${r.left}px`, top: `${r.top}px`, width: `${r.width}px`, height: `${r.height}px` });
+  };
+  const block = (e: Event) => {
+    if (!picking) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+  };
+  const POINTER = ["pointerdown", "pointerup", "mousedown", "mouseup", "dblclick", "auxclick"];
+
   const onClick = (e: MouseEvent) => {
     if (!e.isTrusted || !(e.target instanceof Element)) return;
     const el = e.target.closest(ACTIONABLE) || e.target;
+    if (picking) {
+      block(e);
+      endPick();
+      push({ type: "pick", element: describe(el) });
+      return;
+    }
     const recent = Date.now() - lastActivation < 100;
     if (recent && (e.detail === 0 || el === labelControl)) return;
     lastActivation = Date.now();
@@ -141,6 +212,10 @@ export function installRecorder(emit?: (event: any) => void): void {
   };
   const onKey = (e: KeyboardEvent) => {
     if (!e.isTrusted || !/^(Enter|Tab|Escape)$/.test(e.key)) return;
+    if (picking && e.key === "Escape") {
+      block(e);
+      return endPick();
+    }
     const el = e.target instanceof Element ? e.target : document.body;
     if (e.key === "Enter") lastActivation = Date.now();
     push({ type: "key", key: e.key, locator: locate(el) });
@@ -149,7 +224,12 @@ export function installRecorder(emit?: (event: any) => void): void {
   document.addEventListener("click", onClick, true);
   document.addEventListener("input", onInput, true);
   document.addEventListener("keydown", onKey, true);
+  document.addEventListener("mousemove", onMove, true);
+  for (const type of POINTER) document.addEventListener(type, block, true);
   w.__ddRecorder = {
+    pick() {
+      picking = true;
+    },
     drain(): any[] {
       const events = read().concat(memory);
       memory = [];
@@ -164,6 +244,9 @@ export function installRecorder(emit?: (event: any) => void): void {
       document.removeEventListener("click", onClick, true);
       document.removeEventListener("input", onInput, true);
       document.removeEventListener("keydown", onKey, true);
+      document.removeEventListener("mousemove", onMove, true);
+      for (const type of POINTER) document.removeEventListener(type, block, true);
+      endPick();
       delete w.__ddRecorder;
     },
   };

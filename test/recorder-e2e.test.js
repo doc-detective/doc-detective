@@ -14,6 +14,9 @@ const PAGES = {
   "/two.html": `<!doctype html><title>Two</title>
     <p id="out"></p><a href="/one.html">Back home</a>
     <script>out.textContent='Hi '+new URLSearchParams(location.search).get('n')</script>`,
+  "/three.html": `<!doctype html><title>Three</title>
+    <form><button type="button" class="btn primary" data-testid="save" onclick="document.title='clicked'">Save draft</button>
+    <button type="button" class="btn">Cancel</button><a href="https://example.com/docs">Docs</a></form>`,
 };
 
 describe("recorder end to end", function () {
@@ -78,5 +81,44 @@ describe("recorder end to end", function () {
     const result = await runTests({ input: file, logLevel: "error", output: dir });
     assert.equal(result.summary.specs.fail, 0, JSON.stringify(result.specs, null, 2));
     assert.equal(result.summary.specs.pass, 1);
+  });
+
+  it("picks an element for the inspector without clicking it", async function () {
+    const { suggestUses } = await import("../dist/recorder/suggest.js");
+    const { runner, cleanup } = await getRunner({ headless: true });
+    let events = [];
+    try {
+      await runner.url(`${base}/three.html`);
+      events.push(...(await drainPage(runner)));
+      await runner.execute("window.__ddRecorder.pick()");
+      await (await runner.$("[data-testid=save]")).click();
+      assert.equal(await runner.getTitle(), "Three", "the pick click reached the page");
+      events.push(...(await drainPage(runner)));
+      // After a pick, clicks record again.
+      await (await runner.$("[data-testid=save]")).click();
+      assert.equal(await runner.getTitle(), "clicked");
+      events.push(...(await drainPage(runner)));
+    } finally {
+      await cleanup();
+    }
+    assert.deepEqual(
+      events.map((e) => e.type),
+      ["navigate", "pick", "click"]
+    );
+    const picked = events[1].element;
+    assert.equal(picked.tag, "button");
+    assert.equal(picked.text, "Save draft");
+    assert.equal(picked.field, false);
+    assert.deepEqual(
+      picked.locators.map((l) => [l.kind, l.matches]),
+      [
+        ["testId", 1],
+        ["text", 1],
+        ["class", 1],
+        ["css", 1],
+      ]
+    );
+    assert.deepEqual(picked.locators[2].locator, { elementClass: ["btn", "primary"] });
+    assert.deepEqual(suggestUses(picked).locator, { elementTestId: "save" });
   });
 });
