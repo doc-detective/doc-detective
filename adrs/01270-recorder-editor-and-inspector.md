@@ -77,6 +77,18 @@ Chosen option: **A**.
        wait longer (`timeout: 10000`), scroll to and click in one step (`moveTo`, `click`),
        screenshot only this element (`screenshot.crop`), and, for a link, check that the link
        works (`checkLink`).
+    4. **Every other browser action**, so the inspector can build any browser step, not only
+       the common ones. An action that doesn't fit the picked element stays listed, disabled,
+       with the reason (for example "Text fields only"):
+
+       | Group | Actions |
+       |---|---|
+       | Check | `find`, with `elementText`, `elementAttribute`, or `timeout` |
+       | Act on it | `click` (left, right, press-and-hold `duration`), `type`, `upload` (file inputs), `dragAndDrop` (a second pick chooses the drop target), `find` with `moveTo`, `swipe` |
+       | Capture for the docs | `screenshot` (element `crop` or whole page), `annotate` (outline, badge, callout, blur), `record` and `stopRecord` |
+       | Page and session | `goTo` (the current URL), `checkLink` (links), `saveState`, `loadState`, `saveCookie`, `loadCookie`, `mockRequest`, `runBrowserScript`, `wait` |
+
+       The panel's layout is chosen from the design review on the canvas linked in the PR.
 - The recommended locator is the first locator that matches exactly one element, in the table's
   order; that's the order the recorder already uses.
 
