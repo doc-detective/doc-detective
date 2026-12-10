@@ -286,7 +286,7 @@ function installSummary(subcommands) {
 }
 
 function buildPage(data) {
-  const { runFlags, audit, lsp, debug, record, installSubcommands, configSchema } = data;
+  const { runFlags, audit, lsp, debug, record, inspect, installSubcommands, configSchema } = data;
 
   const negatable = negatableFlags(runFlags);
 
@@ -322,7 +322,7 @@ function buildPage(data) {
     "npx doc-detective [command] [options]",
     "```",
     "",
-    "A bare invocation with no command runs tests; the available commands are `run`, `audit`, `install`, `validate`, `record`, `lsp`, `debug`, and `help`. Use `--version` to print the installed version, and `--help` or `-h` to print usage. For one command's usage, add `--help` after it or name it after `help`, including nested commands (for example, `npx doc-detective help install browsers`). The CLI is strict: unknown flags cause an error instead of being ignored.",
+    "A bare invocation with no command runs tests; the available commands are `run`, `audit`, `install`, `validate`, `record`, `inspect`, `lsp`, `debug`, and `help`. Use `--version` to print the installed version, and `--help` or `-h` to print usage. For one command's usage, add `--help` after it or name it after `help`, including nested commands (for example, `npx doc-detective help install browsers`). The CLI is strict: unknown flags cause an error instead of being ignored.",
     ""
   );
 
@@ -477,6 +477,25 @@ function buildPage(data) {
   parts.push(
     "```bash",
     "npx doc-detective record https://example.com --output sign-in.spec.json",
+    "```",
+    ""
+  );
+
+  // inspect.
+  parts.push(
+    "### inspect",
+    "",
+    escapeMdxBraces(inspect.describe),
+    "",
+    "Opens the page in Chrome, the app given with `--app`, or both, as one test with two surfaces. Each step runs as you add it, and only steps that pass join the test. Without `--stdio`, the Recorder window opens and you save there, or press Enter in the terminal to save the steps so far. With `--stdio`, no window opens: an agent sends one JSON request per line on stdin and reads one JSON response per line on stdout.",
+    ""
+  );
+  if (inspect.options.length > 0) {
+    parts.push(optionTable(inspect.options), "");
+  }
+  parts.push(
+    "```bash",
+    "npx doc-detective inspect https://example.com --stdio --output example.spec.json",
     "```",
     ""
   );
@@ -673,6 +692,17 @@ async function main() {
     }),
   };
 
+  const inspectCommand = subcommand(program, "inspect");
+  const inspect = {
+    describe: prose(inspectCommand.description()),
+    options: readOptions(inspectCommand, {
+      except: new Set(
+        addGlobalOptions(new Command()).options.map((option) => option.long)
+      ),
+      own: true,
+    }),
+  };
+
   const auditCommand = subcommand(program, "audit");
   const audit = {
     describe: prose(auditCommand.description()),
@@ -689,6 +719,7 @@ async function main() {
       lsp,
       debug,
       record,
+      inspect,
       installSubcommands,
       configSchema,
     })
