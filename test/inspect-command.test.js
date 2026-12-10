@@ -154,6 +154,19 @@ describe("inspect command", function () {
     assert.equal(engine.calls.closed, 1);
   });
 
+  it("stops waiting for Enter once the window saves", async function () {
+    let signal;
+    const d = deps(fakeEngine(), {
+      saved: Promise.resolve({ tests: [{ steps: [{ goTo: "http://a/" }] }] }),
+      waitForEnter: (s) => {
+        signal = s;
+        return new Promise(() => {});
+      },
+    });
+    assert.equal(await runInspect({ url: "http://a/", output: path.join(dir, "out.json") }, d), 0);
+    assert.equal(signal?.aborted, true);
+  });
+
   it("saves the steps so far when Enter is pressed, quietly with --quiet", async function () {
     const engine = fakeEngine();
     const d = deps(engine, { waitForEnter: () => Promise.resolve() });

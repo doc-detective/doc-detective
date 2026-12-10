@@ -27,7 +27,8 @@ interface InspectDeps {
   startEditor: (options: { output: string; inspect: any }) => Promise<Pick<EditorServer, "url" | "saved" | "close">>;
   // Opens the Recorder window at this URL; resolves to a function that closes it.
   openWindow: (url: string) => Promise<() => Promise<void>>;
-  waitForEnter: () => Promise<void>;
+  // Resolves on Enter; stops reading stdin when `signal` aborts.
+  waitForEnter: (signal: AbortSignal) => Promise<void>;
   log: (message: string) => void;
   diag: (message: string) => void;
 }
@@ -44,9 +45,10 @@ const defaultDeps = (): InspectDeps => ({
     await runner.url(url);
     return cleanup;
   },
-  waitForEnter: () =>
+  waitForEnter: (signal) =>
     new Promise<void>((resolve) => {
       const rl = readline.createInterface({ input: process.stdin });
+      signal.addEventListener("abort", () => rl.close(), { once: true });
       rl.once("line", () => {
         rl.close();
         resolve();
@@ -96,7 +98,10 @@ export async function runInspect(args: InspectArgv, deps: InspectDeps = defaultD
     editor = await deps.startEditor({ output, inspect: session });
     closeWindow = await deps.openWindow(editor.url);
     if (!args.quiet) deps.diag("Inspecting. Pick elements and add steps in the Recorder window, then save there.");
-    const spec = await Promise.race([editor.saved, deps.waitForEnter().then(() => undefined)]);
+    const enter = new AbortController();
+    const spec = await Promise.race([editor.saved, deps.waitForEnter(enter.signal).then(() => undefined)]).finally(() =>
+      enter.abort()
+    );
     const response = await session.handle({ op: "save", ...(spec ? { spec } : {}) });
     if (!response.ok) {
       deps.diag(response.message);

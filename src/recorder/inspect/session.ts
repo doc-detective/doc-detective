@@ -114,6 +114,8 @@ export function createInspectSession({ engine, output }: { engine: InspectEngine
 
   const readTree = async (name?: string) => {
     const surface = surfaceNamed(name);
+    if (surface.kind !== "browser" && !["windows", "mac", "android", "ios"].includes(surface.platform))
+      refuse(`Couldn't read the element tree: the inspector doesn't read \`${surface.platform}\` apps.`);
     const nodes =
       surface.kind === "browser"
         ? await engine.execute(DESCRIBE, surface.name)
@@ -219,15 +221,15 @@ export function createInspectSession({ engine, output }: { engine: InspectEngine
       spec ??= buildSpec();
       const problem = saveProblem(spec);
       if (problem) refuse(problem);
-      fs.mkdirSync(path.dirname(output), { recursive: true });
-      fs.writeFileSync(output, JSON.stringify(spec, null, 2) + "\n");
+      await fs.promises.mkdir(path.dirname(output), { recursive: true });
+      await fs.promises.writeFile(output, JSON.stringify(spec, null, 2) + "\n");
       return { output, steps: spec.tests.flatMap((t: any) => t?.steps || []).length };
     },
     close: async () => {
       if (closed) return {};
       closed = true;
       await engine.close();
-      if (shots) fs.rmSync(shots, { recursive: true, force: true });
+      if (shots) await fs.promises.rm(shots, { recursive: true, force: true });
       return {};
     },
   };
