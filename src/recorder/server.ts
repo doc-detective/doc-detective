@@ -6,6 +6,7 @@ import crypto from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { eventsToSteps } from "./steps.js";
 import { suggestUses, actionsFor } from "./suggest.js";
+import { flatten, hitTest } from "./inspect/tree.js";
 import { validate } from "../common/src/validate.js";
 import { toEditorErrors } from "../common/src/editor/model.js";
 
@@ -19,7 +20,9 @@ const STATIC: Record<string, [string, string]> = {
 const RECORDER_JS =
   `var eventsToSteps = ${eventsToSteps.toString()};\n` +
   `var suggestUses = ${suggestUses.toString()};\n` +
-  `var actionsFor = ${actionsFor.toString()};\n`;
+  `var actionsFor = ${actionsFor.toString()};\n` +
+  `var flatten = ${flatten.toString()};\n` +
+  `var hitTest = ${hitTest.toString()};\n`;
 
 export interface EditorServer {
   url: string;
@@ -46,7 +49,7 @@ export async function startEditorServer({
 }: {
   output: string;
   // `doc-detective inspect`'s session (ADR 01271), answering `/api/inspect`.
-  inspect?: { handle(request: any): Promise<any> };
+  inspect?: { handle(request: any): Promise<any>; surfaces(): any[] };
 }): Promise<EditorServer> {
   const token = crypto.randomBytes(24).toString("hex");
   const events: any[] = [];
@@ -75,7 +78,7 @@ export async function startEditorServer({
     });
 
   const server = http.createServer(async (req, res) => {
-    const { pathname } = new URL(req.url || "/", "http://x");
+    const { pathname, searchParams } = new URL(req.url || "/", "http://x");
     if (!pathname.startsWith("/api/")) {
       if (pathname === "/recorder.js") return send(res, 200, RECORDER_JS, "text/javascript; charset=utf-8");
       const file = STATIC[pathname];
@@ -93,7 +96,19 @@ export async function startEditorServer({
     }
     switch (pathname) {
       case "/api/state":
-        return send(res, 200, { events, pick, output, recording: true });
+        return send(
+          res,
+          200,
+          inspect
+            ? { mode: "inspect", events, pick, output, recording: false, surfaces: inspect.surfaces() }
+            : { mode: "record", events, pick, output, recording: true }
+        );
+      case "/api/screenshot": {
+        if (!inspect) break;
+        const shot = await inspect.handle({ op: "screenshot", surface: searchParams.get("surface") ?? undefined });
+        if (!shot.ok) return send(res, 400, { message: shot.message });
+        return send(res, 200, fs.readFileSync(shot.result.path), "image/png");
+      }
       case "/api/pick":
         pickRequested = true;
         return send(res, 200, {});
@@ -107,12 +122,15 @@ export async function startEditorServer({
         resolveSaved(body);
         return send(res, 200, { output });
       }
-      case "/api/inspect":
-        if (inspect && req.method === "POST") return send(res, 200, await inspect.handle(body));
-      // falls through
-      default:
-        return send(res, 404, { message: "Couldn't find that API." });
+      case "/api/inspect": {
+        if (!inspect || req.method !== "POST") break;
+        const response = await inspect.handle(body);
+        // The window's Save ends the `inspect` run, like `/api/save` ends `record`.
+        if (body?.op === "save" && response.ok) resolveSaved(body.spec ?? null);
+        return send(res, 200, response);
+      }
     }
+    return send(res, 404, { message: "Couldn't find that API." });
   });
   await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
   const { port } = server.address() as import("node:net").AddressInfo;

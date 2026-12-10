@@ -16,6 +16,8 @@ export interface InspectSession {
   handle(request: any): Promise<InspectResponse>;
   // Opens Chrome on a page; the page joins the test as a `goTo` step.
   open(url: string): Promise<InspectResponse>;
+  // The open surfaces, for the Recorder window's list. Not a protocol op.
+  surfaces(): EngineSurface[];
 }
 
 const OPS = ["start", "tree", "query", "screenshot", "suggest", "do", "steps", "save", "close"];
@@ -234,6 +236,7 @@ export function createInspectSession({ engine, output }: { engine: InspectEngine
   };
 
   return {
+    surfaces: () => engine.surfaces().map(({ name, kind, platform }) => ({ name, kind, platform })),
     handle: (request) => {
       const op = request?.op;
       if (!OPS.includes(op))

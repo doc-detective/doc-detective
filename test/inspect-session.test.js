@@ -100,6 +100,17 @@ describe("inspect session", function () {
     assert.deepEqual(spec.tests[0].steps, [{ goTo: "http://a/" }, { startSurface: { app: "calc.exe" } }]);
   });
 
+  it("lists the open surfaces for the Recorder window, outside the protocol", async function () {
+    assert.deepEqual(session.surfaces(), []);
+    await session.open("http://a/");
+    await ok({ op: "start", surface: { app: "calc.exe" } });
+    assert.deepEqual(session.surfaces(), [
+      { name: "chrome", kind: "browser", platform: "browser" },
+      { name: "calc", kind: "app", platform: "windows" },
+    ]);
+    assert.match(await fail({ op: "surfaces" }), /isn't an operation/);
+  });
+
   it("answers a surface that can't start with its own message, and doesn't keep it", async function () {
     assert.deepEqual(await session.open("http://down/"), { ok: false, message: "Couldn't open `http://down/`." });
     assert.equal(await fail({ op: "start", surface: { app: "bad" } }), "Couldn't start the app: it isn't installed.");
