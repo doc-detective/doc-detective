@@ -1,0 +1,24 @@
+import { Command, Option } from "commander";
+import { addGlobalOptions } from "../../cliOptions.js";
+
+// `doc-detective inspect [url]` finds elements on a page or app and builds a test from steps that pass (ADR 01271).
+export function buildInspectCommand(): Command {
+  return addGlobalOptions(new Command("inspect"))
+    .argument("[url]", "Page to open in Chrome.")
+    .description("Find elements on a web page or app, run steps on them, and save the steps that pass as a test.")
+    .option("--app <app>", "App to start, as `startSurface`'s `app`: a path, AUMID, bundle ID, or package.")
+    .addOption(
+      new Option("-o, --output <file>", "File to save the test to. Must not exist yet.").default("inspection.spec.json")
+    )
+    .option(
+      "--stdio",
+      "Read requests on stdin and write results on stdout, one JSON object per line, with no window. Chrome runs headless.",
+      false
+    )
+    /* c8 ignore start - thin lazy-load; runInspect is covered in test/inspect-command.test.js */
+    .action(async (url: string | undefined, options: { app?: string; output: string; stdio: boolean; quiet?: boolean; json?: boolean }) => {
+      const { runInspect } = await import("./run.js");
+      process.exitCode = await runInspect({ url, ...options });
+    });
+  /* c8 ignore stop */
+}

@@ -1,0 +1,172 @@
+// `doc-detective inspect` wiring, with a fake engine (ADR 01271).
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { PassThrough } from "node:stream";
+
+let runInspect, buildInspectCommand;
+
+function fakeEngine({ failApp = false } = {}) {
+  const calls = { opened: [], started: [], closed: 0 };
+  const list = [];
+  return {
+    calls,
+    surfaces: () => list,
+    openPage: async (url) => {
+      calls.opened.push(url);
+      list.push({ name: "chrome", kind: "browser", platform: "browser" });
+      return { status: "PASS", description: "", name: "chrome" };
+    },
+    start: async (surface) => {
+      calls.started.push(surface);
+      if (failApp) return { status: "FAIL", description: "Couldn't start the app: it isn't installed." };
+      list.push({ name: "calc", kind: "app", platform: "windows" });
+      return { status: "PASS", description: "", name: "calc" };
+    },
+    run: async () => ({ status: "PASS", description: "" }),
+    close: async () => calls.closed++,
+  };
+}
+
+describe("inspect command", function () {
+  let dir;
+  before(async function () {
+    ({ runInspect } = await import("../dist/recorder/inspect/run.js"));
+    ({ buildInspectCommand } = await import("../dist/recorder/inspect/command.js"));
+  });
+  beforeEach(() => (dir = fs.mkdtempSync(path.join(os.tmpdir(), "dd-inspect-command-"))));
+  afterEach(() => fs.rmSync(dir, { recursive: true, force: true }));
+
+  const deps = (engine, extra = {}) => {
+    const state = { out: "", err: "", engineOptions: null, windows: [] };
+    const stdout = new PassThrough();
+    stdout.on("data", (c) => (state.stdio = (state.stdio || "") + c));
+    return {
+      state,
+      createEngine: async (options) => {
+        state.engineOptions = options;
+        return engine;
+      },
+      stdin: extra.stdin ?? new PassThrough(),
+      stdout,
+      startEditor: async (options) => {
+        state.editorOptions = options;
+        return {
+          url: "http://127.0.0.1:1/?token=t",
+          saved: extra.saved ?? new Promise(() => {}),
+          close: async () => (state.editorClosed = true),
+        };
+      },
+      openWindow: async (url) => {
+        state.windows.push(url);
+        return async () => (state.windowClosed = true);
+      },
+      waitForEnter: extra.waitForEnter ?? (() => new Promise(() => {})),
+      log: (m) => (state.out += m + "\n"),
+      diag: (m) => (state.err += m + "\n"),
+    };
+  };
+
+  it("declares `inspect [url]` with --app, --output, --stdio, and the global flags", function () {
+    const cmd = buildInspectCommand();
+    assert.equal(cmd.name(), "inspect");
+    assert.deepEqual(cmd.registeredArguments.map((a) => [a.name(), a.required]), [["url", false]]);
+    const longs = cmd.options.map((o) => o.long);
+    for (const flag of ["--app", "--output", "--stdio", "--quiet", "--json", "--no-input"]) assert.ok(longs.includes(flag), flag);
+    assert.equal(cmd.options.find((o) => o.long === "--output").defaultValue, "inspection.spec.json");
+  });
+
+  it("needs a URL or --app without --stdio, and exits 2", async function () {
+    const d = deps(fakeEngine());
+    assert.equal(await runInspect({ output: path.join(dir, "a.json") }, d), 2);
+    assert.equal(d.state.err, "Couldn't start inspecting: give a URL or `--app`, or use `--stdio`.\n");
+    assert.equal(d.state.engineOptions, null);
+  });
+
+  it("refuses an --output that exists, and exits 2", async function () {
+    const output = path.join(dir, "taken.json");
+    fs.writeFileSync(output, "{}");
+    const d = deps(fakeEngine());
+    assert.equal(await runInspect({ url: "http://a/", output, stdio: true }, d), 2);
+    assert.equal(
+      d.state.err,
+      `Couldn't save the inspection: \`${output}\` already exists. Choose another file with \`--output\`.\n`
+    );
+  });
+
+  it("with --stdio, runs headless and speaks the protocol on stdout until close", async function () {
+    const engine = fakeEngine();
+    const stdin = new PassThrough();
+    const d = deps(engine, { stdin });
+    const output = path.join(dir, "out.json");
+    const done = runInspect({ url: "http://a/", app: "calc.exe", output, stdio: true }, d);
+    stdin.end('{"id":1,"op":"save"}\n{"id":2,"op":"close"}\n');
+    assert.equal(await done, 0);
+    assert.equal(d.state.engineOptions.headless, true);
+    assert.deepEqual(engine.calls.opened, ["http://a/"]);
+    assert.deepEqual(engine.calls.started, [{ app: "calc.exe", timeout: 60000 }]);
+    assert.equal(engine.calls.closed, 1);
+    assert.deepEqual(d.state.stdio.trim().split("\n").map((l) => JSON.parse(l)), [
+      { event: "ready" },
+      { id: 1, ok: true, result: { output, steps: 2 } },
+      { id: 2, ok: true, result: {} },
+    ]);
+    assert.deepEqual(JSON.parse(fs.readFileSync(output, "utf8")).tests[0].steps, [
+      { goTo: "http://a/" },
+      { startSurface: { app: "calc.exe" } },
+    ]);
+    assert.equal(d.state.out, "");
+  });
+
+  it("with --stdio and nothing to open, waits for a `start`", async function () {
+    const engine = fakeEngine();
+    const stdin = new PassThrough();
+    const d = deps(engine, { stdin });
+    const done = runInspect({ output: path.join(dir, "out.json"), stdio: true }, d);
+    stdin.end();
+    assert.equal(await done, 0);
+    assert.deepEqual(engine.calls.opened, []);
+  });
+
+  it("without --stdio, a surface that can't start fails with its message and exits 1", async function () {
+    const engine = fakeEngine({ failApp: true });
+    const d = deps(engine);
+    assert.equal(await runInspect({ app: "calc.exe", output: path.join(dir, "out.json") }, d), 1);
+    assert.equal(d.state.err, "Couldn't start the app: it isn't installed.\n");
+    assert.equal(engine.calls.closed, 1);
+  });
+
+  it("opens headed surfaces and the Recorder window, and saves what the window saves", async function () {
+    const engine = fakeEngine();
+    const spec = { tests: [{ steps: [{ goTo: "http://a/" }, { find: { elementText: "Hi" } }] }] };
+    const d = deps(engine, { saved: Promise.resolve(spec) });
+    const output = path.join(dir, "out.json");
+    assert.equal(await runInspect({ url: "http://a/", output }, d), 0);
+    assert.equal(d.state.engineOptions.headless, false);
+    assert.equal(d.state.editorOptions.output, output);
+    assert.equal(typeof d.state.editorOptions.inspect.handle, "function");
+    assert.deepEqual(d.state.windows, ["http://127.0.0.1:1/?token=t"]);
+    assert.equal(d.state.err, "Inspecting. Pick elements and add steps in the Recorder window, then save there.\n");
+    assert.equal(d.state.out, `Saved 2 steps to \`${output}\`. Run them with \`npx doc-detective run ${output}\`.\n`);
+    assert.deepEqual(JSON.parse(fs.readFileSync(output, "utf8")), spec);
+    assert.ok(d.state.editorClosed && d.state.windowClosed);
+    assert.equal(engine.calls.closed, 1);
+  });
+
+  it("saves the steps so far when Enter is pressed, quietly with --quiet", async function () {
+    const engine = fakeEngine();
+    const d = deps(engine, { waitForEnter: () => Promise.resolve() });
+    const output = path.join(dir, "out.json");
+    assert.equal(await runInspect({ url: "http://a/", output, quiet: true }, d), 0);
+    assert.equal(d.state.err, "");
+    assert.equal(d.state.out, `Saved 1 step to \`${output}\`. Run them with \`npx doc-detective run ${output}\`.\n`);
+  });
+
+  it("prints the save as JSON with --json", async function () {
+    const d = deps(fakeEngine(), { waitForEnter: () => Promise.resolve() });
+    const output = path.join(dir, "out.json");
+    assert.equal(await runInspect({ url: "http://a/", output, json: true }, d), 0);
+    assert.deepEqual(JSON.parse(d.state.out), { output, steps: 1 });
+  });
+});
