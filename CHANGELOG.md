@@ -1,3 +1,51 @@
+## [5.13.0](https://github.com/doc-detective/doc-detective/compare/v5.12.0...v5.13.0) (2026-12-10)
+
+### Features
+
+* **runShell:** run commands in a live cmd surface ([ed3dd81](https://github.com/doc-detective/doc-detective/commit/ed3dd8105b3e7f712bb799bca848beba7f0770e4)), closes [#1180](https://github.com/doc-detective/doc-detective/issues/1180)
+* **runShell:** run runShell and runCode steps in a live shell surface ([4ccf121](https://github.com/doc-detective/doc-detective/commit/4ccf1211a885bdf39b117af7ee085dadc9f3df96))
+* **schema:** add the includeSteps step and $$with references ([03acd5f](https://github.com/doc-detective/doc-detective/commit/03acd5fa4553665b6446abf2bcd99c52de794d93))
+* **tests:** accept inline steps in a test's before and after ([#1165](https://github.com/doc-detective/doc-detective/issues/1165)) ([53a9a8e](https://github.com/doc-detective/doc-detective/commit/53a9a8eb4413afb4cef4d3a5bdb9dd4ad499699c))
+* **tests:** include another test's steps with includeSteps ([b78d3a4](https://github.com/doc-detective/doc-detective/commit/b78d3a48d8a6a8899124130c795abafd121c25ce)), closes [#213](https://github.com/doc-detective/doc-detective/issues/213)
+
+### Bug Fixes
+
+* **routing:** bind environment variables as data in conditions ([#1162](https://github.com/doc-detective/doc-detective/issues/1162)) ([83305ff](https://github.com/doc-detective/doc-detective/commit/83305ff11fabe9f7dd3b2195e211557d9655f616))
+* **runCode:** keep code in the live shell when an override sets only `file` ([48cb270](https://github.com/doc-detective/doc-detective/commit/48cb270438c99c7ed3f45524105236cbf4366f30))
+* **runCode:** pass the requires env to code run in a live shell ([7f512d9](https://github.com/doc-detective/doc-detective/commit/7f512d9c87d80afbe4b05c7db7064d4a652ce40d))
+* **runShell:** address review on live shell surfaces ([52994a0](https://github.com/doc-detective/doc-detective/commit/52994a074491c584ce2fec8a0d6dcda297d10fd3))
+* **runShell:** apply requires toolchains in the live shell itself ([228c4b6](https://github.com/doc-detective/doc-detective/commit/228c4b6bf3ab9f0c2034b99f9e2b622833fdf2d0))
+* **runShell:** clearer message for an exited live shell, and review nits ([0e54cb9](https://github.com/doc-detective/doc-detective/commit/0e54cb99cbb762ca20e2a6d2e6b6bf23bd010e4b))
+* **runShell:** don't fail a live cmd step over its temp folder ([163a36c](https://github.com/doc-detective/doc-detective/commit/163a36c1df772c204c46d438999ab5e16860ec25))
+* **runShell:** fail at once when a live shell's stdin write fails ([6bc6357](https://github.com/doc-detective/doc-detective/commit/6bc6357e38a381423c2eb4191e366e9d885b83f5))
+* **runShell:** fail cleanly when a live shell exits during the write ([b4c3e8f](https://github.com/doc-detective/doc-detective/commit/b4c3e8f610445accce2cef2edb9c7e5996b385b3))
+* **runShell:** harden live shell runs from review ([e3bb3cd](https://github.com/doc-detective/doc-detective/commit/e3bb3cdd306f6042d26d7a677cef143b218ba875))
+* **runShell:** keep a live cmd step from hanging on a quote in env or % in the temp path ([e195178](https://github.com/doc-detective/doc-detective/commit/e1951786b71c6e3c74b469f0478c1b1f3a01c3af))
+* **runShell:** keep a live cmd step from hanging on a syntax error or long PATH ([38af744](https://github.com/doc-detective/doc-detective/commit/38af74493f13c7b41c74b4c561fb338320a2fd65))
+* **runShell:** keep live shell state under `requires`, and review fixes ([1143b1c](https://github.com/doc-detective/doc-detective/commit/1143b1caaa1d64ac21ea237266e621ce6f682dc2))
+* **runShell:** kill a timed-out command's process group on POSIX ([fd3c4f0](https://github.com/doc-detective/doc-detective/commit/fd3c4f01b01aec55f0115c9979df41cbd8880506))
+* **runShell:** remove the live shell temp folder if the command file can't be written ([f498d42](https://github.com/doc-detective/doc-detective/commit/f498d42c8672eddaeab49904349b4cbc25d1e5f7))
+* **runShell:** report a live cmd command's real exit code and keep echo out of stdout ([dcc26d4](https://github.com/doc-detective/doc-detective/commit/dcc26d4a16fb8fc0d38d0e0239faababb3829a5d))
+* **runShell:** scan live shell chunks without copying, and use the platform PATH separator ([d4753fd](https://github.com/doc-detective/doc-detective/commit/d4753fdd83c57e3011f830cf2a6c7575b0fb485e))
+* **runShell:** stop a command and its children when its timeout passes ([93089b8](https://github.com/doc-detective/doc-detective/commit/93089b81cda4ba1e7530a5acbeb6ed98fa2cd966))
+* **runShell:** stop a live shell whose stdin refuses a write ([ae2a4c7](https://github.com/doc-detective/doc-detective/commit/ae2a4c7d1344c650fd0cb077152be5fb1bbfc560))
+* **runShell:** stop a live shell whose stdin write failed before deregistering it ([bf5b348](https://github.com/doc-detective/doc-detective/commit/bf5b34838ae01fa2add634e816fe7e2bd4bc882f))
+* **runShell:** stop timed command groups on SIGINT for every caller ([24b936c](https://github.com/doc-detective/doc-detective/commit/24b936cb691ade5c7080048cbaa2289ab4775925))
+* **runShell:** untrack a timed group on close and swallow only pipe-destroy errors ([787c72e](https://github.com/doc-detective/doc-detective/commit/787c72e207338ef3f37c933551ebcc2a5be8fd17))
+* **tests:** close includeSteps gaps from review ([cef007b](https://github.com/doc-detective/doc-detective/commit/cef007b92427e9f10efa2967c19febe745cd0cce))
+* **tests:** forget earlier includes when parseTests reuses a config ([a68e0d4](https://github.com/doc-detective/doc-detective/commit/a68e0d4a62db9cc3768f3571f62419551de1845d))
+* **tests:** keep includes' step IDs, records, and payloads right ([3d35162](https://github.com/doc-detective/doc-detective/commit/3d351626aadfc0aaebfe23c28472c1f614c6e8fc))
+* **tests:** name every $$with key in a test nothing includes ([9dd88c5](https://github.com/doc-detective/doc-detective/commit/9dd88c5ccbc9a85dde99dd9138c03af4e4e320c8))
+* **tests:** name every missing or unused with key at once ([ffb6c1a](https://github.com/doc-detective/doc-detective/commit/ffb6c1a62bc27f54591ca223f54202348eb755a1))
+* **tests:** reject a second action beside includeSteps ([c358cde](https://github.com/doc-detective/doc-detective/commit/c358cde15d285d5368b69fca56a1b9b97a87feae))
+* **tests:** rename included step IDs as a run reads them ([77a1e1b](https://github.com/doc-detective/doc-detective/commit/77a1e1b85ea52cf1d6b63dc3ecd8fe0b2ad6450f))
+* **tests:** route included step renames as a run would ([e86d867](https://github.com/doc-detective/doc-detective/commit/e86d867648b50d4be6329feda7cdaca73fd08e43))
+* **tests:** scan only steps for $$with, and share list helpers ([29b5123](https://github.com/doc-detective/doc-detective/commit/29b512371d477adfb16cadcd94371d6cbe6343c0))
+
+### Performance Improvements
+
+* **common:** compile each reference pattern once ([046e113](https://github.com/doc-detective/doc-detective/commit/046e1136e9615b10b39e4a7c2bf74327188c054c))
+
 ## [5.13.0-inline-before-after.1](https://github.com/doc-detective/doc-detective/compare/v5.12.0...v5.13.0-inline-before-after.1) (2026-12-09)
 
 ### Features
