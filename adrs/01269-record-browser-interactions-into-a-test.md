@@ -50,18 +50,22 @@ Chosen option: **A**.
   the event list into v3 steps:
   - The first `navigate` becomes `goTo`. A later `navigate` is dropped only when the event right
     before it navigates by itself. The capture marks that event `navigates: true`. That's a click
-    on a link with a real `href`, or on a submit control in a form. It's also Enter in a form's
-    input, or on a focused link or submit control. The capture records such an event after the
-    page's handlers run. If a handler canceled it, or the click or submit it set off, the flag is
-    `false`. The event must also be recent. Every event carries `at`, the page's `Date.now()`. The navigate must come
-    within 10 seconds of the click or Enter. Every other navigate becomes `goTo`, such as a timer
-    redirect after typing. So does one that no page opened: it has no referrer, or it's a reload
-    or back/forward. So a link click stays a `click`. An address-bar
-    navigation replays as `goTo` even after an interaction, as does a cross-origin click whose
-    event the unload lost. A link with `rel="noreferrer"` replays as its `click` and a redundant
-    `goTo` to the same page. So does a control whose script navigates: the `goTo` reopens the
-    page the click led to. Event lists with neither `navigates` nor `at` keep the earlier rule,
-    where any click or Enter right before a navigate drops it.
+    on a link with a real `href`, or on a submit control in a form. It's also Enter on a focused
+    link or submit control. Enter in a form's input counts only when HTML's implicit submission
+    would submit the form. The form's default button decides when it has one. Without one, the
+    form submits only when it has exactly one field that blocks implicit submission. The capture
+    records such an event after the page's handlers run. If a handler canceled it, or the click
+    or submit it set off, the flag is `false`. The event must also be recent. Every event
+    carries `at`, the page's `Date.now()`. The navigate must come within 10 seconds of the click
+    or Enter. Every other navigate becomes `goTo`, such as a timer redirect after typing. So does
+    one that no page opened: it has no referrer, or it's a reload or back/forward. So a link
+    click stays a `click`. An address-bar navigation replays as `goTo` even after an
+    interaction, as does a cross-origin click whose event the unload lost. A link with
+    `rel="noreferrer"` replays as its `click` and a redundant `goTo` to the same page. A plain
+    button whose script navigates replays as its `click` and a `goTo` that reopens the page the
+    click led to. A link or submit control whose handler navigates elsewhere replays as its
+    `click` only: replay reruns the click and its handler. Event lists with neither `navigates`
+    nor `at` keep the earlier rule, where any click or Enter right before a navigate drops it.
   - Consecutive input into the same field collapses to one `type` step with the field's final
     value. A following Enter/Tab/Escape folds into that step's `keys` (`$ENTER$` etc.).
   - `type` clicks its field and types after what it holds, and has no portable "clear" key.
@@ -76,12 +80,21 @@ Chosen option: **A**.
     that was only focused.
   - Password fields record `$PASSWORD` instead of the value, so replay reads the `PASSWORD`
     environment variable.
+  - Typed text that holds a `$` becomes separate `keys` entries, with each `$` alone. So typing
+    `$HOME$` replays the text, not the Home key, and `$PATH` isn't replaced by the variable.
 - The CLI command `doc-detective record <url>` opens headed Chrome through `getRunner()` and
   navigates. Where no display is available, `getRunner()` falls back to headless. It
   registers `installRecorder` with BiDi `script.addPreloadScript` for the top frame, so the
-  capture listens from the start of each document. It polls the page every 250 ms to drain the
-  buffer, and injects `installRecorder` then when the page lacks it (sessions without BiDi).
-  Enter in the terminal, Ctrl+C, or closing the browser stops recording. The user can deselect
+  capture listens from the start of each document. A preloaded page sends each event to the CLI
+  over a BiDi channel (`script.message`) as it happens. So nothing waits in `sessionStorage`,
+  which a form posted to another origin would leave behind. The CLI also polls every 250 ms. It
+  checks the sent events' locators, drains the page's buffer, and injects `installRecorder` when
+  the page lacks the recorder. That covers a session without BiDi and a document the preload
+  missed, such as one that loaded before it was registered. Enter in the terminal, Ctrl+C,
+  SIGTERM, or closing the browser stops recording. The last collection gets up to five tries,
+  since a page mid-navigation can't run scripts. If every try fails, the CLI still saves and
+  prints "Couldn't collect the last steps: the page didn't answer. The saved test may be
+  missing them." on stderr. The user can deselect
   steps in an interactive checklist. The spec is written to `--output` with exclusive creation,
   so a file that appeared while recording is never overwritten. `--replay` runs the saved spec
   through `doc-detective run`.
@@ -90,16 +103,19 @@ Chosen option: **A**.
   sources, so the extension can't drift from the CLI. The popup starts and stops a recording,
   shows the spec in a text box, and downloads or copies it. The text box is read-only while
   recording, because Stop rebuilds the spec from the events. After Stop, edits are saved in
-  session storage, so reopening the popup shows them until the next Start. Start on a tab that has no content
-  script, such as one opened before the extension loaded, doesn't record. The popup shows
+  session storage, so reopening the popup shows them until the next Start that begins
+  recording. If an edit can't be saved, the popup says "Couldn't save your edit. Copy or
+  download the test before closing." until the next edit saves. Start doesn't record on a tab
+  that has no content script, such as one opened before the extension loaded. It keeps the last
+  recording and its edits. The popup shows
   "Couldn't start recording on this page. Reload the page, then click Start recording again."
 
 ### Locators are checked with the runner's own find
 
-Maintainer decision: element finding in the recorder uses the same strategies as the runner, so
-a recorded locator means exactly what a `find` step does at run time.
+Maintainer decision: element finding in the recorder uses the same strategies as the runner.
+So a recorded locator means exactly what a `find` step does at run time.
 
-The capture lists every candidate locator for the target in the order above, and keeps the
+The capture lists every candidate locator for the target in the order above. It keeps the
 target element in the page under a per-page reference. After each drain, the CLI asks the
 runner's `findElementByCriteria` (`all: true`, `timeout: 0`) for each candidate on the live page.
 It keeps the first candidate that finds exactly one element, where that element is the target or
@@ -108,7 +124,7 @@ accessible name, which no in-page script can reproduce.
 
 Considered alternative: move the runner's text, aria, and class matching into one
 self-contained function that the capture also injects. Rejected: the runner matches on
-WebDriver's Get Element Text and Get Computed Label, which aren't page APIs, so an in-page copy
+WebDriver's Get Element Text and Get Computed Label, which aren't page APIs. An in-page copy
 would still be an approximation.
 
 User-visible effect:
