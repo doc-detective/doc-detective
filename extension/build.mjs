@@ -4,11 +4,15 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { installRecorder } from "../dist/recorder/capture.js";
-import { eventsToSteps } from "../dist/recorder/steps.js";
-import { suggestUses, actionsFor } from "../dist/recorder/suggest.js";
-
 const root = path.dirname(fileURLToPath(import.meta.url));
+if (!fs.existsSync(path.join(root, "..", "dist", "recorder", "capture.js"))) {
+  console.error("Couldn't find the compiled recorder. Run `npm run build` first.");
+  process.exit(1);
+}
+const { installRecorder } = await import("../dist/recorder/capture.js");
+const { eventsToSteps } = await import("../dist/recorder/steps.js");
+const { suggestUses, actionsFor } = await import("../dist/recorder/suggest.js");
+
 const generated = path.join(root, "generated");
 const page = path.join(root, "..", "dist", "recorder", "page");
 fs.mkdirSync(generated, { recursive: true });

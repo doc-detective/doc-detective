@@ -60,6 +60,157 @@ describe("recorder extension build", function () {
     assert.deepEqual(JSON.parse(JSON.stringify(state.events.map((e) => e.n))), [2]);
   });
 
+  // background.js in a VM with fake chrome APIs. `tabMessage` answers
+  // chrome.tabs.sendMessage.
+  // `failWrites`: how many of the next storage writes reject.
+  function loadBackground({ store = { tabId: null, events: [] }, tabMessage = async () => ({ ok: true }), get, failWrites = 0 } = {}) {
+    let listener;
+    const chrome = {
+      storage: {
+        session: {
+          get: async (defaults) => (get ? get(defaults, store) : { ...defaults, ...store }),
+          set: async (value) => {
+            if (failWrites-- > 0) throw new Error("quota");
+            store = { ...store, ...value };
+          },
+        },
+      },
+      runtime: { onMessage: { addListener: (fn) => (listener = fn) } },
+      tabs: { sendMessage: tabMessage },
+      sidePanel: { setPanelBehavior: async () => {} },
+    };
+    vm.runInContext(fs.readFileSync("extension/background.js", "utf8"), vm.createContext({ chrome, console: { error() {} } }));
+    const send = (message, tabId = 7) =>
+      new Promise((resolve) => listener(message, { tab: { id: tabId } }, (r) => resolve(JSON.parse(JSON.stringify(r ?? null)))));
+    return { send, store: () => store };
+  }
+
+  it("doesn't start recording a tab whose page has no recorder, and says to reload it", async function () {
+    const bg = loadBackground({
+      tabMessage: async () => {
+        throw new Error("Could not establish connection. Receiving end does not exist.");
+      },
+    });
+    const reply = await bg.send({ type: "dd-start", tabId: 7 });
+    assert.equal(reply.error, "Couldn't start recording on this page. Reload the page, then click Start recording again.");
+    assert.equal(bg.store().tabId, null);
+  });
+
+  const STORAGE_ERROR = "Couldn't read or save the recording.";
+
+  it("answers a failed start write with an error, and Stop and dd-get still work", async function () {
+    const bg = loadBackground({ failWrites: 1 });
+    assert.deepEqual(await bg.send({ type: "dd-start", tabId: 7 }), { error: STORAGE_ERROR });
+    assert.deepEqual(await bg.send({ type: "dd-stop" }), null);
+    assert.equal((await bg.send({ type: "dd-get" })).tabId, null);
+  });
+
+  it("answers a dropped event and a failed stop write with an error", async function () {
+    const bg = loadBackground({ store: { tabId: 7, events: [] }, failWrites: 2 });
+    assert.deepEqual(await bg.send({ type: "dd-event", event: { type: "click" } }), { error: STORAGE_ERROR });
+    assert.deepEqual(await bg.send({ type: "dd-stop" }), { error: STORAGE_ERROR });
+    assert.deepEqual(await bg.send({ type: "dd-stop" }), null);
+    assert.deepEqual(await bg.send({ type: "dd-get" }), { tabId: null, events: [], pick: null });
+  });
+
+  it("starts recording when the page's recorder answers", async function () {
+    const bg = loadBackground();
+    assert.deepEqual(await bg.send({ type: "dd-start", tabId: 7 }), {});
+    assert.equal(bg.store().tabId, 7);
+  });
+
+  it("checks which tab owns the recording when it appends, not before", async function () {
+    let release;
+    const gate = new Promise((r) => (release = r));
+    let calls = 0;
+    const bg = loadBackground({
+      store: { tabId: 7, events: [] },
+      // The first read (the old tab's event) stalls until a Start for tab 9
+      // lands, then returns what it read.
+      get: async (defaults, current) => {
+        const snapshot = { ...defaults, ...current };
+        if (calls++ === 0) await gate;
+        return snapshot;
+      },
+    });
+    const event = bg.send({ type: "dd-event", event: { type: "click" } }, 7);
+    const start = bg.send({ type: "dd-start", tabId: 9 }, 9);
+    setTimeout(release, 20);
+    await Promise.all([event, start]);
+    assert.deepEqual((await bg.send({ type: "dd-get" }, 9)).events, []);
+  });
+
+  it("answers dd-get with an error when storage can't be read", async function () {
+    const bg = loadBackground({
+      get: async () => {
+        throw new Error("storage unavailable");
+      },
+    });
+    assert.equal((await bg.send({ type: "dd-get" })).error, "Couldn't read or save the recording.");
+  });
+
+  it("content script acknowledges dd-start so the worker knows it's listening", function () {
+    let listener;
+    let started = 0;
+    const chrome = {
+      runtime: { onMessage: { addListener: (fn) => (listener = fn) }, sendMessage: async () => ({}) },
+    };
+    vm.runInContext(
+      fs.readFileSync("extension/content.js", "utf8"),
+      vm.createContext({ chrome, installRecorder: () => started++, window: {} })
+    );
+    let reply;
+    listener({ type: "dd-start" }, {}, (r) => (reply = r));
+    assert.equal(started, 1);
+    assert.deepEqual(JSON.parse(JSON.stringify(reply)), { ok: true });
+  });
+
+  // panel.js in a VM: `sendMessage` answers chrome.runtime.sendMessage.
+  function loadPanel(sendMessage) {
+    const els = {};
+    const el = (id) => (els[id] ??= { id, style: {}, textContent: "", classList: { add() {} }, click() {} });
+    const buttons = [];
+    const header = { insertBefore: (b) => buttons.push(b) };
+    let reloaded = false;
+    const window = {};
+    vm.runInContext(
+      fs.readFileSync("extension/panel.js", "utf8"),
+      vm.createContext({
+        window,
+        document: { querySelector: () => header, getElementById: el, createElement: () => ({ style: {} }) },
+        location: { reload: () => (reloaded = true) },
+        chrome: { runtime: { sendMessage }, tabs: { query: async () => [{ id: 7 }] } },
+      })
+    );
+    return { api: window.ddRecorderApi, start: buttons[0], stop: buttons[1], els, reloaded: () => reloaded };
+  }
+
+  it("side panel shows a start or stop error and keeps the current test", async function () {
+    const error = "Couldn't start recording on this page. Reload the page, then click Start recording again.";
+    const panel = loadPanel(async (m) => (m.type === "dd-get" ? { tabId: null, events: [] } : { error }));
+    await panel.start.onclick();
+    assert.equal(panel.reloaded(), false);
+    assert.equal(panel.els.status.textContent, error);
+    panel.els.status.textContent = "";
+    await panel.stop.onclick();
+    assert.equal(panel.els.status.textContent, error);
+  });
+
+  it("side panel says so when the worker can't be reached", async function () {
+    const panel = loadPanel(async () => {
+      throw new Error("Could not establish connection. Receiving end does not exist.");
+    });
+    await assert.rejects(panel.api("/api/state"), {
+      message: "Couldn't reach the recorder. Close the side panel and open it again.",
+    });
+    await assert.rejects(panel.api("/api/pick", {}), /Couldn't reach the recorder/);
+  });
+
+  it("side panel reports the worker's error reply", async function () {
+    const panel = loadPanel(async () => ({ error: "Couldn't read or save the recording." }));
+    await assert.rejects(panel.api("/api/state"), { message: "Couldn't read or save the recording." });
+  });
+
   it("has a valid MV3 manifest that loads the recorder before the content script", function () {
     const manifest = JSON.parse(fs.readFileSync("extension/manifest.json", "utf8"));
     assert.equal(manifest.manifest_version, 3);

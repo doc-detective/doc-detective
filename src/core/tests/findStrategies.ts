@@ -735,14 +735,14 @@ async function findElementByCriteria({
 
         // Add ID condition (exact match or check for existence)
         if (elementId && !isRegexPattern(elementId)) {
-          xpathConditions.push(`@id="${elementId}"`);
+          xpathConditions.push(`@id=${xpathLiteral(elementId)}`);
         } else if (elementId) {
           xpathConditions.push(`@id`); // Regex will be checked later
         }
 
         // Add test ID condition (exact match or check for existence)
         if (elementTestId && !isRegexPattern(elementTestId)) {
-          xpathConditions.push(`@data-testid="${elementTestId}"`);
+          xpathConditions.push(`@data-testid=${xpathLiteral(elementTestId)}`);
         } else if (elementTestId) {
           xpathConditions.push(`@data-testid`); // Regex will be checked later
         }

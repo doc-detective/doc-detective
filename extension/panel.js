@@ -1,7 +1,20 @@
 // The side panel's transport for the recorder page (ADR 01270): answers the
 // page's API over extension messaging instead of the CLI's local server, and
 // adds Start recording and Stop to the page header. Loads before host.js.
-const send = (message) => chrome.runtime.sendMessage(message);
+// Rejects with the worker's error reply, or when the worker can't be reached
+// (the MV3 worker may be restarting).
+const send = async (message) => {
+  const reply = await chrome.runtime.sendMessage(message).catch(() => {
+    throw new Error("Couldn't reach the recorder. Close the side panel and open it again.");
+  });
+  if (reply && reply.error) throw new Error(reply.error);
+  return reply;
+};
+const showError = (err) => {
+  const status = document.getElementById("status");
+  status.textContent = err.message;
+  status.classList.add("error");
+};
 const activeTab = async () => (await chrome.tabs.query({ active: true, currentWindow: true }))[0]?.id;
 const OUTPUT = "recording.spec.json";
 
@@ -13,10 +26,14 @@ const button = (label, cls, onclick) => {
   return b;
 };
 const startButton = button("Start recording", "plain", async () => {
-  await send({ type: "dd-start", tabId: await activeTab() });
+  try {
+    await send({ type: "dd-start", tabId: await activeTab() });
+  } catch (err) {
+    return showError(err);
+  }
   location.reload(); // A new recording starts a new test.
 });
-const stopButton = button("Stop", "plain", () => send({ type: "dd-stop" }));
+const stopButton = button("Stop", "plain", () => send({ type: "dd-stop" }).catch(showError));
 const header = document.querySelector("header");
 header.insertBefore(startButton, document.getElementById("save"));
 header.insertBefore(stopButton, document.getElementById("save"));

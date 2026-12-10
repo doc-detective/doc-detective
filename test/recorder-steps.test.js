@@ -67,6 +67,64 @@ describe("recorder eventsToSteps", function () {
     assert.deepEqual(eventsToSteps([input({ elementId: "a" }, ""), { type: "bogus" }]), []);
   });
 
+  it("keeps a navigate the page didn't cause, even after an interaction", function () {
+    assert.deepEqual(
+      eventsToSteps([nav("http://a/"), click({ elementText: "Next" }), { ...nav("http://b/"), direct: true }]),
+      [{ goTo: "http://a/" }, { click: { elementText: "Next" } }, { goTo: "http://b/" }]
+    );
+  });
+
+  it("presses a key outside a text field without locating an element", function () {
+    assert.deepEqual(eventsToSteps([{ type: "key", key: "Escape" }]), [{ type: { keys: "$ESCAPE$" } }]);
+  });
+
+  const DEL = (n) => [...Array(n).fill("$DELETE$"), ...Array(n).fill("$BACKSPACE$")];
+
+  it("deletes what a field held before typing its new value", function () {
+    const q = { elementId: "q" };
+    assert.deepEqual(
+      eventsToSteps([
+        { ...input(q, ""), before: 3 },
+        { ...input(q, "n"), before: 0 },
+        { ...input(q, "new"), before: 2 },
+        key("Enter", q),
+      ]),
+      [{ type: { keys: [...DEL(3), "new", "$ENTER$"], elementId: "q" } }]
+    );
+  });
+
+  it("replaces a field's value when a later edit returns to it", function () {
+    const a = { elementId: "a" };
+    assert.deepEqual(
+      eventsToSteps([
+        { ...input(a, "x"), before: 0 },
+        { ...input({ elementId: "b" }, "y"), before: 0 },
+        { ...input(a, "xz"), before: 1 },
+      ]),
+      [
+        { type: { keys: "x", elementId: "a" } },
+        { type: { keys: "y", elementId: "b" } },
+        { type: { keys: [...DEL(1), "xz"], elementId: "a" } },
+      ]
+    );
+  });
+
+  it("keeps a clear that undoes an earlier value", function () {
+    const a = { elementId: "a" };
+    assert.deepEqual(
+      eventsToSteps([
+        { ...input(a, "x"), before: 0 },
+        click({ elementText: "Preview" }),
+        { ...input(a, ""), before: 1 },
+      ]),
+      [
+        { type: { keys: "x", elementId: "a" } },
+        { click: { elementText: "Preview" } },
+        { type: { keys: DEL(1), elementId: "a" } },
+      ]
+    );
+  });
+
   it("is self-contained so the extension build can serialize it", function () {
     const revived = new Function(`return (${eventsToSteps.toString()})`)();
     assert.deepEqual(revived([nav("http://a/")]), [{ goTo: "http://a/" }]);

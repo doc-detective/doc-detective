@@ -203,15 +203,25 @@ export function installRecorder(emit?: (event: any) => void): void {
     if (isTextField(el)) return;
     push({ type: "click", locator: locate(el) });
   };
+  // Each field's text before the current edit, so replay can delete it first.
+  const textOf = (el: any): string => (el.isContentEditable ? el.innerText : el.value) || "";
+  const prior = new WeakMap<Element, string>();
+  const onBeforeInput = (e: Event) => {
+    if (e.isTrusted && isTextField(e.target)) prior.set(e.target as Element, textOf(e.target));
+  };
   const onInput = (e: Event) => {
     const el: any = e.target;
     if (!e.isTrusted || !isTextField(el)) return;
     const password = el.tagName === "INPUT" && el.type === "password";
+    const before = (prior.get(el) || "").length;
+    // Input without a beforeinput (autofill) starts from the last value seen.
+    prior.set(el, textOf(el));
     push({
       type: "input",
       locator: locate(el),
       // Never store a password, not even in the page's sessionStorage.
-      value: password ? "" : el.isContentEditable ? el.innerText : el.value,
+      value: password ? "" : textOf(el),
+      before,
       ...(password ? { password: true } : {}),
     });
   };
@@ -221,12 +231,14 @@ export function installRecorder(emit?: (event: any) => void): void {
       block(e);
       return endPick();
     }
-    const el = e.target instanceof Element ? e.target : document.body;
     if (e.key === "Enter") lastActivation = Date.now();
-    push({ type: "key", key: e.key, locator: locate(el) });
+    // Outside a text field, replay presses the key wherever focus is: a
+    // located `type` step would click the element first.
+    push(isTextField(e.target) ? { type: "key", key: e.key, locator: locate(e.target as Element) } : { type: "key", key: e.key });
   };
 
   document.addEventListener("click", onClick, true);
+  document.addEventListener("beforeinput", onBeforeInput, true);
   document.addEventListener("input", onInput, true);
   document.addEventListener("keydown", onKey, true);
   document.addEventListener("mousemove", onMove, true);
@@ -247,6 +259,7 @@ export function installRecorder(emit?: (event: any) => void): void {
     },
     stop() {
       document.removeEventListener("click", onClick, true);
+      document.removeEventListener("beforeinput", onBeforeInput, true);
       document.removeEventListener("input", onInput, true);
       document.removeEventListener("keydown", onKey, true);
       document.removeEventListener("mousemove", onMove, true);
@@ -255,6 +268,10 @@ export function installRecorder(emit?: (event: any) => void): void {
       delete w.__ddRecorder;
     },
   };
-  push({ type: "navigate", url: location.href });
+  // A page with no referrer, or a reload or back/forward, wasn't opened by a
+  // recorded click or key, so it replays as `goTo`.
+  const entry: any = performance.getEntriesByType("navigation")[0];
+  const direct = !document.referrer || (!!entry && entry.type !== "navigate");
+  push({ type: "navigate", url: location.href, ...(direct ? { direct: true } : {}) });
 }
 /* c8 ignore stop */

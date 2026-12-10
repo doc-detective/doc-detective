@@ -32,8 +32,8 @@ result must be a v3 test they can save, edit, and replay.
 - **B. CLI launches Chrome with the extension loaded (`--load-extension`) and the extension
   posts events to a local server.** Branded Chrome 137+ ignores `--load-extension`, and the
   extension would become a hard CLI dependency.
-- **C. CLI streams events over WebDriver BiDi (`addInitScript`).** Every browser context here
-  runs with `wdio:enforceWebDriverClassic` (ADR 01072 records BiDi crashing headed sessions).
+- **C. CLI streams events over WebDriver BiDi (`addInitScript`).** Only Chrome sessions have
+  BiDi (ADR 01219), and a stream needs a live socket the polling loop doesn't.
 - **D. Revive `companion` as-is in its own repo.** Keeps v2 steps and a separate code base.
 
 ## Decision Outcome
@@ -48,24 +48,42 @@ Chosen option: **A**.
   navigation doesn't drop them. Each page load records a `navigate` event.
 - `src/recorder/steps.ts` exports `eventsToSteps()`, a pure, self-contained function that turns
   the event list into v3 steps:
-  - The first `navigate` becomes `goTo`. A later `navigate` becomes `goTo` only when no click or
-    key event came since the previous one. So a link click stays a `click`. An address-bar
-    navigation still replays as `goTo`, as does a cross-origin click whose event the unload lost.
+  - The first `navigate` becomes `goTo`. A later `navigate` becomes `goTo` when no click or
+    key event came since the previous one. It also does when no page opened it, meaning it has
+    no referrer, or it's a reload or back/forward. So a link click stays a `click`. An address-bar navigation replays
+    as `goTo` even after an interaction, as does a cross-origin click whose event the unload lost.
+    A link with `rel="noreferrer"` replays as its `click` and a redundant `goTo` to the same page.
   - Consecutive input into the same field collapses to one `type` step with the field's final
     value. A following Enter/Tab/Escape folds into that step's `keys` (`$ENTER$` etc.).
+  - `type` clicks its field and types after what it holds, and has no portable "clear" key.
+    `$CLEAR$` doesn't empty a field in Chrome, and select-all is Ctrl+A or Cmd+A depending on the
+    OS. So each input event carries `before`, the length of the field's text before the edit. A
+    `type` step for a field that held `n` characters starts with `n` `$DELETE$` and `n`
+    `$BACKSPACE$` keys, which empty it wherever the click puts the caret. This covers a pre-filled
+    field, a later edit of a field typed earlier, and a clear. A field cleared to empty keeps a
+    step of only those keys. Input that leaves an empty field empty adds no step.
+  - Enter/Tab/Escape outside a text field becomes a `type` step with no element, which presses
+    the key wherever focus is. A located step would click the element first, activating a button
+    that was only focused.
   - Password fields record `$PASSWORD` instead of the value, so replay reads the `PASSWORD`
     environment variable.
 - The CLI command `doc-detective record <url>` opens headed Chrome through `getRunner()` and
-  navigates. Where no display is available, `getRunner()` falls back to headless. The command
-  polls the page every 250 ms. It injects `installRecorder` when the page lacks it, then drains
-  the buffer. Enter in the
-  terminal, Ctrl+C, or closing the browser stops recording. The user can deselect steps in an
-  interactive checklist, and the spec is written to `--output`. `--replay` runs the saved spec
+  navigates. Where no display is available, `getRunner()` falls back to headless. It
+  registers `installRecorder` with BiDi `script.addPreloadScript` for the top frame, so the
+  capture listens from the start of each document. It polls the page every 250 ms to drain the
+  buffer, and injects `installRecorder` then when the page lacks it (sessions without BiDi).
+  Enter in the terminal, Ctrl+C, or closing the browser stops recording. The user can deselect
+  steps in an interactive checklist. The spec is written to `--output` with exclusive creation,
+  so a file that appeared while recording is never overwritten. `--replay` runs the saved spec
   through `doc-detective run`.
 - The extension lives in `extension/` (Manifest V3). `npm run build:extension` writes the
   content script and popup helpers from the compiled `installRecorder` and `eventsToSteps`
   sources, so the extension can't drift from the CLI. The popup starts and stops a recording,
-  shows the spec in an editable text box, and downloads or copies it.
+  shows the spec in a text box, and downloads or copies it. The text box is read-only while
+  recording, because Stop rebuilds the spec from the events. After Stop, edits are saved in
+  session storage, so reopening the popup shows them until the next Start. Start on a tab that has no content
+  script, such as one opened before the extension loaded, doesn't record. The popup shows
+  "Couldn't start recording on this page. Reload the page, then click Start recording again."
 
 ### Interface
 
@@ -79,7 +97,7 @@ command.
 | `-y, --yes` | boolean | `false` | Save every step without the checklist. `--no-input` does the same. |
 | `--replay` | boolean | `false` | Run the saved spec right after saving, and exit with its exit code. |
 | `--quiet` | boolean | `false` | Leave out the "Recording." line. |
-| `--json` | boolean | `false` | Print `{"output": "<absolute path>", "steps": <count>}` instead of the "Saved" line. |
+| `--json` | boolean | `false` | Print `{"output": "<absolute path>", "steps": <count>}` instead of the "Saved" line. With `--replay`, the run reports on stderr. |
 
 Ladder (stderr lines marked `2>`):
 
@@ -93,7 +111,7 @@ $ npx doc-detective record https://example.com -o sign-in.spec.json --yes
 $ npx doc-detective record https://example.com -o sign-in.spec.json --yes --replay      exit = the run's
 $ npx doc-detective record https://example.com -o s.spec.json -y --replay --quiet --json
 
-$ npx doc-detective record https://example.com          # recording.spec.json exists
+$ npx doc-detective record https://example.com          # recording.spec.json exists, at start or at save
 2> Couldn't save the recording: `/abs/recording.spec.json` already exists. Choose another file with `--output`.   exit 2
 $ npx doc-detective record https://example.com          # stopped before any page loaded
 2> Couldn't save the recording: no steps were recorded.   exit 1
@@ -110,8 +128,8 @@ The spec shape is an ordinary v3 spec: `{"tests": [{"description": "Recorded fro
   and the GitHub Action already understand.
 - Good: no new dependencies; the extension has no build-time dependencies beyond the compiled repo.
 - Bad: iframes, shadow DOM, drag, hover, and `<select>` changes aren't recorded.
-- Bad: a `type` step types into the field, so a field that was pre-filled before recording gets
-  the recorded value appended on replay.
+- Bad: replacing a field's text takes two keys per character it held, so a long field makes a
+  long `keys` list.
 - Neutral: the extension isn't published to stores by this change.
 
 ### Confirmation
@@ -142,7 +160,8 @@ The spec shape is an ordinary v3 spec: `{"tests": [{"description": "Recorded fro
 ### C. BiDi streaming
 
 - Good: no lost events across navigation.
-- Bad: contradicts the runner's WebDriver classic decision (ADR 01072).
+- Bad: Chrome only (ADR 01219), and it adds a socket to the loop. A preload script gets the
+  same document-start capture without one.
 
 ### D. Revive companion separately
 

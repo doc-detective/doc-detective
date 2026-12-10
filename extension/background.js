@@ -4,13 +4,15 @@ const get = async () =>
   (await chrome.storage.session.get({ tabId: null, events: [], pick: null }));
 
 // Events can arrive faster than storage writes finish; apply them in order.
-// A failed write (quota, storage unavailable) drops that update only, so the
-// queue keeps going.
+// A failed write (quota, storage unavailable) rejects for its own request,
+// which answers with an error, while the queue's tail recovers so later
+// requests still run.
 let queue = Promise.resolve();
-const update = (fn) =>
-  (queue = queue
-    .then(async () => chrome.storage.session.set(fn(await get())))
-    .catch((error) => console.error("[doc-detective] Couldn't save the recording state.", error)));
+const update = (fn) => {
+  const op = queue.then(async () => chrome.storage.session.set(fn(await get())));
+  queue = op.catch((error) => console.error("[doc-detective] Couldn't save the recording state.", error));
+  return op;
+};
 
 // The toolbar button opens the recorder page in the side panel (Chrome) or
 // the sidebar (Firefox).
@@ -19,32 +21,46 @@ else chrome.action.onClicked.addListener(() => browser.sidebarAction.toggle());
 
 chrome.runtime.onMessage.addListener((message, sender, reply) => {
   (async () => {
-    const state = await get();
     switch (message.type) {
-      case "dd-status":
+      case "dd-status": {
+        const state = await get();
         return { recordingThisTab: state.tabId !== null && state.tabId === sender.tab?.id };
+      }
       case "dd-event":
         if (message.event.type === "pick")
           await update((s) => ({ pick: { id: (s.pick?.id || 0) + 1, element: message.event.element } }));
-        else if (state.tabId === sender.tab?.id) await update((s) => ({ events: [...s.events, message.event] }));
+        // Check the owner against the state the append writes to: a Start for
+        // another tab may have landed since this message arrived.
+        else await update((s) => (s.tabId === sender.tab?.id ? { events: [...s.events, message.event] } : {}));
         return;
-      case "dd-start":
+      case "dd-start": {
+        // Set first, so the page's first event (its navigate) is kept.
         await update(() => ({ tabId: message.tabId, events: [], pick: null }));
-        await chrome.tabs.sendMessage(message.tabId, { type: "dd-start" }).catch(() => {});
-        return;
-      case "dd-stop":
+        // A tab opened before the extension loaded has no content script.
+        const ok = await chrome.tabs
+          .sendMessage(message.tabId, { type: "dd-start" })
+          .then((r) => Boolean(r && r.ok), () => false);
+        if (ok) return {};
+        await update(() => ({ tabId: null, events: [] }));
+        return { error: "Couldn't start recording on this page. Reload the page, then click Start recording again." };
+      }
+      case "dd-stop": {
+        const state = await get();
         if (state.tabId !== null)
           await chrome.tabs.sendMessage(state.tabId, { type: "dd-stop" }).catch(() => {});
         await update(() => ({ tabId: null }));
         return;
-      case "dd-pick":
+      }
+      case "dd-pick": {
         // Pick in the tab being recorded, or else the panel's active tab.
+        const state = await get();
         await chrome.tabs.sendMessage(state.tabId ?? message.tabId, { type: "dd-pick" }).catch(() => {});
         return;
+      }
       case "dd-get":
         await queue;
         return await get();
     }
-  })().then(reply);
+  })().then(reply, () => reply({ error: "Couldn't read or save the recording." }));
   return true; // Reply asynchronously.
 });
