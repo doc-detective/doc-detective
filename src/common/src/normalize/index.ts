@@ -26,6 +26,7 @@ import find from "./find.js";
 import goTo from "./goTo.js";
 import httpRequest from "./httpRequest.js";
 import loadCookie from "./loadCookie.js";
+import includeSteps from "./includeSteps.js";
 import loadState from "./loadState.js";
 import loadVariables from "./loadVariables.js";
 import mockRequest from "./mockRequest.js";
@@ -60,6 +61,7 @@ export const normalizers: Record<string, (value: any, path: string, literal: boo
   goTo,
   httpRequest,
   loadCookie,
+  includeSteps,
   loadState,
   loadVariables,
   mockRequest,

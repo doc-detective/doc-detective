@@ -104,6 +104,41 @@ describe("audit command", function () {
     assert.deepEqual(report.files[0].items.filter((i) => i.kind === "procedureStep").map((i) => i.state), ["hasStep", "inTest", "inTest"]);
   });
 
+  // ADR 01267: included steps count where the `includeSteps` statement is.
+  it("credits an includeSteps statement by the steps it includes", async function () {
+    fs.mkdirSync(path.join(dir, "shared"));
+    fs.writeFileSync(path.join(dir, "shared", "save.spec.json"), JSON.stringify({ tests: [{ steps: [{ click: "Save" }] }] }));
+    fs.writeFileSync(path.join(dir, "shared", "pause.spec.json"), JSON.stringify({ tests: [{ steps: [{ wait: 100 }] }] }));
+    fs.writeFileSync(
+      path.join(dir, "page.md"),
+      '1. Wait.\n   <!-- step {"includeSteps": "shared/pause.spec.json"} -->\n2. Save it.\n   <!-- step {"includeSteps": "shared/save.spec.json"} -->\n'
+    );
+    const report = JSON.parse(await run({ input: path.join(dir, "page.md"), json: true }));
+    assert.deepEqual(report.files[0].items.filter((i) => i.kind === "procedureStep").map((i) => i.state), ["untested", "hasStep"]);
+  });
+
+  it("doesn't credit a page with a step from another file's offsets", async function () {
+    const page = '<!-- test {"after": [{"includeSteps": "save.spec.json"}]} -->\n1. Save it.\n2. Find it.\n   <!-- step {"find": "it"} -->\n';
+    // The included step's offset in its own file lands on the page's "Save it.".
+    const at = page.indexOf("Save");
+    const head = '{"tests":[{"steps":[';
+    fs.writeFileSync(path.join(dir, "save.spec.json"), head + " ".repeat(at - head.length) + '{"click":"Save"}]}]}');
+    fs.writeFileSync(path.join(dir, "page.md"), page);
+    const report = JSON.parse(await run({ input: path.join(dir, "page.md"), json: true }));
+    assert.deepEqual(report.files[0].items.filter((i) => i.kind === "procedureStep").map((i) => i.state), ["inTest", "hasStep"]);
+  });
+
+  it("doesn't credit a page with a nested include's offsets in another file", async function () {
+    const page = '<!-- test {"after": [{"includeSteps": "wrap.spec.json"}]} -->\n1. Save it.\n2. Find it.\n   <!-- step {"find": "it"} -->\n';
+    const at = page.indexOf("Save");
+    const head = '{"tests":[{"steps":[';
+    fs.writeFileSync(path.join(dir, "save.spec.json"), JSON.stringify({ tests: [{ steps: [{ click: "Save" }] }] }));
+    fs.writeFileSync(path.join(dir, "wrap.spec.json"), head + " ".repeat(at - head.length) + '{"includeSteps":"save.spec.json"}]}]}');
+    fs.writeFileSync(path.join(dir, "page.md"), page);
+    const report = JSON.parse(await run({ input: path.join(dir, "page.md"), json: true }));
+    assert.deepEqual(report.files[0].items.filter((i) => i.kind === "procedureStep").map((i) => i.state), ["inTest", "hasStep"]);
+  });
+
   it("keeps the inside-a-test clause with --quiet", async function () {
     fs.writeFileSync(path.join(dir, "wrapped.md"), wrapped.replace("3. Log out.\n", ""));
     assert.equal(await run({ input: dir, quiet: true }), "Procedure steps      1 of 2 have a step, 1 more is inside a test\n");

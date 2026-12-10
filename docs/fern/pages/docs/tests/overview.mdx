@@ -18,6 +18,7 @@ Tests tell Doc Detective what actions to perform, how, and where. Tests are made
   - [**find**](/docs/actions/find): Check if an element exists with the specified selector.
   - [**goTo**](/docs/actions/goto): Navigate to a specified URL.
   - [**httpRequest**](/docs/actions/httprequest): Perform a generic HTTP request, for example to an API.
+  - [**includeSteps**](/docs/actions/includesteps): Put the steps of a test from another spec file in this place, with values for each use.
   - [**loadVariables**](/docs/actions/loadvariables): Load environment variables from a `.env` file.
   - [**upload**](/docs/actions/upload): Set the files of a file input, without the file dialog.
   - [**saveCookie**](/docs/actions/savecookie): Save a specific browser cookie to a file or environment variable for later reuse.
@@ -665,6 +666,30 @@ An [inline test](/docs/test-docs/inline) takes `before` and `after` in its `test
 
 ```markdown
 <!-- test {"testId": "checkout", "before": "setup.spec.json", "after": "cleanup.spec.json"} -->
+```
+
+### Reuse steps across tests
+
+Pick the field by what the shared steps do:
+
+- **`before`**: Setup that starts every run of a test.
+- **`after`**: Cleanup that must run however the test ends.
+- **[`includeSteps`](/docs/actions/includesteps)**: Steps that many tests repeat anywhere in their steps, such as signing in. A step can name one test in a spec file, and pass values to it with `with`.
+- **[`saveState`](/docs/actions/savestate) and [`loadState`](/docs/actions/loadstate)**: A sign-in that later tests skip by reusing its cookies.
+
+```json
+{
+  "steps": [
+    {
+      "includeSteps": {
+        "path": "shared/auth.spec.json",
+        "testId": "sign-in",
+        "with": { "user": "admin" }
+      }
+    },
+    { "goTo": "https://app.example.com/invoices/new" }
+  ]
+}
 ```
 
 ### Set up and tear down the whole run

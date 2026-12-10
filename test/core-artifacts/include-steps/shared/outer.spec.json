@@ -1,0 +1,26 @@
+{
+  "specId": "include-steps-shared-outer",
+  "description": "Includes `sign-in` and forwards its own `$$with.user`, so it runs only where it's included (ADR 01267).",
+  "tests": [
+    {
+      "testId": "outer",
+      "steps": [
+        {
+          "includeSteps": {
+            "path": "auth.spec.yaml",
+            "testId": "sign-in",
+            "with": {
+              "user": "$$with.user"
+            }
+          }
+        },
+        {
+          "runShell": {
+            "command": "echo outer",
+            "stdio": "outer"
+          }
+        }
+      ]
+    }
+  ]
+}

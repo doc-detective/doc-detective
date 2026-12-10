@@ -267,6 +267,7 @@ describe("normalization", function () {
       httpRequest: { url: "https://x.com", statusCodes: 200, request: { headers: {} }, response: {} },
       loadCookie: { name: "session", path: "session.txt" },
       loadState: { path: "auth.json" },
+      includeSteps: { path: "a.spec.json" },
       loadVariables: "vars.env",
       record: { directory: "d" },
       runBrowserScript: { script: "return 1" },
@@ -697,8 +698,8 @@ describe("normalization", function () {
       (key) => !(key in schemas.step_v3.components.schemas.common.properties)
     );
 
-    it("has one normalizer for each of the 26 actions", function () {
-      expect(actions).to.have.lengthOf(26);
+    it("has one normalizer for each of the 27 actions", function () {
+      expect(actions).to.have.lengthOf(27);
       expect(Object.keys(normalizers)).to.have.members(actions);
     });
 
@@ -728,6 +729,7 @@ describe("normalization", function () {
       saveCookie: { name: "session", path: "session.txt" },
       saveState: { path: "auth.json" },
       loadState: { path: "auth.json" },
+      includeSteps: { path: "a.spec.json" },
       stopRecord: { name: "demo" },
       startSurface: [
         ["processDescriptor", { process: "node server.js", name: "api" }],
@@ -761,7 +763,7 @@ describe("normalization", function () {
       swipe: (schema) => schema.components.schemas.directional,
     };
     // Moved actions whose schemas declare no defaults.
-    const NO_DEFAULTS = ["loadCookie", "loadState", "stopRecord"];
+    const NO_DEFAULTS = ["includeSteps", "loadCookie", "loadState", "stopRecord"];
     for (const action of actions) {
       it(`fills every plain schema default: ${action}`, function () {
         if (normalizers[action] === passthrough || NO_OBJECT_FORM.includes(action)) this.skip();
