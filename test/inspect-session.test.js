@@ -1,0 +1,265 @@
+// The inspector's session core (ADR 01271): every op against a fake engine.
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+
+let createInspectSession;
+
+const PAGE_NODES = () => [
+  {
+    ref: "e1", role: "h1", name: "Drafts", text: "Drafts", id: null, testId: null,
+    bounds: { x: 0, y: 0, width: 100, height: 20 },
+    locators: [{ kind: "text", locator: { elementText: "Drafts" }, matches: 1 }],
+    children: [
+      {
+        ref: "e2", role: "button", name: "Save", text: "Save", id: "s", testId: "save",
+        bounds: { x: 0, y: 30, width: 50, height: 20 }, children: [],
+        locators: [
+          { kind: "text", locator: { elementText: "Save" }, matches: 1 },
+          { kind: "testId", locator: { elementTestId: "save" }, matches: 1 },
+          { kind: "class", locator: { elementClass: ["primary", "big"] }, matches: 1 },
+        ],
+      },
+    ],
+  },
+];
+
+const APP_XML = `<Window Name="Calc"><Button Name="One" AutomationId="num1Button" x="0" y="0" width="10" height="10"/><Edit Name="Display" AutomationId="display" x="0" y="20" width="90" height="10"/></Window>`;
+
+function fakeEngine() {
+  const calls = { run: [], start: [], execute: [], screenshot: [], closed: 0 };
+  const list = [];
+  return {
+    calls,
+    surfaces: () => list,
+    start: async (surface) => {
+      calls.start.push(surface);
+      if (surface.app === "bad") return { status: "FAIL", description: "Couldn't start the app: it isn't installed." };
+      const name = surface.name ?? "calc";
+      list.push({ name, kind: "app", platform: "windows" });
+      return { status: "PASS", description: "Started.", name };
+    },
+    openPage: async (url) => {
+      if (url === "http://down/") return { status: "FAIL", description: "Couldn't open `http://down/`.", name: "chrome" };
+      list.push({ name: "chrome", kind: "browser", platform: "browser" });
+      return { status: "PASS", description: "Opened.", name: "chrome" };
+    },
+    run: async (step) => {
+      calls.run.push(step);
+      if (step.click?.elementText === "Missing") return { status: "FAIL", description: "Couldn't find element `Missing`." };
+      return { status: "PASS", description: "Ran." };
+    },
+    pageSource: async () => APP_XML,
+    execute: async (script, surface) => {
+      calls.execute.push([script, surface]);
+      if (script.includes("location.href")) return "http://a/";
+      if (script.startsWith("return Array.from(document.querySelectorAll")) return [{ x: 0, y: 30, width: 50, height: 20, role: "button" }];
+      return PAGE_NODES();
+    },
+    screenshot: async (file, surface) => {
+      calls.screenshot.push([file, surface]);
+      fs.writeFileSync(file, "png");
+    },
+    close: async () => calls.closed++,
+  };
+}
+
+describe("inspect session", function () {
+  let dir, engine, session, output;
+  before(async function () {
+    ({ createInspectSession } = await import("../dist/recorder/inspect/session.js"));
+  });
+  beforeEach(() => {
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), "dd-inspect-session-"));
+    output = path.join(dir, "out.spec.json");
+    engine = fakeEngine();
+    session = createInspectSession({ engine, output });
+  });
+  afterEach(async () => {
+    await session.handle({ op: "close" });
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+
+  const ok = async (request) => {
+    const response = await session.handle(request);
+    assert.equal(response.ok, true, JSON.stringify(response));
+    return response.result;
+  };
+  const fail = async (request) => {
+    const response = await session.handle(request);
+    assert.equal(response.ok, false, JSON.stringify(response));
+    return response.message;
+  };
+
+  it("opens a URL as a `goTo` step and starts an app as a `startSurface` step", async function () {
+    assert.deepEqual(await session.open("http://a/"), { ok: true, result: { name: "chrome" } });
+    assert.deepEqual(await ok({ op: "start", surface: { app: "calc.exe" } }), { name: "calc" });
+    assert.deepEqual(engine.calls.start, [{ app: "calc.exe", timeout: 60000 }]);
+    const spec = await ok({ op: "steps" });
+    assert.deepEqual(spec.tests[0].steps, [{ goTo: "http://a/" }, { startSurface: { app: "calc.exe" } }]);
+  });
+
+  it("answers a surface that can't start with its own message, and doesn't keep it", async function () {
+    assert.deepEqual(await session.open("http://down/"), { ok: false, message: "Couldn't open `http://down/`." });
+    assert.equal(await fail({ op: "start", surface: { app: "bad" } }), "Couldn't start the app: it isn't installed.");
+    assert.match(await fail({ op: "start", surface: { nope: 1 } }), /^Couldn't run the step: it isn't valid\. .+\.$/);
+    assert.deepEqual((await ok({ op: "steps" })).tests[0].steps, []);
+  });
+
+  it("reads a browser page's tree without locators, cut to `depth`", async function () {
+    await session.open("http://a/");
+    const tree = await ok({ op: "tree" });
+    assert.equal(tree[0].ref, "e1");
+    assert.equal(tree[0].children[0].ref, "e2");
+    assert.equal(tree[0].locators, undefined);
+    assert.equal(tree[0].children[0].locators, undefined);
+    assert.match(engine.calls.execute[0][0], /^return \(/);
+    assert.deepEqual((await ok({ op: "tree", depth: 1 }))[0].children, []);
+  });
+
+  it("reads an app's tree from its page source, for a named surface", async function () {
+    await session.open("http://a/");
+    await ok({ op: "start", surface: { app: "calc.exe" } });
+    const tree = await ok({ op: "tree", surface: "calc" });
+    assert.deepEqual(tree.map((n) => [n.ref, n.role, n.id]), [["e1", "Button", "num1Button"], ["e2", "Edit", "display"]]);
+    assert.equal(await fail({ op: "tree", surface: "nope" }), "Couldn't find surface `nope`.");
+  });
+
+  it("queries the tree by each of find's locator fields", async function () {
+    await session.open("http://a/");
+    const refs = async (fields) => (await ok({ op: "query", ...fields })).map((m) => m.ref);
+    assert.deepEqual(await refs({ elementText: "Save" }), ["e2"]);
+    assert.deepEqual(await refs({ elementText: "/^Dra/" }), ["e1"]);
+    assert.deepEqual(await refs({ elementId: "s" }), ["e2"]);
+    assert.deepEqual(await refs({ elementTestId: "save" }), ["e2"]);
+    assert.deepEqual(await refs({ elementAria: "Drafts" }), ["e1"]);
+    assert.deepEqual(await refs({ elementClass: "primary" }), ["e2"]);
+    assert.deepEqual(await refs({ selector: "button.primary" }), ["e2"]);
+    assert.deepEqual(await refs({ elementText: "Save", elementId: "other" }), []);
+    const [match] = await ok({ op: "query", elementText: "Save" });
+    assert.equal(match.matches, 1);
+    assert.equal(match.element.name, "Save");
+    assert.equal(match.element.children, undefined);
+    assert.equal(match.element.locators, undefined);
+  });
+
+  it("queries an app by accessibility id and by the XPath it suggests", async function () {
+    await ok({ op: "start", surface: { app: "calc.exe" } });
+    const refs = async (fields) => (await ok({ op: "query", ...fields })).map((m) => m.ref);
+    assert.deepEqual(await refs({ selector: "~display" }), ["e2"]);
+    assert.deepEqual(await refs({ selector: "/*/Button[1]" }), ["e1"]);
+    assert.deepEqual(await refs({ elementId: "num1Button" }), ["e1"]);
+  });
+
+  it("saves a screenshot as a PNG it owns, removed on close", async function () {
+    await session.open("http://a/");
+    const { path: file } = await ok({ op: "screenshot", surface: "chrome" });
+    assert.ok(path.isAbsolute(file) && file.endsWith(".png"));
+    assert.ok(fs.existsSync(file));
+    assert.equal(engine.calls.screenshot[0][1], "chrome");
+    await ok({ op: "close" });
+    assert.equal(fs.existsSync(file), false);
+  });
+
+  it("suggests rated locators and actions for a browser element", async function () {
+    await session.open("http://a/");
+    await ok({ op: "tree" });
+    const { locator, locators, groups } = await ok({ op: "suggest", ref: "e2" });
+    assert.deepEqual(locator, { elementTestId: "save" });
+    assert.equal(locators[0].rating, "Recommended");
+    const find = groups.flatMap((g) => g.actions).find((a) => a.id === "find");
+    assert.deepEqual(find.step, { find: { elementTestId: "save" } });
+    const goTo = groups.flatMap((g) => g.actions).find((a) => a.id === "goTo");
+    assert.deepEqual(goTo.step, { goTo: "http://a/" });
+  });
+
+  it("suggests app locators, with browser-only actions disabled", async function () {
+    await ok({ op: "start", surface: { app: "calc.exe" } });
+    await ok({ op: "tree" });
+    const { locator, groups } = await ok({ op: "suggest", ref: "e2" });
+    assert.deepEqual(locator, { elementId: "display" });
+    const actions = groups.flatMap((g) => g.actions);
+    assert.equal(actions.find((a) => a.id === "goTo").unavailable, "Browser pages only.");
+    // An Edit is a text field.
+    assert.equal(actions.find((a) => a.id === "type").recommended, true);
+  });
+
+  it("makes refs stale after a step runs or a surface starts", async function () {
+    const stale = "Couldn't find element `e2`: the screen changed. Call `tree` again.";
+    await session.open("http://a/");
+    assert.equal(await fail({ op: "suggest", ref: "e2" }), stale);
+    await ok({ op: "tree" });
+    await ok({ op: "do", step: { wait: 10 }, add: false });
+    assert.equal(await fail({ op: "suggest", ref: "e2" }), stale);
+    await ok({ op: "query", elementText: "Save" });
+    await ok({ op: "start", surface: { app: "calc.exe" } });
+    assert.equal(await fail({ op: "suggest", ref: "e2" }), stale);
+  });
+
+  it("runs a valid step, keeps it only when it passes, and indexes it in the test", async function () {
+    await session.open("http://a/");
+    assert.deepEqual(await ok({ op: "do", step: { click: { elementText: "Save" } } }), { status: "PASS", index: 1 });
+    // The runner gets the step with its defaults.
+    assert.deepEqual(engine.calls.run[0], { click: { elementText: "Save", timeout: 5000, button: "left" } });
+    assert.equal(
+      await fail({ op: "do", step: { click: { elementText: "Missing" } } }),
+      "Couldn't run the step. Couldn't find element `Missing`."
+    );
+    assert.equal(
+      await fail({ op: "do", step: { goTo: 5 } }),
+      "Couldn't run the step: it isn't valid. `goTo` doesn't match any of its allowed forms."
+    );
+    assert.deepEqual(await ok({ op: "do", step: { wait: 10 }, add: false }), { status: "PASS" });
+    assert.equal(engine.calls.run.length, 3);
+    assert.deepEqual((await ok({ op: "steps" })).tests[0].steps, [{ goTo: "http://a/" }, { click: { elementText: "Save" } }]);
+  });
+
+  it("names the surface on element steps once the test has more than one surface", async function () {
+    await session.open("http://a/");
+    await ok({ op: "do", step: { click: { elementText: "Save" } } });
+    await ok({ op: "do", step: { find: { elementText: "Drafts", surface: "chrome" } } });
+    await ok({ op: "start", surface: { app: "calc.exe" } });
+    await ok({ op: "do", step: { click: { elementId: "num1Button" } } });
+    await ok({ op: "do", step: { wait: 10 } });
+    assert.deepEqual((await ok({ op: "steps" })).tests[0].steps, [
+      { goTo: "http://a/" },
+      { click: { elementText: "Save", surface: "chrome" } },
+      { find: { elementText: "Drafts", surface: "chrome" } },
+      { startSurface: { app: "calc.exe" } },
+      { click: { elementId: "num1Button", surface: { app: "calc" } } },
+      { wait: 10 },
+    ]);
+  });
+
+  it("saves the built spec, or a given one, and refuses an empty test", async function () {
+    assert.equal(await fail({ op: "save" }), "Couldn't save: the test has no steps.");
+    await session.open("http://a/");
+    assert.deepEqual(await ok({ op: "save" }), { output, steps: 1 });
+    assert.deepEqual(JSON.parse(fs.readFileSync(output, "utf8")).tests[0].steps, [{ goTo: "http://a/" }]);
+    const spec = { tests: [{ steps: [{ goTo: "http://b/" }, { wait: 5 }] }] };
+    assert.deepEqual(await ok({ op: "save", spec }), { output, steps: 2 });
+    assert.deepEqual(JSON.parse(fs.readFileSync(output, "utf8")), spec);
+    assert.match(await fail({ op: "save", spec: { tests: [{ steps: [{ goTo: 5 }] }] } }), /^Couldn't save: the test isn't valid\. /);
+  });
+
+  it("names the operations when the op is unknown", async function () {
+    assert.equal(
+      await fail({ op: "dance" }),
+      "Couldn't run `dance`: it isn't an operation. Use `start`, `tree`, `query`, `screenshot`, `suggest`, `do`, `steps`, `save`, or `close`."
+    );
+  });
+
+  it("passes the engine's message through when there's no surface", async function () {
+    engine.pageSource = async () => {
+      throw new Error("Couldn't find a surface: start one first.");
+    };
+    engine.surfaces = () => [];
+    assert.equal(await fail({ op: "tree" }), "Couldn't find a surface: start one first.");
+  });
+
+  it("closes the engine once", async function () {
+    assert.deepEqual(await ok({ op: "close" }), {});
+    assert.equal(engine.calls.closed, 1);
+  });
+});
