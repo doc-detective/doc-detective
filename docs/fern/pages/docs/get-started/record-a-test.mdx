@@ -23,20 +23,20 @@ The Recorder window checks every field against Doc Detective's schemas as you ed
 
 To review the steps in the terminal instead, add `--no-editor`. You then get a checklist of recorded steps when you stop. To save every step without any review, add `--yes`. To run the test as soon as it's saved, add `--replay`. For every flag, see the [`record` reference](/reference/reference/cli#record).
 
+`record` won't overwrite a file. If the output file already exists, it stops before opening Chrome. Choose another file with `--output`.
+
 ## Add steps with the inspector
 
-Recording captures clicks and typing. For anything else, such as a check, a screenshot, or drag and drop, use the Recorder window's **Inspect** tab:
+Recording keeps clicks and typing. For anything else, such as a check, a screenshot, or drag and drop, use the Recorder window's **Inspect** tab:
 
 1. Click **Pick an element**, then click the element in the page window. The click selects the element without acting on it. Press Escape to cancel.
-1. Under **Ways to find it**, choose a locator. Each one has a rating and a note, and the recommended one is selected. A test ID is best, because it exists for testing. Visible text reads well in a docs test, but breaks when the wording changes.
+1. Under **Ways to find it**, choose a locator. Each one has a rating and a note. The inspector selects the most stable locator that matches only this element. A test ID is best, because it exists for testing. Visible text reads well in a docs test, but breaks when the wording changes.
 1. Choose an action. Recommended actions have a star. Actions that don't fit the element stay listed with the reason, such as "Text fields only."
 1. Check the step's JSON, then click **Add this step**. For drag and drop, click **Pick the drop target** first.
 
 The **Beyond the browser** group adds steps like [`runShell`](/docs/actions/runshell) and [`httpRequest`](/docs/actions/httprequest), for tests that mix the page with commands, APIs, or apps.
 
 In any step's fields, **Pick on the page** fills a locator the same way.
-
-`record` won't overwrite a file. If the output file already exists, it stops before opening Chrome. Choose another file with `--output`.
 
 ## Record from the browser
 
