@@ -83,7 +83,7 @@ describe("Recorder page end to end", function () {
     // A fake inspect session (ADR 01271) with canned answers.
     const requests = [];
     const list = [{ name: "charmap", kind: "app", platform: "windows" }];
-    const kept = [];
+    const kept = [{ startSurface: { app: "charmap.exe" } }]; // As `--app` starts it.
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "dd-page-e2e-"));
     const shot = path.join(dir, "shot.png");
     fs.writeFileSync(shot, png(200, 100));
@@ -149,6 +149,8 @@ describe("Recorder page end to end", function () {
       assert.equal(await (await runner.$("#pick")).isDisplayed(), false);
       await until(() => runner.execute(() => document.getElementById("shot").naturalWidth === 200));
       await until(async () => (await runner.$$("#tree .node")).length === 3);
+      // The editor starts with the steps the session already kept.
+      await until(async () => (await summaries()).length === 1);
 
       // Clicking the screenshot picks the smallest element under the point, scaled to the shown size.
       await runner.execute(() => {
@@ -166,7 +168,7 @@ describe("Recorder page end to end", function () {
       // Run and add sends `do`; the step lands in the editor, and refs refresh.
       const trees = requests.filter((r) => r.op === "tree").length;
       await runAndAdd("click");
-      await until(async () => (await summaries()).length === 1);
+      await until(async () => (await summaries()).length === 2);
       assert.deepEqual(requests.filter((r) => r.op === "do").at(-1).step, { click: { elementId: "103" } });
       await until(async () => /^Added: Click it\.$/.test(await statusText()));
       await until(async () => requests.filter((r) => r.op === "tree").length > trees);
@@ -182,19 +184,19 @@ describe("Recorder page end to end", function () {
       await runAndAdd("screenshot");
       await until(async () => /Couldn't run the step\. Couldn't find element `103`\./.test(await statusText()));
       assert.match(await (await runner.$("#status")).getAttribute("class"), /error/);
-      assert.equal((await summaries()).length, 1);
+      assert.equal((await summaries()).length, 2);
 
       // Adding a `startSurface` step runs it, so the surface joins the list.
       await runAndAdd("startSurface");
       await until(async () => (await runner.$$("#surfaces button")).length === 2);
-      assert.equal((await summaries()).length, 2);
+      assert.equal((await summaries()).length, 3);
 
       // Save sends the editor's spec through the session.
       await (await runner.$("#save")).click();
       const saved = await editor.saved;
-      assert.deepEqual(saved.tests[0].steps.map((s) => Object.keys(s)[0]), ["click", "startSurface"]);
+      assert.deepEqual(saved.tests[0].steps.map((s) => Object.keys(s)[0]), ["startSurface", "click", "startSurface"]);
       assert.deepEqual(requests.find((r) => r.op === "save").spec, saved);
-      await until(async () => /Saved 2 steps/.test(await statusText()));
+      await until(async () => /Saved 3 steps/.test(await statusText()));
     } finally {
       await cleanup();
       await editor.close();

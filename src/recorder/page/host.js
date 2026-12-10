@@ -196,6 +196,8 @@ async function poll() {
       $("surfaceBox").hidden = false;
       $("pick").hidden = $("pickHint").hidden = true;
       show("tabInspect");
+      // Start from what the session kept, such as the `--app` surface's `startSurface`.
+      editor.spec = await inspect({ op: "steps" });
     }
     if (state.surfaces && JSON.stringify(state.surfaces) !== JSON.stringify(surfaces)) {
       const grew = state.surfaces.length > surfaces.length;
