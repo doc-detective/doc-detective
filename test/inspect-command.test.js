@@ -145,6 +145,33 @@ describe("inspect command", function () {
     assert.equal(d.state.out, "");
   });
 
+  it("with --stdio, sends stray stdout writes (a just-in-time install's progress) to stderr", async function () {
+    const engine = fakeEngine();
+    const stdin = new PassThrough();
+    const stderr = new PassThrough();
+    let errText = "";
+    stderr.on("data", (c) => (errText += c));
+    const d = deps(engine, { stdin });
+    d.stderr = stderr;
+    const realStart = engine.start;
+    engine.start = async (surface) => {
+      d.stdout.write("Installing dependencies…\n");
+      return realStart(surface);
+    };
+    d.createEngine = async (options) => {
+      d.state.engineOptions = options;
+      d.stdout.write("Installing dependencies…\n");
+      return engine;
+    };
+    const writeBefore = d.stdout.write;
+    const done = runInspect({ app: "calc.exe", output: path.join(dir, "out.json"), stdio: true }, d);
+    stdin.end('{"id":1,"op":"close"}\n');
+    assert.equal(await done, 0);
+    for (const line of d.state.stdio.trim().split("\n")) assert.doesNotThrow(() => JSON.parse(line), line);
+    assert.equal(errText, "Installing dependencies…\nInstalling dependencies…\n");
+    assert.equal(d.stdout.write, writeBefore);
+  });
+
   it("with --stdio and nothing to open, waits for a `start`", async function () {
     const engine = fakeEngine();
     const stdin = new PassThrough();
