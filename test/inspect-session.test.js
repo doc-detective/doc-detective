@@ -194,6 +194,15 @@ describe("inspect session", function () {
     });
   });
 
+  it("refuses a query with no locator field: `tree` lists everything", async function () {
+    await session.open("http://a/");
+    const message =
+      "Couldn't run `query`: give at least one of `elementText`, `elementId`, `elementTestId`, `elementAria`, `elementClass`, or `selector`.";
+    assert.deepEqual(await session.handle({ op: "query" }), { ok: false, message });
+    assert.deepEqual(await session.handle({ op: "query", surface: "chrome" }), { ok: false, message });
+    assert.equal(engine.calls.find.length, 0);
+  });
+
   it("queries an app by accessibility id and by the XPath it suggests", async function () {
     await ok({ op: "start", surface: { app: "calc.exe" } });
     const refs = async (fields) => (await ok({ op: "query", ...fields })).map((m) => m.ref);
