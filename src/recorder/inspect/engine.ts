@@ -39,6 +39,9 @@ export interface EngineDeps {
   appSurfacePreflight: (args: { config: any; platform: string }) => Promise<any>;
   teardownAppSession: (appSession: any, killServer: (pid?: number) => Promise<void>) => Promise<void>;
   killTree: (pid?: number) => Promise<void>;
+  // Live process ids, to tell an app the driver launched from one the user
+  // already had open. Empty where app surfaces carry no pid (not Windows).
+  listPids?: () => Promise<Set<number>>;
 }
 
 /* c8 ignore start - real Chrome, Appium, and app drivers; exercised by the
@@ -54,6 +57,10 @@ async function defaultDeps(): Promise<EngineDeps> {
     teardownAppSession: app.teardownAppSession,
     killTree: (pid) =>
       new Promise<void>((resolve) => (pid ? kill(pid, "SIGTERM", () => resolve()) : resolve())),
+    listPids: async () =>
+      process.platform === "win32"
+        ? new Set((await app.queryWindowsProcessTable()).map((row) => row.pid))
+        : new Set(),
   };
 }
 /* c8 ignore stop */
@@ -138,6 +145,8 @@ export async function createEngine(
       appSession.appiumHome = pre.appiumHome;
       appSession.tracker = tracker;
     }
+    const before = descriptors.some((d) => d?.app !== undefined) ? await deps!.listPids?.() : undefined;
+    const known = new Set(appSession?.surfaces.keys() ?? []);
     try {
       return await deps!.runStep({
         config,
@@ -150,6 +159,11 @@ export async function createEngine(
     } catch (error: any) {
       return { status: "FAIL", description: `Couldn't run the step: ${String(error?.message ?? error).replace(/\.?$/, ".")}` };
     } finally {
+      // The driver attached to a process that was running before the step:
+      // the user's own app, never ours to close.
+      for (const [name, entry] of appSession?.surfaces ?? []) {
+        if (!known.has(name) && entry.appPid != null && before?.has(entry.appPid)) entry.launchedByUs = false;
+      }
       noteSurfaces();
     }
   };
@@ -188,6 +202,14 @@ export async function createEngine(
       if (closed) return;
       closed = true;
       await sweepSessions(browsers);
+      // Ending an app driver session closes the app it holds. Drop the ones
+      // the user already had open, so only the server kill ends their sessions.
+      for (const [name, entry] of appSession?.surfaces ?? []) {
+        if (entry.launchedByUs === false) {
+          appSession.surfaces.delete(name);
+          appSession.sessionLeftOpen = true;
+        }
+      }
       await deps!.teardownAppSession(appSession, deps!.killTree);
       for (const pid of appiumPids) await deps!.killTree(pid);
       started = [];

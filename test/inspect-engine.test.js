@@ -157,4 +157,32 @@ describe("inspect engine", function () {
     assert.deepEqual(calls.killed, [101]);
     assert.deepEqual(engine.surfaces(), []);
   });
+
+  it("never closes an app whose process was already running when it started", async function () {
+    // On Windows the app driver can attach to an app the user already had
+    // open (Notepad hands off to its Store app's one process). Ending that
+    // driver session closes the user's window, so close() leaves it alone.
+    const pids = new Set([4242]);
+    const { deps, calls } = fakeCore({
+      listPids: async () => pids,
+      teardownAppSession: async (appSession) => {
+        calls.teardown++;
+        calls.tornDown = [...appSession.surfaces.keys()];
+        calls.leftOpen = appSession.sessionLeftOpen;
+      },
+    });
+    const runStep = deps.runStep;
+    deps.runStep = async (args) => {
+      const result = await runStep(args);
+      const name = args.step.startSurface?.name;
+      if (name) args.appSession.surfaces.get(name).appPid = name === "theirs" ? 4242 : 5151;
+      return result;
+    };
+    const engine = await createEngine({ headless: true }, deps);
+    await engine.start({ app: "notepad.exe", name: "theirs" });
+    await engine.start({ app: "charmap.exe", name: "ours" });
+    await engine.close();
+    assert.deepEqual(calls.tornDown, ["ours"]);
+    assert.equal(calls.leftOpen, true);
+  });
 });

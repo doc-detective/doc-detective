@@ -69,6 +69,7 @@ export {
   snapshotAppServerDescendants,
   reapConsoleOrphans,
   listWindowsDescendantPids,
+  queryWindowsProcessTable,
   // Exported as a test seam: the manifest-staleness rules are load-bearing
   // (a stale manifest makes the lazily-installed driver invisible to Appium).
   invalidateStaleAppiumManifest,
