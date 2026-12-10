@@ -69,7 +69,7 @@ export {
   snapshotAppServerDescendants,
   reapConsoleOrphans,
   listWindowsDescendantPids,
-  // Exported as test seams: the real ADR 01269 probes must work on their host.
+  // Exported as test seams: the real ADR 01273 probes must work on their host.
   listTopLevelWindows,
   probeRunningMacApp,
   // Exported as a test seam: the manifest-staleness rules are load-bearing
@@ -1214,7 +1214,7 @@ async function startAppSurface({
     // iOS only: locate managed prebuilt WDA products. Injected by tests for
     // hermeticity; the default reads the cache under config.cacheDir.
     locateWda?: () => ManagedWdaHit | null;
-    // ADR 01269 probes, injected by tests. Windows: the desktop's top-level
+    // ADR 01273 probes, injected by tests. Windows: the desktop's top-level
     // window handles. macOS: the bundle id of the app if it's running, else null.
     listTopLevelWindows?: () => Promise<Set<number>>;
     probeRunningMacApp?: (app: string) => Promise<string | null>;
@@ -1283,7 +1283,7 @@ async function startAppSurface({
   let driver: any;
   let deviceName: string | undefined;
   // Set when the driver attached to an app that was already running (ADR
-  // 01269): the run must leave it open.
+  // 01273): the run must leave it open.
   let attached = false;
 
   if (isMobileTargetPlatform(platform)) {
@@ -1378,7 +1378,7 @@ async function startAppSurface({
   } else {
     // Desktop (Windows/macOS): one driver session per app.
     const capabilities = platformDriver.buildCapabilities(descriptor, appId);
-    // ADR 01269: notice an app that's already running, so the run never
+    // ADR 01273: notice an app that's already running, so the run never
     // closes or restarts it. Only a positive match counts; a failed probe
     // keeps the old behavior.
     let windowsBefore: Set<number> | null = null;
@@ -1451,7 +1451,7 @@ async function startAppSurface({
       // device's apps — deleting it would kill sibling surfaces — so leave it;
       // the run-end device sweep handles the emulator/simulator, and no surface
       // was registered for this failed app.
-      // An attached Windows window must stay open (ADR 01269); its session
+      // An attached Windows window must stay open (ADR 01273); its session
       // ends with the server.
       if (!isMobileTargetPlatform(platform) && !(attached && platform === "windows")) {
         try {
@@ -1646,7 +1646,7 @@ async function closeAppSurface({
     if (session?.foregroundApp === entry.appId) session.foregroundApp = undefined;
     return true;
   }
-  // ADR 01269: NovaWindows' deleteSession closes the attached window, so an
+  // ADR 01273: NovaWindows' deleteSession closes the attached window, so an
   // app the run didn't launch keeps its session until the server stops. (A
   // macOS attach is protected by skipAppKill, so its session ends normally.)
   if (entry.launchedByUs === false && (entry.platform ?? "windows") === "windows") {
@@ -1721,7 +1721,7 @@ function queryWindowsProcessTable(): Promise<
   });
 }
 
-// ADR 01269: the desktop's top-level window handles, read through UI Automation
+// ADR 01273: the desktop's top-level window handles, read through UI Automation
 // the way NovaWindows enumerates windows (about 270 ms). Rejects on failure.
 function listTopLevelWindows(): Promise<Set<number>> {
   return new Promise((resolve, reject) => {
@@ -1743,7 +1743,7 @@ function listTopLevelWindows(): Promise<Set<number>> {
   });
 }
 
-// ADR 01269: the bundle id of a macOS app (bundle id, name, or .app path) if
+// ADR 01273: the bundle id of a macOS app (bundle id, name, or .app path) if
 // it's running, else null. JXA's running() doesn't launch the app. Rejects when
 // the app can't be resolved; the launch then reports that as before.
 function probeRunningMacApp(app: string): Promise<string | null> {

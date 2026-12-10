@@ -2255,9 +2255,9 @@ describe("createAppServerPool (one app Appium server reused across contexts, ADR
   });
 });
 
-// ADR 01269: a run never closes or restarts an app it didn't launch. The
+// ADR 01273: a run never closes or restarts an app it didn't launch. The
 // window/running probes are injected through serverDeps so these stay hermetic.
-describe("apps that were already running (ADR 01269)", function () {
+describe("apps that were already running (ADR 01273)", function () {
   const preflighted = () => {
     const appSession = createAppSessionState();
     appSession.appiumEntry = "/x/appium/index.js";

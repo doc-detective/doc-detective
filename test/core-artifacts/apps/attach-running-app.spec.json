@@ -1,6 +1,6 @@
 {
   "specId": "attach-running-app",
-  "description": "ADR 01269: a run never closes an app window it didn't open. Character Map is multi-instance, so the driver attaches to the instance the step launches, never to an older one; no safe stock app reproduces a real attach (the attach path is covered by unit tests in test/app-surface.test.js). This fixture locks in the neighbouring guarantee the window check must not break: with another Character Map already open, the surface the run launched still closes, and the one it didn't launch stays running. Gated to Windows hosts with the binary present; SKIPPED elsewhere.",
+  "description": "ADR 01273: a run never closes an app window it didn't open. Character Map is multi-instance, so the driver attaches to the instance the step launches, never to an older one; no safe stock app reproduces a real attach (the attach path is covered by unit tests in test/app-surface.test.js). This fixture locks in the neighbouring guarantee the window check must not break: with another Character Map already open, the surface the run launched still closes, and the one it didn't launch stays running. Gated to Windows hosts with the binary present; SKIPPED elsewhere.",
   "tests": [
     {
       "testId": "attach-running-app-leaves-others-open",
