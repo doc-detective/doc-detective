@@ -38,7 +38,14 @@ function boundsOf(a: Record<string, string>, platform: Platform): InspectNode["b
 function fields(tag: string, a: Record<string, string>, platform: Platform) {
   switch (platform) {
     case "windows":
-      return { role: tag, name: a.Name, text: a["Value.Value"] || a.Name, id: a.AutomationId };
+      // NovaWindows tags elements with their ControlType and emits no value;
+      // other UIA drivers may.
+      return {
+        role: tag || a.LocalizedControlType,
+        name: a.Name,
+        text: a["Value.Value"] || a.Value || a.Name,
+        id: a.AutomationId,
+      };
     case "mac":
       return { role: tag, name: a.title || a.label, text: a.value, id: a.identifier };
     case "android":

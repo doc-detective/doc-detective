@@ -3,12 +3,15 @@ import assert from "node:assert/strict";
 
 let parsePageSource, hitTest, findRef, flatten, appLocators;
 
-// appium-novawindows-driver: the tag is the ControlType, bounds are x/y/width/height.
-const WINDOWS = `<?xml version="1.0" encoding="utf-8"?>
-<Window AutomationId="" ClassName="Notepad" LocalizedControlType="window" Name="Untitled - Notepad" x="0" y="0" width="800" height="600">
-  <Edit AutomationId="15" ClassName="Edit" LocalizedControlType="edit" Name="Text Editor" x="0" y="50" width="800" height="500" />
-  <Button AutomationId="saveButton" ClassName="Button" Name="Save" x="640" y="412" width="96" height="32" />
-  <Button AutomationId="" ClassName="Button" Name="Save" x="10" y="560" width="96" height="32" />
+// appium-novawindows-driver, trimmed from Character Map's real page source:
+// the tag is the ControlType, bounds are flat x/y/width/height, no value.
+// The last Button (no AutomationId) is added to cover a second same-role sibling.
+const WINDOWS = `<Window AcceleratorKey="" AccessKey="" AutomationId="" ClassName="#32770" FrameworkId="Win32" HasKeyboardfocus="False" HelpText="" IsContentelement="True" IsControlelement="True" IsEnabled="True" IsKeyboardfocusable="True" IsOffscreen="False" IsPassword="False" IsRequiredforform="False" ItemStatus="" ItemType="" LocalizedControlType="Dialog" Name="Character Map" Orientation="None" ProcessId="33768" RuntimeId="42.5442374" x="0" y="0" width="735" height="638" CanMaximize="False" CanMinimize="True" IsModal="False" WindowVisualState="Normal" WindowInteractionState="ReadyForUserInteraction" IsTopmost="False" CanRotate="False" CanResize="False" CanMove="True">
+<Pane AcceleratorKey="" AccessKey="" AutomationId="108" ClassName="CharGridWClass" FrameworkId="Win32" HasKeyboardfocus="False" HelpText="" IsContentelement="True" IsControlelement="True" IsEnabled="True" IsKeyboardfocusable="False" IsOffscreen="False" IsPassword="False" IsRequiredforform="False" ItemStatus="" ItemType="" LocalizedControlType="pane" Name="Character Grid" Orientation="None" ProcessId="33768" RuntimeId="42.27396840" x="45" y="116" width="643" height="363" />
+<Text AcceleratorKey="" AccessKey="Alt+a" AutomationId="107" ClassName="Static" FrameworkId="Win32" HasKeyboardfocus="False" HelpText="" IsContentelement="False" IsControlelement="True" IsEnabled="True" IsKeyboardfocusable="False" IsOffscreen="False" IsPassword="False" IsRequiredforform="False" ItemStatus="" ItemType="" LocalizedControlType="text" Name="Characters to copy :" Orientation="None" ProcessId="33768" RuntimeId="42.16450972" x="27" y="496" width="180" height="57" />
+<Edit AcceleratorKey="" AccessKey="Alt+a" AutomationId="104" ClassName="RICHEDIT50W" FrameworkId="Win32" HasKeyboardfocus="False" HelpText="" IsContentelement="True" IsControlelement="True" IsEnabled="True" IsKeyboardfocusable="True" IsOffscreen="False" IsPassword="False" IsRequiredforform="False" ItemStatus="" ItemType="" LocalizedControlType="edit" Name="Characters to copy :" Orientation="None" ProcessId="33768" RuntimeId="42.11537276" x="214" y="496" width="248" height="38" />
+<Button AcceleratorKey="" AccessKey="Alt+S" AutomationId="103" ClassName="Button" FrameworkId="Win32" HasKeyboardfocus="False" HelpText="" IsContentelement="True" IsControlelement="True" IsEnabled="True" IsKeyboardfocusable="True" IsOffscreen="False" IsPassword="False" IsRequiredforform="False" ItemStatus="" ItemType="" LocalizedControlType="button" Name="Select" Orientation="None" ProcessId="33768" RuntimeId="42.6620446" x="470" y="496" width="113" height="33" />
+<Button AcceleratorKey="" AccessKey="" AutomationId="" ClassName="Button" FrameworkId="Win32" HasKeyboardfocus="False" HelpText="" IsContentelement="True" IsControlelement="True" IsEnabled="True" IsKeyboardfocusable="True" IsOffscreen="False" IsPassword="False" IsRequiredforform="False" ItemStatus="" ItemType="" LocalizedControlType="button" Name="Help" Orientation="None" ProcessId="33768" RuntimeId="42.6620447" x="600" y="20" width="80" height="33" />
 </Window>`;
 
 // appium-mac2-driver: elementType is a number, so the tag carries the role.
@@ -41,28 +44,37 @@ describe("inspector element tree", function () {
   it("maps Windows UIA page source, refs in document order", function () {
     const nodes = parsePageSource(WINDOWS, "windows");
     // The document root (the app's window) holds the top-level nodes.
-    assert.deepEqual(nodes.map((n) => n.ref), ["e1", "e2", "e3"]);
-    assert.deepEqual(nodes[1], {
-      ref: "e2",
+    assert.deepEqual(nodes.map((n) => [n.ref, n.role]), [
+      ["e1", "Pane"],
+      ["e2", "Text"],
+      ["e3", "Edit"],
+      ["e4", "Button"],
+      ["e5", "Button"],
+    ]);
+    assert.deepEqual(nodes[3], {
+      ref: "e4",
       role: "Button",
-      name: "Save",
-      text: "Save",
-      id: "saveButton",
+      name: "Select",
+      text: "Select",
+      id: "103",
       testId: null,
-      bounds: { x: 640, y: 412, width: 96, height: 32 },
+      bounds: { x: 470, y: 496, width: 113, height: 33 },
       children: [],
     });
-    assert.equal(nodes[2].id, null);
+    assert.equal(nodes[4].id, null);
   });
 
-  it("reads Windows BoundingRectangle and Value.Value when present", function () {
-    const [n] = parsePageSource(
-      `<Window><Edit Name="Search" Value.Value="cats" AutomationId="q" BoundingRectangle="1,2,30,40" /></Window>`,
+  it("reads Windows BoundingRectangle and a value when present", function () {
+    const [a, b] = parsePageSource(
+      `<Window><Edit Name="Search" Value.Value="cats" AutomationId="q" BoundingRectangle="1,2,30,40" /><Edit Name="Find" Value="dogs" /></Window>`,
       "windows"
     );
-    assert.equal(n.name, "Search");
-    assert.equal(n.text, "cats");
-    assert.deepEqual(n.bounds, { x: 1, y: 2, width: 30, height: 40 });
+    // Offscreen nodes report an empty rect.
+    assert.equal(findRef(parsePageSource(`<Window><Pane x="Infinity" y="Infinity" width="-Infinity" height="-Infinity" /></Window>`, "windows"), "e1").bounds, null);
+    assert.equal(a.name, "Search");
+    assert.equal(a.text, "cats");
+    assert.deepEqual(a.bounds, { x: 1, y: 2, width: 30, height: 40 });
+    assert.equal(b.text, "dogs");
   });
 
   it("maps macOS Mac2 page source", function () {
@@ -115,20 +127,20 @@ describe("inspector element tree", function () {
 
   it("lists app locators with match counts and an XPath", function () {
     const nodes = parsePageSource(WINDOWS, "windows");
-    const save = findRef(nodes, "e2");
-    assert.deepEqual(appLocators(save, nodes), [
-      { kind: "elementId", locator: { elementId: "saveButton" }, matches: 1 },
-      { kind: "elementAria", locator: { elementAria: "Save" }, matches: 2 },
-      { kind: "elementText", locator: { elementText: "Save" }, matches: 2 },
-      { kind: "accessibilityId", locator: { selector: "~saveButton" }, matches: 1 },
-      { kind: "xpath", locator: { selector: "/*/Button[1]" }, matches: 1 },
+    const edit = findRef(nodes, "e3");
+    assert.deepEqual(appLocators(edit, nodes), [
+      { kind: "elementId", locator: { elementId: "104" }, matches: 1 },
+      { kind: "elementAria", locator: { elementAria: "Characters to copy :" }, matches: 2 },
+      { kind: "elementText", locator: { elementText: "Characters to copy :" }, matches: 2 },
+      { kind: "accessibilityId", locator: { selector: "~104" }, matches: 1 },
+      { kind: "xpath", locator: { selector: "/*/Edit[1]" }, matches: 1 },
     ]);
-    const other = findRef(nodes, "e3");
+    const help = findRef(nodes, "e5");
     assert.deepEqual(
-      appLocators(other, nodes).map((l) => l.kind),
+      appLocators(help, nodes).map((l) => l.kind),
       ["elementAria", "elementText", "xpath"]
     );
-    assert.equal(appLocators(other, nodes).at(-1).locator.selector, "/*/Button[2]");
+    assert.equal(appLocators(help, nodes).at(-1).locator.selector, "/*/Button[2]");
   });
 
   it("uses content-desc for the Android accessibility id", function () {
