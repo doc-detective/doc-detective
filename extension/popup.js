@@ -31,7 +31,11 @@ $("start").onclick = async () => {
   window.close(); // Get out of the way of the page.
 };
 $("stop").onclick = async () => {
-  await send({ type: "dd-stop" });
+  const result = await send({ type: "dd-stop" });
+  if (result && result.error) {
+    $("status").textContent = result.error;
+    return;
+  }
   render();
 };
 $("download").onclick = () => {

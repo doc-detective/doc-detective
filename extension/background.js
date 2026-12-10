@@ -4,13 +4,15 @@ const get = async () =>
   (await chrome.storage.session.get({ tabId: null, events: [] }));
 
 // Events can arrive faster than storage writes finish; apply them in order.
-// A failed write (quota, storage unavailable) drops that update only, so the
-// queue keeps going.
+// A failed write (quota, storage unavailable) rejects for its own request,
+// which answers with an error, while the queue's tail recovers so later
+// requests still run.
 let queue = Promise.resolve();
-const update = (fn) =>
-  (queue = queue
-    .then(async () => chrome.storage.session.set(fn(await get())))
-    .catch((error) => console.error("[doc-detective] Couldn't save the recording state.", error)));
+const update = (fn) => {
+  const op = queue.then(async () => chrome.storage.session.set(fn(await get())));
+  queue = op.catch((error) => console.error("[doc-detective] Couldn't save the recording state.", error));
+  return op;
+};
 
 chrome.runtime.onMessage.addListener((message, sender, reply) => {
   (async () => {
