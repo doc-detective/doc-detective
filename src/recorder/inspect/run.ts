@@ -24,6 +24,8 @@ interface InspectDeps {
   createEngine: (options: { headless: boolean; config?: any }) => Promise<InspectEngine>;
   stdin: Readable;
   stdout: Writable;
+  // Where stray stdout writes go while `--stdio` owns stdout.
+  stderr?: Writable;
   startEditor: (options: { output: string; inspect: any }) => Promise<Pick<EditorServer, "url" | "saved" | "close">>;
   // Opens the Recorder window at this URL; resolves to a function that closes it.
   openWindow: (url: string) => Promise<() => Promise<void>>;
@@ -70,6 +72,24 @@ export async function runInspect(args: InspectArgv, deps: InspectDeps = defaultD
     return 2;
   }
 
+  // With --stdio, stdout carries the protocol only (ADR 01271). Anything else
+  // that writes there, such as a just-in-time install's progress or a runner
+  // log, goes to stderr until the session ends.
+  const stdout = deps.stdout;
+  const write = stdout.write;
+  const protocol = { write: (chunk: string) => write.call(stdout, chunk, "utf8") } as Writable;
+  if (args.stdio) {
+    const stderr = deps.stderr ?? process.stderr;
+    stdout.write = ((...rest: any[]) => (stderr.write as any)(...rest)) as any;
+  }
+  try {
+    return await inspect(args, deps, output, protocol);
+  } finally {
+    stdout.write = write;
+  }
+}
+
+async function inspect(args: InspectArgv, deps: InspectDeps, output: string, protocol: Writable): Promise<number> {
   const engine = await deps.createEngine({
     headless: !!args.stdio,
     ...(args.quiet ? { config: { logLevel: "error" } } : {}),
@@ -91,7 +111,7 @@ export async function runInspect(args: InspectArgv, deps: InspectDeps = defaultD
     }
 
     if (args.stdio) {
-      await runStdio({ session, input: deps.stdin, output: deps.stdout });
+      await runStdio({ session, input: deps.stdin, output: protocol });
       return 0;
     }
 
