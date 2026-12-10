@@ -168,6 +168,14 @@ driver, NovaWindows, already runs on PowerShell and UI Automation, so nothing ne
 - The helper reads the field's value when it takes focus, and sends its length as `before` on the
   first input since then. So replay clears a field that held text, as on the web and Android. A
   password field's value is never read, so its step clears nothing.
+  - It reads that value on the focus event's own thread, as the event arrives. Its queue can run
+    seconds behind on a busy machine, behind slow `ElementFromPoint` lookups, and a value read
+    when the focus change comes up there can already hold the typing, which then never counts as
+    typed.
+  - The length leaves out a trailing CR or LF, as the value does.
+  - A `type` step on a Windows app surface presses `$DELETE$` and `$BACKSPACE$`: NovaWindows
+    presses the WebDriver key code points it gets in the typed text. Other `$KEY$` tokens are
+    still refused there.
 - An app running as administrator can't be read from a normal process. The helper reports that
   once, and records nothing from it.
 - A Group Policy that forces `AllSigned` blocks the script. NovaWindows has the same limit.
