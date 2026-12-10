@@ -1,0 +1,161 @@
+{
+  "specId": "cli-inspect",
+  "description": "`doc-detective inspect` (ADR 01271). Each test runs one case of cli/inspect.cjs, which runs the real CLI with `--stdio` in .tmp/inspect/<case>/. The web cases open headless Chrome on the 8092 test server on every OS. The app case drives Character Map, a real Win32 executable on every Windows edition. Never Notepad: on Windows 11 it hands off to the Store app, whose one process may hold the user's own windows.",
+  "tests": [
+    {
+      "testId": "inspect-web",
+      "description": "query, suggest, do, steps, and save build a spec from the test page, and the saved spec passes under `run`.",
+      "steps": [
+        {
+          "runShell": {
+            "command": "node test/core-artifacts/cli/inspect.cjs web",
+            "workingDirectory": "../../..",
+            "timeout": 600000
+          }
+        }
+      ]
+    },
+    {
+      "testId": "inspect-stale-ref",
+      "description": "A ref goes stale once a step runs, and the response says to call `tree` again.",
+      "steps": [
+        {
+          "runShell": {
+            "command": "node test/core-artifacts/cli/inspect.cjs stale",
+            "workingDirectory": "../../..",
+            "timeout": 600000
+          }
+        }
+      ]
+    },
+    {
+      "testId": "inspect-bad-json",
+      "description": "A line that isn't JSON answers with a null id, and the session stays open.",
+      "steps": [
+        {
+          "runShell": {
+            "command": "node test/core-artifacts/cli/inspect.cjs badJson",
+            "workingDirectory": "../../..",
+            "timeout": 600000
+          }
+        }
+      ]
+    },
+    {
+      "testId": "inspect-unknown-op",
+      "description": "An unknown op answers with the list of operations.",
+      "steps": [
+        {
+          "runShell": {
+            "command": "node test/core-artifacts/cli/inspect.cjs unknownOp",
+            "workingDirectory": "../../..",
+            "timeout": 600000
+          }
+        }
+      ]
+    },
+    {
+      "testId": "inspect-invalid-step",
+      "description": "A step that doesn't match the schema isn't run or kept, and the response names the schema error.",
+      "steps": [
+        {
+          "runShell": {
+            "command": "node test/core-artifacts/cli/inspect.cjs invalidStep",
+            "workingDirectory": "../../..",
+            "timeout": 600000
+          }
+        }
+      ]
+    },
+    {
+      "testId": "inspect-failing-step",
+      "description": "A step that fails isn't kept, and the response says why.",
+      "steps": [
+        {
+          "runShell": {
+            "command": "node test/core-artifacts/cli/inspect.cjs failingStep",
+            "workingDirectory": "../../..",
+            "timeout": 600000
+          }
+        }
+      ]
+    },
+    {
+      "testId": "inspect-add-false",
+      "description": "With `add: false`, the step runs but isn't kept.",
+      "steps": [
+        {
+          "runShell": {
+            "command": "node test/core-artifacts/cli/inspect.cjs addFalse",
+            "workingDirectory": "../../..",
+            "timeout": 600000
+          }
+        }
+      ]
+    },
+    {
+      "testId": "inspect-end-of-stdin",
+      "description": "End of stdin closes the session like `close`, exits 0, and saves nothing.",
+      "steps": [
+        {
+          "runShell": {
+            "command": "node test/core-artifacts/cli/inspect.cjs endOfStdin",
+            "workingDirectory": "../../..",
+            "timeout": 600000
+          }
+        }
+      ]
+    },
+    {
+      "testId": "inspect-usage",
+      "description": "Without a URL, `--app`, or `--stdio`, inspect exits 2 with a usage message on stderr.",
+      "steps": [
+        {
+          "runShell": {
+            "command": "node test/core-artifacts/cli/inspect.cjs usage",
+            "workingDirectory": "../../..",
+            "timeout": 120000
+          }
+        }
+      ]
+    },
+    {
+      "testId": "inspect-exists",
+      "description": "An existing `--output` file is never overwritten: inspect exits 2 before any browser starts.",
+      "steps": [
+        {
+          "runShell": {
+            "command": "node test/core-artifacts/cli/inspect.cjs exists",
+            "workingDirectory": "../../..",
+            "timeout": 120000
+          }
+        }
+      ]
+    },
+    {
+      "testId": "inspect-app",
+      "description": "With `--app`, inspect starts Character Map, clicks its Select button by AutomationId, saves the steps, and the saved spec passes under `run`.",
+      "runOn": [
+        {
+          "platforms": [
+            "windows"
+          ],
+          "requires": {
+            "files": [
+              "C:\\Windows\\System32\\charmap.exe"
+            ]
+          }
+        }
+      ],
+      "steps": [
+        {
+          "runShell": {
+            "command": "node test/core-artifacts/cli/inspect.cjs app",
+            "workingDirectory": "../../..",
+            "timeout": 600000
+          }
+        }
+      ]
+    }
+  ]
+}
