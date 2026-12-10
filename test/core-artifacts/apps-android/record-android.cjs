@@ -30,7 +30,10 @@ async function main() {
   const adbPath = detectAndroidSdk()?.adb || "adb";
   const adb = (...args) => spawnSync(adbPath, args, { encoding: "utf8", timeout: 60000 }).stdout || "";
 
-  const child = spawn(process.execPath, [bin, "record", "--app", "com.android.settings", "--platform", "android", "--yes", "-o", output], { cwd: dir });
+  // An optional device name, for a local run on a throwaway AVD.
+  const device = process.argv[2] ? ["--device", process.argv[2]] : [];
+  const args = [bin, "record", "--app", "com.android.settings", "--platform", "android", ...device, "--yes", "-o", output];
+  const child = spawn(process.execPath, args, { cwd: dir });
   let stderr = "";
   let stdout = "";
   child.stdout.on("data", (c) => (stdout += c));
