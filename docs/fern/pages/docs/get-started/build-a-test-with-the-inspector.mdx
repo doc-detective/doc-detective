@@ -69,7 +69,7 @@ The first line out is `{"event":"ready"}`. After that, each request has an `id` 
 |---|---|---|
 | `start` | `surface`: a [`startSurface`](/docs/actions/startsurface) value | `{ "name" }`. The step joins the test. |
 | `tree` | `surface` and `depth`, both optional | The element tree. `depth` counts levels from the top, so `1` returns the top-level elements without their children. |
-| `query` | `surface` (optional), and any of [`find`](/docs/actions/find)'s locator fields: `elementText`, `elementId`, `elementTestId`, `elementAria`, `elementClass`, `selector` | `[{ ref, matches, element }]` |
+| `query` | `surface` (optional), and at least one of [`find`](/docs/actions/find)'s locator fields: `elementText`, `elementId`, `elementTestId`, `elementAria`, `elementClass`, `selector` | `[{ ref, matches, element }]` |
 | `screenshot` | `surface` (optional) | `{ "path" }`, the absolute path to a PNG. |
 | `suggest` | `ref` | `{ locator, locators, groups }`: the recommended locator, every locator with its rating, and the actions with their steps. |
 | `do` | `step`, and `add` (default `true`) | `{ "status": "PASS", "index" }`. With `"add": false`, the step runs but isn't kept. |

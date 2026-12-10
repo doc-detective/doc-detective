@@ -175,7 +175,7 @@ open.
 |---|---|---|
 | `start` | `surface`: a `startSurface` value | `{ "name" }`. The step joins the test. |
 | `tree` | `surface` (optional), `depth` (optional) | The element tree. `depth` counts levels from the top: `1` is the top-level nodes without children. |
-| `query` | `surface` (optional), any of `find`'s locator fields: `elementText`, `elementId`, `elementTestId`, `elementAria`, `elementClass`, `selector` | `[{ ref, matches, element }]` |
+| `query` | `surface` (optional), at least one of `find`'s locator fields: `elementText`, `elementId`, `elementTestId`, `elementAria`, `elementClass`, `selector` | `[{ ref, matches, element }]` |
 | `screenshot` | `surface` (optional) | `{ "path" }`, an absolute path to a PNG. |
 | `suggest` | `ref` | `{ locator, locators, groups }`, as in ADR 01270. |
 | `do` | `step`, `add` (default `true`) | `{ "status": "PASS", "index" }`. With `add: false` the step runs but isn't kept. |
@@ -198,6 +198,7 @@ Messages on stdout are protocol responses. Messages on stderr are the CLI's.
 | A line isn't JSON | `Couldn't read the request: it isn't JSON.` | response, `id` null | none |
 | Unknown `op` | ``Couldn't run `<op>`: it isn't an operation. Use `start`, `tree`, `query`, `screenshot`, `suggest`, `do`, `steps`, `save`, or `close`.`` | response | none |
 | Stale `ref` | ``Couldn't find element `<ref>`: the screen changed. Call `tree` again.`` | response | none |
+| A `query` with no locator field | ``Couldn't run `query`: give at least one of `elementText`, `elementId`, `elementTestId`, `elementAria`, `elementClass`, or `selector`.`` | response | none |
 | A `query` `/pattern/` isn't a valid regular expression | ``Couldn't read `<pattern>` as a regular expression.`` | response | none |
 | A `query` the app's locator mapping refuses, such as `elementClass` | ``Couldn't find elements: <the mapping's reason>`` | response | none |
 | Invalid step | `Couldn't run the step: it isn't valid. <first schema error>.` | response | none |

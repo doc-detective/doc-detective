@@ -23,6 +23,9 @@ export interface InspectSession {
   surfaces(): EngineSurface[];
 }
 
+// The `find` locator fields `query` takes.
+const QUERY_KEYS = ["elementText", "elementId", "elementTestId", "elementAria", "elementClass", "selector"];
+
 const OPS = ["start", "tree", "query", "screenshot", "suggest", "do", "steps", "save", "close"];
 const DESCRIBE = `return (${describePage.toString()})();`;
 
@@ -148,30 +151,28 @@ export function createInspectSession({ engine, output }: { engine: InspectEngine
       return nodes.map((n: any) => bare(n, depth ?? Infinity));
     },
     query: async (request) => {
-      const { surface, nodes } = await readTree(request.surface);
-      const all: any[] = flatten(nodes);
       const criteria: any = {};
-      for (const key of ["elementText", "elementId", "elementTestId", "elementAria", "elementClass", "selector"])
-        if (request[key] !== undefined) criteria[key] = request[key];
+      for (const key of QUERY_KEYS) if (request[key] !== undefined) criteria[key] = request[key];
+      // With no field, every node would "match"; `tree` already lists them.
+      if (!Object.keys(criteria).length)
+        refuse(`Couldn't run \`query\`: give at least one of ${QUERY_KEYS.slice(0, -1).map((k) => `\`${k}\``).join(", ")}, or \`${QUERY_KEYS.at(-1)}\`.`);
       checkPattern(criteria.elementText);
       checkPattern(criteria.elementAria);
-      let found = all;
-      let matches = all.length;
-      if (Object.keys(criteria).length) {
-        // The runner's find on the live surface (ADR 01271), mapped back to
-        // tree nodes by bounds, and role where bounds tie. A match that isn't
-        // a tree node (a bare wrapper) counts but returns no row.
-        const hits = await engine.find(criteria, surface.name);
-        matches = hits.length;
-        const rows = new Set<any>();
-        for (const hit of hits) {
-          const boxed = all.filter((n) => sameBox(n.bounds, hit));
-          const node = boxed.find((n) => n.role === hit.role) ?? (surface.kind === "app" ? boxed[0] : undefined);
-          if (node) rows.add(node);
-        }
-        found = all.filter((n) => rows.has(n));
+      const { surface, nodes } = await readTree(request.surface);
+      const all: any[] = flatten(nodes);
+      // The runner's find on the live surface (ADR 01271), mapped back to
+      // tree nodes by bounds, and role where bounds tie. A match that isn't
+      // a tree node (a bare wrapper) counts but returns no row.
+      const hits = await engine.find(criteria, surface.name);
+      const rows = new Set<any>();
+      for (const hit of hits) {
+        const boxed = all.filter((n) => sameBox(n.bounds, hit));
+        const node = boxed.find((n) => n.role === hit.role) ?? (surface.kind === "app" ? boxed[0] : undefined);
+        if (node) rows.add(node);
       }
-      return found.map(({ locators: _l, children: _c, ...element }) => ({ ref: element.ref, matches, element }));
+      return all
+        .filter((n) => rows.has(n))
+        .map(({ locators: _l, children: _c, ...element }) => ({ ref: element.ref, matches: hits.length, element }));
     },
     screenshot: async ({ surface }) => {
       const target = surfaceNamed(surface);
