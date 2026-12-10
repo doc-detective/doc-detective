@@ -5,7 +5,7 @@ import path from "node:path";
 import readline from "node:readline";
 import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { drainPage, buildSpec } from "./session.js";
+import { drainPage, buildSpec, preloadRecorder } from "./session.js";
 import type { EditorServer } from "./server.js";
 import { diag, isInteractive } from "../cliOutput.js";
 import { maskString } from "../core/masking.js";
@@ -25,7 +25,7 @@ interface RecordDeps {
   waitForStop: (signal: AbortSignal) => Promise<void>;
   interactive: boolean;
   select?: (steps: any[]) => Promise<any[]>;
-  replay?: (file: string) => Promise<number>;
+  replay?: (file: string, options: { json: boolean }) => Promise<number>;
   startEditor?: (options: { output: string }) => Promise<EditorServer>;
   // Result on stdout; progress and errors on stderr.
   log: (message: string) => void;
@@ -33,22 +33,31 @@ interface RecordDeps {
   pollMs?: number;
 }
 
+/**
+ * Resolve on Enter, Ctrl+C, SIGTERM, or abort. Handling the signals keeps the
+ * process alive long enough for the browser cleanup to run.
+ */
+export function waitForStop(signal: AbortSignal): Promise<void> {
+  return new Promise<void>((resolve) => {
+    const rl = readline.createInterface({ input: process.stdin });
+    const done = () => {
+      rl.close();
+      process.off("SIGINT", done);
+      process.off("SIGTERM", done);
+      resolve();
+    };
+    rl.once("line", done);
+    process.once("SIGINT", done);
+    process.once("SIGTERM", done);
+    signal.addEventListener("abort", done);
+  });
+}
+
 /* c8 ignore start - real Chrome, stdin, prompts, and a child run; exercised out of
    process by the cli/record.spec.json fixture. Unit tests inject fakes. */
 const defaultDeps = (): RecordDeps => ({
   getRunner: async (options) => (await import("../core/index.js")).getRunner(options),
-  waitForStop: (signal) =>
-    new Promise<void>((resolve) => {
-      const rl = readline.createInterface({ input: process.stdin });
-      const done = () => {
-        rl.close();
-        process.off("SIGINT", done);
-        resolve();
-      };
-      rl.once("line", done);
-      process.once("SIGINT", done);
-      signal.addEventListener("abort", done);
-    }),
+  waitForStop,
   // --no-input (DOC_DETECTIVE_NO_INPUT) skips the checklist like --yes.
   interactive: isInteractive() && Boolean(process.stdout.isTTY),
   select: async (steps) => {
@@ -59,12 +68,12 @@ const defaultDeps = (): RecordDeps => ({
       choices: steps.map((step) => ({ name: JSON.stringify(step), value: step, checked: true })),
     });
   },
-  replay: (file) =>
+  replay: (file, { json }) =>
     new Promise((resolve) => {
       const bin = fileURLToPath(new URL("../../bin/doc-detective.js", import.meta.url));
-      spawn(process.execPath, [bin, "run", file], { stdio: "inherit" }).on("close", (code) =>
-        resolve(code ?? 1)
-      );
+      // With --json, stdout holds only the record result, so the run reports on stderr.
+      const stdio: any = ["inherit", json ? process.stderr : "inherit", "inherit"];
+      spawn(process.execPath, [bin, "run", file], { stdio }).on("close", (code) => resolve(code ?? 1));
     }),
   startEditor: async (options) => (await import("./server.js")).startEditorServer(options),
   log: (message) => console.log(maskString(message)),
@@ -104,10 +113,11 @@ async function openRecorderWindow(runner: any, url: string): Promise<string> {
 
 export async function runRecording(args: RecordArgv, deps: RecordDeps = defaultDeps()): Promise<number> {
   const output = path.resolve(args.output);
-  if (fs.existsSync(output)) {
+  const exists = () => {
     deps.diag(`Couldn't save the recording: \`${output}\` already exists. Choose another file with \`--output\`.`);
     return 2;
-  }
+  };
+  if (fs.existsSync(output)) return exists();
 
   const { runner, cleanup } = await deps.getRunner({ headless: false });
   const events: any[] = [];
@@ -116,6 +126,7 @@ export async function runRecording(args: RecordArgv, deps: RecordDeps = defaultD
   let editor: EditorServer | null = null;
   let editorSpec: any = null;
   try {
+    await preloadRecorder(runner);
     await runner.url(args.url);
     let page: string | undefined;
     if (useEditor) {
@@ -175,12 +186,18 @@ export async function runRecording(args: RecordArgv, deps: RecordDeps = defaultD
     return 1;
   }
   fs.mkdirSync(path.dirname(output), { recursive: true });
-  fs.writeFileSync(output, JSON.stringify(spec, null, 2) + "\n");
+  try {
+    // "wx": a file that appeared while recording is never overwritten.
+    fs.writeFileSync(output, JSON.stringify(spec, null, 2) + "\n", { flag: "wx" });
+  } catch (error: any) {
+    if (error.code === "EEXIST") return exists();
+    throw error;
+  }
   deps.log(
     args.json
       ? JSON.stringify({ output, steps: steps.length })
       : `Saved ${steps.length} step${steps.length === 1 ? "" : "s"} to \`${output}\`. Run them with \`npx doc-detective run ${output}\`.`
   );
-  if (args.replay && deps.replay) return deps.replay(output);
+  if (args.replay && deps.replay) return deps.replay(output, { json: Boolean(args.json) });
   return 0;
 }

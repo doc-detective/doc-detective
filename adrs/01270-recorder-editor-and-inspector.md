@@ -175,7 +175,11 @@ error: missing required argument 'url'          # exit 2
 The toolbar button opens the browser's side panel with the recorder page (Chrome `side_panel`,
 Firefox `sidebar_action`). The panel replaces the popup. It adds **Start recording** and
 **Stop**, and **Save** downloads `recording.spec.json`. **Pick an element** works whether or not
-a recording is running.
+a recording is running. The panel adds recorded steps to the editor as they arrive, so edits
+made while recording are kept and the editor stays editable. When Start or Stop fails, the
+panel shows the worker's message, such as "Couldn't start recording on this page. Reload the
+page, then click Start recording again." When the worker can't be reached, it shows "Couldn't
+reach the recorder. Close the side panel and open it again."
 
 ### Consequences
 

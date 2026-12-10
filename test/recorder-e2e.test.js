@@ -20,16 +20,19 @@ const PAGES = {
   "/roles.html": `<!doctype html><title>Roles</title>
     <div role="presentation"><span>Decorative wrapper</span></div>
     <div role="button">Pressable</div>`,
+  "/edit.html": `<!doctype html><title>Edit</title>
+    <input id="q" value="old" oninput="echo.textContent='Q='+this.value"><p id="echo"></p>
+    <button id="close">Close</button>`,
 };
 
 describe("recorder end to end", function () {
   this.timeout(300000);
   this.retries(1);
-  let server, base, getRunner, runTests, drainPage, buildSpec, validate, dir;
+  let server, base, getRunner, runTests, drainPage, buildSpec, preloadRecorder, validate, dir;
 
   before(async function () {
     ({ getRunner, runTests } = await import("../dist/core/index.js"));
-    ({ drainPage, buildSpec } = await import("../dist/recorder/session.js"));
+    ({ drainPage, buildSpec, preloadRecorder } = await import("../dist/recorder/session.js"));
     ({ validate } = await import("../dist/common/src/validate.js"));
     server = http.createServer((req, res) => {
       const body = PAGES[req.url.split("?")[0]];
@@ -123,6 +126,51 @@ describe("recorder end to end", function () {
     );
     assert.deepEqual(picked.locators[2].locator, { elementClass: ["btn", "primary"] });
     assert.deepEqual(suggestUses(picked).locator, { elementTestId: "save" });
+  });
+
+  it("replaces a field's text, keeps keyboard focus, keeps address-bar visits, and records from document start", async function () {
+    const { runner, cleanup } = await getRunner({ headless: true });
+    let events;
+    try {
+      await preloadRecorder(runner);
+      await runner.url(`${base}/edit.html`);
+      // Select the pre-filled `old` and type over it.
+      await runner.execute(() => {
+        const q = document.getElementById("q");
+        q.focus();
+        q.select();
+      });
+      await runner.keys("new");
+      // Escape on a button: replay must press it, not click the button.
+      await runner.execute(() => document.getElementById("close").focus());
+      await runner.keys("");
+      // Address-bar visit after interacting, then a click on the new page
+      // with no poll in between.
+      await runner.url(`${base}/two.html?n=Bo`);
+      await (await runner.$("a")).click();
+      await runner.waitUntil(async () => (await runner.getUrl()).includes("one.html"));
+      events = await drainPage(runner);
+    } finally {
+      await cleanup();
+    }
+
+    const spec = buildSpec(events, `${base}/edit.html`);
+    const clear = ["$DELETE$", "$DELETE$", "$DELETE$", "$BACKSPACE$", "$BACKSPACE$", "$BACKSPACE$"];
+    assert.deepEqual(spec.tests[0].steps, [
+      { goTo: `${base}/edit.html` },
+      { type: { keys: [...clear, "new"], elementId: "q" } },
+      { type: { keys: "$ESCAPE$" } },
+      { goTo: `${base}/two.html?n=Bo` },
+      { click: { elementText: "Back home" } },
+    ]);
+
+    spec.tests[0].steps.splice(2, 0, { find: "Q=new" });
+    spec.tests[0].steps.splice(5, 0, { find: "Hi Bo" });
+    const file = path.join(dir, "edit.spec.json");
+    fs.writeFileSync(file, JSON.stringify(spec));
+    const result = await runTests({ input: file, logLevel: "error", output: dir });
+    assert.equal(result.summary.specs.fail, 0, JSON.stringify(result.specs, null, 2));
+    assert.equal(result.summary.specs.pass, 1);
   });
 
   it("locates by text only for interactive roles", async function () {
