@@ -52,9 +52,128 @@ const flushPending = () => {
   pending = null;
 };
 
+// Inspect mode (ADR 01271): `doc-detective inspect` serves the window. Each
+// surface shows a screenshot and its element tree; picks come from those, and
+// every action runs through the session's `do` before it's added.
+let mode = "record";
+let surfaces = [];
+let surface = null; // The selected surface: { name, kind, platform }.
+let nodes = [];
+const inspect = async (body) => {
+  const response = await api("/api/inspect", body);
+  if (!response.ok) throw new Error(response.message);
+  return response.result;
+};
+
+function renderSurfaces() {
+  $("surfaces").innerHTML = surfaces
+    .map((s) => `<button class="plain" data-name="${esc(s.name)}" aria-pressed="${s.name === surface?.name}">${esc(s.name)} <span class="muted">${s.kind === "app" ? "app" : "page"}</span></button>`)
+    .join("");
+  for (const b of $("surfaces").querySelectorAll("button")) b.onclick = () => selectSurface(surfaces.find((s) => s.name === b.dataset.name));
+}
+
+function selectSurface(s) {
+  surface = s;
+  renderSurfaces();
+  refresh();
+}
+
+// Reads the selected surface's tree and screenshot. Refs go stale after every step.
+async function refresh() {
+  if (!surface) return;
+  const name = surface.name;
+  try {
+    nodes = await inspect({ op: "tree", surface: name });
+    renderTree();
+    const res = await fetch(`/api/screenshot?surface=${encodeURIComponent(name)}`, { headers: { "x-dd-token": token } });
+    if (!res.ok) throw new Error((await res.json().catch(() => ({}))).message || "Couldn't take a screenshot.");
+    const old = $("shot").src;
+    $("shot").src = URL.createObjectURL(await res.blob());
+    if (old.startsWith("blob:")) URL.revokeObjectURL(old);
+  } catch (err) {
+    status(err.message, true);
+  }
+}
+
+function renderTree() {
+  const q = $("find").value.trim().toLowerCase();
+  const rows = [];
+  const walk = (n, depth) => {
+    const label = n.name || n.text || "";
+    if (!q || `${n.text || ""} ${n.name || ""} ${n.role || ""} ${n.id || ""}`.toLowerCase().includes(q))
+      rows.push(
+        `<li><button class="node" data-ref="${esc(n.ref)}" style="padding-left:${q ? 4 : 4 + depth * 12}px"><code>${esc(n.role || "")}</code> ${esc(label.slice(0, 60))}${n.id ? ` <span class="muted">#${esc(n.id)}</span>` : ""}</button></li>`
+      );
+    for (const c of n.children || []) walk(c, depth + 1);
+  };
+  for (const n of nodes) walk(n, 0);
+  $("tree").innerHTML = rows.join("");
+  for (const b of $("tree").querySelectorAll(".node")) b.onclick = () => pickNode(flatten(nodes).find((n) => n.ref === b.dataset.ref));
+}
+$("find").oninput = () => renderTree();
+$("find").onkeydown = (e) => {
+  if (e.key === "Enter") $("tree").querySelector(".node")?.click();
+};
+
+// The screenshot's pixels are the tree's bounds, scaled to the shown size.
+$("shot").onclick = (e) => {
+  const img = e.currentTarget;
+  const r = img.getBoundingClientRect();
+  const node = hitTest(nodes, ((e.clientX - r.left) * img.naturalWidth) / r.width, ((e.clientY - r.top) * img.naturalHeight) / r.height);
+  if (node) pickNode(node);
+  else status("Couldn't find an element there. Pick one from the list.", true);
+};
+
+async function pickNode(node) {
+  try {
+    const { locators, groups } = await inspect({ op: "suggest", ref: node.ref });
+    const goTo = groups.flatMap((g) => g.actions).find((a) => a.id === "goTo");
+    if (goTo?.step) url = goTo.step.goTo;
+    const picked =
+      surface.kind === "app"
+        ? { role: node.role, text: node.text || "", locators }
+        : { tag: node.role, text: node.text || "", field: /^(input|textarea|select|textbox|searchbox|combobox)$/.test(node.role || ""), locators };
+    onPick(picked);
+  } catch (err) {
+    status(err.message, true);
+  }
+}
+
+// With more than one surface, an element step names the surface it was picked on.
+const LOCATOR_KEYS = ["elementText", "elementId", "elementTestId", "elementAria", "elementClass", "elementAttribute", "selector", "crop"];
+function onSurface(step) {
+  const value = Object.values(step)[0];
+  if (surfaces.length < 2 || !value || typeof value !== "object" || Array.isArray(value) || "surface" in value) return step;
+  if (!LOCATOR_KEYS.some((k) => k in value)) return step;
+  value.surface = surface.kind === "app" ? { app: surface.name } : surface.name === "chrome" ? "chrome" : { browser: "chrome", name: surface.name };
+  return step;
+}
+
+async function runAndAdd(action) {
+  $("add").disabled = true;
+  status(`Running: ${action.title}.`);
+  try {
+    const { index } = await inspect({ op: "do", step: onSurface(structuredClone(action.step)) });
+    const spec = await inspect({ op: "steps" });
+    editor.addStep(spec.tests[0].steps[index]);
+    status(`Added: ${action.title}.`);
+    element = locator = target = chosen = null;
+    render();
+  } catch (err) {
+    status(err.message, true);
+    if ($("add")) $("add").disabled = false;
+  }
+  // The step ran, or tried to, so the screen may have changed.
+  await refresh();
+}
+
 // Picks: from the editor's "Pick on the page", or the inspector.
 let pickFor = null; // { resolve } while the editor waits for a locator.
 const requestPick = async () => {
+  if (mode === "inspect") {
+    show("tabInspect");
+    return status("Click an element in the screenshot, or pick one from the list.");
+  }
   await api("/api/pick", {});
   status("Click an element on the page. Escape cancels.");
 };
@@ -72,6 +191,19 @@ editor.addEventListener("change", () => {
 async function poll() {
   try {
     const state = await api("/api/state");
+    if (state.mode === "inspect" && mode !== "inspect") {
+      mode = "inspect";
+      $("surfaceBox").hidden = false;
+      $("pick").hidden = $("pickHint").hidden = true;
+      show("tabInspect");
+    }
+    if (state.surfaces && JSON.stringify(state.surfaces) !== JSON.stringify(surfaces)) {
+      const grew = state.surfaces.length > surfaces.length;
+      surfaces = state.surfaces;
+      // A surface that just started becomes the selected one, as it's the active one.
+      if (grew || !surfaces.some((s) => s.name === surface?.name)) selectSurface(surfaces.at(-1));
+      else renderSurfaces();
+    }
     const nav = state.events.filter((e) => e.type === "navigate").at(-1);
     if (nav) url = nav.url;
     const steps = eventsToSteps(state.events);
@@ -124,7 +256,7 @@ function render() {
     $("ways").innerHTML = "";
   } else {
     const label = element.text ? ` “${esc(element.text.slice(0, 60))}”` : "";
-    $("element").innerHTML = `<p><code>&lt;${esc(element.tag)}&gt;</code>${label}</p>`;
+    $("element").innerHTML = `<p><code>&lt;${esc(element.tag || element.role)}&gt;</code>${label}</p>`;
     const { locators } = suggestUses(element);
     $("ways").innerHTML =
       `<h2>Ways to find it</h2>` +
@@ -145,7 +277,7 @@ function render() {
 
 function renderActions() {
   const q = $("search").value.trim().toLowerCase();
-  const groups = actionsFor(element, locator, { url, target: target || undefined });
+  const groups = actionsFor(element, locator, { url, target: target || undefined, surface: surface?.kind });
   $("actions").innerHTML = groups
     .map((g) => {
       const rows = g.actions.filter((a) => !q || `${a.title} ${a.action} ${a.why}`.toLowerCase().includes(q));
@@ -173,12 +305,13 @@ function renderChosen(action) {
   const needsTarget = action.needs === "target";
   $("chosen").innerHTML = `<div class="card"><strong>${esc(action.title)}</strong><p class="muted">${esc(action.why)}</p>
     <pre>${esc(JSON.stringify(action.step, null, 2))}</pre>
-    ${needsTarget ? '<button class="plain" id="pickTarget">Pick the drop target</button>' : '<button class="primary" id="add">Add this step</button>'}</div>`;
+    ${needsTarget ? '<button class="plain" id="pickTarget">Pick the drop target</button>' : `<button class="primary" id="add">${mode === "inspect" ? "Run and add" : "Add this step"}</button>`}</div>`;
   if (needsTarget)
     $("pickTarget").onclick = () => {
       waitingForTarget = true;
       requestPick().catch((err) => status(err.message, true));
     };
+  else if (mode === "inspect") $("add").onclick = () => runAndAdd(action);
   else
     $("add").onclick = () => {
       flushPending();
@@ -192,6 +325,10 @@ $("save").onclick = async () => {
   const { valid } = editor.validate();
   if (!valid) return status("Couldn't save: fix the steps marked in red first.", true);
   try {
+    if (mode === "inspect") {
+      const { output, steps } = await inspect({ op: "save", spec: editor.spec });
+      return status(`Saved ${steps} step${steps === 1 ? "" : "s"} to \`${output}\`. You can close this window.`);
+    }
     const { output } = await api("/api/save", fullSpec());
     status(`Saved to ${output}. You can close this window.`);
   } catch (err) {
