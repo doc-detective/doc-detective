@@ -161,6 +161,21 @@ describe("recorder extension build", function () {
     assert.equal(els.status.textContent, replies["dd-start"].error);
   });
 
+  it("popup says so when the worker can't be reached", async function () {
+    const els = {};
+    const document = { getElementById: (id) => (els[id] ??= { id, textContent: "" }) };
+    const chrome = {
+      runtime: {
+        sendMessage: async () => {
+          throw new Error("Could not establish connection. Receiving end does not exist.");
+        },
+      },
+    };
+    vm.runInContext(fs.readFileSync("extension/popup.js", "utf8"), vm.createContext({ chrome, document, window: {} }));
+    await new Promise((r) => setTimeout(r, 10));
+    assert.equal(els.status.textContent, "Couldn't reach the recorder. Close this window and open it again.");
+  });
+
   it("has a valid MV3 manifest that loads the recorder before the content script", function () {
     const manifest = JSON.parse(fs.readFileSync("extension/manifest.json", "utf8"));
     assert.equal(manifest.manifest_version, 3);

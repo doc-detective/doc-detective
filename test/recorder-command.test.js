@@ -172,6 +172,24 @@ describe("record command", function () {
     assert.equal(argv.output, "recording.spec.json");
   });
 
+  it("leaves out the Recording line with --quiet", async function () {
+    const d = deps(fakeRunner([EVENTS]));
+    await runRecording({ url: "http://a/", output: path.join(dir, "o.json"), quiet: true }, d);
+    assert.equal(d.state.err, undefined);
+  });
+
+  for (const signal of ["SIGINT", "SIGTERM"]) {
+    it(`stops recording on ${signal}, so cleanup runs`, async function () {
+      const { waitForStop } = await import("../dist/recorder/record.js");
+      const count = () => process.listenerCount("SIGINT") + process.listenerCount("SIGTERM");
+      const before = count();
+      const stopped = waitForStop(new AbortController().signal);
+      process.emit(signal);
+      await stopped;
+      assert.equal(count(), before);
+    });
+  }
+
   it("won't overwrite a file created while recording", async function () {
     const output = path.join(dir, "late.json");
     const d = deps(fakeRunner([EVENTS]), {

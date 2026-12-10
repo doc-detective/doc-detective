@@ -2,7 +2,10 @@ const $ = (id) => document.getElementById(id);
 const send = (message) => chrome.runtime.sendMessage(message);
 
 async function render() {
-  const state = await send({ type: "dd-get" });
+  // The MV3 worker may be restarting, which rejects the message.
+  const state = await send({ type: "dd-get" }).catch(() => ({
+    error: "Couldn't reach the recorder. Close this window and open it again.",
+  }));
   if (state.error) {
     $("status").textContent = state.error;
     return;

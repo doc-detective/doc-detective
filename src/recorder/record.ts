@@ -30,22 +30,31 @@ interface RecordDeps {
   pollMs?: number;
 }
 
+/**
+ * Resolve on Enter, Ctrl+C, SIGTERM, or abort. Handling the signals keeps the
+ * process alive long enough for the browser cleanup to run.
+ */
+export function waitForStop(signal: AbortSignal): Promise<void> {
+  return new Promise<void>((resolve) => {
+    const rl = readline.createInterface({ input: process.stdin });
+    const done = () => {
+      rl.close();
+      process.off("SIGINT", done);
+      process.off("SIGTERM", done);
+      resolve();
+    };
+    rl.once("line", done);
+    process.once("SIGINT", done);
+    process.once("SIGTERM", done);
+    signal.addEventListener("abort", done);
+  });
+}
+
 /* c8 ignore start - real Chrome, stdin, prompts, and a child run; exercised out of
    process by the cli/record.spec.json fixture. Unit tests inject fakes. */
 const defaultDeps = (): RecordDeps => ({
   getRunner: async (options) => (await import("../core/index.js")).getRunner(options),
-  waitForStop: (signal) =>
-    new Promise<void>((resolve) => {
-      const rl = readline.createInterface({ input: process.stdin });
-      const done = () => {
-        rl.close();
-        process.off("SIGINT", done);
-        resolve();
-      };
-      rl.once("line", done);
-      process.once("SIGINT", done);
-      signal.addEventListener("abort", done);
-    }),
+  waitForStop,
   // --no-input (DOC_DETECTIVE_NO_INPUT) skips the checklist like --yes.
   interactive: isInteractive() && Boolean(process.stdout.isTTY),
   select: async (steps) => {
