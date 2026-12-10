@@ -56,6 +56,7 @@ Importing it defines the `<dd-test-editor>` custom element. Its styles live in i
 | `validate()` | method | Returns `{ valid, errors }`, each error `{ path, message }`. |
 | `change` | event | After every edit. `detail` is `{ spec, valid }`. |
 | `pickrequest` | event | **Pick on the page** was pressed. `detail` is `{ path, resolve }`; call `resolve(locator)` with the picked element's locator. |
+| `--dd-editor-fg`, `-bg`, `-border`, `-control-border`, `-muted`, `-accent`, `-error` | CSS custom properties | The editor's colors. Unset, they follow `prefers-color-scheme`, with light and dark defaults. |
 
 The editor shows each test's description and steps. Each step row has a one-line summary
 (`describeStep()`), move up, move down, and delete. **Add a step** offers every action in
