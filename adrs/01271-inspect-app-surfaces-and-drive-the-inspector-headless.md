@@ -111,14 +111,14 @@ every step that targets an element gets the surface's name. Other steps stay as 
 
 ### The Recorder window
 
-The Inspect tab gains a surface list: the recorded page, plus each surface a `startSurface` step
-started. For an app it shows the screenshot, refreshed after each step, and the tree beside it.
-Clicking the screenshot picks the smallest element whose bounds hold the point. Searching the
-tree picks by text, name, role, or id.
+Under `inspect`, the Inspect tab gains a surface list: each surface the session started. For an
+app it shows the screenshot, refreshed after each step, and the tree beside it. Clicking the
+screenshot picks the smallest element whose bounds hold the point. Searching the tree picks by
+text, name, role, or id.
 
-An app action's button is **Run and add**. A browser action's button stays **Add this step**
-under `record`, because the user acts on the page. Adding a `startSurface` step runs it, so the
-surface appears in the list.
+Under `inspect`, every action's button is **Run and add**. Adding a `startSurface` step runs it,
+so the surface appears in the list. Under `record`, the inspector keeps ADR 01270's behavior:
+the recorded page only, and **Add this step**, because the user acts on the page.
 
 ### `doc-detective inspect`
 
