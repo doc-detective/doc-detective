@@ -263,10 +263,10 @@ export async function createEngine(
       let elements: any[];
       if (app) {
         // The locator a `find` step on this platform compiles, every match.
-        const { buildAppLocator } = await import("../../core/tests/appSurface.js");
+        const { buildAppLocator, appSelector } = await import("../../core/tests/appSurface.js");
         const locator = buildAppLocator(criteria, app.platform ?? platform);
         if ("error" in locator) throw new Error(`Couldn't find elements: ${locator.error.replace(/\.?$/, ".")}`);
-        elements = await driver.$$(locator.strategy === "accessibility id" ? `~${locator.value}` : locator.value);
+        elements = await driver.$$(appSelector(locator));
       } else {
         const { findElementByCriteria } = await import("../../core/tests/findStrategies.js");
         elements = (await findElementByCriteria({ ...criteria, driver, timeout: 0, all: true })).elements ?? [];
