@@ -284,6 +284,8 @@ async function recordApp(args: RecordArgv & { app: string }, output: string, dep
       find: (locator) => engine.find(locator, name),
       tree: () => nodes,
       surface: () => (many() ? { app: name } : undefined),
+      // `type` on a Windows app surface can't press $ENTER$, $TAB$, or $ESCAPE$.
+      keys: android,
     });
     // Conversion awaits the driver, so events queue to keep their order.
     let converting = Promise.resolve();

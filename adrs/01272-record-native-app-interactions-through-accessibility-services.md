@@ -159,6 +159,10 @@ driver, NovaWindows, already runs on PowerShell and UI Automation, so nothing ne
 - The helper sets per-monitor DPI awareness v2 on both threads. Hook points and UIA rectangles are
   then both physical pixels.
 - Locators come from `AutomationId`, then `Name` with the control type.
+- A `type` step on a Windows app surface can't press `$ENTER$`, `$TAB$`, or `$ESCAPE$`. So the
+  recorder drops the helper's `key` events on Windows, and records only the field's value. A
+  key that changes the value, such as Enter in Character Map's field, still shows in it, minus a
+  trailing line break.
 - An app running as administrator can't be read from a normal process. The helper reports that
   once, and records nothing from it.
 - A Group Policy that forces `AllSigned` blocks the script. NovaWindows has the same limit.

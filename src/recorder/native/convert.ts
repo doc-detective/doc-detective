@@ -17,6 +17,8 @@ export interface ConvertOptions {
   tree?: () => InspectNode[];
   /** The step's `surface`, when the test has more than one surface. */
   surface?: () => any;
+  /** Whether Enter, Tab, and Escape become steps. Desktop app surfaces can't replay them. */
+  keys?: boolean;
   now?: () => number;
 }
 
@@ -25,7 +27,7 @@ const sameBox = (b: NativeElement["bounds"], f: FoundElement) =>
   !!b && b.x === f.x && b.y === f.y && b.width === f.width && b.height === f.height;
 
 /** Returns a function from one helper event to a RecorderEvent, or null for events that aren't steps. */
-export function createEventConverter({ find, tree = () => [], surface, now = Date.now }: ConvertOptions) {
+export function createEventConverter({ find, tree = () => [], surface, keys = true, now = Date.now }: ConvertOptions) {
   // A field's locator, fixed at first sight: its text changes as the user types.
   const fieldLocators = new Map<string, Promise<Locator | null>>();
   // Each field's last recorded value, so a later edit clears it first.
@@ -90,6 +92,7 @@ export function createEventConverter({ find, tree = () => [], surface, now = Dat
       return { type: "input", locator, value, before };
     }
     if (event.event === "key") {
+      if (!keys) return null;
       const at = now();
       const e = event.element;
       const field = e && (fieldLocators.has(keyOf(e)) || /edit|text ?field|textbox|searchbox/i.test(e.role || ""));

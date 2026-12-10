@@ -110,6 +110,13 @@ describe("native recorder events", function () {
     assert.deepEqual(steps[2], { type: { keys: ["$DELETE$", "$DELETE$", "$BACKSPACE$", "$BACKSPACE$", "abc"], elementId: "7" } });
   });
 
+  it("drops Enter, Tab, and Escape where the surface can't replay them (Windows)", async function () {
+    const field = el("Edit", "Characters to copy :", "!abc", "104");
+    assert.deepEqual(await run([{ event: "input", value: "!abc\r", element: field }, { event: "key", key: "Enter", element: field }], { keys: false }), [
+      { type: { keys: "!abc", elementId: "104" } },
+    ]);
+  });
+
   it("presses a key with no locator when no field has focus", async function () {
     assert.deepEqual(await run([{ event: "key", key: "Escape", element: null }]), [{ type: { keys: "$ESCAPE$" } }]);
   });
