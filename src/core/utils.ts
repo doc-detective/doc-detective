@@ -2588,14 +2588,19 @@ export async function realizeViewport(
  * it. The bar appears once a capture starts and shortens the page by its
  * height, so wait up to `waitMs` for the viewport to change, then resize the
  * window until the page is `viewport` again. Returns the window size to
- * restore when the capture stops, or undefined when nothing changed.
+ * restore when the capture stops, with `held`, the page's size under the bar
+ * (short of `viewport` when the display can't grow the window enough), or
+ * undefined when nothing changed.
  */
 export async function holdViewportUnderSharingBar(
   driver: any,
   viewport: { width: number; height: number } | undefined,
   config: any = {},
   waitMs = 1000
-): Promise<{ width: number; height: number } | undefined> {
+): Promise<
+  | { width: number; height: number; held: { width: number; height: number } }
+  | undefined
+> {
   if (!viewport || !(viewport.width > 0) || !(viewport.height > 0)) return undefined;
   const deadline = Date.now() + waitMs;
   let current = await readViewport(driver);
@@ -2621,7 +2626,36 @@ export async function holdViewportUnderSharingBar(
       `Couldn't make the window tall enough for Chrome's sharing bar, so the recording is about ${short} pixels shorter than the viewport. Run headless or use a smaller viewport.`
     );
   }
-  return { width: windowSize.width, height: windowSize.height };
+  return { width: windowSize.width, height: windowSize.height, held: actual };
+}
+
+/**
+ * Put back the window `holdViewportUnderSharingBar` grew, once the capture
+ * stops. The sharing bar can outlive the capture by a moment (macOS), and
+ * shrinking while it shows leaves the page short by its height, so wait up to
+ * `waitMs` for the page to grow past `held` (the bar leaving) first.
+ */
+export async function releaseWindowFromSharingBar(
+  driver: any,
+  size: { width: number; height: number } | undefined,
+  held: { width: number; height: number } | undefined,
+  waitMs = 2000
+): Promise<void> {
+  if (!size) return;
+  if (held) {
+    const deadline = Date.now() + waitMs;
+    let current = await readViewport(driver).catch(() => undefined);
+    while (
+      current &&
+      current.width === held.width &&
+      current.height === held.height &&
+      Date.now() < deadline
+    ) {
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      current = await readViewport(driver).catch(() => undefined);
+    }
+  }
+  await driver.setWindowSize(size.width, size.height).catch(() => {});
 }
 
 /**

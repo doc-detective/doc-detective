@@ -675,6 +675,8 @@ async function beginRecording({
     result.recording = {
       type: "MediaRecorder",
       restoreWindow,
+      // stopRecord waits for the page to leave this size, the bar going away.
+      heldViewport: restoreWindow?.held,
       tab: recorderTab.handle,
       downloadPath, // Where the recording will be downloaded.
       targetPath: filePath, // Where the recording will be saved.
