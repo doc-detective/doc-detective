@@ -83,7 +83,7 @@ Every platform maps onto one shape:
 |---|---|---|---|---|---|
 | `role` | element name (the ControlType) | element name (`XCUIElementType…`) | `class` | `type` | ARIA role or tag |
 | `name` | `Name` | `title` | `content-desc` | `label` | accessible name |
-| `text` | `Name` | `value` | `text` | `value` | text content |
+| `text` | `Value`, or else `Name` | `value` | `text` | `value` | text content |
 | `id` | `AutomationId` | `identifier` | `resource-id` | `name` | `id` |
 | `testId` | none | none | none | none | `data-testid` |
 | `bounds` | `x`, `y`, `width`, `height` | `x`, `y`, `width`, `height` | `bounds` | `x`, `y`, `width`, `height` | client rect |
@@ -101,7 +101,7 @@ locators `appSurface.ts` already maps:
 | `elementId` | AutomationId, `identifier`, `resource-id`, or accessibility id | Recommended |
 | `elementAria` | role and name | Good |
 | `elementText` | text | Readable |
-| `selector` with `~id` | accessibility id | Good |
+| `selector` with `~id` | accessibility id (`content-desc` on Android, `name` on iOS, `AutomationId` on Windows) | Good |
 | `selector` with `//xpath` | XPath built from the tree | Fragile |
 
 On an app surface, the browser-only actions (`goTo`, `checkLink`, `runBrowserScript`,
