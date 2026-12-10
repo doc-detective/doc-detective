@@ -101,16 +101,26 @@ export async function runRecording(args: RecordArgv, deps: RecordDeps = defaultD
     // Events a preloaded page sends over BiDi as they happen; the page's own
     // buffer is the fallback for pages the preload missed.
     const sent: any[] = [];
-    await preloadRecorder(runner, (event) => sent.push(event));
+    const channel = await preloadRecorder(runner, (event) => sent.push(event));
     // The page may be gone by now, so locators it can't check keep the capture's choice.
+    // Sent events are kept before the drain, so a failed drain can't lose them.
     const collect = async () => {
       const batch = sent.splice(0);
-      events.push(...(await checkLocators(runner, batch).catch(() => batch)), ...(await drainPage(runner)));
+      events.push(...(await checkLocators(runner, batch).catch(() => batch)));
+      events.push(...(await drainPage(runner)));
     };
+    const LAST_STEPS =
+      "Couldn't collect the last steps: the page didn't answer. The saved test may be missing them.";
     await runner.url(args.url);
-    if (!args.quiet)
+    if (!args.quiet) {
       deps.diag("Recording. Click and type in Chrome, then press Enter here or close Chrome to stop.");
+      if (!channel)
+        deps.diag(
+          "Couldn't open the event channel to Chrome, so a form that submits to another site may lose its last click."
+        );
+    }
     let stopped = false;
+    let closed = false;
     deps.waitForStop(stopReader.signal).then(() => (stopped = true));
     while (!stopped) {
       try {
@@ -118,10 +128,12 @@ export async function runRecording(args: RecordArgv, deps: RecordDeps = defaultD
       } catch {
         // A page mid-navigation or showing a dialog can't run scripts; only a
         // closed browser ends the recording.
-        if (await browserClosed(runner)) break;
+        if ((closed = await browserClosed(runner))) break;
       }
       await new Promise((r) => setTimeout(r, deps.pollMs ?? 250));
     }
+    // Without the channel, a closed page's buffer is gone with it.
+    if (closed && !channel) deps.diag(LAST_STEPS);
     if (stopped) {
       // A page mid-navigation answers shortly; give it a few tries.
       let collected = false;
@@ -134,7 +146,7 @@ export async function runRecording(args: RecordArgv, deps: RecordDeps = defaultD
         }
       }
       if (!collected)
-        deps.diag("Couldn't collect the last steps: the page didn't answer. The saved test may be missing them.");
+        deps.diag(LAST_STEPS);
     }
     events.push(...sent);
   } finally {
