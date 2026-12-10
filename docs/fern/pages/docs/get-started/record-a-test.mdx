@@ -36,9 +36,9 @@ The Doc Detective Recorder extension lives in the `extension/` folder of the [Do
    ```
 
 1. Open `chrome://extensions`, turn on **Developer mode**, and click **Load unpacked**. Select the `extension` folder.
-1. Go to the page where your procedure begins, click the Doc Detective Recorder icon, and click **Start recording**.
+1. Go to the page where your procedure begins, click the Doc Detective Recorder icon, and click **Start recording**. If the extension says it couldn't start recording on this page, the tab was open before you loaded the extension. Reload the page, then click **Start recording** again.
 1. Follow your procedure. The extension keeps recording when a click opens another page in the same tab.
-1. Click the icon again, then click **Stop**. The recorded test appears in the text box.
+1. Click the icon again, then click **Stop**. The recorded test appears in the text box. You can edit the text box only after you stop recording.
 1. Edit the test in the text box if you need to, then click **Download** or **Copy**.
 
 ## What gets recorded
@@ -48,7 +48,9 @@ The Doc Detective Recorder extension lives in the `extension/` folder of the [Do
 | Open the starting page | A [`goTo`](/docs/actions/goto) step |
 | Click a link, button, or other element | A [`click`](/docs/actions/click) step |
 | Type in a field | One [`type`](/docs/actions/type) step with the field's final value |
+| Change or clear a field that already held text | A `type` step that starts with one `$DELETE$` and one `$BACKSPACE$` for each character the field held, then types the new value |
 | Press Enter, Tab, or Escape in a field | `$ENTER$`, `$TAB$`, or `$ESCAPE$` at the end of that field's `type` step |
+| Press Enter, Tab, or Escape outside a field | A `type` step with only that key, pressed wherever focus is |
 | Go to another page without clicking, such as from the address bar | A `goTo` step |
 
 Each step finds its element the most stable way it can. In order, it uses `data-testid`, a unique `id`, the visible text of a link or button, or the `aria-label`. Otherwise it uses a CSS selector. See [`click`](/docs/actions/click) for how each one matches.
@@ -67,4 +69,4 @@ Run the test with:
 npx doc-detective run sign-in.spec.json
 ```
 
-A `type` step adds to whatever a field already holds. If a field already held text when you started recording, clear it in the page before you type, or edit the test.
+A `type` step clicks its field and types after whatever the field holds. That's why a recorded edit of a field that held text starts with `$DELETE$` and `$BACKSPACE$` keys: they empty the field first. If you change a field's starting text in your app, change the number of those keys to match.
