@@ -5,17 +5,37 @@ import { eventsToSteps, type RecorderEvent } from "./steps.js";
 
 const DRAIN = "return window.__ddRecorder ? window.__ddRecorder.drain() : null;";
 const INSTALL = `(${installRecorder.toString()})(); return window.__ddRecorder.drain();`;
-// Top frame only: an iframe's page load isn't a step.
-const PRELOAD = `() => { if (window.top === window) (${installRecorder.toString()})(); }`;
+// Top frame only: an iframe's page load isn't a step. `out`, when given, is
+// a BiDi channel that carries each event out of the page as JSON.
+const PRELOAD = `(out) => { if (window.top === window) (${installRecorder.toString()})(out && ((event) => out(JSON.stringify(event)))); }`;
+const CHANNEL = "doc-detective-recorder";
 
 /**
  * Install the capture as each new document starts, so a click right after a
  * page load isn't lost. Needs a BiDi session (Chrome, ADR 01219); elsewhere
- * `drainPage` installs it on the next poll.
+ * `drainPage` installs it on the next poll. With `onEvent`, each event leaves
+ * the page over a BiDi channel as it happens, so a form posted to another
+ * origin between polls isn't lost with the first origin's sessionStorage.
  */
-export async function preloadRecorder(runner: any): Promise<void> {
+export async function preloadRecorder(runner: any, onEvent?: (event: RecorderEvent) => void): Promise<void> {
   try {
-    await runner.scriptAddPreloadScript?.({ functionDeclaration: PRELOAD });
+    if (!runner.scriptAddPreloadScript) return;
+    let channel = false;
+    if (onEvent) {
+      try {
+        await runner.sessionSubscribe({ events: ["script.message"] });
+        runner.on("script.message", (message: any) => {
+          if (message?.channel === CHANNEL && message.data?.type === "string") onEvent(JSON.parse(message.data.value));
+        });
+        channel = true;
+      } catch {
+        // No message events: the page buffers events for drainPage instead.
+      }
+    }
+    await runner.scriptAddPreloadScript({
+      functionDeclaration: PRELOAD,
+      ...(channel ? { arguments: [{ type: "channel", value: { channel: CHANNEL } }] } : {}),
+    });
   } catch {
     // No BiDi: polling installs the capture instead.
   }

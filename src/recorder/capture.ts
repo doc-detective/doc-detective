@@ -161,19 +161,33 @@ export function installRecorder(emit?: (event: any) => void): void {
   // off) leaves `navigates: false`. It's flushed on the next task, or at
   // pagehide if the page unloads first.
   let followers: Event[] | null = null;
+  const pending = new Set<() => void>();
   const pushAfterDispatch = (e: Event, event: any) => {
     const seen: Event[] = (followers = [e]);
-    let done = false;
     const flush = () => {
-      if (done) return;
-      done = true;
-      window.removeEventListener("pagehide", flush);
+      if (!pending.delete(flush)) return;
       if (followers === seen) followers = null;
       event.navigates = !seen.some((f) => f.defaultPrevented);
       push(event);
     };
-    window.addEventListener("pagehide", flush);
+    pending.add(flush);
     setTimeout(flush, 0);
+  };
+  // Whether Enter in `field` submits its form, per HTML's implicit
+  // submission: the form's default button, if any, decides; without one, the
+  // form submits only when it has exactly one field that blocks it.
+  const submitsOnEnter = (field: any): boolean => {
+    const form = field.form;
+    if (field.tagName !== "INPUT" || !form) return false;
+    const controls: any[] = Array.from(form.elements);
+    const button = controls.find(
+      (c) =>
+        (c.tagName === "BUTTON" && (c.getAttribute("type") || "submit").toLowerCase() === "submit") ||
+        (c.tagName === "INPUT" && /^(submit|image)$/i.test(c.type))
+    );
+    if (button) return !button.disabled;
+    const blocking = /^(text|search|url|tel|email|password|date|month|week|time|datetime-local|number)$/i;
+    return controls.filter((c) => c.tagName === "INPUT" && blocking.test(c.type)).length === 1;
   };
   const onSubmit = (e: Event) => followers?.push(e);
   const onClick = (e: MouseEvent) => {
@@ -221,7 +235,7 @@ export function installRecorder(emit?: (event: any) => void): void {
     const event: any = isTextField(target) ? { type: "key", key: e.key, ...locate(target) } : { type: "key", key: e.key };
     // Enter submits a field's form, or activates a focused link or submit button.
     if (e.key === "Enter")
-      event.navigates = !!target && (isTextField(target) ? target.tagName === "INPUT" && !!target.form : navigates(target));
+      event.navigates = !!target && (isTextField(target) ? submitsOnEnter(target) : navigates(target));
     if (event.navigates) pushAfterDispatch(e, event);
     else push(event);
   };
@@ -231,6 +245,9 @@ export function installRecorder(emit?: (event: any) => void): void {
   document.addEventListener("input", onInput, true);
   document.addEventListener("keydown", onKey, true);
   document.addEventListener("submit", onSubmit, true);
+  // Leaving the page: record what's still waiting on its handlers.
+  const onPageHide = () => pending.forEach((flush) => flush());
+  window.addEventListener("pagehide", onPageHide);
   w.__ddRecorder = {
     // The element an event's `ref` names, once; null after this page is gone.
     take(ref: string): Element | null {
@@ -254,6 +271,7 @@ export function installRecorder(emit?: (event: any) => void): void {
       document.removeEventListener("input", onInput, true);
       document.removeEventListener("keydown", onKey, true);
       document.removeEventListener("submit", onSubmit, true);
+      window.removeEventListener("pagehide", onPageHide);
       delete w.__ddRecorder;
     },
   };

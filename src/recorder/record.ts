@@ -5,7 +5,7 @@ import path from "node:path";
 import readline from "node:readline";
 import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { drainPage, buildSpec, preloadRecorder } from "./session.js";
+import { drainPage, buildSpec, preloadRecorder, checkLocators } from "./session.js";
 import { diag, isInteractive } from "../cliOutput.js";
 import { maskString } from "../core/masking.js";
 
@@ -98,7 +98,15 @@ export async function runRecording(args: RecordArgv, deps: RecordDeps = defaultD
   const events: any[] = [];
   const stopReader = new AbortController();
   try {
-    await preloadRecorder(runner);
+    // Events a preloaded page sends over BiDi as they happen; the page's own
+    // buffer is the fallback for pages the preload missed.
+    const sent: any[] = [];
+    await preloadRecorder(runner, (event) => sent.push(event));
+    // The page may be gone by now, so locators it can't check keep the capture's choice.
+    const collect = async () => {
+      const batch = sent.splice(0);
+      events.push(...(await checkLocators(runner, batch).catch(() => batch)), ...(await drainPage(runner)));
+    };
     await runner.url(args.url);
     if (!args.quiet)
       deps.diag("Recording. Click and type in Chrome, then press Enter here or close Chrome to stop.");
@@ -106,7 +114,7 @@ export async function runRecording(args: RecordArgv, deps: RecordDeps = defaultD
     deps.waitForStop(stopReader.signal).then(() => (stopped = true));
     while (!stopped) {
       try {
-        events.push(...(await drainPage(runner)));
+        await collect();
       } catch {
         // A page mid-navigation or showing a dialog can't run scripts; only a
         // closed browser ends the recording.
@@ -114,7 +122,21 @@ export async function runRecording(args: RecordArgv, deps: RecordDeps = defaultD
       }
       await new Promise((r) => setTimeout(r, deps.pollMs ?? 250));
     }
-    if (stopped) events.push(...(await drainPage(runner).catch(() => [])));
+    if (stopped) {
+      // A page mid-navigation answers shortly; give it a few tries.
+      let collected = false;
+      for (let attempt = 0; attempt < 5 && !collected; attempt++) {
+        try {
+          await collect();
+          collected = true;
+        } catch {
+          await new Promise((r) => setTimeout(r, deps.pollMs ?? 250));
+        }
+      }
+      if (!collected)
+        deps.diag("Couldn't collect the last steps: the page didn't answer. The saved test may be missing them.");
+    }
+    events.push(...sent);
   } finally {
     stopReader.abort();
     await cleanup();
