@@ -17,6 +17,9 @@ const PAGES = {
   "/roles.html": `<!doctype html><title>Roles</title>
     <div role="presentation"><span>Decorative wrapper</span></div>
     <div role="button">Pressable</div>`,
+  "/cancel.html": `<!doctype html><title>Cancel</title>
+    <form onsubmit="event.preventDefault()"><input id="f"></form>
+    <a href="/two.html" onclick="event.preventDefault(); setTimeout(() => (location = '/two.html?n=T'), 50)">Stay</a>`,
   "/edit.html": `<!doctype html><title>Edit</title>
     <input id="q" value="old" oninput="echo.textContent='Q='+this.value"><p id="echo"></p>
     <button id="close">Close</button>`,
@@ -132,6 +135,30 @@ describe("recorder end to end", function () {
     const result = await runTests({ input: file, logLevel: "error", output: dir });
     assert.equal(result.summary.specs.fail, 0, JSON.stringify(result.specs, null, 2));
     assert.equal(result.summary.specs.pass, 1);
+  });
+
+  it("keeps the goTo of a redirect after a link click or submit the page canceled", async function () {
+    const { runner, cleanup } = await getRunner({ headless: true });
+    let events;
+    try {
+      await preloadRecorder(runner);
+      await runner.url(`${base}/cancel.html`);
+      await (await runner.$("#f")).click();
+      await runner.keys(["x", ""]);
+      await (await runner.$("a")).click();
+      await runner.waitUntil(async () => (await runner.getUrl()).includes("n=T"));
+      events = await drainPage(runner);
+    } finally {
+      await cleanup();
+    }
+    const key = events.find((e) => e.type === "key");
+    const click = events.find((e) => e.type === "click");
+    assert.equal(key.navigates, false, JSON.stringify(key));
+    assert.equal(click.navigates, false, JSON.stringify(click));
+    assert.deepEqual(buildSpec(events, `${base}/cancel.html`).tests[0].steps.slice(-2), [
+      { click: { elementText: "Stay" } },
+      { goTo: `${base}/two.html?n=T` },
+    ]);
   });
 
   it("locates by text only for interactive roles", async function () {

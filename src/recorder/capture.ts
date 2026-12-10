@@ -133,7 +133,28 @@ export function installRecorder(emit?: (event: any) => void): void {
     if (control.tagName === "BUTTON") return (control.getAttribute("type") || "submit").toLowerCase() === "submit";
     return /^(submit|image)$/i.test(control.type);
   };
+  // A click or Enter that would navigate is pushed once the page's handlers
+  // have run, so a handler that cancels it (or the click or submit it sets
+  // off) leaves `navigates: false`. It's flushed on the next task, or at
+  // pagehide if the page unloads first.
+  let followers: Event[] | null = null;
+  const pushAfterDispatch = (e: Event, event: any) => {
+    const seen: Event[] = (followers = [e]);
+    let done = false;
+    const flush = () => {
+      if (done) return;
+      done = true;
+      window.removeEventListener("pagehide", flush);
+      if (followers === seen) followers = null;
+      event.navigates = !seen.some((f) => f.defaultPrevented);
+      push(event);
+    };
+    window.addEventListener("pagehide", flush);
+    setTimeout(flush, 0);
+  };
+  const onSubmit = (e: Event) => followers?.push(e);
   const onClick = (e: MouseEvent) => {
+    followers?.push(e);
     if (!e.isTrusted || !(e.target instanceof Element)) return;
     const el = e.target.closest(ACTIONABLE) || e.target;
     const recent = Date.now() - lastActivation < 100;
@@ -142,7 +163,9 @@ export function installRecorder(emit?: (event: any) => void): void {
     labelControl = el.tagName === "LABEL" ? (el as HTMLLabelElement).control : null;
     // `type` steps click their field themselves.
     if (isTextField(el)) return;
-    push({ type: "click", locator: locate(el), navigates: navigates(e.target) });
+    const event = { type: "click", locator: locate(el), navigates: navigates(e.target) };
+    if (event.navigates) pushAfterDispatch(e, event);
+    else push(event);
   };
   // Each field's text before the current edit, so replay can delete it first.
   const textOf = (el: any): string => (el.isContentEditable ? el.innerText : el.value) || "";
@@ -176,13 +199,15 @@ export function installRecorder(emit?: (event: any) => void): void {
     // Enter submits a field's form, or activates a focused link or submit button.
     if (e.key === "Enter")
       event.navigates = !!target && (isTextField(target) ? target.tagName === "INPUT" && !!target.form : navigates(target));
-    push(event);
+    if (event.navigates) pushAfterDispatch(e, event);
+    else push(event);
   };
 
   document.addEventListener("click", onClick, true);
   document.addEventListener("beforeinput", onBeforeInput, true);
   document.addEventListener("input", onInput, true);
   document.addEventListener("keydown", onKey, true);
+  document.addEventListener("submit", onSubmit, true);
   w.__ddRecorder = {
     drain(): any[] {
       const events = read().concat(memory);
@@ -199,6 +224,7 @@ export function installRecorder(emit?: (event: any) => void): void {
       document.removeEventListener("beforeinput", onBeforeInput, true);
       document.removeEventListener("input", onInput, true);
       document.removeEventListener("keydown", onKey, true);
+      document.removeEventListener("submit", onSubmit, true);
       delete w.__ddRecorder;
     },
   };
