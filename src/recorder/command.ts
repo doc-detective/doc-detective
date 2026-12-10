@@ -1,5 +1,11 @@
 import { Command, Option } from "commander";
-import { addGlobalOptions } from "../cliOptions.js";
+import { addGlobalOptions, cliArgv } from "../cliOptions.js";
+import type { RecordArgv } from "./record.js";
+
+// The command's options, with global flags written before `record` too.
+export function recordArgv(url: string, command: Command): RecordArgv {
+  return { ...(cliArgv(command) as any), url };
+}
 
 // `doc-detective record <url>` records browser interactions into a spec (ADR 01269).
 export function buildRecordCommand(): Command {
@@ -14,9 +20,9 @@ export function buildRecordCommand(): Command {
     .option("-y, --yes", "Save every recorded step without the review checklist.", false)
     .option("--replay", "Run the saved spec right after recording.", false)
     /* c8 ignore start - thin lazy-load; runRecording is covered in test/recorder-command.test.js */
-    .action(async (url: string, options: { output: string; yes: boolean; replay: boolean }) => {
+    .action(async (url: string, _options, command: Command) => {
       const { runRecording } = await import("./record.js");
-      process.exitCode = await runRecording({ url, ...options });
+      process.exitCode = await runRecording(recordArgv(url, command));
     });
   /* c8 ignore stop */
 }

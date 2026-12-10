@@ -5,7 +5,7 @@ import path from "node:path";
 import readline from "node:readline";
 import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { drainPage, buildSpec } from "./session.js";
+import { drainPage, buildSpec, preloadRecorder } from "./session.js";
 import { diag, isInteractive } from "../cliOutput.js";
 import { maskString } from "../core/masking.js";
 
@@ -23,7 +23,7 @@ interface RecordDeps {
   waitForStop: (signal: AbortSignal) => Promise<void>;
   interactive: boolean;
   select?: (steps: any[]) => Promise<any[]>;
-  replay?: (file: string) => Promise<number>;
+  replay?: (file: string, options: { json: boolean }) => Promise<number>;
   // Result on stdout; progress and errors on stderr.
   log: (message: string) => void;
   diag: (message: string) => void;
@@ -56,12 +56,12 @@ const defaultDeps = (): RecordDeps => ({
       choices: steps.map((step) => ({ name: JSON.stringify(step), value: step, checked: true })),
     });
   },
-  replay: (file) =>
+  replay: (file, { json }) =>
     new Promise((resolve) => {
       const bin = fileURLToPath(new URL("../../bin/doc-detective.js", import.meta.url));
-      spawn(process.execPath, [bin, "run", file], { stdio: "inherit" }).on("close", (code) =>
-        resolve(code ?? 1)
-      );
+      // With --json, stdout holds only the record result, so the run reports on stderr.
+      const stdio: any = ["inherit", json ? process.stderr : "inherit", "inherit"];
+      spawn(process.execPath, [bin, "run", file], { stdio }).on("close", (code) => resolve(code ?? 1));
     }),
   log: (message) => console.log(maskString(message)),
   diag,
@@ -79,15 +79,17 @@ async function browserClosed(runner: any): Promise<boolean> {
 
 export async function runRecording(args: RecordArgv, deps: RecordDeps = defaultDeps()): Promise<number> {
   const output = path.resolve(args.output);
-  if (fs.existsSync(output)) {
+  const exists = () => {
     deps.diag(`Couldn't save the recording: \`${output}\` already exists. Choose another file with \`--output\`.`);
     return 2;
-  }
+  };
+  if (fs.existsSync(output)) return exists();
 
   const { runner, cleanup } = await deps.getRunner({ headless: false });
   const events: any[] = [];
   const stopReader = new AbortController();
   try {
+    await preloadRecorder(runner);
     await runner.url(args.url);
     if (!args.quiet)
       deps.diag("Recording. Click and type in Chrome, then press Enter here or close Chrome to stop.");
@@ -118,12 +120,18 @@ export async function runRecording(args: RecordArgv, deps: RecordDeps = defaultD
   }
   spec.tests[0].steps = steps;
   fs.mkdirSync(path.dirname(output), { recursive: true });
-  fs.writeFileSync(output, JSON.stringify(spec, null, 2) + "\n");
+  try {
+    // "wx": a file that appeared while recording is never overwritten.
+    fs.writeFileSync(output, JSON.stringify(spec, null, 2) + "\n", { flag: "wx" });
+  } catch (error: any) {
+    if (error.code === "EEXIST") return exists();
+    throw error;
+  }
   deps.log(
     args.json
       ? JSON.stringify({ output, steps: steps.length })
       : `Saved ${steps.length} step${steps.length === 1 ? "" : "s"} to \`${output}\`. Run them with \`npx doc-detective run ${output}\`.`
   );
-  if (args.replay && deps.replay) return deps.replay(output);
+  if (args.replay && deps.replay) return deps.replay(output, { json: Boolean(args.json) });
   return 0;
 }

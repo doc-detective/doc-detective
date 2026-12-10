@@ -145,9 +145,65 @@ describe("record command", function () {
 
   it("replays the saved spec with --replay and returns its exit code", async function () {
     let replayed;
-    const d = deps(fakeRunner([EVENTS]), { replay: async (file) => ((replayed = file), 3) });
+    const d = deps(fakeRunner([EVENTS]), { replay: async (file, opts) => ((replayed = [file, opts]), 3) });
     const output = path.join(dir, "o.json");
     assert.equal(await runRecording({ url: "http://a/", output, replay: true }, d), 3);
-    assert.equal(replayed, output);
+    assert.deepEqual(replayed, [output, { json: false }]);
+  });
+
+  it("keeps the replay's output off stdout with --json", async function () {
+    let opts;
+    const d = deps(fakeRunner([EVENTS]), { replay: async (_file, o) => ((opts = o), 0) });
+    await runRecording({ url: "http://a/", output: path.join(dir, "o.json"), replay: true, json: true }, d);
+    assert.deepEqual(opts, { json: true });
+  });
+
+  it("takes global flags written before `record`", async function () {
+    const { buildProgram } = await import("../dist/cliProgram.js");
+    const { recordArgv } = await import("../dist/recorder/command.js");
+    const program = buildProgram({ runTests: () => {} });
+    let argv;
+    program.commands.find((c) => c.name() === "record").action((url, _o, c) => (argv = recordArgv(url, c)));
+    await program.parseAsync(["node", "x", "--json", "--quiet", "record", "http://a/", "-y"]);
+    assert.equal(argv.url, "http://a/");
+    assert.equal(argv.json, true);
+    assert.equal(argv.quiet, true);
+    assert.equal(argv.yes, true);
+    assert.equal(argv.output, "recording.spec.json");
+  });
+
+  it("won't overwrite a file created while recording", async function () {
+    const output = path.join(dir, "late.json");
+    const d = deps(fakeRunner([EVENTS]), {
+      waitForStop: () => new Promise((r) => setTimeout(() => (fs.writeFileSync(output, "keep"), r()), 50)),
+    });
+    const code = await runRecording({ url: "http://a/", output }, d);
+    assert.equal(code, 2);
+    assert.equal(fs.readFileSync(output, "utf8"), "keep");
+    assert.match(
+      d.state.err,
+      new RegExp(`Couldn't save the recording: \`${output.replace(/[\\.]/g, "\\$&")}\` already exists\\. Choose another file with \`--output\`\\.\\n$`)
+    );
+  });
+
+  it("installs the capture in every new document before opening the URL", async function () {
+    const runner = fakeRunner([EVENTS]);
+    const order = [];
+    runner.scriptAddPreloadScript = async ({ functionDeclaration }) => order.push(["preload", functionDeclaration]);
+    const url = runner.url;
+    runner.url = async (u) => (order.push(["url"]), url(u));
+    await runRecording({ url: "http://a/", output: path.join(dir, "o.json") }, deps(runner));
+    assert.deepEqual(order.map((o) => o[0]), ["preload", "url"]);
+    assert.match(order[0][1], /window\.top/);
+    assert.match(order[0][1], /__ddRecorder/);
+  });
+
+  it("still records where the session can't preload scripts", async function () {
+    const runner = fakeRunner([EVENTS]);
+    runner.scriptAddPreloadScript = async () => {
+      throw new Error("unknown command");
+    };
+    const output = path.join(dir, "o.json");
+    assert.equal(await runRecording({ url: "http://a/", output }, deps(runner)), 0);
   });
 });
