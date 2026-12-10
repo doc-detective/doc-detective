@@ -173,7 +173,7 @@ export function createInspectSession({ engine, output }: { engine: InspectEngine
     },
     screenshot: async ({ surface }) => {
       const target = surfaceNamed(surface);
-      shots ??= fs.mkdtempSync(path.join(os.tmpdir(), "dd-inspect-"));
+      shots ??= fs.mkdtempSync(path.join(fs.realpathSync.native(os.tmpdir()), "dd-inspect-"));
       const file = path.join(shots, `screenshot-${++shotCount}.png`);
       await engine.screenshot(file, target.name);
       return { path: file };
