@@ -400,19 +400,28 @@ async function recordApp(args: RecordArgv & { app: string }, output: string, dep
     };
     let handles = JSON.stringify(target.handles ?? []);
     let checked = Date.now();
+    let unreadable = 0; // window checks failed in a row
+    let windowsLost = false;
     while (!stopped && !helperStopped) {
       if (args.url && !busy) await takePage().catch(() => {});
       if (!android && !busy && Date.now() - checked >= (deps.windowsPollMs ?? 2000)) {
         checked = Date.now();
-        const now = await engine.appTarget(name).then((t) => t.handles ?? [], () => []);
-        if (!now.length) break; // The app closed.
-        if (JSON.stringify(now) !== handles) {
+        // A failed check is retried at the next poll; only an app with no windows has closed.
+        const now = await engine.appTarget(name).then((t) => t.handles ?? [], () => null);
+        unreadable = now ? 0 : unreadable + 1;
+        if (unreadable >= 5) {
+          windowsLost = true;
+          break;
+        }
+        if (now && !now.length) break; // The app closed.
+        if (now && JSON.stringify(now) !== handles) {
           handles = JSON.stringify(now);
           capture?.setWindows?.(now);
         }
       }
       await sleep(deps.pollMs ?? 250);
     }
+    if (windowsLost) deps.diag(`Couldn't keep recording \`${args.app}\`: its windows couldn't be read. The steps so far are kept.`);
     if (helperStopped) deps.diag(`Couldn't keep recording \`${args.app}\`: the recorder stopped. The steps so far are kept.`);
     editor?.stop();
     await capture?.stop();

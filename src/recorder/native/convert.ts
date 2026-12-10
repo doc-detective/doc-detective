@@ -22,6 +22,7 @@ export interface ConvertOptions {
   now?: () => number;
 }
 
+// Both sides come from the same parser, so their keys are in the same order.
 const same = (a: any, b: any) => JSON.stringify(a) === JSON.stringify(b);
 const sameBox = (b: NativeElement["bounds"], f: FoundElement) =>
   !!b && b.x === f.x && b.y === f.y && b.width === f.width && b.height === f.height;

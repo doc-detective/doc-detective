@@ -288,6 +288,35 @@ describe("record command", function () {
       assert.deepEqual(capture.calls.windows, [[11, 12]]);
     });
 
+    it("keeps recording through a failed window check, and stops only when the windows close", async function () {
+      const { engine, calls } = fakeEngine({
+        target: (n) => {
+          if (n === 2 || n === 3) throw new Error("socket hang up");
+          return { platform: "windows", handles: n < 5 ? [11] : [] };
+        },
+      });
+      const capture = fakeCapture();
+      const d = appDeps(engine, capture, { waitForStop: () => new Promise(() => {}) });
+      assert.equal(await runRecording({ app: CHARMAP, output: path.join(dir, "o.json") }, d), 0);
+      assert.equal(calls.targets, 5);
+      assert.equal(d.state.err, "Recording. Use the app, then press Enter here or close the app to stop.\n");
+    });
+
+    it("stops with a message, keeping the steps, when the windows can't be read again and again", async function () {
+      const { engine } = fakeEngine({
+        target: (n) => {
+          if (n > 1) throw new Error("socket hang up");
+          return { platform: "windows", handles: [11] };
+        },
+      });
+      const capture = fakeCapture();
+      const d = appDeps(engine, capture, { waitForStop: () => new Promise(() => {}) });
+      const output = path.join(dir, "o.json");
+      assert.equal(await runRecording({ app: CHARMAP, output }, d), 0);
+      assert.ok(d.state.err.endsWith(`Couldn't keep recording \`${CHARMAP}\`: its windows couldn't be read. The steps so far are kept.\n`), d.state.err);
+      assert.equal(JSON.parse(fs.readFileSync(output, "utf8")).tests[0].steps.length, 3);
+    });
+
     it("names the variable a password field types", async function () {
       const { engine } = fakeEngine();
       const secret = { event: "input", password: true, element: el("Edit", "Admin key", null, "104") };

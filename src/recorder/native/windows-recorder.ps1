@@ -13,7 +13,8 @@ $ErrorActionPreference = 'Stop'
 
 function Write-Fatal([string]$message) {
   $out = [Console]::OpenStandardOutput()
-  $bytes = [Text.UTF8Encoding]::new($false).GetBytes('{"event":"error","message":"' + $message + '"}' + "`n")
+  $line = [ordered]@{ event = 'error'; message = $message } | ConvertTo-Json -Compress
+  $bytes = [Text.UTF8Encoding]::new($false).GetBytes($line + "`n")
   $out.Write($bytes, 0, $bytes.Length); $out.Flush()
   exit 1
 }

@@ -185,6 +185,8 @@ export async function startAndroidCapture(options: AndroidCaptureOptions): Promi
   };
 
   const [lp, wm] = await Promise.all([shell("getevent", "-lp").catch(() => ""), shell("wm", "size").catch(() => "")]);
+  // The first multi-touch device. The emulator lists the main display's
+  // (`virtio_input_multi_touch_1`) before those of any extra displays.
   const touchscreen = parseInputDevices(lp).find((d) => d.x && d.y);
   const size = parseWmSize(wm);
   // The path goes into the emulator's shell command, so it must be a plain device path.
