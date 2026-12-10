@@ -12,8 +12,16 @@ export type RecorderEvent = (
   // back/forward), so no recorded click or key caused it.
   | { type: "navigate"; url: string; direct?: boolean }
   | { type: "click"; locator: Locator }
-  // `before`: how many characters the field held before this edit.
-  | { type: "input"; locator: Locator; value: string; password?: boolean; before?: number }
+  // `before`: how many characters the field held before this edit. `field`:
+  // a password field's id and name, which name its variable (ADR 01272).
+  | {
+      type: "input";
+      locator: Locator;
+      value: string;
+      password?: boolean;
+      before?: number;
+      field?: { id?: string | null; name?: string | null };
+    }
   // No locator: the key went to something other than a text field.
   | { type: "key"; key: string; locator?: Locator }
 ) & {
@@ -21,6 +29,8 @@ export type RecorderEvent = (
   // On a click or Enter: whether its target navigates by itself (a link, a
   // form submit). Set by the capture alongside `at`.
   navigates?: boolean;
+  // Becomes the step's `description`.
+  note?: string;
 };
 
 export function eventsToSteps(events: RecorderEvent[]): any[] {
@@ -41,9 +51,34 @@ export function eventsToSteps(events: RecorderEvent[]): any[] {
   // what the field held first, so later input into the same field replaces
   // its value instead of adding a step.
   let typing: { step: any; field: string; clear: string[] } | null = null;
+  // Password variables (ADR 01272): the first field types $PASSWORD, later
+  // ones a name from the field. A field is its locator on one page.
+  let page = "";
+  const variables: Record<string, string> = {};
+  const taken: Record<string, boolean> = {};
+  const variableFor = (event: { locator: Locator; field?: { id?: string | null; name?: string | null } }) => {
+    const key = page + "\n" + JSON.stringify(event.locator);
+    if (variables[key]) return variables[key];
+    let base = "PASSWORD";
+    if (Object.keys(variables).length) {
+      const id = String(event.field?.id || "").replace(/^.*:id\//, "");
+      const words = (id && !/^\d+$/.test(id) ? id : String(event.field?.name || ""))
+        .replace(/([a-z0-9])([A-Z])/g, "$1_$2")
+        .replace(/[^A-Za-z0-9]+/g, "_")
+        .replace(/^_+|_+$/g, "")
+        .toUpperCase();
+      if (words) base = words.includes("PASSWORD") ? words : `${words}_PASSWORD`;
+      if (/^\d/.test(base)) base = `FIELD_${base}`;
+    }
+    let name = base;
+    for (let i = 2; taken[name]; i++) name = `${base}_${i}`;
+    taken[name] = true;
+    return (variables[key] = name);
+  };
 
   for (const event of events || []) {
     if (event.type === "navigate") {
+      page = event.url;
       // Events with neither `navigates` nor `at` (lists recorded before
       // either existed) keep the old rule: any click or Enter is a cause.
       const canCause = cause && (cause.navigates || (cause.navigates == null && cause.at == null));
@@ -54,7 +89,8 @@ export function eventsToSteps(events: RecorderEvent[]): any[] {
       cause = null;
       typing = null;
     } else if (event.type === "click") {
-      steps.push({ click: { ...event.locator } });
+      const click = { click: { ...event.locator } };
+      steps.push(event.note ? { description: event.note, ...click } : click);
       cause = event;
       typing = null;
     } else if (event.type === "input") {
@@ -67,7 +103,7 @@ export function eventsToSteps(events: RecorderEvent[]): any[] {
         typing = { step: { type: { ...event.locator } }, field, clear };
         steps.push(typing.step);
       }
-      const value = event.password ? "$PASSWORD" : event.value;
+      const value = event.password ? `$${variableFor(event)}` : event.value;
       const keys = value ? [...typing.clear, value] : typing.clear;
       typing.step.type = { keys: keys.length === 1 ? keys[0] : keys, ...event.locator };
       cause = null;
