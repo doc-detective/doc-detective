@@ -127,7 +127,8 @@ const until = async (pred, ms = 2000) => {
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // A fake emulator: adb answers from a table, the getevent stream is a PassThrough.
-function fakeEmulator({ lp = LP, wm = "Physical size: 1080x2400\n", ime = "", source = HOME } = {}) {
+// getevent prints each device as it opens it; the touchscreen's line means it's streaming.
+function fakeEmulator({ lp = LP, wm = "Physical size: 1080x2400\n", ime = "", source = HOME, opens = true } = {}) {
   const fake = { calls: [], streams: [], source, ime, sources: 0 };
   fake.adb = async (args) => {
     fake.calls.push(args);
@@ -146,6 +147,7 @@ function fakeEmulator({ lp = LP, wm = "Physical size: 1080x2400\n", ime = "", so
       child.emit("exit", null);
     };
     fake.streams.push(child);
+    if (opens) setImmediate(() => child.stdout.write("add device 1: /dev/input/event1\nadd device 3: /dev/input/event2\n"));
     return child;
   };
   fake.pageSource = async () => {
@@ -253,7 +255,7 @@ describe("Android emulator capture", function () {
         "-s",
         "emulator-5554",
         "shell",
-        "getevent -lt | grep -E '/dev/input/event2: |EV_KEY +KEY_(ENTER|KPENTER|TAB|ESC) '",
+        "getevent -lt | grep -E '^add device|/dev/input/event2: |EV_KEY +KEY_(ENTER|KPENTER|TAB|ESC) '",
       ]);
       fake.write(TAP_428_705);
       await until(() => events.length === 2);
@@ -440,6 +442,62 @@ describe("Android emulator capture", function () {
       fake.source = search("typed by the user");
       await until(() => events.length === 2);
       assert.equal(events[1].value, "typed by the user");
+      await capture.stop();
+    });
+
+    it("resolves and reports ready only once getevent has opened the touchscreen", async function () {
+      const fake = fakeEmulator({ opens: false });
+      const events = [];
+      let started = false;
+      const starting = startAndroidCapture({
+        serial: "emulator-5554",
+        adb: fake.adb,
+        spawn: fake.spawn,
+        pageSource: () => fake.pageSource(),
+        onEvent: (e) => events.push(e),
+      }).then((c) => ((started = true), c));
+      await until(() => fake.streams.length === 1);
+      fake.write("add device 1: /dev/input/event1\n");
+      await sleep(30);
+      assert.equal(started, false);
+      assert.deepEqual(events, []);
+      fake.write("add device 3: /dev/input/event2\n");
+      const capture = await starting;
+      assert.deepEqual(events, [{ event: "ready" }]);
+      await capture.stop();
+    });
+
+    it("reports a stream that ends before the touchscreen opens as an error", async function () {
+      const fake = fakeEmulator({ opens: false });
+      const events = [];
+      const starting = startAndroidCapture({
+        serial: "emulator-5554",
+        adb: fake.adb,
+        spawn: fake.spawn,
+        pageSource: () => fake.pageSource(),
+        onEvent: (e) => events.push(e),
+      });
+      await until(() => fake.streams.length === 1);
+      fake.streams[0].emit("exit", 1);
+      const capture = await starting;
+      await capture.done;
+      assert.deepEqual(events, [
+        { event: "error", message: "Couldn't record on `emulator-5554`: Doc Detective couldn't read the emulator's touchscreen." },
+      ]);
+    });
+
+    it("drops a tap whose position getevent hasn't reported yet, and keeps positions it has", async function () {
+      // The kernel drops unchanged axis values, so a tap where the last touch
+      // ended has no position lines at all, and `getevent -lp` reports 0.
+      const fake = fakeEmulator();
+      const { capture, events } = await start(fake);
+      const samePlace = TAP_428_705.split("\n").filter((l) => !/POSITION/.test(l)).join("\n");
+      fake.write(samePlace);
+      await sleep(40);
+      assert.deepEqual(events, [{ event: "ready" }]);
+      fake.write(TAP_428_705 + samePlace);
+      await until(() => events.length === 3);
+      assert.deepEqual(events.slice(1).map((e) => [e.x, e.y]), [[428, 705], [428, 705]]);
       await capture.stop();
     });
 

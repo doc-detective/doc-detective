@@ -169,9 +169,10 @@ const defaultSpawn = (args: string[]) => spawnProcess(defaultAdbPath(), args, { 
 
 /**
  * Starts capturing on an emulator. Events go to `onEvent`: `ready` once
- * getevent streams, then `click`, `input`, and `key`. A failure is an `error`
- * event, after which capture has ended. Throws, before any adb call, when the
- * serial isn't an emulator's.
+ * getevent has opened the touchscreen, then `click`, `input`, and `key`. A
+ * failure is an `error` event, after which capture has ended. Resolves after
+ * `ready` or that `error`. Throws, before any adb call, when the serial isn't
+ * an emulator's.
  */
 export async function startAndroidCapture(options: AndroidCaptureOptions): Promise<AndroidCapture> {
   const { serial, pageSource, onEvent, adb = defaultAdb, spawn = defaultSpawn, now = Date.now } = options;
@@ -280,10 +281,13 @@ export async function startAndroidCapture(options: AndroidCaptureOptions): Promi
     refresh();
   };
   let active = false;
-  let raw = { x: 0, y: 0 };
+  // The kernel doesn't repeat an unchanged axis, and `getevent -lp` doesn't
+  // know the last touch: a position is unknown until the stream reports it.
+  // ponytail: a first tap exactly where the last touch before recording ended is dropped.
+  let raw = { x: NaN, y: NaN };
   let down: { raw: { x: number; y: number }; tree: Tree | null; ime: Promise<Rect[]>; moved: boolean } | null = null;
   const onTouchUp = async (d: NonNullable<typeof down>) => {
-    if (paused || d.moved) return refresh();
+    if (paused || d.moved || Number.isNaN(d.raw.x + d.raw.y)) return refresh();
     const t = d.tree;
     if (!t) return refresh();
     const point = toScreen(d.raw, axes, size, t.rotation);
@@ -295,8 +299,12 @@ export async function startAndroidCapture(options: AndroidCaptureOptions): Promi
     if (t.seq < actions) event.stale = true;
     emitAction(event);
   };
+  let opened!: () => void;
+  const streaming = new Promise<void>((resolve) => (opened = resolve));
   const onLine = (line: string) => {
     if (stopped) return;
+    // getevent lists each device as it opens it.
+    if (line.trim().endsWith(`: ${touchscreen.path}`) && line.startsWith("add device")) return opened();
     const m = line.match(/(\/dev\/input\/\S+): (EV_\w+)\s+(\w+)\s+(\S+)/);
     if (!m) return;
     const [, path, type, code, value] = m;
@@ -327,9 +335,14 @@ export async function startAndroidCapture(options: AndroidCaptureOptions): Promi
 
   await refresh();
   if (stopped) return { pause() {}, resume() {}, stop: async () => {}, done };
-  child = spawn(["-s", serial, "shell", `getevent -lt | grep -E '${touchscreen.path}: |EV_KEY +KEY_(ENTER|KPENTER|TAB|ESC) '`]);
+  // The grep runs on the emulator: no key but Enter, Tab, and Escape leaves it.
+  child = spawn(["-s", serial, "shell", `getevent -lt | grep -E '^add device|${touchscreen.path}: |EV_KEY +KEY_(ENTER|KPENTER|TAB|ESC) '`]);
   readline.createInterface({ input: child.stdout }).on("line", onLine);
   child.on("exit", () => fail(touchError));
+  const startTimer = setTimeout(() => fail(touchError), 15_000);
+  await Promise.race([streaming, done]);
+  clearTimeout(startTimer);
+  if (stopped) return { pause() {}, resume() {}, stop: async () => {}, done };
   onEvent({ event: "ready" });
   timer = setTimeout(poll, pollMs);
 
