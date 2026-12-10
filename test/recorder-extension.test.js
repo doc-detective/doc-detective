@@ -212,6 +212,34 @@ describe("recorder extension build", function () {
     assert.equal(els.status.textContent, `${START} Couldn't save your edit. Copy or download the test before closing.`);
   });
 
+  it("popup reports a worker that rejects Start or Stop, and a denied copy", async function () {
+    const els = {};
+    const document = { getElementById: (id) => (els[id] ??= { id, textContent: "", value: "" }) };
+    const chrome = {
+      runtime: {
+        sendMessage: async (m) => {
+          if (m.type === "dd-get") return { tabId: null, events: [], draft: null };
+          throw new Error("Could not establish connection.");
+        },
+      },
+      tabs: { query: async () => [{ id: 7 }] },
+    };
+    const navigator = { clipboard: { writeText: async () => Promise.reject(new Error("denied")) } };
+    vm.runInContext(
+      fs.readFileSync("extension/popup.js", "utf8"),
+      vm.createContext({ chrome, document, navigator, window: { close() {} }, eventsToSteps: () => [], JSON })
+    );
+    await new Promise((r) => setTimeout(r, 10));
+    const REACH = "Couldn't reach the recorder. Close this window and open it again.";
+    await els.start.onclick();
+    assert.equal(els.status.textContent, REACH);
+    els.status.textContent = "";
+    await els.stop.onclick();
+    assert.equal(els.status.textContent, REACH);
+    await els.copy.onclick();
+    assert.equal(els.status.textContent, "Couldn't copy the test. Use Download instead.");
+  });
+
   it("popup shows a Stop error", async function () {
     const els = {};
     const document = { getElementById: (id) => (els[id] ??= { id, textContent: "" }) };

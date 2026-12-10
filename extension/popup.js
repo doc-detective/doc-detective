@@ -1,11 +1,11 @@
 const $ = (id) => document.getElementById(id);
 const send = (message) => chrome.runtime.sendMessage(message);
+// The MV3 worker may be restarting, which rejects the message.
+const REACH = "Couldn't reach the recorder. Close this window and open it again.";
+const request = (message) => send(message).catch(() => ({ error: REACH }));
 
 async function render() {
-  // The MV3 worker may be restarting, which rejects the message.
-  const state = await send({ type: "dd-get" }).catch(() => ({
-    error: "Couldn't reach the recorder. Close this window and open it again.",
-  }));
+  const state = await request({ type: "dd-get" });
   if (state.error) {
     $("status").textContent = state.error;
     return;
@@ -39,7 +39,7 @@ $("spec").oninput = async () => {
 
 $("start").onclick = async () => {
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
-  const result = await send({ type: "dd-start", tabId: tab.id });
+  const result = await request({ type: "dd-start", tabId: tab.id });
   if (result && result.error) {
     showError(result.error);
     return;
@@ -47,7 +47,7 @@ $("start").onclick = async () => {
   window.close(); // Get out of the way of the page.
 };
 $("stop").onclick = async () => {
-  const result = await send({ type: "dd-stop" });
+  const result = await request({ type: "dd-stop" });
   if (result && result.error) {
     showError(result.error);
     return;
@@ -60,6 +60,7 @@ $("download").onclick = () => {
   a.click();
   URL.revokeObjectURL(url);
 };
-$("copy").onclick = () => navigator.clipboard.writeText($("spec").value);
+$("copy").onclick = () =>
+  navigator.clipboard.writeText($("spec").value).catch(() => showError("Couldn't copy the test. Use Download instead."));
 
 render();
