@@ -59,6 +59,108 @@ describe("recorder extension build", function () {
     assert.deepEqual(JSON.parse(JSON.stringify(state.events.map((e) => e.n))), [2]);
   });
 
+  // background.js in a VM with fake chrome APIs. `tabMessage` answers
+  // chrome.tabs.sendMessage.
+  function loadBackground({ store = { tabId: null, events: [] }, tabMessage = async () => ({ ok: true }), get } = {}) {
+    let listener;
+    const chrome = {
+      storage: {
+        session: {
+          get: async (defaults) => (get ? get(defaults, store) : { ...defaults, ...store }),
+          set: async (value) => (store = { ...store, ...value }),
+        },
+      },
+      runtime: { onMessage: { addListener: (fn) => (listener = fn) } },
+      tabs: { sendMessage: tabMessage },
+    };
+    vm.runInContext(fs.readFileSync("extension/background.js", "utf8"), vm.createContext({ chrome, console: { error() {} } }));
+    const send = (message, tabId = 7) =>
+      new Promise((resolve) => listener(message, { tab: { id: tabId } }, (r) => resolve(JSON.parse(JSON.stringify(r ?? null)))));
+    return { send, store: () => store };
+  }
+
+  it("doesn't start recording a tab whose page has no recorder, and says to reload it", async function () {
+    const bg = loadBackground({
+      tabMessage: async () => {
+        throw new Error("Could not establish connection. Receiving end does not exist.");
+      },
+    });
+    const reply = await bg.send({ type: "dd-start", tabId: 7 });
+    assert.equal(reply.error, "Couldn't start recording on this page. Reload the page, then click Start recording again.");
+    assert.equal(bg.store().tabId, null);
+  });
+
+  it("starts recording when the page's recorder answers", async function () {
+    const bg = loadBackground();
+    assert.deepEqual(await bg.send({ type: "dd-start", tabId: 7 }), {});
+    assert.equal(bg.store().tabId, 7);
+  });
+
+  it("checks which tab owns the recording when it appends, not before", async function () {
+    let release;
+    const gate = new Promise((r) => (release = r));
+    let calls = 0;
+    const bg = loadBackground({
+      store: { tabId: 7, events: [] },
+      // The first read (the old tab's event) stalls until a Start for tab 9
+      // lands, then returns what it read.
+      get: async (defaults, current) => {
+        const snapshot = { ...defaults, ...current };
+        if (calls++ === 0) await gate;
+        return snapshot;
+      },
+    });
+    const event = bg.send({ type: "dd-event", event: { type: "click" } }, 7);
+    const start = bg.send({ type: "dd-start", tabId: 9 }, 9);
+    setTimeout(release, 20);
+    await Promise.all([event, start]);
+    assert.deepEqual((await bg.send({ type: "dd-get" }, 9)).events, []);
+  });
+
+  it("answers dd-get with an error when storage can't be read", async function () {
+    const bg = loadBackground({
+      get: async () => {
+        throw new Error("storage unavailable");
+      },
+    });
+    assert.equal((await bg.send({ type: "dd-get" })).error, "Couldn't read or save the recording.");
+  });
+
+  it("content script acknowledges dd-start so the worker knows it's listening", function () {
+    let listener;
+    let started = 0;
+    const chrome = {
+      runtime: { onMessage: { addListener: (fn) => (listener = fn) }, sendMessage: async () => ({}) },
+    };
+    vm.runInContext(
+      fs.readFileSync("extension/content.js", "utf8"),
+      vm.createContext({ chrome, installRecorder: () => started++, window: {} })
+    );
+    let reply;
+    listener({ type: "dd-start" }, {}, (r) => (reply = r));
+    assert.equal(started, 1);
+    assert.deepEqual(JSON.parse(JSON.stringify(reply)), { ok: true });
+  });
+
+  it("popup makes the test read-only while recording and shows a start error", async function () {
+    const els = {};
+    const document = { getElementById: (id) => (els[id] ??= { id, disabled: false, readOnly: false, textContent: "", value: "" }) };
+    const replies = { "dd-get": { tabId: 7, events: [] }, "dd-start": { error: "Couldn't start recording on this page. Reload the page, then click Start recording again." } };
+    let closed = false;
+    const chrome = {
+      runtime: { sendMessage: async (m) => replies[m.type] },
+      tabs: { query: async () => [{ id: 7 }] },
+    };
+    const ctx = vm.createContext({ chrome, document, window: { close: () => (closed = true) }, eventsToSteps: () => [], JSON });
+    vm.runInContext(fs.readFileSync("extension/popup.js", "utf8"), ctx);
+    await new Promise((r) => setTimeout(r, 10));
+    assert.equal(els.spec.readOnly, true);
+    replies["dd-get"] = { tabId: null, events: [] };
+    await els.start.onclick();
+    assert.equal(closed, false);
+    assert.equal(els.status.textContent, replies["dd-start"].error);
+  });
+
   it("has a valid MV3 manifest that loads the recorder before the content script", function () {
     const manifest = JSON.parse(fs.readFileSync("extension/manifest.json", "utf8"));
     assert.equal(manifest.manifest_version, 3);

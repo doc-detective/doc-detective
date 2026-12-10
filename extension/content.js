@@ -3,8 +3,11 @@
 const start = () =>
   installRecorder((event) => chrome.runtime.sendMessage({ type: "dd-event", event }));
 
-chrome.runtime.onMessage.addListener((message) => {
-  if (message.type === "dd-start") start();
+chrome.runtime.onMessage.addListener((message, _sender, reply) => {
+  if (message.type === "dd-start") {
+    start();
+    reply({ ok: true }); // Tells the worker this page is listening.
+  }
   if (message.type === "dd-stop" && window.__ddRecorder) window.__ddRecorder.stop();
 });
 

@@ -2,10 +2,17 @@ const $ = (id) => document.getElementById(id);
 const send = (message) => chrome.runtime.sendMessage(message);
 
 async function render() {
-  const { tabId, events } = await send({ type: "dd-get" });
+  const state = await send({ type: "dd-get" });
+  if (state.error) {
+    $("status").textContent = state.error;
+    return;
+  }
+  const { tabId, events } = state;
   $("status").textContent = tabId !== null ? `Recording… ${events.length} events` : "Not recording.";
   $("start").disabled = tabId !== null;
   $("stop").disabled = tabId === null;
+  // Edits made while recording would be lost when Stop rebuilds the test.
+  $("spec").readOnly = tabId !== null;
   const url = events.find((e) => e.type === "navigate")?.url || "";
   const spec = { tests: [{ description: `Recorded from ${url}`, steps: eventsToSteps(events) }] };
   $("spec").value = JSON.stringify(spec, null, 2);
@@ -13,7 +20,11 @@ async function render() {
 
 $("start").onclick = async () => {
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
-  await send({ type: "dd-start", tabId: tab.id });
+  const result = await send({ type: "dd-start", tabId: tab.id });
+  if (result && result.error) {
+    $("status").textContent = result.error;
+    return;
+  }
   window.close(); // Get out of the way of the page.
 };
 $("stop").onclick = async () => {
