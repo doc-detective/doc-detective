@@ -37,12 +37,14 @@ const sentence = (text: string) => String(text).trim().replace(/\.?$/, ".");
 
 // A `/pattern/` the runner's find would throw on is a usage error here.
 function checkPattern(wanted: unknown) {
-  const m = typeof wanted === "string" ? /^\/(.+)\/$/.exec(wanted) : null;
-  if (!m) return;
-  try {
-    new RegExp(m[1]);
-  } catch {
-    refuse(`Couldn't read \`${wanted}\` as a regular expression.`);
+  for (const value of Array.isArray(wanted) ? wanted : [wanted]) {
+    const m = typeof value === "string" ? /^\/(.+)\/$/.exec(value) : null;
+    if (!m) continue;
+    try {
+      new RegExp(m[1]);
+    } catch {
+      refuse(`Couldn't read \`${value}\` as a regular expression.`);
+    }
   }
 }
 

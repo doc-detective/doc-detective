@@ -112,6 +112,14 @@ describe("inspect engine", function () {
     assert.equal(calls.runStep.length, 0);
   });
 
+  it("refuses a browser other than Chrome inside the registry's own `Couldn't open` sentence", async function () {
+    const { deps } = fakeCore();
+    const engine = await createEngine({ headless: true }, deps);
+    const result = await engine.run({ goTo: { url: "http://a/", surface: "firefox" } });
+    assert.equal(result.status, "FAIL");
+    assert.equal(result.description, `Couldn't open browser surface "firefox" (firefox). The inspector opens Chrome only.`);
+  });
+
   it("runs a step and turns a thrown error into a FAIL", async function () {
     const { deps } = fakeCore();
     const engine = await createEngine({ headless: true }, deps);

@@ -189,6 +189,7 @@ async function runAndAdd(action) {
   } catch (err) {
     status(err.message, true);
     if ($("add")) $("add").disabled = false;
+    if (err.stopped) return; // The session is gone: keep "Inspection stopped." showing.
   }
   // The step ran, or tried to, so the screen may have changed.
   await refresh();
