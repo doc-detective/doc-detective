@@ -88,14 +88,21 @@ Chosen option: **A**.
   registers `installRecorder` with BiDi `script.addPreloadScript` for the top frame, so the
   capture listens from the start of each document. A preloaded page sends each event to the CLI
   over a BiDi channel (`script.message`) as it happens. So nothing waits in `sessionStorage`,
-  which a form posted to another origin would leave behind. The CLI also polls every 250 ms. It
-  checks the sent events' locators, drains the page's buffer, and injects `installRecorder` when
-  the page lacks the recorder. That covers a session without BiDi and a document the preload
-  missed, such as one that loaded before it was registered. Enter in the terminal, Ctrl+C,
-  SIGTERM, or closing the browser stops recording. The last collection gets up to five tries,
-  since a page mid-navigation can't run scripts. If every try fails, the CLI still saves and
-  prints "Couldn't collect the last steps: the page didn't answer. The saved test may be
-  missing them." on stderr. The user can deselect
+  which a form posted to another origin would leave behind. Channel events keep the element
+  references the locator check needs; only the extension drops them. The CLI also polls every
+  250 ms. It keeps the sent events before it drains, so a failed drain can't lose them. It
+  checks their locators, drains the page's buffer, and injects `installRecorder` when the page
+  lacks the recorder. That covers a session without BiDi and a document the preload missed, such
+  as one that loaded before it was registered. Runner Chrome sessions always have BiDi
+  (ADR 01219), so the channel is the normal path. If it can't be opened, the CLI keeps
+  recording through the page buffer. It then prints this line, unless `--quiet`:
+  `Couldn't open the event channel to Chrome, so a form that submits to another site may lose its last click.`
+  Enter in
+  the terminal, Ctrl+C, SIGTERM, or closing the browser stops recording. The last collection
+  gets up to five tries, since a page mid-navigation can't run scripts. If every try fails, the
+  CLI still saves and prints "Couldn't collect the last steps: the page didn't answer. The
+  saved test may be missing them." on stderr. Closing Chrome prints the same line when there's
+  no channel, since the page's buffer closes with it. The user can deselect
   steps in an interactive checklist. The spec is written to `--output` with exclusive creation,
   so a file that appeared while recording is never overwritten. `--replay` runs the saved spec
   through `doc-detective run`.
@@ -106,7 +113,8 @@ Chosen option: **A**.
   recording, because Stop rebuilds the spec from the events. After Stop, edits are saved in
   session storage, so reopening the popup shows them until the next Start that begins
   recording. If an edit can't be saved, the popup says "Couldn't save your edit. Copy or
-  download the test before closing." until the next edit saves. Start doesn't record on a tab
+  download the test before closing." until the next edit saves, also next to a later Start or
+  Stop error. Start doesn't record on a tab
   that has no content script, such as one opened before the extension loaded. It keeps the last
   recording and its edits. The popup shows
   "Couldn't start recording on this page. Reload the page, then click Start recording again."

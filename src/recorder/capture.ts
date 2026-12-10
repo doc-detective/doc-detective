@@ -7,11 +7,12 @@
 //
 // Without `emit`, events buffer in sessionStorage (so a same-origin navigation
 // keeps them) until `window.__ddRecorder.drain()` takes them. With `emit`, each
-// event goes straight to the callback.
+// event goes straight to the callback. With `checked` (the CLI), each event
+// keeps the references the CLI's locator check needs, however it's delivered.
 
 /* c8 ignore start - runs only inside the browser (serialized and injected), so
    Node's V8 coverage can't see it; test/recorder-e2e.test.js exercises it in Chrome. */
-export function installRecorder(emit?: (event: any) => void): void {
+export function installRecorder(emit?: (event: any) => void, checked = false): void {
   const w = window as any;
   if (w.__ddRecorder) return;
   const KEY = "__ddRecorderEvents";
@@ -100,7 +101,7 @@ export function installRecorder(emit?: (event: any) => void): void {
       // the runner's find, which reads rendered text.
       if (matches.some((m) => m === el || el.contains(m)))
         found.push({ kind: "text", locator: { elementText: text }, matches: matches.length });
-      else if (!emit) found.push({ kind: "text", locator: { elementText: text }, matches: 0 });
+      else if (checked || !emit) found.push({ kind: "text", locator: { elementText: text }, matches: 0 });
     }
     const aria = el.getAttribute("aria-label");
     if (aria) found.push({ kind: "aria", locator: { elementAria: aria }, matches: count(`[aria-label=${quote(aria)}]`) });
@@ -139,8 +140,8 @@ export function installRecorder(emit?: (event: any) => void): void {
       );
     const all = candidates(el).filter((c) => c.kind !== "class" && (c.kind !== "text" || named));
     const locator = (all.find((c) => c.matches === 1) || all[all.length - 1]).locator;
-    // With `emit` (the extension) nothing checks it, so hold no element.
-    if (emit) return { locator };
+    // In the extension (`emit` without `checked`) nothing checks it, so hold no element.
+    if (!checked && emit) return { locator };
     return { locator, ref: hold(el), candidates: all.map((c) => c.locator) };
   };
   const NON_TEXT = /^(checkbox|radio|button|submit|reset|file|image|color|range|hidden)$/;
@@ -244,7 +245,7 @@ export function installRecorder(emit?: (event: any) => void): void {
       (c: any) =>
         c.form === form && (c.tagName !== "BUTTON" || (c.getAttribute("type") || "submit").toLowerCase() === "submit")
     ) as any;
-    if (button) return !button.disabled;
+    if (button) return !button.matches(":disabled"); // A disabled fieldset counts.
     const blocking = /^(text|search|url|tel|email|password|date|month|week|time|datetime-local|number)$/i;
     return controls.filter((c) => c.tagName === "INPUT" && blocking.test(c.type)).length === 1;
   };
@@ -256,7 +257,7 @@ export function installRecorder(emit?: (event: any) => void): void {
     if (picking) {
       block(e);
       endPick();
-      push({ type: "pick", element: describe(el), ...(emit ? {} : { ref: hold(el) }) });
+      push({ type: "pick", element: describe(el), ...(!checked && emit ? {} : { ref: hold(el) }) });
       return;
     }
     const recent = Date.now() - lastActivation < 100;
