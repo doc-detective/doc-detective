@@ -2299,6 +2299,23 @@ describe("apps that were already running (ADR 01273)", function () {
     assert.equal(appSession.surfaces.size, 0);
   });
 
+  it("turns off Appium's idle timeout for Windows sessions, whose expiry would close an attached window", async function () {
+    const appSession = preflighted();
+    let caps;
+    const driver = windowsDriver(0x1014c);
+    await startAppSurface({
+      config: {},
+      step: { startSurface: { app: "C:\\x\\notepad.exe" } },
+      appSession,
+      platform: "windows",
+      serverDeps: {
+        ...winDeps(driver, [0x1014c]),
+        startDriver: async (c) => ((caps = c), driver),
+      },
+    });
+    assert.equal(caps["appium:newCommandTimeout"], 0);
+  });
+
   it("teardown leaves an attached Windows surface's window open", async function () {
     const appSession = preflighted();
     const driver = windowsDriver(0x1014c);

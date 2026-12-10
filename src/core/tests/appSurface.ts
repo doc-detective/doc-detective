@@ -481,7 +481,10 @@ export const APP_DRIVER_PLATFORMS: Record<string, AppDriverPlatform> = {
         platformName: "Windows",
         "appium:automationName": "NovaWindows",
         "appium:app": appId,
-        "appium:newCommandTimeout": 600,
+        // 0 = no idle expiry (ADR 01273): Appium ends an idle session with
+        // deleteSession, and NovaWindows then closes the window, even one
+        // the run attached to. The run ends every session itself.
+        "appium:newCommandTimeout": 0,
         "wdio:enforceWebDriverClassic": true,
       };
       if (Array.isArray(descriptor.args) && descriptor.args.length) {

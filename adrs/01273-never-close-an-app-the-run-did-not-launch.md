@@ -86,6 +86,9 @@ NovaWindows close is a UI Automation window close that only the driver session c
   and each macOS one spends one `osascript` call. Android and iOS are unaffected.
 - Bad, because an attached Windows surface's session stays open on the app server until context
   teardown stops the server. That only holds a PowerShell host, not the app.
+- Neutral, because Windows desktop sessions set `appium:newCommandTimeout` to 0. Appium ends an
+  idle session with `deleteSession`, which would close an attached window. The run already ends
+  every session itself: `closeSurface`, or the server stop at teardown.
 - Bad, because a window that opens between the snapshot and the attach is counted as launched by
   the run. That race needs another app to open a matching window inside the launch, and it leaves
   the previous behavior in place.

@@ -314,7 +314,7 @@ You don't have to close every app explicitly. Doc Detective closes any app surfa
 
 ### Apps that were already running
 
-On Windows and macOS, the app driver can attach to an app that's already open instead of launching a new copy. On Windows 11, for example, Notepad runs every window in one process, so a `notepad.exe` surface can attach to a window you already had open. Doc Detective never closes or restarts an app it didn't launch:
+On Windows and macOS, the app driver can attach to an app that's already open instead of launching a new copy. On Windows 11, for example, Notepad runs every window in one process, so a `notepad.exe` surface can attach to a window you already had open. When Doc Detective detects this, it doesn't close or restart the app. If the check can't run, for example because PowerShell or `osascript` fails, the step launches the app as before.
 
 - On Windows, the surface might attach to a window that was open before the step. Closing the surface, or the end of the run, then leaves that window open.
 - On macOS, if the app is running when the step starts, Doc Detective attaches to it without relaunching it and leaves it running afterward. Because the app doesn't relaunch, it ignores `args` and `env`.
