@@ -101,11 +101,11 @@ are physical screen pixels on Windows and device pixels on Android.
 
 // A click or tap inside the surface's windows.
 {"event":"click","x":1312,"y":840,
- "element":{"role":"Pane","name":"Select","text":"Select","id":"103",
+ "element":{"role":"Button","name":"Select","text":"Select","id":"103",
             "bounds":{"x":1290,"y":826,"width":110,"height":34}}}
 
 // The focused field's value after it changed. Windows: UIA value-changed or text-changed.
-// Android: the page source's `text` after typing pauses.
+// Android: the page source's `text` after typing pauses. Windows trims a trailing CR or LF.
 {"event":"input","value":"!abc",
  "element":{"role":"Edit","name":"Characters to copy :","text":"!abc","id":"104",
             "bounds":{"x":820,"y":1180,"width":600,"height":34}}}
@@ -150,7 +150,7 @@ table below.
 
 #### Windows
 
-The helper is `src/recorder/native/windows.ps1`, run with `powershell.exe -NoProfile
+The helper is `src/recorder/native/windows-recorder.ps1`, run with `powershell.exe -NoProfile
 -ExecutionPolicy Bypass -File`. It compiles its hook code with `Add-Type` at start. The Windows app
 driver, NovaWindows, already runs on PowerShell and UI Automation, so nothing new ships.
 
@@ -179,13 +179,20 @@ getevent`, and the element tree from the UiAutomator2 session the surface alread
   `wm size`. It swaps axes for the current rotation.
 - It hit-tests the latest page source from the Appium session, as the Inspect tab does for a
   screenshot click. It refreshes the page source after every event and when idle. A tap that
-  lands before the refresh finishes uses the previous tree. Its step shows "Checked against the
-  screen before this tap." in the Recorder window.
-- Typing comes from the page source: the focused field's `text` after typing pauses. Taps on
-  the on-screen keyboard fall outside the app's tree, so they aren't clicks.
-- A field with `password="true"` is never read. Its step types a variable.
-- Enter, Tab, and Escape come from the keyboard device. A `grep` on the emulator drops every other
-  key before the stream leaves it.
+  lands before the refresh finishes uses the previous tree. Its step gets the `description`
+  "Checked against the screen before this tap.", which the Recorder window shows.
+- Typing comes from the page source: the focused field's `text` after typing pauses. The field's
+  text when it first took focus gives the clear keys of ADR 01269, so replay empties a filled
+  field first.
+- Taps on the on-screen keyboard hit-test to the app's root element, not to a key. So the recorder
+  drops every tap inside the keyboard's touchable region, read from `dumpsys window InputMethod`.
+- A field with `password="true"` is never read. Its page source briefly shows the newest character,
+  as in `•••••••2`, so the recorder takes only the text's length, to notice typing. Its step types
+  a variable.
+- Enter, Tab, and Escape come from a hardware keyboard device. A `grep` on the emulator drops every
+  other key before the stream leaves it. The AVDs the runner creates set `hw.keyboard=no`, so
+  there they arrive only from an AVD with `hw.keyboard=yes`. The on-screen keyboard's Enter isn't a
+  key event, so it doesn't fold into the `type` step.
 - Locators come from `resource-id`, then `content-desc`, then `text`, as in ADR 01271. The
   smallest element at the point is often a row's title, so `elementText` names the row.
 - Recording runs on emulators only, whether `startSurface` boots one or reuses one that's
@@ -194,7 +201,9 @@ getevent`, and the element tree from the UiAutomator2 session the surface alread
 - The emulator shows its window when the host has a display. Without one, it runs headless, and
   `getevent` still reads every touch it receives.
 - `adb shell input` injects above the touchscreen device, so `getevent` doesn't see it. Fixtures
-  send touches with the emulator console's `adb -s <emulator> emu event send` instead.
+  send a tap through the emulator console instead: `adb -s <emulator> emu event mouse <x> <y> 0 1`,
+  then the same with `0 0`. The point is in pixels of the screen's natural orientation. The guest
+  reads it as a stylus, so Gboard may show its stylus sheet.
 
 Two other routes were tried, and both lose:
 
@@ -298,8 +307,9 @@ types `$PASSWORD`. Each later password field gets its own variable, named from t
 3. Split camelCase words, turn each run of other characters into `_`, and uppercase the result.
 4. Add `_PASSWORD` unless the result already contains `PASSWORD`. Use `PASSWORD` when nothing is
    left. Prefix `FIELD_` when it starts with a digit.
-5. The same field always gets the same variable. A different field that lands on a taken name,
-   `PASSWORD` included, gets `_2`, then `_3`, and so on.
+5. The same field always gets the same variable. A field is its locator on one page or surface,
+   so the same locator after a navigation is a different field. A different field that lands on a
+   taken name, `PASSWORD` included, gets `_2`, then `_3`, and so on.
 
 A recording with one password field is unchanged from today. Examples, each as the second password
 field in its recording:
@@ -370,6 +380,10 @@ The saved spec is an ordinary v3 spec. The first step starts the app:
   ]
 }
 ```
+
+With `--platform android`, the test also gains `"runOn": [{ "platforms": "android" }]`, so `run`
+starts it on an emulator, and `startSurface` carries `"device": { "platform": "android" }`, with
+`--device` as its `name`.
 
 With `--json`, `record` prints one object, for web pages and apps:
 
@@ -493,9 +507,9 @@ Character Map was the foreground window.
 - **DPI**: with per-monitor awareness v2, the hook points fell inside the UIA rectangles. With the
   UIA thread DPI-unaware, the same physical points resolved to a different app's window. UIA read
   them as logical pixels, 1.5 times too far. So the helper must set per-monitor awareness v2.
-- **Roles**: Character Map's Win32 buttons report `ControlType.Pane`, not `Button`. Recorded steps
-  use `AutomationId`, so this doesn't affect replay. The role mapping in ADR 01271 takes the
-  control type as given.
+- **Roles**: the spike read Character Map's Win32 buttons as `ControlType.Pane`. The helper reads
+  them through the control view and reports `Button`. Recorded steps use `AutomationId`, so the
+  role doesn't affect replay. The role mapping in ADR 01271 takes the control type as given.
 - The spike stopped only the Character Map it started. No other process was touched.
 
 #### Android
@@ -520,7 +534,8 @@ session on Settings with the runner's capabilities, as `startSurface` does.
 - **`getevent`, with Appium attached**: `getevent -p` listed `virtio_input_multi_touch_1` with
   both axes from 0 to 32767, and `wm size` was 1080×2400. A touch sent with `emu event send` at
   12985, 9625 showed in `getevent -lt` as those values. It also opened "Network & internet",
-  so it was a real tap.
+  so it was a real tap. The capture code later settled on `emu event mouse`, which takes pixels and
+  sends the touch-down and touch-up the capture needs.
 - **`adb shell input tap`**: `getevent` didn't see it, because it injects above the touch device.
 - **Hit-test, with Appium attached**: the scaled point, 428, 705, fell in three elements of the
   page source. The smallest was a `TextView` with `resource-id` `android:id/title` and text
@@ -548,7 +563,8 @@ machine's other AVD wasn't booted.
 - Bad: on Android, a fast tap can be checked against the screen before it.
 - Bad: Android works on emulators only.
 - Bad: macOS and iOS can't record yet. They get a usage error until the later ADR.
-- Bad: as on the web, a `type` step appends to a field that was filled before recording.
+- Bad: on Windows, a `type` step appends to a field that was filled before recording. The helper
+  sees the field's value only after it changes. The web and Android recorders clear it first.
 - Changed for web recordings: the second and later password fields get their own variables. A
   recording with one password field still types `$PASSWORD`, as before.
 - Changed: `record --json` output gains `variables`, and saving prints which variables to set.
@@ -582,7 +598,7 @@ machine's other AVD wasn't booted.
   - `test/core-artifacts/apps-android/record-android.spec.json`, `runOn` platform `android`. It
     runs on the Linux KVM legs that already run `apps-android` (`fixtures-android-reuse` and the
     managed-boot leg in `.github/workflows/fixtures.yml`), which require a PASS. Taps go through
-    `adb -s <emulator> emu event send`. It covers a row click, Settings search, and the screen-lock
+    `adb -s <emulator> emu event mouse`. It covers a row click, Settings search, and the screen-lock
     password field's variable. The general matrix SKIPs it, as it does every `apps-android` spec.
   - `test/core-artifacts/cli/record.spec.json` gains a password field on the local test page. It
     checks the step's variable, the stderr message, and `variables` in `--json`.
