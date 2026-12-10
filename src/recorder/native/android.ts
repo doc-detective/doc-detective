@@ -1,0 +1,372 @@
+// Records a user's taps and typing on an Android emulator (ADR 01272). No
+// helper process: taps come from `getevent` on the emulator's touchscreen and
+// are hit-tested against the UiAutomator2 page source; typing is the focused
+// field's text once it stops changing. Password fields are never read.
+import { execFile, spawn as spawnProcess } from "node:child_process";
+import readline from "node:readline";
+import { parsePageSource, hitTest, flatten, type InspectNode } from "../inspect/tree.js";
+import { detectAndroidSdk } from "../../runtime/androidSdk.js";
+
+// ADR 01271's tree shape without `ref`, `testId`, and `children`.
+export type NativeElement = Pick<InspectNode, "role" | "name" | "text" | "id" | "bounds">;
+
+// The helper event shape of ADR 01272. Structurally identical to the Windows
+// helper's `HelperEvent` in windows.ts; unify the two when both land. Android
+// never sends `elevated`. `stale` marks a click hit-tested against a page
+// source fetched before the previous tap ("Checked against the screen before
+// this tap.").
+export type HelperEvent =
+  | { event: "ready" }
+  | { event: "click"; x: number; y: number; element: NativeElement; stale?: true }
+  | { event: "input"; value: string; element: NativeElement }
+  | { event: "input"; password: true; element: NativeElement }
+  | { event: "key"; key: "Enter" | "Tab" | "Escape"; element: NativeElement | null }
+  | { event: "elevated"; window: string }
+  | { event: "error"; message: string };
+
+interface Axis {
+  min: number;
+  max: number;
+}
+export interface InputDevice {
+  path: string;
+  name: string;
+  x?: Axis;
+  y?: Axis;
+}
+type Rect = { x: number; y: number; width: number; height: number };
+
+/** Devices from `getevent -lp`, with the multi-touch axis ranges where present. */
+export function parseInputDevices(text: string): InputDevice[] {
+  const devices: InputDevice[] = [];
+  for (const line of text.split(/\r?\n/)) {
+    const add = line.match(/^add device \d+: (\S+)/);
+    if (add) devices.push({ path: add[1], name: "" });
+    const device = devices.at(-1);
+    if (!device) continue;
+    const name = line.match(/^\s+name:\s+"(.*)"/);
+    if (name) device.name = name[1];
+    const axis = line.match(/ABS_MT_POSITION_([XY])\s*: value -?\d+, min (-?\d+), max (-?\d+)/);
+    if (axis) device[axis[1].toLowerCase() as "x" | "y"] = { min: +axis[2], max: +axis[3] };
+  }
+  return devices;
+}
+
+/** `wm size`: the override size when set, else the physical size. */
+export function parseWmSize(text: string): { width: number; height: number } | null {
+  const m = text.match(/Override size: (\d+)x(\d+)/) || text.match(/Physical size: (\d+)x(\d+)/);
+  return m ? { width: +m[1], height: +m[2] } : null;
+}
+
+/**
+ * Touchscreen units to screen pixels. `size` is the natural (rotation 0)
+ * size; `rotation` is the page source's 0–3, Android's Surface.ROTATION_*.
+ */
+export function toScreen(
+  raw: { x: number; y: number },
+  axes: { x: Axis; y: Axis },
+  size: { width: number; height: number },
+  rotation: number
+): { x: number; y: number } {
+  const nx = ((raw.x - axes.x.min) * size.width) / (axes.x.max - axes.x.min + 1);
+  const ny = ((raw.y - axes.y.min) * size.height) / (axes.y.max - axes.y.min + 1);
+  const [x, y] =
+    rotation === 1 ? [ny, size.width - nx] : rotation === 2 ? [size.width - nx, size.height - ny] : rotation === 3 ? [size.height - ny, nx] : [nx, ny];
+  return { x: Math.round(x), y: Math.round(y) };
+}
+
+/** The on-screen keyboard's touchable rectangles, from `dumpsys window InputMethod`; none when hidden. */
+export function parseImeRegion(text: string): Rect[] {
+  if (!/isVisible=true/.test(text)) return [];
+  const region = text.match(/touchable region=SkRegion\(((?:\(-?\d+,-?\d+,-?\d+,-?\d+\))*)\)/);
+  if (!region) return [];
+  return [...region[1].matchAll(/\((-?\d+),(-?\d+),(-?\d+),(-?\d+)\)/g)].map((m) => ({
+    x: +m[1],
+    y: +m[2],
+    width: +m[3] - +m[1],
+    height: +m[4] - +m[2],
+  }));
+}
+
+const inside = (r: Rect, x: number, y: number) => x >= r.x && y >= r.y && x < r.x + r.width && y < r.y + r.height;
+
+interface Tree {
+  nodes: InspectNode[];
+  // Raw attributes per node, by ref: parsePageSource drops `focused`, `password`, and `showing-hint`.
+  attrs: Map<string, Record<string, string>>;
+  rotation: number;
+  // How many actions were reported when this source was requested.
+  seq: number;
+}
+
+function readTree(xml: string, seq: number): Tree {
+  const nodes = parsePageSource(xml, "android");
+  // Start tags in document order are the refs' depth-first order; the first is `hierarchy`.
+  const tags = [...xml.matchAll(/<([A-Za-z_][\w.$-]*)((?:\s+[\w:.-]+="[^"]*")*)\s*\/?>/g)];
+  const attrsOf = (s: string) => Object.fromEntries([...s.matchAll(/([\w:.-]+)="([^"]*)"/g)].map((m) => [m[1], m[2]]));
+  const root = tags.length ? attrsOf(tags[0][2]) : {};
+  const attrs = new Map<string, Record<string, string>>();
+  flatten(nodes).forEach((n, i) => attrs.set(n.ref, tags[i + 1] ? attrsOf(tags[i + 1][2]) : {}));
+  return { nodes, attrs, rotation: Number(root.rotation) || 0, seq };
+}
+
+const elementOf = (n: InspectNode): NativeElement => ({ role: n.role, name: n.name, text: n.text, id: n.id, bounds: n.bounds });
+
+// The focused text field, if any. Anything with an input type takes text.
+function focusedField(tree: Tree | null) {
+  if (!tree) return null;
+  for (const n of flatten(tree.nodes)) {
+    const a = tree.attrs.get(n.ref) || {};
+    if (a.focused !== "true") continue;
+    const editable = /EditText/.test(n.role || "") || (a["input-type"] !== undefined && a["input-type"] !== "0");
+    return { node: n, editable, password: a.password === "true", hint: a["showing-hint"] === "true" };
+  }
+  return null;
+}
+
+const KEYS: Record<string, "Enter" | "Tab" | "Escape"> = { KEY_ENTER: "Enter", KEY_KPENTER: "Enter", KEY_TAB: "Tab", KEY_ESC: "Escape" };
+// Further than this between touch-down and touch-up is a swipe, not a tap.
+const TAP_SLOP_PX = 24;
+
+export interface AndroidCaptureOptions {
+  /** The emulator's adb serial, `emulator-NNNN`. Nothing else is touched. */
+  serial: string;
+  /** The device's name for messages; the serial when absent. */
+  device?: string;
+  /** The live UiAutomator2 session's page source. */
+  pageSource: () => Promise<string>;
+  onEvent: (event: HelperEvent) => void;
+  /** Runs adb with these arguments and resolves with its stdout. */
+  adb?: (args: string[]) => Promise<string>;
+  /** Starts a long-running adb with these arguments. */
+  spawn?: (args: string[]) => { stdout: NodeJS.ReadableStream; kill(): void; on(event: "exit", cb: (code: number | null) => void): any };
+  now?: () => number;
+  /** How often the page source refreshes while idle. */
+  pollMs?: number;
+  /** How long a field's text must hold still to count as typed. */
+  typingPauseMs?: number;
+}
+
+export interface AndroidCapture {
+  pause(): void;
+  resume(): void;
+  /** Stops streaming, reports typing still pending, and resolves when done. */
+  stop(): Promise<void>;
+  /** Resolves when capture ends: stopped, or after an `error` event. */
+  done: Promise<void>;
+}
+
+/* c8 ignore start - real adb; the unit suite injects both. */
+function defaultAdbPath(): string {
+  return detectAndroidSdk()?.adb ?? "adb";
+}
+const defaultAdb = (args: string[]) =>
+  new Promise<string>((resolve, reject) =>
+    execFile(defaultAdbPath(), args, { maxBuffer: 16 * 1024 * 1024 }, (error, stdout) => (error ? reject(error) : resolve(stdout)))
+  );
+const defaultSpawn = (args: string[]) => spawnProcess(defaultAdbPath(), args, { stdio: ["ignore", "pipe", "ignore"] }) as any;
+/* c8 ignore stop */
+
+/**
+ * Starts capturing on an emulator. Events go to `onEvent`: `ready` once
+ * getevent has opened the touchscreen, then `click`, `input`, and `key`. A
+ * failure is an `error` event, after which capture has ended. Resolves after
+ * `ready` or that `error`. Throws, before any adb call, when the serial isn't
+ * an emulator's.
+ */
+export async function startAndroidCapture(options: AndroidCaptureOptions): Promise<AndroidCapture> {
+  const { serial, pageSource, onEvent, adb = defaultAdb, spawn = defaultSpawn, now = Date.now } = options;
+  const pollMs = options.pollMs ?? 1000;
+  const typingPauseMs = options.typingPauseMs ?? 700;
+  if (!/^emulator-\d+$/.test(serial))
+    throw new Error("Couldn't start recording: recording an app works on Windows and on Android emulators.");
+  const shell = (...command: string[]) => adb(["-s", serial, "shell", ...command]);
+  const touchError = `Couldn't record on \`${options.device || serial}\`: Doc Detective couldn't read the emulator's touchscreen.`;
+
+  let finish!: () => void;
+  const done = new Promise<void>((resolve) => (finish = resolve));
+  let stopped = false;
+  let paused = false;
+  let timer: NodeJS.Timeout | undefined;
+  let child: ReturnType<typeof spawn> | undefined;
+  const fail = (message: string) => {
+    if (stopped) return;
+    stopped = true;
+    clearTimeout(timer);
+    child?.kill();
+    onEvent({ event: "error", message });
+    finish();
+  };
+
+  const [lp, wm] = await Promise.all([shell("getevent", "-lp").catch(() => ""), shell("wm", "size").catch(() => "")]);
+  const touchscreen = parseInputDevices(lp).find((d) => d.x && d.y);
+  const size = parseWmSize(wm);
+  if (!touchscreen || !size) {
+    fail(touchError);
+    return { pause() {}, resume() {}, stop: async () => {}, done };
+  }
+  const axes = { x: touchscreen.x!, y: touchscreen.y! };
+
+  // --- The page source, refreshed after every event and while idle. ---
+  let tree: Tree | null = null;
+  let actions = 0;
+  let inFlight: Promise<void> | null = null;
+  let again = false;
+  const refresh = (): Promise<void> => {
+    if (inFlight) {
+      again = true;
+      return inFlight;
+    }
+    const seq = actions;
+    inFlight = pageSource()
+      .then((xml) => {
+        tree = readTree(xml, seq);
+        checkTyping();
+      })
+      .catch(() => {})
+      .finally(() => {
+        inFlight = null;
+        if (again && !stopped) {
+          again = false;
+          refresh();
+        }
+      });
+    return inFlight;
+  };
+  const poll = () => {
+    if (stopped) return;
+    refresh().finally(() => {
+      if (!stopped) timer = setTimeout(poll, pollMs);
+    });
+  };
+
+  // --- Typing: the focused field's text once it holds still. ---
+  // Values seen per field before the user changed them. A password field's
+  // "value" is only its length, so its text never leaves this function.
+  const baseline = new Map<string, string>();
+  let pending: { key: string; value: string; since: number; node: InspectNode; password: boolean } | null = null;
+  const fieldKey = (n: InspectNode) => n.id || n.name || `${n.role}@${n.bounds?.x},${n.bounds?.y}`;
+  const flush = () => {
+    if (!pending) return;
+    const { key, value, node, password } = pending;
+    pending = null;
+    baseline.set(key, value);
+    if (password) onEvent({ event: "input", password: true, element: { ...elementOf(node), text: null } });
+    else onEvent({ event: "input", value, element: { ...elementOf(node), text: value } });
+  };
+  function checkTyping() {
+    if (paused || stopped) return;
+    const field = focusedField(tree);
+    if (!field?.editable) return flush();
+    const key = fieldKey(field.node);
+    if (pending && pending.key !== key) flush();
+    const value = field.password ? String((field.node.text || "").length) : field.hint ? "" : field.node.text || "";
+    if (!baseline.has(key)) baseline.set(key, value);
+    if (value === baseline.get(key)) {
+      pending = null;
+      return;
+    }
+    if (pending && pending.value === value) {
+      if (now() - pending.since >= typingPauseMs) flush();
+      return;
+    }
+    pending = { key, value, since: now(), node: field.node, password: field.password };
+  }
+
+  // --- Touches and keys from getevent. ---
+
+  const emitAction = (event: HelperEvent) => {
+    actions++;
+    onEvent(event);
+    refresh();
+  };
+  let active = false;
+  // The kernel doesn't repeat an unchanged axis, and `getevent -lp` doesn't
+  // know the last touch: a position is unknown until the stream reports it.
+  // ponytail: a first tap exactly where the last touch before recording ended is dropped.
+  let raw = { x: NaN, y: NaN };
+  let down: { raw: { x: number; y: number }; tree: Tree | null; ime: Promise<Rect[]>; moved: boolean } | null = null;
+  const onTouchUp = async (d: NonNullable<typeof down>) => {
+    if (paused || d.moved || Number.isNaN(d.raw.x + d.raw.y)) return refresh();
+    const t = d.tree;
+    if (!t) return refresh();
+    const point = toScreen(d.raw, axes, size, t.rotation);
+    if ((await d.ime).some((r) => inside(r, point.x, point.y)) || paused || stopped) return refresh();
+    flush();
+    const node = hitTest(t.nodes, point.x, point.y);
+    if (!node) return refresh();
+    const event: Extract<HelperEvent, { event: "click" }> = { event: "click", ...point, element: elementOf(node) };
+    if (t.seq < actions) event.stale = true;
+    emitAction(event);
+  };
+  let opened!: () => void;
+  const streaming = new Promise<void>((resolve) => (opened = resolve));
+  const onLine = (line: string) => {
+    if (stopped) return;
+    // getevent lists each device as it opens it.
+    if (line.trim().endsWith(`: ${touchscreen.path}`) && line.startsWith("add device")) return opened();
+    const m = line.match(/(\/dev\/input\/\S+): (EV_\w+)\s+(\w+)\s+(\S+)/);
+    if (!m) return;
+    const [, path, type, code, value] = m;
+    if (type === "EV_KEY" && KEYS[code]) {
+      if (value !== "DOWN" || paused) return;
+      flush();
+      const field = focusedField(tree);
+      return emitAction({ event: "key", key: KEYS[code], element: field ? elementOf(field.node) : null });
+    }
+    if (path !== touchscreen.path) return;
+    if (code === "ABS_MT_TRACKING_ID") active = value !== "ffffffff";
+    else if (code === "ABS_MT_POSITION_X") raw = { ...raw, x: parseInt(value, 16) };
+    else if (code === "ABS_MT_POSITION_Y") raw = { ...raw, y: parseInt(value, 16) };
+    else if (code === "SYN_REPORT") {
+      if (active && !down) {
+        down = { raw, tree, moved: false, ime: shell("dumpsys", "window", "InputMethod").then(parseImeRegion, () => []) };
+      } else if (active && down) {
+        const a = toScreen(down.raw, axes, size, 0);
+        const b = toScreen(raw, axes, size, 0);
+        if (Math.hypot(a.x - b.x, a.y - b.y) > TAP_SLOP_PX) down.moved = true;
+      } else if (!active && down) {
+        const d = down;
+        down = null;
+        onTouchUp(d);
+      }
+    }
+  };
+
+  await refresh();
+  if (stopped) return { pause() {}, resume() {}, stop: async () => {}, done };
+  // The grep runs on the emulator: no key but Enter, Tab, and Escape leaves it.
+  child = spawn(["-s", serial, "shell", `getevent -lt | grep -E '^add device|${touchscreen.path}: |EV_KEY +KEY_(ENTER|KPENTER|TAB|ESC) '`]);
+  readline.createInterface({ input: child.stdout }).on("line", onLine);
+  child.on("exit", () => fail(touchError));
+  const startTimer = setTimeout(() => fail(touchError), 15_000);
+  await Promise.race([streaming, done]);
+  clearTimeout(startTimer);
+  if (stopped) return { pause() {}, resume() {}, stop: async () => {}, done };
+  onEvent({ event: "ready" });
+  timer = setTimeout(poll, pollMs);
+
+  return {
+    pause() {
+      paused = true;
+      pending = null;
+      down = null;
+    },
+    resume() {
+      // The driver may have typed while paused: take the fields as they are now.
+      baseline.clear();
+      paused = false;
+    },
+    async stop() {
+      if (stopped) return done;
+      clearTimeout(timer);
+      if (inFlight) await inFlight;
+      if (!paused) flush();
+      stopped = true;
+      child?.kill();
+      finish();
+      return done;
+    },
+    done,
+  };
+}
