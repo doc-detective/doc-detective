@@ -88,6 +88,133 @@ export function parsePageSource(xml: string, platform: Platform): InspectNode[] 
   return elements(root[tag]).map(build);
 }
 
+/**
+ * The tree for a browser page. Runs in the page: callers pass it to
+ * `runner.execute`, which serializes it, so it must stay self-contained.
+ *
+ * Keeps visible elements that are interactive or hold text of their own, and
+ * nests each under its nearest kept ancestor; wrappers that are neither drop
+ * out. Each node also carries `locators`, built like the capture script's
+ * `pick()` (capture.ts) so `suggestUses` rates them.
+ */
+/* c8 ignore start - runs only inside the browser; test/inspect-page-e2e.test.js exercises it in Chrome. */
+export function describePage(): any[] {
+  const INTERACTIVE = "a,button,input,select,textarea,[role],[onclick],[tabindex]";
+  const quote = (value: string) => JSON.stringify(value);
+  const normalize = (text: string) => (text || "").replace(/\s+/g, " ").trim();
+  const count = (selector: string) => {
+    try {
+      return document.querySelectorAll(selector).length;
+    } catch {
+      return 0;
+    }
+  };
+  // Same as capture.ts: innermost elements whose whole normalized text matches.
+  const textMatches = (text: string): Node[] => {
+    if (text.includes('"') && text.includes("'")) return [];
+    const lit = text.includes('"') ? `'${text}'` : `"${text}"`;
+    const cond = `normalize-space(.)=${lit}`;
+    const result = document.evaluate(
+      `//body//*[${cond} and not(.//*[${cond}])]`,
+      document,
+      null,
+      XPathResult.ORDERED_NODE_SNAPSHOT_TYPE,
+      null
+    );
+    const nodes: Node[] = [];
+    for (let i = 0; i < result.snapshotLength; i++) nodes.push(result.snapshotItem(i)!);
+    return nodes;
+  };
+  const cssPath = (el: Element): string => {
+    const parts: string[] = [];
+    let node: Element | null = el;
+    while (node && node.nodeType === 1 && node !== document.documentElement) {
+      if (node.id && count(`#${CSS.escape(node.id)}`) === 1) {
+        parts.unshift(`#${CSS.escape(node.id)}`);
+        break;
+      }
+      const tag = node.tagName.toLowerCase();
+      const parent: Element | null = node.parentElement;
+      const siblings = parent ? Array.from(parent.children).filter((c) => c.tagName === node!.tagName) : [];
+      parts.unshift(siblings.length > 1 ? `${tag}:nth-of-type(${siblings.indexOf(node) + 1})` : tag);
+      if (count(parts.join(" > ")) === 1) break;
+      node = parent;
+    }
+    return parts.join(" > ");
+  };
+  const candidates = (el: Element) => {
+    const found: { kind: string; locator: Record<string, any>; matches: number }[] = [];
+    const tag = el.tagName.toLowerCase();
+    const testId = el.getAttribute("data-testid");
+    if (testId)
+      found.push({ kind: "testId", locator: { elementTestId: testId }, matches: count(`[data-testid=${quote(testId)}]`) });
+    if (el.id) found.push({ kind: "id", locator: { elementId: el.id }, matches: count(`#${CSS.escape(el.id)}`) });
+    const text = normalize((el as HTMLElement).innerText || "");
+    if (text && text.length <= 60) {
+      const matches = textMatches(text);
+      if (matches.some((m) => m === el || el.contains(m)))
+        found.push({ kind: "text", locator: { elementText: text }, matches: matches.length });
+    }
+    const aria = el.getAttribute("aria-label");
+    if (aria) found.push({ kind: "aria", locator: { elementAria: aria }, matches: count(`[aria-label=${quote(aria)}]`) });
+    const name = el.getAttribute("name");
+    if (name) {
+      const selector = `${tag}[name=${quote(name)}]`;
+      found.push({ kind: "name", locator: { selector }, matches: count(selector) });
+    }
+    const classes = Array.from(el.classList)
+      .filter((c) => /^[A-Za-z_-][\w-]*$/.test(c))
+      .slice(0, 3);
+    if (classes.length)
+      found.push({ kind: "class", locator: { elementClass: classes }, matches: count(`.${classes.join(".")}`) });
+    const path = cssPath(el);
+    found.push({ kind: "css", locator: { selector: path }, matches: count(path) });
+    return found;
+  };
+  const accessibleName = (el: Element, text: string): string | null => {
+    const labelledBy = (el.getAttribute("aria-labelledby") || "")
+      .split(/\s+/)
+      .map((id) => normalize(document.getElementById(id)?.textContent || ""))
+      .filter(Boolean)
+      .join(" ");
+    const label = el.id ? document.querySelector(`label[for=${quote(el.id)}]`) : null;
+    return (
+      el.getAttribute("aria-label") ||
+      labelledBy ||
+      el.getAttribute("alt") ||
+      el.getAttribute("title") ||
+      normalize((label && label.textContent) || "") ||
+      text ||
+      null
+    );
+  };
+  let next = 0;
+  const walk = (el: Element): any[] => {
+    // No client rects means display: none here or above.
+    if (!el.getClientRects().length) return [];
+    const ownText = Array.from(el.childNodes).some((c) => c.nodeType === 3 && /\S/.test(c.textContent || ""));
+    const keep = (el.matches(INTERACTIVE) || ownText) && getComputedStyle(el).visibility !== "hidden";
+    if (!keep) return Array.from(el.children).flatMap(walk);
+    const text = normalize(el.textContent || "").slice(0, 200);
+    const r = el.getBoundingClientRect();
+    const node = {
+      ref: `e${++next}`,
+      role: el.getAttribute("role") || el.tagName.toLowerCase(),
+      name: accessibleName(el, text),
+      text: text || null,
+      id: el.id || null,
+      testId: el.getAttribute("data-testid") || null,
+      bounds: { x: Math.round(r.x), y: Math.round(r.y), width: Math.round(r.width), height: Math.round(r.height) },
+      children: [] as any[],
+      locators: candidates(el),
+    };
+    node.children = Array.from(el.children).flatMap(walk);
+    return [node];
+  };
+  return Array.from(document.body.children).flatMap(walk);
+}
+/* c8 ignore stop */
+
 export function flatten(nodes: InspectNode[]): InspectNode[] {
   return nodes.flatMap((n) => [n, ...flatten(n.children)]);
 }
