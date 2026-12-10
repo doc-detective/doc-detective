@@ -345,6 +345,7 @@ describe("Android emulator capture", function () {
       assert.deepEqual(events[1], {
         event: "input",
         value: "net",
+        before: 0,
         element: {
           role: "android.widget.EditText",
           name: null,
@@ -364,6 +365,8 @@ describe("Android emulator capture", function () {
       await until(() => events.length === 2);
       assert.equal(events[1].value, "", "cleared");
       assert.equal(events[1].element.text, "");
+      // The field held `wifi` when it took focus, so replay clears four characters.
+      assert.equal(events[1].before, 4);
       await capture.stop();
     });
 
@@ -376,6 +379,7 @@ describe("Android emulator capture", function () {
       assert.deepEqual(events[1], {
         event: "input",
         password: true,
+        before: 0,
         element: {
           role: "android.widget.EditText",
           name: "Device password",

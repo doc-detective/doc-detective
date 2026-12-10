@@ -6,23 +6,9 @@ import { execFile, spawn as spawnProcess } from "node:child_process";
 import readline from "node:readline";
 import { parsePageSource, hitTest, flatten, type InspectNode } from "../inspect/tree.js";
 import { detectAndroidSdk } from "../../runtime/androidSdk.js";
+import type { HelperEvent, NativeElement } from "./events.js";
 
-// ADR 01271's tree shape without `ref`, `testId`, and `children`.
-export type NativeElement = Pick<InspectNode, "role" | "name" | "text" | "id" | "bounds">;
-
-// The helper event shape of ADR 01272. Structurally identical to the Windows
-// helper's `HelperEvent` in windows.ts; unify the two when both land. Android
-// never sends `elevated`. `stale` marks a click hit-tested against a page
-// source fetched before the previous tap ("Checked against the screen before
-// this tap.").
-export type HelperEvent =
-  | { event: "ready" }
-  | { event: "click"; x: number; y: number; element: NativeElement; stale?: true }
-  | { event: "input"; value: string; element: NativeElement }
-  | { event: "input"; password: true; element: NativeElement }
-  | { event: "key"; key: "Enter" | "Tab" | "Escape"; element: NativeElement | null }
-  | { event: "elevated"; window: string }
-  | { event: "error"; message: string };
+export type { HelperEvent, NativeElement };
 
 interface Axis {
   min: number;
@@ -250,9 +236,12 @@ export async function startAndroidCapture(options: AndroidCaptureOptions): Promi
     if (!pending) return;
     const { key, value, node, password } = pending;
     pending = null;
+    // The field's length before this edit: a password's baseline is already a length.
+    const prior = baseline.get(key) ?? "";
+    const before = password ? Number(prior) || 0 : prior.length;
     baseline.set(key, value);
-    if (password) onEvent({ event: "input", password: true, element: { ...elementOf(node), text: null } });
-    else onEvent({ event: "input", value, element: { ...elementOf(node), text: value } });
+    if (password) onEvent({ event: "input", password: true, before, element: { ...elementOf(node), text: null } });
+    else onEvent({ event: "input", value, before, element: { ...elementOf(node), text: value } });
   };
   function checkTyping() {
     if (paused || stopped) return;
