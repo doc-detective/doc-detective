@@ -75,7 +75,8 @@ Chosen option: **A**.
     the key wherever focus is. A located step would click the element first, activating a button
     that was only focused.
   - Password fields record `$PASSWORD` instead of the value, so replay reads the `PASSWORD`
-    environment variable.
+    environment variable. ADR 01272 amends this: the first password field types `$PASSWORD`, and
+    each later one gets its own variable, named from the field.
 - The CLI command `doc-detective record <url>` opens headed Chrome through `getRunner()` and
   navigates. Where no display is available, `getRunner()` falls back to headless. It
   registers `installRecorder` with BiDi `script.addPreloadScript` for the top frame, so the
