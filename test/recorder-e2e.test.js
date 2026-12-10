@@ -21,6 +21,7 @@ const PAGES = {
     <form onsubmit="event.preventDefault()"><input id="f"></form>
     <form><input id="g"><input id="h"></form>
     <form><input id="k"><input type="image" alt="Go" disabled></form>
+    <form><input id="m"><fieldset disabled><button>Send</button></fieldset></form>
     <a href="/two.html" onclick="event.preventDefault(); setTimeout(() => (location = '/two.html?n=T'), 50)">Stay</a>`,
   "/literal.html": `<!doctype html><title>Literal</title>
     <input id="t" oninput="echo.textContent='T='+this.value"><p id="echo"></p>`,
@@ -40,11 +41,11 @@ const PAGES = {
 describe("recorder end to end", function () {
   this.timeout(300000);
   this.retries(1);
-  let server, base, getRunner, runTests, drainPage, buildSpec, preloadRecorder, validate, dir;
+  let server, base, getRunner, runTests, drainPage, buildSpec, preloadRecorder, checkLocators, validate, dir;
 
   before(async function () {
     ({ getRunner, runTests } = await import("../dist/core/index.js"));
-    ({ drainPage, buildSpec, preloadRecorder } = await import("../dist/recorder/session.js"));
+    ({ drainPage, buildSpec, preloadRecorder, checkLocators } = await import("../dist/recorder/session.js"));
     ({ validate } = await import("../dist/common/src/validate.js"));
     server = http.createServer((req, res) => {
       const body = PAGES[req.url.split("?")[0]];
@@ -163,6 +164,9 @@ describe("recorder end to end", function () {
       // Its default button is a disabled image input: Enter doesn't submit.
       await (await runner.$("#k")).click();
       await runner.keys(["z", ""]);
+      // Its default button is disabled by its fieldset.
+      await (await runner.$("#m")).click();
+      await runner.keys(["w", ""]);
       await (await runner.$("a")).click();
       await runner.waitUntil(async () => (await runner.getUrl()).includes("n=T"));
       events = await drainPage(runner);
@@ -176,6 +180,8 @@ describe("recorder end to end", function () {
     assert.equal(enterG.navigates, false, JSON.stringify(enterG));
     const enterK = events.find((e) => e.type === "key" && e.locator?.elementId === "k");
     assert.equal(enterK.navigates, false, JSON.stringify(enterK));
+    const enterM = events.find((e) => e.type === "key" && e.locator?.elementId === "m");
+    assert.equal(enterM.navigates, false, JSON.stringify(enterM));
     assert.equal(click.navigates, false, JSON.stringify(click));
     assert.deepEqual(buildSpec(events, `${base}/cancel.html`).tests[0].steps.slice(-2), [
       { click: { elementText: "Stay" } },
@@ -258,5 +264,22 @@ describe("recorder end to end", function () {
     // The other button's accessible name is also "Close", so elementAria would find two.
     assert.ok(!("elementAria" in clicks[2]), JSON.stringify(clicks[2]));
     assert.ok(!events.some((e) => "ref" in e || "candidates" in e), "internal fields leaked");
+  });
+
+  it("checks locators of events sent over the BiDi channel too", async function () {
+    const { runner, cleanup } = await getRunner({ headless: true });
+    const sent = [];
+    let events;
+    try {
+      await preloadRecorder(runner, (event) => sent.push(event));
+      await runner.url(`${base}/finder.html`);
+      await (await runner.$("button[aria-label=Close]")).click();
+      await runner.waitUntil(async () => sent.some((e) => e.type === "click"));
+      events = await checkLocators(runner, sent);
+    } finally {
+      await cleanup();
+    }
+    const click = events.find((e) => e.type === "click").locator;
+    assert.ok(!("elementAria" in click), JSON.stringify(click));
   });
 });

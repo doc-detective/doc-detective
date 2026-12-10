@@ -7,7 +7,7 @@ const DRAIN = "return window.__ddRecorder ? window.__ddRecorder.drain() : null;"
 const INSTALL = `(${installRecorder.toString()})(); return window.__ddRecorder.drain();`;
 // Top frame only: an iframe's page load isn't a step. `out`, when given, is
 // a BiDi channel that carries each event out of the page as JSON.
-const PRELOAD = `(out) => { if (window.top === window) (${installRecorder.toString()})(out && ((event) => out(JSON.stringify(event)))); }`;
+const PRELOAD = `(out) => { if (window.top === window) (${installRecorder.toString()})(out && ((event) => out(JSON.stringify(event))), true); }`;
 const CHANNEL = "doc-detective-recorder";
 
 /**
