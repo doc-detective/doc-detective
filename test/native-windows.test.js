@@ -5,6 +5,7 @@ import { EventEmitter } from "node:events";
 import { PassThrough } from "node:stream";
 import { spawn as nodeSpawn } from "node:child_process";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 
 let startWindowsCapture, WINDOWS_HELPER;
@@ -149,25 +150,64 @@ describe("native Windows capture (ADR 01272)", function () {
     before(function () {
       if (process.platform !== "win32" || !fs.existsSync(charmap)) this.skip();
     });
-    after(function () {
-      for (const pid of pids) {
+    // Each test's Character Maps stay on top, so they go before the next test starts its own.
+    afterEach(function () {
+      for (const pid of pids.splice(0)) {
         try { process.kill(pid); } catch {}
+      }
+    });
+
+    const driver = path.resolve("test", "native-windows-driver.ps1");
+    // Async, so the helper's events are read (and timed) while the driver acts.
+    const ps = (...args) =>
+      new Promise((resolve, reject) => {
+        const child = nodeSpawn("powershell.exe", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", driver, ...args]);
+        let out = "";
+        child.stdout.on("data", (d) => (out += d));
+        child.stderr.on("data", (d) => (out += d));
+        child.on("close", (code) =>
+          code === 0 ? resolve(JSON.parse(out.trim().split("\n").pop())) : reject(new Error(`driver ${args[0]} failed: ${out}`)));
+      });
+
+    // Character Map's field ends its value with a CR, which the recorder trims from the value,
+    // so `before` doesn't count it either.
+    const trimmed = (s) => s.replace(/[\r\n]+$/, "");
+
+    // A click's UI Automation lookup can take seconds on a busy machine (GitHub's Windows
+    // runner), and events queue behind it. A copy of the helper that waits 1.5 s in each click
+    // stands in for that: the field's focus is handled only after the driver has typed.
+    it("records typing that lands while the helper is still looking up earlier clicks", async function () {
+      this.timeout(90000);
+      const source = fs.readFileSync(WINDOWS_HELPER, "utf8");
+      const hook = "static void OnClick(int x, int y) {";
+      assert.ok(source.includes(hook), "the helper's click handler moved; update this test");
+      const dir = fs.mkdtempSync(path.join(os.tmpdir(), "dd-slow-helper-"));
+      const slow = path.join(dir, "windows-recorder.ps1");
+      fs.writeFileSync(slow, source.replace(hook, `${hook} Thread.Sleep(1500);`));
+      const spawnSlow = (cmd, args, opts) => nodeSpawn(cmd, args.map((a) => (a === WINDOWS_HELPER ? slow : a)), opts);
+      try {
+        const setup = await ps("start", charmap);
+        pids.push(setup.pidA, setup.pidB);
+        if (!setup.ok) this.skip(); // another window covers the test windows
+        const events = [];
+        const cap = startWindowsCapture({ handles: [setup.hwndA], onEvent: (e) => events.push(e), spawn: spawnSlow });
+        await cap.ready;
+        const acts = await ps("act", JSON.stringify(setup));
+        // Four queued clicks at 1.5 s each, then the rest.
+        await new Promise((r) => setTimeout(r, 8000));
+        await cap.stop();
+        assert.ok(acts.foreground, "Character Map should be in front before typing");
+        const inputs = events.filter((e) => e.event === "input" && e.element && e.element.id === "104");
+        assert.ok(inputs.length, `no input in the field: ${JSON.stringify({ acts, events })}`);
+        assert.equal(inputs.at(-1).value, acts.value);
+        assert.equal(inputs[0].before, trimmed(acts.prefill).length, JSON.stringify(inputs));
+      } finally {
+        fs.rmSync(dir, { recursive: true, force: true });
       }
     });
 
     it("records a click and typing in Character Map, and nothing from another window", async function () {
       this.timeout(90000);
-      const driver = path.resolve("test", "native-windows-driver.ps1");
-      // Async, so the helper's events are read (and timed) while the driver acts.
-      const ps = (...args) =>
-        new Promise((resolve, reject) => {
-          const child = nodeSpawn("powershell.exe", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", driver, ...args]);
-          let out = "";
-          child.stdout.on("data", (d) => (out += d));
-          child.stderr.on("data", (d) => (out += d));
-          child.on("close", (code) =>
-            code === 0 ? resolve(JSON.parse(out.trim().split("\n").pop())) : reject(new Error(`driver ${args[0]} failed: ${out}`)));
-        });
       const setup = await ps("start", charmap);
       pids.push(setup.pidA, setup.pidB);
       if (!setup.ok) this.skip(); // another window covers the test windows
@@ -196,7 +236,7 @@ describe("native Windows capture (ADR 01272)", function () {
       // The field held Select's character when it took focus; the first input says so.
       const first = inputs.find((e) => e.element && e.element.id === "104");
       assert.ok(acts.prefill, `the field should hold text before typing: ${JSON.stringify(acts)}`);
-      assert.equal(first.before, acts.prefill.length);
+      assert.equal(first.before, trimmed(acts.prefill).length);
       assert.equal(inputs.filter((e) => "before" in e).length, 1, "only the first input since focus carries before");
       assert.match(last.value, /abc/);
       const key = events.find((e) => e.event === "key");

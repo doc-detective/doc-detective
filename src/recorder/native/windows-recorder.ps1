@@ -37,7 +37,7 @@ using System.Web.Script.Serialization;
 using System.Windows.Automation;
 
 public static class DocDetectiveWindowsRecorder {
-  class Item { public string Kind; public int X, Y; public string Key; public AutomationElement El; public Dictionary<string, object> Cmd; }
+  class Item { public string Kind; public int X, Y; public string Key; public AutomationElement El; public string Value; public Dictionary<string, object> Cmd; }
 
   static readonly BlockingCollection<Item> queue = new BlockingCollection<Item>();
   static readonly JavaScriptSerializer json = new JavaScriptSerializer();
@@ -107,9 +107,9 @@ public static class DocDetectiveWindowsRecorder {
       if (hookError != null) { Emit(Obj("event", "error", "message", hookError)); return 1; }
       valueHandler = (s, e) => queue.Add(new Item { Kind = "change", El = s as AutomationElement });
       textHandler = (s, e) => queue.Add(new Item { Kind = "change", El = s as AutomationElement });
-      focusHandler = (s, e) => queue.Add(new Item { Kind = "focus", El = s as AutomationElement });
+      focusHandler = (s, e) => queue.Add(Focus(s as AutomationElement));
       Automation.AddAutomationFocusChangedEventHandler(focusHandler);
-      try { queue.Add(new Item { Kind = "focus", El = AutomationElement.FocusedElement }); } catch (Exception) { }
+      try { queue.Add(Focus(AutomationElement.FocusedElement)); } catch (Exception) { }
       Emit(Obj("event", "ready"));
       Loop();
       return 0;
@@ -129,7 +129,7 @@ public static class DocDetectiveWindowsRecorder {
       try {
         if (it.Kind == "click") OnClick(it.X, it.Y);
         else if (it.Kind == "key") OnKey(it.Key);
-        else if (it.Kind == "focus") OnFocus(it.El);
+        else if (it.Kind == "focus") OnFocus(it.El, it.Value);
         else if (it.Kind == "change") OnChange(it.El);
       } catch (ElementNotAvailableException) {
       } catch (COMException) {
@@ -188,7 +188,17 @@ public static class DocDetectiveWindowsRecorder {
     Emit(Obj("event", "key", "key", key, "element", Describe(focused)));
   }
 
-  static void OnFocus(AutomationElement el) {
+  // A focus change, with the field's value read now, on the event's thread. The queue can be
+  // behind (a slow click lookup), and a value read when the item comes up can already hold
+  // text typed since, which would then never count as typed. Outside the surface, or for a
+  // password, nothing is read.
+  static Item Focus(AutomationElement el) {
+    string value = null;
+    try { if (el != null && InSurface(el) && !el.Current.IsPassword) value = ReadValue(el); } catch (Exception) { }
+    return new Item { Kind = "focus", El = el, Value = value };
+  }
+
+  static void OnFocus(AutomationElement el, string value) {
     // Windows can raise focus twice for one change. A repeat keeps the field's baseline, so
     // text typed since the first one still counts as typed.
     if (el != null && focused != null && Automation.Compare(el, focused)) return;
@@ -202,9 +212,11 @@ public static class DocDetectiveWindowsRecorder {
     }
     if (el == null || !InSurface(el)) return;
     focused = el;
-    lastValue = el.Current.IsPassword ? null : ReadValue(el);
-    // A password's value is never read, so its first input sends no `before`.
-    focusLength = lastValue == null ? (int?)null : lastValue.Length;
+    // Unread at the event: it came before the surface's windows were known, or the read failed.
+    lastValue = el.Current.IsPassword ? null : value ?? ReadValue(el);
+    // A password's value is never read, so its first input sends no `before`. Like the value the
+    // recorder keeps, the length leaves out a trailing line break (Character Map's field has one).
+    focusLength = lastValue == null ? (int?)null : lastValue.TrimEnd('\r', '\n').Length;
     Automation.AddAutomationPropertyChangedEventHandler(el, TreeScope.Element, valueHandler, ValuePattern.ValueProperty);
     Automation.AddAutomationEventHandler(TextPattern.TextChangedEvent, el, TreeScope.Element, textHandler);
   }
