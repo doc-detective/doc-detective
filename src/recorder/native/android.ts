@@ -103,6 +103,7 @@ interface Tree {
 function readTree(xml: string, seq: number): Tree {
   const nodes = parsePageSource(xml, "android");
   // Start tags in document order are the refs' depth-first order; the first is `hierarchy`.
+  // This relies on `flatten` walking depth-first in document order, as `parsePageSource` builds refs.
   const tags = [...xml.matchAll(/<([A-Za-z_][\w.$-]*)((?:\s+[\w:.-]+="[^"]*")*)\s*\/?>/g)];
   const attrsOf = (s: string) => Object.fromEntries([...s.matchAll(/([\w:.-]+)="([^"]*)"/g)].map((m) => [m[1], m[2]]));
   const root = tags.length ? attrsOf(tags[0][2]) : {};

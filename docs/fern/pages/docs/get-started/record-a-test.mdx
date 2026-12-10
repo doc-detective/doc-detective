@@ -70,7 +70,6 @@ Recording an app has these limits:
 
 - It works on Windows, and on Android emulators from any host. It doesn't record physical Android devices, iOS, or macOS apps.
 - On Windows, it needs the interactive desktop. It can't read an app that runs as administrator unless the terminal runs as administrator too.
-- On Windows, a `type` step adds to a field that held text before the recording started. Clear the field in the app first, or add the `$DELETE$` and `$BACKSPACE$` keys by hand.
 - On Windows, Enter, Tab, and Escape aren't recorded, because a `type` step on a Windows app can't press them. Add a step for the key's effect, such as a `click` on the button it would press.
 - On Android, Enter, Tab, and Escape fold into a `type` step only when the emulator has a hardware keyboard. The on-screen keyboard's Enter isn't recorded.
 - On Android, Doc Detective may match a fast tap against the screen as it was before the tap. Its step then has the description "Checked against the screen before this tap." Check that step's locator.

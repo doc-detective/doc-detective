@@ -8,8 +8,9 @@ export type NativeElement = Pick<InspectNode, "role" | "name" | "text" | "id" | 
 
 /**
  * `stale` (Android): the click was hit-tested against a page source fetched
- * before the previous tap. `before` (Android): the field's length when it
- * first took focus. Android never sends `elevated`.
+ * before the previous tap. `before`: the field's length when it took focus;
+ * Windows sends it on the first input since focus, never for a password.
+ * Android never sends `elevated`.
  */
 export type HelperEvent =
   | { event: "ready" }

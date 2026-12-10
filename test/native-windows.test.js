@@ -124,6 +124,25 @@ describe("native Windows capture (ADR 01272)", function () {
   // The real helper on a real desktop. Clicks land only on Character Map
   // windows this test started (checked with WindowFromPoint first), and only
   // those processes are closed, by PID.
+  it("passes the helper's `before` through, so the step clears a field that held text", async function () {
+    const { createEventConverter } = await import("../dist/recorder/native/convert.js");
+    const { eventsToSteps } = await import("../dist/recorder/steps.js");
+    const f = fakeSpawn();
+    const events = [];
+    const cap = startWindowsCapture({ handles: [1], onEvent: (e) => events.push(e), spawn: f.spawn });
+    f.child.line({ event: "ready" });
+    await cap.ready;
+    const field = { role: "Edit", name: "Characters to copy :", text: "Hi there", id: "104", bounds: { x: 1, y: 2, width: 3, height: 4 } };
+    f.child.line({ event: "input", value: "Hi there", before: 2, element: field });
+    await tick();
+    const convert = createEventConverter({ find: async () => [{ ...field.bounds, role: "Edit" }] });
+    const out = [];
+    for (const e of events.filter((e) => e.event === "input")) out.push(await convert(e));
+    assert.deepEqual(eventsToSteps(out.filter(Boolean)), [
+      { type: { keys: ["$DELETE$", "$DELETE$", "$BACKSPACE$", "$BACKSPACE$", "Hi there"], elementId: "104" } },
+    ]);
+  });
+
   describe("on a real desktop", function () {
     const charmap = "C:\\Windows\\System32\\charmap.exe";
     const pids = [];
@@ -174,6 +193,11 @@ describe("native Windows capture (ADR 01272)", function () {
       const last = inputs.filter((e) => e.element && e.element.id === "104").pop();
       assert.ok(last, `no input in the field: ${JSON.stringify({ acts, events })}`);
       assert.equal(last.value, acts.value);
+      // The field held Select's character when it took focus; the first input says so.
+      const first = inputs.find((e) => e.element && e.element.id === "104");
+      assert.ok(acts.prefill, `the field should hold text before typing: ${JSON.stringify(acts)}`);
+      assert.equal(first.before, acts.prefill.length);
+      assert.equal(inputs.filter((e) => "before" in e).length, 1, "only the first input since focus carries before");
       assert.match(last.value, /abc/);
       const key = events.find((e) => e.event === "key");
       assert.equal(key && key.key, "Enter");

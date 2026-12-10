@@ -47,6 +47,7 @@ public static class DocDetectiveWindowsRecorder {
   static bool paused, selfElevated;
   static AutomationElement focused;   // the focused element when it's in the surface, else null
   static string lastValue;
+  static int? focusLength;   // the field's length when it took focus, sent once as `before`
   static AutomationPropertyChangedEventHandler valueHandler;
   static AutomationEventHandler textHandler;
   static AutomationFocusChangedEventHandler focusHandler;
@@ -202,6 +203,8 @@ public static class DocDetectiveWindowsRecorder {
     if (el == null || !InSurface(el)) return;
     focused = el;
     lastValue = el.Current.IsPassword ? null : ReadValue(el);
+    // A password's value is never read, so its first input sends no `before`.
+    focusLength = lastValue == null ? (int?)null : lastValue.Length;
     Automation.AddAutomationPropertyChangedEventHandler(el, TreeScope.Element, valueHandler, ValuePattern.ValueProperty);
     Automation.AddAutomationEventHandler(TextPattern.TextChangedEvent, el, TreeScope.Element, textHandler);
   }
@@ -224,7 +227,11 @@ public static class DocDetectiveWindowsRecorder {
     if (value == null || value == lastValue) return;   // value-changed and text-changed both fire
     lastValue = value;
     if (paused) return;
-    Emit(Obj("event", "input", "value", value, "element", Describe(el)));
+    // The first input since focus carries the focus-time length, so replay clears a field
+    // that held text; later ones leave it to the recorder, which knows the last value.
+    var e = Obj("event", "input", "value", value, "element", Describe(el));
+    if (focusLength != null) { e["before"] = focusLength.Value; focusLength = null; }
+    Emit(e);
   }
 
   static bool InSurface(AutomationElement el) {

@@ -106,7 +106,9 @@ are physical screen pixels on Windows and device pixels on Android.
 
 // The focused field's value after it changed. Windows: UIA value-changed or text-changed, or a read before a key or a focus change.
 // Android: the page source's `text` after typing pauses. Windows trims a trailing CR or LF.
-{"event":"input","value":"!abc",
+// `before`: the field's length when it took focus. Android sends it on every input. Windows sends
+// it on the first input since focus, and never for a password field, whose value it never reads.
+{"event":"input","value":"!abc","before":1,
  "element":{"role":"Edit","name":"Characters to copy :","text":"!abc","id":"104",
             "bounds":{"x":820,"y":1180,"width":600,"height":34}}}
 
@@ -163,6 +165,9 @@ driver, NovaWindows, already runs on PowerShell and UI Automation, so nothing ne
   recorder drops the helper's `key` events on Windows, and records only the field's value. A
   key that changes the value, such as Enter in Character Map's field, still shows in it, minus a
   trailing line break.
+- The helper reads the field's value when it takes focus, and sends its length as `before` on the
+  first input since then. So replay clears a field that held text, as on the web and Android. A
+  password field's value is never read, so its step clears nothing.
 - An app running as administrator can't be read from a normal process. The helper reports that
   once, and records nothing from it.
 - A Group Policy that forces `AllSigned` blocks the script. NovaWindows has the same limit.
@@ -572,8 +577,6 @@ machine's other AVD wasn't booted.
 - Bad: on Android, a fast tap can be checked against the screen before it.
 - Bad: Android works on emulators only.
 - Bad: macOS and iOS can't record yet. They get a usage error until the later ADR.
-- Bad: on Windows, a `type` step appends to a field that was filled before recording. The helper
-  sees the field's value only after it changes. The web and Android recorders clear it first.
 - Changed for web recordings: the second and later password fields get their own variables. A
   recording with one password field still types `$PASSWORD`, as before.
 - Changed: `record --json` output gains `variables`, and saving prints which variables to set.

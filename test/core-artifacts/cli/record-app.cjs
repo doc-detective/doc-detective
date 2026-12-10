@@ -79,6 +79,9 @@ const cases = {
     check(steps.some((s) => s.click?.elementId === "103"), "the Select click uses its AutomationId");
     const typed = steps.find((s) => s.type?.elementId === "104");
     check(!!typed && [].concat(typed.type.keys).some((k) => /abc$/.test(k)), "the field's typing is one type step ending in abc");
+    // Select put "!" in the field before the typing, so the step clears that one character first.
+    const keys = [].concat(typed?.type?.keys);
+    check(keys[0] === "$DELETE$" && keys[1] === "$BACKSPACE$" && /^!abc$/.test(keys[2]), `the type step clears the field's "!" first (${JSON.stringify(keys)})`);
     check(!/\r/.test(JSON.stringify(steps)), "no trailing CR in typed text");
     const replay = cli(["run", output]);
     check(replay.status === 0, `the saved spec replays and passes (exit ${replay.status})`);

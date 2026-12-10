@@ -80,6 +80,8 @@ if ($Mode -eq 'act') {
   # EVENT_OBJECT_FOCUS on the field again: Windows can raise it twice for one focus change.
   [Drv]::NotifyWinEvent(0x8005, [IntPtr](Find $s.hwndA '104').Current.NativeWindowHandle, -4, 0)
   Start-Sleep -Milliseconds 300
+  # Select put the chosen character in the field, so it holds text before the typing.
+  $out.prefill = (Find $s.hwndA '104').GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).Current.Value
   # Type only while Character Map is in front, so keys can't reach another window.
   $out.foreground = [Drv]::GetAncestor([Drv]::GetForegroundWindow(), 2).ToInt64() -eq $s.hwndA
   if ($out.foreground) {
