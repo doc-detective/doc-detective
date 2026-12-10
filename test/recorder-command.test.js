@@ -136,6 +136,132 @@ describe("record command", function () {
     assert.match(d.state.err, /Couldn't save the recording: no steps were recorded\.\n$/);
   });
 
+  describe("with the Recorder window (ADR 01270)", function () {
+    // A Chrome with a page window and room for a second one.
+    function windowRunner(batches = [EVENTS]) {
+      const runner = fakeRunner(batches);
+      const calls = (runner.calls = { ...runner.calls, rects: [], switched: [], picks: 0 });
+      let current = "page";
+      const open = new Set(["page"]);
+      runner.getWindowHandle = async () => current;
+      runner.getWindowHandles = async () => [...open];
+      runner.createWindow = async () => (open.add("recorder"), { handle: "recorder", type: "window" });
+      runner.switchToWindow = async (h) => (calls.switched.push(h), (current = h));
+      runner.setWindowRect = async (x, y, w, h) => calls.rects.push([current, x, y, w, h]);
+      const base = runner.execute;
+      runner.execute = async (script) => {
+        if (/availWidth/.test(script)) return [0, 0, 1000, 800];
+        if (/__ddRecorder\.pick\(\)/.test(script)) return void calls.picks++;
+        return base(script);
+      };
+      runner.url = async (u) => calls.url.push([current, u]);
+      runner.closeWindow = (h) => open.delete(h);
+      return runner;
+    }
+    function fakeEditor({ saved, draft = null, picks = 0 } = {}) {
+      const ed = { events: [], closed: false, pickRequests: picks };
+      return Object.assign(ed, {
+        url: "http://127.0.0.1:1/?token=t",
+        addEvents: (e) => ed.events.push(...e),
+        takePickRequest: () => (ed.pickRequests > 0 ? (ed.pickRequests--, true) : false),
+        draft: () => draft,
+        saved: saved || new Promise(() => {}),
+        close: async () => (ed.closed = true),
+      });
+    }
+    const SPEC = { tests: [{ steps: [{ goTo: "http://a/" }, { find: "Edited" }] }] };
+
+    it("opens the Recorder window beside the page and saves what the editor saves", async function () {
+      const runner = windowRunner();
+      const editor = fakeEditor({ saved: Promise.resolve(SPEC) });
+      const d = deps(runner, {
+        interactive: true,
+        waitForStop: () => new Promise(() => {}),
+        startEditor: async () => editor,
+        select: async () => assert.fail("the checklist must not run with the editor"),
+      });
+      const output = path.join(dir, "out.spec.json");
+      assert.equal(await runRecording({ url: "http://a/", output }, d), 0);
+      assert.deepEqual(JSON.parse(fs.readFileSync(output, "utf8")), SPEC);
+      assert.deepEqual(runner.calls.url, [["page", "http://a/"], ["recorder", editor.url]]);
+      assert.deepEqual(runner.calls.rects, [["recorder", 600, 0, 400, 800], ["page", 0, 0, 600, 800]]);
+      assert.equal(runner.calls.switched.at(-1), "page");
+      assert.equal(editor.closed, true);
+      assert.match(d.state.err, /^Recording\. Click and type in Chrome, and edit the test in the Recorder window\. Save there, or press Enter here, to finish\.\n/);
+    });
+
+    it("hands recorded events to the editor and forwards its pick requests to the page", async function () {
+      const runner = windowRunner();
+      const editor = fakeEditor({ draft: SPEC, picks: 1 });
+      const d = deps(runner, { interactive: true, startEditor: async () => editor });
+      await runRecording({ url: "http://a/", output: path.join(dir, "o.json") }, d);
+      assert.deepEqual(editor.events, EVENTS);
+      assert.equal(runner.calls.picks, 1);
+    });
+
+    it("saves the editor's draft when Enter ends the recording", async function () {
+      const d = deps(windowRunner(), { interactive: true, startEditor: async () => fakeEditor({ draft: SPEC }) });
+      const output = path.join(dir, "o.json");
+      assert.equal(await runRecording({ url: "http://a/", output }, d), 0);
+      assert.deepEqual(JSON.parse(fs.readFileSync(output, "utf8")), SPEC);
+    });
+
+    it("stops when the page window closes, but not the Recorder window", async function () {
+      const runner = windowRunner();
+      let polls = 0;
+      const base = runner.execute;
+      runner.execute = async (script) => {
+        if (++polls === 4) runner.closeWindow("recorder");
+        if (polls === 8) runner.closeWindow("page");
+        if (polls >= 8 && !/availWidth/.test(script)) throw new Error("no such window");
+        return base(script);
+      };
+      const d = deps(runner, {
+        interactive: true,
+        waitForStop: () => new Promise(() => {}),
+        startEditor: async () => fakeEditor({ draft: SPEC }),
+      });
+      assert.equal(await runRecording({ url: "http://a/", output: path.join(dir, "o.json") }, d), 0);
+      assert.ok(polls >= 8);
+    });
+
+    it("falls back to the checklist when the Recorder window can't open", async function () {
+      const runner = windowRunner();
+      runner.createWindow = async () => {
+        throw new Error("unsupported");
+      };
+      const editor = fakeEditor();
+      let selected = false;
+      const d = deps(runner, {
+        interactive: true,
+        startEditor: async () => editor,
+        select: async (steps) => ((selected = true), steps),
+      });
+      assert.equal(await runRecording({ url: "http://a/", output: path.join(dir, "o.json") }, d), 0);
+      assert.equal(selected, true);
+      assert.equal(editor.closed, true);
+      assert.match(d.state.err, /Couldn't open the Recorder window, so review the steps here when you stop\.\n/);
+    });
+
+    for (const [name, args, interactive] of [
+      ["--no-editor", { editor: false }, true],
+      ["--yes", { yes: true }, true],
+      ["no prompt", {}, false],
+    ])
+      it(`uses the terminal flow with ${name}`, async function () {
+        const d = deps(windowRunner(), {
+          interactive,
+          startEditor: async () => assert.fail("the editor must not start"),
+          select: async (s) => s,
+        });
+        assert.equal(await runRecording({ url: "http://a/", output: path.join(dir, "o.json"), ...args }, d), 0);
+      });
+
+    it("declares --no-editor", function () {
+      assert.ok(buildRecordCommand().options.find((o) => o.long === "--no-editor"));
+    });
+  });
+
   it("is registered on the CLI", async function () {
     const { execFileSync } = await import("node:child_process");
     const out = execFileSync(process.execPath, ["bin/doc-detective.js", "record", "--help"], { encoding: "utf8" });

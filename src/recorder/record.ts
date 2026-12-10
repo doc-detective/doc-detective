@@ -1,11 +1,12 @@
 // `doc-detective record <url>`: record clicks and typing in headed Chrome and
-// save them as a spec (ADR 01269).
+// save them as a spec (ADR 01269), reviewed in the Recorder window (ADR 01270).
 import fs from "node:fs";
 import path from "node:path";
 import readline from "node:readline";
 import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { drainPage, buildSpec } from "./session.js";
+import type { EditorServer } from "./server.js";
 import { diag, isInteractive } from "../cliOutput.js";
 
 export interface RecordArgv {
@@ -13,6 +14,7 @@ export interface RecordArgv {
   output: string;
   yes?: boolean;
   replay?: boolean;
+  editor?: boolean;
   quiet?: boolean;
   json?: boolean;
 }
@@ -23,6 +25,7 @@ interface RecordDeps {
   interactive: boolean;
   select?: (steps: any[]) => Promise<any[]>;
   replay?: (file: string) => Promise<number>;
+  startEditor?: (options: { output: string }) => Promise<EditorServer>;
   // Result on stdout; progress and errors on stderr.
   log: (message: string) => void;
   diag: (message: string) => void;
@@ -62,18 +65,40 @@ const defaultDeps = (): RecordDeps => ({
         resolve(code ?? 1)
       );
     }),
+  startEditor: async (options) => (await import("./server.js")).startEditorServer(options),
   log: (message) => console.log(message),
   diag,
 });
 /* c8 ignore stop */
 
-// Whether the browser is gone (window closed, session ended).
-async function browserClosed(runner: any): Promise<boolean> {
+// Whether the page window is gone (window closed, session ended).
+async function browserClosed(runner: any, page?: string): Promise<boolean> {
   try {
-    return (await runner.getWindowHandles()).length === 0;
+    const handles = await runner.getWindowHandles();
+    return page ? !handles.includes(page) : handles.length === 0;
   } catch {
     return true;
   }
+}
+
+// Open the Recorder window: the page keeps the left 60% of the screen, the
+// Recorder takes the right 40%. Returns the page window's handle.
+async function openRecorderWindow(runner: any, url: string): Promise<string> {
+  const page = await runner.getWindowHandle();
+  const [x, y, width, height] = await runner.execute(
+    "return [screen.availLeft || 0, screen.availTop || 0, screen.availWidth, screen.availHeight];"
+  );
+  const split = Math.round(width * 0.6);
+  const { handle } = await runner.createWindow("window");
+  try {
+    await runner.switchToWindow(handle);
+    await runner.url(url);
+    await runner.setWindowRect(x + split, y, width - split, height);
+  } finally {
+    await runner.switchToWindow(page);
+  }
+  await runner.setWindowRect(x, y, split, height);
+  return page;
 }
 
 export async function runRecording(args: RecordArgv, deps: RecordDeps = defaultDeps()): Promise<number> {
@@ -86,36 +111,68 @@ export async function runRecording(args: RecordArgv, deps: RecordDeps = defaultD
   const { runner, cleanup } = await deps.getRunner({ headless: false });
   const events: any[] = [];
   const stopReader = new AbortController();
+  const useEditor = args.editor !== false && deps.interactive && !args.yes && !!deps.startEditor;
+  let editor: EditorServer | null = null;
+  let editorSpec: any = null;
   try {
     await runner.url(args.url);
+    let page: string | undefined;
+    if (useEditor) {
+      try {
+        editor = await deps.startEditor!({ output });
+        page = await openRecorderWindow(runner, editor.url);
+      } catch {
+        await editor?.close();
+        editor = null;
+        deps.diag("Couldn't open the Recorder window, so review the steps here when you stop.");
+      }
+    }
     if (!args.quiet)
-      deps.diag("Recording. Click and type in Chrome, then press Enter here or close Chrome to stop.");
+      deps.diag(
+        editor
+          ? "Recording. Click and type in Chrome, and edit the test in the Recorder window. Save there, or press Enter here, to finish."
+          : "Recording. Click and type in Chrome, then press Enter here or close Chrome to stop."
+      );
     let stopped = false;
     deps.waitForStop(stopReader.signal).then(() => (stopped = true));
+    editor?.saved.then((spec) => {
+      editorSpec = spec;
+      stopped = true;
+    });
+    const take = (batch: any[]) => {
+      events.push(...batch);
+      editor?.addEvents(batch);
+    };
     while (!stopped) {
       try {
-        events.push(...(await drainPage(runner)));
+        take(await drainPage(runner));
+        if (editor?.takePickRequest()) await runner.execute("window.__ddRecorder && window.__ddRecorder.pick();");
       } catch {
         // A page mid-navigation or showing a dialog can't run scripts; only a
-        // closed browser ends the recording.
-        if (await browserClosed(runner)) break;
+        // closed page window ends the recording.
+        if (await browserClosed(runner, page)) break;
       }
       await new Promise((r) => setTimeout(r, deps.pollMs ?? 250));
     }
-    if (stopped) events.push(...(await drainPage(runner).catch(() => [])));
+    if (stopped && !editorSpec) take(await drainPage(runner).catch(() => []));
   } finally {
     stopReader.abort();
+    await editor?.close();
     await cleanup();
   }
 
-  const spec = buildSpec(events, args.url);
-  let steps = spec.tests[0].steps;
-  if (deps.interactive && !args.yes && deps.select && steps.length) steps = await deps.select(steps);
+  // ponytail: Enter saves the editor's last draft, so steps recorded in the
+  // page's last poll (500 ms) before Enter can be missing from it.
+  const spec = editorSpec || editor?.draft() || buildSpec(events, args.url);
+  let steps: any[] = spec.tests.flatMap((t: any) => t.steps || []);
+  if (!editor && deps.interactive && !args.yes && deps.select && steps.length) {
+    steps = await deps.select(steps);
+    spec.tests[0].steps = steps;
+  }
   if (!steps.length) {
     deps.diag("Couldn't save the recording: no steps were recorded.");
     return 1;
   }
-  spec.tests[0].steps = steps;
   fs.mkdirSync(path.dirname(output), { recursive: true });
   fs.writeFileSync(output, JSON.stringify(spec, null, 2) + "\n");
   deps.log(

@@ -13,8 +13,9 @@ export function buildRecordCommand(): Command {
     )
     .option("-y, --yes", "Save every recorded step without the review checklist.", false)
     .option("--replay", "Run the saved spec right after recording.", false)
+    .option("--no-editor", "Review the steps in the terminal checklist instead of the Recorder window.")
     /* c8 ignore start - thin lazy-load; runRecording is covered in test/recorder-command.test.js */
-    .action(async (url: string, options: { output: string; yes: boolean; replay: boolean }) => {
+    .action(async (url: string, options: { output: string; yes: boolean; replay: boolean; editor: boolean }) => {
       const { runRecording } = await import("./record.js");
       process.exitCode = await runRecording({ url, ...options });
     });
