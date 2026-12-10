@@ -317,6 +317,28 @@ describe("Android emulator capture", function () {
       await capture.stop();
     });
 
+    it("survives a tap whose handling throws, without an unhandled rejection", async function () {
+      const fake = fakeEmulator();
+      const rejections = [];
+      const onRejection = (reason) => rejections.push(reason);
+      process.on("unhandledRejection", onRejection);
+      let clicks = 0;
+      try {
+        const { capture } = await start(fake, {
+          onEvent: (e) => {
+            if (e.event === "click" && ++clicks === 1) throw new Error("boom");
+          },
+        });
+        fake.write(TAP_428_705);
+        await until(() => clicks === 1);
+        await new Promise((r) => setTimeout(r, 50));
+        await capture.stop();
+      } finally {
+        process.off("unhandledRejection", onRejection);
+      }
+      assert.deepEqual(rejections, []);
+    });
+
     it("turns a tap into a click on the smallest element under it", async function () {
       const fake = fakeEmulator();
       const { capture, events } = await start(fake);
