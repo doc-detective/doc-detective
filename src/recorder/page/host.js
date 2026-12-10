@@ -69,7 +69,10 @@ editor.addEventListener("change", () => {
   draftTimer = setTimeout(() => api("/api/draft", fullSpec()).catch(() => {}), 300);
 });
 
+// Set once the save lands: the server closes, so polling and saving stop.
+let saved = false;
 async function poll() {
+  if (saved) return;
   try {
     const state = await api("/api/state");
     const nav = state.events.filter((e) => e.type === "navigate").at(-1);
@@ -83,9 +86,9 @@ async function poll() {
     }
     $("recDot").hidden = !state.recording;
   } catch (err) {
-    status(err.message, true);
+    if (!saved) status(err.message, true);
   }
-  setTimeout(poll, 500);
+  if (!saved) setTimeout(poll, 500);
 }
 
 // Inspector.
@@ -152,8 +155,8 @@ function renderActions() {
       if (!rows.length) return "";
       return `<h2>${esc(g.name)}</h2>` + rows
         .map(
-          (a) => `<button class="action" data-id="${a.id}" ${a.unavailable ? "disabled" : ""} aria-pressed="${chosen === a.id}">
-            ${a.recommended ? '<span class="star" title="Recommended">★</span> ' : ""}${esc(a.title)} <code class="muted">${a.action}</code>
+          (a) => `<button class="action" data-id="${esc(a.id)}" ${a.unavailable ? "disabled" : ""} aria-pressed="${chosen === a.id}">
+            ${a.recommended ? '<span class="star" title="Recommended">★</span> ' : ""}${esc(a.title)} <code class="muted">${esc(a.action)}</code>
             <span class="why">${esc(a.unavailable || a.why)}</span></button>`
         )
         .join("");
@@ -193,6 +196,8 @@ $("save").onclick = async () => {
   if (!valid) return status("Couldn't save: fix the steps marked in red first.", true);
   try {
     const { output } = await api("/api/save", fullSpec());
+    saved = true;
+    $("save").disabled = true;
     status(`Saved to ${output}. You can close this window.`);
   } catch (err) {
     status(err.message, true);
