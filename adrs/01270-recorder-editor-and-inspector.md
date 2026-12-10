@@ -197,7 +197,9 @@ a recording is running.
 - `test/recorder-suggest.test.js`: ratings, order, the recommended locator, and every suggested
   step validates against `spec_v3`.
 - `test/recorder-server.test.js`: token guard, static files, state, pick requests, drafts,
-  validation, and save messages.
+  and save messages.
+- `test/recorder-page-e2e.test.js`: in Chrome, the recorder page shows recorded steps, inspects
+  a pick, adds a step, and saves through the server.
 - `test/recorder-command.test.js`: editor default and skip rules, save from the editor, Enter
   saving the draft, the fallback message, window placement, and a closed page window.
 - `test/recorder-e2e.test.js`: `pick()` describes the clicked element without clicking it.
