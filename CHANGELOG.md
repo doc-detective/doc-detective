@@ -1,3 +1,16 @@
+## [5.14.0-recorder-editor.1](https://github.com/doc-detective/doc-detective/compare/v5.13.1...v5.14.0-recorder-editor.1) (2026-12-10)
+
+### Features
+
+* **common:** derive test editor fields and messages from the schemas ([b62f3c7](https://github.com/doc-detective/doc-detective/commit/b62f3c74e38ef469f454481bcf34b535aeea9792))
+* **common:** export the <dd-test-editor> web component ([ca8e35f](https://github.com/doc-detective/doc-detective/commit/ca8e35fb504b081bd04159dcba3c4d03505f30b8))
+* **extension:** open the Recorder in the browser side panel ([c5a7a76](https://github.com/doc-detective/doc-detective/commit/c5a7a7606c6da0b30563a519216798a72b4b6596))
+* **recorder:** offer every action, grouped, around the chosen locator ([db760fb](https://github.com/doc-detective/doc-detective/commit/db760fb5a461c9f9b07be43678acd00e95e7629c))
+* **recorder:** open the Recorder window beside the page during record ([31905d8](https://github.com/doc-detective/doc-detective/commit/31905d80dfd0451b156920f1fd9d959de290db09))
+* **recorder:** pick an element and suggest how to use it in a test ([97d8fd3](https://github.com/doc-detective/doc-detective/commit/97d8fd3b39f3e8c51e6674f5424a8fdaaa967e4c))
+* **recorder:** record browser interactions into a test from the CLI and a browser extension ([92e5c85](https://github.com/doc-detective/doc-detective/commit/92e5c8596082221c58382f3239731df3328670df))
+* **recorder:** serve the Recorder page from a token-guarded local server ([b82bd59](https://github.com/doc-detective/doc-detective/commit/b82bd593d46c6fe58443c1e63b10b86b139df0eb))
+
 ## [5.13.1](https://github.com/doc-detective/doc-detective/compare/v5.13.0...v5.13.1) (2026-12-10)
 
 ### Bug Fixes
