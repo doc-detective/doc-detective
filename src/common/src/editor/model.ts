@@ -1,0 +1,240 @@
+// The test editor's pure logic (ADR 01270): form fields derived from the v3
+// source schemas, validation errors as sentences, and one-line step summaries.
+// No DOM here, so it runs and is tested in Node; element.js draws it.
+
+/** Source schemas by key, such as `dragAndDrop_v3`, with their `$ref`s intact. */
+export type Schemas = Record<string, any>;
+
+export type FieldKind = "string" | "number" | "boolean" | "enum" | "object" | "map" | "list" | "variants" | "json";
+
+export interface Field {
+  kind: FieldKind;
+  /** The resolved schema: `$ref`s followed, sibling keywords such as `description` kept. */
+  schema: any;
+  /** The schema key that the schema's own local `$ref`s resolve against. */
+  file: string;
+  /** For `variants`: one field per form the value can take. */
+  options?: (Field & { label: string })[];
+}
+
+export interface EditorError {
+  /** JSON pointer of the value the error is about. */
+  path: string;
+  message: string;
+}
+
+const TYPE_LABELS: Record<string, string> = {
+  string: "Text",
+  enum: "Choice",
+  number: "Number",
+  boolean: "Yes or no",
+  list: "List",
+  object: "Fields",
+  map: "Fields",
+  json: "JSON",
+};
+
+/** Follows `$ref`s (local or `<key>.schema.json#/...`). Keywords beside a `$ref` override the target's. */
+function deref(schemas: Schemas, schema: any, file: string): { schema: any; file: string } {
+  while (schema && typeof schema === "object" && typeof schema.$ref === "string") {
+    const { $ref, ...rest } = schema;
+    const [filePart, pointer = ""] = $ref.split("#");
+    const key = filePart ? filePart.replace(/\.schema\.json$/, "") : file;
+    let target = schemas[key];
+    if (!target) throw new Error(`Couldn't resolve \`${$ref}\`.`);
+    for (const seg of pointer.split("/").filter(Boolean)) target = target[seg.replace(/~1/g, "/").replace(/~0/g, "~")];
+    schema = { ...target, ...rest };
+    file = key;
+  }
+  return { schema, file };
+}
+
+const shapes = (s: any) => s && ("type" in s || "properties" in s || "enum" in s || "const" in s || "anyOf" in s || "oneOf" in s || "allOf" in s);
+
+/** Describes how the editor draws a value with this schema. */
+export function fieldFor(schemas: Schemas, raw: any, file: string): Field {
+  let { schema, file: at } = deref(schemas, raw, file);
+  // An allOf of guards (`not`, `if`) around one shape draws as that shape.
+  if (schema.allOf && !("type" in schema || "anyOf" in schema || "oneOf" in schema || "properties" in schema)) {
+    const parts = schema.allOf.map((p: any) => deref(schemas, p, at)).filter((p: any) => shapes(p.schema));
+    if (parts.length === 1) {
+      const { allOf, ...outer } = schema;
+      return fieldFor(schemas, { ...parts[0].schema, ...outer }, parts[0].file);
+    }
+  }
+  const union = schema.anyOf || schema.oneOf;
+  if (union) {
+    const branches = union.map((b: any) => deref(schemas, b, at)).filter((b: any) => shapes(b.schema));
+    const { anyOf, oneOf, ...outer } = schema;
+    if (branches.length === 1) return fieldFor(schemas, { ...branches[0].schema, ...outer }, branches[0].file);
+    if (branches.length > 1) {
+      const options = branches.map((b: any) => {
+        const f = fieldFor(schemas, b.schema, b.file);
+        return { ...f, label: b.schema.title || TYPE_LABELS[f.kind] };
+      });
+      return { kind: "variants", schema, file: at, options };
+    }
+  }
+  return { kind: kindOf(schemas, schema, at), schema, file: at };
+}
+
+function kindOf(schemas: Schemas, s: any, file: string): FieldKind {
+  if (Array.isArray(s.enum)) return "enum";
+  if (s.type === "string") return "string";
+  if (s.type === "integer" || s.type === "number") return "number";
+  if (s.type === "boolean") return "boolean";
+  if (s.type === "array" && s.items && deref(schemas, s.items, file).schema.type === "string") return "list";
+  if (s.properties && (s.type === "object" || !s.type)) return "object";
+  if (s.type === "object" && s.additionalProperties && typeof s.additionalProperties === "object") return "map";
+  return "json";
+}
+
+/** The field for an action's value, from `<action>_v3`. */
+export function actionField(schemas: Schemas, action: string): Field {
+  return fieldFor(schemas, { $ref: `${action}_v3.schema.json#` }, "step_v3");
+}
+
+/** The shared step options from `step_v3`, `description` and `stepId` first. Result-only keys are left out. */
+export function commonOptions(schemas: Schemas): [string, Field][] {
+  const props = schemas.step_v3.components.schemas.common.properties;
+  const names = ["description", "stepId", ...Object.keys(props).filter((n) => n !== "description" && n !== "stepId")];
+  return names
+    .filter((n) => n !== "$schema")
+    .map((n): [string, Field] => [n, fieldFor(schemas, props[n], "step_v3")])
+    .filter(([, f]) => !f.schema.readOnly);
+}
+
+/** Which of a `variants` field's options the value takes. */
+export function variantIndex(field: Field, value: any): number {
+  const fits = (kind: FieldKind) =>
+    kind === "json" ||
+    (kind === "list" ? Array.isArray(value)
+      : kind === "object" || kind === "map" ? !!value && typeof value === "object" && !Array.isArray(value)
+      : kind === "enum" || kind === "string" ? typeof value === "string"
+      : typeof value === kind);
+  const opts = field.options || [];
+  const keys = value && typeof value === "object" ? Object.keys(value) : [];
+  const exact = opts.findIndex((o) => fits(o.kind) && (o.kind !== "object" || keys.every((k) => k in (o.schema.properties || {}))));
+  return exact >= 0 ? exact : Math.max(0, opts.findIndex((o) => fits(o.kind)));
+}
+
+const isUnion = (e: any) => e.keyword === "anyOf" || e.keyword === "oneOf";
+const under = (path: string, base: string) => path === base || path.startsWith(base + "/");
+
+/**
+ * Turns Ajv errors into one sentence per problem. Where a path reports an
+ * anyOf/oneOf failure, the branches' own errors at that path (missing keys,
+ * wrong type) are dropped, and the summary is dropped too when an error below
+ * it says what's wrong.
+ */
+export function toEditorErrors(errors: any[]): EditorError[] {
+  const unions = new Set(errors.filter(isUnion).map((e) => e.instancePath));
+  let kept = errors.filter((e) => !unions.has(e.instancePath) || isUnion(e) || e.keyword === "errorMessage");
+  kept = kept.filter((e) => !isUnion(e) || !kept.some((o) => o !== e && under(o.instancePath, e.instancePath) && (o.instancePath !== e.instancePath || !isUnion(o))));
+  const seen = new Set<string>();
+  const out: EditorError[] = [];
+  for (const e of kept) {
+    const path = e.keyword === "required" ? `${e.instancePath}/${e.params.missingProperty}` : e.instancePath;
+    const message = sentence(path, e);
+    if (seen.has(path + "\n" + message)) continue;
+    seen.add(path + "\n" + message);
+    out.push({ path, message });
+  }
+  return out;
+}
+
+const TYPE_WORDS: Record<string, string> = {
+  string: "text",
+  number: "a number",
+  integer: "a whole number",
+  boolean: "`true` or `false`",
+  object: "an object",
+  array: "a list",
+  null: "`null`",
+};
+
+function sentence(path: string, e: any): string {
+  const segs = path.split("/").slice(1).map((s) => s.replace(/~1/g, "/").replace(/~0/g, "~"));
+  const last = segs[segs.length - 1];
+  const name = last === undefined ? "" : /^\d+$/.test(last) && segs.length > 1 ? `${segs[segs.length - 2]}[${last}]` : last;
+  const s = name ? `\`${name}\`` : "The value";
+  const p = e.params || {};
+  const tick = (v: any) => `\`${typeof v === "string" ? v : JSON.stringify(v)}\``;
+  let text: string;
+  switch (e.keyword) {
+    case "required": text = `${s} is required`; break;
+    case "minimum": text = `${s} must be ${p.limit} or more`; break;
+    case "maximum": text = `${s} must be ${p.limit} or less`; break;
+    case "exclusiveMinimum": text = `${s} must be more than ${p.limit}`; break;
+    case "exclusiveMaximum": text = `${s} must be less than ${p.limit}`; break;
+    case "type": text = `${s} must be ${String(p.type).split(",").map((t) => TYPE_WORDS[t] || t).join(" or ")}`; break;
+    case "enum": text = `${s} must be one of ${(p.allowedValues || []).map(tick).join(", ")}`; break;
+    case "const": text = `${s} must be ${tick(p.allowedValue)}`; break;
+    case "additionalProperties": text = `${s} doesn't take the key ${tick(p.additionalProperty)}`; break;
+    case "minLength": text = p.limit === 1 ? `${s} can't be empty` : `${s} must be at least ${p.limit} characters long`; break;
+    case "maxLength": text = `${s} must be at most ${p.limit} characters long`; break;
+    case "minItems": text = p.limit === 1 ? `${s} needs at least one item` : `${s} needs at least ${p.limit} items`; break;
+    case "maxItems": text = `${s} takes at most ${p.limit} items`; break;
+    case "pattern": text = `${s} must match the pattern ${tick(p.pattern)}`; break;
+    case "format": text = `${s} must be a valid ${p.format}`; break;
+    case "anyOf":
+    case "oneOf":
+      text = Array.isArray(p.passingSchemas) ? `${s} matches more than one of its allowed forms` : `${s} doesn't match any of its allowed forms`;
+      break;
+    default: text = `${s} ${e.message}`;
+  }
+  return /[.!?]$/.test(text) ? text : `${text}.`;
+}
+
+/** Validates a clone with a compiled validator, so defaults and coercions don't leak into the value. */
+export function validateWith(validate: ((data: any) => boolean) & { errors?: any[] | null }, value: any): { valid: boolean; errors: EditorError[] } {
+  const valid = !!validate(structuredClone(value));
+  return { valid, errors: valid ? [] : toEditorErrors(validate.errors || []) };
+}
+
+/** A step in one line of plain language. */
+export function describeStep(step: any): string {
+  const target = (t: any): string => {
+    if (typeof t === "string") return `“${t}”`;
+    if (!t || typeof t !== "object") return "the element";
+    if (t.elementText) return `“${t.elementText}”`;
+    if (t.elementTestId) return `test ID \`${t.elementTestId}\``;
+    if (t.elementId) return `ID \`${t.elementId}\``;
+    if (t.elementAria) return `label “${t.elementAria}”`;
+    if (t.selector) return `\`${t.selector}\``;
+    if (t.elementClass) return `class \`${([] as string[]).concat(t.elementClass).join(" ")}\``;
+    return "the element";
+  };
+  const KEYS: Record<string, string> = { $ENTER$: "Enter", $TAB$: "Tab", $ESCAPE$: "Escape" };
+  const keys = (k: any): string =>
+    ([] as string[])
+      .concat(k)
+      .map((part, i) =>
+        KEYS[part]
+          ? `${i ? "then " : ""}${KEYS[part]}`
+          : part === "$PASSWORD"
+            ? "the `PASSWORD` variable"
+            : `“${part}”`
+      )
+      .join(", ");
+  const action = Object.keys(step || {}).find((k) => !/^(stepId|description|variables|outputs)$/.test(k)) || "";
+  const value = step && step[action];
+  switch (action) {
+    case "goTo":
+      return `Go to ${typeof value === "string" ? value : value.url}`;
+    case "click":
+      return `Click ${target(value)}`;
+    case "type":
+      return typeof value === "object" && !Array.isArray(value)
+        ? `Type ${keys(value.keys)}${Array.isArray(value.keys) && value.keys.length > 1 ? "," : ""} into ${target(value)}`
+        : `Type ${keys(value)}`;
+    case "find":
+      return `Find ${target(value)}${value && value.click ? " and click it" : ""}`;
+    case "screenshot":
+      return "Take a screenshot";
+    case "checkLink":
+      return `Check the link ${typeof value === "string" ? value : value.url}`;
+    default:
+      return `${action || "Empty"} step`;
+  }
+}
