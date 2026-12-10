@@ -198,6 +198,9 @@ Known flake signatures and dispositions:
   there. `apps-ios` still restores and prebuilds (ADR 01116), so it covers a run that finds a build.
   The leg's gate sets `DD_FIXTURES_REQUIRE_PASS_SPECS=ios-wda-first-use`, so that spec must PASS. A
   skip of it fails the job, even when other specs in the bundle pass.
+- **Agents use the Android emulator only, never a physical device.** The maintainer's phone may be
+  plugged in. Target every `adb` command with `-s emulator-NNNN`, and leave any serial that isn't
+  `emulator-*` alone: no shell, input, install, or settings changes.
 - **Android AVD home must be pinned.** `avdmanager` and the `emulator` binary resolve the AVD
   directory from different env vars on hosted runners; the shared `androidAvdHome()` helper in
   `src/runtime/androidInstaller.ts` pins `ANDROID_AVD_HOME` for both. Symptom of a regression:
