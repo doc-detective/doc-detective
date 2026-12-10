@@ -106,8 +106,8 @@ locators `appSurface.ts` already maps:
 
 On an app surface, the browser-only actions (`goTo`, `checkLink`, `runBrowserScript`,
 `saveCookie`, `loadCookie`, `mockRequest`, `saveState`, `loadState`, `upload`, `dragAndDrop`)
-stay listed, disabled, with "Browser pages only.". Every step gets the surface's name when the
-test has more than one surface.
+stay listed, disabled, with "Browser pages only.". When the test has more than one surface,
+every step that targets an element gets the surface's name. Other steps stay as written.
 
 ### The Recorder window
 
@@ -245,7 +245,8 @@ Couldn't start inspecting: give a URL or `--app`, or use `--stdio`.     # exit 2
 - `test/inspect-command.test.js`: flags, the usage errors and exit codes, and the existing
   `--output` guard.
 - Fixtures in `test/core-artifacts/cli/inspect.spec.json` drive `inspect --stdio` with `runShell`
-  against the local test server (headless, every OS), and against Notepad (`runOn` Windows).
+  against the local test server (headless, every OS), and against Character Map (`runOn` Windows). Not Notepad: on Windows 11 it hands off to
+  the Store app's single process, which may hold the user's own windows.
 
 ### Documentation impact
 
