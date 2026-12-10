@@ -20,7 +20,7 @@ one whether or not you're recording. **Save** downloads `recording.spec.json`. U
 
 | File | Role |
 |---|---|
-| `manifest.json` | Manifest V3. |
+| `manifest.json` | Manifest V3. `background` sets both `service_worker` (Chrome 121+) and `scripts` (Firefox, Safari); each browser uses its own key and ignores the other. |
 | `content.js` | Starts the shared recorder in the tab being recorded and forwards its events. |
 | `background.js` | Opens the side panel, and keeps the recording (tab, events, last pick) in session storage across page loads. |
 | `panel.js` | The Recorder page's transport over extension messaging, plus the Start recording and Stop buttons. |

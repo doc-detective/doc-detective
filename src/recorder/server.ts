@@ -52,6 +52,7 @@ export async function startEditorServer({
   inspect?: { handle(request: any): Promise<any>; surfaces(): any[] };
 }): Promise<EditorServer> {
   const token = crypto.randomBytes(24).toString("hex");
+  const tokenBuf = Buffer.from(token);
   const events: any[] = [];
   let pick: any = null;
   let picks = 0;
@@ -64,11 +65,19 @@ export async function startEditorServer({
     res.writeHead(status, { "content-type": type, "cache-control": "no-store" });
     res.end(type === "application/json" ? JSON.stringify(body) : body);
   };
+  const TOO_LARGE = new Error("too large");
   const readJson = (req: http.IncomingMessage): Promise<any> =>
     new Promise((resolve, reject) => {
       let data = "";
-      req.on("data", (c) => (data += c));
+      let size = 0;
+      // Drain an oversized body without keeping it, so the 413 reaches the client.
+      req.on("data", (c: Buffer) => {
+        size += c.length;
+        if (size <= 1_000_000) data += c;
+      });
+      req.on("error", reject);
       req.on("end", () => {
+        if (size > 1_000_000) return reject(TOO_LARGE);
         try {
           resolve(data ? JSON.parse(data) : {});
         } catch (error) {
@@ -77,7 +86,13 @@ export async function startEditorServer({
       });
     });
 
-  const server = http.createServer(async (req, res) => {
+  const server = http.createServer((req, res) =>
+    handle(req, res).catch(() => {
+      if (res.headersSent) return res.destroy();
+      send(res, 500, { message: "Couldn't handle the request: the recorder server hit an unexpected error." });
+    })
+  );
+  const handle = async (req: http.IncomingMessage, res: http.ServerResponse) => {
     const { pathname, searchParams } = new URL(req.url || "/", "http://x");
     if (!pathname.startsWith("/api/")) {
       if (pathname === "/recorder.js") return send(res, 200, RECORDER_JS, "text/javascript; charset=utf-8");
@@ -85,13 +100,15 @@ export async function startEditorServer({
       if (!file) return send(res, 404, "Not found.", "text/plain");
       return send(res, 200, fs.readFileSync(PAGE_DIR + file[0]), file[1]);
     }
-    const given = String(req.headers["x-dd-token"] || "");
-    if (given.length !== token.length || !crypto.timingSafeEqual(Buffer.from(given), Buffer.from(token)))
+    const given = Buffer.from(String(req.headers["x-dd-token"] || ""));
+    if (given.length !== tokenBuf.length || !crypto.timingSafeEqual(given, tokenBuf))
       return send(res, 403, { message: "Couldn't use the recorder API: the token is missing or wrong." });
     let body: any;
     try {
       body = req.method === "POST" ? await readJson(req) : undefined;
-    } catch {
+    } catch (error) {
+      if (error === TOO_LARGE)
+        return send(res, 413, { message: "Couldn't read the request: it's larger than 1 MB." });
       return send(res, 400, { message: "Couldn't read the request: it isn't JSON." });
     }
     switch (pathname) {
@@ -131,7 +148,7 @@ export async function startEditorServer({
       }
     }
     return send(res, 404, { message: "Couldn't find that API." });
-  });
+  };
   await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
   const { port } = server.address() as import("node:net").AddressInfo;
 

@@ -73,6 +73,12 @@ describe("Recorder page end to end", function () {
       );
       assert.deepEqual(saved.tests[0].steps[2].screenshot.crop, { elementTestId: "save" });
       await runner.waitUntil(async () => /Saved to/.test(await (await runner.$("#status")).getText()));
+
+      // Once saved, the server closes; the page stops polling and disables Save.
+      await editor.close();
+      await runner.pause(1500);
+      assert.match(await (await runner.$("#status")).getText(), /Saved to/);
+      assert.equal(await (await runner.$("#save")).isEnabled(), false);
     } finally {
       await cleanup();
       await editor.close();

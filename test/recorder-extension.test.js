@@ -64,6 +64,9 @@ describe("recorder extension build", function () {
     const manifest = JSON.parse(fs.readFileSync("extension/manifest.json", "utf8"));
     assert.equal(manifest.manifest_version, 3);
     assert.deepEqual(manifest.content_scripts[0].js, ["generated/recorder.js", "content.js"]);
+    // Cross-browser MV3 background (MDN): Chrome 121+ runs `service_worker` and
+    // ignores `scripts`; Firefox and Safari run `scripts` as an event page.
+    assert.deepEqual(manifest.background, { service_worker: "background.js", scripts: ["background.js"] });
     for (const file of ["background.js", "content.js", "panel.js"])
       assert.ok(fs.existsSync(`extension/${file}`), file);
   });
