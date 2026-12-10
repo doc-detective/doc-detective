@@ -2325,7 +2325,10 @@ describe("apps that were already running (ADR 01273)", function () {
       step: {
         startSurface: {
           app: "C:/x/notepad.exe",
-          driverOptions: { "appium:newCommandTimeout": 300 },
+          driverOptions: {
+            "appium:newCommandTimeout": 300,
+            "appium:options": { newCommandTimeout: 300 },
+          },
         },
       },
       appSession,
@@ -2336,6 +2339,7 @@ describe("apps that were already running (ADR 01273)", function () {
       },
     });
     assert.equal(caps["appium:newCommandTimeout"], 0);
+    assert.equal(caps["appium:options"].newCommandTimeout, undefined);
   });
 
   it("teardown leaves an attached Windows surface's window open", async function () {
@@ -2463,6 +2467,29 @@ describe("apps that were already running (ADR 01273)", function () {
     assert.equal(caps["appium:noReset"], true);
     assert.equal(caps["appium:appPath"], undefined);
     assert.equal(caps["appium:bundleId"], "com.apple.TextEdit");
+  });
+
+  it("keeps the macOS attach caps when driverOptions nest overrides in appium:options", async function () {
+    const { caps } = await macStart("/Applications/TextEdit.app", "com.apple.TextEdit", {
+      driverOptions: {
+        "appium:options": {
+          skipAppKill: false,
+          noReset: false,
+          appPath: "/Applications/TextEdit.app",
+          bundleId: "com.example.other",
+          showServerLogs: true,
+        },
+      },
+    });
+    assert.deepEqual(caps["appium:options"], { showServerLogs: true });
+    assert.equal(caps["appium:skipAppKill"], true);
+  });
+
+  it("leaves nested driverOptions alone for a macOS app that isn't running", async function () {
+    const { caps } = await macStart("com.apple.TextEdit", null, {
+      driverOptions: { "appium:options": { noReset: true } },
+    });
+    assert.deepEqual(caps["appium:options"], { noReset: true });
   });
 
   it("doesn't warn about ignored env when the macOS attach step's env is empty", async function () {

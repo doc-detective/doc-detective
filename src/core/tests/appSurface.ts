@@ -1380,10 +1380,21 @@ async function startAppSurface({
     const capabilities = platformDriver.buildCapabilities(descriptor, appId);
     // Before the attach caps below, so driverOptions can't undo them.
     Object.assign(capabilities, descriptor.driverOptions ?? {});
+    // Set a cap the run relies on, and drop any `appium:options` copy, which
+    // Appium would otherwise prefer over the flat one.
+    const enforce = (key: string, value: unknown) => {
+      const nested = capabilities["appium:options"];
+      if (nested && typeof nested === "object") {
+        capabilities["appium:options"] = { ...nested };
+        delete capabilities["appium:options"][key];
+      }
+      if (value === undefined) delete capabilities[`appium:${key}`];
+      else capabilities[`appium:${key}`] = value;
+    };
     // No idle expiry on Windows: Appium ends an idle session with
     // deleteSession, and NovaWindows then closes the window, even one the run
     // attached to. The run ends every session itself.
-    if (platform === "windows") capabilities["appium:newCommandTimeout"] = 0;
+    if (platform === "windows") enforce("newCommandTimeout", 0);
     // ADR 01273: notice an app that's already running, so the run never
     // closes or restarts it. Only a positive match counts; a failed probe
     // keeps the old behavior.
@@ -1402,10 +1413,10 @@ async function startAppSurface({
         // Mac2 relaunches the app at session start unless noReset, and
         // terminates it at session end unless skipAppKill (bundle id only).
         attached = true;
-        delete capabilities["appium:appPath"];
-        capabilities["appium:bundleId"] = bundleId;
-        capabilities["appium:noReset"] = true;
-        capabilities["appium:skipAppKill"] = true;
+        enforce("appPath", undefined);
+        enforce("bundleId", bundleId);
+        enforce("noReset", true);
+        enforce("skipAppKill", true);
       }
     }
     try {
