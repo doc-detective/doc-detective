@@ -122,3 +122,29 @@ export function eventsToSteps(events: RecorderEvent[]): any[] {
   // Input into an empty field that ended empty has nothing to replay.
   return steps.filter((s) => !(s.type && s.type.keys.length === 0));
 }
+
+/**
+ * The password variables a spec's `type` steps type, in first-use order
+ * (ADR 01272). Every name the recorder writes contains `PASSWORD`.
+ * Self-contained: the Recorder window gets it with `.toString()`.
+ */
+export function passwordVariables(spec: any): string[] {
+  const names: string[] = [];
+  for (const test of spec?.tests || [])
+    for (const step of test?.steps || [])
+      for (const key of [].concat(step?.type?.keys ?? [])) {
+        const m = typeof key === "string" ? /^\$([A-Z0-9_]*PASSWORD[A-Z0-9_]*)$/.exec(key) : null;
+        if (m && !names.includes(m[1])) names.push(m[1]);
+      }
+  return names;
+}
+
+/** What to tell the user about the variables the saved test types. Empty for none. */
+export function variablesNotice(names: string[]): string {
+  if (!names.length) return "";
+  const q = names.map((n) => "`" + n + "`");
+  const list = q.length < 3 ? q.join(" and ") : `${q.slice(0, -1).join(", ")}, and ${q[q.length - 1]}`;
+  return names.length === 1
+    ? `Set ${list} before you run the test. The recording kept no password, so its step types that variable. Set it in your shell or in the project's \`.env\` file.`
+    : `Set ${list} before you run the test. The recording kept no passwords, so their steps type those variables. Set them in your shell or in the project's \`.env\` file.`;
+}

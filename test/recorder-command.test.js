@@ -86,7 +86,252 @@ describe("record command", function () {
     const d = deps(fakeRunner([EVENTS]));
     const output = path.join(dir, "out.spec.json");
     await runRecording({ url: "http://a/", output, json: true }, d);
-    assert.deepEqual(JSON.parse(d.state.out), { output, steps: 2 });
+    assert.deepEqual(JSON.parse(d.state.out), { output, steps: 2, variables: [] });
+  });
+
+  describe("password variables (ADR 01272)", function () {
+    const PW = [
+      { type: "navigate", url: "http://a/" },
+      { type: "input", locator: { elementId: "pw" }, value: "", password: true, field: { id: "pw" } },
+      { type: "input", locator: { elementId: "confirmPassword" }, value: "", password: true, field: { id: "confirmPassword" } },
+    ];
+
+    it("names the variables to set on stderr, even with --quiet, and in --json", async function () {
+      const d = deps(fakeRunner([PW]));
+      const output = path.join(dir, "o.json");
+      assert.equal(await runRecording({ url: "http://a/", output, quiet: true, json: true }, d), 0);
+      assert.deepEqual(JSON.parse(d.state.out), { output, steps: 3, variables: ["PASSWORD", "CONFIRM_PASSWORD"] });
+      assert.equal(
+        d.state.err,
+        "Set `PASSWORD` and `CONFIRM_PASSWORD` before you run the test. The recording kept no passwords, so their steps type those variables. Set them in your shell or in the project's `.env` file.\n"
+      );
+    });
+
+    it("words the notice for one variable, and joins three", async function () {
+      const { variablesNotice } = await import("../dist/recorder/steps.js");
+      assert.equal(
+        variablesNotice(["PASSWORD"]),
+        "Set `PASSWORD` before you run the test. The recording kept no password, so its step types that variable. Set it in your shell or in the project's `.env` file."
+      );
+      assert.match(variablesNotice(["A", "B", "C"]), /^Set `A`, `B`, and `C` before you run the test\./);
+      assert.equal(variablesNotice([]), "");
+    });
+  });
+
+  describe("recording an app (ADR 01272)", function () {
+    const CHARMAP = "C:\\Windows\\System32\\charmap.exe";
+    const el = (role, name, text, id) => ({ role, name, text, id, bounds: { x: 0, y: 0, width: 10, height: 10 } });
+    const SELECT = { event: "click", x: 5, y: 5, element: el("Button", "Select", "Select", "103") };
+    const TYPED = { event: "input", value: "!abc\r", element: el("Edit", "Characters to copy :", "!abc", "104") };
+
+    function fakeEngine({ startFails, target = { platform: "windows", handles: [11] } } = {}) {
+      const calls = { start: [], opened: [], ran: [], closed: 0, targets: 0 };
+      const surfaces = [];
+      const engine = {
+        surfaces: () => surfaces,
+        start: async (s) => {
+          calls.start.push(s);
+          if (startFails) return { status: "FAIL", description: startFails };
+          const name = target.platform === "android" ? "settings" : "charmap";
+          surfaces.push({ name, kind: "app", platform: target.platform });
+          return { status: "PASS", description: "", name };
+        },
+        openPage: async (url) => {
+          calls.opened.push(url);
+          surfaces.push({ name: "chrome", kind: "browser", platform: "browser" });
+          return { status: "PASS", description: "", name: "chrome" };
+        },
+        run: async (step) => (calls.ran.push(step), { status: "PASS", description: "" }),
+        pageSource: async () => "<Window/>",
+        find: async () => [],
+        execute: async () => [],
+        screenshot: async () => {},
+        appTarget: async () => (calls.targets++, typeof target === "function" ? target(calls.targets) : target),
+        close: async () => calls.closed++,
+      };
+      return { engine, calls };
+    }
+    // Emits `ready`, then the scripted events, as the helpers do.
+    function fakeCapture(events = [SELECT, TYPED], { failBeforeReady, failAfter } = {}) {
+      const calls = { targets: [], log: [], windows: [] };
+      const startCapture = async (target, { onEvent }) => {
+        calls.targets.push(target);
+        if (failBeforeReady !== undefined) {
+          if (failBeforeReady) onEvent({ event: "error", message: failBeforeReady });
+          throw new Error(failBeforeReady || "no hooks");
+        }
+        onEvent({ event: "ready" });
+        for (const e of events) onEvent(e);
+        if (failAfter) setTimeout(() => onEvent({ event: "error", message: "Couldn't keep recording: the recorder exited with code 1." }), 5);
+        return {
+          pause: () => calls.log.push("pause"),
+          resume: () => calls.log.push("resume"),
+          setWindows: (h) => calls.windows.push(h),
+          stop: async () => calls.log.push("stop"),
+        };
+      };
+      return { startCapture, calls };
+    }
+    const appDeps = (engine, capture, extra = {}) =>
+      deps(null, {
+        createEngine: async () => engine,
+        startCapture: capture.startCapture,
+        hostPlatform: "win32",
+        windowsPollMs: 5,
+        ...extra,
+      });
+
+    it("starts the app, records it, and saves startSurface and the recorded steps", async function () {
+      const { engine, calls } = fakeEngine();
+      const capture = fakeCapture();
+      const d = appDeps(engine, capture);
+      const output = path.join(dir, "app.spec.json");
+      assert.equal(await runRecording({ app: CHARMAP, output }, d), 0);
+      assert.deepEqual(calls.start.map(({ timeout, ...s }) => s), [{ app: CHARMAP }]);
+      assert.deepEqual(capture.calls.targets, [{ platform: "windows", handles: [11] }]);
+      assert.deepEqual(JSON.parse(fs.readFileSync(output, "utf8")), {
+        tests: [
+          {
+            description: "Recorded from `charmap`",
+            steps: [{ startSurface: { app: CHARMAP } }, { click: { elementId: "103" } }, { type: { keys: "!abc", elementId: "104" } }],
+          },
+        ],
+      });
+      assert.equal(d.state.err, "Recording. Use the app, then press Enter here or close the app to stop.\n");
+      assert.equal(d.state.out, `Saved 3 steps to \`${output}\`. Run them with \`npx doc-detective run ${output}\`.\n`);
+      assert.ok(capture.calls.log.includes("stop"));
+      assert.equal(calls.closed, 1);
+    });
+
+    it("records an Android app on an emulator and gates the test to android", async function () {
+      const { engine, calls } = fakeEngine({ target: { platform: "android", serial: "emulator-5554", device: "Pixel_8" } });
+      const tap = { event: "click", x: 400, y: 680, element: el("android.widget.TextView", null, "Network & internet", "android:id/title") };
+      const capture = fakeCapture([tap]);
+      const d = appDeps(engine, capture, { hostPlatform: "linux" });
+      const output = path.join(dir, "a.spec.json");
+      const code = await runRecording({ app: "com.android.settings", platform: "android", device: "Pixel_8", output, yes: true }, d);
+      assert.equal(code, 0);
+      const surface = { app: "com.android.settings", device: { platform: "android", name: "Pixel_8" } };
+      assert.deepEqual(calls.start.map(({ timeout, ...s }) => s), [surface]);
+      assert.equal(capture.calls.targets[0].serial, "emulator-5554");
+      assert.deepEqual(JSON.parse(fs.readFileSync(output, "utf8")).tests[0], {
+        description: "Recorded from `settings`",
+        runOn: [{ platforms: "android" }],
+        steps: [{ startSurface: surface }, { click: { elementId: "android:id/title" } }],
+      });
+    });
+
+    for (const [name, args, host, message] of [
+      ["no URL or app", {}, "win32", "Couldn't start recording: give a URL or `--app`."],
+      ["--device without --app", { url: "http://a/", device: "Pixel_8" }, "win32", "Couldn't start recording: `--device` and `--platform` need `--app`."],
+      ["--platform without --app", { url: "http://a/", platform: "android" }, "win32", "Couldn't start recording: `--device` and `--platform` need `--app`."],
+      ["--app on macOS", { app: "com.apple.TextEdit" }, "darwin", "Couldn't start recording: recording an app works on Windows and on Android emulators."],
+      ["--app on Linux", { app: "gedit" }, "linux", "Couldn't start recording: recording an app works on Windows and on Android emulators."],
+      ["--platform ios", { app: "com.example.notes", platform: "ios", device: "iPhone 16" }, "darwin", "Couldn't start recording: recording an app works on Windows and on Android emulators."],
+    ])
+      it(`refuses ${name} with exit 2, before starting anything`, async function () {
+        let created = false;
+        const d = deps(fakeRunner([]), { createEngine: async () => (created = true), hostPlatform: host });
+        assert.equal(await runRecording({ output: path.join(dir, "o.json"), ...args }, d), 2);
+        assert.equal(d.state.err, message + "\n");
+        assert.equal(created, false);
+        assert.equal(d.state.opts, null, "no browser");
+      });
+
+    it("exits 2 with startSurface's own message when the app can't start", async function () {
+      const { engine, calls } = fakeEngine({ startFails: 'Couldn\'t launch app "nope.exe": not found.' });
+      const d = appDeps(engine, fakeCapture());
+      assert.equal(await runRecording({ app: "nope.exe", output: path.join(dir, "o.json") }, d), 2);
+      assert.equal(d.state.err, 'Couldn\'t launch app "nope.exe": not found.\n');
+      assert.equal(calls.closed, 1);
+    });
+
+    it("exits 2 when the Windows recorder can't start: no display", async function () {
+      const { engine } = fakeEngine();
+      const d = appDeps(engine, fakeCapture([], { failBeforeReady: "Couldn't install the mouse hook." }));
+      assert.equal(await runRecording({ app: CHARMAP, output: path.join(dir, "o.json") }, d), 2);
+      assert.equal(d.state.err, `Couldn't record \`${CHARMAP}\`: recording an app needs a display, and none is available.\n`);
+    });
+
+    it("exits 2 with the Android capture's message when the touchscreen can't be read", async function () {
+      const { engine } = fakeEngine({ target: { platform: "android", serial: "emulator-5554", device: "Pixel_8" } });
+      const message = "Couldn't record on `Pixel_8`: Doc Detective couldn't read the emulator's touchscreen.";
+      const d = appDeps(engine, fakeCapture([], { failBeforeReady: message }));
+      assert.equal(await runRecording({ app: "com.android.settings", platform: "android", output: path.join(dir, "o.json") }, d), 2);
+      assert.equal(d.state.err, message + "\n");
+    });
+
+    it("keeps the steps when the recorder stops mid-recording", async function () {
+      const { engine } = fakeEngine();
+      const d = appDeps(engine, fakeCapture([SELECT], { failAfter: true }), { waitForStop: () => new Promise(() => {}) });
+      const output = path.join(dir, "o.json");
+      assert.equal(await runRecording({ app: CHARMAP, output, quiet: true }, d), 0);
+      assert.equal(d.state.err, `Couldn't keep recording \`${CHARMAP}\`: the recorder stopped. The steps so far are kept.\n`);
+      assert.equal(JSON.parse(fs.readFileSync(output, "utf8")).tests[0].steps.length, 2);
+    });
+
+    it("says once when a click lands in an elevated window", async function () {
+      const { engine } = fakeEngine();
+      const d = appDeps(engine, fakeCapture([{ event: "elevated", window: "Registry Editor" }, SELECT]));
+      await runRecording({ app: CHARMAP, output: path.join(dir, "o.json"), quiet: true }, d);
+      assert.equal(
+        d.state.err,
+        "Couldn't record clicks in `Registry Editor`: it runs as administrator and Doc Detective doesn't. Run the terminal as administrator to record it.\n"
+      );
+    });
+
+    it("stops when the app's windows close, and resends changed windows to the helper", async function () {
+      const { engine } = fakeEngine({ target: (n) => ({ platform: "windows", handles: n === 1 ? [11] : n === 2 ? [11, 12] : [] }) });
+      const capture = fakeCapture();
+      const d = appDeps(engine, capture, { waitForStop: () => new Promise(() => {}) });
+      assert.equal(await runRecording({ app: CHARMAP, output: path.join(dir, "o.json") }, d), 0);
+      assert.deepEqual(capture.calls.windows, [[11, 12]]);
+    });
+
+    it("names the variable a password field types", async function () {
+      const { engine } = fakeEngine();
+      const secret = { event: "input", password: true, element: el("Edit", "Admin key", null, "104") };
+      const d = appDeps(engine, fakeCapture([secret]));
+      const output = path.join(dir, "o.json");
+      await runRecording({ app: CHARMAP, output, json: true, quiet: true }, d);
+      assert.deepEqual(JSON.parse(d.state.out).variables, ["PASSWORD"]);
+      assert.match(d.state.err, /^Set `PASSWORD` before you run the test\./);
+      assert.deepEqual(JSON.parse(fs.readFileSync(output, "utf8")).tests[0].steps[1], { type: { keys: "$PASSWORD", elementId: "104" } });
+    });
+
+    it("opens the Recorder window, and pauses the capture while Run and add runs a step", async function () {
+      const { engine, calls } = fakeEngine();
+      const capture = fakeCapture([]);
+      let resolveSaved;
+      const saved = new Promise((r) => (resolveSaved = r));
+      let editorOptions;
+      const editor = { url: "http://127.0.0.1:1/?token=t", events: [], addEvents: (e) => editor.events.push(...e), takePickRequest: () => false, draft: () => null, saved, close: async () => (editor.closed = true) };
+      const SAVED = { tests: [{ steps: [{ startSurface: { app: CHARMAP } }, { find: "Select" }] }] };
+      const d = appDeps(engine, capture, {
+        interactive: true,
+        waitForStop: () => new Promise(() => {}),
+        startEditor: async (options) => {
+          editorOptions = options;
+          setTimeout(async () => {
+            const response = await options.inspect.handle({ op: "do", step: { find: "Select" } });
+            assert.equal(response.ok, true);
+            resolveSaved(SAVED);
+          }, 10);
+          return editor;
+        },
+        openWindow: async (url) => (calls.window = url, async () => (calls.windowClosed = true)),
+      });
+      const output = path.join(dir, "o.json");
+      assert.equal(await runRecording({ app: CHARMAP, output }, d), 0);
+      assert.equal(editorOptions.recording, true);
+      assert.equal(calls.window, editor.url);
+      assert.equal(calls.windowClosed, true);
+      assert.deepEqual(calls.ran, [{ find: "Select" }]);
+      assert.deepEqual(capture.calls.log.slice(0, 2), ["pause", "resume"]);
+      assert.deepEqual(JSON.parse(fs.readFileSync(output, "utf8")).tests[0].steps, SAVED.tests[0].steps);
+      assert.equal(JSON.parse(fs.readFileSync(output, "utf8")).tests[0].description, "Recorded from `charmap`");
+      assert.match(d.state.err, /^Recording\. Use the app, and edit the test in the Recorder window\. Save there, or press Enter here, to finish\.\n/);
+    });
   });
 
   it("lets an interactive user deselect steps before saving", async function () {
@@ -265,8 +510,15 @@ describe("record command", function () {
   it("is registered on the CLI", async function () {
     const { execFileSync } = await import("node:child_process");
     const out = execFileSync(process.execPath, ["bin/doc-detective.js", "record", "--help"], { encoding: "utf8" });
-    assert.match(out, /doc-detective record \[options\] <url>/);
+    assert.match(out, /doc-detective record \[options\] \[url\]/);
     assert.match(out, /--replay/);
+    assert.match(out, /--app <app>/);
+    assert.match(out, /--device <name>/);
+    assert.match(out, /--platform <platform>/);
+    const { spawnSync } = await import("node:child_process");
+    const bad = spawnSync(process.execPath, ["bin/doc-detective.js", "record", "--app", "x", "--platform", "web"], { encoding: "utf8" });
+    assert.equal(bad.status, 2);
+    assert.match(bad.stderr, /error: option '--platform <platform>' argument 'web' is invalid\. Allowed choices are android, ios\./);
   });
 
   it("replays the saved spec with --replay and returns its exit code", async function () {

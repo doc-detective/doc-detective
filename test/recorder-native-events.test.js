@@ -1,7 +1,7 @@
 // Native recorder events -> RecorderEvents -> steps (ADR 01272).
 import assert from "node:assert/strict";
 
-let createEventConverter, eventsToSteps, parsePageSource;
+let createEventConverter, eventsToSteps, parsePageSource, flatten;
 
 const ANDROID = `<?xml version="1.0" encoding="UTF-8"?><hierarchy rotation="0">
   <android.widget.FrameLayout class="android.widget.FrameLayout" bounds="[0,0][1080,2400]">
@@ -19,33 +19,53 @@ describe("native recorder events", function () {
   before(async function () {
     ({ createEventConverter } = await import("../dist/recorder/native/convert.js"));
     ({ eventsToSteps } = await import("../dist/recorder/steps.js"));
-    ({ parsePageSource } = await import("../dist/recorder/inspect/tree.js"));
+    ({ parsePageSource, flatten } = await import("../dist/recorder/inspect/tree.js"));
   });
 
   const el = (role, name, text, id, bounds = { x: 0, y: 0, width: 10, height: 10 }) => ({ role, name, text, id, bounds });
-  const run = (events, options = {}) => {
-    const convert = createEventConverter({ tree: () => [], ...options });
-    return eventsToSteps(events.map(convert).filter(Boolean));
+  // The runner's find, over the elements on a fake screen.
+  const finder = (screen) => async (locator) =>
+    screen
+      .filter((n) =>
+        locator.elementId !== undefined ? n.id === locator.elementId
+        : locator.elementText !== undefined ? n.text === locator.elementText
+        : locator.elementAria !== undefined ? n.name === locator.elementAria
+        : false
+      )
+      .map((n) => ({ ...n.bounds, role: n.role }));
+  const run = async (events, { screen = [], ...options } = {}) => {
+    const convert = createEventConverter({ find: finder(screen), ...options });
+    const out = [];
+    for (const e of events) out.push(await convert(e));
+    return eventsToSteps(out.filter(Boolean));
   };
 
-  it("turns a Windows click into a click on its AutomationId", function () {
-    assert.deepEqual(run([{ event: "click", x: 5, y: 5, element: el("Button", "Select", "Select", "103") }]), [
+  it("turns a Windows click into a click on its AutomationId", async function () {
+    assert.deepEqual(await run([{ event: "click", x: 5, y: 5, element: el("Button", "Select", "Select", "103") }]), [
       { click: { elementId: "103" } },
     ]);
   });
 
-  it("names an Android row by its text when its id repeats", function () {
+  it("names an Android row by its text when its id repeats", async function () {
     const tree = parsePageSource(ANDROID, "android");
     const element = el("android.widget.TextView", null, "Network & internet", "android:id/title", { x: 180, y: 650, width: 520, height: 70 });
-    assert.deepEqual(run([{ event: "click", x: 400, y: 680, element }], { tree: () => tree }), [
+    assert.deepEqual(await run([{ event: "click", x: 400, y: 680, element }], { tree: () => tree, screen: flatten(tree) }), [
       { click: { elementText: "Network & internet" } },
     ]);
   });
 
-  it("collapses input to the final value, trims a trailing CR or LF, and folds Enter in", function () {
+  it("skips a locator whose one match isn't the element itself", async function () {
+    const element = el("Button", "OK", "OK", "1", { x: 0, y: 0, width: 10, height: 10 });
+    const elsewhere = el("Button", "Other", "Other", "1", { x: 50, y: 50, width: 10, height: 10 });
+    assert.deepEqual(await run([{ event: "click", x: 5, y: 5, element }], { screen: [elsewhere, { ...element, id: null }] }), [
+      { click: { elementAria: "OK" } },
+    ]);
+  });
+
+  it("collapses input to the final value, trims a trailing CR or LF, and folds Enter in", async function () {
     const field = (text) => el("Edit", "Characters to copy :", text, "104");
     assert.deepEqual(
-      run([
+      await run([
         { event: "input", value: "!a", element: field("!a") },
         { event: "input", value: "!abc\r\n", element: field("!abc\r\n") },
         { event: "key", key: "Enter", element: field("!abc") },
@@ -54,23 +74,23 @@ describe("native recorder events", function () {
     );
   });
 
-  it("never finds a field by the text typed into it", function () {
+  it("never finds a field by the text typed into it", async function () {
     const element = el("Edit", null, "hello", null);
-    assert.deepEqual(run([{ event: "input", value: "hello", element }]), []);
+    assert.deepEqual(await run([{ event: "input", value: "hello", element }]), []);
   });
 
-  it("types a variable for a password field, which carries no value", function () {
-    const convert = createEventConverter({ tree: () => [] });
-    const event = convert({ event: "input", password: true, element: el("android.widget.EditText", "Device password", null, "com.android.settings:id/password_entry") });
+  it("types a variable for a password field, which carries no value", async function () {
+    const convert = createEventConverter({ find: finder([]) });
+    const event = await convert({ event: "input", password: true, element: el("android.widget.EditText", "Device password", null, "com.android.settings:id/password_entry") });
     assert.equal("value" in event && event.value, "");
     assert.equal(event.password, true);
     assert.deepEqual(event.field, { id: "com.android.settings:id/password_entry", name: "Device password" });
     assert.deepEqual(eventsToSteps([event]), [{ type: { keys: "$PASSWORD", elementId: "com.android.settings:id/password_entry" } }]);
   });
 
-  it("clears a field that held text before the user typed", function () {
+  it("clears a field that held text before the user typed", async function () {
     const field = el("android.widget.EditText", null, "wifi", "com.android.settings:id/search");
-    assert.deepEqual(run([{ event: "input", value: "wifi calling", before: 4, element: field }]), [
+    assert.deepEqual(await run([{ event: "input", value: "wifi calling", before: 4, element: field }]), [
       {
         type: {
           keys: ["$DELETE$", "$DELETE$", "$DELETE$", "$DELETE$", "$BACKSPACE$", "$BACKSPACE$", "$BACKSPACE$", "$BACKSPACE$", "wifi calling"],
@@ -80,9 +100,9 @@ describe("native recorder events", function () {
     ]);
   });
 
-  it("clears what an earlier recorded edit left in a field", function () {
+  it("clears what an earlier recorded edit left in a field", async function () {
     const field = (text) => el("Edit", "Name", text, "7");
-    const steps = run([
+    const steps = await run([
       { event: "input", value: "ab", element: field("ab") },
       { event: "click", x: 1, y: 1, element: el("Button", "OK", "OK", "1") },
       { event: "input", value: "abc", element: field("abc") },
@@ -90,20 +110,20 @@ describe("native recorder events", function () {
     assert.deepEqual(steps[2], { type: { keys: ["$DELETE$", "$DELETE$", "$BACKSPACE$", "$BACKSPACE$", "abc"], elementId: "7" } });
   });
 
-  it("presses a key with no locator when no field has focus", function () {
-    assert.deepEqual(run([{ event: "key", key: "Escape", element: null }]), [{ type: { keys: "$ESCAPE$" } }]);
+  it("presses a key with no locator when no field has focus", async function () {
+    assert.deepEqual(await run([{ event: "key", key: "Escape", element: null }]), [{ type: { keys: "$ESCAPE$" } }]);
   });
 
-  it("notes a tap checked against the screen before it", function () {
-    assert.deepEqual(run([{ event: "click", x: 5, y: 5, stale: true, element: el("Button", "OK", "OK", "1") }]), [
+  it("notes a tap checked against the screen before it", async function () {
+    assert.deepEqual(await run([{ event: "click", x: 5, y: 5, stale: true, element: el("Button", "OK", "OK", "1") }]), [
       { description: "Checked against the screen before this tap.", click: { elementId: "1" } },
     ]);
   });
 
-  it("names the surface on every element step when asked", function () {
+  it("names the surface on every element step when asked", async function () {
     const surface = () => ({ app: "charmap" });
     assert.deepEqual(
-      run(
+      await run(
         [
           { event: "click", x: 5, y: 5, element: el("Button", "Select", "Select", "103") },
           { event: "input", value: "x", element: el("Edit", "Characters to copy :", "x", "104") },
@@ -117,9 +137,9 @@ describe("native recorder events", function () {
     );
   });
 
-  it("ignores events that aren't steps", function () {
-    const convert = createEventConverter({ tree: () => [] });
+  it("ignores events that aren't steps", async function () {
+    const convert = createEventConverter({ find: finder([]) });
     for (const event of [{ event: "ready" }, { event: "elevated", window: "Registry Editor" }, { event: "error", message: "x" }])
-      assert.equal(convert(event), null);
+      assert.equal(await convert(event), null);
   });
 });

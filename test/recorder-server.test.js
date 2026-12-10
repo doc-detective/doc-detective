@@ -194,7 +194,19 @@ describe("recorder editor server", function () {
 
   it("serves the hit test for the page", async function () {
     const recorder = await (await fetch(new URL("/recorder.js", editor.url))).text();
-    for (const fn of ["flatten", "hitTest"]) assert.match(recorder, new RegExp(`var ${fn} =`));
+    for (const fn of ["flatten", "hitTest", "passwordVariables", "variablesNotice"]) assert.match(recorder, new RegExp(`var ${fn} =`));
+  });
+
+  it("reports an app recording as inspect mode that's recording (ADR 01272)", async function () {
+    const inspect = { surfaces: () => [], handle: async () => ({ ok: true, result: {} }) };
+    const server = await startEditorServer({ output: "/work/recording.spec.json", inspect, recording: true });
+    try {
+      const state = await (await fetch(new URL("/api/state", server.url), { headers: { "x-dd-token": server.token } })).json();
+      assert.equal(state.mode, "inspect");
+      assert.equal(state.recording, true);
+    } finally {
+      await server.close();
+    }
   });
 
   it("gives the page the session's locator keys", async function () {

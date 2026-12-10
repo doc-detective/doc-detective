@@ -4,7 +4,7 @@ import http from "node:http";
 import fs from "node:fs";
 import crypto from "node:crypto";
 import { fileURLToPath } from "node:url";
-import { eventsToSteps } from "./steps.js";
+import { eventsToSteps, passwordVariables, variablesNotice } from "./steps.js";
 import { suggestUses, actionsFor } from "./suggest.js";
 import { flatten, hitTest, LOCATOR_KEYS } from "./inspect/tree.js";
 import { validate } from "../common/src/validate.js";
@@ -25,6 +25,8 @@ const readPage = (name: string) => {
 // The page's copy of the recorder helpers, as classic-script globals.
 const RECORDER_JS =
   `var eventsToSteps = ${eventsToSteps.toString()};\n` +
+  `var passwordVariables = ${passwordVariables.toString()};\n` +
+  `var variablesNotice = ${variablesNotice.toString()};\n` +
   `var suggestUses = ${suggestUses.toString()};\n` +
   `var actionsFor = ${actionsFor.toString()};\n` +
   `var flatten = ${flatten.toString()};\n` +
@@ -53,10 +55,13 @@ export function saveProblem(spec: any): string | null {
 export async function startEditorServer({
   output,
   inspect,
+  recording,
 }: {
   output: string;
   // `doc-detective inspect`'s session (ADR 01271), answering `/api/inspect`.
   inspect?: { handle(request: any): Promise<any>; surfaces(): any[] };
+  // `record --app` (ADR 01272): the inspect session, plus recorded events.
+  recording?: boolean;
 }): Promise<EditorServer> {
   const token = crypto.randomBytes(24).toString("hex");
   const tokenBuf = Buffer.from(token);
@@ -124,7 +129,7 @@ export async function startEditorServer({
           res,
           200,
           inspect
-            ? { mode: "inspect", events, pick, output, recording: false, surfaces: inspect.surfaces() }
+            ? { mode: "inspect", events, pick, output, recording: !!recording, surfaces: inspect.surfaces() }
             : { mode: "record", events, pick, output, recording: true }
         );
       case "/api/screenshot": {
