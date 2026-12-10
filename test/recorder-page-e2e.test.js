@@ -119,8 +119,11 @@ describe("Recorder page end to end", function () {
             if (r.step.startSurface) list.push({ name: "notes", kind: "app", platform: "windows" });
             kept.push(r.step);
             return { ok: true, result: { status: "PASS", index: kept.length - 1 } };
-          case "steps":
-            return { ok: true, result: { tests: [{ steps: kept }] } };
+          case "steps": {
+            // Like the real session: with two surfaces, earlier element steps name theirs.
+            const steps = list.length < 2 ? kept : kept.map((s) => (s.click && !s.click.surface ? { click: { ...s.click, surface: { app: "charmap" } } } : s));
+            return { ok: true, result: { tests: [{ steps }] } };
+          }
           case "save":
             return { ok: true, result: { output: "/work/inspection.spec.json", steps: r.spec.tests[0].steps.length } };
           default:
@@ -195,6 +198,8 @@ describe("Recorder page end to end", function () {
       await (await runner.$("#save")).click();
       const saved = await editor.saved;
       assert.deepEqual(saved.tests[0].steps.map((s) => Object.keys(s)[0]), ["startSurface", "click", "startSurface"]);
+      // The second surface tags the earlier element step in what's saved, too.
+      assert.deepEqual(saved.tests[0].steps[1], { click: { elementId: "103", surface: { app: "charmap" } } });
       assert.deepEqual(requests.find((r) => r.op === "save").spec, saved);
       await until(async () => /Saved 3 steps/.test(await statusText()));
     } finally {

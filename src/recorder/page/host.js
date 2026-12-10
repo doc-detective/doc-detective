@@ -149,6 +149,25 @@ function onSurface(step) {
   return step;
 }
 
+// Once a second surface starts, the session tags earlier element steps with
+// their surface. Copy those tags onto the editor's steps, keeping the user's
+// edits, but only while the two step lists still line up one-to-one.
+function syncSurfaceTags(kept) {
+  const spec = editor.spec;
+  const steps = spec.tests?.[0]?.steps ?? [];
+  if (steps.length !== kept.length) return;
+  let changed = false;
+  steps.forEach((step, i) => {
+    const [action] = Object.keys(step);
+    const from = kept[i][action];
+    const to = step[action];
+    if (!from?.surface || !to || typeof to !== "object" || Array.isArray(to) || "surface" in to) return;
+    to.surface = from.surface;
+    changed = true;
+  });
+  if (changed) editor.spec = spec;
+}
+
 async function runAndAdd(action) {
   $("add").disabled = true;
   status(`Running: ${action.title}.`);
@@ -156,6 +175,7 @@ async function runAndAdd(action) {
     const { index } = await inspect({ op: "do", step: onSurface(structuredClone(action.step)) });
     const spec = await inspect({ op: "steps" });
     editor.addStep(spec.tests[0].steps[index]);
+    syncSurfaceTags(spec.tests[0].steps);
     status(`Added: ${action.title}.`);
     element = locator = target = chosen = null;
     render();
@@ -202,6 +222,7 @@ async function poll() {
     if (state.surfaces && JSON.stringify(state.surfaces) !== JSON.stringify(surfaces)) {
       const grew = state.surfaces.length > surfaces.length;
       surfaces = state.surfaces;
+      if (grew && mode === "inspect") syncSurfaceTags((await inspect({ op: "steps" })).tests[0].steps);
       // A surface that just started becomes the selected one, as it's the active one.
       if (grew || !surfaces.some((s) => s.name === surface?.name)) selectSurface(surfaces.at(-1));
       else renderSurfaces();
