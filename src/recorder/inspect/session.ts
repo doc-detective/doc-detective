@@ -10,6 +10,9 @@ import { saveProblem } from "../server.js";
 import { validate } from "../../common/src/validate.js";
 import { toEditorErrors } from "../../common/src/editor/model.js";
 
+export const existsMessage = (output: string) =>
+  `Couldn't save the inspection: \`${output}\` already exists. Choose another file with \`--output\`.`;
+
 export type InspectResponse = { ok: true; result: any } | { ok: false; message: string };
 
 export interface InspectSession {
@@ -57,6 +60,7 @@ export function createInspectSession({ engine, output }: { engine: InspectEngine
   let shots: string | null = null;
   let shotCount = 0;
   let closed = false;
+  let wrote = false;
 
   // Note surfaces a step started; the newest becomes active.
   const noteStarted = () => {
@@ -214,7 +218,15 @@ export function createInspectSession({ engine, output }: { engine: InspectEngine
       const problem = saveProblem(spec);
       if (problem) refuse(problem);
       await fs.promises.mkdir(path.dirname(output), { recursive: true });
-      await fs.promises.writeFile(output, JSON.stringify(spec, null, 2) + "\n");
+      // "wx" until this session has saved once: a file that appeared after the
+      // start is never overwritten, but a later save rewrites its own.
+      try {
+        await fs.promises.writeFile(output, JSON.stringify(spec, null, 2) + "\n", { flag: wrote ? "w" : "wx" });
+      } catch (error: any) {
+        if (error?.code === "EEXIST") refuse(existsMessage(output));
+        throw error;
+      }
+      wrote = true;
       return { output, steps: spec.tests.flatMap((t: any) => t?.steps || []).length };
     },
     close: async () => {
