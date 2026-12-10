@@ -299,6 +299,19 @@ describe("inspect session", function () {
     assert.match(await fail({ op: "save", spec: { tests: [{ steps: [{ goTo: 5 }] }] } }), /^Couldn't save: the test isn't valid\. /);
   });
 
+  it("won't overwrite an `--output` that appeared after it started, but rewrites its own save", async function () {
+    await session.open("http://a/");
+    fs.writeFileSync(output, "theirs");
+    assert.equal(
+      await fail({ op: "save" }),
+      `Couldn't save the inspection: \`${output}\` already exists. Choose another file with \`--output\`.`
+    );
+    assert.equal(fs.readFileSync(output, "utf8"), "theirs");
+    fs.rmSync(output);
+    assert.deepEqual(await ok({ op: "save" }), { output, steps: 1 });
+    assert.deepEqual(await ok({ op: "save" }), { output, steps: 1 });
+  });
+
   it("saves and cleans up without synchronous file calls", async function () {
     await session.open("http://a/");
     await ok({ op: "screenshot", surface: "chrome" });

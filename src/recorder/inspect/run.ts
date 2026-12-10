@@ -7,7 +7,7 @@ import readline from "node:readline";
 import type { Readable, Writable } from "node:stream";
 import type { InspectEngine } from "./engine.js";
 import type { EditorServer } from "../server.js";
-import { createInspectSession } from "./session.js";
+import { createInspectSession, existsMessage } from "./session.js";
 import { runStdio } from "./stdio.js";
 import { diag } from "../../cliOutput.js";
 
@@ -80,7 +80,7 @@ export async function runInspect(args: InspectArgv, deps: InspectDeps = defaultD
     return 2;
   }
   if (fs.existsSync(output)) {
-    deps.diag(`Couldn't save the inspection: \`${output}\` already exists. Choose another file with \`--output\`.`);
+    deps.diag(existsMessage(output));
     return 2;
   }
 
@@ -89,6 +89,7 @@ export async function runInspect(args: InspectArgv, deps: InspectDeps = defaultD
   // log, goes to stderr until the session ends.
   const stdout = deps.stdout;
   const write = stdout.write;
+  // Not a real stream: runStdio only calls `write`.
   const protocol = { write: (chunk: string) => write.call(stdout, chunk, "utf8") } as Writable;
   if (args.stdio) {
     const stderr = deps.stderr ?? process.stderr;
@@ -137,7 +138,7 @@ async function inspect(args: InspectArgv, deps: InspectDeps, output: string, pro
     const response = await session.handle({ op: "save", ...(spec ? { spec } : {}) });
     if (!response.ok) {
       deps.diag(response.message);
-      return 1;
+      return response.message === existsMessage(output) ? 2 : 1;
     }
     const { steps } = response.result;
     deps.log(

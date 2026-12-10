@@ -172,6 +172,22 @@ describe("inspect command", function () {
     assert.equal(d.stdout.write, writeBefore);
   });
 
+  it("without --stdio, an `--output` that appears during the session isn't overwritten, and exits 2", async function () {
+    const output = path.join(dir, "late.json");
+    const d = deps(fakeEngine(), { waitForEnter: () => Promise.resolve() });
+    const create = d.createEngine;
+    d.createEngine = async (options) => {
+      fs.writeFileSync(output, "theirs");
+      return create(options);
+    };
+    assert.equal(await runInspect({ url: "http://a/", output, quiet: true }, d), 2);
+    assert.equal(fs.readFileSync(output, "utf8"), "theirs");
+    assert.equal(
+      d.state.err.trim(),
+      `Couldn't save the inspection: \`${output}\` already exists. Choose another file with \`--output\`.`
+    );
+  });
+
   it("with --stdio and nothing to open, waits for a `start`", async function () {
     const engine = fakeEngine();
     const stdin = new PassThrough();
