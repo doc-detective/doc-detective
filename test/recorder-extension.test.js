@@ -48,6 +48,7 @@ describe("recorder extension build", function () {
       },
       runtime: { onMessage: { addListener: (fn) => (listener = fn) } },
       tabs: { sendMessage: async () => {} },
+      sidePanel: { setPanelBehavior: async () => {} },
     };
     const ctx = vm.createContext({ chrome, console: { error() {} } });
     vm.runInContext(fs.readFileSync("extension/background.js", "utf8"), ctx);
