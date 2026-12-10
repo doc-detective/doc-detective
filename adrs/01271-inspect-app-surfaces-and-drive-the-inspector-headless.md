@@ -86,7 +86,7 @@ Every platform maps onto one shape:
 | `text` | `Name` or `Value.Value` | `value` | `text` | `value` | text content |
 | `id` | `AutomationId` | `identifier` | `resource-id` | `name` | `id` |
 | `testId` | none | none | none | none | `data-testid` |
-| `bounds` | `BoundingRectangle` | `x`, `y`, `width`, `height` | `bounds` | `rect` | client rect |
+| `bounds` | `x`, `y`, `width`, `height` | `x`, `y`, `width`, `height` | `bounds` | `rect` | client rect |
 
 A `ref` names an element until the next step runs or the next `tree`. After that it's stale.
 
