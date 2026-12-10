@@ -12479,6 +12479,10 @@
     {
       "example": "sessions-runon-matrix",
       "page": "/reference/docs-as-tests/sessions-surfaces#matrix-locale-en-us-de-de"
+    },
+    {
+      "example": "structure-include-steps-with",
+      "page": "/reference/docs-as-tests/structure#reuse-steps-from-another-test"
     }
   ],
   "features.html-comment-statement": [
@@ -15769,6 +15773,14 @@
     {
       "example": "structure-include-imports-resolve-false",
       "page": "/reference/docs-as-tests/structure#resolveincludes-false-mdbook-and-mdx-import"
+    },
+    {
+      "example": "structure-include-steps",
+      "page": "/reference/docs-as-tests/structure#reuse-steps-from-another-test"
+    },
+    {
+      "example": "structure-include-steps-with",
+      "page": "/reference/docs-as-tests/structure#reuse-steps-from-another-test"
     },
     {
       "example": "structure-includes",
@@ -20969,6 +20981,14 @@
       "page": "/reference/docs-as-tests/structure#resolveincludes-false-mdbook-and-mdx-import"
     },
     {
+      "example": "structure-include-steps",
+      "page": "/reference/docs-as-tests/structure#reuse-steps-from-another-test"
+    },
+    {
+      "example": "structure-include-steps-with",
+      "page": "/reference/docs-as-tests/structure#reuse-steps-from-another-test"
+    },
+    {
       "example": "structure-includes",
       "page": "/reference/docs-as-tests/structure#include-a-shared-check-in-a-page"
     },
@@ -22967,6 +22987,14 @@
       "page": "/reference/docs-as-tests/structure#resolveincludes-false-mdbook-and-mdx-import"
     },
     {
+      "example": "structure-include-steps",
+      "page": "/reference/docs-as-tests/structure#reuse-steps-from-another-test"
+    },
+    {
+      "example": "structure-include-steps-with",
+      "page": "/reference/docs-as-tests/structure#reuse-steps-from-another-test"
+    },
+    {
       "example": "structure-includes",
       "page": "/reference/docs-as-tests/structure#include-a-shared-check-in-a-page"
     },
@@ -24925,6 +24953,24 @@
     {
       "example": "structure-users",
       "page": "/reference/docs-as-tests/structure#create-and-look-up-users"
+    }
+  ],
+  "includeSteps.path": [
+    {
+      "example": "structure-include-steps-with",
+      "page": "/reference/docs-as-tests/structure#reuse-steps-from-another-test"
+    }
+  ],
+  "includeSteps.testId": [
+    {
+      "example": "structure-include-steps-with",
+      "page": "/reference/docs-as-tests/structure#reuse-steps-from-another-test"
+    }
+  ],
+  "includeSteps.with": [
+    {
+      "example": "structure-include-steps-with",
+      "page": "/reference/docs-as-tests/structure#reuse-steps-from-another-test"
     }
   ],
   "loadCookie.directory": [
@@ -31033,6 +31079,14 @@
       "page": "/reference/docs-as-tests/structure#resolveincludes-false-mdbook-and-mdx-import"
     },
     {
+      "example": "structure-include-steps",
+      "page": "/reference/docs-as-tests/structure#reuse-steps-from-another-test"
+    },
+    {
+      "example": "structure-include-steps-with",
+      "page": "/reference/docs-as-tests/structure#reuse-steps-from-another-test"
+    },
+    {
       "example": "structure-includes",
       "page": "/reference/docs-as-tests/structure#include-a-shared-check-in-a-page"
     },
@@ -33615,6 +33669,14 @@
       "page": "/reference/docs-as-tests/structure#resolveincludes-false-mdbook-and-mdx-import"
     },
     {
+      "example": "structure-include-steps",
+      "page": "/reference/docs-as-tests/structure#reuse-steps-from-another-test"
+    },
+    {
+      "example": "structure-include-steps-with",
+      "page": "/reference/docs-as-tests/structure#reuse-steps-from-another-test"
+    },
+    {
       "example": "structure-includes",
       "page": "/reference/docs-as-tests/structure#include-a-shared-check-in-a-page"
     },
@@ -34615,6 +34677,14 @@
       "page": "/reference/docs-as-tests/structure#resolveincludes-false-mdbook-and-mdx-import"
     },
     {
+      "example": "structure-include-steps",
+      "page": "/reference/docs-as-tests/structure#reuse-steps-from-another-test"
+    },
+    {
+      "example": "structure-include-steps-with",
+      "page": "/reference/docs-as-tests/structure#reuse-steps-from-another-test"
+    },
+    {
       "example": "structure-includes",
       "page": "/reference/docs-as-tests/structure#include-a-shared-check-in-a-page"
     },
@@ -35045,6 +35115,18 @@
     {
       "example": "data-service-retry",
       "page": "/reference/docs-as-tests/data-control-flow#wait-for-a-service-then-echo-text-through-it"
+    }
+  ],
+  "step.includeSteps (object)": [
+    {
+      "example": "structure-include-steps-with",
+      "page": "/reference/docs-as-tests/structure#reuse-steps-from-another-test"
+    }
+  ],
+  "step.includeSteps (string)": [
+    {
+      "example": "structure-include-steps",
+      "page": "/reference/docs-as-tests/structure#reuse-steps-from-another-test"
     }
   ],
   "step.loadCookie (object)": [
@@ -38951,6 +39033,14 @@
       "page": "/reference/docs-as-tests/structure#resolveincludes-false-mdbook-and-mdx-import"
     },
     {
+      "example": "structure-include-steps",
+      "page": "/reference/docs-as-tests/structure#reuse-steps-from-another-test"
+    },
+    {
+      "example": "structure-include-steps-with",
+      "page": "/reference/docs-as-tests/structure#reuse-steps-from-another-test"
+    },
+    {
       "example": "structure-includes",
       "page": "/reference/docs-as-tests/structure#include-a-shared-check-in-a-page"
     },
@@ -41279,6 +41369,14 @@
       "page": "/reference/docs-as-tests/structure#resolveincludes-false-mdbook-and-mdx-import"
     },
     {
+      "example": "structure-include-steps",
+      "page": "/reference/docs-as-tests/structure#reuse-steps-from-another-test"
+    },
+    {
+      "example": "structure-include-steps-with",
+      "page": "/reference/docs-as-tests/structure#reuse-steps-from-another-test"
+    },
+    {
       "example": "structure-includes",
       "page": "/reference/docs-as-tests/structure#include-a-shared-check-in-a-page"
     },
@@ -43107,6 +43205,14 @@
     {
       "example": "structure-include-imports-resolve-false",
       "page": "/reference/docs-as-tests/structure#resolveincludes-false-mdbook-and-mdx-import"
+    },
+    {
+      "example": "structure-include-steps",
+      "page": "/reference/docs-as-tests/structure#reuse-steps-from-another-test"
+    },
+    {
+      "example": "structure-include-steps-with",
+      "page": "/reference/docs-as-tests/structure#reuse-steps-from-another-test"
     },
     {
       "example": "structure-includes",

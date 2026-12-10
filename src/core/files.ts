@@ -221,7 +221,7 @@ async function resolvePaths({
   // `path`/`directory` handling above; only the bare-string form needs this
   // separate list. Scoped to `isStep` so a coincidentally-named field nested
   // inside request/response data (not a step) is never mistaken for one.
-  const stepShorthandPathProperties = ["screenshot", "record", "checkFile"];
+  const stepShorthandPathProperties = ["screenshot", "record", "checkFile", "includeSteps"];
 
   function resolve(baseType: string, relativePath: string, filePath: string) {
     // If the path is an http:// or https:// URL, or a heretto: URI, return it
@@ -300,6 +300,8 @@ async function resolvePaths({
     // A `matrix` key can be named like a path key, such as `path`, but its
     // values are data, not paths (ADR 01240). Only a `{ file }` source is a
     // path, resolved against the file that declares it (ADR 01241).
+    // `includeSteps` `with` values are data too (ADR 01267).
+    if (property === "with") continue;
     if (property === "matrix") {
       for (const source of Object.values(object.matrix ?? {}) as any[]) {
         if (typeof source?.file === "string") source.file = resolve(relativePathBase, source.file, filePath);
@@ -410,4 +412,4 @@ async function resolvePaths({
   return object;
 }
 
-export { readFile, parseFileContent, locationOf, resolvePaths };
+export { readFile, parseFileContent, locationOf, resolvePaths, reason };

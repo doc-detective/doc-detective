@@ -1,0 +1,22 @@
+{
+  "tests": [
+    {
+      "testId": "set-session",
+      "description": "Set the named cookie. `with` gives its name and value.",
+      "steps": [
+        {
+          "goTo": "http://localhost:8092/cookies/set/$$with.name/$$with.value"
+        }
+      ]
+    },
+    {
+      "testId": "open-cookies",
+      "description": "Open the cookies page.",
+      "steps": [
+        {
+          "goTo": "http://localhost:8092/cookies"
+        }
+      ]
+    }
+  ]
+}

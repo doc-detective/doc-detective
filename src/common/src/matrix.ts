@@ -7,10 +7,18 @@ type Scalar = string | number | boolean;
 type MatrixValue = Scalar | { [key: string]: any };
 export type MatrixCombination = Record<string, MatrixValue>;
 
-const REFERENCE = /\$\$matrix\.([A-Za-z0-9_]+)((?:\.[A-Za-z0-9_]+)*)/g;
-const WHOLE_REFERENCE = new RegExp(`^${REFERENCE.source}$`);
-const UNSAFE_KEYS = new Set(["__proto__", "constructor", "prototype"]);
-
+// `$$matrix.<key>`, or `$$with.<key>` for includeSteps (ADR 01267): the same
+// rules under another namespace.
+// Compiled once per namespace. matchAll and replace reset a global regex's
+// lastIndex, and `whole` isn't global, so sharing them is safe.
+const compiled = new Map<string, { reference: RegExp; whole: RegExp }>();
+function patterns(namespace: string) {
+  if (!compiled.has(namespace)) {
+    const source = `\\$\\$${namespace}\\.([A-Za-z0-9_]+)((?:\\.[A-Za-z0-9_]+)*)`;
+    compiled.set(namespace, { reference: new RegExp(source, "g"), whole: new RegExp(`^${source}$`) });
+  }
+  return compiled.get(namespace)!;
+}
 const isObject = (value: unknown): value is Record<string, any> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
@@ -18,15 +26,16 @@ function walkStrings(value: any, visit: (text: string) => void): void {
   if (typeof value === "string") visit(value);
   else if (Array.isArray(value)) value.forEach((item) => walkStrings(item, visit));
   else if (isObject(value)) {
-    for (const key of Object.keys(value)) if (!UNSAFE_KEYS.has(key)) walkStrings(value[key], visit);
+    for (const key of Object.keys(value)) walkStrings(value[key], visit);
   }
 }
 
 /** The matrix keys that any string in `value` references. */
-export function matrixReferences(value: any): Set<string> {
+export function matrixReferences(value: any, namespace = "matrix"): Set<string> {
   const keys = new Set<string>();
+  const { reference } = patterns(namespace);
   walkStrings(value, (text) => {
-    for (const match of text.matchAll(REFERENCE)) keys.add(match[1]);
+    for (const match of text.matchAll(reference)) keys.add(match[1]);
   });
   return keys;
 }
@@ -53,14 +62,14 @@ const asText = (value: MatrixValue) => leaves(value).join("-");
 // Resolve one reference against a combination. Fields are consumed while the
 // value is an object; the rest of the dotted text stays literal, so
 // `$$matrix.locale.png` is the locale followed by `.png`.
-function resolveReference(key: string, fields: string, combination: MatrixCombination) {
+function resolveReference(key: string, fields: string, combination: MatrixCombination, namespace: string) {
   let value: any = combination[key];
   const parts = fields.split(".").slice(1);
   let used = 0;
   while (isObject(value) && used < parts.length) {
     const field = parts[used];
     if (!Object.hasOwn(value, field)) {
-      throw new Error(`\`$$matrix.${key}.${parts.slice(0, used + 1).join(".")}\` names no field of \`matrix\` key \`${key}\`.`);
+      throw new Error(`\`$$${namespace}.${key}.${parts.slice(0, used + 1).join(".")}\` names no field of \`${namespace}\` key \`${key}\`.`);
     }
     value = value[field];
     used++;
@@ -74,25 +83,31 @@ function resolveReference(key: string, fields: string, combination: MatrixCombin
  * `combination`. A whole-string reference keeps the value's type; one inside a
  * longer string is spliced in as text. Throws on a field an object value lacks.
  */
-export function substituteMatrix(value: any, combination: MatrixCombination): any {
-  if (Array.isArray(value)) return value.map((item) => substituteMatrix(item, combination));
+export function substituteMatrix(value: any, combination: MatrixCombination, namespace = "matrix"): any {
+  if (Array.isArray(value)) return value.map((item) => substituteMatrix(item, combination, namespace));
   if (isObject(value)) {
     const copy: Record<string, any> = {};
     for (const key of Object.keys(value)) {
-      if (UNSAFE_KEYS.has(key)) continue;
-      copy[key] = substituteMatrix(value[key], combination);
+      // An own property, so `__proto__` can't reach the prototype.
+      Object.defineProperty(copy, key, {
+        value: substituteMatrix(value[key], combination, namespace),
+        enumerable: true,
+        writable: true,
+        configurable: true,
+      });
     }
     return copy;
   }
   if (typeof value !== "string") return value;
-  const whole = WHOLE_REFERENCE.exec(value);
+  const { reference, whole: wholeReference } = patterns(namespace);
+  const whole = wholeReference.exec(value);
   if (whole && Object.hasOwn(combination, whole[1])) {
-    const { value: resolved, rest } = resolveReference(whole[1], whole[2], combination);
+    const { value: resolved, rest } = resolveReference(whole[1], whole[2], combination, namespace);
     if (!rest) return resolved;
   }
-  return value.replace(REFERENCE, (match, key: string, fields: string) => {
+  return value.replace(reference, (match, key: string, fields: string) => {
     if (!Object.hasOwn(combination, key)) return match;
-    const { value: resolved, rest } = resolveReference(key, fields, combination);
+    const { value: resolved, rest } = resolveReference(key, fields, combination, namespace);
     return asText(resolved) + rest;
   });
 }

@@ -198,6 +198,11 @@ describe("summarizeSchemaErrors with unknown keys", function () {
     expect(summarize(spec({ goto: "x" }))).to.equal("tests[0].steps[0]: unknown action `goto`. Did you mean `goTo`?");
   });
 
+  it("reports includeSteps' forbidden key even beside an empty step", function () {
+    const object = { tests: [{ steps: [{}, { includeSteps: "s.spec.json", stepId: "bad" }] }] };
+    expect(summarize(object)).to.include("tests[0].steps[1].stepId: isn't allowed here.");
+  });
+
   it("doesn't mistake assertions for an action", function () {
     expect(summarize(spec({ stepId: "s", assertions: [] }))).to.equal(
       "tests[0].steps[0]: no action, such as checkFile, checkLink, click."

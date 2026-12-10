@@ -3399,7 +3399,7 @@
         "schemas": {
           "url": {
             "type": "string",
-            "pattern": "^(https?://|/(?!/)|\\$[A-Za-z0-9_]+|\\$\\$matrix\\.[A-Za-z0-9_]+)",
+            "pattern": "^(https?://|/(?!/)|\\$[A-Za-z0-9_]+|\\$\\$(matrix|with)\\.[A-Za-z0-9_]+)",
             "transform": [
               "trim"
             ]
@@ -4659,9 +4659,26 @@
         "annotate": {},
         "saveState": {},
         "loadState": {},
-        "upload": {}
+        "upload": {},
+        "includeSteps": {}
       },
       "additionalProperties": false,
+      "if": {
+        "required": [
+          "includeSteps"
+        ]
+      },
+      "then": {
+        "properties": {
+          "stepId": false,
+          "variables": false,
+          "assertions": false,
+          "onPass": false,
+          "onFail": false,
+          "onWarning": false,
+          "onSkip": false
+        }
+      },
       "oneOf": [
         {
           "allOf": [
@@ -5122,6 +5139,24 @@
             {
               "type": "object",
               "required": [
+                "includeSteps"
+              ],
+              "properties": {
+                "includeSteps": {
+                  "$ref": "includeSteps_v3.nodefaults.schema.json#"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "allOf": [
+            {
+              "$ref": "step_v3.nodefaults.schema.json#/components/schemas/common"
+            },
+            {
+              "type": "object",
+              "required": [
                 "loadState"
               ],
               "properties": {
@@ -5181,6 +5216,63 @@
         }
       },
       "$id": "loadState_v3.schema.json"
+    },
+    "includeSteps_v3": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "anyOf": [
+        {
+          "$ref": "includeSteps_v3.nodefaults.schema.json#/components/schemas/string"
+        },
+        {
+          "$ref": "includeSteps_v3.nodefaults.schema.json#/components/schemas/object"
+        }
+      ],
+      "components": {
+        "schemas": {
+          "string": {
+            "type": "string",
+            "pattern": "^(?!https?://).*\\S.*\\.(json|ya?ml)$",
+            "transform": [
+              "trim"
+            ]
+          },
+          "object": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "path": {
+                "type": "string",
+                "pattern": "^(?!https?://).*\\S.*\\.(json|ya?ml)$",
+                "transform": [
+                  "trim"
+                ]
+              },
+              "testId": {
+                "type": "string",
+                "minLength": 1,
+                "pattern": "\\S"
+              },
+              "with": {
+                "type": "object",
+                "propertyNames": {
+                  "pattern": "^[A-Za-z0-9_]+$"
+                },
+                "additionalProperties": {
+                  "type": [
+                    "string",
+                    "number",
+                    "boolean"
+                  ]
+                }
+              }
+            },
+            "required": [
+              "path"
+            ]
+          }
+        }
+      },
+      "$id": "includeSteps_v3.schema.json"
     },
     "saveState_v3": {
       "$schema": "http://json-schema.org/draft-07/schema#",
@@ -12901,7 +12993,7 @@
         "schemas": {
           "url": {
             "type": "string",
-            "pattern": "^(https?://|/(?!/)|\\$[A-Za-z0-9_]+|\\$\\$matrix\\.[A-Za-z0-9_]+)",
+            "pattern": "^(https?://|/(?!/)|\\$[A-Za-z0-9_]+|\\$\\$(matrix|with)\\.[A-Za-z0-9_]+)",
             "transform": [
               "trim"
             ]
@@ -14138,9 +14230,26 @@
         "annotate": {},
         "saveState": {},
         "loadState": {},
-        "upload": {}
+        "upload": {},
+        "includeSteps": {}
       },
       "additionalProperties": false,
+      "if": {
+        "required": [
+          "includeSteps"
+        ]
+      },
+      "then": {
+        "properties": {
+          "stepId": false,
+          "variables": false,
+          "assertions": false,
+          "onPass": false,
+          "onFail": false,
+          "onWarning": false,
+          "onSkip": false
+        }
+      },
       "oneOf": [
         {
           "allOf": [
@@ -14600,6 +14709,24 @@
             {
               "type": "object",
               "required": [
+                "includeSteps"
+              ],
+              "properties": {
+                "includeSteps": {
+                  "$ref": "includeSteps_v3.nodefaults.schema.json#"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "allOf": [
+            {
+              "$ref": "step_v3.nodefaults.schema.json#/components/schemas/common"
+            },
+            {
+              "type": "object",
+              "required": [
                 "loadState"
               ],
               "properties": {
@@ -14659,6 +14786,63 @@
         }
       },
       "$id": "loadState_v3.nodefaults.schema.json"
+    },
+    {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "anyOf": [
+        {
+          "$ref": "includeSteps_v3.nodefaults.schema.json#/components/schemas/string"
+        },
+        {
+          "$ref": "includeSteps_v3.nodefaults.schema.json#/components/schemas/object"
+        }
+      ],
+      "components": {
+        "schemas": {
+          "string": {
+            "type": "string",
+            "pattern": "^(?!https?://).*\\S.*\\.(json|ya?ml)$",
+            "transform": [
+              "trim"
+            ]
+          },
+          "object": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "path": {
+                "type": "string",
+                "pattern": "^(?!https?://).*\\S.*\\.(json|ya?ml)$",
+                "transform": [
+                  "trim"
+                ]
+              },
+              "testId": {
+                "type": "string",
+                "minLength": 1,
+                "pattern": "\\S"
+              },
+              "with": {
+                "type": "object",
+                "propertyNames": {
+                  "pattern": "^[A-Za-z0-9_]+$"
+                },
+                "additionalProperties": {
+                  "type": [
+                    "string",
+                    "number",
+                    "boolean"
+                  ]
+                }
+              }
+            },
+            "required": [
+              "path"
+            ]
+          }
+        }
+      },
+      "$id": "includeSteps_v3.nodefaults.schema.json"
     },
     {
       "$schema": "http://json-schema.org/draft-07/schema#",

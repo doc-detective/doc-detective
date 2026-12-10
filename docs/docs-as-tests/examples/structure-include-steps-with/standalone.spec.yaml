@@ -1,0 +1,14 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/doc-detective/doc-detective/main/src/common/dist/schemas/spec_v3.schema.json
+tests:
+  - testId: structure-include-steps-with
+    steps:
+      - includeSteps:
+          path: session.spec.json
+          testId: set-session
+          with:
+            name: structure-include-with
+            value: signed-in
+      - includeSteps:
+          path: session.spec.json
+          testId: open-cookies
+      - find: structure-include-with=signed-in

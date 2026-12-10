@@ -4,7 +4,7 @@ import path from "node:path";
 import crypto from "node:crypto";
 import kill from "tree-kill";
 
-export { shellKind, surfaceName, liveShellLine, runInLiveShell, resolveLiveShell };
+export { shellKind, surfaceName, liveShellLine, cmdWrapper, runInLiveShell, resolveLiveShell };
 
 // The process name a step's `surface` gives: a bare name or `{ process }`.
 function surfaceName(surface: any): string {
@@ -17,7 +17,7 @@ export type { ShellKind, LiveShellResult };
 // shell's stdout and stderr delimit the command's output and carry its exit
 // code.
 
-type ShellKind = "sh" | "powershell";
+type ShellKind = "sh" | "powershell" | "cmd";
 
 const SH_SHELLS = new Set(["bash", "sh", "zsh", "dash", "ksh"]);
 const POWERSHELL_SHELLS = new Set(["powershell", "pwsh"]);
@@ -28,6 +28,7 @@ function shellKind(command: string): ShellKind | null {
   const base = firstWord(command).toLowerCase().replace(/\.exe$/, "");
   if (SH_SHELLS.has(base)) return "sh";
   if (POWERSHELL_SHELLS.has(base)) return "powershell";
+  if (base === "cmd") return "cmd";
   return null;
 }
 
@@ -35,6 +36,18 @@ function firstWord(command: string): string {
   const first = String(command ?? "").trim().match(/^"([^"]*)"|^'([^']*)'|^(\S+)/);
   const word = first ? first[1] ?? first[2] ?? first[3] : "";
   return word.split(/[\\/]/).pop()!;
+}
+
+// Variables are set in the shell itself, so the command's own changes stay,
+// then each is put back after it, unless the command changed it. PATH entries
+// go before the shell's own.
+function splitEnv(env: Record<string, string> | undefined, pathSeparator: string) {
+  const vars = Object.entries(env ?? {}).filter(
+    ([key]) => key.toUpperCase() !== "PATH" && /^[A-Za-z_][A-Za-z0-9_]*$/.test(key)
+  );
+  const pathValue = Object.entries(env ?? {}).find(([key]) => key.toUpperCase() === "PATH")?.[1];
+  const pathEntries = pathValue ? pathValue.split(pathSeparator).filter(Boolean) : [];
+  return { vars, pathEntries };
 }
 
 const shQuote = (value: string) => `'${value.replace(/'/g, `'\\''`)}'`;
@@ -51,7 +64,7 @@ function liveShellLine({
   env,
   platform = process.platform,
 }: {
-  kind: ShellKind;
+  kind: Exclude<ShellKind, "cmd">;
   nonce: string;
   file: string;
   // Joined as written, as a one-shot command's are, so the shell expands them.
@@ -64,14 +77,8 @@ function liveShellLine({
 }): string {
   // Forward slashes work for both shells on Windows, and Git Bash needs them.
   const script = file.replace(/\\/g, "/");
-  // Variables are set in the shell itself, so the command's own changes stay,
-  // then each is put back after it, unless the command changed it.
-  const vars = Object.entries(env ?? {}).filter(
-    ([key]) => key.toUpperCase() !== "PATH" && /^[A-Za-z_][A-Za-z0-9_]*$/.test(key)
-  );
-  const pathValue = Object.entries(env ?? {}).find(([key]) => key.toUpperCase() === "PATH")?.[1];
   const pathSeparator = platform === "win32" ? ";" : ":";
-  const pathEntries = pathValue ? pathValue.split(pathSeparator).filter(Boolean) : [];
+  const { vars, pathEntries } = splitEnv(env, pathSeparator);
   if (kind === "sh") {
     const cd = workingDirectory ? `command cd -- ${shQuote(workingDirectory.replace(/\\/g, "/"))} && ` : "";
     let run = [`command .`, shQuote(script), ...args].join(" ");
@@ -136,6 +143,85 @@ function liveShellLine({
   ].join("; ");
 }
 
+// For cmd, the two batch files that wrap the command (ADR 01268). The shell
+// runs each with `call`, so `cd` and `set` stay, and their `echo off` ends
+// with them. `run` runs the command and prints the end markers. A syntax error
+// in the command aborts every batch file it's called from, so then `end`,
+// called from the next line, prints them, with code 255.
+// `%` in a literal is doubled, as a batch file needs.
+function cmdWrapper({
+  nonce,
+  file,
+  args = [],
+  workingDirectory,
+  env,
+}: {
+  nonce: string;
+  file: string;
+  args?: string[];
+  workingDirectory?: string;
+  env?: Record<string, string>;
+}): { run: string; end: string } {
+  const { vars, pathEntries } = splitEnv(env, ";");
+  const lit = (value: string) => value.replace(/%/g, "%%");
+  const lines = ["@echo off", `echo __DD_S_${nonce}__`, `>&2 echo __DD_S_${nonce}__`];
+  const set = vars.map(([key, value]) => [key, lit(value)]);
+  if (pathEntries.length) set.push(["PATH", `${lit(pathEntries.join(";"))};%PATH%`]);
+  const restore: string[] = [];
+  // Each variable is put back after the command, unless the command changed
+  // it. Values are compared with delayed expansion, so a `"` in one can't
+  // break the line, and two long PATHs can't pass cmd's 8,191-character limit.
+  for (const [key, value] of set) {
+    lines.push(`set "__dd_old_${key}=%${key}%"`, `set "${key}=${value}"`, `set "__dd_new_${key}=%${key}%"`);
+  }
+  if (set.length) {
+    restore.push(
+      "setlocal EnableDelayedExpansion",
+      ...set.map(([key]) => `if "!${key}!"=="!__dd_new_${key}!" (set "__dd_same_${key}=1") else set "__dd_same_${key}="`),
+      `endlocal${set.map(([key]) => ` & set "__dd_same_${key}=%__dd_same_${key}%"`).join("")}`,
+      ...set.flatMap(([key]) => [
+        `if defined __dd_same_${key} set "${key}=%__dd_old_${key}%"`,
+        `set "__dd_old_${key}=" & set "__dd_new_${key}=" & set "__dd_same_${key}="`,
+      ])
+    );
+  }
+  if (workingDirectory) lines.push(`cd /d "${lit(workingDirectory)}" || goto :__dd_end`);
+  // Put back the variables and print the end markers. `__dd_rc` stays set:
+  // the line after the call clears it, or, when it's unset, calls `end`.
+  const finish = [
+    ...restore,
+    "echo(",
+    `echo __DD_E_${nonce}_%__dd_rc%__`,
+    ">&2 echo(",
+    `>&2 echo __DD_E_${nonce}__`,
+    "",
+  ];
+  const run = [
+    "@echo off",
+    `set "__dd_rc="`,
+    ...lines.slice(1),
+    // A variable named ERRORLEVEL would hide the real one from %ERRORLEVEL%.
+    `set "ERRORLEVEL="`,
+    // ERRORLEVEL starts at 0, then the command sets it.
+    "(call )",
+    [`call "${lit(file)}"`, ...args].join(" "),
+    ":__dd_end",
+    // The command may have turned echo on. `echo` leaves ERRORLEVEL as it is.
+    "@echo off",
+    // Saved first: `set` in a .cmd file resets ERRORLEVEL.
+    `set "__dd_rc=%ERRORLEVEL%"`,
+    ...finish,
+  ].join("\r\n");
+  // cmd aborted the batch files, as `cmd /c` exits 255 then.
+  const end = ["@echo off", `set "__dd_rc=255"`, ...finish.slice(0, -1), `set "__dd_rc="`, ""].join("\r\n");
+  return { run, end };
+}
+
+// The line after the call: it clears `__dd_rc` after a command that finished,
+// and calls `end` after one cmd aborted. Only an aborted command opens `end`,
+// so the temporary folder can go once the run's end markers print.
+const cmdAfterLine = (end: string) => `@if not defined __dd_rc (call "${end}") else set "__dd_rc="`;
+
 // The text between a stream's start marker line and the newline before its
 // end marker. Without an end marker (the shell ended), everything after the
 // start marker. Without a start marker, everything.
@@ -160,6 +246,8 @@ interface LiveShellResult {
   timedOut: boolean;
   // The shell had ended before the command could run.
   notRunning: boolean;
+  // Why the command didn't run, when it didn't for another reason.
+  message?: string;
 }
 
 // Run a script in a live shell. `entry` is the process registry entry, and
@@ -189,10 +277,21 @@ async function runInLiveShell({
   // A settled `exited` wins the race, because its handler queues first.
   const pending = Symbol();
   if ((await Promise.race([bg.exited, Promise.resolve(pending)])) !== pending) return none();
+  // cmd expands `%NAME%` in the lines that call the batch files, and command
+  // text has no escape for `%`.
+  if (kind === "cmd" && os.tmpdir().includes("%")) {
+    return {
+      ...none(),
+      ended: false,
+      notRunning: false,
+      message: `the temporary folder's path \`${os.tmpdir()}\` holds \`%\`. Set \`TEMP\` to a folder without \`%\`.`,
+    };
+  }
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "doc-detective-shell-"));
-  const file = path.join(dir, `command${extension ?? (kind === "sh" ? ".sh" : ".ps1")}`);
+  const file = path.join(dir, `command${extension ?? { sh: ".sh", powershell: ".ps1", cmd: ".cmd" }[kind]}`);
   try {
-    fs.writeFileSync(file, script);
+    // cmd reads labels and `goto` reliably only with CRLF.
+    fs.writeFileSync(file, kind === "cmd" ? script.replace(/\r?\n/g, "\r\n") : script);
   } catch (error) {
     // The try below owns cleanup from here on, but not yet.
     fs.rmSync(dir, { recursive: true, force: true });
@@ -228,10 +327,23 @@ async function runInLiveShell({
     const timedOut = new Promise<"timeout">((resolve) => {
       timer = setTimeout(() => resolve("timeout"), timeoutMs);
     });
+    let line: string;
+    let afterLine = "";
+    if (kind === "cmd") {
+      // cmd gets the wrappers as files, and the lines that call them hold no
+      // nonce, so the shell's echo of them can't fake a marker.
+      const { run, end } = cmdWrapper({ nonce, file, args, workingDirectory, env });
+      fs.writeFileSync(path.join(dir, "run.cmd"), run);
+      fs.writeFileSync(path.join(dir, "end.cmd"), end);
+      afterLine = cmdAfterLine(path.join(dir, "end.cmd"));
+      line = `@call "${path.join(dir, "run.cmd")}" <nul\n${afterLine}`;
+    } else {
+      line = liveShellLine({ kind, nonce, file, args, workingDirectory, env });
+    }
     // A shell that exits now can make the write throw, not return false.
     let wrote: boolean;
     try {
-      wrote = bg.write(liveShellLine({ kind, nonce, file, args, workingDirectory, env }) + "\n");
+      wrote = bg.write(line + "\n");
     } catch {
       wrote = false;
     }
@@ -260,7 +372,14 @@ async function runInLiveShell({
       return { stdout: out.text, stderr: err.text, exitCode: null, ended: false, timedOut: true, notRunning: false };
     }
     if (outcome === "done") {
-      return { stdout: out.text, stderr: err.text, exitCode: out.code ?? null, ended: false, timedOut: false, notRunning: false };
+      // After cmd aborted the command, its echo of the line after the call
+      // (prompt and all) comes before `end`'s markers.
+      let stdoutText = out.text;
+      const at = afterLine ? stdoutText.lastIndexOf(afterLine) : -1;
+      if (at >= 0 && /^\s*$/.test(stdoutText.slice(at + afterLine.length))) {
+        stdoutText = stdoutText.slice(0, stdoutText.lastIndexOf("\n", at) + 1).replace(/\r?\n$/, "");
+      }
+      return { stdout: stdoutText, stderr: err.text, exitCode: out.code ?? null, ended: false, timedOut: false, notRunning: false };
     }
     // The shell exited before printing its end markers. Let the last chunks
     // of its pipes arrive first: 100 ms leaves room for a loaded CI runner.
@@ -280,7 +399,11 @@ async function runInLiveShell({
   } finally {
     clearTimeout(timer);
     unsubscribe();
-    fs.rmSync(dir, { recursive: true, force: true });
+    // cmd can still hold its batch file open just after the end markers
+    // (EPERM on Windows), so retry, and never fail the step over a temp folder.
+    try {
+      fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
+    } catch {}
   }
 }
 
@@ -323,7 +446,7 @@ function resolveLiveShell({
   if (!kind) {
     return {
       ok: false,
-      message: `Couldn't run the command in \`${name}\`, because \`${firstWord(entry.command)}\` isn't a shell Doc Detective can drive. Start \`bash\`, \`sh\`, \`zsh\`, \`dash\`, \`ksh\`, \`powershell\`, or \`pwsh\`.`,
+      message: `Couldn't run the command in \`${name}\`, because \`${firstWord(entry.command)}\` isn't a shell Doc Detective can drive. Start \`bash\`, \`sh\`, \`zsh\`, \`dash\`, \`ksh\`, \`powershell\`, \`pwsh\`, or \`cmd\`.`,
     };
   }
   return { ok: true, name, entry, kind };
