@@ -41,7 +41,7 @@ describe("holdViewportUnderSharingBar", function () {
   it("grows the window by the bar's height and returns the size to restore", async function () {
     const driver = barDriver();
     const restore = await holdViewportUnderSharingBar(driver, { width: 800, height: 600 }, {}, 200);
-    assert.deepEqual(restore, { width: 816, height: 700 });
+    assert.deepEqual(restore, { width: 816, height: 700, held: { width: 800, height: 600 } });
     assert.deepEqual(driver.calls, [[816, 758]]);
     assert.deepEqual(await driver.execute(), { width: 800, height: 600 });
   });
@@ -55,6 +55,12 @@ describe("holdViewportUnderSharingBar", function () {
     assert.deepEqual(lines, [
       "Warning: Couldn't make the window tall enough for Chrome's sharing bar, so the recording is about 38 pixels shorter than the viewport. Run headless or use a smaller viewport.",
     ]);
+  });
+
+  it("returns the short size it held when the window can't grow enough", async function () {
+    const driver = barDriver({ maxHeight: 720 });
+    const restore = await holdViewportUnderSharingBar(driver, { width: 800, height: 600 }, {}, 200);
+    assert.deepEqual(restore.held, { width: 800, height: 562 });
   });
 
   it("doesn't warn when the window grows enough for the bar", async function () {
