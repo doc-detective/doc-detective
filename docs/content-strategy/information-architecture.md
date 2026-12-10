@@ -134,7 +134,7 @@ author; the rest are existing pages being moved or retitled.
 | Installation | W1 | ★ | Install + runtime/browser setup. |
 | Core concepts | All | ★ | spec → test → step → action → context. |
 | Create your first test | W1 | ★ | Inline or standalone first test, run, read results. |
-| Record a test (`get-started/record-a-test`) | W1, A1 | | Record clicks and typing with `doc-detective record` or the Recorder extension, then edit and run the spec (ADR 01269). |
+| Record a test (`get-started/record-a-test`) | W1, A1 | | Record clicks and typing with `doc-detective record` or the Recorder extension, then edit and run the spec (ADR 01269). Edit steps in the Recorder window and add more with its inspector (ADR 01270). |
 | How testing works | W1 | ★ | Standalone vs. inline vs. detected, the three test sources. |
 | Sample tests | W1 | | Worked examples. |
 | Cucumber and Doc Detective (`get-started/cucumber-comparison`) | D1, W1 | | **Unlisted** (`hidden: true` in `docs.yml`): reachable by URL, not in the sidebar. Compares the two for docs, screenshot, and recording work, and links to the Gherkin format, the Cucumber recipe, and the `cucumber` reporter. |

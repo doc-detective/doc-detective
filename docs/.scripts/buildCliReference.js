@@ -468,7 +468,7 @@ function buildPage(data) {
       ? escapeMdxBraces(record.describe)
       : "Record clicks and typing on a web page in Chrome, and save them as a test.",
     "",
-    "Opens the page in Chrome. Press Enter in the terminal, or close the browser, to stop. Interactive runs then show a checklist of the recorded steps to keep; `--yes` or `--no-input` saves them all. For the full workflow, see [Record a test](/docs/get-started/record-a-test).",
+    "Opens the page in Chrome. Interactive runs open the Recorder window beside it, where you edit the steps, add more with the inspector, and save. Press Enter in the terminal, or close the page window, to stop and save. With `--no-editor`, interactive runs show a checklist of the recorded steps to keep instead. `--yes` or `--no-input` saves them all with no review. For the full workflow, see [Record a test](/docs/get-started/record-a-test).",
     ""
   );
   if (record.options.length > 0) {

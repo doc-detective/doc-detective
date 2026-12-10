@@ -13,13 +13,28 @@ Instead of writing each step by hand, you can click through a procedure in Chrom
    npx doc-detective record https://example.com --output sign-in.spec.json
    ```
 
-   Chrome opens on that page. If Chrome isn't installed yet, Doc Detective installs it first.
+   Chrome opens on that page, with the **Recorder** window beside it. If Chrome isn't installed yet, Doc Detective installs it first.
 
-1. In Chrome, follow your procedure: click links and buttons, and type in fields.
-1. Return to the terminal and press Enter. Closing the browser also stops the recording.
-1. Review the checklist of recorded steps. Clear any step you don't want, then press Enter to save.
+1. In the page window, follow your procedure: click links and buttons, and type in fields. Each step appears in the Recorder window's **Steps** tab as you go.
+1. Edit the steps in the Recorder window if you need to. Click a step to open its fields, or move and delete steps.
+1. Click **Save** in the Recorder window. Pressing Enter in the terminal also saves the steps, edits included. Closing the page window stops the recording too.
 
-To save every step without the checklist, add `--yes`. To run the test as soon as it's saved, add `--replay`. For every flag, see the [`record` reference](/reference/reference/cli#record).
+The Recorder window checks every field against Doc Detective's schemas as you edit, and marks a problem on the field it belongs to. **Save** won't write a test with a problem in it.
+
+To review the steps in the terminal instead, add `--no-editor`. You then get a checklist of recorded steps when you stop. To save every step without any review, add `--yes`. To run the test as soon as it's saved, add `--replay`. For every flag, see the [`record` reference](/reference/reference/cli#record).
+
+## Add steps with the inspector
+
+Recording captures clicks and typing. For anything else, such as a check, a screenshot, or drag and drop, use the Recorder window's **Inspect** tab:
+
+1. Click **Pick an element**, then click the element in the page window. The click selects the element without acting on it. Press Escape to cancel.
+1. Under **Ways to find it**, choose a locator. Each one has a rating and a note, and the recommended one is selected. A test ID is best, because it exists for testing. Visible text reads well in a docs test, but breaks when the wording changes.
+1. Choose an action. Recommended actions have a star. Actions that don't fit the element stay listed with the reason, such as "Text fields only."
+1. Check the step's JSON, then click **Add this step**. For drag and drop, click **Pick the drop target** first.
+
+The **Beyond the browser** group adds steps like [`runShell`](/docs/actions/runshell) and [`httpRequest`](/docs/actions/httprequest), for tests that mix the page with commands, APIs, or apps.
+
+In any step's fields, **Pick on the page** fills a locator the same way.
 
 `record` won't overwrite a file. If the output file already exists, it stops before opening Chrome. Choose another file with `--output`.
 
