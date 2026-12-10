@@ -73,7 +73,13 @@ async function main() {
   const test = spec.tests[0];
   check(JSON.stringify(test.runOn) === JSON.stringify([{ platforms: "android" }]), "the test runs on android");
   check(test.steps[0]?.startSurface?.app === "com.android.settings", "first step starts Settings");
-  check(test.steps.slice(1).some((s) => s.click && Object.keys(s.click).length), "the tap is a click with a locator");
+  const clicked = test.steps.slice(1).some((s) => s.click && Object.keys(s.click).length);
+  check(clicked, "the tap is a click with a locator");
+  if (!clicked && serial) {
+    // Which touchscreens the recorder could pick from, and whether Android saw the tap, and where.
+    console.log(adb("-s", serial, "shell", "getevent", "-lp").split(/\r?\n/).filter((l) => /add device|name:|MT_POSITION/.test(l)).join("\n"));
+    console.log((adb("-s", serial, "shell", "dumpsys", "input").match(/RecentQueue:[\s\S]*?(?=\n\s*\n|\n  \w)/) || ["RecentQueue: none"])[0]);
+  }
   const replay = spawnSync(process.execPath, [bin, "run", output], { encoding: "utf8", timeout: 900000, cwd: dir });
   console.log(replay.stdout, replay.stderr);
   check(replay.status === 0, `the saved spec replays and passes (exit ${replay.status})`);

@@ -178,9 +178,14 @@ Android needs no helper app. The recorder reads the emulator's touchscreen with 
 getevent`, and the element tree from the UiAutomator2 session the surface already holds.
 
 - A click on the emulator window reaches the guest as a touch on its virtio multi-touch device.
-  `getevent -lt` on that device reports it in touchscreen units.
+  `getevent -lt` on that device reports it in touchscreen units. The device is
+  `virtio_input_multi_touch_1`, the main display's. Each extra display has one too, and API 34
+  lists those first, so the recorder picks the main display's by name.
 - The recorder scales units to pixels with the axis maximum from `getevent -p` and the size from
   `wm size`. It swaps axes for the current rotation.
+- The kernel drops an axis value that hasn't changed, so a tap where the last touch ended has no
+  position in the stream. The recorder then reads the tap's touch-down from `dumpsys input`'s
+  recent queue, matched by its timestamp.
 - It hit-tests the latest page source from the Appium session, as the Inspect tab does for a
   screenshot click. It refreshes the page source after every event and when idle. A tap that
   lands before the refresh finishes uses the previous tree. Its step gets the `description`

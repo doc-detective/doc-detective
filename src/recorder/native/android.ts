@@ -56,6 +56,11 @@ export function toScreen(
 ): { x: number; y: number } {
   const nx = ((raw.x - axes.x.min) * size.width) / (axes.x.max - axes.x.min + 1);
   const ny = ((raw.y - axes.y.min) * size.height) / (axes.y.max - axes.y.min + 1);
+  return rotate({ x: nx, y: ny }, size, rotation);
+}
+
+/** Natural-orientation pixels to the page source's, rounded. */
+function rotate({ x: nx, y: ny }: { x: number; y: number }, size: { width: number; height: number }, rotation: number) {
   const [x, y] =
     rotation === 1 ? [ny, size.width - nx] : rotation === 2 ? [size.width - nx, size.height - ny] : rotation === 3 ? [size.height - ny, nx] : [nx, ny];
   return { x: Math.round(x), y: Math.round(y) };
@@ -72,6 +77,16 @@ export function parseImeRegion(text: string): Rect[] {
     width: +m[3] - +m[1],
     height: +m[4] - +m[2],
   }));
+}
+
+/**
+ * The touch-down at `eventTime` (getevent's timestamp, in ns) from
+ * `dumpsys input`'s RecentQueue, in natural-orientation pixels.
+ */
+export function parseRecentDown(text: string, eventTime: string): { x: number; y: number } | null {
+  const line = text.split(/\r?\n/).find((l) => l.includes(`eventTime=${eventTime},`) && l.includes("action=DOWN,"));
+  const m = line?.match(/pointers=\[0: \((-?[\d.]+), (-?[\d.]+)\)/);
+  return m ? { x: +m[1], y: +m[2] } : null;
 }
 
 const inside = (r: Rect, x: number, y: number) => x >= r.x && y >= r.y && x < r.x + r.width && y < r.y + r.height;
@@ -185,9 +200,10 @@ export async function startAndroidCapture(options: AndroidCaptureOptions): Promi
   };
 
   const [lp, wm] = await Promise.all([shell("getevent", "-lp").catch(() => ""), shell("wm", "size").catch(() => "")]);
-  // The first multi-touch device. The emulator lists the main display's
-  // (`virtio_input_multi_touch_1`) before those of any extra displays.
-  const touchscreen = parseInputDevices(lp).find((d) => d.x && d.y);
+  // The main display's multi-touch device, `virtio_input_multi_touch_1`, else
+  // the first. API 34 lists the extra displays' touchscreens before it.
+  const touchscreens = parseInputDevices(lp).filter((d) => d.x && d.y);
+  const touchscreen = touchscreens.find((d) => d.name === "virtio_input_multi_touch_1") ?? touchscreens[0];
   const size = parseWmSize(wm);
   // The path goes into the emulator's shell command, so it must be a plain device path.
   if (!touchscreen || !size || !/^\/dev\/input\/[\w.-]+$/.test(touchscreen.path)) {
@@ -275,15 +291,22 @@ export async function startAndroidCapture(options: AndroidCaptureOptions): Promi
   let active = false;
   // The kernel doesn't repeat an unchanged axis, and `getevent -lp` doesn't
   // know the last touch: a position is unknown until the stream reports it.
-  // ponytail: a first tap exactly where the last touch before recording ended is dropped.
+  // A tap where the last touch before recording ended (a mouse click on an
+  // emulator, repeated) has none: Android's input queue has it, by timestamp.
   let raw = { x: NaN, y: NaN };
-  let down: { raw: { x: number; y: number }; tree: Tree | null; ime: Promise<Rect[]>; moved: boolean } | null = null;
+  let time = "";
+  let down: { raw: { x: number; y: number }; time: string; tree: Tree | null; ime: Promise<Rect[]>; moved: boolean } | null = null;
   const onTouchUp = async (d: NonNullable<typeof down>) => {
-    if (paused || d.moved || Number.isNaN(d.raw.x + d.raw.y)) return refresh();
+    if (paused || d.moved) return refresh();
     const t = d.tree;
     if (!t) return refresh();
-    const point = toScreen(d.raw, axes, size, t.rotation);
-    if ((await d.ime).some((r) => inside(r, point.x, point.y)) || paused || stopped) return refresh();
+    let point: { x: number; y: number } | null = null;
+    if (!Number.isNaN(d.raw.x + d.raw.y)) point = toScreen(d.raw, axes, size, t.rotation);
+    else {
+      const natural = parseRecentDown(await shell("dumpsys", "input").catch(() => ""), d.time);
+      if (natural) point = rotate(natural, size, t.rotation);
+    }
+    if (!point || (await d.ime).some((r) => inside(r, point.x, point.y)) || paused || stopped) return refresh();
     flush();
     const node = hitTest(t.nodes, point.x, point.y);
     if (!node) return refresh();
@@ -297,9 +320,11 @@ export async function startAndroidCapture(options: AndroidCaptureOptions): Promi
     if (stopped) return;
     // getevent lists each device as it opens it.
     if (line.trim().endsWith(`: ${touchscreen.path}`) && line.startsWith("add device")) return opened();
-    const m = line.match(/(\/dev\/input\/\S+): (EV_\w+)\s+(\w+)\s+(\S+)/);
+    const m = line.match(/^\[\s*(\d+)\.(\d+)\]\s*(\/dev\/input\/\S+): (EV_\w+)\s+(\w+)\s+(\S+)/);
     if (!m) return;
-    const [, path, type, code, value] = m;
+    const [, sec, usec, path, type, code, value] = m;
+    // As `dumpsys input` writes it: nanoseconds.
+    time = `${sec}${usec.padStart(6, "0")}000`;
     if (type === "EV_KEY" && KEYS[code]) {
       if (value !== "DOWN" || paused) return;
       flush();
@@ -312,11 +337,14 @@ export async function startAndroidCapture(options: AndroidCaptureOptions): Promi
     else if (code === "ABS_MT_POSITION_Y") raw = { ...raw, y: parseInt(value, 16) };
     else if (code === "SYN_REPORT") {
       if (active && !down) {
-        down = { raw, tree, moved: false, ime: shell("dumpsys", "window", "InputMethod").then(parseImeRegion, () => []) };
+        down = { raw, time, tree, moved: false, ime: shell("dumpsys", "window", "InputMethod").then(parseImeRegion, () => []) };
       } else if (active && down) {
         const a = toScreen(down.raw, axes, size, 0);
         const b = toScreen(raw, axes, size, 0);
-        if (Math.hypot(a.x - b.x, a.y - b.y) > TAP_SLOP_PX) down.moved = true;
+        // From an unknown start, any reported movement counts as a swipe.
+        const unknown = Number.isNaN(a.x + a.y);
+        if (unknown ? !Object.is(raw.x, down.raw.x) || !Object.is(raw.y, down.raw.y) : Math.hypot(a.x - b.x, a.y - b.y) > TAP_SLOP_PX)
+          down.moved = true;
       } else if (!active && down) {
         const d = down;
         down = null;
