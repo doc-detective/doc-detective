@@ -51,7 +51,9 @@ Chosen option: **A**.
   - The first `navigate` becomes `goTo`. A later `navigate` is dropped only when the event right
     before it navigates by itself. The capture marks that event `navigates: true`. That's a click
     on a link with a real `href`, or on a submit control in a form. It's also Enter in a form's
-    input, or on a focused link or submit control. The event must also be recent. Every event carries `at`, the page's `Date.now()`. The navigate must come
+    input, or on a focused link or submit control. The capture records such an event after the
+    page's handlers run. If a handler canceled it, or the click or submit it set off, the flag is
+    `false`. The event must also be recent. Every event carries `at`, the page's `Date.now()`. The navigate must come
     within 10 seconds of the click or Enter. Every other navigate becomes `goTo`, such as a timer
     redirect after typing. So does one that no page opened: it has no referrer, or it's a reload
     or back/forward. So a link click stays a `click`. An address-bar
