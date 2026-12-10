@@ -91,6 +91,29 @@ describe("recorder editor server", function () {
     assert.equal(res.status, 404);
   });
 
+  it("forwards `/api/inspect` requests to the inspect session, with the token", async function () {
+    const requests = [];
+    const inspect = { handle: async (r) => (requests.push(r), { ok: true, result: { op: r.op } }) };
+    const server = await startEditorServer({ output: "/work/inspection.spec.json", inspect });
+    try {
+      const call = (token) =>
+        fetch(new URL("/api/inspect", server.url), {
+          method: "POST",
+          headers: { "x-dd-token": token, "content-type": "application/json" },
+          body: JSON.stringify({ op: "tree" }),
+        });
+      assert.equal((await call("wrong")).status, 403);
+      const res = await call(server.token);
+      assert.equal(res.status, 200);
+      assert.deepEqual(await res.json(), { ok: true, result: { op: "tree" } });
+      assert.deepEqual(requests, [{ op: "tree" }]);
+    } finally {
+      await server.close();
+    }
+    // Without a session, there's no inspect API.
+    assert.equal((await api("/api/inspect", { body: { op: "tree" } })).status, 404);
+  });
+
   it("refuses an empty or invalid spec with a message", async function () {
     let res = await api("/api/save", { body: { tests: [{ steps: [] }] } });
     assert.equal(res.status, 400);

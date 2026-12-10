@@ -40,7 +40,14 @@ export function saveProblem(spec: any): string | null {
   return `Couldn't save: the test isn't valid. ${first ? first.message : "It doesn't match the spec schema."}`;
 }
 
-export async function startEditorServer({ output }: { output: string }): Promise<EditorServer> {
+export async function startEditorServer({
+  output,
+  inspect,
+}: {
+  output: string;
+  // `doc-detective inspect`'s session (ADR 01271), answering `/api/inspect`.
+  inspect?: { handle(request: any): Promise<any> };
+}): Promise<EditorServer> {
   const token = crypto.randomBytes(24).toString("hex");
   const events: any[] = [];
   let pick: any = null;
@@ -100,6 +107,9 @@ export async function startEditorServer({ output }: { output: string }): Promise
         resolveSaved(body);
         return send(res, 200, { output });
       }
+      case "/api/inspect":
+        if (inspect && req.method === "POST") return send(res, 200, await inspect.handle(body));
+      // falls through
       default:
         return send(res, 404, { message: "Couldn't find that API." });
     }
