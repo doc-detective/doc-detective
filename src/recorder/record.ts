@@ -73,6 +73,8 @@ export function waitForStop(signal: AbortSignal): Promise<void> {
     const rl = readline.createInterface({ input: process.stdin });
     const done = () => {
       rl.close();
+      // A piped stdin that stays open would otherwise keep the process alive.
+      (process.stdin as any).unref?.();
       process.off("SIGINT", done);
       process.off("SIGTERM", done);
       resolve();

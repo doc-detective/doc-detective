@@ -556,6 +556,21 @@ describe("record command", function () {
     assert.equal(d.state.err, undefined);
   });
 
+  it("lets the process exit after Enter while a piped stdin stays open", async function () {
+    this.timeout(20000);
+    const { spawn } = await import("node:child_process");
+    const url = new URL("../dist/recorder/record.js", import.meta.url).href;
+    const child = spawn(process.execPath, ["--input-type=module", "-e", `const { waitForStop } = await import(${JSON.stringify(url)}); await waitForStop(new AbortController().signal);`], {
+      stdio: ["pipe", "ignore", "ignore"],
+    });
+    setTimeout(() => child.stdin.write("\n"), 300);
+    const exited = await new Promise((resolve) => {
+      const timer = setTimeout(() => (child.kill(), resolve(false)), 8000);
+      child.on("exit", () => (clearTimeout(timer), resolve(true)));
+    });
+    assert.equal(exited, true);
+  });
+
   for (const signal of ["SIGINT", "SIGTERM"]) {
     it(`stops recording on ${signal}, so cleanup runs`, async function () {
       const { waitForStop } = await import("../dist/recorder/record.js");
