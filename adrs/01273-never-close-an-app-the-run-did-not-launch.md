@@ -62,19 +62,19 @@ at context teardown as usual, which ends the session without touching the app.
 
 **Warning.** In both cases the run logs a warning and appends it to the step's description:
 ``App "<app>" was already running, so the test attached to it. Doc Detective will leave it open.``
-The step still passes. An attached app is a legitimate way to run the test, but the author should
-know the test acted on existing state, and that a clean run needs the app closed first.
+The step still passes. An attached app is a legitimate way to run the test. Still, the author should
+know the test acted on existing state. A clean run needs the app closed first.
 
-**When the check can't tell.** The check is best-effort. If the window list or the attached handle
-can't be read (Windows), or the JXA probe fails (macOS), Doc Detective keeps the previous behavior
-and treats the app as launched by the run. Only a positive match marks a surface as attached. This
+**When the check can't tell.** The check is best-effort. On Windows, the window list or the
+attached handle might be unreadable. On macOS, the JXA probe might fail. In those cases Doc
+Detective keeps the previous behavior and treats the app as launched by the run. Only a positive match marks a surface as attached. This
 keeps a broken probe from leaving every launched app open on CI machines, where no user apps run.
 
 Option 1 doesn't work on Windows. Every `aumid` app attaches through `ApplicationFrameHost`, which
 always exists before launch, so every UWP app would count as attached and never close. And the
 driver closes a *window*, not a process: Store Notepad's new window in the user's existing process
-is ours to close. Option 3 would make Doc Detective reimplement each driver's close logic, and the
-NovaWindows close is a UI Automation window close only the driver session can address.
+is ours to close. Option 3 would make Doc Detective reimplement each driver's close logic. And the
+NovaWindows close is a UI Automation window close that only the driver session can address.
 
 ### Consequences
 
@@ -95,16 +95,18 @@ NovaWindows close is a UI Automation window close only the driver session can ad
 
 ### Confirmation
 
-- Unit tests in `test/app-surface.test.js` cover: a Windows surface whose window pre-existed is
-  marked attached, warns, and isn't closed by `closeAppSurface` or teardown; a new window still
-  closes; an unreadable snapshot keeps the old behavior; a macOS app that is running gets
-  `noReset` and `skipAppKill` by bundle id and warns about ignored `args`; a macOS app that isn't
-  running gets neither.
-- No stock app reproduces a real attach safely: Character Map is multi-instance (the driver attaches
-  to the new process), Notepad is the user's editor, and `explorer.exe` would attach to the shell.
-  The fixture `test/core-artifacts/apps/attach-running-app.spec.json` (Windows) instead guards the
-  neighboring case the window check must not break: with an outside Character Map open, the
-  surface the run launched still closes, and the outside one keeps running.
+- Unit tests in `test/app-surface.test.js` cover these cases:
+  - A Windows surface whose window pre-existed is marked attached and warns.
+  - Neither `closeAppSurface` nor teardown closes that window.
+  - A new window still closes.
+  - An unreadable snapshot keeps the old behavior.
+  - A running macOS app gets `noReset` and `skipAppKill` by bundle id, and warns about ignored `args`.
+  - A macOS app that isn't running gets neither.
+- No stock app reproduces a real attach safely. Character Map is multi-instance, so the driver
+  attaches to the new process. Notepad is the user's editor. `explorer.exe` would attach to the shell.
+  So the Windows fixture `test/core-artifacts/apps/attach-running-app.spec.json` guards the
+  neighboring case instead. With an outside Character Map open, the surface the run launched still
+  closes, and the outside one keeps running.
 
 ## Pros and Cons of the Options
 
@@ -125,5 +127,5 @@ NovaWindows close is a UI Automation window close only the driver session can ad
 ### Option 3: never let the driver close anything
 
 - Good, because the driver can't close a user app by mistake.
-- Bad, because Doc Detective would need its own close for every app kind, duplicating each
-  driver's close logic and still needing the same "did we launch it" check.
+- Bad, because Doc Detective would need its own close for every app kind. That duplicates each
+  driver's close logic, and it still needs the same "did we launch it" check.
