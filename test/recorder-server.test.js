@@ -79,6 +79,18 @@ describe("recorder editor server", function () {
     assert.deepEqual(await editor.saved, spec);
   });
 
+  it("answers bad JSON with 400 and an unknown API with 404", async function () {
+    let res = await fetch(new URL("/api/draft", editor.url), {
+      method: "POST",
+      headers: { "x-dd-token": editor.token },
+      body: "{nope",
+    });
+    assert.equal(res.status, 400);
+    assert.deepEqual(await res.json(), { message: "Couldn't read the request: it isn't JSON." });
+    res = await api("/api/nothing");
+    assert.equal(res.status, 404);
+  });
+
   it("refuses an empty or invalid spec with a message", async function () {
     let res = await api("/api/save", { body: { tests: [{ steps: [] }] } });
     assert.equal(res.status, 400);
