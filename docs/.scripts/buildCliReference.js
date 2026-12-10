@@ -487,7 +487,7 @@ function buildPage(data) {
     "",
     escapeMdxBraces(inspect.describe),
     "",
-    "Opens the page in Chrome, the app given with `--app`, or both, as one test with two surfaces. Each step runs as you add it, and only steps that pass join the test. Without `--stdio`, the Recorder window opens and you save there, or press Enter in the terminal to save the steps so far. With `--stdio`, no window opens: an agent sends one JSON request per line on stdin and reads one JSON response per line on stdout.",
+    "Opens the page in Chrome, the app given with `--app`, or both, as one test with two surfaces. Each step runs as you add it, and only steps that pass join the test. Without `--stdio`, the Recorder window opens and you save there, or press Enter in the terminal to save the steps so far. With `--stdio`, no window opens: an agent sends one JSON request per line on stdin and reads one JSON response per line on stdout. For the full workflow and the protocol, see [Find elements and build a test with the inspector](/docs/get-started/build-a-test-with-the-inspector).",
     ""
   );
   if (inspect.options.length > 0) {
