@@ -481,7 +481,7 @@ async function typeKeys({
     // Windows presses these two through NovaWindows, which takes WebDriver key
     // code points in typed text. The recorder clears a field with them (ADR 01272).
     const windowsKeys: Record<string, string> =
-      platform === "windows" ? { $DELETE$: "", $BACKSPACE$: "" } : {};
+      platform === "windows" ? { $DELETE$: "\uE017", $BACKSPACE$: "\uE003" } : {};
     const specialTokens = (step.type.keys as any[]).filter(
       // Digits included so F-key/numpad tokens ($F11$, $NUMPAD_0$) are
       // recognized and rejected on desktop app surfaces like the rest.
