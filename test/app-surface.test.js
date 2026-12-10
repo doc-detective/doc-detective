@@ -2316,6 +2316,28 @@ describe("apps that were already running (ADR 01273)", function () {
     assert.equal(caps["appium:newCommandTimeout"], 0);
   });
 
+  it("keeps the Windows idle timeout off even when driverOptions set one", async function () {
+    const appSession = preflighted();
+    let caps;
+    const driver = windowsDriver(0x1014c);
+    await startAppSurface({
+      config: {},
+      step: {
+        startSurface: {
+          app: "C:/x/notepad.exe",
+          driverOptions: { "appium:newCommandTimeout": 300 },
+        },
+      },
+      appSession,
+      platform: "windows",
+      serverDeps: {
+        ...winDeps(driver, [0x1014c]),
+        startDriver: async (c) => ((caps = c), driver),
+      },
+    });
+    assert.equal(caps["appium:newCommandTimeout"], 0);
+  });
+
   it("teardown leaves an attached Windows surface's window open", async function () {
     const appSession = preflighted();
     const driver = windowsDriver(0x1014c);
@@ -2447,6 +2469,11 @@ describe("apps that were already running (ADR 01273)", function () {
     const { result } = await macStart("/Applications/TextEdit.app", "com.apple.TextEdit", { env: {} });
     assert.match(result.description, /already running/);
     assert.doesNotMatch(result.description, /ignored/);
+  });
+
+  it("warns that env was ignored when a macOS attach step sets only env", async function () {
+    const { result } = await macStart("/Applications/TextEdit.app", "com.apple.TextEdit", { env: { FOO: "bar" } });
+    assert.match(result.description, /ignored/);
   });
 
   it("launches a macOS app that isn't running as before", async function () {

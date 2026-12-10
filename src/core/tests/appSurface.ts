@@ -481,10 +481,7 @@ export const APP_DRIVER_PLATFORMS: Record<string, AppDriverPlatform> = {
         platformName: "Windows",
         "appium:automationName": "NovaWindows",
         "appium:app": appId,
-        // 0 = no idle expiry (ADR 01273): Appium ends an idle session with
-        // deleteSession, and NovaWindows then closes the window, even one
-        // the run attached to. The run ends every session itself.
-        "appium:newCommandTimeout": 0,
+        "appium:newCommandTimeout": 0, // re-applied after driverOptions (ADR 01273)
         "wdio:enforceWebDriverClassic": true,
       };
       if (Array.isArray(descriptor.args) && descriptor.args.length) {
@@ -1383,6 +1380,10 @@ async function startAppSurface({
     const capabilities = platformDriver.buildCapabilities(descriptor, appId);
     // Before the attach caps below, so driverOptions can't undo them.
     Object.assign(capabilities, descriptor.driverOptions ?? {});
+    // No idle expiry on Windows: Appium ends an idle session with
+    // deleteSession, and NovaWindows then closes the window, even one the run
+    // attached to. The run ends every session itself.
+    if (platform === "windows") capabilities["appium:newCommandTimeout"] = 0;
     // ADR 01273: notice an app that's already running, so the run never
     // closes or restarts it. Only a positive match counts; a failed probe
     // keeps the old behavior.
