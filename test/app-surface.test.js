@@ -2411,6 +2411,27 @@ describe("apps that were already running (ADR 01273)", function () {
     assert.equal(appSession.surfaces.get("TextEdit").launchedByUs, false);
   });
 
+  it("keeps the macOS attach caps even when driverOptions try to override them", async function () {
+    const { caps } = await macStart("/Applications/TextEdit.app", "com.apple.TextEdit", {
+      driverOptions: {
+        "appium:skipAppKill": false,
+        "appium:noReset": false,
+        "appium:appPath": "/Applications/TextEdit.app",
+        "appium:bundleId": "com.example.other",
+      },
+    });
+    assert.equal(caps["appium:skipAppKill"], true);
+    assert.equal(caps["appium:noReset"], true);
+    assert.equal(caps["appium:appPath"], undefined);
+    assert.equal(caps["appium:bundleId"], "com.apple.TextEdit");
+  });
+
+  it("doesn't warn about ignored env when the macOS attach step's env is empty", async function () {
+    const { result } = await macStart("/Applications/TextEdit.app", "com.apple.TextEdit", { env: {} });
+    assert.match(result.description, /already running/);
+    assert.doesNotMatch(result.description, /ignored/);
+  });
+
   it("launches a macOS app that isn't running as before", async function () {
     const { result, caps, appSession } = await macStart(
       "com.apple.TextEdit",

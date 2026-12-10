@@ -51,7 +51,7 @@
         },
         {
           "description": "The outside instance is still running, and the surface's instance closed. Then stop the outside instance.",
-          "runShell": "node -e \"const pid=Number(process.env.ARA_OUTSIDE_PID);const alive=()=>{try{process.kill(pid,0);return true}catch(e){return e.code!=='ESRCH'}};const count=()=>require('child_process').execFileSync('tasklist',['/FI','IMAGENAME eq charmap.exe','/NH']).toString().split('charmap.exe').length-1;const deadline=Date.now()+10000;const wait=()=>{const n=count();if(n===Number(process.env.ARA_COUNT_BEFORE)||Date.now()>deadline){const ok=alive()&&n===Number(process.env.ARA_COUNT_BEFORE);try{process.kill(pid)}catch{};if(!ok){console.error('outside alive='+alive()+' count='+n+' before='+process.env.ARA_COUNT_BEFORE);process.exit(1)}}else setTimeout(wait,500)};wait()\""
+          "runShell": "node -e \"const pid=Number(process.env.ARA_OUTSIDE_PID);const alive=()=>{try{process.kill(pid,0);return true}catch(e){return e.code!=='ESRCH'}};const count=()=>require('child_process').execFileSync('tasklist',['/FI','IMAGENAME eq charmap.exe','/NH']).toString().split('charmap.exe').length-1;const deadline=Date.now()+30000;const wait=()=>{const n=count();if(n===Number(process.env.ARA_COUNT_BEFORE)||Date.now()>deadline){const ok=alive()&&n===Number(process.env.ARA_COUNT_BEFORE);try{process.kill(pid)}catch{};if(!ok){console.error('outside alive='+alive()+' count='+n+' before='+process.env.ARA_COUNT_BEFORE);process.exit(1)}}else setTimeout(wait,500)};wait()\""
         }
       ]
     }

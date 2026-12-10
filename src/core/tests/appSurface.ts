@@ -1378,6 +1378,8 @@ async function startAppSurface({
   } else {
     // Desktop (Windows/macOS): one driver session per app.
     const capabilities = platformDriver.buildCapabilities(descriptor, appId);
+    // Before the attach caps below, so driverOptions can't undo them.
+    Object.assign(capabilities, descriptor.driverOptions ?? {});
     // ADR 01273: notice an app that's already running, so the run never
     // closes or restarts it. Only a positive match counts; a failed probe
     // keeps the old behavior.
@@ -1402,7 +1404,6 @@ async function startAppSurface({
         capabilities["appium:skipAppKill"] = true;
       }
     }
-    Object.assign(capabilities, descriptor.driverOptions ?? {});
     try {
       driver = await serverDeps.startDriver(
         capabilities,
@@ -1559,7 +1560,7 @@ async function startAppSurface({
   result.description = `Opened app surface "${name}" (${appId}).`;
   if (attached) {
     let warning = `App "${appId}" was already running, so the test attached to it. Doc Detective will leave it open.`;
-    if (platform === "mac" && (descriptor.args?.length || descriptor.env)) {
+    if (platform === "mac" && (descriptor.args?.length || Object.keys(descriptor.env ?? {}).length)) {
       warning += " The app didn't relaunch, so its args and env were ignored.";
     }
     log(config, "warning", warning);
