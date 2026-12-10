@@ -144,12 +144,15 @@ npx doc-detective debug --include-env
 
 ### record
 
-Record clicks and typing on a web page in Chrome, and save them as a test.
+Record clicks and typing on a web page or in an app, and save them as a test.
 
 Opens the page in Chrome. Interactive runs open the Recorder window beside it, where you edit the steps, add more with the inspector, and save. Press Enter in the terminal, or close the page window, to stop and save. With `--no-editor`, interactive runs show a checklist of the recorded steps to keep instead. `--yes` or `--no-input` saves them all with no review. For the full workflow, see [Record a test](/docs/get-started/record-a-test).
 
 | Option | Type | Default | Description |
 |--------|------|---------|-------------|
+| `--app` | string |  | App to start and record, as `startSurface`'s `app`: a Windows path or AUMID, or an Android package with `--platform android`. |
+| `--device` | string |  | Android emulator to use, as `startSurface`'s `device.name`. Needs `--app`. |
+| `--platform` | string |  | Mobile platform for `--app`, as `startSurface`'s `device.platform`. |
 | `--output` | string | `recording.spec.json` | File to save the recorded spec to. Must not exist yet. |
 | `--yes` | boolean | `false` | Save every recorded step without the review checklist. |
 | `--replay` | boolean | `false` | Run the saved spec right after recording. |
@@ -168,6 +171,8 @@ Opens the page in Chrome, the app given with `--app`, or both, as one test with 
 | Option | Type | Default | Description |
 |--------|------|---------|-------------|
 | `--app` | string |  | App to start, as `startSurface`'s `app`: a path, AUMID, bundle ID, or package. |
+| `--device` | string |  | Android emulator to use, as `startSurface`'s `device.name`. Needs `--app`. |
+| `--platform` | string |  | Mobile platform for `--app`, as `startSurface`'s `device.platform`. |
 | `--output` | string | `inspection.spec.json` | File to save the test to. Must not exist yet. |
 | `--stdio` | boolean | `false` | Read requests on stdin and write results on stdout, one JSON object per line, with no window. Chrome runs headless. |
 

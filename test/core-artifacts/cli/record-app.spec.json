@@ -1,0 +1,65 @@
+{
+  "specId": "cli-record-app",
+  "description": "`doc-detective record --app` (ADR 01272). Each test runs one case of cli/record-app.cjs, which runs the real CLI in .tmp/rec-app/<case>/. Windows records Character Map while cli/record-app.ps1 clicks and types in it; other hosts assert the usage error. Android recording has its own spec in apps-android/.",
+  "tests": [
+    {
+      "testId": "record-app-windows",
+      "description": "With --yes, record Character Map while a script clicks Select and types in its field, then check the saved steps' locators and replay them under `run`.",
+      "runOn": [
+        {
+          "platforms": [
+            "windows"
+          ],
+          "requires": {
+            "files": [
+              "C:\\Windows\\System32\\charmap.exe"
+            ]
+          }
+        }
+      ],
+      "steps": [
+        {
+          "runShell": {
+            "command": "node test/core-artifacts/cli/record-app.cjs windows",
+            "workingDirectory": "../../..",
+            "timeout": 900000
+          }
+        }
+      ]
+    },
+    {
+      "testId": "record-app-unsupported-host",
+      "description": "On macOS and Linux, `--app` without `--platform android` exits 2 and says which hosts record apps.",
+      "runOn": [
+        {
+          "platforms": [
+            "mac",
+            "linux"
+          ]
+        }
+      ],
+      "steps": [
+        {
+          "runShell": {
+            "command": "node test/core-artifacts/cli/record-app.cjs unsupported",
+            "workingDirectory": "../../..",
+            "timeout": 120000
+          }
+        }
+      ]
+    },
+    {
+      "testId": "record-app-usage",
+      "description": "Every host: bare `record`, `--device` without `--app`, `--platform ios`, an invalid `--platform`, and `inspect --device` without `--app` each exit 2 with their message.",
+      "steps": [
+        {
+          "runShell": {
+            "command": "node test/core-artifacts/cli/record-app.cjs usage",
+            "workingDirectory": "../../..",
+            "timeout": 300000
+          }
+        }
+      ]
+    }
+  ]
+}

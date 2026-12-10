@@ -1,0 +1,82 @@
+// `doc-detective record --app <package> --platform android` through the real
+// CLI (ADR 01272), run by apps-android/record-android.spec.json.
+//
+//   node test/core-artifacts/apps-android/record-android.cjs
+//
+// Records Settings on an emulator while this script taps a row through the
+// emulator console, then replays the saved spec. Every adb call names the
+// emulator's serial, so a phone on the same machine is never touched. Writes
+// under .tmp/rec-android/. Exits 1 on any mismatch.
+const fs = require("fs");
+const path = require("path");
+const { spawn, spawnSync } = require("child_process");
+
+const root = path.resolve(__dirname, "../../..");
+const bin = path.join(root, "bin", "doc-detective.js");
+const dir = path.join(root, ".tmp", "rec-android");
+const output = path.join(dir, "recording.spec.json");
+fs.rmSync(dir, { recursive: true, force: true });
+fs.mkdirSync(dir, { recursive: true });
+
+let failed = false;
+const check = (ok, what) => {
+  console.log(`${ok ? "ok" : "FAIL"}: ${what}`);
+  if (!ok) failed = true;
+};
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+async function main() {
+  const { detectAndroidSdk } = await import("../../../dist/runtime/androidSdk.js");
+  const adbPath = detectAndroidSdk()?.adb || "adb";
+  const adb = (...args) => spawnSync(adbPath, args, { encoding: "utf8", timeout: 60000 }).stdout || "";
+
+  const child = spawn(process.execPath, [bin, "record", "--app", "com.android.settings", "--platform", "android", "--yes", "-o", output], { cwd: dir });
+  let stderr = "";
+  let stdout = "";
+  child.stdout.on("data", (c) => (stdout += c));
+  child.stderr.on("data", (c) => (stderr += c));
+  const exited = new Promise((resolve) => child.on("exit", (code) => resolve(code)));
+  // The first run may boot the emulator: allow it time.
+  const deadline = Date.now() + 15 * 60 * 1000;
+  let code = null;
+  exited.then((c) => (code = c));
+  while (!/^Recording\./m.test(stderr) && code === null && Date.now() < deadline) await sleep(500);
+  if (!/^Recording\./m.test(stderr)) {
+    console.log(stdout, stderr);
+    child.kill();
+    return check(false, "recording started");
+  }
+  check(/^Recording\. Use the app, then press Enter here or close the app to stop\.$/m.test(stderr), "the --yes prompt");
+
+  const serial = (adb("devices").match(/^(emulator-\d+)\s+device$/m) || [])[1];
+  check(!!serial, `an emulator serial (${serial})`);
+  if (serial) {
+    const size = adb("-s", serial, "shell", "wm", "size").match(/(?:Override|Physical) size: (\d+)x(\d+)/);
+    const [w, h] = size ? [+size[1], +size[2]] : [1080, 2400];
+    // A row in the top half of Settings' first screen, in natural-orientation pixels.
+    const [x, y] = [Math.round(w / 2), Math.round(h * 0.42)];
+    adb("-s", serial, "emu", "event", "mouse", String(x), String(y), "0", "1");
+    await sleep(150);
+    adb("-s", serial, "emu", "event", "mouse", String(x), String(y), "0", "0");
+    await sleep(4000);
+  }
+  child.stdin.write("\n");
+  await exited;
+  console.log(stdout, stderr);
+  check(code === 0, `exit code 0 (got ${code})`);
+  if (!fs.existsSync(output)) return check(false, "spec saved");
+  const spec = JSON.parse(fs.readFileSync(output, "utf8"));
+  console.log(JSON.stringify(spec, null, 2));
+  const test = spec.tests[0];
+  check(JSON.stringify(test.runOn) === JSON.stringify([{ platforms: "android" }]), "the test runs on android");
+  check(test.steps[0]?.startSurface?.app === "com.android.settings", "first step starts Settings");
+  check(test.steps.slice(1).some((s) => s.click && Object.keys(s.click).length), "the tap is a click with a locator");
+  const replay = spawnSync(process.execPath, [bin, "run", output], { encoding: "utf8", timeout: 900000, cwd: dir });
+  console.log(replay.stdout, replay.stderr);
+  check(replay.status === 0, `the saved spec replays and passes (exit ${replay.status})`);
+}
+
+main().then(
+  () => process.exit(failed ? 1 : 0),
+  (error) => (console.error(error), process.exit(1))
+);

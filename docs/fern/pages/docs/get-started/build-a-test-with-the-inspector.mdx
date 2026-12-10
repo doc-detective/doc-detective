@@ -1,14 +1,14 @@
 ---
 title: Find elements and build a test with the inspector
 sidebar-title: Build a test with the inspector
-description: Pick elements on a web page or desktop app, run steps on them, and save the steps that pass as a Doc Detective test.
+description: Pick elements on a web page, a desktop app, or an Android emulator app, run steps on them, and save the steps that pass as a Doc Detective test.
 ---
 
 The inspector builds a test one step at a time. You pick an element, choose what to do with it, and the inspector runs that step right away. Steps that pass join the test. Steps that fail don't, and the message says why.
 
-Use it for desktop apps, where [recording](/docs/get-started/record-a-test) can't see your clicks. It works on web pages too. An AI agent can drive the same inspector with no window, over standard input and output.
+Use it to add steps that a [recording](/docs/get-started/record-a-test) doesn't make, such as checks and screenshots, or to run each step as you add it. It works on web pages and apps. An AI agent can drive the same inspector with no window, over standard input and output.
 
-`inspect` starts Chrome and desktop apps on this computer. That means Windows apps on Windows, and macOS apps on macOS. For Android and iOS apps, or a process such as a dev server, write the [`startSurface`](/docs/actions/startsurface) step by hand.
+`inspect` starts Chrome, desktop apps on this computer, and Android apps on an emulator. Desktop apps means Windows apps on Windows, and macOS apps on macOS. For iOS apps, or a process such as a dev server, write the [`startSurface`](/docs/actions/startsurface) step by hand.
 
 ## Start the inspector
 
@@ -17,9 +17,10 @@ Give `inspect` a page, an app, or both:
 ```bash
 npx doc-detective inspect https://example.com
 npx doc-detective inspect --app "C:\Windows\System32\charmap.exe" --output charmap.spec.json
+npx doc-detective inspect --app com.android.settings --platform android --device Pixel_8
 ```
 
-`--app` takes what `startSurface`'s `app` takes: a path, an AUMID, or a bundle ID. With a page and an app, the test gets both surfaces. The test saves to `inspection.spec.json` unless you choose another file with `--output`. `inspect` won't overwrite a file that already exists. For every flag, see the [`inspect` reference](/reference/reference/cli#inspect).
+`--app` takes what `startSurface`'s `app` takes: a path, an AUMID, a bundle ID, or an Android package. For an Android app, add `--platform android`, and `--device` to pick an emulator by name. Doc Detective boots one if none is running, and shuts down only the emulators it booted. With a page and an app, the test gets both surfaces. The test saves to `inspection.spec.json` unless you choose another file with `--output`. `inspect` won't overwrite a file that already exists. For every flag, see the [`inspect` reference](/reference/reference/cli#inspect).
 
 ## Build the test in the Recorder window
 
