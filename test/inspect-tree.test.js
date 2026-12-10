@@ -1,7 +1,7 @@
 // The inspector's element tree for app surfaces (ADR 01271).
 import assert from "node:assert/strict";
 
-let parsePageSource, hitTest, findRef, flatten, appLocators;
+let parsePageSource, hitTest, findRef, flatten, appLocators, appSelectors;
 
 // appium-novawindows-driver, trimmed from Character Map's real page source:
 // the tag is the ControlType, bounds are flat x/y/width/height, no value.
@@ -38,7 +38,7 @@ const IOS = `<?xml version="1.0" encoding="UTF-8"?>
 
 describe("inspector element tree", function () {
   before(async function () {
-    ({ parsePageSource, hitTest, findRef, flatten, appLocators } = await import("../dist/recorder/inspect/tree.js"));
+    ({ parsePageSource, hitTest, findRef, flatten, appLocators, appSelectors } = await import("../dist/recorder/inspect/tree.js"));
   });
 
   it("maps Windows UIA page source, refs in document order", function () {
@@ -141,6 +141,19 @@ describe("inspector element tree", function () {
       ["elementAria", "elementText", "xpath"]
     );
     assert.equal(appLocators(help, nodes).at(-1).locator.selector, "/*/Button[2]");
+  });
+
+  it("maps every app node to the selectors its locators give, in one walk", function () {
+    for (const [source, platform] of [[WINDOWS, "windows"], [ANDROID, "android"]]) {
+      const nodes = parsePageSource(source, platform);
+      const selectors = appSelectors(nodes);
+      for (const node of flatten(nodes))
+        assert.deepEqual(
+          selectors.get(node) || [],
+          appLocators(node, nodes).filter((l) => l.locator.selector).map((l) => l.locator.selector),
+          node.ref
+        );
+    }
   });
 
   it("uses content-desc for the Android accessibility id", function () {

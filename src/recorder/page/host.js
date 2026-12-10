@@ -140,7 +140,7 @@ async function pickNode(node) {
 }
 
 // With more than one surface, an element step names the surface it was picked on.
-const LOCATOR_KEYS = ["elementText", "elementId", "elementTestId", "elementAria", "elementClass", "elementAttribute", "selector", "crop"];
+// `LOCATOR_KEYS` comes from /recorder.js, the same list the session uses.
 function onSurface(step) {
   const value = Object.values(step)[0];
   if (surfaces.length < 2 || !value || typeof value !== "object" || Array.isArray(value) || "surface" in value) return step;

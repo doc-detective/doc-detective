@@ -6,7 +6,7 @@ import crypto from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { eventsToSteps } from "./steps.js";
 import { suggestUses, actionsFor } from "./suggest.js";
-import { flatten, hitTest } from "./inspect/tree.js";
+import { flatten, hitTest, LOCATOR_KEYS } from "./inspect/tree.js";
 import { validate } from "../common/src/validate.js";
 import { toEditorErrors } from "../common/src/editor/model.js";
 
@@ -22,7 +22,8 @@ const RECORDER_JS =
   `var suggestUses = ${suggestUses.toString()};\n` +
   `var actionsFor = ${actionsFor.toString()};\n` +
   `var flatten = ${flatten.toString()};\n` +
-  `var hitTest = ${hitTest.toString()};\n`;
+  `var hitTest = ${hitTest.toString()};\n` +
+  `var LOCATOR_KEYS = ${JSON.stringify(LOCATOR_KEYS)};\n`;
 
 export interface EditorServer {
   url: string;
@@ -124,7 +125,7 @@ export async function startEditorServer({
         if (!inspect) break;
         const shot = await inspect.handle({ op: "screenshot", surface: searchParams.get("surface") ?? undefined });
         if (!shot.ok) return send(res, 400, { message: shot.message });
-        return send(res, 200, fs.readFileSync(shot.result.path), "image/png");
+        return send(res, 200, await fs.promises.readFile(shot.result.path), "image/png");
       }
       case "/api/pick":
         pickRequested = true;

@@ -155,6 +155,14 @@ describe("inspect session", function () {
     assert.equal(match.element.locators, undefined);
   });
 
+  it("refuses an elementText pattern that isn't a valid regular expression", async function () {
+    await session.open("http://a/");
+    assert.deepEqual(await session.handle({ op: "query", elementText: "/(/" }), {
+      ok: false,
+      message: "Couldn't read `/(/` as a regular expression.",
+    });
+  });
+
   it("queries an app by accessibility id and by the XPath it suggests", async function () {
     await ok({ op: "start", surface: { app: "calc.exe" } });
     const refs = async (fields) => (await ok({ op: "query", ...fields })).map((m) => m.ref);

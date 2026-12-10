@@ -197,6 +197,12 @@ describe("recorder editor server", function () {
     for (const fn of ["flatten", "hitTest"]) assert.match(recorder, new RegExp(`var ${fn} =`));
   });
 
+  it("gives the page the session's locator keys", async function () {
+    const { LOCATOR_KEYS } = await import("../dist/recorder/inspect/tree.js");
+    const recorder = await (await fetch(new URL("/recorder.js", editor.url))).text();
+    assert.ok(recorder.includes(`var LOCATOR_KEYS = ${JSON.stringify(LOCATOR_KEYS)};`));
+  });
+
   it("refuses an empty or invalid spec with a message", async function () {
     let res = await api("/api/save", { body: { tests: [{ steps: [] }] } });
     assert.equal(res.status, 400);

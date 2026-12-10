@@ -177,6 +177,7 @@ Messages on stdout are protocol responses. Messages on stderr are the CLI's.
 | A line isn't JSON | `Couldn't read the request: it isn't JSON.` | response, `id` null | none |
 | Unknown `op` | ``Couldn't run `<op>`: it isn't an operation. Use `start`, `tree`, `query`, `screenshot`, `suggest`, `do`, `steps`, `save`, or `close`.`` | response | none |
 | Stale `ref` | ``Couldn't find element `<ref>`: the screen changed. Call `tree` again.`` | response | none |
+| A `query` `/pattern/` isn't a valid regular expression | ``Couldn't read `<pattern>` as a regular expression.`` | response | none |
 | Invalid step | `Couldn't run the step: it isn't valid. <first schema error>.` | response | none |
 | Step fails | `Couldn't run the step.` then the step result's description | response | none |
 | Nothing to save | `Couldn't save: the test has no steps.` | response, or stderr | 1 without `--stdio` |

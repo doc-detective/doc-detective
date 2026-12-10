@@ -4,7 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import type { InspectEngine, EngineSurface } from "./engine.js";
-import { parsePageSource, describePage, flatten, findRef, appLocators, type InspectNode } from "./tree.js";
+import { parsePageSource, describePage, flatten, findRef, appLocators, appSelectors, LOCATOR_KEYS, type InspectNode } from "./tree.js";
 import { suggestUses, actionsFor } from "../suggest.js";
 import { saveProblem } from "../server.js";
 import { validate } from "../../common/src/validate.js";
@@ -21,7 +21,6 @@ export interface InspectSession {
 }
 
 const OPS = ["start", "tree", "query", "screenshot", "suggest", "do", "steps", "save", "close"];
-const LOCATOR_KEYS = ["elementText", "elementId", "elementTestId", "elementAria", "elementClass", "elementAttribute", "selector", "crop"];
 const DESCRIBE = `return (${describePage.toString()})();`;
 
 class Refusal extends Error {}
@@ -32,10 +31,15 @@ const sentence = (text: string) => String(text).trim().replace(/\.?$/, ".");
 
 // The same whitespace and `/regex/` rules as `find`'s elementText.
 function textMatches(value: string | null, wanted: string): boolean {
-  if (value === null) return false;
   const m = /^\/(.+)\/$/.exec(wanted);
-  if (m) return new RegExp(m[1]).test(value);
-  return value.replace(/\s+/g, " ").trim() === wanted.replace(/\s+/g, " ").trim();
+  if (!m) return value !== null && value.replace(/\s+/g, " ").trim() === wanted.replace(/\s+/g, " ").trim();
+  let pattern: RegExp;
+  try {
+    pattern = new RegExp(m[1]);
+  } catch {
+    return refuse(`Couldn't read \`${wanted}\` as a regular expression.`);
+  }
+  return value !== null && pattern.test(value);
 }
 
 // Tree nodes without the fields that only feed `suggest`.
@@ -82,6 +86,9 @@ export function createInspectSession({ engine, output }: { engine: InspectEngine
   const surfaceValue = (s: EngineSurface) => (s.kind === "app" ? { app: s.name } : s.name === "chrome" ? "chrome" : { browser: "chrome", name: s.name });
 
   const buildSpec = () => {
+    // Every surface the session has seen, closed ones too: once a second
+    // surface joined, earlier steps keep the tag that says where they ran,
+    // and the Recorder window copies those tags onto its steps (ADR 01271).
     const tag = seen.size > 1;
     return {
       tests: [
@@ -166,9 +173,8 @@ export function createInspectSession({ engine, output }: { engine: InspectEngine
         } else {
           // ponytail: apps match `~id` and the XPath `suggest` builds; other
           // XPath would need the driver's own find.
-          found = found.filter((n) =>
-            appLocators(n, nodes).some((l) => l.kind !== "elementId" && l.locator.selector === selector)
-          );
+          const selectors = appSelectors(nodes);
+          found = found.filter((n) => selectors.get(n)?.includes(selector));
         }
       }
       return found.map(({ locators: _l, children: _c, ...element }) => ({ ref: element.ref, matches: found.length, element }));
