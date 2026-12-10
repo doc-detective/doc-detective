@@ -44,7 +44,7 @@
     "docs:coverage-docs-as-tests": "node docs/.scripts/docsAsTestsCoverage.js",
     "compile": "tsc && npm run copy:schemas && npm run copy:recorder && node scripts/createCjsWrapper.js",
     "watch": "npm run build:common && nodemon --watch src --ext ts --exec \"npm run compile\"",
-    "copy:recorder": "node -e \"const fs=require('fs');const d='dist/recorder/page';fs.mkdirSync(d,{recursive:true});for(const f of ['index.html','host.js'])fs.copyFileSync('src/recorder/page/'+f,d+'/'+f);fs.copyFileSync('src/common/dist/editor/index.js',d+'/editor.js');\"",
+    "copy:recorder": "node -e \"const fs=require('fs');const d='dist/recorder/page';fs.mkdirSync(d,{recursive:true});for(const f of ['index.html','host.js'])fs.copyFileSync('src/recorder/page/'+f,d+'/'+f);fs.copyFileSync('src/common/dist/editor/index.js',d+'/editor.js');fs.mkdirSync('dist/recorder/native',{recursive:true});fs.copyFileSync('src/recorder/native/windows-recorder.ps1','dist/recorder/native/windows-recorder.ps1');\"",
     "copy:schemas": "node -e \"const fs=require('fs');const p=require('path');const d=p.join('dist','common','src','schemas');fs.mkdirSync(d,{recursive:true});for(const f of ['schemas.json','validators.cjs','validatorsCheck.cjs'])fs.copyFileSync(p.join('src','common','dist','schemas',f),p.join(d,f));\"",
     "build": "npm run build:common && npm run compile",
     "build:ci": "npm --prefix src/common run build:ci && npm run compile",
