@@ -243,7 +243,7 @@ export async function createEngine(
     /* c8 ignore stop */
     screenshot: async (file, surface) => {
       const target = path.resolve(file);
-      fs.mkdirSync(path.dirname(target), { recursive: true });
+      await fs.promises.mkdir(path.dirname(target), { recursive: true });
       await driverFor(surface).saveScreenshot(target);
     },
     close: async () => {

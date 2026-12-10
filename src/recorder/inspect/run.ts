@@ -77,6 +77,7 @@ export async function runInspect(args: InspectArgv, deps: InspectDeps = defaultD
   // log, goes to stderr until the session ends.
   const stdout = deps.stdout;
   const write = stdout.write;
+  // Not a real stream: runStdio only calls `write`.
   const protocol = { write: (chunk: string) => write.call(stdout, chunk, "utf8") } as Writable;
   if (args.stdio) {
     const stderr = deps.stderr ?? process.stderr;

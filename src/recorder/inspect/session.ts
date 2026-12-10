@@ -83,6 +83,7 @@ export function createInspectSession({ engine, output }: { engine: InspectEngine
     active = engine.surfaces().find((s) => s.name === name) ?? active;
   };
 
+  // Browser surfaces are Chrome: the inspector opens Chrome only.
   const surfaceValue = (s: EngineSurface) => (s.kind === "app" ? { app: s.name } : s.name === "chrome" ? "chrome" : { browser: "chrome", name: s.name });
 
   const buildSpec = () => {
@@ -170,7 +171,7 @@ export function createInspectSession({ engine, output }: { engine: InspectEngine
     },
     screenshot: async ({ surface }) => {
       const target = surfaceNamed(surface);
-      shots ??= fs.mkdtempSync(path.join(fs.realpathSync.native(os.tmpdir()), "dd-inspect-"));
+      shots ??= await fs.promises.mkdtemp(path.join(await fs.promises.realpath(os.tmpdir()), "dd-inspect-"));
       const file = path.join(shots, `screenshot-${++shotCount}.png`);
       await engine.screenshot(file, target.name);
       return { path: file };
