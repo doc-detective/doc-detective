@@ -29,6 +29,36 @@ describe("recorder extension build", function () {
     );
   });
 
+  it("keeps recording after a storage write fails", async function () {
+    let store = { tabId: 7, events: [] };
+    let failNext = true;
+    let listener;
+    const chrome = {
+      storage: {
+        session: {
+          get: async (defaults) => ({ ...defaults, ...store }),
+          set: async (value) => {
+            if (failNext) {
+              failNext = false;
+              throw new Error("quota");
+            }
+            store = { ...store, ...value };
+          },
+        },
+      },
+      runtime: { onMessage: { addListener: (fn) => (listener = fn) } },
+      tabs: { sendMessage: async () => {} },
+    };
+    const ctx = vm.createContext({ chrome, console: { error() {} } });
+    vm.runInContext(fs.readFileSync("extension/background.js", "utf8"), ctx);
+    const send = (message) =>
+      new Promise((resolve) => listener(message, { tab: { id: 7 } }, resolve));
+    await send({ type: "dd-event", event: { type: "click", n: 1 } });
+    await send({ type: "dd-event", event: { type: "click", n: 2 } });
+    const state = await send({ type: "dd-get" });
+    assert.deepEqual(JSON.parse(JSON.stringify(state.events.map((e) => e.n))), [2]);
+  });
+
   it("has a valid MV3 manifest that loads the recorder before the content script", function () {
     const manifest = JSON.parse(fs.readFileSync("extension/manifest.json", "utf8"));
     assert.equal(manifest.manifest_version, 3);

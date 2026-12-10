@@ -114,8 +114,13 @@ export function installRecorder(emit?: (event: any) => void): void {
     return found;
   };
   const locate = (el: Element): Record<string, any> => {
-    // Text only for things people name by their text; never a styling class.
-    const named = /^(a|button|summary|label|option)$/i.test(el.tagName) || !!el.getAttribute("role");
+    // Text locates controls only, not decorative wrappers such as role="presentation";
+    // never a styling class.
+    const named =
+      /^(a|button|summary|label|option)$/i.test(el.tagName) ||
+      /^(button|link|menuitem|menuitemcheckbox|menuitemradio|option|tab|checkbox|radio|switch|combobox|listbox|slider|spinbutton|textbox|searchbox|gridcell|columnheader|rowheader|treeitem)$/.test(
+        el.getAttribute("role") || ""
+      );
     const all = candidates(el);
     const best = all.find((c) => c.matches === 1 && c.kind !== "class" && (c.kind !== "text" || named));
     return (best || all[all.length - 1]).locator;

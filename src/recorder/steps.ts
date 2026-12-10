@@ -48,7 +48,8 @@ export function eventsToSteps(events: RecorderEvent[]): any[] {
     } else if (event.type === "key" && SPECIAL[event.key]) {
       const token = SPECIAL[event.key];
       if (typing && typing.field === JSON.stringify(event.locator)) {
-        typing.step.type.keys = [].concat(typing.step.type.keys, token as any);
+        // Folding a key closes the step (typing = null below), so keys is still a string.
+        typing.step.type.keys = [typing.step.type.keys, token];
       } else {
         steps.push({ type: { keys: token, ...event.locator } });
       }
