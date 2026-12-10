@@ -16,7 +16,12 @@ export type RecorderEvent = (
   | { type: "input"; locator: Locator; value: string; password?: boolean; before?: number }
   // No locator: the key went to something other than a text field.
   | { type: "key"; key: string; locator?: Locator }
-) & { at?: number };
+) & {
+  at?: number;
+  // On a click or Enter: whether its target navigates by itself (a link, a
+  // form submit). Set by the capture alongside `at`.
+  navigates?: boolean;
+};
 
 export function eventsToSteps(events: RecorderEvent[]): any[] {
   const SPECIAL: Record<string, string> = {
@@ -25,12 +30,13 @@ export function eventsToSteps(events: RecorderEvent[]): any[] {
     Escape: "$ESCAPE$",
   };
   const steps: any[] = [];
-  // A navigate within this long of a click or an Enter, with nothing in
-  // between, is that interaction's result, so replay doesn't need its goTo.
+  // A navigate within this long of a click or an Enter that navigates, with
+  // nothing in between, is that interaction's result, so replay doesn't need
+  // its goTo.
   const CAUSE_MS = 10000;
   let seenNavigate = false;
   // The click or Enter that may have caused the next navigate.
-  let cause: { at?: number } | null = null;
+  let cause: { at?: number; navigates?: boolean } | null = null;
   // The open `type` step, the field it belongs to, and the keys that delete
   // what the field held first, so later input into the same field replaces
   // its value instead of adding a step.
@@ -38,8 +44,11 @@ export function eventsToSteps(events: RecorderEvent[]): any[] {
 
   for (const event of events || []) {
     if (event.type === "navigate") {
+      // Events with neither `navigates` nor `at` (lists recorded before
+      // either existed) keep the old rule: any click or Enter is a cause.
+      const canCause = cause && (cause.navigates || (cause.navigates == null && cause.at == null));
       const caused =
-        cause && !event.direct && (cause.at == null || event.at == null || event.at - cause.at <= CAUSE_MS);
+        canCause && !event.direct && (cause!.at == null || event.at == null || event.at - cause!.at <= CAUSE_MS);
       if (!seenNavigate || !caused) steps.push({ goTo: event.url });
       seenNavigate = true;
       cause = null;

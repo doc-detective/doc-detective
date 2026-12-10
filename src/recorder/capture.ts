@@ -187,6 +187,16 @@ export function installRecorder(emit?: (event: any) => void): void {
   };
   const POINTER = ["pointerdown", "pointerup", "mousedown", "mouseup", "dblclick", "auxclick"];
 
+  // Whether activating `target` navigates by itself: a real link, or a submit
+  // control in a form. A script's own navigation doesn't count.
+  const navigates = (target: Element): boolean => {
+    const link = target.closest("a[href]");
+    if (link) return !/^\s*(#|javascript:)/i.test(link.getAttribute("href") || "");
+    const control: any = target.closest("button,input");
+    if (!control || !control.form) return false;
+    if (control.tagName === "BUTTON") return (control.getAttribute("type") || "submit").toLowerCase() === "submit";
+    return /^(submit|image)$/i.test(control.type);
+  };
   const onClick = (e: MouseEvent) => {
     if (!e.isTrusted || !(e.target instanceof Element)) return;
     const el = e.target.closest(ACTIONABLE) || e.target;
@@ -202,7 +212,7 @@ export function installRecorder(emit?: (event: any) => void): void {
     labelControl = el.tagName === "LABEL" ? (el as HTMLLabelElement).control : null;
     // `type` steps click their field themselves.
     if (isTextField(el)) return;
-    push({ type: "click", locator: locate(el) });
+    push({ type: "click", locator: locate(el), navigates: navigates(e.target) });
   };
   // Each field's text before the current edit, so replay can delete it first.
   const textOf = (el: any): string => (el.isContentEditable ? el.innerText : el.value) || "";
@@ -235,7 +245,12 @@ export function installRecorder(emit?: (event: any) => void): void {
     if (e.key === "Enter") lastActivation = Date.now();
     // Outside a text field, replay presses the key wherever focus is: a
     // located `type` step would click the element first.
-    push(isTextField(e.target) ? { type: "key", key: e.key, locator: locate(e.target as Element) } : { type: "key", key: e.key });
+    const target: any = e.target instanceof Element ? e.target : null;
+    const event: any = isTextField(target) ? { type: "key", key: e.key, locator: locate(target) } : { type: "key", key: e.key };
+    // Enter submits a field's form, or activates a focused link or submit button.
+    if (e.key === "Enter")
+      event.navigates = !!target && (isTextField(target) ? target.tagName === "INPUT" && !!target.form : navigates(target));
+    push(event);
   };
 
   document.addEventListener("click", onClick, true);
