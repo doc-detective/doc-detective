@@ -74,6 +74,59 @@ describe("recorder eventsToSteps", function () {
     );
   });
 
+  it("keeps a navigate that follows input rather than a click or Enter", function () {
+    const q = { elementId: "q" };
+    assert.deepEqual(
+      eventsToSteps([nav("http://a/"), input(q, "x"), nav("http://a/b"), click({ elementText: "Go" })]),
+      [{ goTo: "http://a/" }, { type: { keys: "x", elementId: "q" } }, { goTo: "http://a/b" }, { click: { elementText: "Go" } }]
+    );
+  });
+
+  it("drops a navigate that follows Enter in a field", function () {
+    const q = { elementId: "q" };
+    assert.deepEqual(eventsToSteps([nav("http://a/"), input(q, "x"), key("Enter", q), nav("http://a/s")]), [
+      { goTo: "http://a/" },
+      { type: { keys: ["x", "$ENTER$"], elementId: "q" } },
+    ]);
+  });
+
+  it("keeps a navigate long after the click before it", function () {
+    assert.deepEqual(
+      eventsToSteps([
+        { ...nav("http://a/"), at: 0 },
+        { ...click({ elementText: "Open" }), at: 1000, navigates: true },
+        { ...nav("http://a/b"), at: 60000 },
+      ]),
+      [{ goTo: "http://a/" }, { click: { elementText: "Open" } }, { goTo: "http://a/b" }]
+    );
+  });
+
+  it("keeps a timer redirect right after a click on a control that doesn't navigate", function () {
+    assert.deepEqual(
+      eventsToSteps([
+        { ...nav("http://a/"), at: 0 },
+        { ...click({ elementText: "Preview" }), at: 1000, navigates: false },
+        { ...nav("http://a/b"), at: 2000 },
+      ]),
+      [{ goTo: "http://a/" }, { click: { elementText: "Preview" } }, { goTo: "http://a/b" }]
+    );
+  });
+
+  it("drops the navigate right after a link click or a form's Enter", function () {
+    const q = { elementId: "q" };
+    assert.deepEqual(
+      eventsToSteps([
+        { ...nav("http://a/"), at: 0 },
+        { ...click({ elementText: "Next" }), at: 1000, navigates: true },
+        { ...nav("http://a/2"), at: 1500 },
+        { ...input(q, "x"), at: 2000 },
+        { ...key("Enter", q), at: 2100, navigates: true },
+        { ...nav("http://a/s"), at: 2600 },
+      ]),
+      [{ goTo: "http://a/" }, { click: { elementText: "Next" } }, { type: { keys: ["x", "$ENTER$"], elementId: "q" } }]
+    );
+  });
+
   it("presses a key outside a text field without locating an element", function () {
     assert.deepEqual(eventsToSteps([{ type: "key", key: "Escape" }]), [{ type: { keys: "$ESCAPE$" } }]);
   });

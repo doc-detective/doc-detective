@@ -6,7 +6,8 @@
 
 export type Locator = Record<string, string>;
 
-export type RecorderEvent =
+// Every event may carry `at`, the page's Date.now() when it happened.
+export type RecorderEvent = (
   // `direct`: the page wasn't opened from another page (address bar, reload,
   // back/forward), so no recorded click or key caused it.
   | { type: "navigate"; url: string; direct?: boolean }
@@ -14,7 +15,13 @@ export type RecorderEvent =
   // `before`: how many characters the field held before this edit.
   | { type: "input"; locator: Locator; value: string; password?: boolean; before?: number }
   // No locator: the key went to something other than a text field.
-  | { type: "key"; key: string; locator?: Locator };
+  | { type: "key"; key: string; locator?: Locator }
+) & {
+  at?: number;
+  // On a click or Enter: whether its target navigates by itself (a link, a
+  // form submit). Set by the capture alongside `at`.
+  navigates?: boolean;
+};
 
 export function eventsToSteps(events: RecorderEvent[]): any[] {
   const SPECIAL: Record<string, string> = {
@@ -23,8 +30,13 @@ export function eventsToSteps(events: RecorderEvent[]): any[] {
     Escape: "$ESCAPE$",
   };
   const steps: any[] = [];
+  // A navigate within this long of a click or an Enter that navigates, with
+  // nothing in between, is that interaction's result, so replay doesn't need
+  // its goTo.
+  const CAUSE_MS = 10000;
   let seenNavigate = false;
-  let interacted = false;
+  // The click or Enter that may have caused the next navigate.
+  let cause: { at?: number; navigates?: boolean } | null = null;
   // The open `type` step, the field it belongs to, and the keys that delete
   // what the field held first, so later input into the same field replaces
   // its value instead of adding a step.
@@ -32,13 +44,18 @@ export function eventsToSteps(events: RecorderEvent[]): any[] {
 
   for (const event of events || []) {
     if (event.type === "navigate") {
-      if (!seenNavigate || !interacted || event.direct) steps.push({ goTo: event.url });
+      // Events with neither `navigates` nor `at` (lists recorded before
+      // either existed) keep the old rule: any click or Enter is a cause.
+      const canCause = cause && (cause.navigates || (cause.navigates == null && cause.at == null));
+      const caused =
+        canCause && !event.direct && (cause!.at == null || event.at == null || event.at - cause!.at <= CAUSE_MS);
+      if (!seenNavigate || !caused) steps.push({ goTo: event.url });
       seenNavigate = true;
-      interacted = false;
+      cause = null;
       typing = null;
     } else if (event.type === "click") {
       steps.push({ click: { ...event.locator } });
-      interacted = true;
+      cause = event;
       typing = null;
     } else if (event.type === "input") {
       const field = JSON.stringify(event.locator);
@@ -53,7 +70,7 @@ export function eventsToSteps(events: RecorderEvent[]): any[] {
       const value = event.password ? "$PASSWORD" : event.value;
       const keys = value ? [...typing.clear, value] : typing.clear;
       typing.step.type = { keys: keys.length === 1 ? keys[0] : keys, ...event.locator };
-      interacted = true;
+      cause = null;
     } else if (event.type === "key" && SPECIAL[event.key]) {
       const token = SPECIAL[event.key];
       if (typing && typing.field === JSON.stringify(event.locator)) {
@@ -61,7 +78,8 @@ export function eventsToSteps(events: RecorderEvent[]): any[] {
       } else {
         steps.push({ type: { keys: token, ...event.locator } });
       }
-      interacted = true;
+      // Enter can submit a form; Tab and Escape don't navigate.
+      cause = event.key === "Enter" ? event : null;
       typing = null;
     }
   }
