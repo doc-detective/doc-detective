@@ -23,9 +23,46 @@ export async function preloadRecorder(runner: any): Promise<void> {
 
 /** Drain the page's recorder, installing it first on a page that lacks it. */
 export async function drainPage(runner: any): Promise<RecorderEvent[]> {
-  const events = await runner.execute(DRAIN);
-  if (Array.isArray(events)) return events;
-  return (await runner.execute(INSTALL)) || [];
+  let events = await runner.execute(DRAIN);
+  if (!Array.isArray(events)) events = (await runner.execute(INSTALL)) || [];
+  return checkLocators(runner, events);
+}
+
+const ELEMENT_KEY = "element-6066-11e4-a52e-4f735466cecf";
+
+/**
+ * Re-choose each event's locator with the runner's own find (ADR 01269): the
+ * first candidate that finds exactly one element, the target or one inside it.
+ * A target that's gone (the page navigated) keeps the capture's choice.
+ */
+export async function checkLocators(runner: any, events: any[]): Promise<RecorderEvent[]> {
+  let find: any;
+  for (const event of events) {
+    const { ref, candidates } = event;
+    delete event.ref;
+    delete event.candidates;
+    if (!ref || !Array.isArray(candidates)) continue;
+    const target = await runner
+      .execute((r: string) => (window as any).__ddRecorder?.take(r) ?? null, ref)
+      .catch(() => null);
+    if (!target?.[ELEMENT_KEY]) continue;
+    find ??= (await import("../core/tests/findStrategies.js")).findElementByCriteria;
+    // ponytail: one runner find per candidate, so an `elementAria` candidate
+    // scans every element's accessible name, as a find step would.
+    for (const locator of candidates) {
+      const found = await find({ ...locator, driver: runner, timeout: 0, all: true }).catch(() => ({}));
+      const [only] = found.elements ?? [];
+      if (found.elements?.length !== 1) continue;
+      const inside =
+        only.elementId === target[ELEMENT_KEY] ||
+        (await runner.execute((a: Element, b: Element) => a.contains(b), target, only).catch(() => false));
+      if (inside) {
+        event.locator = locator;
+        break;
+      }
+    }
+  }
+  return events;
 }
 
 /** Wrap recorded events as a v3 spec with one test. */

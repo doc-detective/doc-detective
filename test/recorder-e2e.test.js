@@ -26,6 +26,10 @@ const PAGES = {
   "/edit.html": `<!doctype html><title>Edit</title>
     <input id="q" value="old" oninput="echo.textContent='Q='+this.value"><p id="echo"></p>
     <button id="close">Close</button>`,
+  "/finder.html": `<!doctype html><title>Finder</title>
+    <p hidden>Delete</p><button>Delete</button>
+    <button style="text-transform:uppercase">save</button>
+    <button aria-label="Close"><svg width="10" height="10"></svg></button><button>Close</button>`,
 };
 
 describe("recorder end to end", function () {
@@ -219,5 +223,27 @@ describe("recorder end to end", function () {
     assert.equal(clicks.length, 2);
     assert.ok(!("elementText" in clicks[0]), JSON.stringify(clicks[0]));
     assert.deepEqual(clicks[1], { elementText: "Pressable" });
+  });
+
+  // ADR 01269: the runner's find decides, where the page's own count disagrees.
+  it("chooses each locator with the runner's find", async function () {
+    const { runner, cleanup } = await getRunner({ headless: true });
+    const events = [];
+    try {
+      await runner.url(`${base}/finder.html`);
+      events.push(...(await drainPage(runner)));
+      for (const n of [1, 2, 3]) await (await runner.$(`button:nth-of-type(${n})`)).click();
+      events.push(...(await drainPage(runner)));
+    } finally {
+      await cleanup();
+    }
+    const clicks = events.filter((e) => e.type === "click").map((e) => e.locator);
+    // A hidden twin doesn't count: the runner reads rendered text.
+    assert.deepEqual(clicks[0], { elementText: "Delete" });
+    // `text-transform` text is what the runner matches.
+    assert.deepEqual(clicks[1], { elementText: "SAVE" });
+    // The other button's accessible name is also "Close", so elementAria would find two.
+    assert.ok(!("elementAria" in clicks[2]), JSON.stringify(clicks[2]));
+    assert.ok(!events.some((e) => "ref" in e || "candidates" in e), "internal fields leaked");
   });
 });
