@@ -87,7 +87,13 @@ export function installRecorder(emit?: (event: any) => void): void {
     if (testId && count(`[data-testid=${quote(testId)}]`) === 1) return { elementTestId: testId };
     if (el.id && count(`#${CSS.escape(el.id)}`) === 1) return { elementId: el.id };
     const tag = el.tagName.toLowerCase();
-    if (/^(a|button|summary|label|option)$/.test(tag) || el.getAttribute("role")) {
+    // Text locates controls only, not decorative wrappers such as role="presentation".
+    if (
+      /^(a|button|summary|label|option)$/.test(tag) ||
+      /^(button|link|menuitem|menuitemcheckbox|menuitemradio|option|tab|checkbox|radio|switch|combobox|listbox|slider|spinbutton|textbox|searchbox|gridcell|columnheader|rowheader|treeitem)$/.test(
+        el.getAttribute("role") || ""
+      )
+    ) {
       const text = normalize((el as HTMLElement).innerText || "");
       if (text && text.length <= 60) {
         const matches = textMatches(text);

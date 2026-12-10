@@ -14,6 +14,9 @@ const PAGES = {
   "/two.html": `<!doctype html><title>Two</title>
     <p id="out"></p><a href="/one.html">Back home</a>
     <script>out.textContent='Hi '+new URLSearchParams(location.search).get('n')</script>`,
+  "/roles.html": `<!doctype html><title>Roles</title>
+    <div role="presentation"><span>Decorative wrapper</span></div>
+    <div role="button">Pressable</div>`,
 };
 
 describe("recorder end to end", function () {
@@ -78,5 +81,23 @@ describe("recorder end to end", function () {
     const result = await runTests({ input: file, logLevel: "error", output: dir });
     assert.equal(result.summary.specs.fail, 0, JSON.stringify(result.specs, null, 2));
     assert.equal(result.summary.specs.pass, 1);
+  });
+
+  it("locates by text only for interactive roles", async function () {
+    const { runner, cleanup } = await getRunner({ headless: true });
+    const events = [];
+    try {
+      await runner.url(`${base}/roles.html`);
+      events.push(...(await drainPage(runner)));
+      await (await runner.$("span")).click();
+      await (await runner.$("[role=button]")).click();
+      events.push(...(await drainPage(runner)));
+    } finally {
+      await cleanup();
+    }
+    const clicks = events.filter((e) => e.type === "click").map((e) => e.locator);
+    assert.equal(clicks.length, 2);
+    assert.ok(!("elementText" in clicks[0]), JSON.stringify(clicks[0]));
+    assert.deepEqual(clicks[1], { elementText: "Pressable" });
   });
 });
