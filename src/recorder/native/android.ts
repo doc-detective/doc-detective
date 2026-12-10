@@ -356,6 +356,8 @@ export async function startAndroidCapture(options: AndroidCaptureOptions): Promi
       if (!paused) flush();
       stopped = true;
       child?.kill();
+      // Resolves without waiting for getevent to exit: `stopped` drops any
+      // line still in flight, and an adb that hangs can't hold up the save.
       finish();
       return done;
     },

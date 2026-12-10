@@ -312,12 +312,13 @@ async function recordApp(args: RecordArgv & { app: string }, output: string, dep
     const target = await engine.appTarget(name);
     const android = target.platform === "android";
 
-    // Android's capture reads the page source anyway; its tree gives elements
-    // their XPath. Locators are checked with the runner's find either way.
+    // A capture that reads the page source (Android's does; Windows' helper
+    // reports elements itself) gives elements their XPath from its tree.
+    // Locators are checked with the runner's find either way.
     let nodes: any[] = [];
     const readTree = async () => {
       const xml = await engine.pageSource(name);
-      nodes = parsePageSource(xml, "android");
+      nodes = parsePageSource(xml, android ? "android" : "windows");
       return xml;
     };
     const many = () => engine.surfaces().length > 1;

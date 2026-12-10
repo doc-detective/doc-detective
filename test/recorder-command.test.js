@@ -203,6 +203,26 @@ describe("record command", function () {
       assert.equal(calls.closed, 1);
     });
 
+    it("reads a Windows page source as a Windows tree, so a duplicated AutomationId falls back to the element's XPath", async function () {
+      // Trimmed from Character Map's real NovaWindows page source (test/inspect-tree.test.js).
+      const xml = `<Window AutomationId="" LocalizedControlType="Dialog" Name="Character Map" x="0" y="0" width="735" height="638">
+<Edit AutomationId="104" LocalizedControlType="edit" Name="Characters to copy :" x="214" y="496" width="248" height="38" />
+<Button AutomationId="103" LocalizedControlType="button" Name="Select" x="470" y="496" width="113" height="33" />
+</Window>`;
+      const { engine } = fakeEngine();
+      engine.pageSource = async () => xml;
+      const bounds = { x: 470, y: 496, width: 113, height: 33 };
+      // `103` and `Select` match twice; only the XPath, which needs a populated tree, is unique.
+      engine.find = async (locator) => (String(locator.selector || "").startsWith("/") ? [bounds] : [bounds, bounds]);
+      const capture = fakeCapture([{ event: "click", x: 500, y: 510, element: { role: "Button", name: "Select", text: "Select", id: "103", bounds } }]);
+      const start = capture.startCapture;
+      capture.startCapture = async (target, options) => (await options.pageSource(), start(target, options));
+      const d = appDeps(engine, capture);
+      const output = path.join(dir, "tree.spec.json");
+      assert.equal(await runRecording({ app: CHARMAP, output, yes: true }, d), 0);
+      assert.deepEqual(JSON.parse(fs.readFileSync(output, "utf8")).tests[0].steps[1], { click: { selector: "/*/Button[1]" } });
+    });
+
     it("records an Android app on an emulator and gates the test to android", async function () {
       const { engine, calls } = fakeEngine({ target: { platform: "android", serial: "emulator-5554", device: "Pixel_8" } });
       const tap = { event: "click", x: 400, y: 680, element: el("android.widget.TextView", null, "Network & internet", "android:id/title") };
