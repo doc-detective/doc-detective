@@ -269,6 +269,10 @@ export async function startAndroidCapture(options: AndroidCaptureOptions): Promi
     if (!field?.editable) return flush();
     const key = fieldKey(field.node);
     if (pending && pending.key !== key) flush();
+    // A password field's text is never kept, only its length, as the change signal. This relies
+    // on the page source showing one mask character per typed character (verified on the API 34
+    // and 36 emulators). A device that reports an empty text for every password never changes
+    // that length, so typing there records no input event.
     const value = field.password ? String((field.node.text || "").length) : field.hint ? "" : field.node.text || "";
     if (!baseline.has(key)) baseline.set(key, value);
     if (value === baseline.get(key)) {

@@ -33,6 +33,9 @@ export function createEventConverter({ find, tree = () => [], surface, keys = tr
   const fieldLocators = new Map<string, Promise<Locator | null>>();
   // Each field's last recorded value, so a later edit clears it first.
   const known = new Map<string, string>();
+  // A field's locator is fixed at first sight under this key. Fields sharing an id or name share
+  // a slot; `find` still checks the locator on the live surface, so the worst case is a weaker
+  // locator, never a step on the wrong element.
   const keyOf = (e: NativeElement) => e.id || e.name || `${e.role}@${e.bounds?.x},${e.bounds?.y}`;
 
   const locate = async (element: NativeElement, field: boolean): Promise<Locator | null> => {
