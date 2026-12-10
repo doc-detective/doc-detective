@@ -33,7 +33,82 @@ describe("recorder extension build", function () {
     const manifest = JSON.parse(fs.readFileSync("extension/manifest.json", "utf8"));
     assert.equal(manifest.manifest_version, 3);
     assert.deepEqual(manifest.content_scripts[0].js, ["generated/recorder.js", "content.js"]);
-    for (const file of ["background.js", "content.js", "popup.html", "popup.js"])
+    for (const file of ["background.js", "content.js", "panel.js"])
       assert.ok(fs.existsSync(`extension/${file}`), file);
+  });
+
+  // ADR 01270: the toolbar button opens the side panel with the recorder page.
+  it("opens the recorder page in the side panel instead of a popup", function () {
+    const manifest = JSON.parse(fs.readFileSync("extension/manifest.json", "utf8"));
+    assert.equal(manifest.side_panel.default_path, "generated/panel.html");
+    assert.ok(manifest.permissions.includes("sidePanel"));
+    assert.equal(manifest.sidebar_action.default_panel, "generated/panel.html");
+    assert.equal(manifest.action.default_popup, undefined);
+    assert.ok(!fs.existsSync("extension/popup.html"));
+    assert.match(fs.readFileSync("extension/background.js", "utf8"), /setPanelBehavior\(\{ openPanelOnActionClick: true \}\)/);
+  });
+
+  it("ships the recorder page, the editor module, and the host script", function () {
+    for (const file of ["host.js", "editor.js"])
+      assert.equal(
+        fs.readFileSync(`extension/generated/${file}`, "utf8"),
+        fs.readFileSync(`dist/recorder/page/${file}`, "utf8"),
+        file
+      );
+    const html = fs.readFileSync("extension/generated/panel.html", "utf8");
+    // Extension pages allow only external scripts, loaded relative to the page:
+    // the transport shim, then the recorder globals, then the host module.
+    const scripts = [...html.matchAll(/<script([^>]*)>([\s\S]*?)<\/script>/g)];
+    assert.deepEqual(
+      scripts.map((m) => m[1].match(/src="([^"]+)"/)?.[1]),
+      ["../panel.js", "recorder.js", "host.js"]
+    );
+    for (const m of scripts) assert.equal(m[2].trim(), "", "no inline script");
+    assert.match(html, /<dd-test-editor/);
+  });
+
+  it("exposes the inspector helpers the recorder page uses", async function () {
+    const { suggestUses, actionsFor } = await import("../dist/recorder/suggest.js");
+    const ctx = vm.createContext({});
+    vm.runInContext(fs.readFileSync(out, "utf8"), ctx);
+    assert.equal(ctx.suggestUses.toString(), suggestUses.toString());
+    assert.equal(ctx.actionsFor.toString(), actionsFor.toString());
+  });
+
+  it("gives the recorder page an API over extension messaging", async function () {
+    const sent = [];
+    const state = { tabId: 7, events: [{ type: "navigate", url: "http://a/" }], pick: null };
+    const header = { children: [], insertBefore(el) { this.children.push(el); } };
+    const el = () => ({ style: {}, click() {} });
+    const window = {};
+    const ctx = vm.createContext({
+      window,
+      document: {
+        readyState: "complete",
+        addEventListener() {},
+        querySelector: () => header,
+        getElementById: () => el(),
+        createElement: el,
+      },
+      chrome: {
+        runtime: { sendMessage: async (m) => (sent.push(m), m.type === "dd-get" ? state : undefined) },
+        tabs: { query: async () => [{ id: 7 }] },
+      },
+      URL: { createObjectURL: () => "blob:x", revokeObjectURL() {} },
+      Blob: class {},
+    });
+    vm.runInContext(fs.readFileSync("extension/panel.js", "utf8"), ctx);
+    assert.equal(typeof window.ddRecorderApi, "function");
+    assert.deepEqual(JSON.parse(JSON.stringify(await window.ddRecorderApi("/api/state"))), {
+      events: state.events,
+      pick: null,
+      output: "recording.spec.json",
+      recording: true,
+    });
+    await window.ddRecorderApi("/api/pick", {});
+    assert.deepEqual(JSON.parse(JSON.stringify(sent.at(-1))), { type: "dd-pick", tabId: 7 });
+    assert.deepEqual(JSON.parse(JSON.stringify(await window.ddRecorderApi("/api/save", { tests: [] }))), {
+      output: "recording.spec.json",
+    });
   });
 });

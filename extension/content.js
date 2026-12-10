@@ -1,10 +1,31 @@
 // Installs the shared recorder in pages of the tab being recorded and sends
-// each event to the background worker.
-const start = () =>
-  installRecorder((event) => chrome.runtime.sendMessage({ type: "dd-event", event }));
+// each event to the background worker. A pick outside a recording installs
+// the recorder for that pick only.
+const forward = (event) => chrome.runtime.sendMessage({ type: "dd-event", event });
+let pickOnly = false;
+
+const start = () => {
+  if (pickOnly && window.__ddRecorder) window.__ddRecorder.stop();
+  pickOnly = false;
+  installRecorder(forward);
+};
+
+const pick = () => {
+  if (!window.__ddRecorder) {
+    pickOnly = true;
+    installRecorder((event) => {
+      if (event.type !== "pick") return;
+      forward(event);
+      window.__ddRecorder.stop();
+      pickOnly = false;
+    });
+  }
+  window.__ddRecorder.pick();
+};
 
 chrome.runtime.onMessage.addListener((message) => {
   if (message.type === "dd-start") start();
+  if (message.type === "dd-pick") pick();
   if (message.type === "dd-stop" && window.__ddRecorder) window.__ddRecorder.stop();
 });
 
