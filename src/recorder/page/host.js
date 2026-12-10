@@ -104,6 +104,7 @@ function onPick(picked) {
   if (pickFor) {
     pickFor.resolve(best);
     pickFor = null;
+    waitingForTarget = false; // The editor's pick cancels a target pick.
     return;
   }
   if (waitingForTarget) {
@@ -192,6 +193,7 @@ function renderChosen(action) {
 }
 
 $("save").onclick = async () => {
+  flushPending(); // So the check below covers every step that's saved.
   const { valid } = editor.validate();
   if (!valid) return status("Couldn't save: fix the steps marked in red first.", true);
   try {
