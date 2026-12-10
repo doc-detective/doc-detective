@@ -153,7 +153,7 @@ open.
 | Op | Request fields | Result |
 |---|---|---|
 | `start` | `surface`: a `startSurface` value | `{ "name" }`. The step joins the test. |
-| `tree` | `surface` (optional), `depth` (optional) | The element tree. |
+| `tree` | `surface` (optional), `depth` (optional) | The element tree. `depth` counts levels from the top: `1` is the top-level nodes without children. |
 | `query` | `surface` (optional), any of `find`'s locator fields: `elementText`, `elementId`, `elementTestId`, `elementAria`, `elementClass`, `selector` | `[{ ref, matches, element }]` |
 | `screenshot` | `surface` (optional) | `{ "path" }`, an absolute path to a PNG. |
 | `suggest` | `ref` | `{ locator, locators, groups }`, as in ADR 01270. |

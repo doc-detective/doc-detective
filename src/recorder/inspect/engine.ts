@@ -210,7 +210,7 @@ export async function createEngine(
           appSession.sessionLeftOpen = true;
         }
       }
-      await deps!.teardownAppSession(appSession, deps!.killTree);
+      if (appSession) await deps!.teardownAppSession(appSession, deps!.killTree);
       for (const pid of appiumPids) await deps!.killTree(pid);
       started = [];
     },
