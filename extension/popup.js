@@ -10,7 +10,7 @@ async function render() {
     $("status").textContent = state.error;
     return;
   }
-  const { tabId, events } = state;
+  const { tabId, events, draft } = state;
   $("status").textContent = tabId !== null ? `Recording… ${events.length} events` : "Not recording.";
   $("start").disabled = tabId !== null;
   $("stop").disabled = tabId === null;
@@ -18,8 +18,11 @@ async function render() {
   $("spec").readOnly = tabId !== null;
   const url = events.find((e) => e.type === "navigate")?.url || "";
   const spec = { tests: [{ description: `Recorded from ${url}`, steps: eventsToSteps(events) }] };
-  $("spec").value = JSON.stringify(spec, null, 2);
+  // An edit saved after Stop survives closing the popup.
+  $("spec").value = tabId === null && draft != null ? draft : JSON.stringify(spec, null, 2);
 }
+
+$("spec").oninput = () => send({ type: "dd-draft", draft: $("spec").value });
 
 $("start").onclick = async () => {
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });

@@ -1,7 +1,7 @@
 // Holds the recording (which tab, which events) in session storage, so it
 // survives page loads and service-worker restarts.
 const get = async () =>
-  (await chrome.storage.session.get({ tabId: null, events: [] }));
+  (await chrome.storage.session.get({ tabId: null, events: [], draft: null }));
 
 // Events can arrive faster than storage writes finish; apply them in order.
 // A failed write (quota, storage unavailable) rejects for its own request,
@@ -28,7 +28,7 @@ chrome.runtime.onMessage.addListener((message, sender, reply) => {
         return;
       case "dd-start": {
         // Set first, so the page's first event (its navigate) is kept.
-        await update(() => ({ tabId: message.tabId, events: [] }));
+        await update(() => ({ tabId: message.tabId, events: [], draft: null }));
         // A tab opened before the extension loaded has no content script.
         const ok = await chrome.tabs
           .sendMessage(message.tabId, { type: "dd-start" })
@@ -44,6 +44,10 @@ chrome.runtime.onMessage.addListener((message, sender, reply) => {
         await update(() => ({ tabId: null }));
         return;
       }
+      case "dd-draft":
+        // The popup's edited test, kept until the next Start.
+        await update(() => ({ draft: message.draft }));
+        return;
       case "dd-get":
         await queue;
         return await get();

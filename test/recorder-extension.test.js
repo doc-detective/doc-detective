@@ -108,7 +108,35 @@ describe("recorder extension build", function () {
     assert.deepEqual(await bg.send({ type: "dd-event", event: { type: "click" } }), { error: STORAGE_ERROR });
     assert.deepEqual(await bg.send({ type: "dd-stop" }), { error: STORAGE_ERROR });
     assert.deepEqual(await bg.send({ type: "dd-stop" }), null);
-    assert.deepEqual(await bg.send({ type: "dd-get" }), { tabId: null, events: [] });
+    assert.deepEqual(await bg.send({ type: "dd-get" }), { tabId: null, events: [], draft: null });
+  });
+
+  it("keeps an edited test until the next Start", async function () {
+    const bg = loadBackground();
+    await bg.send({ type: "dd-draft", draft: "edited" });
+    assert.equal((await bg.send({ type: "dd-get" })).draft, "edited");
+    await bg.send({ type: "dd-start", tabId: 7 });
+    assert.equal((await bg.send({ type: "dd-get" })).draft, null);
+  });
+
+  it("popup saves edits and shows them when reopened", async function () {
+    const sent = [];
+    const open = async (state) => {
+      const els = {};
+      const document = { getElementById: (id) => (els[id] ??= { id, textContent: "", value: "" }) };
+      const chrome = { runtime: { sendMessage: async (m) => (sent.push(m), m.type === "dd-get" ? state : {}) } };
+      vm.runInContext(
+        fs.readFileSync("extension/popup.js", "utf8"),
+        vm.createContext({ chrome, document, window: {}, eventsToSteps: () => [], JSON })
+      );
+      await new Promise((r) => setTimeout(r, 10));
+      return els;
+    };
+    const els = await open({ tabId: null, events: [], draft: null });
+    els.spec.value = "edited";
+    await els.spec.oninput();
+    assert.deepEqual(JSON.parse(JSON.stringify(sent.at(-1))), { type: "dd-draft", draft: "edited" });
+    assert.equal((await open({ tabId: null, events: [], draft: "edited" })).spec.value, "edited");
   });
 
   it("popup shows a Stop error", async function () {

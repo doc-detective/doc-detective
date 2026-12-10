@@ -80,7 +80,8 @@ Chosen option: **A**.
   content script and popup helpers from the compiled `installRecorder` and `eventsToSteps`
   sources, so the extension can't drift from the CLI. The popup starts and stops a recording,
   shows the spec in a text box, and downloads or copies it. The text box is read-only while
-  recording, because Stop rebuilds the spec from the events. Start on a tab that has no content
+  recording, because Stop rebuilds the spec from the events. After Stop, edits are saved in
+  session storage, so reopening the popup shows them until the next Start. Start on a tab that has no content
   script, such as one opened before the extension loaded, doesn't record. The popup shows
   "Couldn't start recording on this page. Reload the page, then click Start recording again."
 
