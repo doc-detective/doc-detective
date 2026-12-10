@@ -30,6 +30,20 @@ describe("recorder editor server", function () {
     assert.equal((await api("/api/save", { token: "wrong", body: { tests: [] } })).status, 403);
   });
 
+  it("refuses a token of the right length in characters but not in bytes", async function () {
+    // 48 two-byte characters: same .length as the hex token, twice its bytes.
+    const res = await api("/api/state", { token: "\u00f1".repeat(editor.token.length) });
+    assert.equal(res.status, 403);
+    assert.equal((await api("/api/state")).status, 200);
+  });
+
+  it("refuses a body over 1 MB with 413", async function () {
+    const res = await api("/api/draft", { body: { big: "x".repeat(1_100_000) } });
+    assert.equal(res.status, 413);
+    assert.deepEqual(await res.json(), { message: "Couldn't read the request: it's larger than 1 MB." });
+    assert.equal(editor.draft(), null);
+  });
+
   it("serves the recorder page and its scripts, and nothing else", async function () {
     for (const [path, type] of [
       ["/", "text/html"],
