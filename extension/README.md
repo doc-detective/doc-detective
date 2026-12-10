@@ -2,10 +2,10 @@
 
 Records clicks and typing in a browser tab as a Doc Detective test. It's the successor to the
 Doc Detective Companion extension, and it shares its recorder with `doc-detective record`
-([ADR 01269](../adrs/01269-record-browser-interactions-into-a-test.md)):
+([ADR 01269](../adrs/01269-record-browser-interactions-into-a-test.md)).
 `npm run build:extension` writes `generated/` from the compiled [src/recorder/](../src/recorder)
-modules: the recorder, plus the Recorder page (`panel.html`, `host.js`, `editor.js`) that the CLI
-also serves ([ADR 01270](../adrs/01270-recorder-editor-and-inspector.md)). Never edit the
+modules. That's the recorder, plus the Recorder page (`panel.html`, `host.js`, `editor.js`) that
+the CLI also serves ([ADR 01270](../adrs/01270-recorder-editor-and-inspector.md)). Never edit the
 generated files; change `src/recorder/`.
 
 ```bash
@@ -15,8 +15,8 @@ npm run build:extension  # writes extension/generated/
 
 Then load this folder as an unpacked extension (`chrome://extensions` → **Developer mode** →
 **Load unpacked**). The toolbar button opens the Recorder in the side panel (the sidebar in
-Firefox): **Start recording** and **Stop** record the current tab, **Pick an element** inspects
-one whether or not you're recording, and **Save** downloads `recording.spec.json`. Usage: [Record a test](https://doc-detective.com/docs/get-started/record-a-test).
+Firefox). **Start recording** and **Stop** record the current tab. **Pick an element** inspects
+one whether or not you're recording. **Save** downloads `recording.spec.json`. Usage: [Record a test](https://doc-detective.com/docs/get-started/record-a-test).
 
 | File | Role |
 |---|---|
