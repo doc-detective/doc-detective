@@ -2625,6 +2625,35 @@ export async function holdViewportUnderSharingBar(
 }
 
 /**
+ * Put back the window `holdViewportUnderSharingBar` grew, once the capture
+ * stops. The sharing bar can outlive the capture by a moment (macOS), and
+ * shrinking while it shows leaves the page short by its height, so wait up to
+ * `waitMs` for the page to grow past `held` (the bar leaving) first.
+ */
+export async function releaseWindowFromSharingBar(
+  driver: any,
+  size: { width: number; height: number } | undefined,
+  held: { width: number; height: number } | undefined,
+  waitMs = 2000
+): Promise<void> {
+  if (!size) return;
+  if (held) {
+    const deadline = Date.now() + waitMs;
+    let current = await readViewport(driver).catch(() => undefined);
+    while (
+      current &&
+      current.width === held.width &&
+      current.height === held.height &&
+      Date.now() < deadline
+    ) {
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      current = await readViewport(driver).catch(() => undefined);
+    }
+  }
+  await driver.setWindowSize(size.width, size.height).catch(() => {});
+}
+
+/**
  * Viewport for a desktop browser session nobody sized. Without it the size is
  * whatever the engine and host pick (headless Chrome renders 758×426 on
  * Windows, headless Firefox 1366×683), which drifts between runner images.
