@@ -22,7 +22,12 @@ async function render() {
   $("spec").value = tabId === null && draft != null ? draft : JSON.stringify(spec, null, 2);
 }
 
-$("spec").oninput = () => send({ type: "dd-draft", draft: $("spec").value });
+const UNSAVED = "Couldn't save your edit. Copy or download the test before closing.";
+$("spec").oninput = async () => {
+  const result = await send({ type: "dd-draft", draft: $("spec").value }).catch(() => ({ error: true }));
+  if (result && result.error) $("status").textContent = UNSAVED;
+  else if ($("status").textContent === UNSAVED) $("status").textContent = "Not recording.";
+};
 
 $("start").onclick = async () => {
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });

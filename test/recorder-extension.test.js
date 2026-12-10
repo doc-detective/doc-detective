@@ -62,13 +62,15 @@ describe("recorder extension build", function () {
   // background.js in a VM with fake chrome APIs. `tabMessage` answers
   // chrome.tabs.sendMessage.
   // `failWrites`: how many of the next storage writes reject.
-  function loadBackground({ store = { tabId: null, events: [] }, tabMessage = async () => ({ ok: true }), get, failWrites = 0 } = {}) {
+  // `writeGate`: a promise every storage write waits on.
+  function loadBackground({ store = { tabId: null, events: [] }, tabMessage = async () => ({ ok: true }), get, failWrites = 0, writeGate } = {}) {
     let listener;
     const chrome = {
       storage: {
         session: {
           get: async (defaults) => (get ? get(defaults, store) : { ...defaults, ...store }),
           set: async (value) => {
+            await writeGate;
             if (failWrites-- > 0) throw new Error("quota");
             store = { ...store, ...value };
           },
@@ -137,6 +139,49 @@ describe("recorder extension build", function () {
     await els.spec.oninput();
     assert.deepEqual(JSON.parse(JSON.stringify(sent.at(-1))), { type: "dd-draft", draft: "edited" });
     assert.equal((await open({ tabId: null, events: [], draft: "edited" })).spec.value, "edited");
+  });
+
+  it("keeps the saved draft when Start fails", async function () {
+    const bg = loadBackground({
+      store: { tabId: null, events: [], draft: "edited" },
+      tabMessage: async () => {
+        throw new Error("Receiving end does not exist.");
+      },
+    });
+    assert.ok((await bg.send({ type: "dd-start", tabId: 7 })).error);
+    assert.equal((await bg.send({ type: "dd-get" })).draft, "edited");
+  });
+
+  it("answers dd-status after pending writes, so a page loading during Stop doesn't restart capture", async function () {
+    let release;
+    const gate = new Promise((r) => (release = r));
+    // Stop's clear is held until dd-status has been asked.
+    const bg = loadBackground({ store: { tabId: 7, events: [] }, writeGate: gate });
+    const stop = bg.send({ type: "dd-stop" }, 7);
+    await new Promise((r) => setTimeout(r, 5));
+    const status = bg.send({ type: "dd-status" }, 7);
+    setTimeout(release, 20);
+    await stop;
+    assert.deepEqual(await status, { recordingThisTab: false });
+  });
+
+  it("popup says when an edit couldn't be saved, and clears it on the next save", async function () {
+    const els = {};
+    const document = { getElementById: (id) => (els[id] ??= { id, textContent: "", value: "" }) };
+    let draftReply = { error: STORAGE_ERROR };
+    const chrome = {
+      runtime: { sendMessage: async (m) => (m.type === "dd-get" ? { tabId: null, events: [], draft: null } : draftReply) },
+    };
+    vm.runInContext(
+      fs.readFileSync("extension/popup.js", "utf8"),
+      vm.createContext({ chrome, document, window: {}, eventsToSteps: () => [], JSON })
+    );
+    await new Promise((r) => setTimeout(r, 10));
+    await els.spec.oninput();
+    assert.equal(els.status.textContent, "Couldn't save your edit. Copy or download the test before closing.");
+    draftReply = {};
+    await els.spec.oninput();
+    assert.equal(els.status.textContent, "Not recording.");
   });
 
   it("popup shows a Stop error", async function () {
