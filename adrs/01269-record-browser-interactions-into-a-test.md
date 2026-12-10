@@ -10,12 +10,12 @@ decision-makers: hawkeyexl
 
 Writing a browser test by hand means finding a selector for every element and typing each step.
 The Doc Detective Companion extension (`doc-detective/companion`, mothballed in 2024) found CSS
-selectors and could sketch steps, but it lived in its own repository, emitted the retired v2
-step shape (an `action` property naming the step), and never got its planned "build tests from
-browser interactions" feature. Doc Detective Online is a separate product and doesn't own this.
+selectors and could sketch steps. But it lived in its own repository and emitted the retired v2
+step shape, with an `action` property naming the step. It never got its planned "build tests
+from browser interactions" feature. Doc Detective Online is a separate product and doesn't own this.
 
-How do users capture clicks and typing on a page they name, as a v3 test they can save, edit,
-and replay, from both the CLI and the browser?
+How do users capture clicks and typing on a page they name, from the CLI and the browser? The
+result must be a v3 test they can save, edit, and replay.
 
 ## Decision Drivers
 
@@ -41,23 +41,24 @@ and replay, from both the CLI and the browser?
 Chosen option: **A**.
 
 - `src/recorder/capture.ts` exports `installRecorder()`, a self-contained browser function. It
-  listens for clicks, text input, and Enter/Tab/Escape, picks a locator for each target (in order:
-  `data-testid` → `elementTestId`, unique `id` → `elementId`, short unique visible text of a
-  button or link → `elementText`, `aria-label` → `elementAria`, otherwise a unique CSS path
-  → `selector`), and buffers raw events in `sessionStorage` so a same-origin navigation doesn't
-  drop them. Each page load records a `navigate` event.
+  listens for clicks, text input, and Enter/Tab/Escape, and picks a locator for each target. In
+  order of preference: `data-testid` → `elementTestId`, unique `id` → `elementId`, short unique
+  visible text of a button or link → `elementText`, `aria-label` → `elementAria`, otherwise a
+  unique CSS path → `selector`. It buffers raw events in `sessionStorage`, so a same-origin
+  navigation doesn't drop them. Each page load records a `navigate` event.
 - `src/recorder/steps.ts` exports `eventsToSteps()`, a pure, self-contained function that turns
   the event list into v3 steps:
   - The first `navigate` becomes `goTo`. A later `navigate` becomes `goTo` only when no click or
-    key event came since the previous one, so a link click stays a `click`, while an address-bar
-    navigation, or a cross-origin click whose event was lost in the unload, still replays.
+    key event came since the previous one. So a link click stays a `click`. An address-bar
+    navigation still replays as `goTo`, as does a cross-origin click whose event the unload lost.
   - Consecutive input into the same field collapses to one `type` step with the field's final
     value. A following Enter/Tab/Escape folds into that step's `keys` (`$ENTER$` etc.).
   - Password fields record `$PASSWORD` instead of the value, so replay reads the `PASSWORD`
     environment variable.
-- The CLI command `doc-detective record <url>` opens headed Chrome through `getRunner()` (which
-  falls back to headless where no display is available), navigates, and polls the page every
-  250 ms: it injects `installRecorder` when the page lacks it and drains the buffer. Enter in the
+- The CLI command `doc-detective record <url>` opens headed Chrome through `getRunner()` and
+  navigates. Where no display is available, `getRunner()` falls back to headless. The command
+  polls the page every 250 ms. It injects `installRecorder` when the page lacks it, then drains
+  the buffer. Enter in the
   terminal, Ctrl+C, or closing the browser stops recording. The user can deselect steps in an
   interactive checklist, and the spec is written to `--output`. `--replay` runs the saved spec
   through `doc-detective run`.
@@ -118,8 +119,8 @@ The spec shape is an ordinary v3 spec: `{"tests": [{"description": "Recorded fro
 - Unit tests for `eventsToSteps` (`test/recorder-steps.test.js`) and the `record` command wiring
   (`test/recorder-command.test.js`).
 - An end-to-end test (`test/recorder-e2e.test.js`) drives a page through `getRunner()` with the
-  recorder installed, converts the events, validates the spec against `spec_v3`, and replays it
-  through `runTests` to PASS.
+  recorder installed and converts the events. It validates the spec against `spec_v3`, then
+  replays it through `runTests` to PASS.
 - `test/recorder-extension.test.js` checks that the extension's recorder is generated from the
   compiled CLI modules and that its manifest loads it.
 - The `cli/record.spec.json` fixture runs the real CLI: `--yes` saves, `--replay` replays to PASS,
