@@ -17,7 +17,7 @@ const update = (fn) => {
 // The toolbar button opens the recorder page in the side panel (Chrome) or
 // the sidebar (Firefox).
 if (chrome.sidePanel) chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true }).catch(() => {});
-else chrome.action.onClicked.addListener(() => browser.sidebarAction.toggle());
+else if (typeof browser !== "undefined") chrome.action.onClicked.addListener(() => browser.sidebarAction.toggle());
 
 chrome.runtime.onMessage.addListener((message, sender, reply) => {
   (async () => {

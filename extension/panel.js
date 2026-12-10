@@ -26,6 +26,8 @@ const button = (label, cls, onclick) => {
   return b;
 };
 const startButton = button("Start recording", "plain", async () => {
+  const steps = (document.querySelector("dd-test-editor")?.spec?.tests || []).flatMap((t) => t?.steps || []);
+  if (steps.length && !confirm("Start a new recording? The steps in the editor will be cleared.")) return;
   try {
     await send({ type: "dd-start", tabId: await activeTab() });
   } catch (err) {
@@ -52,6 +54,8 @@ window.ddRecorderApi = async (path, body) => {
       await send({ type: "dd-pick", tabId: await activeTab() });
       return {};
     case "/api/draft":
+      // Only the CLI keeps a draft, for saving with Enter in its terminal.
+      // The side panel has no terminal, so Save is its only way to save.
       return {};
     case "/api/save": {
       const url = URL.createObjectURL(new Blob([JSON.stringify(body, null, 2)], { type: "application/json" }));

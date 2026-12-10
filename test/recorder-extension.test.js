@@ -166,24 +166,54 @@ describe("recorder extension build", function () {
   });
 
   // panel.js in a VM: `sendMessage` answers chrome.runtime.sendMessage.
-  function loadPanel(sendMessage) {
+  function loadPanel(sendMessage, { steps = [], confirm = () => true } = {}) {
     const els = {};
     const el = (id) => (els[id] ??= { id, style: {}, textContent: "", classList: { add() {} }, click() {} });
     const buttons = [];
     const header = { insertBefore: (b) => buttons.push(b) };
+    const editor = { spec: { tests: [{ steps }] } };
     let reloaded = false;
+    const asked = [];
     const window = {};
     vm.runInContext(
       fs.readFileSync("extension/panel.js", "utf8"),
       vm.createContext({
         window,
-        document: { querySelector: () => header, getElementById: el, createElement: () => ({ style: {} }) },
+        document: {
+          querySelector: (s) => (s === "dd-test-editor" ? editor : header),
+          getElementById: el,
+          createElement: () => ({ style: {} }),
+        },
         location: { reload: () => (reloaded = true) },
+        confirm: (q) => (asked.push(q), confirm(q)),
         chrome: { runtime: { sendMessage }, tabs: { query: async () => [{ id: 7 }] } },
       })
     );
-    return { api: window.ddRecorderApi, start: buttons[0], stop: buttons[1], els, reloaded: () => reloaded };
+    return { api: window.ddRecorderApi, start: buttons[0], stop: buttons[1], els, asked, reloaded: () => reloaded };
   }
+
+  it("side panel asks before Start recording clears steps in the editor", async function () {
+    const sent = [];
+    const reply = async (m) => (sent.push(m.type), {});
+    const question = "Start a new recording? The steps in the editor will be cleared.";
+
+    let panel = loadPanel(reply, { steps: [{ goTo: "https://example.com" }], confirm: () => false });
+    await panel.start.onclick();
+    assert.deepEqual(panel.asked, [question]);
+    assert.deepEqual(sent, []);
+    assert.equal(panel.reloaded(), false);
+
+    panel = loadPanel(reply, { steps: [{ goTo: "https://example.com" }], confirm: () => true });
+    await panel.start.onclick();
+    assert.deepEqual(sent, ["dd-start"]);
+    assert.equal(panel.reloaded(), true);
+
+    sent.length = 0;
+    panel = loadPanel(reply);
+    await panel.start.onclick();
+    assert.deepEqual(panel.asked, []);
+    assert.deepEqual(sent, ["dd-start"]);
+  });
 
   it("side panel shows a start or stop error and keeps the current test", async function () {
     const error = "Couldn't start recording on this page. Reload the page, then click Start recording again.";

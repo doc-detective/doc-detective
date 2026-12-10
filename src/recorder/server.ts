@@ -16,6 +16,12 @@ const STATIC: Record<string, [string, string]> = {
   "/host.js": ["host.js", "text/javascript; charset=utf-8"],
   "/editor.js": ["editor.js", "text/javascript; charset=utf-8"],
 };
+// Each page file is read once, without blocking (editor.js is large).
+const pages = new Map<string, Promise<Buffer>>();
+const readPage = (name: string) => {
+  if (!pages.has(name)) pages.set(name, fs.promises.readFile(PAGE_DIR + name));
+  return pages.get(name)!;
+};
 // The page's copy of the recorder helpers, as classic-script globals.
 const RECORDER_JS =
   `var eventsToSteps = ${eventsToSteps.toString()};\n` +
@@ -99,7 +105,7 @@ export async function startEditorServer({
       if (pathname === "/recorder.js") return send(res, 200, RECORDER_JS, "text/javascript; charset=utf-8");
       const file = STATIC[pathname];
       if (!file) return send(res, 404, "Not found.", "text/plain");
-      return send(res, 200, fs.readFileSync(PAGE_DIR + file[0]), file[1]);
+      return send(res, 200, await readPage(file[0]), file[1]);
     }
     const given = Buffer.from(String(req.headers["x-dd-token"] || ""));
     if (given.length !== tokenBuf.length || !crypto.timingSafeEqual(given, tokenBuf))
