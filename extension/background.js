@@ -4,8 +4,13 @@ const get = async () =>
   (await chrome.storage.session.get({ tabId: null, events: [], pick: null }));
 
 // Events can arrive faster than storage writes finish; apply them in order.
+// A failed write (quota, storage unavailable) drops that update only, so the
+// queue keeps going.
 let queue = Promise.resolve();
-const update = (fn) => (queue = queue.then(async () => chrome.storage.session.set(fn(await get()))));
+const update = (fn) =>
+  (queue = queue
+    .then(async () => chrome.storage.session.set(fn(await get())))
+    .catch((error) => console.error("[doc-detective] Couldn't save the recording state.", error)));
 
 // The toolbar button opens the recorder page in the side panel (Chrome) or
 // the sidebar (Firefox).

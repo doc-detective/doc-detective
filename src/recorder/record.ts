@@ -8,6 +8,7 @@ import { fileURLToPath } from "node:url";
 import { drainPage, buildSpec } from "./session.js";
 import type { EditorServer } from "./server.js";
 import { diag, isInteractive } from "../cliOutput.js";
+import { maskString } from "../core/masking.js";
 
 export interface RecordArgv {
   url: string;
@@ -66,7 +67,7 @@ const defaultDeps = (): RecordDeps => ({
       );
     }),
   startEditor: async (options) => (await import("./server.js")).startEditorServer(options),
-  log: (message) => console.log(message),
+  log: (message) => console.log(maskString(message)),
   diag,
 });
 /* c8 ignore stop */
