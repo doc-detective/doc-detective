@@ -129,16 +129,20 @@ export async function runRecording(args: RecordArgv, deps: RecordDeps = defaultD
     // Events a preloaded page sends over BiDi as they happen; the page's own
     // buffer is the fallback for pages the preload missed.
     const sent: any[] = [];
-    await preloadRecorder(runner, (event) => sent.push(event));
+    const channel = await preloadRecorder(runner, (event) => sent.push(event));
     const take = (batch: any[]) => {
       events.push(...batch);
       editor?.addEvents(batch);
     };
     // The page may be gone by now, so locators it can't check keep the capture's choice.
+    // Sent events are kept before the drain, so a failed drain can't lose them.
     const collect = async () => {
       const batch = sent.splice(0);
-      take([...(await checkLocators(runner, batch).catch(() => batch)), ...(await drainPage(runner))]);
+      take(await checkLocators(runner, batch).catch(() => batch));
+      take(await drainPage(runner));
     };
+    const LAST_STEPS =
+      "Couldn't collect the last steps: the page didn't answer. The saved test may be missing them.";
     await runner.url(args.url);
     let page: string | undefined;
     if (useEditor) {
@@ -157,7 +161,12 @@ export async function runRecording(args: RecordArgv, deps: RecordDeps = defaultD
           ? "Recording. Click and type in Chrome, and edit the test in the Recorder window. Save there, or press Enter here, to finish."
           : "Recording. Click and type in Chrome, then press Enter here or close Chrome to stop."
       );
+    if (!args.quiet && !channel)
+      deps.diag(
+        "Couldn't open the event channel to Chrome, so a form that submits to another site may lose its last click."
+      );
     let stopped = false;
+    let closed = false;
     deps.waitForStop(stopReader.signal).then(() => (stopped = true));
     editor?.saved.then((spec) => {
       editorSpec = spec;
@@ -170,11 +179,13 @@ export async function runRecording(args: RecordArgv, deps: RecordDeps = defaultD
       } catch {
         // A page mid-navigation or showing a dialog can't run scripts; only a
         // closed page window ends the recording.
-        if (await browserClosed(runner, page)) break;
+        if ((closed = await browserClosed(runner, page))) break;
       }
       await new Promise((r) => setTimeout(r, deps.pollMs ?? 250));
     }
     editor?.stop();
+    // Without the channel, a closed page's buffer is gone with it.
+    if (closed && !channel) deps.diag(LAST_STEPS);
     if (stopped && !editorSpec) {
       // A page mid-navigation answers shortly; give it a few tries.
       let collected = false;
@@ -187,7 +198,7 @@ export async function runRecording(args: RecordArgv, deps: RecordDeps = defaultD
         }
       }
       if (!collected)
-        deps.diag("Couldn't collect the last steps: the page didn't answer. The saved test may be missing them.");
+        deps.diag(LAST_STEPS);
     }
     take(sent.splice(0));
   } finally {
