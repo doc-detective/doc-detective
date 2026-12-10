@@ -48,11 +48,15 @@ Chosen option: **A**.
   navigation doesn't drop them. Each page load records a `navigate` event.
 - `src/recorder/steps.ts` exports `eventsToSteps()`, a pure, self-contained function that turns
   the event list into v3 steps:
-  - The first `navigate` becomes `goTo`. A later `navigate` becomes `goTo` when no click or
-    key event came since the previous one. It also does when no page opened it, meaning it has
-    no referrer, or it's a reload or back/forward. So a link click stays a `click`. An address-bar navigation replays
-    as `goTo` even after an interaction, as does a cross-origin click whose event the unload lost.
-    A link with `rel="noreferrer"` replays as its `click` and a redundant `goTo` to the same page.
+  - The first `navigate` becomes `goTo`. A later `navigate` is dropped only when the event right
+    before it could have caused it. That's a click, or Enter, which can submit a form. The event
+    must also be recent. Every event carries `at`, the page's `Date.now()`. The navigate must come
+    within 10 seconds of the click or Enter. Every other navigate becomes `goTo`, such as a timer
+    redirect after typing. So does one that no page opened: it has no referrer, or it's a reload
+    or back/forward. So a link click stays a `click`. An address-bar
+    navigation replays as `goTo` even after an interaction, as does a cross-origin click whose
+    event the unload lost. A link with `rel="noreferrer"` replays as its `click` and a redundant
+    `goTo` to the same page.
   - Consecutive input into the same field collapses to one `type` step with the field's final
     value. A following Enter/Tab/Escape folds into that step's `keys` (`$ENTER$` etc.).
   - `type` clicks its field and types after what it holds, and has no portable "clear" key.

@@ -25,6 +25,7 @@ export function installRecorder(emit?: (event: any) => void): void {
     }
   };
   const push = (event: any) => {
+    event.at = Date.now(); // Lets eventsToSteps tell a click's navigation from a later one.
     if (emit) return emit(event);
     try {
       const buffer = read();

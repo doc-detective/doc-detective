@@ -74,6 +74,29 @@ describe("recorder eventsToSteps", function () {
     );
   });
 
+  it("keeps a navigate that follows input rather than a click or Enter", function () {
+    const q = { elementId: "q" };
+    assert.deepEqual(
+      eventsToSteps([nav("http://a/"), input(q, "x"), nav("http://a/b"), click({ elementText: "Go" })]),
+      [{ goTo: "http://a/" }, { type: { keys: "x", elementId: "q" } }, { goTo: "http://a/b" }, { click: { elementText: "Go" } }]
+    );
+  });
+
+  it("drops a navigate that follows Enter in a field", function () {
+    const q = { elementId: "q" };
+    assert.deepEqual(eventsToSteps([nav("http://a/"), input(q, "x"), key("Enter", q), nav("http://a/s")]), [
+      { goTo: "http://a/" },
+      { type: { keys: ["x", "$ENTER$"], elementId: "q" } },
+    ]);
+  });
+
+  it("keeps a navigate long after the click before it", function () {
+    assert.deepEqual(
+      eventsToSteps([{ ...nav("http://a/"), at: 0 }, { ...click({ elementText: "Open" }), at: 1000 }, { ...nav("http://a/b"), at: 60000 }]),
+      [{ goTo: "http://a/" }, { click: { elementText: "Open" } }, { goTo: "http://a/b" }]
+    );
+  });
+
   it("presses a key outside a text field without locating an element", function () {
     assert.deepEqual(eventsToSteps([{ type: "key", key: "Escape" }]), [{ type: { keys: "$ESCAPE$" } }]);
   });
