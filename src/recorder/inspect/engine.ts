@@ -29,6 +29,9 @@ export interface InspectEngine {
   pageSource(surface?: string): Promise<string>;
   execute(script: string, surface?: string): Promise<any>;
   screenshot(file: string, surface?: string): Promise<void>;
+  // What a recorder watches on an app surface (ADR 01272): the emulator's
+  // serial on Android, the top-level window handles on Windows.
+  appTarget(surface: string): Promise<{ platform: string; serial?: string; device?: string; handles?: number[] }>;
   // Closes every surface. Safe to call twice.
   close(): Promise<void>;
 }
@@ -42,6 +45,12 @@ export interface EngineDeps {
   // Live process ids, to tell an app the driver launched from one the user
   // already had open. Empty where app surfaces carry no pid (not Windows).
   listPids?: () => Promise<Set<number>>;
+  // The runner's Android context preflight: toolchain, device plan, driver.
+  androidPreflight?: (args: { config: any; context: any; clog: (level: string, message: string) => void }) => Promise<any>;
+  // Shuts down the emulators the engine booted.
+  teardownDevices?: (registry: any) => Promise<void>;
+  // A Windows app surface's top-level window handles, adopting new ones.
+  appWindows?: (entry: any) => Promise<string[]>;
 }
 
 /* c8 ignore start - real Chrome, Appium, and app drivers; exercised by the
@@ -49,11 +58,24 @@ export interface EngineDeps {
 async function defaultDeps(): Promise<EngineDeps> {
   const core = await import("../../core/tests.js");
   const app = await import("../../core/tests/appSurface.js");
+  const emulator = await import("../../core/tests/androidEmulator.js");
+  const windows = await import("../../core/tests/appWindows.js");
+  const { log } = await import("../../core/utils.js");
   const { default: kill } = await import("tree-kill");
   return {
     getRunner: core.getRunner,
     runStep: core.runStep,
     appSurfacePreflight: app.appSurfacePreflight,
+    androidPreflight: core.androidContextPreflight,
+    teardownDevices: (registry) =>
+      emulator.teardownDeviceRegistry(registry, async (entry: any) => {
+        log({}, "debug", `Shutting down emulator "${entry.name}" (${entry.udid}).`);
+        await emulator.shutdownEmulator(entry);
+      }),
+    appWindows: async (entry) => {
+      await windows.syncWindowsHandles(entry);
+      return entry.knownWindows ?? [];
+    },
     teardownAppSession: app.teardownAppSession,
     killTree: (pid) =>
       new Promise<void>((resolve) => (pid ? kill(pid, "SIGTERM", () => resolve()) : resolve())),
@@ -80,10 +102,13 @@ export async function createEngine(
   const { createSessionRegistry, sweepSessions, activeDriver } = await import("../../core/tests/browserSessions.js");
   const { createAppSessionState } = await import("../../core/tests/appSurface.js");
   const { getEnvironment } = await import("../../core/config.js");
+  const { createDeviceRegistry } = await import("../../core/tests/androidEmulator.js");
+  const { log } = await import("../../core/utils.js");
 
   const config = { ...options.config, environment: getEnvironment() };
   const platform = HOST_PLATFORMS[process.platform] ?? process.platform;
-  const context = { platform };
+  // An Android app switches the context to `android`, as its test's runOn does.
+  const context: { platform: string } = { platform };
   const tracker = createActiveSurfaceTracker();
   // Each Chrome comes from getRunner with its own Appium server, killed on close.
   const appiumPids: (number | undefined)[] = [];
@@ -133,6 +158,33 @@ export async function createEngine(
         status: "FAIL",
         description: "Couldn't start the surface: the inspector starts apps and browsers, not processes.",
       };
+    }
+    const mobile = descriptors.map((d) => (d?.app !== undefined ? d?.device?.platform : undefined));
+    if (mobile.includes("ios")) {
+      return { status: "FAIL", description: "Couldn't start the app: the inspector starts desktop apps and Android apps, not iOS apps." };
+    }
+    // An Android app needs the runner's Android preflight and a device
+    // registry, set up as runContext does for an android context.
+    if (mobile.includes("android") && !appSession?.androidDeviceDeps) {
+      if (appSession) {
+        return { status: "FAIL", description: "Couldn't start the app: a test runs desktop apps or Android apps, not both." };
+      }
+      const pre = await deps!.androidPreflight!({
+        config,
+        context: { platform: "android", steps: [step] },
+        clog: (level, message) => log(config, level, message),
+      });
+      if (!pre.ok) {
+        return { status: "FAIL", description: `Couldn't start the app: ${String(pre.reason).replace(/^Skipped: /, "")}` };
+      }
+      appSession = createAppSessionState();
+      appSession.appiumEntry = pre.appiumEntry;
+      appSession.appiumHome = pre.appiumHome;
+      appSession.androidSdkRoot = pre.sdkRoot;
+      appSession.androidDeviceRegistry = createDeviceRegistry();
+      appSession.androidDeviceDeps = pre.deviceDeps;
+      appSession.tracker = tracker;
+      context.platform = "android";
     }
     // An app needs the app session first, set up as runContext does.
     if (!appSession && descriptors.some((d) => d?.app !== undefined)) {
@@ -198,6 +250,18 @@ export async function createEngine(
       fs.mkdirSync(path.dirname(target), { recursive: true });
       await driverFor(surface).saveScreenshot(target);
     },
+    appTarget: async (surface) => {
+      const entry = appSession?.surfaces.get(surface);
+      if (!entry) throw new Error(`Couldn't find surface \`${surface}\`.`);
+      const kind = entry.platform ?? platform;
+      if (kind === "android") {
+        const serial = appSession.deviceSessions?.get(entry.deviceName)?.udid;
+        return { platform: kind, serial, device: entry.deviceName };
+      }
+      // NovaWindows gives handles as hex strings.
+      const handles = (await deps!.appWindows!(entry)).map((h) => Number(h)).filter((h) => Number.isFinite(h));
+      return { platform: kind, handles };
+    },
     close: async () => {
       if (closed) return;
       closed = true;
@@ -211,6 +275,8 @@ export async function createEngine(
         }
       }
       await deps!.teardownAppSession(appSession, deps!.killTree);
+      // Only emulators the engine booted; one the user had running stays up.
+      if (appSession?.androidDeviceRegistry) await deps!.teardownDevices!(appSession.androidDeviceRegistry);
       for (const pid of appiumPids) await deps!.killTree(pid);
       started = [];
     },

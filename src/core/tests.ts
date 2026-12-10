@@ -279,6 +279,7 @@ const APPIUM_READY_POLL_MS = 50;
 export {
   runSpecs,
   runViaApi,
+  androidContextPreflight,
   emptyReport,
   getRunner,
   useEffectiveStep,
