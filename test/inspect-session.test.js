@@ -27,8 +27,31 @@ const PAGE_NODES = () => [
 
 const APP_XML = `<Window Name="Calc"><Button Name="One" AutomationId="num1Button" x="0" y="0" width="10" height="10"/><Edit Name="Display" AutomationId="display" x="0" y="20" width="90" height="10"/></Window>`;
 
+// What the runner's find returns per criteria: each match's bounds and role.
+const H1 = { x: 0, y: 0, width: 100, height: 20, role: "h1" };
+const SAVE = { x: 0, y: 30, width: 50, height: 20, role: "button" };
+const WRAPPER = { x: 0, y: 0, width: 500, height: 500, role: "div" };
+const ONE = { x: 0, y: 0, width: 10, height: 10, role: "Button" };
+const DISPLAY = { x: 0, y: 20, width: 90, height: 10, role: "Edit" };
+const FOUND = {
+  '{"elementText":"Save"}': [SAVE],
+  '{"elementText":"/^Dra/"}': [H1],
+  '{"elementId":"s"}': [SAVE],
+  '{"elementTestId":"save"}': [SAVE],
+  '{"elementAria":"Drafts"}': [H1],
+  '{"elementClass":"primary"}': [SAVE],
+  '{"selector":"button.primary"}': [SAVE],
+  // The runner also finds a wrapper that isn't a tree node.
+  '{"elementText":"Twice"}': [WRAPPER, SAVE],
+  '{"elementClass":["primary","big"]}': [SAVE, WRAPPER],
+  '{"selector":"~display"}': [DISPLAY],
+  '{"selector":"/*/Button[1]"}': [ONE],
+  '{"elementId":"num1Button"}': [ONE],
+  '{"elementId":"display"}': [DISPLAY],
+};
+
 function fakeEngine() {
-  const calls = { run: [], start: [], execute: [], screenshot: [], closed: 0 };
+  const calls = { run: [], start: [], execute: [], screenshot: [], find: [], closed: 0 };
   const list = [];
   return {
     calls,
@@ -51,10 +74,14 @@ function fakeEngine() {
       return { status: "PASS", description: "Ran." };
     },
     pageSource: async () => APP_XML,
+    find: async (criteria, surface) => {
+      calls.find.push([criteria, surface]);
+      if (criteria.elementClass && surface === "calc") throw new Error("Couldn't find elements: elementClass is not supported on app surfaces.");
+      return FOUND[JSON.stringify(criteria)] || [];
+    },
     execute: async (script, surface) => {
       calls.execute.push([script, surface]);
       if (script.includes("location.href")) return "http://a/";
-      if (script.startsWith("return Array.from(document.querySelectorAll")) return [{ x: 0, y: 30, width: 50, height: 20, role: "button" }];
       return PAGE_NODES();
     },
     screenshot: async (file, surface) => {
@@ -153,6 +180,10 @@ describe("inspect session", function () {
     assert.equal(match.element.name, "Save");
     assert.equal(match.element.children, undefined);
     assert.equal(match.element.locators, undefined);
+    // `matches` is the runner's count, wrappers included.
+    const twice = await ok({ op: "query", elementText: "Twice" });
+    assert.deepEqual(twice.map((m) => [m.ref, m.matches]), [["e2", 2]]);
+    assert.deepEqual(engine.calls.find.at(-1), [{ elementText: "Twice" }, "chrome"]);
   });
 
   it("refuses an elementText pattern that isn't a valid regular expression", async function () {
@@ -169,6 +200,10 @@ describe("inspect session", function () {
     assert.deepEqual(await refs({ selector: "~display" }), ["e2"]);
     assert.deepEqual(await refs({ selector: "/*/Button[1]" }), ["e1"]);
     assert.deepEqual(await refs({ elementId: "num1Button" }), ["e1"]);
+    assert.equal(
+      await fail({ op: "query", elementClass: "x" }),
+      "Couldn't find elements: elementClass is not supported on app surfaces."
+    );
   });
 
   it("saves a screenshot as a PNG it owns, removed on close", async function () {
@@ -187,6 +222,8 @@ describe("inspect session", function () {
     const { locator, locators, groups } = await ok({ op: "suggest", ref: "e2" });
     assert.deepEqual(locator, { elementTestId: "save" });
     assert.equal(locators[0].rating, "Recommended");
+    // Counts come from the runner's find, not the tree.
+    assert.equal(locators.find((l) => l.kind === "class").matches, 2);
     const find = groups.flatMap((g) => g.actions).find((a) => a.id === "find");
     assert.deepEqual(find.step, { find: { elementTestId: "save" } });
     const goTo = groups.flatMap((g) => g.actions).find((a) => a.id === "goTo");

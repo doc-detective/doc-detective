@@ -97,7 +97,11 @@ on its field. `anyOf` noise is trimmed as Doc Detective Online trims it. Where a
   | `selector` (CSS path) | Fragile | Breaks when the page structure changes. |
 
   A locator that matches more than one element adds "Matches N elements, so Doc Detective uses
-  the first."
+  the first." In the CLI, each match count is the number of elements the runner's
+  `findElementByCriteria` finds for that locator on the live page when the pick drains, as for
+  recorded locators (ADR 01269). So "matches 1" means a `find` step finds that element alone. A
+  hidden twin doesn't count, and an `aria-label` counts every element with that accessible name.
+  The extension has no WebDriver session, so it shows the page's own count.
 - The recorder page has two tabs: **Steps** hosts `<dd-test-editor pick>`, and **Inspect** is
   the inspector. After a pick, the inspector shows the element and **Ways to find it**. That's
   the table above, as a choice every action uses. Below it are a search box and every action,

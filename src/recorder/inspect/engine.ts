@@ -11,6 +11,14 @@ export interface EngineSurface {
   platform: "windows" | "mac" | "linux" | "android" | "ios" | "browser";
 }
 
+export interface FoundElement {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  role: string;
+}
+
 export interface StepResult {
   status: string;
   description: string;
@@ -28,6 +36,9 @@ export interface InspectEngine {
   // `surface` names a surface; omitted means the active one (ADR 01081).
   pageSource(surface?: string): Promise<string>;
   execute(script: string, surface?: string): Promise<any>;
+  // Every element the runner's find matches for these criteria on the named
+  // surface, with its bounds and role (ADR 01271).
+  find(criteria: any, surface: string): Promise<FoundElement[]>;
   screenshot(file: string, surface?: string): Promise<void>;
   // What a recorder watches on an app surface (ADR 01272): the emulator's
   // serial on Android, the top-level window handles on Windows.
@@ -245,6 +256,43 @@ export async function createEngine(
     run,
     pageSource: async (surface) => driverFor(surface).getPageSource(),
     execute: async (script, surface) => driverFor(surface).execute(script),
+    /* c8 ignore start - real drivers; test/inspect-page-e2e.test.js runs it in Chrome. */
+    find: async (criteria, surface) => {
+      const driver = driverFor(surface);
+      const app = appSession?.surfaces.get(surface);
+      let elements: any[];
+      if (app) {
+        // The locator a `find` step on this platform compiles, every match.
+        const { buildAppLocator } = await import("../../core/tests/appSurface.js");
+        const locator = buildAppLocator(criteria, app.platform ?? platform);
+        if ("error" in locator) throw new Error(`Couldn't find elements: ${locator.error.replace(/\.?$/, ".")}`);
+        elements = await driver.$$(locator.strategy === "accessibility id" ? `~${locator.value}` : locator.value);
+      } else {
+        const { findElementByCriteria } = await import("../../core/tests/findStrategies.js");
+        elements = (await findElementByCriteria({ ...criteria, driver, timeout: 0, all: true })).elements ?? [];
+      }
+      const found: FoundElement[] = [];
+      for (const el of elements) {
+        try {
+          if (app) {
+            const [rect, role] = await Promise.all([driver.getElementRect(el.elementId), el.getTagName()]);
+            found.push({ ...rect, role });
+          } else {
+            found.push(
+              await driver.execute((e: Element) => {
+                const r = e.getBoundingClientRect();
+                const round = Math.round;
+                return { x: round(r.x), y: round(r.y), width: round(r.width), height: round(r.height), role: e.getAttribute("role") || e.tagName.toLowerCase() };
+              }, el)
+            );
+          }
+        } catch {
+          // Gone since the find: it isn't a match now.
+        }
+      }
+      return found;
+    },
+    /* c8 ignore stop */
     screenshot: async (file, surface) => {
       const target = path.resolve(file);
       fs.mkdirSync(path.dirname(target), { recursive: true });

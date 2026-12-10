@@ -104,6 +104,27 @@ locators `appSurface.ts` already maps:
 | `selector` with `~id` | accessibility id (`content-desc` on Android, `name` on iOS, `AutomationId` on Windows) | Good |
 | `selector` with `//xpath` | XPath built from the tree | Fragile |
 
+#### Match counts come from the runner's find
+
+Maintainer decision: element finding in the inspector uses the same strategies as the runner.
+`query` and `suggest` don't filter or count the parsed tree themselves. They run the runner's
+own find on the live surface:
+
+- A browser runs `findElementByCriteria` with `all: true` and `timeout: 0`, the function a `find`
+  step runs. It matches on the driver's rendered text, the computed accessible name, all
+  listed classes, and `/regex/` values, as a step does.
+- An app compiles the criteria with `buildAppLocator`, the mapping a `find` step on that
+  platform uses, and asks the app driver for every element it matches.
+
+Each element found maps back to its tree node by its bounds and role. An element that isn't a
+tree node, such as a bare wrapper, adds to `matches` but returns no row. So a `query` row's
+`matches` and a `suggest` locator's count are how many elements a `find` step with that locator
+finds right now. User-visible effect: text that only a hidden element repeats no longer counts
+twice. An `aria-label` counts every element with that accessible name, not only that attribute.
+A browser query by more than three classes finds elements. On an app, `elementClass` and a CSS
+`selector` answer with the runner's own refusal, and an XPath of any shape finds elements, not
+only the one `suggest` built.
+
 On an app surface, the browser-only actions (`goTo`, `checkLink`, `runBrowserScript`,
 `saveCookie`, `loadCookie`, `mockRequest`, `saveState`, `loadState`, `upload`, `dragAndDrop`)
 stay listed, disabled, with "Browser pages only.". When the test has more than one surface,
@@ -178,6 +199,7 @@ Messages on stdout are protocol responses. Messages on stderr are the CLI's.
 | Unknown `op` | ``Couldn't run `<op>`: it isn't an operation. Use `start`, `tree`, `query`, `screenshot`, `suggest`, `do`, `steps`, `save`, or `close`.`` | response | none |
 | Stale `ref` | ``Couldn't find element `<ref>`: the screen changed. Call `tree` again.`` | response | none |
 | A `query` `/pattern/` isn't a valid regular expression | ``Couldn't read `<pattern>` as a regular expression.`` | response | none |
+| A `query` the app's locator mapping refuses, such as `elementClass` | ``Couldn't find elements: <the mapping's reason>`` | response | none |
 | Invalid step | `Couldn't run the step: it isn't valid. <first schema error>.` | response | none |
 | Step fails | `Couldn't run the step.` then the step result's description | response | none |
 | Nothing to save | `Couldn't save: the test has no steps.` | response, or stderr | 1 without `--stdio` |

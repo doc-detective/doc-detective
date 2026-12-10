@@ -94,6 +94,34 @@ Chosen option: **A**.
   script, such as one opened before the extension loaded, doesn't record. The popup shows
   "Couldn't start recording on this page. Reload the page, then click Start recording again."
 
+### Locators are checked with the runner's own find
+
+Maintainer decision: element finding in the recorder uses the same strategies as the runner, so
+a recorded locator means exactly what a `find` step does at run time.
+
+The capture lists every candidate locator for the target in the order above, and keeps the
+target element in the page under a per-page reference. After each drain, the CLI asks the
+runner's `findElementByCriteria` (`all: true`, `timeout: 0`) for each candidate on the live page.
+It keeps the first candidate that finds exactly one element, where that element is the target or
+inside it. The runner's find reads the driver's rendered text and the browser's computed
+accessible name, which no in-page script can reproduce.
+
+Considered alternative: move the runner's text, aria, and class matching into one
+self-contained function that the capture also injects. Rejected: the runner matches on
+WebDriver's Get Element Text and Get Computed Label, which aren't page APIs, so an in-page copy
+would still be an approximation.
+
+User-visible effect:
+
+- A button whose text has a hidden twin elsewhere on the page, or whose text CSS
+  `text-transform` changes, now records as `elementText` instead of a CSS path.
+- An `aria-label` another element's accessible name also matches is no longer recorded as
+  `elementAria`, so replay can't click the wrong element. The next candidate that finds only the
+  target is recorded.
+- When the target is gone by the time of the drain, such as after a link click that navigated,
+  the capture's own choice stands. It checks uniqueness in the page.
+- The extension has no WebDriver session, so it keeps the capture's own choice.
+
 ### Interface
 
 No config keys change. `record` is a new command; it takes the global flags like every other
