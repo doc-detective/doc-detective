@@ -305,7 +305,7 @@ describe("record command", function () {
       let resolveSaved;
       const saved = new Promise((r) => (resolveSaved = r));
       let editorOptions;
-      const editor = { url: "http://127.0.0.1:1/?token=t", events: [], addEvents: (e) => editor.events.push(...e), takePickRequest: () => false, draft: () => null, saved, close: async () => (editor.closed = true) };
+      const editor = { url: "http://127.0.0.1:1/?token=t", events: [], addEvents: (e) => editor.events.push(...e), takePickRequest: () => false, stop: () => (editor.stopped = true), draft: () => null, saved, close: async () => (editor.closed = true) };
       const SAVED = { tests: [{ steps: [{ startSurface: { app: CHARMAP } }, { find: "Select" }] }] };
       const d = appDeps(engine, capture, {
         interactive: true,
@@ -324,6 +324,7 @@ describe("record command", function () {
       const output = path.join(dir, "o.json");
       assert.equal(await runRecording({ app: CHARMAP, output }, d), 0);
       assert.equal(editorOptions.recording, true);
+      assert.equal(editor.stopped, true);
       assert.equal(calls.window, editor.url);
       assert.equal(calls.windowClosed, true);
       assert.deepEqual(calls.ran, [{ find: "Select" }]);
@@ -409,6 +410,7 @@ describe("record command", function () {
         url: "http://127.0.0.1:1/?token=t",
         addEvents: (e) => ed.events.push(...e),
         takePickRequest: () => (ed.pickRequests > 0 ? (ed.pickRequests--, true) : false),
+        stop: () => (ed.stopped = true),
         draft: () => draft,
         saved: saved || new Promise(() => {}),
         close: async () => (ed.closed = true),
@@ -432,6 +434,7 @@ describe("record command", function () {
       assert.deepEqual(runner.calls.rects, [["recorder", 600, 0, 400, 800], ["page", 0, 0, 600, 800]]);
       assert.equal(runner.calls.switched.at(-1), "page");
       assert.equal(editor.closed, true);
+      assert.equal(editor.stopped, true);
       assert.match(d.state.err, /^Recording\. Click and type in Chrome, and edit the test in the Recorder window\. Save there, or press Enter here, to finish\.\n/);
     });
 
@@ -442,6 +445,28 @@ describe("record command", function () {
       await runRecording({ url: "http://a/", output: path.join(dir, "o.json") }, d);
       assert.deepEqual(editor.events, EVENTS);
       assert.equal(runner.calls.picks, 1);
+    });
+
+    it("hands events and picks sent over the BiDi channel to the editor", async function () {
+      const runner = windowRunner();
+      let handler;
+      runner.scriptAddPreloadScript = async () => {};
+      runner.sessionSubscribe = async () => {};
+      runner.on = (_name, fn) => (handler = fn);
+      const send = (event) => handler({ channel: "doc-detective-recorder", data: { type: "string", value: JSON.stringify(event) } });
+      const pick = { type: "pick", element: { tag: "button", locators: [] } };
+      const editor = fakeEditor({ draft: SPEC });
+      const d = deps(runner, {
+        interactive: true,
+        startEditor: async () => editor,
+        waitForStop: () =>
+          new Promise((r) => {
+            send(pick);
+            setTimeout(r, 30);
+          }),
+      });
+      await runRecording({ url: "http://a/", output: path.join(dir, "o.json") }, d);
+      assert.ok(editor.events.some((e) => e.type === "pick"), JSON.stringify(editor.events));
     });
 
     it("saves the editor's draft when Enter ends the recording", async function () {
@@ -607,6 +632,52 @@ describe("record command", function () {
     assert.deepEqual(order.map((o) => o[0]), ["preload", "url"]);
     assert.match(order[0][1], /window\.top/);
     assert.match(order[0][1], /__ddRecorder/);
+  });
+
+  it("records events the page sends over the BiDi channel", async function () {
+    const runner = fakeRunner([]);
+    let handler;
+    runner.scriptAddPreloadScript = async () => {};
+    runner.sessionSubscribe = async () => {};
+    runner.on = (_name, fn) => (handler = fn);
+    const send = (event) => handler({ channel: "doc-detective-recorder", data: { type: "string", value: JSON.stringify(event) } });
+    const output = path.join(dir, "o.json");
+    const d = deps(runner, {
+      waitForStop: () =>
+        new Promise((r) => {
+          send(EVENTS[0]);
+          send(EVENTS[1]);
+          setTimeout(r, 30);
+        }),
+    });
+    assert.equal(await runRecording({ url: "http://a/", output }, d), 0);
+    assert.deepEqual(JSON.parse(fs.readFileSync(output, "utf8")).tests[0].steps, [
+      { goTo: "http://a/" },
+      { click: { elementText: "Go" } },
+    ]);
+  });
+
+  it("retries the last collection, then saves and says steps may be missing", async function () {
+    const runner = fakeRunner([EVENTS]);
+    let stopped = false;
+    let tries = 0;
+    const execute = runner.execute;
+    runner.execute = async (script) => {
+      if (stopped) {
+        tries++;
+        throw new Error("page is navigating");
+      }
+      return execute(script);
+    };
+    const output = path.join(dir, "o.json");
+    const d = deps(runner, { waitForStop: () => new Promise((r) => setTimeout(() => ((stopped = true), r()), 50)) });
+    assert.equal(await runRecording({ url: "http://a/", output, quiet: true }, d), 0);
+    assert.ok(tries > 1, `tries: ${tries}`);
+    assert.equal(
+      d.state.err,
+      "Couldn't collect the last steps: the page didn't answer. The saved test may be missing them.\n"
+    );
+    assert.ok(fs.existsSync(output));
   });
 
   it("still records where the session can't preload scripts", async function () {

@@ -2,6 +2,7 @@
 // a token-guarded API on 127.0.0.1 for the length of one `record` run.
 import http from "node:http";
 import fs from "node:fs";
+import path from "node:path";
 import crypto from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { eventsToSteps, passwordVariables, variablesNotice } from "./steps.js";
@@ -19,7 +20,7 @@ const STATIC: Record<string, [string, string]> = {
 // Each page file is read once, without blocking (editor.js is large).
 const pages = new Map<string, Promise<Buffer>>();
 const readPage = (name: string) => {
-  if (!pages.has(name)) pages.set(name, fs.promises.readFile(PAGE_DIR + name));
+  if (!pages.has(name)) pages.set(name, fs.promises.readFile(path.join(PAGE_DIR, name)));
   return pages.get(name)!;
 };
 // The page's copy of the recorder helpers, as classic-script globals.
@@ -38,6 +39,8 @@ export interface EditorServer {
   token: string;
   addEvents(events: any[]): void;
   takePickRequest(): boolean;
+  /** Marks the recording stopped, so the page stops showing it as live. */
+  stop(): void;
   draft(): any;
   saved: Promise<any>;
   close(): Promise<void>;
@@ -70,6 +73,7 @@ export async function startEditorServer({
   let picks = 0;
   let pickRequested = false;
   let draft: any = null;
+  let live = true; // Until the record loop stops.
   let resolveSaved!: (spec: any) => void;
   const saved = new Promise<any>((r) => (resolveSaved = r));
 
@@ -129,8 +133,8 @@ export async function startEditorServer({
           res,
           200,
           inspect
-            ? { mode: "inspect", events, pick, output, recording: !!recording, surfaces: inspect.surfaces() }
-            : { mode: "record", events, pick, output, recording: true }
+            ? { mode: "inspect", events, pick, output, recording: !!recording && live, surfaces: inspect.surfaces() }
+            : { mode: "record", events, pick, output, recording: live }
         );
       case "/api/screenshot": {
         if (!inspect) break;
@@ -177,6 +181,9 @@ export async function startEditorServer({
       const was = pickRequested;
       pickRequested = false;
       return was;
+    },
+    stop() {
+      live = false;
     },
     draft: () => draft,
     saved,

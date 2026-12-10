@@ -214,6 +214,24 @@ describe("Recorder page end to end", function () {
       fs.rmSync(dir, { recursive: true, force: true });
     }
   });
+
+  it("shows the recording stopped, not an error, when the CLI stops and closes the server", async function () {
+    const editor = await startEditorServer({ output: "/work/recording.spec.json" });
+    const { runner, cleanup } = await getRunner({ headless: true });
+    try {
+      await runner.url(editor.url);
+      await runner.waitUntil(() => runner.execute(() => !!customElements.get("dd-test-editor")));
+      await runner.waitUntil(() => runner.execute(() => !document.getElementById("recDot").hidden));
+      editor.stop();
+      await editor.close();
+      await runner.waitUntil(async () => (await (await runner.$("#status")).getText()) === "Recording stopped.");
+      assert.equal(await runner.execute(() => document.getElementById("recDot").hidden), true);
+      assert.equal(await runner.execute(() => document.getElementById("status").classList.contains("error")), false);
+    } finally {
+      await cleanup();
+      await editor.close();
+    }
+  });
 });
 
 // A solid white PNG, so the page's <img> has a real natural size.

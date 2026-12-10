@@ -103,8 +103,10 @@ export function eventsToSteps(events: RecorderEvent[]): any[] {
         typing = { step: { type: { ...event.locator } }, field, clear };
         steps.push(typing.step);
       }
-      const value = event.password ? `$${variableFor(event)}` : event.value;
-      const keys = value ? [...typing.clear, value] : typing.clear;
+      // Typed text with a `$` goes in as separate entries, each `$` alone, so
+      // replay can't read `$HOME$` as a key or `$PATH` as a variable.
+      const text = event.password ? [`$${variableFor(event)}`] : event.value.split(/(\$)/).filter(Boolean);
+      const keys = [...typing.clear, ...text];
       typing.step.type = { keys: keys.length === 1 ? keys[0] : keys, ...event.locator };
       cause = null;
     } else if (event.type === "key" && SPECIAL[event.key]) {

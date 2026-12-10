@@ -188,3 +188,22 @@ describe("describeStep", function () {
     for (const [step, summary] of cases) expect(describeStep(step)).to.equal(summary);
   });
 });
+
+describe("editor element theme", function () {
+  const source = fs.readFileSync(path.join(here, "..", "src", "editor", "element.js"), "utf8");
+  const start = source.indexOf("const CSS = `");
+  const css = source.slice(start, source.indexOf("`;", start));
+  const PROPS = ["fg", "bg", "border", "control-border", "muted", "accent", "error"];
+
+  it("takes every color from a --dd-editor-* property a host can set", function () {
+    for (const p of PROPS) expect(css).to.include(`var(--dd-editor-${p},`);
+    const rules = css.split("\n").filter((line) => !/^\s*--_/.test(line));
+    expect(rules.join("\n")).not.to.match(/#[0-9a-f]{3,6}\b/i);
+  });
+
+  it("has dark defaults for a dark color scheme", function () {
+    expect(css).to.include("@media (prefers-color-scheme: dark)");
+    const dark = css.slice(css.indexOf("@media (prefers-color-scheme: dark)"));
+    for (const p of PROPS) expect(dark).to.include(`var(--dd-editor-${p},`);
+  });
+});

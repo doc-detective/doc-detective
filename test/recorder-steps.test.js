@@ -57,6 +57,15 @@ describe("recorder eventsToSteps", function () {
     );
   });
 
+  it("keeps typed dollar signs from forming a key token or a variable", function () {
+    assert.deepEqual(eventsToSteps([input({ elementId: "t" }, "$HOME$")]), [
+      { type: { keys: ["$", "HOME", "$"], elementId: "t" } },
+    ]);
+    assert.deepEqual(eventsToSteps([input({ elementId: "t" }, "pay $5 to $PATH"), key("Enter", { elementId: "t" })]), [
+      { type: { keys: ["pay ", "$", "5 to ", "$", "PATH", "$ENTER$"], elementId: "t" } },
+    ]);
+  });
+
   it("never records a password value", function () {
     assert.deepEqual(eventsToSteps([input({ elementId: "pw" }, "hunter2", true)]), [
       { type: { keys: "$PASSWORD", elementId: "pw" } },

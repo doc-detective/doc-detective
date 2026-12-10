@@ -56,6 +56,7 @@ Importing it defines the `<dd-test-editor>` custom element. Its styles live in i
 | `validate()` | method | Returns `{ valid, errors }`, each error `{ path, message }`. |
 | `change` | event | After every edit. `detail` is `{ spec, valid }`. |
 | `pickrequest` | event | **Pick on the page** was pressed. `detail` is `{ path, resolve }`; call `resolve(locator)` with the picked element's locator. |
+| `--dd-editor-fg`, `-bg`, `-border`, `-control-border`, `-muted`, `-accent`, `-error` | CSS custom properties | The editor's colors. Unset, they follow `prefers-color-scheme`, with light and dark defaults. |
 
 The editor shows each test's description and steps. Each step row has a one-line summary
 (`describeStep()`), move up, move down, and delete. **Add a step** offers every action in
@@ -97,9 +98,9 @@ on its field. `anyOf` noise is trimmed as Doc Detective Online trims it. Where a
   | `selector` (CSS path) | Fragile | Breaks when the page structure changes. |
 
   A locator that matches more than one element adds "Matches N elements, so Doc Detective uses
-  the first." In the CLI, each match count is the number of elements the runner's
-  `findElementByCriteria` finds for that locator on the live page when the pick drains, as for
-  recorded locators (ADR 01269). So "matches 1" means a `find` step finds that element alone. A
+  the first." In the CLI, each match count comes from the runner's `findElementByCriteria`. It
+  counts the elements that locator finds on the live page when the pick drains, as for recorded
+  locators (ADR 01269). So "matches 1" means a `find` step finds that element alone. A
   hidden twin doesn't count, and an `aria-label` counts every element with that accessible name.
   The extension has no WebDriver session, so it shows the page's own count.
 - The recorder page has two tabs: **Steps** hosts `<dd-test-editor pick>`, and **Inspect** is

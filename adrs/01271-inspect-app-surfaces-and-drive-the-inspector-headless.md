@@ -122,7 +122,7 @@ tree node, such as a bare wrapper, adds to `matches` but returns no row. So a `q
 finds right now. User-visible effect: text that only a hidden element repeats no longer counts
 twice. An `aria-label` counts every element with that accessible name, not only that attribute.
 A browser query by more than three classes finds elements. On an app, `elementClass` and a CSS
-`selector` answer with the runner's own refusal, and an XPath of any shape finds elements, not
+`selector` answer with the runner's own refusal. An XPath of any shape finds elements, not
 only the one `suggest` built.
 
 On an app surface, the browser-only actions (`goTo`, `checkLink`, `runBrowserScript`,

@@ -25,6 +25,8 @@ To review the steps in the terminal instead, add `--no-editor`. You then get a c
 
 `record` won't overwrite a file. If the output file already exists, it stops before opening Chrome. Choose another file with `--output`.
 
+If you stop while a page is still loading, Doc Detective tries a few times to collect the last steps. If the page never answers, it saves the steps it has. It then warns `Couldn't collect the last steps: the page didn't answer. The saved test may be missing them.` Compare the saved test to your procedure and add any missing steps by hand.
+
 ## Add steps with the inspector
 
 Recording keeps clicks and typing. For anything else, such as a check, a screenshot, or drag and drop, use the Recorder window's **Inspect** tab:
@@ -96,6 +98,7 @@ The Doc Detective Recorder extension lives in the `extension/` folder of the [Do
 | Open the starting page | A [`goTo`](/docs/actions/goto) step |
 | Click a link, button, or other element | A [`click`](/docs/actions/click) step |
 | Type in a field | One [`type`](/docs/actions/type) step with the field's final value |
+| Type text that contains `$` | A `type` step with each `$` as its own `keys` entry, so the test types the text literally instead of reading it as a key or a variable |
 | Change or clear a field that already held text | A `type` step that starts with one `$DELETE$` and one `$BACKSPACE$` for each character the field held, then types the new value |
 | Press Enter, Tab, or Escape in a field | `$ENTER$`, `$TAB$`, or `$ESCAPE$` at the end of that field's `type` step |
 | Press Enter, Tab, or Escape outside a field | A `type` step with only that key, pressed wherever focus is |
