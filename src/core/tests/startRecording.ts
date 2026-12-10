@@ -671,11 +671,14 @@ async function beginRecording({
       viewport && { width: viewport.width, height: viewport.height },
       config
     ).catch(() => undefined);
+    // The page's size under the bar, which is short of `viewport` when the
+    // display couldn't grow the window enough. stopRecord waits for it to change.
+    const held = restoreWindow && (await driver.execute(readViewport).catch(() => undefined));
     // Set recorder
     result.recording = {
       type: "MediaRecorder",
       restoreWindow,
-      heldViewport: restoreWindow && viewport && { width: viewport.width, height: viewport.height },
+      heldViewport: held && { width: held.width, height: held.height },
       tab: recorderTab.handle,
       downloadPath, // Where the recording will be downloaded.
       targetPath: filePath, // Where the recording will be saved.
