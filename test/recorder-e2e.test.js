@@ -73,6 +73,9 @@ describe("recorder end to end", function () {
       { type: { keys: "Ada", elementId: "name" } },
       { type: { keys: "$PASSWORD", selector: 'input[name="pw"]' } },
       { click: { elementTestId: "go" } },
+      // Go navigates from its script, not as a link or submit, so its page
+      // keeps a goTo; the link click's page doesn't.
+      { goTo: `${base}/two.html?n=Ada` },
       { click: { elementText: "Back home" } },
     ]);
     assert.equal(validate({ schemaKey: "spec_v3", object: spec }).valid, true);
