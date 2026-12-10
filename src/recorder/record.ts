@@ -1,0 +1,128 @@
+// `doc-detective record <url>`: record clicks and typing in headed Chrome and
+// save them as a spec (ADR 01269).
+import fs from "node:fs";
+import path from "node:path";
+import readline from "node:readline";
+import { spawn } from "node:child_process";
+import { fileURLToPath } from "node:url";
+import { drainPage, buildSpec } from "./session.js";
+import { diag, isInteractive } from "../cliOutput.js";
+
+export interface RecordArgv {
+  url: string;
+  output: string;
+  yes?: boolean;
+  replay?: boolean;
+  quiet?: boolean;
+  json?: boolean;
+}
+
+interface RecordDeps {
+  getRunner: (options: any) => Promise<{ runner: any; cleanup: () => Promise<void> }>;
+  waitForStop: (signal: AbortSignal) => Promise<void>;
+  interactive: boolean;
+  select?: (steps: any[]) => Promise<any[]>;
+  replay?: (file: string) => Promise<number>;
+  // Result on stdout; progress and errors on stderr.
+  log: (message: string) => void;
+  diag: (message: string) => void;
+  pollMs?: number;
+}
+
+/* c8 ignore start - real Chrome, stdin, prompts, and a child run; exercised out of
+   process by the cli/record.spec.json fixture. Unit tests inject fakes. */
+const defaultDeps = (): RecordDeps => ({
+  getRunner: async (options) => (await import("../core/index.js")).getRunner(options),
+  waitForStop: (signal) =>
+    new Promise<void>((resolve) => {
+      const rl = readline.createInterface({ input: process.stdin });
+      const done = () => {
+        rl.close();
+        process.off("SIGINT", done);
+        resolve();
+      };
+      rl.once("line", done);
+      process.once("SIGINT", done);
+      signal.addEventListener("abort", done);
+    }),
+  // --no-input (DOC_DETECTIVE_NO_INPUT) skips the checklist like --yes.
+  interactive: isInteractive() && Boolean(process.stdout.isTTY),
+  select: async (steps) => {
+    const { checkbox } = await import("@inquirer/prompts");
+    return checkbox({
+      message: "Steps to keep",
+      pageSize: 20,
+      choices: steps.map((step) => ({ name: JSON.stringify(step), value: step, checked: true })),
+    });
+  },
+  replay: (file) =>
+    new Promise((resolve) => {
+      const bin = fileURLToPath(new URL("../../bin/doc-detective.js", import.meta.url));
+      spawn(process.execPath, [bin, "run", file], { stdio: "inherit" }).on("close", (code) =>
+        resolve(code ?? 1)
+      );
+    }),
+  log: (message) => console.log(message),
+  diag,
+});
+/* c8 ignore stop */
+
+// Whether the browser is gone (window closed, session ended).
+async function browserClosed(runner: any): Promise<boolean> {
+  try {
+    return (await runner.getWindowHandles()).length === 0;
+  } catch {
+    return true;
+  }
+}
+
+export async function runRecording(args: RecordArgv, deps: RecordDeps = defaultDeps()): Promise<number> {
+  const output = path.resolve(args.output);
+  if (fs.existsSync(output)) {
+    deps.diag(`Couldn't save the recording: \`${output}\` already exists. Choose another file with \`--output\`.`);
+    return 2;
+  }
+
+  const { runner, cleanup } = await deps.getRunner({ headless: false });
+  const events: any[] = [];
+  const stopReader = new AbortController();
+  try {
+    await runner.url(args.url);
+    if (!args.quiet)
+      deps.diag("Recording. Click and type in Chrome, then press Enter here or close Chrome to stop.");
+    let stopped = false;
+    deps.waitForStop(stopReader.signal).then(() => (stopped = true));
+    while (!stopped) {
+      try {
+        events.push(...(await drainPage(runner)));
+      } catch {
+        // A page mid-navigation or showing a dialog can't run scripts; only a
+        // closed browser ends the recording.
+        if (await browserClosed(runner)) break;
+      }
+      await new Promise((r) => setTimeout(r, deps.pollMs ?? 250));
+    }
+    if (stopped) events.push(...(await drainPage(runner).catch(() => [])));
+  } finally {
+    stopReader.abort();
+    await cleanup();
+  }
+
+  const spec = buildSpec(events, args.url);
+  let steps = spec.tests[0].steps;
+  if (deps.interactive && !args.yes && deps.select && steps.length) steps = await deps.select(steps);
+  if (!steps.length) {
+    deps.diag("Couldn't save the recording: no steps were recorded.");
+    return 1;
+  }
+  spec.tests[0].steps = steps;
+  fs.mkdirSync(path.dirname(output), { recursive: true });
+  fs.writeFileSync(output, JSON.stringify(spec, null, 2) + "\n");
+  deps.log(
+    args.json
+      ? JSON.stringify({ output, steps: steps.length })
+      : `Saved ${steps.length} step${steps.length === 1 ? "" : "s"} to \`${output}\`. Run them with \`npx doc-detective run ${output}\`.`
+  );
+  if (args.replay && deps.replay) return deps.replay(output);
+  return 0;
+}

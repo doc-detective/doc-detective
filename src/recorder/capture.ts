@@ -1,0 +1,172 @@
+// Browser-side capture for the recorder (ADR 01269).
+//
+// Runs in the page: the `record` CLI command injects it over WebDriver
+// (`execute`), and the browser extension's content script is generated from
+// it. Both serialize this function with `.toString()`, so it must stay
+// self-contained: no imports, no references to module-level helpers.
+//
+// Without `emit`, events buffer in sessionStorage (so a same-origin navigation
+// keeps them) until `window.__ddRecorder.drain()` takes them. With `emit`, each
+// event goes straight to the callback.
+
+/* c8 ignore start - runs only inside the browser (serialized and injected), so
+   Node's V8 coverage can't see it; test/recorder-e2e.test.js exercises it in Chrome. */
+export function installRecorder(emit?: (event: any) => void): void {
+  const w = window as any;
+  if (w.__ddRecorder) return;
+  const KEY = "__ddRecorderEvents";
+  let memory: any[] = []; // When sessionStorage is unavailable (data: URLs, sandboxing).
+
+  const read = (): any[] => {
+    try {
+      return JSON.parse(sessionStorage.getItem(KEY) || "[]");
+    } catch {
+      return [];
+    }
+  };
+  const push = (event: any) => {
+    if (emit) return emit(event);
+    try {
+      const buffer = read();
+      buffer.push(event);
+      sessionStorage.setItem(KEY, JSON.stringify(buffer));
+    } catch {
+      memory.push(event);
+    }
+  };
+
+  const quote = (value: string) => JSON.stringify(value);
+  const count = (selector: string) => {
+    try {
+      return document.querySelectorAll(selector).length;
+    } catch {
+      return 0;
+    }
+  };
+  const normalize = (text: string) => (text || "").replace(/\s+/g, " ").trim();
+  // Mirrors the runner's exact elementText match: innermost elements whose
+  // whole normalized text equals the string.
+  const textMatches = (text: string): Node[] => {
+    const lit = text.includes('"') ? `'${text}'` : `"${text}"`;
+    if (text.includes('"') && text.includes("'")) return [];
+    const cond = `normalize-space(.)=${lit}`;
+    const result = document.evaluate(
+      `//body//*[${cond} and not(.//*[${cond}])]`,
+      document,
+      null,
+      XPathResult.ORDERED_NODE_SNAPSHOT_TYPE,
+      null
+    );
+    const nodes: Node[] = [];
+    for (let i = 0; i < result.snapshotLength; i++) nodes.push(result.snapshotItem(i)!);
+    return nodes;
+  };
+  const cssPath = (el: Element): string => {
+    const parts: string[] = [];
+    let node: Element | null = el;
+    while (node && node.nodeType === 1 && node !== document.documentElement) {
+      if (node.id && count(`#${CSS.escape(node.id)}`) === 1) {
+        parts.unshift(`#${CSS.escape(node.id)}`);
+        break;
+      }
+      const tag = node.tagName.toLowerCase();
+      const parent: Element | null = node.parentElement;
+      const siblings = parent
+        ? Array.from(parent.children).filter((c) => c.tagName === node!.tagName)
+        : [];
+      parts.unshift(
+        siblings.length > 1 ? `${tag}:nth-of-type(${siblings.indexOf(node) + 1})` : tag
+      );
+      if (count(parts.join(" > ")) === 1) break;
+      node = parent;
+    }
+    return parts.join(" > ");
+  };
+  const locate = (el: Element): Record<string, string> => {
+    const testId = el.getAttribute("data-testid");
+    if (testId && count(`[data-testid=${quote(testId)}]`) === 1) return { elementTestId: testId };
+    if (el.id && count(`#${CSS.escape(el.id)}`) === 1) return { elementId: el.id };
+    const tag = el.tagName.toLowerCase();
+    if (/^(a|button|summary|label|option)$/.test(tag) || el.getAttribute("role")) {
+      const text = normalize((el as HTMLElement).innerText || "");
+      if (text && text.length <= 60) {
+        const matches = textMatches(text);
+        if (matches.length === 1 && (matches[0] === el || el.contains(matches[0])))
+          return { elementText: text };
+      }
+    }
+    const aria = el.getAttribute("aria-label");
+    if (aria && count(`[aria-label=${quote(aria)}]`) === 1) return { elementAria: aria };
+    const name = el.getAttribute("name");
+    if (name && count(`${tag}[name=${quote(name)}]`) === 1)
+      return { selector: `${tag}[name=${quote(name)}]` };
+    return { selector: cssPath(el) };
+  };
+  const NON_TEXT = /^(checkbox|radio|button|submit|reset|file|image|color|range|hidden)$/;
+  const isTextField = (el: any) =>
+    !!el &&
+    ((el.tagName === "INPUT" && !NON_TEXT.test(el.type)) ||
+      el.tagName === "TEXTAREA" ||
+      el.isContentEditable);
+  const ACTIONABLE =
+    "a,button,input,select,textarea,label,summary,option,[role],[onclick],[tabindex]";
+
+  // A label click or an Enter in a form makes the browser fire a second,
+  // pointer-less click (detail 0) on the control or submit button. Replaying
+  // both would toggle or submit twice, so drop those follow-ups.
+  let lastActivation = 0;
+  let labelControl: Element | null = null;
+  const onClick = (e: MouseEvent) => {
+    if (!e.isTrusted || !(e.target instanceof Element)) return;
+    const el = e.target.closest(ACTIONABLE) || e.target;
+    const recent = Date.now() - lastActivation < 100;
+    if (recent && (e.detail === 0 || el === labelControl)) return;
+    lastActivation = Date.now();
+    labelControl = el.tagName === "LABEL" ? (el as HTMLLabelElement).control : null;
+    // `type` steps click their field themselves.
+    if (isTextField(el)) return;
+    push({ type: "click", locator: locate(el) });
+  };
+  const onInput = (e: Event) => {
+    const el: any = e.target;
+    if (!e.isTrusted || !isTextField(el)) return;
+    const password = el.tagName === "INPUT" && el.type === "password";
+    push({
+      type: "input",
+      locator: locate(el),
+      // Never store a password, not even in the page's sessionStorage.
+      value: password ? "" : el.isContentEditable ? el.innerText : el.value,
+      ...(password ? { password: true } : {}),
+    });
+  };
+  const onKey = (e: KeyboardEvent) => {
+    if (!e.isTrusted || !/^(Enter|Tab|Escape)$/.test(e.key)) return;
+    const el = e.target instanceof Element ? e.target : document.body;
+    if (e.key === "Enter") lastActivation = Date.now();
+    push({ type: "key", key: e.key, locator: locate(el) });
+  };
+
+  document.addEventListener("click", onClick, true);
+  document.addEventListener("input", onInput, true);
+  document.addEventListener("keydown", onKey, true);
+  w.__ddRecorder = {
+    drain(): any[] {
+      const events = read().concat(memory);
+      memory = [];
+      try {
+        sessionStorage.removeItem(KEY);
+      } catch {
+        // Nothing buffered there.
+      }
+      return events;
+    },
+    stop() {
+      document.removeEventListener("click", onClick, true);
+      document.removeEventListener("input", onInput, true);
+      document.removeEventListener("keydown", onKey, true);
+      delete w.__ddRecorder;
+    },
+  };
+  push({ type: "navigate", url: location.href });
+}
+/* c8 ignore stop */

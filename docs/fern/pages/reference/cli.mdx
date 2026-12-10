@@ -18,7 +18,7 @@ This page documents every Doc Detective command and flag. The primary invocation
 npx doc-detective [command] [options]
 ```
 
-A bare invocation with no command runs tests; the available commands are `run`, `audit`, `install`, `validate`, `lsp`, `debug`, and `help`. Use `--version` to print the installed version, and `--help` or `-h` to print usage. For one command's usage, add `--help` after it or name it after `help`, including nested commands (for example, `npx doc-detective help install browsers`). The CLI is strict: unknown flags cause an error instead of being ignored.
+A bare invocation with no command runs tests; the available commands are `run`, `audit`, `install`, `validate`, `record`, `lsp`, `debug`, and `help`. Use `--version` to print the installed version, and `--help` or `-h` to print usage. For one command's usage, add `--help` after it or name it after `help`, including nested commands (for example, `npx doc-detective help install browsers`). The CLI is strict: unknown flags cause an error instead of being ignored.
 
 ## Run flags
 
@@ -140,6 +140,22 @@ Print diagnostics about your system, install, and config, without running tests.
 
 ```bash
 npx doc-detective debug --include-env
+```
+
+### record
+
+Record clicks and typing on a web page in Chrome, and save them as a test.
+
+Opens the page in Chrome. Press Enter in the terminal, or close the browser, to stop. Interactive runs then show a checklist of the recorded steps to keep; `--yes` or `--no-input` saves them all. For the full workflow, see [Record a test](/docs/get-started/record-a-test).
+
+| Option | Type | Default | Description |
+|--------|------|---------|-------------|
+| `--output` | string | `recording.spec.json` | File to save the recorded spec to. Must not exist yet. |
+| `--yes` | boolean | `false` | Save every recorded step without the review checklist. |
+| `--replay` | boolean | `false` | Run the saved spec right after recording. |
+
+```bash
+npx doc-detective record https://example.com --output sign-in.spec.json
 ```
 
 ### validate

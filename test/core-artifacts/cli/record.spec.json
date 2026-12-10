@@ -1,0 +1,45 @@
+{
+  "specId": "cli-record",
+  "description": "`doc-detective record <url>` (ADR 01269). Each test runs one case of cli/record.cjs, which runs the real CLI in .tmp/rec/<case>/ against the 8092 test server and stops the recording right after the page opens. Recording opens headed Chrome, and falls back to headless where no display is available.",
+  "tests": [
+    {
+      "testId": "record-save",
+      "description": "With --yes, the recording is saved without the checklist and starts with the page's goTo.",
+      "steps": [
+        {
+          "runShell": {
+            "command": "node test/core-artifacts/cli/record.cjs save",
+            "workingDirectory": "../../..",
+            "timeout": 600000
+          }
+        }
+      ]
+    },
+    {
+      "testId": "record-replay",
+      "description": "With --replay, the saved recording runs through the runner and passes.",
+      "steps": [
+        {
+          "runShell": {
+            "command": "node test/core-artifacts/cli/record.cjs replay",
+            "workingDirectory": "../../..",
+            "timeout": 600000
+          }
+        }
+      ]
+    },
+    {
+      "testId": "record-exists",
+      "description": "An existing output file is never overwritten, and no browser starts.",
+      "steps": [
+        {
+          "runShell": {
+            "command": "node test/core-artifacts/cli/record.cjs exists",
+            "workingDirectory": "../../..",
+            "timeout": 120000
+          }
+        }
+      ]
+    }
+  ]
+}

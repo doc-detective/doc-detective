@@ -1,0 +1,70 @@
+---
+title: Record a test
+description: Click through a procedure in Chrome and save it as a Doc Detective test you can edit and run.
+---
+
+Instead of writing each step by hand, you can click through a procedure in Chrome and let Doc Detective write the test. Record from the command line with `doc-detective record`, or from the browser with the Doc Detective Recorder extension. Both produce the same steps for the same clicks and typing.
+
+## Record from the command line
+
+1. Start recording on the page where your procedure begins:
+
+   ```bash
+   npx doc-detective record https://example.com --output sign-in.spec.json
+   ```
+
+   Chrome opens on that page. If Chrome isn't installed yet, Doc Detective installs it first.
+
+1. In Chrome, follow your procedure: click links and buttons, and type in fields.
+1. Return to the terminal and press Enter. Closing the browser also stops the recording.
+1. Review the checklist of recorded steps. Clear any step you don't want, then press Enter to save.
+
+To save every step without the checklist, add `--yes`. To run the test as soon as it's saved, add `--replay`. For every flag, see the [`record` reference](/reference/reference/cli#record).
+
+`record` won't overwrite a file. If the output file already exists, it stops before opening Chrome. Choose another file with `--output`.
+
+## Record from the browser
+
+The Doc Detective Recorder extension lives in the `extension/` folder of the [Doc Detective repository](https://github.com/doc-detective/doc-detective/tree/main/extension). To load it in Chrome or Edge:
+
+1. Build the repository and the extension:
+
+   ```bash
+   npm ci
+   npm run build
+   npm run build:extension
+   ```
+
+1. Open `chrome://extensions`, turn on **Developer mode**, and click **Load unpacked**. Select the `extension` folder.
+1. Go to the page where your procedure begins, click the Doc Detective Recorder icon, and click **Start recording**.
+1. Follow your procedure. The extension keeps recording when a click opens another page in the same tab.
+1. Click the icon again, then click **Stop**. The recorded test appears in the text box.
+1. Edit the test in the text box if you need to, then click **Download** or **Copy**.
+
+## What gets recorded
+
+| You do | The test gets |
+|---|---|
+| Open the starting page | A [`goTo`](/docs/actions/goto) step |
+| Click a link, button, or other element | A [`click`](/docs/actions/click) step |
+| Type in a field | One [`type`](/docs/actions/type) step with the field's final value |
+| Press Enter, Tab, or Escape in a field | `$ENTER$`, `$TAB$`, or `$ESCAPE$` at the end of that field's `type` step |
+| Go to another page without clicking, such as from the address bar | A `goTo` step |
+
+Each step finds its element the most stable way it can. In order, it uses `data-testid`, a unique `id`, the visible text of a link or button, or the `aria-label`. Otherwise it uses a CSS selector. See [`click`](/docs/actions/click) for how each one matches.
+
+Doc Detective never records what you type in a password field. It records `$PASSWORD` instead, so the test types the value of the `PASSWORD` environment variable when it runs.
+
+Recordings don't include hovering, dragging, choices in drop-down lists, or anything inside an iframe. Add those steps by hand.
+
+## Edit and run the test
+
+The recording is an ordinary spec file, so you can edit it like any other test. Recordings only do what you did, so add checks. For example, add a [`find`](/docs/actions/find) step after a click to confirm the page or message that should appear.
+
+Run the test with:
+
+```bash
+npx doc-detective run sign-in.spec.json
+```
+
+A `type` step adds to whatever a field already holds. If a field already held text when you started recording, clear it in the page before you type, or edit the test.

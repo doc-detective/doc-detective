@@ -163,3 +163,6 @@ src/common/node_modules/
 # Locally packed doc-detective tarballs staged for a container build
 # (src/container/scripts/localPackage.cjs). The directory itself is tracked.
 src/container/.local-package/*.tgz
+
+# Recorder extension output, built by `npm run build:extension` (ADR 01269)
+extension/generated/

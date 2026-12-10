@@ -128,6 +128,9 @@ navigation:
           - page: Create your first test
             path: pages/docs/get-started/create-your-first-test.mdx
             slug: create-your-first-test
+          - page: Record a test
+            path: pages/docs/get-started/record-a-test.mdx
+            slug: record-a-test
           - page: How testing works
             path: pages/docs/tests/overview.mdx
             slug: how-testing-works

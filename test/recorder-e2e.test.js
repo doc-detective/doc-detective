@@ -1,0 +1,82 @@
+// End-to-end: capture real interactions in Chrome, convert them, validate the
+// spec, and replay it through the runner (ADR 01269).
+import assert from "node:assert/strict";
+import http from "node:http";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+
+const PAGES = {
+  "/one.html": `<!doctype html><title>One</title>
+    <label for="agree">Agree</label><input type="checkbox" id="agree">
+    <input id="name"><input type="password" name="pw">
+    <button data-testid="go" onclick="if(agree.checked)location='/two.html?n='+encodeURIComponent(document.getElementById('name').value)">Go</button>`,
+  "/two.html": `<!doctype html><title>Two</title>
+    <p id="out"></p><a href="/one.html">Back home</a>
+    <script>out.textContent='Hi '+new URLSearchParams(location.search).get('n')</script>`,
+};
+
+describe("recorder end to end", function () {
+  this.timeout(300000);
+  this.retries(1);
+  let server, base, getRunner, runTests, drainPage, buildSpec, validate, dir;
+
+  before(async function () {
+    ({ getRunner, runTests } = await import("../dist/core/index.js"));
+    ({ drainPage, buildSpec } = await import("../dist/recorder/session.js"));
+    ({ validate } = await import("../dist/common/src/validate.js"));
+    server = http.createServer((req, res) => {
+      const body = PAGES[req.url.split("?")[0]];
+      res.writeHead(body ? 200 : 404, { "content-type": "text/html" });
+      res.end(body || "");
+    });
+    await new Promise((r) => server.listen(0, "127.0.0.1", r));
+    base = `http://127.0.0.1:${server.address().port}`;
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), "dd-recorder-"));
+  });
+
+  after(function () {
+    server?.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+
+  it("records clicks and typing across a navigation and replays them", async function () {
+    const { runner, cleanup } = await getRunner({ headless: true });
+    const events = [];
+    try {
+      await runner.url(`${base}/one.html`);
+      events.push(...(await drainPage(runner)));
+      await (await runner.$("label")).click();
+      await (await runner.$("#name")).setValue("Ada");
+      await (await runner.$("input[name=pw]")).setValue("s3cret");
+      await (await runner.$("[data-testid=go]")).click();
+      await runner.waitUntil(async () => (await runner.getUrl()).includes("two.html"));
+      events.push(...(await drainPage(runner)));
+      await (await runner.$("a")).click();
+      await runner.waitUntil(async () => (await runner.getUrl()).includes("one.html"));
+      events.push(...(await drainPage(runner)));
+    } finally {
+      await cleanup();
+    }
+
+    assert.ok(!JSON.stringify(events).includes("s3cret"), "password value leaked");
+    const spec = buildSpec(events, `${base}/one.html`);
+    assert.deepEqual(spec.tests[0].steps, [
+      { goTo: `${base}/one.html` },
+      { click: { elementText: "Agree" } },
+      { type: { keys: "Ada", elementId: "name" } },
+      { type: { keys: "$PASSWORD", selector: 'input[name="pw"]' } },
+      { click: { elementTestId: "go" } },
+      { click: { elementText: "Back home" } },
+    ]);
+    assert.equal(validate({ schemaKey: "spec_v3", object: spec }).valid, true);
+
+    // Replay, after asserting where the Go click landed.
+    spec.tests[0].steps.splice(5, 0, { find: "Hi Ada" });
+    const file = path.join(dir, "recording.spec.json");
+    fs.writeFileSync(file, JSON.stringify(spec));
+    const result = await runTests({ input: file, logLevel: "error", output: dir });
+    assert.equal(result.summary.specs.fail, 0, JSON.stringify(result.specs, null, 2));
+    assert.equal(result.summary.specs.pass, 1);
+  });
+});
