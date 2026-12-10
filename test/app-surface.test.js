@@ -33,6 +33,8 @@ import {
   reapConsoleOrphans,
   listWindowsDescendantPids,
   invalidateStaleAppiumManifest,
+  listTopLevelWindows,
+  probeRunningMacApp,
 } from "../dist/core/tests/appSurface.js";
 
 describe("classifyAppIdentifier", function () {
@@ -2250,5 +2252,187 @@ describe("createAppServerPool (one app Appium server reused across contexts, ADR
     a.release();
     assert.deepEqual(pool.drain().map((s) => s.port).sort(), [a.port, b.port].sort());
     assert.deepEqual(pool.drain(), []);
+  });
+});
+
+// ADR 01269: a run never closes or restarts an app it didn't launch. The
+// window/running probes are injected through serverDeps so these stay hermetic.
+describe("apps that were already running (ADR 01269)", function () {
+  const preflighted = () => {
+    const appSession = createAppSessionState();
+    appSession.appiumEntry = "/x/appium/index.js";
+    appSession.appiumHome = "/x";
+    return appSession;
+  };
+  // NovaWindows reports the attached window as a 0x-padded hex string.
+  const windowsDriver = (handle) => ({
+    deleted: 0,
+    async deleteSession() {
+      this.deleted++;
+    },
+    async getWindowHandle() {
+      return `0x${handle.toString(16).padStart(8, "0")}`;
+    },
+  });
+  const winDeps = (driver, before) => ({
+    startServer: async () => ({ port: 1, process: {} }),
+    startDriver: async () => driver,
+    listTopLevelWindows: async () => new Set(before),
+  });
+
+  it("marks a Windows surface attached when its window existed before launch, warns, and never closes it", async function () {
+    const appSession = preflighted();
+    const driver = windowsDriver(0x1014c);
+    const result = await startAppSurface({
+      config: {},
+      step: { startSurface: { app: "C:\\x\\notepad.exe" } },
+      appSession,
+      platform: "windows",
+      serverDeps: winDeps(driver, [0x1014c, 0x2000]),
+    });
+    assert.equal(result.status, "PASS");
+    assert.match(result.description, /already running/);
+    const entry = appSession.surfaces.get("notepad");
+    assert.equal(entry.launchedByUs, false);
+    await closeAppSurface({ entry, appSession });
+    assert.equal(driver.deleted, 0);
+    assert.equal(appSession.surfaces.size, 0);
+  });
+
+  it("teardown leaves an attached Windows surface's window open", async function () {
+    const appSession = preflighted();
+    const driver = windowsDriver(0x1014c);
+    await startAppSurface({
+      config: {},
+      step: { startSurface: { app: "C:\\x\\notepad.exe" } },
+      appSession,
+      platform: "windows",
+      serverDeps: winDeps(driver, [0x1014c]),
+    });
+    await teardownAppSession(appSession, async () => {}, {
+      isAlive: () => false,
+    });
+    assert.equal(driver.deleted, 0);
+  });
+
+  it("doesn't close an attached Windows window when readiness fails", async function () {
+    const appSession = preflighted();
+    const driver = windowsDriver(0x1014c);
+    driver.$ = async () => ({
+      async waitForExist() {
+        throw new Error("nope");
+      },
+    });
+    const result = await startAppSurface({
+      config: {},
+      step: {
+        startSurface: {
+          app: "C:\\x\\notepad.exe",
+          waitUntil: { find: { elementText: "Ready" } },
+          timeout: 10,
+        },
+      },
+      appSession,
+      platform: "windows",
+      serverDeps: winDeps(driver, [0x1014c]),
+    });
+    assert.equal(result.status, "FAIL");
+    assert.equal(driver.deleted, 0);
+  });
+
+  it("still closes a Windows window the launch created", async function () {
+    const appSession = preflighted();
+    const driver = windowsDriver(0x3000);
+    const result = await startAppSurface({
+      config: {},
+      step: { startSurface: { app: "C:\\x\\charmap.exe" } },
+      appSession,
+      platform: "windows",
+      serverDeps: winDeps(driver, [0x1014c]),
+    });
+    assert.doesNotMatch(result.description, /already running/);
+    const entry = appSession.surfaces.get("charmap");
+    assert.equal(entry.launchedByUs, true);
+    await closeAppSurface({ entry, appSession });
+    assert.equal(driver.deleted, 1);
+  });
+
+  it("keeps the old behavior when the window snapshot fails", async function () {
+    const appSession = preflighted();
+    const driver = windowsDriver(0x1014c);
+    await startAppSurface({
+      config: {},
+      step: { startSurface: { app: "C:\\x\\notepad.exe" } },
+      appSession,
+      platform: "windows",
+      serverDeps: {
+        ...winDeps(driver, []),
+        listTopLevelWindows: async () => {
+          throw new Error("UIA unavailable");
+        },
+      },
+    });
+    assert.equal(appSession.surfaces.get("notepad").launchedByUs, true);
+  });
+
+  const macStart = async (app, running, extra = {}) => {
+    const appSession = preflighted();
+    let caps;
+    const result = await startAppSurface({
+      config: {},
+      step: { startSurface: { app, ...extra } },
+      appSession,
+      platform: "mac",
+      serverDeps: {
+        startServer: async () => ({ port: 1, process: {} }),
+        startDriver: async (capabilities) => {
+          caps = capabilities;
+          return { async deleteSession() {} };
+        },
+        probeRunningMacApp: async () => running,
+      },
+    });
+    return { result, caps, appSession };
+  };
+
+  it("attaches to a running macOS app by bundle id without relaunching or terminating it", async function () {
+    const { result, caps, appSession } = await macStart(
+      "/Applications/TextEdit.app",
+      "com.apple.TextEdit",
+      { args: ["/tmp/x.txt"] }
+    );
+    assert.equal(result.status, "PASS");
+    assert.equal(caps["appium:bundleId"], "com.apple.TextEdit");
+    assert.equal(caps["appium:appPath"], undefined);
+    assert.equal(caps["appium:noReset"], true);
+    assert.equal(caps["appium:skipAppKill"], true);
+    assert.match(result.description, /already running/);
+    assert.match(result.description, /args/);
+    assert.equal(appSession.surfaces.get("TextEdit").launchedByUs, false);
+  });
+
+  it("launches a macOS app that isn't running as before", async function () {
+    const { result, caps, appSession } = await macStart(
+      "com.apple.TextEdit",
+      null
+    );
+    assert.equal(caps["appium:noReset"], undefined);
+    assert.equal(caps["appium:skipAppKill"], undefined);
+    assert.doesNotMatch(result.description, /already running/);
+    assert.equal(appSession.surfaces.get("TextEdit").launchedByUs, true);
+  });
+
+  it("the real Windows window list resolves to a set of handles", async function () {
+    if (process.platform !== "win32") this.skip();
+    this.timeout(20000);
+    const handles = await listTopLevelWindows();
+    assert.ok(handles instanceof Set);
+    for (const h of handles) assert.ok(Number.isInteger(h) && h > 0);
+  });
+
+  it("the real macOS probe reports Finder as running by bundle id", async function () {
+    if (process.platform !== "darwin") this.skip();
+    this.timeout(20000);
+    assert.equal(await probeRunningMacApp("com.apple.finder"), "com.apple.finder");
   });
 });
