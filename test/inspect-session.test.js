@@ -262,6 +262,28 @@ describe("inspect session", function () {
     assert.match(await fail({ op: "save", spec: { tests: [{ steps: [{ goTo: 5 }] }] } }), /^Couldn't save: the test isn't valid\. /);
   });
 
+  it("saves and cleans up without synchronous file calls", async function () {
+    await session.open("http://a/");
+    await ok({ op: "screenshot", surface: "chrome" });
+    const sync = { mkdirSync: fs.mkdirSync, writeFileSync: fs.writeFileSync, rmSync: fs.rmSync };
+    const banned = () => {
+      throw new Error("synchronous file call");
+    };
+    Object.assign(fs, { mkdirSync: banned, writeFileSync: banned, rmSync: banned });
+    try {
+      assert.deepEqual(await ok({ op: "save" }), { output, steps: 1 });
+      assert.deepEqual(await ok({ op: "close" }), {});
+    } finally {
+      Object.assign(fs, sync);
+    }
+    assert.ok(fs.existsSync(output));
+  });
+
+  it("refuses to read the tree of an app on a platform it can't parse", async function () {
+    engine.surfaces = () => [{ name: "gedit", kind: "app", platform: "linux" }];
+    assert.equal(await fail({ op: "tree", surface: "gedit" }), "Couldn't read the element tree: the inspector doesn't read `linux` apps.");
+  });
+
   it("names the operations when the op is unknown", async function () {
     assert.equal(
       await fail({ op: "dance" }),

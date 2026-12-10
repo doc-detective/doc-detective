@@ -158,6 +158,14 @@ describe("inspect engine", function () {
     assert.deepEqual(engine.surfaces(), []);
   });
 
+  it("skips the app teardown when no app surface started", async function () {
+    const { deps, calls } = fakeCore();
+    const engine = await createEngine({ headless: true }, deps);
+    await engine.openPage("http://localhost:8092/");
+    await engine.close();
+    assert.equal(calls.teardown, 0);
+  });
+
   it("never closes an app whose process was already running when it started", async function () {
     // On Windows the app driver can attach to an app the user already had
     // open (Notepad hands off to its Store app's one process). Ending that
