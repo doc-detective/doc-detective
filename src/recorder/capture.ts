@@ -83,8 +83,9 @@ export function installRecorder(emit?: (event: any) => void): void {
     }
     return parts.join(" > ");
   };
-  // Every locator that finds the element, with how many elements it matches,
-  // in the recorder's order of preference (ADR 01270).
+  // Every locator that finds the element, with how many elements the page
+  // itself finds by it, in the recorder's order of preference (ADR 01270). The
+  // CLI recounts them with the runner's find (ADR 01269).
   const candidates = (el: Element) => {
     const found: { kind: string; locator: Record<string, any>; matches: number }[] = [];
     const tag = el.tagName.toLowerCase();
@@ -95,8 +96,11 @@ export function installRecorder(emit?: (event: any) => void): void {
     const text = normalize((el as HTMLElement).innerText || "");
     if (text && text.length <= 60) {
       const matches = textMatches(text);
+      // Text the page can't match by source (CSS `text-transform`) is left to
+      // the runner's find, which reads rendered text.
       if (matches.some((m) => m === el || el.contains(m)))
         found.push({ kind: "text", locator: { elementText: text }, matches: matches.length });
+      else if (!emit) found.push({ kind: "text", locator: { elementText: text }, matches: 0 });
     }
     const aria = el.getAttribute("aria-label");
     if (aria) found.push({ kind: "aria", locator: { elementAria: aria }, matches: count(`[aria-label=${quote(aria)}]`) });
@@ -114,7 +118,18 @@ export function installRecorder(emit?: (event: any) => void): void {
     found.push({ kind: "css", locator: { selector: path }, matches: count(path) });
     return found;
   };
-  const locate = (el: Element): Record<string, any> => {
+  // A reference to an element that `take()` hands back while this page lives,
+  // so the CLI can check locators against it.
+  const page = Math.random().toString(36).slice(2);
+  let refs = 0;
+  const targets = new Map<string, Element>();
+  const hold = (el: Element) => {
+    const ref = `${page}:${refs++}`;
+    targets.set(ref, el);
+    return ref;
+  };
+  // The page's choice, plus the candidates and target the CLI checks it with.
+  const locate = (el: Element) => {
     // Text locates controls only, not decorative wrappers such as role="presentation";
     // never a styling class.
     const named =
@@ -122,9 +137,11 @@ export function installRecorder(emit?: (event: any) => void): void {
       /^(button|link|menuitem|menuitemcheckbox|menuitemradio|option|tab|checkbox|radio|switch|combobox|listbox|slider|spinbutton|textbox|searchbox|gridcell|columnheader|rowheader|treeitem)$/.test(
         el.getAttribute("role") || ""
       );
-    const all = candidates(el);
-    const best = all.find((c) => c.matches === 1 && c.kind !== "class" && (c.kind !== "text" || named));
-    return (best || all[all.length - 1]).locator;
+    const all = candidates(el).filter((c) => c.kind !== "class" && (c.kind !== "text" || named));
+    const locator = (all.find((c) => c.matches === 1) || all[all.length - 1]).locator;
+    // With `emit` (the extension) nothing checks it, so hold no element.
+    if (emit) return { locator };
+    return { locator, ref: hold(el), candidates: all.map((c) => c.locator) };
   };
   const NON_TEXT = /^(checkbox|radio|button|submit|reset|file|image|color|range|hidden)$/;
   const isTextField = (el: any) =>
@@ -224,7 +241,7 @@ export function installRecorder(emit?: (event: any) => void): void {
     if (picking) {
       block(e);
       endPick();
-      push({ type: "pick", element: describe(el) });
+      push({ type: "pick", element: describe(el), ...(emit ? {} : { ref: hold(el) }) });
       return;
     }
     const recent = Date.now() - lastActivation < 100;
@@ -233,7 +250,7 @@ export function installRecorder(emit?: (event: any) => void): void {
     labelControl = el.tagName === "LABEL" ? (el as HTMLLabelElement).control : null;
     // `type` steps click their field themselves.
     if (isTextField(el)) return;
-    const event = { type: "click", locator: locate(el), navigates: navigates(e.target) };
+    const event = { type: "click", ...locate(el), navigates: navigates(e.target) };
     if (event.navigates) pushAfterDispatch(e, event);
     else push(event);
   };
@@ -252,7 +269,7 @@ export function installRecorder(emit?: (event: any) => void): void {
     prior.set(el, textOf(el));
     push({
       type: "input",
-      locator: locate(el),
+      ...locate(el),
       // Never store a password, not even in the page's sessionStorage.
       value: password ? "" : textOf(el),
       before,
@@ -269,7 +286,7 @@ export function installRecorder(emit?: (event: any) => void): void {
     // Outside a text field, replay presses the key wherever focus is: a
     // located `type` step would click the element first.
     const target: any = e.target instanceof Element ? e.target : null;
-    const event: any = isTextField(target) ? { type: "key", key: e.key, locator: locate(target) } : { type: "key", key: e.key };
+    const event: any = isTextField(target) ? { type: "key", key: e.key, ...locate(target) } : { type: "key", key: e.key };
     // Enter submits a field's form, or activates a focused link or submit button.
     if (e.key === "Enter")
       event.navigates = !!target && (isTextField(target) ? target.tagName === "INPUT" && !!target.form : navigates(target));
@@ -287,6 +304,12 @@ export function installRecorder(emit?: (event: any) => void): void {
   w.__ddRecorder = {
     pick() {
       picking = true;
+    },
+    // The element an event's `ref` names, once; null after this page is gone.
+    take(ref: string): Element | null {
+      const el = targets.get(ref) || null;
+      targets.delete(ref);
+      return el;
     },
     drain(): any[] {
       const events = read().concat(memory);

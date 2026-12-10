@@ -4,7 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import type { InspectEngine, EngineSurface } from "./engine.js";
-import { parsePageSource, describePage, flatten, findRef, appLocators, appSelectors, LOCATOR_KEYS, type InspectNode } from "./tree.js";
+import { parsePageSource, describePage, flatten, findRef, appLocators, LOCATOR_KEYS, type InspectNode } from "./tree.js";
 import { suggestUses, actionsFor } from "../suggest.js";
 import { saveProblem } from "../server.js";
 import { validate } from "../../common/src/validate.js";
@@ -29,18 +29,18 @@ const refuse = (message: string): never => {
 };
 const sentence = (text: string) => String(text).trim().replace(/\.?$/, ".");
 
-// The same whitespace and `/regex/` rules as `find`'s elementText.
-function textMatches(value: string | null, wanted: string): boolean {
-  const m = /^\/(.+)\/$/.exec(wanted);
-  if (!m) return value !== null && value.replace(/\s+/g, " ").trim() === wanted.replace(/\s+/g, " ").trim();
-  let pattern: RegExp;
+// A `/pattern/` the runner's find would throw on is a usage error here.
+function checkPattern(wanted: unknown) {
+  const m = typeof wanted === "string" ? /^\/(.+)\/$/.exec(wanted) : null;
+  if (!m) return;
   try {
-    pattern = new RegExp(m[1]);
+    new RegExp(m[1]);
   } catch {
-    return refuse(`Couldn't read \`${wanted}\` as a regular expression.`);
+    refuse(`Couldn't read \`${wanted}\` as a regular expression.`);
   }
-  return value !== null && pattern.test(value);
 }
+
+const sameBox = (b: any, f: any) => !!b && b.x === f.x && b.y === f.y && b.width === f.width && b.height === f.height;
 
 // Tree nodes without the fields that only feed `suggest`.
 function bare(node: any, depth = Infinity): any {
@@ -145,41 +145,28 @@ export function createInspectSession({ engine, output }: { engine: InspectEngine
     query: async (request) => {
       const { surface, nodes } = await readTree(request.surface);
       const all: any[] = flatten(nodes);
+      const criteria: any = {};
+      for (const key of ["elementText", "elementId", "elementTestId", "elementAria", "elementClass", "selector"])
+        if (request[key] !== undefined) criteria[key] = request[key];
+      checkPattern(criteria.elementText);
+      checkPattern(criteria.elementAria);
       let found = all;
-      const { elementText, elementId, elementTestId, elementAria, elementClass, selector } = request;
-      if (elementText !== undefined) found = found.filter((n) => textMatches(n.text, elementText));
-      if (elementId !== undefined) found = found.filter((n) => n.id === elementId);
-      if (elementTestId !== undefined) found = found.filter((n) => n.testId === elementTestId);
-      if (elementAria !== undefined) found = found.filter((n) => textMatches(n.name, elementAria));
-      if (elementClass !== undefined) {
-        // ponytail: browser nodes carry at most three classes (their class
-        // locator), so a fourth class never matches. Apps have no classes.
-        const wanted = [elementClass].flat();
-        found = found.filter((n) => {
-          const classes = n.locators?.find((l: any) => l.kind === "class")?.locator.elementClass || [];
-          return wanted.every((c: string) => classes.includes(c));
-        });
-      }
-      if (selector !== undefined) {
-        if (surface.kind === "browser") {
-          // ponytail: the page's matches map back to tree nodes by role and
-          // bounds; a match that isn't a tree node (a bare wrapper) drops out.
-          const rects: any[] =
-            (await engine.execute(
-              `return Array.from(document.querySelectorAll(${JSON.stringify(selector)})).map((el) => { const r = el.getBoundingClientRect(); return { x: Math.round(r.x), y: Math.round(r.y), width: Math.round(r.width), height: Math.round(r.height), role: el.getAttribute("role") || el.tagName.toLowerCase() }; });`,
-              surface.name
-            )) || [];
-          const key = (b: any, role: any) => `${role}|${b?.x}|${b?.y}|${b?.width}|${b?.height}`;
-          const keys = new Set(rects.map((r) => key(r, r.role)));
-          found = found.filter((n) => keys.has(key(n.bounds, n.role)));
-        } else {
-          // ponytail: apps match `~id` and the XPath `suggest` builds; other
-          // XPath would need the driver's own find.
-          const selectors = appSelectors(nodes);
-          found = found.filter((n) => selectors.get(n)?.includes(selector));
+      let matches = all.length;
+      if (Object.keys(criteria).length) {
+        // The runner's find on the live surface (ADR 01271), mapped back to
+        // tree nodes by bounds, and role where bounds tie. A match that isn't
+        // a tree node (a bare wrapper) counts but returns no row.
+        const hits = await engine.find(criteria, surface.name);
+        matches = hits.length;
+        const rows = new Set<any>();
+        for (const hit of hits) {
+          const boxed = all.filter((n) => sameBox(n.bounds, hit));
+          const node = boxed.find((n) => n.role === hit.role) ?? (surface.kind === "app" ? boxed[0] : undefined);
+          if (node) rows.add(node);
         }
+        found = all.filter((n) => rows.has(n));
       }
-      return found.map(({ locators: _l, children: _c, ...element }) => ({ ref: element.ref, matches: found.length, element }));
+      return found.map(({ locators: _l, children: _c, ...element }) => ({ ref: element.ref, matches, element }));
     },
     screenshot: async ({ surface }) => {
       const target = surfaceNamed(surface);
@@ -200,6 +187,10 @@ export function createInspectSession({ engine, output }: { engine: InspectEngine
             field: /^(input|textarea|select|textbox|searchbox|combobox)$/.test(node.role || ""),
             locators: node.locators || [],
           };
+      // Each count is what the runner's find matches now (ADR 01271).
+      for (const l of element.locators) {
+        l.matches = (await engine.find(l.locator, surface.name).catch(() => [])).length;
+      }
       const { locator, locators } = suggestUses(element);
       const url = app ? undefined : await engine.execute("return location.href;", surface.name);
       return { locator, locators, groups: actionsFor(element, locator, { surface: app ? "app" : "browser", url }) };

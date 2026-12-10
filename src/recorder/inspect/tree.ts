@@ -159,8 +159,9 @@ export function describePage(): any[] {
     const text = normalize((el as HTMLElement).innerText || "");
     if (text && text.length <= 60) {
       const matches = textMatches(text);
-      if (matches.some((m) => m === el || el.contains(m)))
-        found.push({ kind: "text", locator: { elementText: text }, matches: matches.length });
+      // `suggest` recounts with the runner's find, which also matches
+      // rendered text such as CSS `text-transform`'s (ADR 01271).
+      found.push({ kind: "text", locator: { elementText: text }, matches: matches.some((m) => m === el || el.contains(m)) ? matches.length : 0 });
     }
     const aria = el.getAttribute("aria-label");
     if (aria) found.push({ kind: "aria", locator: { elementAria: aria }, matches: count(`[aria-label=${quote(aria)}]`) });
