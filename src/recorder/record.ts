@@ -174,6 +174,7 @@ export async function runRecording(args: RecordArgv, deps: RecordDeps = defaultD
       }
       await new Promise((r) => setTimeout(r, deps.pollMs ?? 250));
     }
+    editor?.stop();
     if (stopped && !editorSpec) {
       // A page mid-navigation answers shortly; give it a few tries.
       let collected = false;

@@ -73,6 +73,11 @@ describe("recorder editor server", function () {
     assert.equal(state.recording, true);
   });
 
+  it("reports recording: false after stop()", async function () {
+    editor.stop();
+    assert.equal((await (await api("/api/state")).json()).recording, false);
+  });
+
   it("queues a pick request until taken", async function () {
     assert.equal(editor.takePickRequest(), false);
     assert.equal((await api("/api/pick", { body: {} })).status, 200);

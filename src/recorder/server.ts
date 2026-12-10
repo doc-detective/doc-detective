@@ -2,6 +2,7 @@
 // a token-guarded API on 127.0.0.1 for the length of one `record` run.
 import http from "node:http";
 import fs from "node:fs";
+import path from "node:path";
 import crypto from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { eventsToSteps } from "./steps.js";
@@ -18,7 +19,7 @@ const STATIC: Record<string, [string, string]> = {
 // Each page file is read once, without blocking (editor.js is large).
 const pages = new Map<string, Promise<Buffer>>();
 const readPage = (name: string) => {
-  if (!pages.has(name)) pages.set(name, fs.promises.readFile(PAGE_DIR + name));
+  if (!pages.has(name)) pages.set(name, fs.promises.readFile(path.join(PAGE_DIR, name)));
   return pages.get(name)!;
 };
 // The page's copy of the recorder helpers, as classic-script globals.
@@ -32,6 +33,8 @@ export interface EditorServer {
   token: string;
   addEvents(events: any[]): void;
   takePickRequest(): boolean;
+  /** Marks the recording stopped, so the page stops showing it as live. */
+  stop(): void;
   draft(): any;
   saved: Promise<any>;
   close(): Promise<void>;
@@ -54,6 +57,7 @@ export async function startEditorServer({ output }: { output: string }): Promise
   let picks = 0;
   let pickRequested = false;
   let draft: any = null;
+  let recording = true;
   let resolveSaved!: (spec: any) => void;
   const saved = new Promise<any>((r) => (resolveSaved = r));
 
@@ -109,7 +113,7 @@ export async function startEditorServer({ output }: { output: string }): Promise
     }
     switch (pathname) {
       case "/api/state":
-        return send(res, 200, { events, pick, output, recording: true });
+        return send(res, 200, { events, pick, output, recording });
       case "/api/pick":
         pickRequested = true;
         return send(res, 200, {});
@@ -143,6 +147,9 @@ export async function startEditorServer({ output }: { output: string }): Promise
       const was = pickRequested;
       pickRequested = false;
       return was;
+    },
+    stop() {
+      recording = false;
     },
     draft: () => draft,
     saved,

@@ -9,10 +9,13 @@ const token = new URLSearchParams(location.search).get("token") || "";
 const api =
   window.ddRecorderApi ||
   (async (path, body) => {
+    // No answer at all means the CLI stopped and closed its server.
     const res = await fetch(path, {
       method: body === undefined ? "GET" : "POST",
       headers: { "x-dd-token": token, "content-type": "application/json" },
       body: body === undefined ? undefined : JSON.stringify(body),
+    }).catch(() => {
+      throw Object.assign(new Error("Recording stopped."), { stopped: true });
     });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(data.message || "Couldn't reach the recorder.");
@@ -48,7 +51,10 @@ const fullSpec = () => {
   return spec;
 };
 const flushPending = () => {
-  if (pending) editor.addStep(pending), added++;
+  if (pending) {
+    editor.addStep(pending);
+    added++;
+  }
   pending = null;
 };
 
@@ -86,6 +92,10 @@ async function poll() {
     }
     $("recDot").hidden = !state.recording;
   } catch (err) {
+    if (err.stopped && !saved) {
+      $("recDot").hidden = true;
+      return status(err.message);
+    }
     if (!saved) status(err.message, true);
   }
   if (!saved) setTimeout(poll, 500);
