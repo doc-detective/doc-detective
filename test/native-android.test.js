@@ -241,6 +241,16 @@ describe("Android emulator capture", function () {
       await capture.done;
     });
 
+    it("refuses a touchscreen path that isn't a plain input device, and streams nothing", async function () {
+      const fake = fakeEmulator({ lp: LP.replace("/dev/input/event2", "/dev/input/event2;reboot") });
+      const { capture, events } = await start(fake);
+      assert.deepEqual(events, [
+        { event: "error", message: "Couldn't record on `emulator-5554`: Doc Detective couldn't read the emulator's touchscreen." },
+      ]);
+      assert.equal(fake.streams.length, 0);
+      await capture.done;
+    });
+
     it("names the serial when no device name is given", async function () {
       const fake = fakeEmulator({ lp: "" });
       const { events } = await start(fake);

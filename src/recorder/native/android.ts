@@ -187,7 +187,8 @@ export async function startAndroidCapture(options: AndroidCaptureOptions): Promi
   const [lp, wm] = await Promise.all([shell("getevent", "-lp").catch(() => ""), shell("wm", "size").catch(() => "")]);
   const touchscreen = parseInputDevices(lp).find((d) => d.x && d.y);
   const size = parseWmSize(wm);
-  if (!touchscreen || !size) {
+  // The path goes into the emulator's shell command, so it must be a plain device path.
+  if (!touchscreen || !size || !/^\/dev\/input\/[\w.-]+$/.test(touchscreen.path)) {
     fail(touchError);
     return { pause() {}, resume() {}, stop: async () => {}, done };
   }
