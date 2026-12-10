@@ -1,0 +1,196 @@
+// The inspector's engine (ADR 01271): starts surfaces, runs ordinary steps on
+// them, and reads their state. Steps go through the runner's own runStep with
+// the same app session, browser session registry, and active-surface tracker a
+// test context builds, so a step the inspector runs is the step the test runs.
+import fs from "node:fs";
+import path from "node:path";
+
+export interface EngineSurface {
+  name: string;
+  kind: "browser" | "app";
+  platform: "windows" | "mac" | "linux" | "android" | "ios" | "browser";
+}
+
+export interface StepResult {
+  status: string;
+  description: string;
+  outputs?: any;
+}
+
+export interface InspectEngine {
+  // Surfaces started so far and still open, in start order.
+  surfaces(): EngineSurface[];
+  // Runs a real `startSurface` step with this value.
+  start(surface: any): Promise<{ status: string; description: string; name?: string }>;
+  // Opens Chrome on this page, as the `chrome` surface.
+  openPage(url: string): Promise<{ status: string; description: string; name: string }>;
+  run(step: any): Promise<StepResult>;
+  // `surface` names a surface; omitted means the active one (ADR 01081).
+  pageSource(surface?: string): Promise<string>;
+  execute(script: string, surface?: string): Promise<any>;
+  screenshot(file: string, surface?: string): Promise<void>;
+  // Closes every surface. Safe to call twice.
+  close(): Promise<void>;
+}
+
+export interface EngineDeps {
+  getRunner: (options: any) => Promise<{ runner: any; appium?: { pid?: number } }>;
+  runStep: (args: any) => Promise<any>;
+  appSurfacePreflight: (args: { config: any; platform: string }) => Promise<any>;
+  teardownAppSession: (appSession: any, killServer: (pid?: number) => Promise<void>) => Promise<void>;
+  killTree: (pid?: number) => Promise<void>;
+}
+
+/* c8 ignore start - real Chrome, Appium, and app drivers; exercised by the
+   smoke in the inspect fixtures. Unit tests inject fakes. */
+async function defaultDeps(): Promise<EngineDeps> {
+  const core = await import("../../core/tests.js");
+  const app = await import("../../core/tests/appSurface.js");
+  const { default: kill } = await import("tree-kill");
+  return {
+    getRunner: core.getRunner,
+    runStep: core.runStep,
+    appSurfacePreflight: app.appSurfacePreflight,
+    teardownAppSession: app.teardownAppSession,
+    killTree: (pid) =>
+      new Promise<void>((resolve) => (pid ? kill(pid, "SIGTERM", () => resolve()) : resolve())),
+  };
+}
+/* c8 ignore stop */
+
+const HOST_PLATFORMS: Record<string, EngineSurface["platform"]> = {
+  win32: "windows",
+  darwin: "mac",
+  linux: "linux",
+};
+
+export async function createEngine(
+  options: { headless: boolean; config?: any },
+  deps?: EngineDeps
+): Promise<InspectEngine> {
+  deps ??= await defaultDeps();
+  const { createActiveSurfaceTracker, currentSurface } = await import("../../core/tests/activeSurface.js");
+  const { createSessionRegistry, sweepSessions, activeDriver } = await import("../../core/tests/browserSessions.js");
+  const { createAppSessionState } = await import("../../core/tests/appSurface.js");
+  const { getEnvironment } = await import("../../core/config.js");
+
+  const config = { ...options.config, environment: getEnvironment() };
+  const platform = HOST_PLATFORMS[process.platform] ?? process.platform;
+  const context = { platform };
+  const tracker = createActiveSurfaceTracker();
+  // Each Chrome comes from getRunner with its own Appium server, killed on close.
+  const appiumPids: (number | undefined)[] = [];
+  const browsers = createSessionRegistry({
+    tracker,
+    open: async (engine: string, overrides?: any) => {
+      if (engine !== "chrome") throw new Error("The inspector opens Chrome only.");
+      const { runner, appium } = await deps!.getRunner({
+        config: options.config,
+        headless: overrides?.headless ?? options.headless,
+        width: overrides?.size?.width,
+        height: overrides?.size?.height,
+      });
+      appiumPids.push(appium?.pid);
+      return runner;
+    },
+  });
+  // Steps reach the registry through `driver.state` (ADR 01019). Before any
+  // browser opens, a stand-in carries it, as a closed default driver does in a
+  // test context.
+  const registryCarrier = { state: { sessionRegistry: browsers } };
+  let appSession: any;
+  let started: EngineSurface[] = [];
+  let closed = false;
+
+  const live = (s: EngineSurface) =>
+    s.kind === "app" ? !!appSession?.surfaces.has(s.name) : browsers.sessions.has(s.name);
+
+  // Note surfaces a step opened, in the order they appeared.
+  const noteSurfaces = () => {
+    const known = new Set(started.map((s) => `${s.kind}:${s.name}`));
+    for (const name of browsers.sessions.keys()) {
+      if (!known.has(`browser:${name}`)) started.push({ name, kind: "browser", platform: "browser" });
+    }
+    for (const [name, entry] of appSession?.surfaces ?? []) {
+      if (!known.has(`app:${name}`)) started.push({ name, kind: "app", platform: entry.platform ?? platform });
+    }
+  };
+
+  const descriptorsOf = (step: any): any[] =>
+    step?.startSurface === undefined ? [] : [step.startSurface].flat();
+
+  const run = async (step: any): Promise<StepResult> => {
+    const descriptors = descriptorsOf(step);
+    if (descriptors.some((d) => d?.process !== undefined)) {
+      return {
+        status: "FAIL",
+        description: "Couldn't start the surface: the inspector starts apps and browsers, not processes.",
+      };
+    }
+    // An app needs the app session first, set up as runContext does.
+    if (!appSession && descriptors.some((d) => d?.app !== undefined)) {
+      const pre = await deps!.appSurfacePreflight({ config, platform });
+      if (!pre.ok) {
+        return { status: "FAIL", description: `Couldn't start the app: ${String(pre.reason).replace(/^Skipped: /, "")}` };
+      }
+      appSession = createAppSessionState();
+      appSession.appiumEntry = pre.appiumEntry;
+      appSession.appiumHome = pre.appiumHome;
+      appSession.tracker = tracker;
+    }
+    try {
+      return await deps!.runStep({
+        config,
+        context,
+        step,
+        driver: activeDriver(browsers) ?? registryCarrier,
+        appSession,
+        surfaceTracker: tracker,
+      });
+    } catch (error: any) {
+      return { status: "FAIL", description: `Couldn't run the step: ${String(error?.message ?? error).replace(/\.?$/, ".")}` };
+    } finally {
+      noteSurfaces();
+    }
+  };
+
+  const driverFor = (surface?: string): any => {
+    if (surface !== undefined) {
+      const driver = appSession?.surfaces.get(surface)?.driver ?? browsers.sessions.get(surface)?.driver;
+      if (!driver) throw new Error(`Couldn't find surface \`${surface}\`.`);
+      return driver;
+    }
+    const handle = currentSurface(tracker, { browserRegistry: browsers, appSession });
+    if (!handle) throw new Error("Couldn't find a surface: start one first.");
+    return handle.kind === "app" ? appSession.surfaces.get(handle.name).driver : browsers.sessions.get(handle.name)!.driver;
+  };
+
+  return {
+    surfaces: () => started.filter(live),
+    start: async (surface) => {
+      const result = await run({ startSurface: surface });
+      const name = result.outputs?.name;
+      return { status: result.status, description: result.description, ...(name ? { name } : {}) };
+    },
+    openPage: async (url) => {
+      const result = await run({ goTo: { url, surface: "chrome" } });
+      return { status: result.status, description: result.description, name: "chrome" };
+    },
+    run,
+    pageSource: async (surface) => driverFor(surface).getPageSource(),
+    execute: async (script, surface) => driverFor(surface).execute(script),
+    screenshot: async (file, surface) => {
+      const target = path.resolve(file);
+      fs.mkdirSync(path.dirname(target), { recursive: true });
+      await driverFor(surface).saveScreenshot(target);
+    },
+    close: async () => {
+      if (closed) return;
+      closed = true;
+      await sweepSessions(browsers);
+      await deps!.teardownAppSession(appSession, deps!.killTree);
+      for (const pid of appiumPids) await deps!.killTree(pid);
+      started = [];
+    },
+  };
+}
