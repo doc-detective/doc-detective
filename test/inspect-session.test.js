@@ -194,6 +194,13 @@ describe("inspect session", function () {
     });
   });
 
+  it("checks every pattern in an array elementText or elementAria", async function () {
+    await session.open("http://a/");
+    assert.equal(await fail({ op: "query", elementText: ["Save", "/(/"] }), "Couldn't read `/(/` as a regular expression.");
+    assert.equal(await fail({ op: "query", elementAria: ["/[/"] }), "Couldn't read `/[/` as a regular expression.");
+    assert.equal(engine.calls.find.length, 0);
+  });
+
   it("refuses a query with no locator field: `tree` lists everything", async function () {
     await session.open("http://a/");
     const message =
