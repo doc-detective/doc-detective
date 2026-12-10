@@ -23,17 +23,25 @@ async function render() {
 }
 
 const UNSAVED = "Couldn't save your edit. Copy or download the test before closing.";
+// Until an edit saves, every error shown keeps the unsaved-edit warning.
+let unsaved = false;
+const showError = (error) => ($("status").textContent = unsaved ? `${error} ${UNSAVED}` : error);
 $("spec").oninput = async () => {
   const result = await send({ type: "dd-draft", draft: $("spec").value }).catch(() => ({ error: true }));
-  if (result && result.error) $("status").textContent = UNSAVED;
-  else if ($("status").textContent === UNSAVED) $("status").textContent = "Not recording.";
+  if (result && result.error) {
+    unsaved = true;
+    $("status").textContent = UNSAVED;
+  } else if (unsaved) {
+    unsaved = false;
+    $("status").textContent = "Not recording.";
+  }
 };
 
 $("start").onclick = async () => {
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
   const result = await send({ type: "dd-start", tabId: tab.id });
   if (result && result.error) {
-    $("status").textContent = result.error;
+    showError(result.error);
     return;
   }
   window.close(); // Get out of the way of the page.
@@ -41,7 +49,7 @@ $("start").onclick = async () => {
 $("stop").onclick = async () => {
   const result = await send({ type: "dd-stop" });
   if (result && result.error) {
-    $("status").textContent = result.error;
+    showError(result.error);
     return;
   }
   render();

@@ -30,18 +30,16 @@ chrome.runtime.onMessage.addListener((message, sender, reply) => {
         return;
       case "dd-start": {
         // Set first, so the page's first event (its navigate) is kept.
-        let previous = [];
-        await update((s) => ((previous = s.events), { tabId: message.tabId, events: [] }));
+        // One write starts it, so nothing after delivery can fail halfway.
+        let previous = { events: [], draft: null };
+        await update((s) => ((previous = s), { tabId: message.tabId, events: [], draft: null }));
         // A tab opened before the extension loaded has no content script.
         const ok = await chrome.tabs
           .sendMessage(message.tabId, { type: "dd-start" })
           .then((r) => Boolean(r && r.ok), () => false);
-        if (ok) {
-          await update(() => ({ draft: null })); // The last recording's edits go with it.
-          return {};
-        }
+        if (ok) return {};
         // Put the last recording back, edits included.
-        await update(() => ({ tabId: null, events: previous }));
+        await update(() => ({ tabId: null, events: previous.events, draft: previous.draft }));
         return { error: "Couldn't start recording on this page. Reload the page, then click Start recording again." };
       }
       case "dd-stop": {

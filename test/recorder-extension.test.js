@@ -63,7 +63,7 @@ describe("recorder extension build", function () {
   // chrome.tabs.sendMessage.
   // `failWrites`: how many of the next storage writes reject.
   // `writeGate`: a promise every storage write waits on.
-  function loadBackground({ store = { tabId: null, events: [] }, tabMessage = async () => ({ ok: true }), get, failWrites = 0, writeGate } = {}) {
+  function loadBackground({ store = { tabId: null, events: [] }, tabMessage = async () => ({ ok: true }), get, failWrites = 0, writeGate, failWriteAt } = {}) {
     let listener;
     const chrome = {
       storage: {
@@ -71,7 +71,7 @@ describe("recorder extension build", function () {
           get: async (defaults) => (get ? get(defaults, store) : { ...defaults, ...store }),
           set: async (value) => {
             await writeGate;
-            if (failWrites-- > 0) throw new Error("quota");
+            if (failWrites-- > 0 || --failWriteAt === 0) throw new Error("quota");
             store = { ...store, ...value };
           },
         },
@@ -182,6 +182,34 @@ describe("recorder extension build", function () {
     draftReply = {};
     await els.spec.oninput();
     assert.equal(els.status.textContent, "Not recording.");
+  });
+
+  it("starts with one write, so no later write can leave a half-started recording", async function () {
+    // Only the first write succeeds.
+    const bg = loadBackground({ store: { tabId: null, events: [], draft: "edited" }, failWriteAt: 2 });
+    assert.deepEqual(await bg.send({ type: "dd-start", tabId: 7 }), {});
+    assert.deepEqual(JSON.parse(JSON.stringify(bg.store())), { tabId: 7, events: [], draft: null });
+  });
+
+  it("popup keeps the unsaved-edit warning next to a later Start error", async function () {
+    const els = {};
+    const document = { getElementById: (id) => (els[id] ??= { id, textContent: "", value: "" }) };
+    const START = "Couldn't start recording on this page. Reload the page, then click Start recording again.";
+    const chrome = {
+      runtime: {
+        sendMessage: async (m) =>
+          m.type === "dd-get" ? { tabId: null, events: [], draft: null } : { error: m.type === "dd-start" ? START : STORAGE_ERROR },
+      },
+      tabs: { query: async () => [{ id: 7 }] },
+    };
+    vm.runInContext(
+      fs.readFileSync("extension/popup.js", "utf8"),
+      vm.createContext({ chrome, document, window: { close() {} }, eventsToSteps: () => [], JSON })
+    );
+    await new Promise((r) => setTimeout(r, 10));
+    await els.spec.oninput();
+    await els.start.onclick();
+    assert.equal(els.status.textContent, `${START} Couldn't save your edit. Copy or download the test before closing.`);
   });
 
   it("popup shows a Stop error", async function () {
