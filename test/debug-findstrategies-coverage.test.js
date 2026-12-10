@@ -572,6 +572,15 @@ describe("findStrategies coverage (phase 13)", function () {
       assert.ok(res.foundBy.includes("elementId"));
     });
 
+    it("quotes an id or test ID that holds a double quote as a valid XPath literal", async function () {
+      const el = makeElement({ attributes: { id: 'a"b', "data-testid": 't"1' } });
+      const queries = [];
+      const driver = makeDriver({ $$: (q) => (queries.push(q), [el]) });
+      const res = await findElementByCriteria({ elementId: 'a"b', elementTestId: 't"1', timeout: 50, driver });
+      assert.equal(res.element, el);
+      assert.equal(queries[0], `//*[@id='a"b' and @data-testid='t"1']`);
+    });
+
     it("handles regex id/testId and 'true'-string attribute in XPath building", async function () {
       const el = makeElement({
         attributes: { id: "abc123", "data-testid": "t9", checked: "true" },
