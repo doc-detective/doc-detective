@@ -29,6 +29,19 @@
       ]
     },
     {
+      "testId": "record-no-editor",
+      "description": "With --no-editor, the terminal flow runs and the recording saves without the Recorder window (ADR 01270).",
+      "steps": [
+        {
+          "runShell": {
+            "command": "node test/core-artifacts/cli/record.cjs noEditor",
+            "workingDirectory": "../../..",
+            "timeout": 600000
+          }
+        }
+      ]
+    },
+    {
       "testId": "record-exists",
       "description": "An existing output file is never overwritten, and no browser starts.",
       "steps": [
