@@ -1,0 +1,132 @@
+// The Recorder window's local server (ADR 01270): serves the recorder page and
+// a token-guarded API on 127.0.0.1 for the length of one `record` run.
+import http from "node:http";
+import fs from "node:fs";
+import crypto from "node:crypto";
+import { fileURLToPath } from "node:url";
+import { eventsToSteps } from "./steps.js";
+import { suggestUses, actionsFor } from "./suggest.js";
+import { validate } from "../common/src/validate.js";
+import { toEditorErrors } from "../common/src/editor/model.js";
+
+const PAGE_DIR = fileURLToPath(new URL("./page/", import.meta.url));
+const STATIC: Record<string, [string, string]> = {
+  "/": ["index.html", "text/html; charset=utf-8"],
+  "/host.js": ["host.js", "text/javascript; charset=utf-8"],
+  "/editor.js": ["editor.js", "text/javascript; charset=utf-8"],
+};
+// The page's copy of the recorder helpers, as classic-script globals.
+const RECORDER_JS =
+  `var eventsToSteps = ${eventsToSteps.toString()};\n` +
+  `var suggestUses = ${suggestUses.toString()};\n` +
+  `var actionsFor = ${actionsFor.toString()};\n`;
+
+export interface EditorServer {
+  url: string;
+  token: string;
+  addEvents(events: any[]): void;
+  takePickRequest(): boolean;
+  draft(): any;
+  saved: Promise<any>;
+  close(): Promise<void>;
+}
+
+export function saveProblem(spec: any): string | null {
+  const steps = (spec?.tests || []).flatMap((t: any) => t?.steps || []);
+  if (!steps.length) return "Couldn't save: the test has no steps.";
+  const result = validate({ schemaKey: "spec_v3", object: spec, structuredErrors: true });
+  if (result.valid) return null;
+  const [first] = toEditorErrors(result.errorObjects || []);
+  return `Couldn't save: the test isn't valid. ${first ? first.message : "It doesn't match the spec schema."}`;
+}
+
+export async function startEditorServer({ output }: { output: string }): Promise<EditorServer> {
+  const token = crypto.randomBytes(24).toString("hex");
+  const events: any[] = [];
+  let pick: any = null;
+  let picks = 0;
+  let pickRequested = false;
+  let draft: any = null;
+  let resolveSaved!: (spec: any) => void;
+  const saved = new Promise<any>((r) => (resolveSaved = r));
+
+  const send = (res: http.ServerResponse, status: number, body: any, type = "application/json") => {
+    res.writeHead(status, { "content-type": type, "cache-control": "no-store" });
+    res.end(type === "application/json" ? JSON.stringify(body) : body);
+  };
+  const readJson = (req: http.IncomingMessage): Promise<any> =>
+    new Promise((resolve, reject) => {
+      let data = "";
+      req.on("data", (c) => (data += c));
+      req.on("end", () => {
+        try {
+          resolve(data ? JSON.parse(data) : {});
+        } catch (error) {
+          reject(error);
+        }
+      });
+    });
+
+  const server = http.createServer(async (req, res) => {
+    const { pathname } = new URL(req.url || "/", "http://x");
+    if (!pathname.startsWith("/api/")) {
+      if (pathname === "/recorder.js") return send(res, 200, RECORDER_JS, "text/javascript; charset=utf-8");
+      const file = STATIC[pathname];
+      if (!file) return send(res, 404, "Not found.", "text/plain");
+      return send(res, 200, fs.readFileSync(PAGE_DIR + file[0]), file[1]);
+    }
+    const given = String(req.headers["x-dd-token"] || "");
+    if (given.length !== token.length || !crypto.timingSafeEqual(Buffer.from(given), Buffer.from(token)))
+      return send(res, 403, { message: "Couldn't use the recorder API: the token is missing or wrong." });
+    let body: any;
+    try {
+      body = req.method === "POST" ? await readJson(req) : undefined;
+    } catch {
+      return send(res, 400, { message: "Couldn't read the request: it isn't JSON." });
+    }
+    switch (pathname) {
+      case "/api/state":
+        return send(res, 200, { events, pick, output, recording: true });
+      case "/api/pick":
+        pickRequested = true;
+        return send(res, 200, {});
+      case "/api/draft":
+        draft = body;
+        return send(res, 200, {});
+      case "/api/save": {
+        const problem = saveProblem(body);
+        if (problem) return send(res, 400, { message: problem });
+        draft = body;
+        resolveSaved(body);
+        return send(res, 200, { output });
+      }
+      default:
+        return send(res, 404, { message: "Couldn't find that API." });
+    }
+  });
+  await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
+  const { port } = server.address() as import("node:net").AddressInfo;
+
+  return {
+    url: `http://127.0.0.1:${port}/?token=${token}`,
+    token,
+    addEvents(incoming) {
+      for (const event of incoming) {
+        if (event?.type === "pick") pick = { id: ++picks, element: event.element };
+        else events.push(event);
+      }
+    },
+    takePickRequest() {
+      const was = pickRequested;
+      pickRequested = false;
+      return was;
+    },
+    draft: () => draft,
+    saved,
+    close: () =>
+      new Promise<void>((r) => {
+        server.closeAllConnections();
+        server.close(() => r());
+      }),
+  };
+}

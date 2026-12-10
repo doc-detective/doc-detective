@@ -1,5 +1,4 @@
-// What the recorder's inspector recommends for a picked element, and plain
-// summaries of steps (ADR 01270).
+// What the recorder's inspector recommends for a picked element (ADR 01270).
 //
 // Shared by the CLI's editor page and the browser extension, which serialize
 // these functions with `.toString()`. Each must stay self-contained: no
@@ -155,50 +154,4 @@ export function actionsFor(
       return out;
     }),
   }));
-}
-
-export function describeStep(step: any): string {
-  const target = (t: any): string => {
-    if (typeof t === "string") return `“${t}”`;
-    if (!t || typeof t !== "object") return "the element";
-    if (t.elementText) return `“${t.elementText}”`;
-    if (t.elementTestId) return `test ID \`${t.elementTestId}\``;
-    if (t.elementId) return `ID \`${t.elementId}\``;
-    if (t.elementAria) return `label “${t.elementAria}”`;
-    if (t.selector) return `\`${t.selector}\``;
-    if (t.elementClass) return `class \`${[].concat(t.elementClass).join(" ")}\``;
-    return "the element";
-  };
-  const KEYS: Record<string, string> = { $ENTER$: "Enter", $TAB$: "Tab", $ESCAPE$: "Escape" };
-  const keys = (k: any): string =>
-    ([] as string[])
-      .concat(k)
-      .map((part, i) =>
-        KEYS[part]
-          ? `${i ? "then " : ""}${KEYS[part]}`
-          : part === "$PASSWORD"
-            ? "the `PASSWORD` variable"
-            : `“${part}”`
-      )
-      .join(", ");
-  const action = Object.keys(step || {}).find((k) => !/^(stepId|description|variables|outputs)$/.test(k)) || "";
-  const value = step && step[action];
-  switch (action) {
-    case "goTo":
-      return `Go to ${typeof value === "string" ? value : value.url}`;
-    case "click":
-      return `Click ${target(value)}`;
-    case "type":
-      return typeof value === "object" && !Array.isArray(value)
-        ? `Type ${keys(value.keys)}${Array.isArray(value.keys) && value.keys.length > 1 ? "," : ""} into ${target(value)}`
-        : `Type ${keys(value)}`;
-    case "find":
-      return `Find ${target(value)}${value && value.click ? " and click it" : ""}`;
-    case "screenshot":
-      return "Take a screenshot";
-    case "checkLink":
-      return `Check the link ${typeof value === "string" ? value : value.url}`;
-    default:
-      return `${action || "Empty"} step`;
-  }
 }

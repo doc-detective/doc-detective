@@ -1,7 +1,7 @@
 // What the inspector recommends for a picked element (ADR 01270).
 import assert from "node:assert/strict";
 
-let suggestUses, actionsFor, describeStep, validate;
+let suggestUses, actionsFor, validate;
 
 const button = {
   tag: "button",
@@ -44,7 +44,7 @@ const link = {
 
 describe("recorder inspector suggestions", function () {
   before(async function () {
-    ({ suggestUses, actionsFor, describeStep } = await import("../dist/recorder/suggest.js"));
+    ({ suggestUses, actionsFor } = await import("../dist/recorder/suggest.js"));
     ({ validate } = await import("../dist/common/src/validate.js"));
   });
 
@@ -148,21 +148,5 @@ describe("recorder inspector suggestions", function () {
       const result = validate({ schemaKey: "spec_v3", object: { tests: [{ steps }] } });
       assert.equal(result.valid, true, result.errors);
     }
-  });
-
-  it("summarizes steps in plain language", function () {
-    const cases = [
-      [{ goTo: "https://example.com" }, "Go to https://example.com"],
-      [{ click: { elementText: "Save" } }, "Click “Save”"],
-      [{ click: { elementTestId: "save" } }, "Click test ID `save`"],
-      [{ type: { keys: ["hello", "$ENTER$"], selector: "#q" } }, "Type “hello”, then Enter, into `#q`"],
-      [{ type: { keys: "$PASSWORD", elementId: "pw" } }, "Type the `PASSWORD` variable into ID `pw`"],
-      [{ find: { elementAria: "Menu", click: true } }, "Find label “Menu” and click it"],
-      [{ find: "Welcome" }, "Find “Welcome”"],
-      [{ screenshot: { path: "a.png" } }, "Take a screenshot"],
-      [{ checkLink: "https://x.test" }, "Check the link https://x.test"],
-      [{ wait: 500 }, "wait step"],
-    ];
-    for (const [step, summary] of cases) assert.equal(describeStep(step), summary);
   });
 });
