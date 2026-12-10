@@ -239,6 +239,16 @@ describe("inspect engine", function () {
       assert.deepEqual(await engine.appTarget("settings"), { platform: "android", serial: "emulator-5554", device: "dd-phone" });
     });
 
+    it("refuses an Android target whose device session isn't registered, naming the cause", async function () {
+      const { deps, calls } = android();
+      const engine = await createEngine({ headless: true }, deps);
+      await engine.start(SETTINGS);
+      calls.runStep[0].appSession.deviceSessions.clear();
+      await assert.rejects(engine.appTarget("settings"), {
+        message: "Couldn't find the emulator for `settings`: its device session isn't registered.",
+      });
+    });
+
     it("fails the start with the preflight's reason", async function () {
       const { deps, calls } = android();
       deps.androidPreflight = async () => ({ ok: false, reason: "Skipped: no hardware acceleration for the Android emulator." });

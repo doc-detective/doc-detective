@@ -266,6 +266,29 @@ describe("record command", function () {
       assert.equal(calls.closed, 1);
     });
 
+    it("exits 2 with the engine's message when the app's target can't be found", async function () {
+      const message = "Couldn't find the emulator for `settings`: its device session isn't registered.";
+      const { engine, calls } = fakeEngine({
+        target: () => {
+          throw new Error(message);
+        },
+      });
+      const capture = fakeCapture();
+      const d = appDeps(engine, capture);
+      assert.equal(await runRecording({ app: "com.android.settings", platform: "android", output: path.join(dir, "o.json") }, d), 2);
+      assert.equal(d.state.err, message + "\n");
+      assert.deepEqual(capture.calls.targets, [], "no capture");
+      assert.equal(calls.closed, 1);
+    });
+
+    it("exits 2 with the Windows recorder's own message when PowerShell doesn't run", async function () {
+      const { engine } = fakeEngine();
+      const message = "Couldn't start the app recorder: `powershell.exe` didn't run.";
+      const d = appDeps(engine, fakeCapture([], { failBeforeReady: message }));
+      assert.equal(await runRecording({ app: CHARMAP, output: path.join(dir, "o.json") }, d), 2);
+      assert.equal(d.state.err, message + "\n");
+    });
+
     it("exits 2 when the Windows recorder can't start: no display", async function () {
       const { engine } = fakeEngine();
       const d = appDeps(engine, fakeCapture([], { failBeforeReady: "Couldn't install the mouse hook." }));

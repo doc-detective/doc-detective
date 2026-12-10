@@ -580,15 +580,15 @@ machine's other AVD wasn't booted.
 - `test/recorder-native-events.test.js`: the Windows and Android event shapes above map onto ADR
   01271's tree shape and a `RecorderEvent`. Events outside the app's windows are dropped. Enter,
   Tab, and Escape fold into `type`. A password `input` carries no value.
-- `test/recorder-android-touch.test.js`: `getevent -lt` lines become pixel points across axis
+- `test/native-android.test.js`: `getevent -lt` lines become pixel points across axis
   ranges, screen sizes, and rotations. Hit-testing picks the smallest element. A field with
   `password="true"` is never read. Every adb call names `-s emulator-NNNN`.
 - `test/recorder-steps.test.js`: the first password field types `$PASSWORD`. Then the naming rule,
   every row of its table, digits-only ids, collisions with `PASSWORD`, and one field reused. Web
   and app password events give the same steps.
-- `test/recorder-native-session.test.js`: against a fake helper, the helper pauses during
-  **Run and add**, and a helper crash keeps the steps. The recorder resends the `windows` command
-  when the surface's windows change.
+- `test/native-windows.test.js` and `test/recorder-command.test.js`: against a fake helper, the
+  helper pauses during **Run and add**, and a helper crash keeps the steps. The recorder resends
+  the `windows` command when the surface's windows change.
 - `test/recorder-command.test.js` and `test/inspect-command.test.js`: the new flags on both
   commands, every message above, and the exit codes. The unsupported-target error covers macOS,
   Linux, `--platform ios`, and a non-emulator Android device. The variables message prints with

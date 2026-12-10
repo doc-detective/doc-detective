@@ -309,7 +309,8 @@ async function recordApp(args: RecordArgv & { app: string }, output: string, dep
     const started = await session.handle({ op: "start", surface });
     if (!started.ok) return deps.diag(started.message), 2;
     const name: string = started.result.name;
-    const target = await engine.appTarget(name);
+    const target = await engine.appTarget(name).catch((error: Error) => error);
+    if (target instanceof Error) return deps.diag(target.message), 2;
     const android = target.platform === "android";
 
     // A capture that reads the page source (Android's does; Windows' helper
@@ -369,8 +370,9 @@ async function recordApp(args: RecordArgv & { app: string }, output: string, dep
     }
     if (!ready) {
       // ponytail: on Windows, a helper that can't start is taken as a
-      // missing desktop, its usual cause.
-      deps.diag(android ? failure || UNSUPPORTED : `Couldn't record \`${args.app}\`: recording an app needs a display, and none is available.`);
+      // missing desktop, its usual cause. A PowerShell that didn't run says so.
+      const noDisplay = `Couldn't record \`${args.app}\`: recording an app needs a display, and none is available.`;
+      deps.diag(android ? failure || UNSUPPORTED : /^Couldn't start the app recorder/.test(failure) ? failure : noDisplay);
       return 2;
     }
     if (!args.quiet)

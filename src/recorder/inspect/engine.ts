@@ -304,6 +304,7 @@ export async function createEngine(
       const kind = entry.platform ?? platform;
       if (kind === "android") {
         const serial = appSession.deviceSessions?.get(entry.deviceName)?.udid;
+        if (!serial) throw new Error(`Couldn't find the emulator for \`${surface}\`: its device session isn't registered.`);
         return { platform: kind, serial, device: entry.deviceName };
       }
       // NovaWindows gives handles as hex strings.
