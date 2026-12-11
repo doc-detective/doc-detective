@@ -85,8 +85,9 @@ export function installRecorder(emit?: (event: any) => void, checked = false): v
     return parts.join(" > ");
   };
   // Every locator that finds the element, with how many elements the page
-  // itself finds by it, in the recorder's order of preference (ADR 01270). The
-  // CLI recounts them with the runner's find (ADR 01269).
+  // itself finds by it when the event happens (0: the page can't tell), in the
+  // recorder's order of preference (ADR 01270). The CLI recounts them with the
+  // runner's find, skipping any that matched more than one here (ADR 01269).
   const candidates = (el: Element) => {
     const found: { kind: string; locator: Record<string, any>; matches: number }[] = [];
     const tag = el.tagName.toLowerCase();
@@ -98,9 +99,13 @@ export function installRecorder(emit?: (event: any) => void, checked = false): v
     if (text && text.length <= 60) {
       const matches = textMatches(text);
       // Text the page can't match by source (CSS `text-transform`) is left to
-      // the runner's find, which reads rendered text.
+      // the runner's find, which reads rendered text. Hidden twins don't count.
       if (matches.some((m) => m === el || el.contains(m)))
-        found.push({ kind: "text", locator: { elementText: text }, matches: matches.length });
+        found.push({
+          kind: "text",
+          locator: { elementText: text },
+          matches: matches.filter((m: any) => !m.checkVisibility || m.checkVisibility()).length,
+        });
       else if (checked || !emit) found.push({ kind: "text", locator: { elementText: text }, matches: 0 });
     }
     const aria = el.getAttribute("aria-label");
@@ -142,7 +147,7 @@ export function installRecorder(emit?: (event: any) => void, checked = false): v
     const locator = (all.find((c) => c.matches === 1) || all[all.length - 1]).locator;
     // In the extension (`emit` without `checked`) nothing checks it, so hold no element.
     if (!checked && emit) return { locator };
-    return { locator, ref: hold(el), candidates: all.map((c) => c.locator) };
+    return { locator, ref: hold(el), candidates: all.map((c) => c.locator), counts: all.map((c) => c.matches) };
   };
   const NON_TEXT = /^(checkbox|radio|button|submit|reset|file|image|color|range|hidden)$/;
   const isTextField = (el: any) =>
@@ -251,7 +256,8 @@ export function installRecorder(emit?: (event: any) => void, checked = false): v
   };
   const onSubmit = (e: Event) => followers?.push(e);
   const onClick = (e: MouseEvent) => {
-    followers?.push(e);
+    // A pick click is blocked, so it mustn't cancel a pending navigation.
+    if (!picking) followers?.push(e);
     if (!e.isTrusted || !(e.target instanceof Element)) return;
     const el = e.target.closest(ACTIONABLE) || e.target;
     if (picking) {

@@ -62,6 +62,7 @@ export {
   ensureAppForeground,
   startAppSurface,
   findAppElement,
+  findAppElements,
   appSelector,
   buildAppLocator,
   closeAppSurface,
@@ -71,6 +72,9 @@ export {
   reapConsoleOrphans,
   listWindowsDescendantPids,
   queryWindowsProcessTable,
+  // Exported as test seams: the real ADR 01273 probes must work on their host.
+  listTopLevelWindows,
+  probeRunningMacApp,
   // Exported as a test seam: the manifest-staleness rules are load-bearing
   // (a stale manifest makes the lazily-installed driver invisible to Appium).
   invalidateStaleAppiumManifest,
@@ -136,6 +140,19 @@ function xpathLiteral(value: string): string {
   return `concat(${parts})`;
 }
 
+// A field value as the locator builders take it: one value, or (ADR 01275)
+// every raw value a page-source pass resolved it to.
+type FieldValue = string | string[];
+
+// One XPath test: any of the attributes equals any of the values. A single
+// attribute and value stays bare; anything more is a parenthesized or-group.
+function attrEquals(attrs: string[], value: FieldValue): string {
+  const tests = [value]
+    .flat()
+    .flatMap((v) => attrs.map((attr) => `@${attr}=${xpathLiteral(v)}`));
+  return tests.length === 1 ? tests[0] : `(${tests.join(" or ")})`;
+}
+
 // Map an ARIA-ish role to a UIA ControlType tag (XPath element name in the
 // Windows driver's XML view). Unknown roles pass through capitalized so new
 // control types work without a table update.
@@ -175,10 +192,10 @@ function uiaControlType(role: string): string {
 // A lone elementId/elementTestId uses the driver's "accessibility id"
 // strategy (the AutomationId fast path); anything combined compiles to XPath.
 function buildUiaLocator(criteria: {
-  elementText?: string;
-  elementId?: string;
-  elementTestId?: string;
-  elementAria?: { role?: string; name?: string } | string;
+  elementText?: FieldValue;
+  elementId?: FieldValue;
+  elementTestId?: FieldValue;
+  elementAria?: { role?: string; name?: FieldValue } | string;
   [key: string]: any;
 }): { strategy: string; value: string } | null {
   const automationId = criteria.elementId ?? criteria.elementTestId;
@@ -189,15 +206,15 @@ function buildUiaLocator(criteria: {
 
   const predicates: string[] = [];
   if (automationId !== undefined)
-    predicates.push(`@AutomationId=${xpathLiteral(automationId)}`);
+    predicates.push(attrEquals(["AutomationId"], automationId));
   if (criteria.elementText !== undefined)
-    predicates.push(`@Name=${xpathLiteral(criteria.elementText)}`);
+    predicates.push(attrEquals(["Name"], criteria.elementText));
   // elementText and elementAria's name both map to @Name on Windows; when
   // they carry the same value, one predicate suffices (two would be
   // redundant; two DIFFERENT values are rejected upstream in buildAppLocator
   // as an impossible match).
   if (aria?.name !== undefined && aria.name !== criteria.elementText)
-    predicates.push(`@Name=${xpathLiteral(aria.name)}`);
+    predicates.push(attrEquals(["Name"], aria.name));
 
   const tag = aria?.role ? uiaControlType(aria.role) : undefined;
 
@@ -206,7 +223,7 @@ function buildUiaLocator(criteria: {
   // Fast path: a lone AutomationId maps to the accessibility id strategy.
   // (predicates.length === 1 with automationId set already implies no
   // elementText/aria-name predicate joined it.)
-  if (automationId !== undefined && predicates.length === 1 && !tag) {
+  if (typeof automationId === "string" && predicates.length === 1 && !tag) {
     return { strategy: "accessibility id", value: automationId };
   }
 
@@ -254,10 +271,10 @@ function xcuiElementType(role: string): string {
 // their name across the Mac2 view's `title` and `label` attributes (buttons
 // carry title, static text carries label), so name predicates match either.
 function buildAxLocator(criteria: {
-  elementText?: string;
-  elementId?: string;
-  elementTestId?: string;
-  elementAria?: { role?: string; name?: string } | string;
+  elementText?: FieldValue;
+  elementId?: FieldValue;
+  elementTestId?: FieldValue;
+  elementAria?: { role?: string; name?: FieldValue } | string;
   [key: string]: any;
 }): { strategy: string; value: string } | null {
   const identifier = criteria.elementId ?? criteria.elementTestId;
@@ -266,18 +283,18 @@ function buildAxLocator(criteria: {
       ? { name: criteria.elementAria }
       : criteria.elementAria;
 
-  const namePredicate = (value: string) =>
-    `(@title=${xpathLiteral(value)} or @label=${xpathLiteral(value)})`;
+  const namePredicate = (value: FieldValue) =>
+    attrEquals(["title", "label"], value);
   // elementText means "the element's visible text", which macOS controls
   // expose as AXTitle (buttons), label (static text), or AXValue (text
   // views, value displays) — so text matching also covers @value, while
   // elementAria's accessible-NAME matching deliberately does not.
-  const textPredicate = (value: string) =>
-    `(@title=${xpathLiteral(value)} or @label=${xpathLiteral(value)} or @value=${xpathLiteral(value)})`;
+  const textPredicate = (value: FieldValue) =>
+    attrEquals(["title", "label", "value"], value);
 
   const predicates: string[] = [];
   if (identifier !== undefined)
-    predicates.push(`@identifier=${xpathLiteral(identifier)}`);
+    predicates.push(attrEquals(["identifier"], identifier));
   if (criteria.elementText !== undefined)
     predicates.push(textPredicate(criteria.elementText));
   // elementText and elementAria's name both map to the accessible name on
@@ -292,7 +309,7 @@ function buildAxLocator(criteria: {
   if (!tag && predicates.length === 0) return null;
 
   // Fast path: a lone AXIdentifier maps to the accessibility id strategy.
-  if (identifier !== undefined && predicates.length === 1 && !tag) {
+  if (typeof identifier === "string" && predicates.length === 1 && !tag) {
     return { strategy: "accessibility id", value: identifier };
   }
 
@@ -355,10 +372,10 @@ function androidWidgetClass(role: string): string {
 //      attributes, so both can apply at once — no name collision (that rule
 //      lives per-platform in buildAppLocator and does not fire for android).
 function buildUiAutomator2Locator(criteria: {
-  elementText?: string;
-  elementId?: string;
-  elementTestId?: string;
-  elementAria?: { role?: string; name?: string } | string;
+  elementText?: FieldValue;
+  elementId?: FieldValue;
+  elementTestId?: FieldValue;
+  elementAria?: { role?: string; name?: FieldValue } | string;
   [key: string]: any;
 }): { strategy: string; value: string } | null {
   const resourceId = criteria.elementId ?? criteria.elementTestId;
@@ -369,18 +386,18 @@ function buildUiAutomator2Locator(criteria: {
 
   const predicates: string[] = [];
   if (resourceId !== undefined)
-    predicates.push(`@resource-id=${xpathLiteral(resourceId)}`);
+    predicates.push(attrEquals(["resource-id"], resourceId));
   if (criteria.elementText !== undefined)
-    predicates.push(`@text=${xpathLiteral(criteria.elementText)}`);
+    predicates.push(attrEquals(["text"], criteria.elementText));
   if (aria?.name !== undefined)
-    predicates.push(`@content-desc=${xpathLiteral(aria.name)}`);
+    predicates.push(attrEquals(["content-desc"], aria.name));
 
   const tag = aria?.role ? androidWidgetClass(aria.role) : undefined;
 
   if (!tag && predicates.length === 0) return null;
 
   // Fast path: a lone resource-id uses the `id` strategy.
-  if (resourceId !== undefined && predicates.length === 1 && !tag) {
+  if (typeof resourceId === "string" && predicates.length === 1 && !tag) {
     return { strategy: "id", value: resourceId };
   }
 
@@ -392,10 +409,10 @@ function buildUiAutomator2Locator(criteria: {
 // XCUITest shares the XCUI role taxonomy with Mac2, so this column reuses the
 // AX/XCUI mapping semantics for role/name/text while running against iOS.
 function buildXCUITestLocator(criteria: {
-  elementText?: string;
-  elementId?: string;
-  elementTestId?: string;
-  elementAria?: { role?: string; name?: string } | string;
+  elementText?: FieldValue;
+  elementId?: FieldValue;
+  elementTestId?: FieldValue;
+  elementAria?: { role?: string; name?: FieldValue } | string;
   [key: string]: any;
 }): { strategy: string; value: string } | null {
   return buildAxLocator(criteria);
@@ -442,6 +459,10 @@ interface AppDriverPlatform {
   // values are an impossible match and should be rejected. False on Android,
   // where @text and @content-desc are distinct attributes that can co-occur.
   nameFieldsCollide: boolean;
+  // The page-source attributes `buildLocator` compares each field kind
+  // against (ADR 01275): text is elementText, name is elementAria's name, id
+  // is elementId/elementTestId.
+  sourceAttributes: { text: string[]; name: string[]; id: string[] };
   // Descriptor fields this platform's driver cannot honor — FAIL with the
   // alternative named rather than silently ignoring what the author asked
   // for. `isSet` distinguishes an authored value from a schema default.
@@ -465,6 +486,13 @@ const DESKTOP_UNSUPPORTED_MOBILE_FIELDS = ["device", "install", "activity"].map(
   })
 );
 
+// buildAxLocator's attributes, shared by macOS and iOS.
+const AX_SOURCE_ATTRIBUTES = {
+  text: ["title", "label", "value"],
+  name: ["title", "label"],
+  id: ["identifier"],
+};
+
 // Exported for the warm-phase planner (buildWarmPlanDeps in tests.ts): the
 // platform → driver-package mapping is this table's single source of truth.
 export const APP_DRIVER_PLATFORMS: Record<string, AppDriverPlatform> = {
@@ -475,12 +503,13 @@ export const APP_DRIVER_PLATFORMS: Record<string, AppDriverPlatform> = {
     automationName: "NovaWindows",
     buildLocator: (criteria) => buildUiaLocator(criteria),
     nameFieldsCollide: true,
+    sourceAttributes: { text: ["Name"], name: ["Name"], id: ["AutomationId"] },
     buildCapabilities(descriptor, appId) {
       const capabilities: Record<string, any> = {
         platformName: "Windows",
         "appium:automationName": "NovaWindows",
         "appium:app": appId,
-        "appium:newCommandTimeout": 600,
+        "appium:newCommandTimeout": 0, // re-applied after driverOptions (ADR 01273)
         "wdio:enforceWebDriverClassic": true,
       };
       if (Array.isArray(descriptor.args) && descriptor.args.length) {
@@ -508,6 +537,7 @@ export const APP_DRIVER_PLATFORMS: Record<string, AppDriverPlatform> = {
     automationName: "Mac2",
     buildLocator: (criteria) => buildAxLocator(criteria),
     nameFieldsCollide: true,
+    sourceAttributes: AX_SOURCE_ATTRIBUTES,
     buildCapabilities(descriptor, appId) {
       const capabilities: Record<string, any> = {
         platformName: "mac",
@@ -547,6 +577,7 @@ export const APP_DRIVER_PLATFORMS: Record<string, AppDriverPlatform> = {
     buildLocator: (criteria) => buildUiAutomator2Locator(criteria),
     // @text and @content-desc are distinct attributes — they can co-occur.
     nameFieldsCollide: false,
+    sourceAttributes: { text: ["text"], name: ["content-desc"], id: ["resource-id"] },
     buildCapabilities(descriptor, appId, extras) {
       const capabilities: Record<string, any> = {
         platformName: "Android",
@@ -595,6 +626,7 @@ export const APP_DRIVER_PLATFORMS: Record<string, AppDriverPlatform> = {
     buildLocator: (criteria) => buildXCUITestLocator(criteria),
     // iOS maps text/name through the same XCUI naming surface as macOS.
     nameFieldsCollide: true,
+    sourceAttributes: AX_SOURCE_ATTRIBUTES,
     buildCapabilities(descriptor, appId, extras) {
       const capabilities: Record<string, any> = {
         platformName: "iOS",
@@ -1129,22 +1161,64 @@ async function findAppElement({
   // inside the window subtree.
   root?: any;
 }): Promise<{ element?: any; error?: string }> {
-  const locator = buildAppLocator(criteria, platform);
-  if ("error" in locator) return { error: locator.error };
-  let selector = appSelector(locator);
-  if (root) selector = rewriteXPathForScopedFind(selector);
+  const prepared = prepareAppFind(criteria, platform);
+  if ("error" in prepared) return { error: prepared.error };
+  const { locator, row, fields } = prepared;
+  const scope = (s: string) => (root ? rewriteXPathForScopedFind(s) : s);
+  const at = root ?? driver;
+  // A pattern never matches as a literal, so its locator isn't queried; the
+  // message shows the locator without it.
+  const hasPattern = fields.some((f) => isPattern(f.value));
+  const plain = hasPattern
+    ? null
+    : scope(appSelector(locator));
+  let selector =
+    plain ??
+    scope(
+      appSelector(
+        row.buildLocator(withoutPatterns(criteria)) ?? { strategy: "xpath", value: "//*" }
+      )
+    );
+  const driverError = (error: any) => ({
+    error: `App driver error while locating an element (locator: ${selector}): ${error?.message ?? error}`,
+  });
   // Locate and wait in separate try blocks: driver.$() normally returns a
   // lazy handle without touching the session, so a throw there means the
   // session itself is broken (app crash, dead server) — a driver error, not
   // a criteria miss. Only the waitForExist timeout is the not-found path.
   let element: any;
-  try {
-    element = await (root ?? driver).$(selector);
-  } catch (error: any) {
-    return {
-      error: `App driver error while locating an element (locator: ${selector}): ${error?.message ?? error}`,
-    };
+  if (!fields.length) {
+    try {
+      element = await at.$(selector);
+    } catch (error: any) {
+      return driverError(error);
+    }
   }
+  // Text and patterns (ADR 01275): the compiled locator first, then the raw
+  // values in the page source that match. `sourced` keeps the last read for
+  // the miss message.
+  let sourced: Record<string, string>[] | null = null;
+  const check = async (): Promise<any> => {
+    if (!fields.length) return (await element.isExisting()) ? element : null;
+    if (plain) {
+      const found = await at.$(plain);
+      if (await found.isExisting()) return found;
+    }
+    let xml: string;
+    try {
+      xml = String(await driver.getPageSource());
+    } catch {
+      return null;
+    }
+    sourced = sourceElements(xml);
+    const resolved = resolveCriteria(criteria, row, fields, sourced);
+    if (!resolved) return null;
+    const next = scope(appSelector(row.buildLocator(resolved)!));
+    if (next === plain) return null;
+    selector = next;
+    const found = await at.$(selector);
+    return (await found.isExisting()) ? found : null;
+  };
   // Auto-scroll (phase A6): on mobile app surfaces a miss scrolls toward
   // content below and re-checks, matching web find's scroll-into-view
   // behavior — so click and element-targeted type gain it too (they delegate
@@ -1156,11 +1230,20 @@ async function findAppElement({
   const canAutoScroll = typeof gestures?.scrollStep === "function";
   const initialTimeout = canAutoScroll ? Math.min(timeout, 1500) : timeout;
   let scrolls = 0;
-  try {
-    await element.waitForExist({ timeout: initialTimeout });
-    return { element };
-  } catch {
-    // fall through to the scroll loop / final error below
+  if (!fields.length) {
+    try {
+      await element.waitForExist({ timeout: initialTimeout });
+      return { element };
+    } catch {
+      // fall through to the scroll loop / final error below
+    }
+  } else {
+    try {
+      const found = await pollFor(check, initialTimeout);
+      if (found) return { element: found };
+    } catch (error: any) {
+      return driverError(error);
+    }
   }
   if (canAutoScroll) {
     while (scrolls < MAX_FIND_SCROLLS && Date.now() - start < timeout) {
@@ -1174,7 +1257,8 @@ async function findAppElement({
       }
       scrolls += 1;
       try {
-        if (await element.isExisting()) return { element };
+        const found = await check();
+        if (found) return { element: found };
       } catch {
         break;
       }
@@ -1182,8 +1266,211 @@ async function findAppElement({
     }
   }
   return {
-    error: `Couldn't find an element matching \`${JSON.stringify(criteria)}\` on the app surface within ${timeout} ms (locator: \`${selector}\`${scrolls ? `; scrolled ${scrolls} time(s) looking for it` : ""}).`,
+    error: `Couldn't find an element matching \`${JSON.stringify(criteria)}\` on the app surface within ${timeout} ms (locator: \`${selector}\`${scrolls ? `; scrolled ${scrolls} time(s) looking for it` : ""}).${nearMiss(criteria, row, fields, sourced)}`,
   };
+}
+
+// Every element on an app surface that matches the criteria, found the way
+// findAppElement finds one, with no wait. The inspector counts with it, so
+// its counts agree with `find` (ADR 01271, ADR 01275).
+async function findAppElements({
+  driver,
+  criteria,
+  platform,
+}: {
+  driver: any;
+  criteria: any;
+  platform?: string;
+}): Promise<{ elements?: any[]; error?: string }> {
+  const prepared = prepareAppFind(criteria, platform);
+  if ("error" in prepared) return { error: prepared.error };
+  const { locator, row, fields } = prepared;
+  if (!fields.length) return { elements: await driver.$$(appSelector(locator)) };
+  // The resolved values include a raw match, so one query covers both.
+  const resolved = resolveCriteria(
+    criteria,
+    row,
+    fields,
+    sourceElements(String(await driver.getPageSource()))
+  );
+  if (!resolved) return { elements: [] };
+  return { elements: await driver.$$(appSelector(row.buildLocator(resolved)!)) };
+}
+
+// --- Text and pattern resolution (ADR 01275) -------------------------------
+
+// A `/pattern/` value, as web find reads one (findStrategies' isRegexPattern).
+function isPattern(value: unknown): value is string {
+  return typeof value === "string" && value.startsWith("/") && value.endsWith("/");
+}
+
+// Unicode format characters apps put in accessible names, invisible on screen:
+// soft hyphen, zero-width characters, bidi marks, embeddings, overrides, and
+// isolates, word joiners, and the byte-order mark.
+const INVISIBLE_FORMAT = /[­​-‏‪-‮⁠-⁤⁦-⁩﻿]/g;
+
+// Plain text compares like web find's (ADR 01061), minus invisible characters.
+function normalizeAppText(value: string): string {
+  return value.replace(INVISIBLE_FORMAT, "").replace(/\s+/g, " ").trim();
+}
+
+type SourceField = {
+  field: "elementText" | "elementAria" | "elementId" | "elementTestId";
+  kind: "text" | "name" | "id";
+  value: string;
+};
+
+// The fields that resolve against the page source: text and accessible names
+// always, ids only as patterns (a plain id compares raw). A native `selector`
+// replaces the fields, so it resolves nothing.
+function sourceFields(criteria: any): SourceField[] {
+  if (typeof criteria.selector === "string") return [];
+  const fields: SourceField[] = [];
+  if (typeof criteria.elementText === "string")
+    fields.push({ field: "elementText", kind: "text", value: criteria.elementText });
+  const ariaName =
+    typeof criteria.elementAria === "string" ? criteria.elementAria : criteria.elementAria?.name;
+  if (typeof ariaName === "string")
+    fields.push({ field: "elementAria", kind: "name", value: ariaName });
+  for (const field of ["elementId", "elementTestId"] as const) {
+    if (isPattern(criteria[field])) fields.push({ field, kind: "id", value: criteria[field] });
+  }
+  return fields;
+}
+
+// Validate the criteria and compile the plain locator; a pattern that isn't a
+// valid regular expression is an error here, not a miss.
+function prepareAppFind(
+  criteria: any,
+  platform?: string
+):
+  | { locator: { strategy: string; value: string }; row: AppDriverPlatform; fields: SourceField[] }
+  | { error: string } {
+  const locator = buildAppLocator(criteria, platform);
+  if ("error" in locator) return { error: locator.error };
+  const fields = sourceFields(criteria);
+  for (const { field, value } of fields) {
+    if (!isPattern(value)) continue;
+    try {
+      new RegExp(value.slice(1, -1));
+    } catch (error: any) {
+      return {
+        error: `Couldn't read \`${field}\` \`${value}\` as a regular expression: ${String(error?.message ?? error).replace(/\.?$/, ".")}`,
+      };
+    }
+  }
+  const row = APP_DRIVER_PLATFORMS[platform ?? "windows"] ?? APP_DRIVER_PLATFORMS.windows;
+  return { locator, row, fields };
+}
+
+function matchesAppValue(raw: string, wanted: string): boolean {
+  if (isPattern(wanted)) return new RegExp(wanted.slice(1, -1)).test(raw.replace(INVISIBLE_FORMAT, ""));
+  return normalizeAppText(raw) === normalizeAppText(wanted);
+}
+
+// The page source's elements as attribute maps, entities decoded. Every
+// Appium driver writes attributes double-quoted.
+function sourceElements(xml: string): Record<string, string>[] {
+  const named: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'" };
+  const decode = (value: string) =>
+    value.replace(/&(#x[0-9a-f]+|#\d+|amp|lt|gt|quot|apos);/gi, (_, entity: string) =>
+      entity[0] !== "#"
+        ? named[entity.toLowerCase()]
+        : String.fromCodePoint(
+            entity[1].toLowerCase() === "x" ? parseInt(entity.slice(2), 16) : Number(entity.slice(1))
+          )
+    );
+  const elements: Record<string, string>[] = [];
+  for (const tag of xml.matchAll(/<[A-Za-z_][^\s/>]*((?:\s+[^\s=/>]+="[^"]*")*)\s*\/?>/g)) {
+    const attrs: Record<string, string> = {};
+    for (const [, name, value] of tag[1].matchAll(/([^\s=]+)="([^"]*)"/g)) attrs[name] = decode(value);
+    elements.push(attrs);
+  }
+  return elements;
+}
+
+// The criteria with each source field replaced by every raw value in the page
+// source that matches it, or null when one field matches nothing.
+function resolveCriteria(
+  criteria: any,
+  row: AppDriverPlatform,
+  fields: SourceField[],
+  elements: Record<string, string>[]
+): any | null {
+  const resolved = { ...criteria };
+  for (const { field, kind, value } of fields) {
+    const values = new Set<string>();
+    for (const attrs of elements) {
+      for (const attr of row.sourceAttributes[kind]) {
+        const raw = attrs[attr];
+        if (raw !== undefined && matchesAppValue(raw, value)) values.add(raw);
+      }
+    }
+    if (!values.size) return null;
+    const list = [...values];
+    if (field === "elementAria") {
+      resolved.elementAria =
+        typeof criteria.elementAria === "string" ? { name: list } : { ...criteria.elementAria, name: list };
+    } else {
+      resolved[field] = list;
+    }
+  }
+  return resolved;
+}
+
+// The criteria without their patterns, for the miss message's locator.
+function withoutPatterns(criteria: any): any {
+  const rest = { ...criteria };
+  for (const field of ["elementText", "elementId", "elementTestId"]) {
+    if (isPattern(rest[field])) delete rest[field];
+  }
+  const aria = rest.elementAria;
+  if (isPattern(aria)) delete rest.elementAria;
+  else if (aria && typeof aria === "object" && isPattern(aria.name)) {
+    if (aria.role) rest.elementAria = { role: aria.role };
+    else delete rest.elementAria;
+  }
+  return rest;
+}
+
+// When the criteria name an id and text, and elements with that id have other
+// text, say what text they have: the step that should have set it didn't.
+function nearMiss(
+  criteria: any,
+  row: AppDriverPlatform,
+  fields: SourceField[],
+  elements: Record<string, string>[] | null
+): string {
+  const idField = ["elementId", "elementTestId"].find((f) => typeof criteria[f] === "string");
+  const text = fields.find((f) => f.kind !== "id");
+  if (!elements || !idField || !text) return "";
+  const id = criteria[idField];
+  const texts = new Set<string>();
+  for (const attrs of elements) {
+    const hit = row.sourceAttributes.id.some(
+      (attr) => attrs[attr] !== undefined && (isPattern(id) ? matchesAppValue(attrs[attr], id) : attrs[attr] === id)
+    );
+    if (!hit) continue;
+    const value = row.sourceAttributes[text.kind].map((attr) => attrs[attr]).find((v) => v);
+    if (value !== undefined) texts.add(value);
+  }
+  if (!texts.size) return "";
+  const shown = [...texts].slice(0, 3).map((t) => JSON.stringify(t)).join(", ");
+  return texts.size === 1
+    ? ` The element with \`${idField}\` \`${id}\` has the text ${shown}.`
+    : ` The elements with \`${idField}\` \`${id}\` have the texts ${shown}.`;
+}
+
+// Check until `check` finds an element or `ms` pass; at least once.
+async function pollFor(check: () => Promise<any>, ms: number): Promise<any> {
+  const end = Date.now() + ms;
+  for (;;) {
+    const found = await check();
+    if (found) return found;
+    const left = end - Date.now();
+    if (left <= 0) return null;
+    await new Promise((resolve) => setTimeout(resolve, Math.min(500, left)));
+  }
 }
 
 // The startSurface step (app branch): launch the app through the native
@@ -1218,6 +1505,10 @@ async function startAppSurface({
     // iOS only: locate managed prebuilt WDA products. Injected by tests for
     // hermeticity; the default reads the cache under config.cacheDir.
     locateWda?: () => ManagedWdaHit | null;
+    // ADR 01273 probes, injected by tests. Windows: the desktop's top-level
+    // window handles. macOS: the bundle id of the app if it's running, else null.
+    listTopLevelWindows?: () => Promise<Set<number>>;
+    probeRunningMacApp?: (app: string) => Promise<string | null>;
   };
 }): Promise<any> {
   const result: any = { status: "PASS", description: "", outputs: {} };
@@ -1282,6 +1573,9 @@ async function startAppSurface({
 
   let driver: any;
   let deviceName: string | undefined;
+  // Set when the driver attached to an app that was already running (ADR
+  // 01273): the run must leave it open.
+  let attached = false;
 
   if (isMobileTargetPlatform(platform)) {
     // Mobile (Android emulator / iOS simulator): multiple app surfaces on one
@@ -1375,12 +1669,61 @@ async function startAppSurface({
   } else {
     // Desktop (Windows/macOS): one driver session per app.
     const capabilities = platformDriver.buildCapabilities(descriptor, appId);
+    // Before the attach caps below, so driverOptions can't undo them.
     Object.assign(capabilities, descriptor.driverOptions ?? {});
+    // Set a cap the run relies on, and drop any `appium:options` copy, which
+    // Appium would otherwise prefer over the flat one.
+    const enforce = (key: string, value: unknown) => {
+      const nested = capabilities["appium:options"];
+      if (nested && typeof nested === "object") {
+        capabilities["appium:options"] = { ...nested };
+        delete capabilities["appium:options"][key];
+      }
+      if (value === undefined) delete capabilities[`appium:${key}`];
+      else capabilities[`appium:${key}`] = value;
+    };
+    // No idle expiry on Windows: Appium ends an idle session with
+    // deleteSession, and NovaWindows then closes the window, even one the run
+    // attached to. The run ends every session itself.
+    if (platform === "windows") enforce("newCommandTimeout", 0);
+    // ADR 01273: notice an app that's already running, so the run never
+    // closes or restarts it. Only a positive match counts; a failed probe
+    // keeps the old behavior.
+    let windowsBefore: Set<number> | null = null;
+    if (platform === "windows") {
+      const list =
+        serverDeps.listTopLevelWindows ??
+        (process.platform === "win32" ? listTopLevelWindows : undefined);
+      windowsBefore = list ? await list().catch(() => null) : null;
+    } else if (platform === "mac") {
+      const probe =
+        serverDeps.probeRunningMacApp ??
+        (process.platform === "darwin" ? probeRunningMacApp : undefined);
+      const bundleId = probe ? await probe(appId).catch(() => null) : null;
+      if (bundleId) {
+        // Mac2 relaunches the app at session start unless noReset, and
+        // terminates it at session end unless skipAppKill (bundle id only).
+        attached = true;
+        enforce("appPath", undefined);
+        enforce("bundleId", bundleId);
+        enforce("noReset", true);
+        enforce("skipAppKill", true);
+      }
+    }
     try {
       driver = await serverDeps.startDriver(
         capabilities,
         appSession.server.port
       );
+      if (windowsBefore) {
+        // NovaWindows closes the window it attached to; if that window was
+        // already open, it isn't ours.
+        try {
+          attached = windowsBefore.has(Number(await driver.getWindowHandle()));
+        } catch {
+          // Unreadable handle: treat the app as launched by the run.
+        }
+      }
     } catch (error: any) {
       const message = `${error?.message ?? error}`;
       result.status = "FAIL";
@@ -1415,7 +1758,9 @@ async function startAppSurface({
       // device's apps — deleting it would kill sibling surfaces — so leave it;
       // the run-end device sweep handles the emulator/simulator, and no surface
       // was registered for this failed app.
-      if (!isMobileTargetPlatform(platform)) {
+      // An attached Windows window must stay open (ADR 01273); its session
+      // ends with the server.
+      if (!isMobileTargetPlatform(platform) && !(attached && platform === "windows")) {
         try {
           await driver.deleteSession();
         } catch {
@@ -1432,7 +1777,7 @@ async function startAppSurface({
     name,
     appId,
     driver,
-    launchedByUs: true,
+    launchedByUs: !attached,
     platform,
     deviceName,
   });
@@ -1519,6 +1864,14 @@ async function startAppSurface({
 
   log(config, "debug", `Opened app surface "${name}" (${appId}).`);
   result.description = `Opened app surface "${name}" (${appId}).`;
+  if (attached) {
+    let warning = `App "${appId}" was already running, so the test attached to it. Doc Detective will leave it open.`;
+    if (platform === "mac" && (descriptor.args?.length || Object.keys(descriptor.env ?? {}).length)) {
+      warning += " The app didn't relaunch, so its args and env were ignored.";
+    }
+    log(config, "warning", warning);
+    result.description += ` ${warning}`;
+  }
   result.outputs = { name, app: appId };
   return result;
 }
@@ -1600,6 +1953,12 @@ async function closeAppSurface({
     if (session?.foregroundApp === entry.appId) session.foregroundApp = undefined;
     return true;
   }
+  // ADR 01273: NovaWindows' deleteSession closes the attached window, so an
+  // app the run didn't launch keeps its session until the server stops. (A
+  // macOS attach is protected by skipAppKill, so its session ends normally.)
+  if (entry.launchedByUs === false && (entry.platform ?? "windows") === "windows") {
+    return false;
+  }
   try {
     await entry.driver.deleteSession();
     return true;
@@ -1664,6 +2023,51 @@ function queryWindowsProcessTable(): Promise<
           if (m) rows.push({ pid: Number(m[1]), ppid: Number(m[2]) });
         }
         resolve(rows);
+      }
+    );
+  });
+}
+
+// ADR 01273: the desktop's top-level window handles, read through UI Automation
+// the way NovaWindows enumerates windows (about 270 ms). Rejects on failure.
+function listTopLevelWindows(): Promise<Set<number>> {
+  return new Promise((resolve, reject) => {
+    const script =
+      "Add-Type -AssemblyName UIAutomationClient; [System.Windows.Automation.AutomationElement]::RootElement.FindAll([System.Windows.Automation.TreeScope]::Children, [System.Windows.Automation.Condition]::TrueCondition) | ForEach-Object { $_.Current.NativeWindowHandle }";
+    execFile(
+      "powershell.exe",
+      ["-NoProfile", "-NonInteractive", "-Command", script],
+      { windowsHide: true, timeout: 10000 },
+      (error, stdout) => {
+        if (error) return reject(error);
+        const handles = String(stdout)
+          .split(/\r?\n/)
+          .map((line) => Number(line.trim()))
+          .filter((h) => Number.isInteger(h) && h > 0);
+        resolve(new Set(handles));
+      }
+    );
+  });
+}
+
+// ADR 01273: the bundle id of a macOS app (bundle id, name, or .app path) if
+// it's running, else null. JXA's running() doesn't launch the app. Rejects when
+// the app can't be resolved; the launch then reports that as before.
+function probeRunningMacApp(app: string): Promise<string | null> {
+  return new Promise((resolve, reject) => {
+    execFile(
+      "osascript",
+      [
+        "-l",
+        "JavaScript",
+        "-e",
+        'function run(argv) { var a = Application(argv[0]); return a.running() ? a.id() : ""; }',
+        app,
+      ],
+      { timeout: 10000 },
+      (error, stdout) => {
+        if (error) return reject(error);
+        resolve(String(stdout).trim() || null);
       }
     );
   });
