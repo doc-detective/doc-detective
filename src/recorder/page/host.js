@@ -2,7 +2,7 @@
 // Talks to the CLI's local server; the browser extension supplies its own
 // transport as `window.ddRecorderApi(path, body)` before this script runs.
 // `eventsToSteps`, `suggestUses`, and `actionsFor` come from /recorder.js.
-import "./editor.js";
+import { describeStep } from "./editor.js";
 
 const $ = (id) => document.getElementById(id);
 const token = new URLSearchParams(location.search).get("token") || "";
@@ -40,7 +40,8 @@ $("tabSteps").onclick = () => show("tabSteps");
 $("tabInspect").onclick = () => show("tabInspect");
 
 // Recorded steps. The last recorded step can still grow (typing), so it's
-// held back until the next one arrives, and added at save.
+// held back until the next one arrives, and added at save. Meanwhile it
+// shows below the steps, marked in progress (ADR 01277).
 let added = 0;
 let pending = null;
 let url = "";
@@ -50,12 +51,17 @@ const fullSpec = () => {
   if (pending) spec.tests[0].steps.push(pending);
   return spec;
 };
+const showPending = () => {
+  $("pending").hidden = !pending;
+  $("pending").textContent = pending ? `In progress: ${describeStep(pending)}` : "";
+};
 const flushPending = () => {
   if (pending) {
     editor.addStep(pending, 0, { open: false });
     added++;
   }
   pending = null;
+  showPending();
 };
 
 // Inspect mode (ADR 01271): `doc-detective inspect` serves the window. Each
@@ -117,6 +123,7 @@ function renderTree() {
   for (const b of $("tree").querySelectorAll(".node")) b.onclick = () => pickNode(flatten(nodes).find((n) => n.ref === b.dataset.ref));
 }
 $("find").oninput = () => renderTree();
+$("refresh").onclick = () => refresh();
 $("find").onkeydown = (e) => {
   if (e.key === "Enter") $("tree").querySelector(".node")?.click();
 };
@@ -225,6 +232,7 @@ editor.addEventListener("change", showVariables);
 
 // Set once the save lands: the server closes, so polling and saving stop.
 let saved = false;
+let treeTimer;
 const events = [];
 async function poll() {
   if (saved) return;
@@ -253,6 +261,12 @@ async function poll() {
     const steps = eventsToSteps(events);
     while (added < steps.length - 1) editor.addStep(steps[added++], 0, { open: false });
     pending = steps.length > added ? steps[steps.length - 1] : null;
+    showPending();
+    // A recorded step means the app's screen changed: once events settle, read it again.
+    if (mode === "inspect" && state.events.length) {
+      clearTimeout(treeTimer);
+      treeTimer = setTimeout(refresh, 1000);
+    }
     if (state.pick && state.pick.id !== lastPick) {
       lastPick = state.pick.id;
       onPick(state.pick.element);

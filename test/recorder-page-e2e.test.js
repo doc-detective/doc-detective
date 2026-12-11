@@ -37,6 +37,8 @@ describe("Recorder page end to end", function () {
       ]);
       await runner.waitUntil(async () => (await summaries()).length === 1);
       assert.deepEqual(await summaries(), ["Go to http://a/"]);
+      // The held-back step still shows, marked in progress.
+      await runner.waitUntil(async () => (await (await runner.$("#pending")).getText()) === "In progress: Click “Sign in”");
 
       // The inspector asks for a pick, and shows the picked element.
       await (await runner.$("#tabInspect")).click();
@@ -63,6 +65,7 @@ describe("Recorder page end to end", function () {
       await (await runner.$("button.action[data-id='screenshot']")).click();
       await (await runner.$("#add")).click();
       assert.deepEqual(await summaries(), ["Go to http://a/", "Click “Sign in”", "Take a screenshot"]);
+      assert.equal(await (await runner.$("#pending")).isDisplayed(), false);
 
       // Save sends the spec to the server.
       await (await runner.$("#save")).click();
@@ -212,6 +215,34 @@ describe("Recorder page end to end", function () {
       await cleanup();
       await editor.close();
       fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("refreshes an app surface's tree as recorded steps arrive, and on Refresh", async function () {
+    const requests = [];
+    const inspect = {
+      surfaces: () => [{ name: "chrome-app", kind: "app", platform: "android" }],
+      handle: async (r) => {
+        requests.push(r);
+        if (r.op === "tree") return { ok: true, result: [] };
+        if (r.op === "steps") return { ok: true, result: { tests: [{ steps: [] }] } };
+        return { ok: false, message: "Couldn't run that." };
+      },
+    };
+    const editor = await startEditorServer({ output: "/work/recording.spec.json", inspect, recording: true });
+    const { runner, cleanup } = await getRunner({ headless: true });
+    const trees = () => requests.filter((r) => r.op === "tree").length;
+    const until = (fn) => runner.waitUntil(fn, { timeout: 30000, timeoutMsg: `Timed out waiting for: ${fn.toString()}` });
+    try {
+      await runner.url(editor.url);
+      await until(async () => trees() === 1);
+      editor.addEvents([{ type: "click", locator: { elementId: "username-input" } }]);
+      await until(async () => trees() === 2);
+      await (await runner.$("#refresh")).click();
+      await until(async () => trees() === 3);
+    } finally {
+      await cleanup();
+      await editor.close();
     }
   });
 

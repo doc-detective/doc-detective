@@ -24,6 +24,9 @@ export type RecorderEvent = (
     }
   // No locator: the key went to something other than a text field.
   | { type: "key"; key: string; locator?: Locator }
+  // A drag on an app surface (ADR 01277): the finger's direction, and its
+  // travel as a fraction of the surface.
+  | { type: "swipe"; direction: string; distance: number; surface?: any }
 ) & {
   at?: number;
   // On a click or Enter: whether its target navigates by itself (a link, a
@@ -118,6 +121,11 @@ export function eventsToSteps(events: RecorderEvent[]): any[] {
       }
       // Enter can submit a form; Tab and Escape don't navigate.
       cause = event.key === "Enter" ? event : null;
+      typing = null;
+    } else if (event.type === "swipe") {
+      const { direction, distance, surface } = event;
+      steps.push({ swipe: { direction, distance, ...(surface ? { surface } : {}) } });
+      cause = null;
       typing = null;
     }
   }

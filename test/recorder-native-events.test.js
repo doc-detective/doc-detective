@@ -144,6 +144,14 @@ describe("native recorder events", function () {
     );
   });
 
+  it("turns an Android swipe into a swipe step, naming the surface when asked", async function () {
+    const swipe = { event: "swipe", direction: "up", distance: 0.32 };
+    assert.deepEqual(await run([swipe]), [{ swipe: { direction: "up", distance: 0.32 } }]);
+    assert.deepEqual(await run([swipe], { surface: () => ({ app: "com.android.chrome" }) }), [
+      { swipe: { direction: "up", distance: 0.32, surface: { app: "com.android.chrome" } } },
+    ]);
+  });
+
   it("ignores events that aren't steps", async function () {
     const convert = createEventConverter({ find: finder([]) });
     for (const event of [{ event: "ready" }, { event: "elevated", window: "Registry Editor" }, { event: "error", message: "x" }])

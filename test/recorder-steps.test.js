@@ -244,6 +244,24 @@ describe("recorder eventsToSteps", function () {
     ]);
   });
 
+  it("turns a swipe into a directional swipe step that ends the open typing", function () {
+    const q = { elementId: "q" };
+    assert.deepEqual(
+      eventsToSteps([
+        input(q, "a"),
+        { type: "swipe", direction: "up", distance: 0.32 },
+        input(q, "ab"),
+        { type: "swipe", direction: "left", distance: 0.5, surface: { app: "chrome" } },
+      ]),
+      [
+        { type: { keys: "a", elementId: "q" } },
+        { swipe: { direction: "up", distance: 0.32 } },
+        { type: { keys: "ab", elementId: "q" } },
+        { swipe: { direction: "left", distance: 0.5, surface: { app: "chrome" } } },
+      ]
+    );
+  });
+
   it("is self-contained so the extension build can serialize it", function () {
     const revived = new Function(`return (${eventsToSteps.toString()})`)();
     assert.deepEqual(revived([nav("http://a/")]), [{ goTo: "http://a/" }]);
