@@ -189,6 +189,37 @@ describe("lazy available-apps detection", function () {
     }
   });
 
+  // ADR 01275: an empty shard sends nothing to the API, so it has no use for
+  // the environment.apps an API-dispatched run would otherwise carry.
+  it("an empty shard of an API-dispatched run doesn't detect browsers", async function () {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "dd-apps-lazy-shard-"));
+    const saved = process.env.DOC_DETECTIVE_API;
+    delete process.env.DOC_DETECTIVE_API;
+    const freshCache = fs.mkdtempSync(path.join(os.tmpdir(), "dd-apps-lazy-cache-"));
+    try {
+      const input = path.join(dir, "shell.spec.json");
+      fs.writeFileSync(input, JSON.stringify({ tests: [{ steps: [{ runShell: "echo hi" }] }] }));
+      const chdir = sinon.spy(process, "chdir");
+      const results = await runTests({
+        input: [input],
+        output: path.join(dir, "out"),
+        logLevel: "silent",
+        cacheDir: freshCache,
+        telemetry: { send: false },
+        shard: "2/2",
+        integrations: { docDetectiveApi: { apiKey: "test-key" } },
+      });
+      const probed = chdir.getCalls().length;
+      sinon.restore();
+      assert.deepEqual(results.shard, { index: 2, total: 2, specs: 0, runSpecs: 1 });
+      assert.equal(probed, 0, "browser detection ran for an empty shard");
+    } finally {
+      if (saved !== undefined) process.env.DOC_DETECTIVE_API = saved;
+      fs.rmSync(dir, { recursive: true, force: true });
+      fs.rmSync(freshCache, { recursive: true, force: true });
+    }
+  });
+
   // An API key in the effective config dispatches the run to the API, and so
   // skips local detection and installs. A non-matching testFilter makes
   // runViaApi short-circuit offline, and the dispatch shows up as its debug line.

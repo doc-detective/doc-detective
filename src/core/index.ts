@@ -209,7 +209,8 @@ async function runTestsAndReport(config: any, options: any) {
     resolvedTests.specs = sharded.specs;
   }
 
-  if (!options.resolvedTests) {
+  // An empty shard runs and sends nothing, so it skips detection too.
+  if (!options.resolvedTests && !sharded?.empty) {
     // Browser detection, deferred from setConfig so a run whose contexts
     // can't use it skips it (ADR 01133). Any run that can still gets the same
     // environment.apps, as do API-dispatched runs, which send the resolved
