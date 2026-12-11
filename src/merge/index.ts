@@ -68,7 +68,10 @@ export async function mergeHandler(paths: string[], argv: Record<string, any>) {
   const config: any = await setConfig({ configPath: discoverConfigPath(args), args });
   // A failed check throws, so nothing is written; the CLI prints it and exits 2.
   const files = resultFiles(paths);
-  const runDir = getRunOutputDir(config, { create: false });
+  // Reserved only once every check passes, exclusively, as a run reserves its
+  // folder: a merge in the same millisecond takes the next suffix. The run
+  // folder reporter then archives into this same folder, named in `runDir`.
+  let runDir = "";
   const merged = mergeShardResults(files.map(readResults), {
     paths: files,
     // Shown at `error` too: under `--fail-on new` it explains why the gate
@@ -76,11 +79,8 @@ export async function mergeHandler(paths: string[], argv: Record<string, any>) {
     warn: (message) => {
       if (logLevelEnabled("error", config)) diag(message);
     },
-    runDir,
+    runDir: () => (runDir = getRunOutputDir(config)),
   });
-  // The checks passed, so the merged run gets its folder. The run folder
-  // reporter archives into it, and `runDir` in the results names it.
-  fs.mkdirSync(runDir, { recursive: true });
   const results = { runId: path.basename(runDir), runDir, ...merged };
   const { total } = results.shards;
   log(`Merged ${total} of ${total} shards: ${countLine(results.summary)}.`, "info", config);

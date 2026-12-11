@@ -29,8 +29,9 @@ export interface MergeOptions {
   // Receives the warning when the shards' comparisons can't be combined.
   warn?: (message: string) => void;
   // The merged run's folder. Capture paths relative to each shard's `runDir`
-  // are rewritten relative to it.
-  runDir?: string;
+  // are rewritten relative to it. A function is called once every check has
+  // passed, so a caller can reserve the folder only for a merge that succeeds.
+  runDir?: string | (() => string);
 }
 
 // A step's `autoScreenshotPath` and a context's `autoRecording.recordingPath`
@@ -65,7 +66,7 @@ export function mergeShardResults(reports: any[], { paths, warn, runDir }: Merge
   if (!Array.isArray(reports) || reports.length === 0) fail("there are no results to merge.");
 
   reports.forEach((report, i) => {
-    if (!isShard(report?.shard)) fail(`${name(i)} isn't a sharded results file. Run with \`--shard\` to make one.`);
+    if (!isShard(report?.shard) || !Array.isArray(report.specs)) fail(`${name(i)} isn't a sharded results file. Run with \`--shard\` to make one.`);
     const { index, total } = report.shard;
     if (total < 1 || index < 1 || index > total) {
       fail(
@@ -138,8 +139,13 @@ export function mergeShardResults(reports: any[], { paths, warn, runDir }: Merge
   // A shard that ran nothing had nothing to compare.
   let comparison: any;
   if (ran.some((report) => report.comparison)) {
+    // Two comparisons match only on a shared, non-empty `runId`.
     const previous = ran[0].comparison?.previous;
-    const same = ran.every((report) => report.comparison && report.comparison.previous?.runId === previous?.runId);
+    const runId = previous?.runId;
+    const same =
+      typeof runId === "string" &&
+      runId.length > 0 &&
+      ran.every((report) => report.comparison?.previous?.runId === runId);
     if (same) {
       comparison = { previous, summary: { new: 0, existing: 0, fixed: 0 } };
       for (const report of ran) {
@@ -150,6 +156,8 @@ export function mergeShardResults(reports: any[], { paths, warn, runDir }: Merge
     }
   }
 
+  // Every check has passed.
+  const target = typeof runDir === "function" ? runDir() : runDir;
   const durations = ordered.map((report) => report.durationMs).filter(isCount);
   return {
     startedAt: ordered.map((report) => report.startedAt).filter(Boolean).sort()[0],
@@ -158,7 +166,7 @@ export function mergeShardResults(reports: any[], { paths, warn, runDir }: Merge
     summary,
     ...(comparison && { comparison }),
     specs: ordered.flatMap((report) =>
-      (report.specs ?? []).map((spec: any) => ({ ...rebaseCaptures(spec, report.runDir, runDir), shardIndex: report.shard.index }))
+      (report.specs ?? []).map((spec: any) => ({ ...rebaseCaptures(spec, report.runDir, target), shardIndex: report.shard.index }))
     ),
     ...(durations.length > 0 && { durationMs: Math.max(...durations) }),
   };
