@@ -321,6 +321,7 @@ describe("CLI contract", function () {
     // ADR 01275.
     for (const [value, expected] of [
       ["2-4", "Expected `<index>/<total>`, like `2/4`."],
+      ["007/8", "Expected `<index>/<total>`, like `2/4`."],
       ["5/4", "Expected an index from 1 to 4."],
       ["0/4", "Expected an index from 1 to 4."],
       ["9007199254740993/9007199254740992", "Expected whole numbers up to 9007199254740991."],
