@@ -27,6 +27,25 @@ on:
         type: boolean
         required: false
         default: true
+      # Platform and suite scope (ADR 01269). The defaults are the release gate:
+      # every OS, the whole suite, coverage, and the root ratchet. npm-test.yaml
+      # narrows a pull request to Ubuntu plus its opted-in OSes, runs the tests
+      # its change set can affect, and skips coverage.
+      oses:
+        description: JSON array of runner OSes for the mocha matrix.
+        type: string
+        required: false
+        default: '["ubuntu-latest","windows-latest","macos-latest"]'
+      full-suite:
+        description: Run every test file and collect coverage. When false, select tests and skip coverage.
+        type: boolean
+        required: false
+        default: true
+      changed-files:
+        description: The PR's changed files, one per line. Empty means select nothing; run every test.
+        type: string
+        required: false
+        default: ''
     secrets:
       HERETTO_ORG_ID:
         required: false
@@ -39,8 +58,36 @@ permissions:
   contents: read
 
 jobs:
+  # The mocha grid, from scripts/test-matrix.cjs (ADR 01269): one cell per
+  # (os, node, shard), each stating its shard count. A script rather than YAML
+  # `include` rules, because a static Windows `include` would add a Windows cell
+  # back on a Linux-only run. The name is an expression only to stay templated
+  # (see the test below and test/npm-test-workflow.test.js).
+  plan:
+    name: ${{ 'Plan the test matrix' }}
+    if: ${{ inputs.run-matrix }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      matrix: ${{ steps.plan.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts
+      - id: plan
+        shell: bash
+        env:
+          OSES: ${{ inputs.oses }}
+          FULL_SUITE: ${{ inputs.full-suite }}
+        run: |
+          matrix=$(node scripts/test-matrix.cjs "$OSES" "$FULL_SUITE")
+          echo "matrix: $matrix"
+          echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
+
   test:
     name: Test (${{ matrix.os }}, node ${{ matrix.node }}, shard ${{ matrix.shard }})
+    needs: plan
     if: ${{ inputs.run-matrix }}
     runs-on: ${{ matrix.os }}
     # coverage-merge has `needs: test`, so a failing node 26 cell would otherwise
@@ -54,62 +101,15 @@ jobs:
       # of letting them hold runners (ADR 01250). The node 26 cell's
       # continue-on-error keeps its failure from cancelling anything.
       fail-fast: ${{ github.event_name == 'push' }}
-      matrix:
-        os:
-          - ubuntu-latest
-          - windows-latest
-          - macos-latest
-        # node 20 reached EOL 2026-04-30 and is unsupported by this repo's
-        # release tooling (semantic-release@25 requires ^22.14 || >=24.10) and
-        # by @puppeteer/browsers@3 (engines >=22.12, needed for node 24
-        # browser installs). Node-line behavior is OS-independent (the fixture
-        # jobs pin node 24 for the same reason — see fixtures.yml), so the full
-        # OS grid runs on node 24 only, plus a single ubuntu node-26 cell to
-        # keep the newer LTS line exercised (ADR 01148). That cell can't fail
-        # the gate: see continue-on-error on this job.
-        node:
-          - 24
-        # Each cell's mocha suite runs as parallel shard jobs, split by
-        # scripts/run-test-shard.cjs (a deterministic partition of
-        # test/*.test.js). Mocha's root hooks (test/hooks.js) start the
-        # 8092/8093 test servers per mocha process, so each shard provisions
-        # its own. The coverage-merge job unions the shards' raw-coverage
-        # artifacts, and the union equals the unsharded suite's coverage.
-        #
-        # Shard counts (`shards`, ADR 01127): 3 on windows-latest, whose
-        # mocha step ran 6-11 min per shard, the longest in the grid. At 3
-        # shards the runner packs by measured seconds and splits core-core
-        # by top-level describe. 2 everywhere else: macOS runners are a
-        # 5-slot pool shared with the iOS fixture legs, so a third job's
-        # setup costs more there than it saves.
-        shard:
-          - 1
-          - 2
-        # Every cell states its shard count. It can't be a base `shards`
-        # dimension, because `include` can't overwrite a base value, so
-        # Windows could never say 3. The first three entries extend the base
-        # cells per OS. The rest add cells (Windows shard 3, node 26), and
-        # spell out every key, since `include` only extends a combination
-        # when every listed key matches it.
-        include:
-          - os: ubuntu-latest
-            shards: 2
-          - os: macos-latest
-            shards: 2
-          - os: windows-latest
-            shards: 3
-          - os: windows-latest
-            node: 24
-            shard: 3
-            shards: 3
-          - os: ubuntu-latest
-            node: 26
-            shard: 1
-            shards: 2
-          - os: ubuntu-latest
-            node: 26
-            shard: 2
-            shards: 2
+      # Cells come from the plan job (scripts/test-matrix.cjs, ADR 01269), which
+      # documents each OS's shard count. In short: the full OS grid on node 24
+      # plus one Ubuntu node 26 cell (ADR 01148); Windows runs 3 shards and
+      # macOS 2 (ADR 01127); Ubuntu node 24 runs 2 for the full suite and 4 on a
+      # pull request, where it's the critical path. Each shard runs
+      # scripts/run-test-shard.cjs's deterministic slice of test/*.test.js, and
+      # mocha's root hooks (test/hooks.js) start the 8092/8093 servers per
+      # shard. Node 20 is EOL and unsupported by the release tooling.
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -155,21 +155,40 @@ jobs:
       - run: node ./bin/doc-detective.js install all --yes
         env:
           DOC_DETECTIVE_SKIP_AUTO_UPDATE: '1'
-      # NODE_V8_COVERAGE makes Node emit raw V8 coverage for the root suite (and
-      # every node subprocess it spawns) into coverage/tmp — the matrix cells
-      # double as cross-platform coverage collectors so no separate full-suite
-      # run is needed. An absolute path keeps subprocesses with a different cwd
-      # writing to the same directory. The shard runner replaces `npm test`'s
-      # mocha half: it runs this shard's deterministic slice of test/*.test.js
-      # (the two slices union to exactly the full glob — asserted by
-      # test/run-test-shard.test.js).
-      - run: node scripts/run-test-shard.cjs ${{ matrix.shard }} ${{ matrix.shards }}
+      # The shard runner replaces `npm test`'s mocha half: it runs this shard's
+      # deterministic slice of test/*.test.js (the slices union to exactly the
+      # full glob, or to the selection: test/run-test-shard.test.js and
+      # test/select-tests.test.js).
+      #
+      # Full suite (the release gate): every test file, and NODE_V8_COVERAGE
+      # makes Node emit raw V8 coverage for the suite (and every node subprocess
+      # it spawns) into coverage/tmp, so the cells double as cross-platform
+      # coverage collectors for the root ratchet. An absolute path keeps
+      # subprocesses with a different cwd writing to the same directory.
+      #
+      # Pull request (ADR 01269): no coverage, and scripts/select-tests.cjs picks
+      # the test files the change set can affect. It prints ALL whenever it
+      # can't tell, and so does a failed run of it.
+      - shell: bash
+        run: |
+          args=()
+          if [ "$FULL_SUITE" = "true" ]; then
+            export NODE_V8_COVERAGE="$GITHUB_WORKSPACE/coverage/tmp"
+          elif [ -n "$CHANGED_FILES" ]; then
+            selected=$(node scripts/select-tests.cjs || echo ALL)
+            if [ "$selected" != "ALL" ]; then
+              printf '%s\n' "$selected" > "$RUNNER_TEMP/selected-tests.txt"
+              args=(--files "$RUNNER_TEMP/selected-tests.txt")
+            fi
+          fi
+          node scripts/run-test-shard.cjs ${{ matrix.shard }} ${{ matrix.shards }} "${args[@]}"
         env:
           HERETTO_ORG_ID: ${{ secrets.HERETTO_ORG_ID }}
           HERETTO_USERNAME: ${{ secrets.HERETTO_USERNAME }}
           HERETTO_TOKEN: ${{ secrets.HERETTO_TOKEN }}
           DOC_DETECTIVE_SKIP_AUTO_UPDATE: '1'
-          NODE_V8_COVERAGE: ${{ github.workspace }}/coverage/tmp
+          FULL_SUITE: ${{ inputs.full-suite }}
+          CHANGED_FILES: ${{ inputs.changed-files }}
 
       # The src/common unit suite (the second half of `npm test`) is fast,
       # server-free, and coverage-neutral for the root union (prune-coverage
@@ -185,8 +204,10 @@ jobs:
       # (needs: test) never runs on a partial matrix and these artifacts would go
       # unused. Running only on the success path keeps the intent honest.
       - run: node scripts/prune-coverage.cjs coverage/tmp
+        if: ${{ inputs.full-suite }}
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ inputs.full-suite }}
         with:
           # upload-artifact v4 needs unique names; the shard suffix provides
           # that, and coverage-merge downloads by the `raw-coverage-*` pattern
@@ -254,13 +275,18 @@ jobs:
   # still count toward the measured percentage, and the ratchet enforces
   # coverage-thresholds.json against that honest union. Both
   # callers (PR gate + release gate) wait on the whole reusable workflow, so a
-  # coverage regression blocks merges and releases. Reusing the matrix's runs
-  # means no separate full-suite coverage run is needed. The merged report is
-  # uploaded so the measured percentage is always visible.
+  # coverage regression blocks releases. Reusing the matrix's runs means no
+  # separate full-suite coverage run is needed. The merged report is uploaded so
+  # the measured percentage is always visible.
+  #
+  # Release gate only (ADR 01269). A pull request runs Linux-only, selected
+  # tests without coverage, so it can't produce the cross-OS union this
+  # measures. The context is no longer required on `main`, and has no
+  # placeholder. A drop shows up in the release run after merge.
   coverage-merge:
     # Templated for the same reason as coverage-ratchet above.
     name: Coverage ratchet (${{ matrix.scope }})
-    if: ${{ inputs.run-matrix }}
+    if: ${{ inputs.run-matrix && inputs.full-suite }}
     needs: test
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -311,11 +337,13 @@ jobs:
           retention-days: 7
 
   # ---------------------------------------------------------------------------
-  # Placeholders. These exist for ONE reason: the `main` ruleset requires four
+  # Placeholders. These exist for ONE reason: the `main` ruleset requires three
   # of this workflow's checks by name, and a required check that never reports
   # blocks a pull request forever with nothing failing. When there is no code to
   # exercise, the real jobs above are skipped and these report the same four
   # names instead, so the gate is satisfiable by a docs-only change (ADR 01103).
+  # The root coverage ratchet has none: it's release-only and not required
+  # (ADR 01269).
   #
   # They are mutually exclusive with the real jobs, so a context is never
   # reported twice. Each one says in its log that it tested nothing, and the
@@ -359,19 +387,4 @@ jobs:
       - name: Nothing to measure
         run: |
           echo 'No code paths changed, so coverage cannot have moved.'
-          echo 'Reporting success to satisfy the required check (ADR 01103).'
-
-  coverage-merge-placeholder:
-    name: Coverage ratchet (${{ matrix.scope }})
-    if: ${{ !inputs.run-matrix }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    strategy:
-      matrix:
-        include:
-          - scope: 'root, cross-platform'
-    steps:
-      - name: Nothing to merge
-        run: |
-          echo 'No code paths changed, so there are no coverage artifacts to union.'
           echo 'Reporting success to satisfy the required check (ADR 01103).'
