@@ -148812,7 +148812,7 @@
         "runSpecs": {
           "type": "integer",
           "minimum": 0,
-          "description": "Main-phase specs in the whole filtered run, across all shards."
+          "description": "Main-phase specs in the whole filtered run, across all shards. `beforeAll` and `afterAll` specs aren't counted."
         }
       }
     },
