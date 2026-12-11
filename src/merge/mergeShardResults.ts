@@ -12,8 +12,10 @@ const isShard = (shard: any) =>
   shard &&
   typeof shard === "object" &&
   [shard.index, shard.total, shard.specs, shard.runSpecs].every(isCount) &&
-  Array.isArray(shard.specKeys) &&
-  shard.specKeys.every((key: any) => typeof key === "string") &&
+  [shard.specKeys, shard.specDigests].every(
+    (list: any) => Array.isArray(list) && list.every((item: any) => typeof item === "string")
+  ) &&
+  shard.specDigests.length === shard.specKeys.length &&
   typeof shard.runKey === "string";
 
 function fail(message: string): never {
@@ -111,14 +113,16 @@ export function mergeShardResults(reports: any[], { paths, warn, runDir }: Merge
   // Each main spec runs on exactly one shard. Setup and teardown specs have no
   // keys, so they're never mistaken for an overlap.
   const seen = new Map<string, number>();
+  const digests: string[] = [];
   for (const report of ordered) {
-    for (const key of report.shard.specKeys) {
+    report.shard.specKeys.forEach((key: string, i: number) => {
       if (seen.has(key)) fail(`spec \`${key}\` ran in shards ${seen.get(key)} and ${report.shard.index}.`);
       seen.set(key, report.shard.index);
-    }
+      digests.push(report.shard.specDigests[i]);
+    });
   }
-  // Together the shards ran exactly the run's specs.
-  if (shardRunKey([...seen.keys()]) !== reports[0].shard.runKey) {
+  // Together the shards ran exactly the run's specs, with the same content.
+  if (shardRunKey([...seen.keys()], digests) !== reports[0].shard.runKey) {
     fail("the shards' specs don't add up to their run. Merge every shard's results from the same run.");
   }
   const ran = ordered.filter((report) => report.specs?.length > 0);
@@ -142,7 +146,7 @@ export function mergeShardResults(reports: any[], { paths, warn, runDir }: Merge
         for (const key of ["new", "existing", "fixed"]) comparison.summary[key] += report.comparison.summary?.[key] ?? 0;
       }
     } else {
-      warn?.("Warning: the shards compared against different earlier runs, so the merged results have no comparison.");
+      warn?.("Warning: the shards' comparisons can't be combined, because they compared against different earlier runs or none, so the merged results have no comparison.");
     }
   }
 

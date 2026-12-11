@@ -9,8 +9,12 @@ import path from "node:path";
 const counts = (pass = 0, fail = 0) => ({ pass, fail, warning: 0, skipped: 0 });
 
 // A main spec's key, and a run's identity, as a sharded run writes them (ADR 01275).
+// Each spec's content digest is a fixed stand-in; `runKey` hashes the sorted
+// `[key, digest]` pairs.
 const key = (specId) => `docs/${specId}.md#${specId}`;
-const runKeyOf = (ids) => crypto.createHash("sha256").update(JSON.stringify(ids.map(key).sort())).digest("hex");
+const digest = (specId) => `digest-${specId}`;
+const hashPairs = (pairs) => crypto.createHash("sha256").update(JSON.stringify([...pairs].sort())).digest("hex");
+const runKeyOf = (ids) => hashPairs(ids.map((id) => [key(id), digest(id)]));
 
 // One shard's results: `main` spec IDs from its slice, plus any `setup` specs
 // that ran on every shard. `run` is every main spec ID in the whole run.
@@ -33,7 +37,7 @@ function shard(
     runDir: `/runs/run-${index}`,
     startedAt: startedAt ?? `2026-12-10T10:00:0${index}.000Z`,
     environment: { platform: "linux", osRelease: `release-${index}` },
-    shard: { index, total, specs: main.length, runSpecs, specKeys: main.map(key), runKey: runKeyOf(run) },
+    shard: { index, total, specs: main.length, runSpecs, specKeys: main.map(key), specDigests: main.map(digest), runKey: runKeyOf(run) },
     summary: { specs: level, tests: level, contexts: counts(), steps: counts(ids.length) },
     specs: ids.map(spec),
     durationMs,
@@ -160,7 +164,7 @@ describe("mergeShardResults", function () {
       );
       assert.equal(merged.comparison, undefined);
       assert.deepEqual(warnings, [
-        "Warning: the shards compared against different earlier runs, so the merged results have no comparison.",
+        "Warning: the shards' comparisons can't be combined, because they compared against different earlier runs or none, so the merged results have no comparison.",
       ]);
     });
 
@@ -210,10 +214,15 @@ describe("mergeShardResults", function () {
       );
     });
 
-    it("refuses a shard without `specKeys` or `runKey` as unsharded", function () {
-      for (const field of ["specKeys", "runKey"]) {
+    it("refuses a shard without `specKeys`, `specDigests`, or `runKey`, or with misaligned lists, as unsharded", function () {
+      for (const change of [
+        (shard) => delete shard.specKeys,
+        (shard) => delete shard.specDigests,
+        (shard) => delete shard.runKey,
+        (shard) => shard.specDigests.pop(),
+      ]) {
         const reports = set();
-        delete reports[1].shard[field];
+        change(reports[1].shard);
         throwsMessage(
           () => mergeShardResults(reports, { paths }),
           "Couldn't merge results: `/r/one.json` isn't a sharded results file. Run with `--shard` to make one."
@@ -281,8 +290,17 @@ describe("mergeShardResults", function () {
       const other = "other/a.md#a";
       reports[1].shard.specKeys = [other];
       reports[1].specs[0].specId = "a";
-      for (const report of reports) report.shard.runKey = crypto.createHash("sha256").update(JSON.stringify([key("a"), other].sort())).digest("hex");
+      for (const report of reports) report.shard.runKey = hashPairs([[key("a"), digest("a")], [other, digest("b")]]);
       assert.deepEqual(mergeShardResults(reports).specs.map((spec) => spec.specId), ["a", "a"]);
+    });
+
+    it("refuses a shard whose spec changed since the run's other shards", function () {
+      const reports = set();
+      reports[1].shard.specDigests = ["digest-changed", ...reports[1].shard.specDigests.slice(1)];
+      throwsMessage(
+        () => mergeShardResults(reports),
+        "Couldn't merge results: the shards' specs don't add up to their run. Merge every shard's results from the same run."
+      );
     });
 
     it("refuses shards whose specs don't add up to their run", function () {

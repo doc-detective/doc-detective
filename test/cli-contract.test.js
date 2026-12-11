@@ -497,12 +497,14 @@ describe("CLI contract", function () {
     // A shard's results file, written by hand, with one main spec per ID.
     // `run` is every main spec ID in the whole run, which sets its `runKey`.
     const key = (specId) => `docs/${specId}.md#${specId}`;
-    const runKeyOf = (ids) => crypto.createHash("sha256").update(JSON.stringify(ids.map(key).sort())).digest("hex");
+    const digest = (specId) => `digest-${specId}`;
+    const runKeyOf = (ids) =>
+      crypto.createHash("sha256").update(JSON.stringify(ids.map((id) => [key(id), digest(id)]).sort())).digest("hex");
     const writeShard = (name, index, total, ids, run = ["a", "b", "c"].slice(0, total)) =>
       fs.writeFileSync(
         path.join(cwd, name),
         JSON.stringify({
-          shard: { index, total, specs: ids.length, runSpecs: run.length, specKeys: ids.map(key), runKey: runKeyOf(run) },
+          shard: { index, total, specs: ids.length, runSpecs: run.length, specKeys: ids.map(key), specDigests: ids.map(digest), runKey: runKeyOf(run) },
           summary: { specs: counts(ids.length), tests: counts(ids.length), contexts: counts(), steps: counts() },
           specs: ids.map((specId) => ({ specId, tests: [] })),
         })
@@ -545,7 +547,7 @@ describe("CLI contract", function () {
       const r = run(["merge", "s1.json", "s2.json", "-l", "error"]);
       expect(r.status, r.stdout + r.stderr).to.equal(0);
       expect(r.stderr).to.include(
-        "Warning: the shards compared against different earlier runs, so the merged results have no comparison."
+        "Warning: the shards' comparisons can't be combined, because they compared against different earlier runs or none, so the merged results have no comparison."
       );
     });
 
