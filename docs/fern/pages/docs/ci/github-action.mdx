@@ -1,7 +1,7 @@
 ---
 title: Run in CI with the GitHub Action
 sidebar-title: GitHub Action
-description: Add the Doc Detective GitHub Action to a workflow, gate pull requests on the results, comment the results on pull requests, and open PRs or issues automatically.
+description: Add the Doc Detective GitHub Action to a workflow, gate pull requests on the results, comment the results on pull requests, open PRs or issues automatically, and split large runs across runners.
 ---
 
 The [Doc Detective GitHub Action](https://github.com/doc-detective/github-action) runs your tests inside a GitHub Actions workflow. It's the recommended way to run Doc Detective in CI. It installs Doc Detective for you, caches it between runs, and fails the job when tests fail. It can also comment the results on a pull request, and open a pull request or file an issue when a run finds a problem. This guide covers adding the action to a workflow, failing the build on test failures, and wiring up the comment, pull request, and issue features.
@@ -262,6 +262,8 @@ The action skips the comment and the run continues in these cases:
 The comment never fails the job.
 
 Each job, matrix leg, and step that runs the action gets its own comment. The comment's heading names the job's ID and the leg's matrix values. Renaming the workflow file, the job, the step's `id`, or a matrix value starts a new comment and leaves the old one in place. When one workflow calls the same reusable workflow twice, both calls share one comment. To give each call its own, pass a different value from each call through a `workflow_call` input. Then add it to the action's `matrix` input, such as `matrix: ${{ inputs.docs_set }} ${{ toJSON(matrix) }}`. Keep `${{ toJSON(matrix) }}` in the value, so a matrix inside the reusable workflow still gives each leg its own comment.
+
+A sharded run gets one comment, from its merge job. Shard jobs don't comment. See [Split a run across runners](#split-a-run-across-runners).
 
 GitHub limits a comment to 65,536 characters. The action cuts a longer summary after its last whole line and adds a note that links to the workflow run. The summary lists failures first, so warnings and skips are the first to go.
 
@@ -572,6 +574,121 @@ jobs:
 
 Setting `env` at the job level makes `DOC_DETECTIVE_CACHE_DIR` visible to every step, so the pre-install step and the action share the same cached directory. `cache: false` turns off the built-in cache, so the runtime isn't cached twice.
 
+## Split a run across runners
+
+A large suite finishes sooner when you split its specs into shards that run in parallel, each on its own runner. A merge job then combines the shards' results and reports them once. The run gets one set of outputs, one pull request comment, and one issue on failure. It also saves one set of results for the next run to compare with. Sharding needs Doc Detective 5.14.0 or later.
+
+### Use the reusable workflow
+
+The action's repository has a reusable workflow that plans the shards, runs them, and merges the results. Call it from a job with `uses:`, in place of `runs-on` and `steps`:
+
+```yaml title=".github/workflows/doc-detective.yml"
+name: doc-detective
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  doc-tests:
+    permissions:
+      contents: read
+      pull-requests: write
+    uses: doc-detective/github-action/.github/workflows/sharded.yml@v2
+    with:
+      input: docs
+```
+
+The workflow checks out your repository and sets up Node.js in every job. It takes these inputs:
+
+| Input | Default | Description |
+|---|---|---|
+| `input` | `.` | Passed to the action's `input`. |
+| `config` | None | Passed to the action's `config`. |
+| `version` | `5` | Passed to the action's `version`. |
+| `shards` | `auto` | How many shards to run. Set a whole number, or `auto` for one shard per 10 specs, up to `max_shards`. |
+| `max_shards` | `8` | The most shards `auto` picks. |
+| `group` | The `input` and `config` values | Names this suite, so two calls of the workflow in one run keep their shards and comparison results apart. Set it to give each call its own pull request comment. |
+| `setup` | None | A shell command each shard runs with Bash before its tests, such as `npm ci`. The shard fails if any command in it fails, including a command in a pipeline. Set a literal, trusted command, not an expression that includes user-controlled data, such as a pull request title. |
+| `android` | `auto` | Passed to the action's [`android`](#step-2-point-the-action-at-your-tests) on each shard. |
+| `runs_on` | `ubuntu-latest` | The runner for every job. |
+| `create_issue_on_fail` | `false` | Passed to the action's `create_issue_on_fail`. When `true`, also give the calling job `issues: write`. |
+| `fail_on` | `any` | Passed to the action's `fail_on`. |
+| `compare_to` | `previous` | Passed to the action's `compare_to`. |
+
+The workflow's `results`, `comparison`, and `issue_url` outputs come from the merged run. Read them in a later job as `needs.doc-tests.outputs.results`.
+
+To call the workflow more than once in one workflow run, such as once per docs folder, give each call its own `group`, such as `api-docs`. Without `group`, the calls share one pull request comment. Calls with the same `input` and `config` also share their shards and comparison results.
+
+The workflow passes only these inputs to the action. To set another input, such as `issue_mentions`, `exit_on_fail`, or `working_directory`, shard in your own workflow.
+
+`auto` counts specs, not how long they take, so a few slow specs can leave one shard running well after the others. If that happens, set `shards` to a number.
+
+<Note>
+The reusable workflow doesn't set your secrets as environment variables, even with `secrets: inherit`. A test that reads a secret from the environment gets no value. For tests that need secrets, shard in your own workflow and set `env` on the shard jobs.
+</Note>
+
+### Shard in your own workflow
+
+To shard alongside your own matrix, such as one leg per OS, or to set `env` for your tests, use the action's `shard` and `merge_shards` inputs:
+
+| Input | Default | Description |
+|---|---|---|
+| `shard` | None | Runs one slice of the specs, as `<index>/<total>`, such as `1/3`, and uploads the results as a workflow artifact. A shard job doesn't comment on the pull request, open an issue or pull request, or save results for the next comparison. |
+| `merge_shards` | `false` | Downloads the results the shard jobs uploaded in this workflow run, instead of running tests, and reports them as one run. Fails when it finds no shard results. |
+| `shard_group` | None | Names a sharded suite, such as `api-docs`, so two suites sharded in one workflow run keep their results, and their results for the next comparison, apart. Set the same value on a suite's shard and merge jobs. The reusable workflow sets it from its `group` input. |
+
+A step can set `shard` or `merge_shards`, not both. A merge job combines the shards that have its `shard_group` and its matrix values, other than `shard`. To shard two suites in one workflow, give each suite's jobs their own `shard_group`. In this example, each OS gets its own merge:
+
+```yaml title=".github/workflows/doc-detective.yml"
+jobs:
+  shard:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        shard: [1, 2, 3]
+    env:
+      API_TOKEN: ${{ secrets.API_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: doc-detective/github-action@v2
+        with:
+          input: docs
+          shard: ${{ matrix.shard }}/3
+  merge:
+    if: always()
+    needs: shard
+    runs-on: ${{ matrix.os }}
+    permissions:
+      contents: read
+      pull-requests: write
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: doc-detective/github-action@v2
+        with:
+          input: docs
+          merge_shards: true
+```
+
+`fail-fast: false` keeps the other shards running when one fails, and `if: always()` runs the merge even when a shard's tests fail. Keep these in mind when you write your own:
+
+- **Use the same inputs.** Give the merge job the same `version`, `config`, `input`, `working_directory`, `shard_group`, `compare_to`, and `fail_on` as its shards, on the same OS. The shards compare their results with the earlier run, and the merge job reports that comparison. The next run's shards then find the merged results to compare with.
+- **Hooks run per shard.** `beforeAll` and `afterAll` in your config run once in each shard that gets test specs, not once per run. A shard that gets no test specs, such as when you have more shards than specs, runs neither hook, and Doc Detective exits `0`.
+- **A missing shard fails the merge.** If a shard job fails before it uploads its results, the merge job fails and names the missing shards.
+- **A re-run can merge earlier results.** On a re-run, a shard that fails before it uploads leaves its earlier attempt's results in place. The merge job then uses those results. This applies to **Re-run all jobs** and **Re-run failed jobs**. Before you trust a merged result from a re-run, check that every shard job passed. If one didn't, fix the cause and start a new workflow run, such as by pushing a commit.
+- **No pull request for changed files.** Shard and merge jobs skip `create_pr_on_change`, so screenshots and other files a sharded run updates don't reach a pull request. To keep that pull request, run `create_pr_on_change` in a job that doesn't shard.
+
 ## Verify it works
 
 Open a pull request that touches a documented command, screenshot, or API response, then confirm:
@@ -583,6 +700,7 @@ Open a pull request that touches a documented command, screenshot, or API respon
 - With `pull-requests: write`, the pull request shows a comment with the run's results, and a later run updates it.
 - With `create_pr_on_change: true`, a run that changes files opens a pull request, or updates the open one.
 - With `create_issue_on_fail: true`, a run with failing tests opens an issue, or updates the open one.
+- For a sharded run, every shard job runs, and the merge job's log shows how many shards' results it downloaded. The pull request gets one comment, from the merge job.
 
 ## Troubleshooting
 
@@ -631,6 +749,12 @@ Open a pull request that touches a documented command, screenshot, or API respon
 - `Couldn't comment on the pull request:` followed by GitHub's reason. GitHub rejected the comment, for example because the pull request is locked or the token hit a rate limit.
 
 **Solution:** Run the workflow on `pull_request`, and add `pull-requests: write` to the job's `permissions`. A fork's pull request gets no comment, so open its workflow run to read the results. Don't switch to `pull_request_target` to get a comment, as [Tests are code](#tests-are-code) explains. See [Comment results on pull requests](#comment-results-on-pull-requests).
+
+### The merge job finds no shard results
+
+**Cause:** The merge job's log shows `Couldn't merge results: no shard results were uploaded in this workflow run.` The merge job found no shard results from jobs that have its `shard_group` and its matrix values, other than `shard`. Either the shard jobs don't set `shard`, or the merge job's matrix or `shard_group` differs from theirs. For example, the merge job's matrix adds a key or names an OS differently.
+
+**Solution:** Set `shard` on every shard job, and give the merge job the same matrix as its shards, minus `shard`, and the same `shard_group`. See [Shard in your own workflow](#shard-in-your-own-workflow).
 
 ### Runs are slow because assets download every time
 
