@@ -7517,6 +7517,10 @@ async function getRunner(options: any = {}) {
   appium.on("error", (err: any) => {
     log(config, "warning", `Appium process error: ${err?.stack ?? err?.message ?? String(err)}`);
   });
+  // Appium logs every command. Unread, its output fills the pipe and Appium
+  // stops answering, a hundred or so commands in.
+  appium.stdout?.on("data", () => {});
+  appium.stderr?.on("data", () => {});
   prefetchHeavyDep("webdriverio", { cacheDir: config?.cacheDir }); // ADR 01135
 
   // Wait for Appium to be ready. Same kill-on-throw guard as in
