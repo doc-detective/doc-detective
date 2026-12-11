@@ -30,6 +30,12 @@ describe("Recorder page end to end", function () {
       await runner.url(editor.url);
       await runner.waitUntil(() => runner.execute(() => !!customElements.get("dd-test-editor")));
 
+      // The token leaves the address bar and history; after a reload the page
+      // still reaches the API, which the steps below prove.
+      assert.equal(await runner.execute(() => location.href), new URL("/", editor.url).href);
+      await runner.refresh();
+      await runner.waitUntil(() => runner.execute(() => !!customElements.get("dd-test-editor")));
+
       // Recorded steps flow in; the last one waits until the next arrives.
       editor.addEvents([
         { type: "navigate", url: "http://a/" },

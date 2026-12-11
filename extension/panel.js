@@ -72,8 +72,8 @@ window.ddRecorderApi = async (route, body) => {
       const url = URL.createObjectURL(new Blob([JSON.stringify(body, null, 2)], { type: "application/json" }));
       const a = Object.assign(document.createElement("a"), { href: url, download: OUTPUT });
       a.click();
-      // The download starts after the click returns.
-      setTimeout(() => URL.revokeObjectURL(url), 100);
+      // The download starts after the click returns, seconds later on a slow device.
+      setTimeout(() => URL.revokeObjectURL(url), 60_000);
       return { output: OUTPUT };
     }
     default:

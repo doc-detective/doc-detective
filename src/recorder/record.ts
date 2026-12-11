@@ -44,15 +44,15 @@ interface RecordDeps {
   interactive: boolean;
   select?: (steps: any[]) => Promise<any[]>;
   replay?: (file: string, options: { json: boolean }) => Promise<number>;
-  startEditor?: (options: { output: string; inspect?: any; recording?: boolean }) => Promise<EditorServer>;
+  startEditor: (options: { output: string; inspect?: any; recording?: boolean }) => Promise<EditorServer>;
   // Result on stdout; progress and errors on stderr.
   log: (message: string) => void;
   diag: (message: string) => void;
   pollMs?: number;
   // App recording (ADR 01272).
-  createEngine?: (options: { headless: boolean; config?: any }) => Promise<InspectEngine>;
+  createEngine: (options: { headless: boolean; config?: any }) => Promise<InspectEngine>;
   // Resolves once the capture is ready; a capture that fails first sends an `error` event or throws.
-  startCapture?: (
+  startCapture: (
     target: AppTarget,
     options: { onEvent: (event: HelperEvent) => void; pageSource: () => Promise<string> }
   ) => Promise<NativeCapture>;
@@ -218,7 +218,7 @@ async function recordPage(args: RecordArgv & { url: string }, output: string, de
     let page: string | undefined;
     if (useEditor) {
       try {
-        editor = await deps.startEditor!({ output });
+        editor = await deps.startEditor({ output });
         page = await openRecorderWindow(runner, editor.url);
       } catch {
         await editor?.close();
@@ -303,7 +303,7 @@ async function recordApp(args: RecordArgv & { app: string }, output: string, dep
     import("./inspect/tree.js"),
     import("./native/convert.js"),
   ]);
-  const engine = await deps.createEngine!({ headless: false, ...(args.quiet ? { config: { logLevel: "error" } } : {}) });
+  const engine = await deps.createEngine({ headless: false, ...(args.quiet ? { config: { logLevel: "error" } } : {}) });
   const session = createInspectSession({ engine, output });
   const events: RecorderEvent[] = [];
   let capture: NativeCapture | null = null;
@@ -395,7 +395,7 @@ async function recordApp(args: RecordArgv & { app: string }, output: string, dep
       });
     };
     try {
-      capture = await deps.startCapture!(target, { onEvent, pageSource: readTree });
+      capture = await deps.startCapture(target, { onEvent, pageSource: readTree });
     } catch (error: any) {
       failure ||= String(error?.message ?? error);
     }

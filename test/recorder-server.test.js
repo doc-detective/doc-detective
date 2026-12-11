@@ -1,6 +1,7 @@
 // The editor's local server (ADR 01270).
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import http from "node:http";
 import os from "node:os";
 import path from "node:path";
 
@@ -38,6 +39,42 @@ describe("recorder editor server", function () {
     const res = await api("/api/state", { token: "\u00f1".repeat(editor.token.length) });
     assert.equal(res.status, 403);
     assert.equal((await api("/api/state")).status, 200);
+  });
+
+  it("refuses cross-origin API calls even with the token", async function () {
+    const { port } = new URL(editor.url);
+    const own = `http://127.0.0.1:${port}`;
+    // Raw requests, so the test controls the Host, Origin, and Sec-Fetch-Site headers.
+    const call = (headers) =>
+      new Promise((resolve, reject) => {
+        const req = http.request(
+          { host: "127.0.0.1", port, path: "/api/state", headers: { "x-dd-token": editor.token, ...headers } },
+          (res) => {
+            res.resume();
+            resolve(res.statusCode);
+          }
+        );
+        req.on("error", reject);
+        req.end();
+      });
+    for (const headers of [
+      { origin: "http://evil.example" },
+      { origin: "null" },
+      { "sec-fetch-site": "cross-site" },
+      { "sec-fetch-site": "same-site" },
+      { host: "evil.example" },
+      { host: `localhost:${port}` },
+    ])
+      assert.equal(await call(headers), 403, JSON.stringify(headers));
+    for (const headers of [{}, { origin: own, "sec-fetch-site": "same-origin" }, { "sec-fetch-site": "none" }])
+      assert.equal(await call(headers), 200, JSON.stringify(headers));
+  });
+
+  it("sends no referrer from its pages", async function () {
+    for (const path of ["/", "/host.js", "/api/state"]) {
+      const res = path.startsWith("/api/") ? await api(path) : await fetch(new URL(path, editor.url));
+      assert.equal(res.headers.get("referrer-policy"), "no-referrer", path);
+    }
   });
 
   it("refuses a body over 1 MB with 413", async function () {
