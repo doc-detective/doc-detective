@@ -10,18 +10,18 @@ decision-makers: doc-detective maintainers
 
 `concurrentRunners` parallelizes a run inside one process on one machine. Past a point, one machine
 runs out of CPU, memory, browser instances, or display surfaces, and more runners stop helping.
-Test tools such as Vitest and Playwright solve the next step with sharding: N CI jobs each take a
+Test tools such as Vitest and Playwright solve the next step with sharding. N CI jobs each take a
 fixed, non-overlapping slice of the same suite, chosen by `--shard <index>/<total>`.
 
 Doc Detective has no such option. This repo works around it by hand: the fixture workflow splits
 `test/core-artifacts/` into directory bundles, one job per bundle
 ([ADR 01022](01022-parallel-feature-fixture-jobs.md), [ADR 01048](01048-reduce-pr-gate-latency.md)).
-That split is static, uneven, and has to be maintained by editing workflow YAML whenever a directory
-is added. Users with large doc sets (CUJ P3, "Orchestrate distributed runs") have the same problem
-and no way to solve it without restructuring their docs into folders.
+That split is static and uneven. It has to be maintained by editing workflow YAML whenever a
+directory is added. Users with large doc sets (CUJ P3, "Orchestrate distributed runs") have the same
+problem. They can't solve it without restructuring their docs into folders.
 
-How should one suite be divided across several machines, so that each shard runs a deterministic,
-disjoint slice and together the shards run everything exactly once?
+How should one suite be divided across several machines? Each shard should run a deterministic,
+disjoint slice, and together the shards should run everything exactly once.
 
 ## Decision Drivers
 
@@ -45,8 +45,8 @@ disjoint slice and together the shards run everything exactly once?
 
 ## Decision Outcome
 
-Chosen option: **A**, because it's deterministic from the checkout alone, balances spec counts to
-within one, and keeps a spec's tests, contexts, and shared state together on one machine. B splits
+Chosen option: **A**. It's deterministic from the checkout alone, and it balances spec counts to
+within one. It also keeps a spec's tests, contexts, and shared state together on one machine. B splits
 specs whose tests depend on each other. C balances worse at small counts. D needs a timing store
 and can be layered on later without changing the interface. E is what this decision replaces.
 
@@ -77,7 +77,7 @@ and can be layered on later without changing the interface. E is what this decis
    shard, while a matrix wider than the suite doesn't.
 6. **Every path shards.** The local runner, a run sent to the Doc Detective API
    (`integrations.docDetectiveApi`), and `--dry-run` all apply the same slice. A dry run with
-   `--shard` reports the `shard` object, so a CI planning step can read the run's spec count from
+   `--shard` reports the `shard` object. A CI planning step can read the run's spec count from
    `shard.runSpecs` before choosing how many shards to start.
 7. **Same checkout, same platform.** A shard set assumes every shard sees the same files and the same
    resolved config. A matrix that also varies OS runs one full shard set per OS, so `runOn` gating
@@ -218,8 +218,8 @@ object. No new exports.
 * Good: the fixture workflow can replace hand-maintained directory bundles with N even shards.
 * Good: no coordination service; each shard is a plain run.
 * Good: unsharded runs are unchanged.
-* Bad: `beforeAll`/`afterAll` run once per shard, so setup that must happen exactly once (seeding a
-  shared database, say) has to move out of Doc Detective into a CI job that runs before the matrix.
+* Bad: `beforeAll`/`afterAll` run once per shard. Setup that must happen exactly once, such as
+  seeding a shared database, has to move into a CI job that runs before the matrix.
   The docs must say this plainly.
 * Bad: balance is by spec count, not duration. One very long spec still makes its shard the slowest.
 * Neutral: a shard on its own is a partial result. A whole-run verdict needs `doc-detective merge`
@@ -228,9 +228,9 @@ object. No new exports.
 
 ### Confirmation
 
-* Unit: the partition helper in `src/core/utils.ts`. For a list of specs and every `total` from 1 to
-  the list length + 2, the shards are disjoint, their union is the input, their sizes differ by at
-  most 1, and the result doesn't depend on input order.
+* Unit: the partition helper in `src/core/utils.ts`, for a list of specs and every `total` from 1 to
+  the list length + 2. The shards are disjoint, and their union is the input. Their sizes differ by
+  at most 1, and the result doesn't depend on input order.
 * Unit: `--shard` parsing and the `setConfig` override, per the
   [TDD cycle per flag](../CLAUDE.md#tdd-cycle-per-flag); schema positive and negative cases in
   `src/common/test/validate.test.js`.
@@ -238,8 +238,8 @@ object. No new exports.
   before sharding; the empty-shard path exits `0` with the skip line; an empty run still exits `2`.
 * CLI contract in `test/cli-contract.test.js`: each usage error's stderr line and exit code.
 * Fixture: `test/core-artifacts/cli/shard.spec.json`, in the existing `cli` group. It writes a small
-  suite with a `beforeAll` spec, runs every shard of it through the real CLI, and checks that each
-  spec ran exactly once and setup ran on every shard. It also checks the empty-shard exit `0` and
+  suite with a `beforeAll` spec and runs every shard of it through the real CLI. It checks that each
+  spec ran exactly once and that setup ran on every shard. It also checks the empty-shard exit `0` and
   the out-of-range exit `2`.
 
 ### Documentation impact
