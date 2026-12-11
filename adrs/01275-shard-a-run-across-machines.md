@@ -60,7 +60,10 @@ and can be layered on later without changing the interface. E is what this decis
    file. The spec file is the one the spec came from, even when its `contentPath` names another page. A spec downloaded from a URL is read from a copy in a random per-run folder. Its tie
    breaks on its download's file name instead, which every shard computes the same. A downloaded spec
    with no `specId` gets one generated from its URL, not its download path, which holds the
-   machine's temp folder. Spec *i*
+   machine's temp folder. Only the URL's origin and path appear in that ID. A URL with a query or
+   fragment adds `~` and the first 12 hex characters of the SHA-256 of the URL without its
+   credentials. So `?variant=a` and `?variant=b` stay apart, while credentials and query values
+   never appear in the ID. Spec *i*
    (0-based) in that order goes to shard `(i mod total) + 1`. `specId` defaults to a
    value derived from the file path ([detectTests.ts](../src/core/detectTests.ts)), so the order
    doesn't depend on directory-listing order, which differs by OS.
@@ -167,7 +170,7 @@ When `shard` is set, the results JSON gains a top-level object. Unsharded result
 | `shard.specs` | Main-phase specs this shard ran. |
 | `shard.runSpecs` | Main-phase specs in the whole filtered run, across all shards. |
 | `shard.specKeys` | One key per main-phase spec this shard ran, as `<source>#<specId>`. For a local spec, `<source>` is the spec file's path relative to the working directory, with `/` separators. For a downloaded spec, it's the download's file name, which the tie-break also uses. It names the spec's own file, not a page its `contentPath` points at. It's empty for a spec with no file. Every machine gives a spec the same key. |
-| `shard.specDigests` | Each `specKeys` entry's content digest, in the same order. It's the hex SHA-256 of the spec file's text. A leading byte-order mark is dropped and CRLF reads as LF, so Windows and Linux checkouts agree. It's empty for a spec with no file, or one whose file couldn't be read, which the run logs at debug level. Its key still names that file, so `runKey` still differs from a readable copy's. |
+| `shard.specDigests` | Each `specKeys` entry's content digest, in the same order. It's the hex SHA-256 of the spec file's text, as the run parsed it. A later edit to the file doesn't change it. A leading byte-order mark is dropped and CRLF reads as LF, so Windows and Linux checkouts agree. It's empty for a spec with no file, or one whose file couldn't be read, which the run logs at debug level. Its key still names that file, so `runKey` still differs from a readable copy's. |
 | `shard.runKey` | The whole filtered run's identity. It's the full hex SHA-256 of `JSON.stringify` of the run's `[key, digest]` pairs, sorted by code unit. It covers which main specs the run has, by source and `specId`, and each spec file's content. Every shard of one run reports the same value. It doesn't cover the config. A run the filters emptied has empty lists and the hash of `[]`. |
 
 `specKeys` and `runKey` let a consumer, such as `doc-detective merge`, tell one run's shards from a
