@@ -207,7 +207,8 @@ async function runTestsHandler(args: any) {
   // orchestration-API report-back path. `--output` gets the plan too.
   if (config.dryRun) {
     writeResultsFile(config.output, results);
-    if (results?.specs?.length > 0) {
+    // An empty shard of a non-empty run still has a plan: its `shard` object.
+    if (results?.specs?.length > 0 || results?.shard?.runSpecs > 0) {
       console.log(JSON.stringify(results, null, 2));
     } else if (config.exitOnFail !== false) {
       // Dry runs silence logs to keep stdout clean, so say why there's no plan.
@@ -251,7 +252,7 @@ async function runTestsHandler(args: any) {
   // A bare command in the wrong folder is the likeliest first-run mistake.
   const testCounts: number[] = Object.values(results?.summary?.tests ?? {});
   const nothingRan = testCounts.every((count) => count === 0);
-  if (nothingRan && !args.input && !args.inputs?.length && logLevelEnabled("info", config)) {
+  if (nothingRan && !results?.shard && !args.input && !args.inputs?.length && logLevelEnabled("info", config)) {
     diag("No tests found here. Point at your docs with `doc-detective -i <path>`, or see `doc-detective --help`.");
   }
 

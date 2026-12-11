@@ -1,7 +1,17 @@
 import { setConfig, applyCiAutoRecordDefault, getAvailableApps } from "./config.js";
 import { detectTests } from "./detectTests.js";
 import { resolveTests } from "./resolveTests.js";
-import { log, cleanTemp, applyVerifiedMarkers, applyBadgeAnchoredTests, deepMerge, replaceEnvs } from "./utils.js";
+import {
+  log,
+  cleanTemp,
+  applyVerifiedMarkers,
+  applyBadgeAnchoredTests,
+  deepMerge,
+  replaceEnvs,
+  parseShard,
+  selectShard,
+  selectSpecsForRun,
+} from "./utils.js";
 import { beginRunMasking, looksSecret, maskDeep, maskedVariableNames, registerEnvValue, setPublicVariables } from "./masking.js";
 import {
   runSpecs,
@@ -163,11 +173,15 @@ async function runTestsAndReport(config: any, options: any) {
     Boolean(!process.env.DOC_DETECTIVE_API && c?.integrations?.docDetectiveApi?.apiKey);
   let willRunViaApi = false;
 
+  // The schema checks `shard`'s shape; index ≤ total is checked here, before
+  // detection, so a bad value fails fast (ADR 01275).
   if (resolvedTests) {
+    if (effectiveConfig.shard) parseShard(effectiveConfig.shard);
     startTelemetry(effectiveConfig);
     willRunViaApi = runsViaApi(effectiveConfig);
   } else {
     effectiveConfig = await setConfig({ config, detectApps: false });
+    if (effectiveConfig.shard) parseShard(effectiveConfig.shard);
     startTelemetry(effectiveConfig);
     willRunViaApi = runsViaApi(effectiveConfig);
     resolvedTests = await detectAndResolveFromConfig(effectiveConfig, {
@@ -217,10 +231,21 @@ async function runTestsAndReport(config: any, options: any) {
     // `_`-prefixed bookkeeping on the config and specs stays out of it. Users
     // can't write such keys there: both objects reject unknown keys.
     const publicKeys = (node: any) => Object.fromEntries(Object.entries(node ?? {}).filter(([key]) => !key.startsWith("_")));
+    // A sharded plan holds this shard's slice of the filtered specs, as the
+    // run would (ADR 01275). An unsharded plan is unchanged.
+    let planSpecs = resolvedTests.specs;
+    let shard: any;
+    if (resolvedTests.config?.shard) {
+      const { index, total } = parseShard(resolvedTests.config.shard);
+      const selected = selectShard(selectSpecsForRun(planSpecs, resolvedTests.config), { index, total });
+      planSpecs = selected.slice === 0 ? [] : selected.specs;
+      shard = { index, total, specs: selected.slice, runSpecs: selected.runSpecs };
+    }
     return maskDeep({
       ...resolvedTests,
       config: publicKeys(resolvedTests.config),
-      specs: resolvedTests.specs.map(publicKeys),
+      specs: planSpecs.map(publicKeys),
+      ...(shard && { shard }),
     });
   }
 
