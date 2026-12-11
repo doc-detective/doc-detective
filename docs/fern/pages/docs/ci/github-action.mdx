@@ -353,7 +353,7 @@ Every shard job can pass while a shard is missing, for example when a job crashe
       - run: npx doc-detective@latest merge results --output results.json
 ```
 
-`merge` checks that the files come from one run and that every shard ran exactly once. A missing or repeated shard, or shards from different checkouts, exit `2` with a message that names the problem. The merged result has the same shape as a single run's. It goes through the same reporters, `--output`, verdict, and exit codes as a run, so it exits `0` when nothing failed and `1` when a spec failed. Gate the workflow on this job to get one verdict for the whole run. `--reporters`, `--output-dir`, and `--fail-on` work as they do in a run.
+`merge` checks that the files come from one run, by their `shard.total` and `shard.runKey`, that every shard ran exactly once, that no spec ran in two shards, and that together the shards ran every spec in the run. A missing or repeated shard, shards from different checkouts, configs, or filters, or a malformed results file exit `2` with a message that names the problem. The merged result has the same shape as a single run's. It goes through the same reporters, `--output`, verdict, and exit codes as a run, so it exits `0` when nothing failed and `1` when a spec failed. Gate the workflow on this job to get one verdict for the whole run. `--reporters`, `--output-dir`, and `--fail-on` work as they do in a run.
 
 Pass `merge` a folder rather than `results/*.json`. Windows shells don't expand the glob, and a folder works everywhere. See [`merge`](/reference/cli#merge) in the CLI reference.
 
