@@ -52,15 +52,21 @@ export async function mergeHandler(paths: string[], argv: Record<string, any>) {
   const config: any = await setConfig({ configPath: discoverConfigPath(args), args });
   // A failed check throws, so nothing is written; the CLI prints it and exits 2.
   const files = resultFiles(paths);
+  const runDir = getRunOutputDir(config, { create: false });
   const merged = mergeShardResults(files.map(readResults), {
     paths: files,
     warn: (message) => logLevelEnabled("warning", config) && diag(message),
+    runDir,
   });
-  const runDir = getRunOutputDir(config, { create: false });
+  // The checks passed, so the merged run gets its folder. The run folder
+  // reporter archives into it, and `runDir` in the results names it.
+  fs.mkdirSync(runDir, { recursive: true });
   const results = { runId: path.basename(runDir), runDir, ...merged };
   const { total } = results.shards;
   log(`Merged ${total} of ${total} shards: ${countLine(results.summary)}.`, "info", config);
 
-  await publishResults(config, results, "merge");
+  // Named as a run names its results, so the run folder holds
+  // `testResults.json`, which `--compare-to` and `previous` read.
+  await publishResults(config, results, "runTests");
   finishRun(config, results);
 }

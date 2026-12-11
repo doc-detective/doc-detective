@@ -1,5 +1,7 @@
 // Combine a shard set's results into one report (ADR 01276). Pure: file
 // reading, reporters, and the exit code stay in the `merge` command.
+import path from "node:path";
+import { shardRunKey } from "../core/utils.js";
 
 const PREFIX = "Couldn't merge results:";
 const LEVELS = ["specs", "tests", "contexts", "steps"] as const;
@@ -7,7 +9,12 @@ const COUNTS = ["pass", "fail", "warning", "skipped"] as const;
 
 const isCount = (value: any) => Number.isInteger(value) && value >= 0;
 const isShard = (shard: any) =>
-  shard && typeof shard === "object" && [shard.index, shard.total, shard.specs, shard.runSpecs].every(isCount);
+  shard &&
+  typeof shard === "object" &&
+  [shard.index, shard.total, shard.specs, shard.runSpecs].every(isCount) &&
+  Array.isArray(shard.specKeys) &&
+  shard.specKeys.every((key: any) => typeof key === "string") &&
+  typeof shard.runKey === "string";
 
 function fail(message: string): never {
   throw new Error(`${PREFIX} ${message}`);
@@ -19,14 +26,60 @@ export interface MergeOptions {
   paths?: string[];
   // Receives the warning when the shards' comparisons can't be combined.
   warn?: (message: string) => void;
+  // The merged run's folder. Capture paths relative to each shard's `runDir`
+  // are rewritten relative to it.
+  runDir?: string;
 }
 
-export function mergeShardResults(reports: any[], { paths, warn }: MergeOptions = {}): any {
+// A step's `autoScreenshotPath` and a context's `autoRecording.recordingPath`
+// are relative to their run's `runDir`. Rewrite them relative to `to`, leaving
+// absent or absolute paths alone. Returns copies; the input isn't changed.
+function rebaseCaptures(spec: any, from: unknown, to?: string): any {
+  if (!to || typeof from !== "string" || !Array.isArray(spec?.tests)) return spec;
+  const rebase = (p: any) =>
+    typeof p === "string" && p.length > 0 && !path.isAbsolute(p) && !/^[A-Za-z]:/.test(p)
+      ? path.relative(to, path.resolve(from, p)).split(path.sep).join("/")
+      : p;
+  const step = (s: any) => (s && "autoScreenshotPath" in s ? { ...s, autoScreenshotPath: rebase(s.autoScreenshotPath) } : s);
+  const context = (c: any) => {
+    if (!c || typeof c !== "object") return c;
+    const out = { ...c };
+    if (Array.isArray(c.steps)) out.steps = c.steps.map(step);
+    if (c.autoRecording && "recordingPath" in c.autoRecording) {
+      out.autoRecording = { ...c.autoRecording, recordingPath: rebase(c.autoRecording.recordingPath) };
+    }
+    return out;
+  };
+  return {
+    ...spec,
+    tests: spec.tests.map((test: any) =>
+      Array.isArray(test?.contexts) ? { ...test, contexts: test.contexts.map(context) } : test
+    ),
+  };
+}
+
+export function mergeShardResults(reports: any[], { paths, warn, runDir }: MergeOptions = {}): any {
   const name = (i: number) => (paths?.[i] ? `\`${paths[i]}\`` : `report ${i + 1}`);
   if (!Array.isArray(reports) || reports.length === 0) fail("there are no results to merge.");
 
   reports.forEach((report, i) => {
     if (!isShard(report?.shard)) fail(`${name(i)} isn't a sharded results file. Run with \`--shard\` to make one.`);
+    const { index, total } = report.shard;
+    if (total < 1 || index < 1 || index > total) {
+      fail(
+        `${name(i)} reports shard \`${index}/${total}\`, but a shard's index runs from 1 to its total, and the total is at least 1.`
+      );
+    }
+    // A missing or null count is 0; anything else must be a whole number.
+    const counts = [
+      ...LEVELS.flatMap((level) => COUNTS.map((key) => [`summary.${level}.${key}`, report.summary?.[level]?.[key]])),
+      ...["new", "existing", "fixed"].map((key) => [`comparison.summary.${key}`, report.comparison?.summary?.[key]]),
+    ];
+    for (const [field, value] of counts) {
+      if (value != null && !isCount(value)) {
+        fail(`${name(i)} has a \`${field}\` of \`${JSON.stringify(value)}\`, not a whole number.`);
+      }
+    }
   });
 
   // The total most files agree on is the set's; the first file off it is named.
@@ -38,11 +91,10 @@ export function mergeShardResults(reports: any[], { paths, warn }: MergeOptions 
     fail(`${name(odd)} is from a ${reports[odd].shard.total}-shard run, but the others are from a ${total}-shard run.`);
   }
 
-  const runSpecs = [...new Set(reports.map((report) => report.shard.runSpecs))];
-  if (runSpecs.length > 1) {
-    fail(
-      `the shards report ${runSpecs[0]} and ${runSpecs[1]} specs for the whole run, so they ran on different checkouts or configs.`
-    );
+  // Every shard of one run reports the same `runKey` (ADR 01275).
+  const other = reports.findIndex((report) => report.shard.runKey !== reports[0].shard.runKey);
+  if (other !== -1) {
+    fail(`${name(0)} and ${name(other)} come from different runs (different specs, checkout, or config).`);
   }
 
   const byIndex = new Map<number, number>();
@@ -55,27 +107,21 @@ export function mergeShardResults(reports: any[], { paths, warn }: MergeOptions 
     if (!byIndex.has(index)) fail(`shard \`${index}/${total}\` is missing.`);
   }
   const ordered = [...reports].sort((a, b) => a.shard.index - b.shard.index);
-  const ids = (report: any) => new Set<string>((report.specs ?? []).map((spec: any) => spec?.specId));
 
-  // Results don't mark a spec's phase, so a spec in every shard that ran
-  // anything is taken as `beforeAll` or `afterAll`, which run on every shard.
-  // ponytail: a main spec duplicated into every shard slips past this check;
-  // stamp the phase on each spec's results if that needs catching.
-  const ran = ordered.filter((report) => report.specs?.length > 0);
-  const everywhere = ran.length > 1 ? [...ids(ran[0])].filter((id) => ran.every((r) => ids(r).has(id))) : [];
+  // Each main spec runs on exactly one shard. Setup and teardown specs have no
+  // keys, so they're never mistaken for an overlap.
   const seen = new Map<string, number>();
-  for (const report of ran) {
-    for (const id of ids(report)) {
-      if (everywhere.includes(id)) continue;
-      if (seen.has(id)) fail(`spec \`${id}\` ran in shards ${seen.get(id)} and ${report.shard.index}.`);
-      seen.set(id, report.shard.index);
+  for (const report of ordered) {
+    for (const key of report.shard.specKeys) {
+      if (seen.has(key)) fail(`spec \`${key}\` ran in shards ${seen.get(key)} and ${report.shard.index}.`);
+      seen.set(key, report.shard.index);
     }
   }
-
-  const sum = ordered.reduce((n, report) => n + report.shard.specs, 0);
-  if (sum !== runSpecs[0]) {
-    fail(`the shards ran ${sum} spec${sum === 1 ? "" : "s"}, but the run has ${runSpecs[0]}.`);
+  // Together the shards ran exactly the run's specs.
+  if (shardRunKey([...seen.keys()]) !== reports[0].shard.runKey) {
+    fail("the shards' specs don't add up to their run. Merge every shard's results from the same run.");
   }
+  const ran = ordered.filter((report) => report.specs?.length > 0);
 
   const summary: any = {};
   for (const level of LEVELS) {
@@ -104,11 +150,11 @@ export function mergeShardResults(reports: any[], { paths, warn }: MergeOptions 
   return {
     startedAt: ordered.map((report) => report.startedAt).filter(Boolean).sort()[0],
     environment: ordered[0].environment,
-    shards: { total, merged: ordered.map((report) => report.shard.index), runSpecs: runSpecs[0] },
+    shards: { total, merged: ordered.map((report) => report.shard.index), runSpecs: seen.size },
     summary,
     ...(comparison && { comparison }),
     specs: ordered.flatMap((report) =>
-      (report.specs ?? []).map((spec: any) => ({ ...spec, shardIndex: report.shard.index }))
+      (report.specs ?? []).map((spec: any) => ({ ...rebaseCaptures(spec, report.runDir, runDir), shardIndex: report.shard.index }))
     ),
     ...(durations.length > 0 && { durationMs: Math.max(...durations) }),
   };
