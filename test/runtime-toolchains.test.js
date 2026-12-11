@@ -288,6 +288,47 @@ describe("runtime/toolchains", function () {
     assert.ok(!fs.existsSync(goDir()));
   });
 
+  // Windows briefly locks files a process just ran (antivirus, the indexer),
+  // so moving the verified copy into place can fail with EPERM for a moment.
+  const lockedFor = (failures, code = "EPERM") => {
+    const tries = { count: 0 };
+    const rename = (from, to) => {
+      tries.count++;
+      if (tries.count <= failures) throw Object.assign(new Error(`${code}: operation not permitted, rename '${from}' -> '${to}'`), { code });
+      fs.renameSync(from, to);
+    };
+    return { rename, tries };
+  };
+
+  for (const code of ["EPERM", "EBUSY", "EACCES"]) {
+    it(`retries moving the install into place while Windows holds it (${code})`, async function () {
+      const { rename, tries } = lockedFor(3, code);
+      const { deps } = makeDeps({ rename });
+      const go = await resolveToolchain("go", opts(deps));
+      assert.equal(tries.count, 4);
+      assert.equal(go.commands.go, path.join(goDir(), "bin", "go"));
+      assert.deepEqual(fs.readdirSync(path.join(cacheDir, "tools", "go")), ["1.27.4"]);
+    });
+  }
+
+  it("gives up moving the install into place after about 2 seconds", async function () {
+    const { rename, tries } = lockedFor(Infinity);
+    const { deps } = makeDeps({ rename });
+    const started = Date.now();
+    await assert.rejects(resolveToolchain("go", opts(deps)), { code: "EPERM", message: /^EPERM: operation not permitted, rename/ });
+    assert.ok(tries.count > 1 && tries.count < 10, `tried ${tries.count} times`);
+    assert.ok(Date.now() - started < 5000);
+    // Nothing is left behind: no side folder, no half-moved install.
+    assert.deepEqual(fs.readdirSync(path.join(cacheDir, "tools", "go")), []);
+  });
+
+  it("doesn't retry a rename that fails for another reason", async function () {
+    const { rename, tries } = lockedFor(Infinity, "ENOSPC");
+    const { deps } = makeDeps({ rename });
+    await assert.rejects(resolveToolchain("go", opts(deps)), { code: "ENOSPC" });
+    assert.equal(tries.count, 1);
+  });
+
   it("raises a recognizable error when there's no pin for the platform", async function () {
     const { deps } = makeDeps();
     await assert.rejects(resolveToolchain("go", opts(deps, { platform: "darwin", arch: "arm64" })), (error) => {
