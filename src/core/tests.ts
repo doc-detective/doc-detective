@@ -1543,7 +1543,7 @@ function emptyReport(runStart = Date.now()) {
 function shardSpecs(specs: any[], config: any): { specs: any[]; shard?: any; empty?: boolean } {
   if (!config?.shard) return { specs };
   const { index, total } = parseShard(config.shard);
-  const selected = selectShard(specs, { index, total });
+  const selected = selectShard(specs, { index, total }, config._remoteFiles);
   const shard = { index, total, specs: selected.mainCount, runSpecs: selected.runSpecs };
   const n = (count: number) => `${count} spec${count === 1 ? "" : "s"}`;
   if (shard.specs === 0 && shard.runSpecs > 0) {
