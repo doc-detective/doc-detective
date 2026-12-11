@@ -484,6 +484,135 @@ describe("CLI contract", function () {
     });
   });
 
+  // ADR 01276: merge a shard set into one result.
+  describe("merge", function () {
+    const counts = (pass = 0) => ({ pass, fail: 0, warning: 0, skipped: 0 });
+    // A shard's results file, written by hand, with one main spec per ID.
+    const writeShard = (name, index, total, ids, runSpecs = total) =>
+      fs.writeFileSync(
+        path.join(cwd, name),
+        JSON.stringify({
+          shard: { index, total, specs: ids.length, runSpecs },
+          summary: { specs: counts(ids.length), tests: counts(ids.length), contexts: counts(), steps: counts() },
+          specs: ids.map((specId) => ({ specId, tests: [] })),
+        })
+      );
+    const abs = (name) => path.resolve(cwd, name);
+    const refuses = (args, message) => {
+      const r = run(["merge", ...args, "-o", "merged.json"]);
+      expect(r.status, r.stdout + r.stderr).to.equal(2);
+      expect(r.stderr).to.include(message);
+      expect(fs.existsSync(path.join(cwd, "merged.json"))).to.equal(false);
+    };
+
+    it("refuses no paths with commander's missing-argument error", function () {
+      const r = run(["merge"]);
+      expect(r.status, r.stdout + r.stderr).to.equal(2);
+      expect(r.stderr).to.include("error: missing required argument 'paths'");
+    });
+
+    it("refuses a path that doesn't exist", function () {
+      refuses(["nope.json"], `Couldn't read \`${abs("nope.json")}\`: it doesn't exist.`);
+    });
+
+    it("refuses a file that isn't JSON", function () {
+      fs.writeFileSync(path.join(cwd, "bad.json"), "{");
+      refuses(["bad.json"], `Couldn't read \`${abs("bad.json")}\`: it isn't valid JSON.`);
+    });
+
+    it("refuses a folder with no `.json` files", function () {
+      fs.mkdirSync(path.join(cwd, "results"));
+      refuses(["results"], `Couldn't merge results: \`${abs("results")}\` has no \`.json\` files.`);
+    });
+
+    it("refuses results that aren't sharded", function () {
+      fs.writeFileSync(path.join(cwd, "old.json"), JSON.stringify({ summary: {}, specs: [] }));
+      refuses(
+        ["old.json"],
+        `Couldn't merge results: \`${abs("old.json")}\` isn't a sharded results file. Run with \`--shard\` to make one.`
+      );
+    });
+
+    it("refuses shards from runs with different totals", function () {
+      writeShard("s1.json", 1, 2, ["a"]);
+      writeShard("s2.json", 2, 2, ["b"]);
+      writeShard("s3.json", 3, 3, ["c"]);
+      refuses(
+        ["s1.json", "s2.json", "s3.json"],
+        `Couldn't merge results: \`${abs("s3.json")}\` is from a 3-shard run, but the others are from a 2-shard run.`
+      );
+    });
+
+    it("refuses an index that appears twice", function () {
+      writeShard("s1.json", 1, 2, ["a"]);
+      writeShard("again.json", 1, 2, ["b"]);
+      refuses(
+        ["s1.json", "again.json"],
+        `Couldn't merge results: shard \`1/2\` appears twice, in \`${abs("s1.json")}\` and \`${abs("again.json")}\`.`
+      );
+    });
+
+    it("refuses a set with a shard missing, read from a folder", function () {
+      fs.mkdirSync(path.join(cwd, "results"));
+      writeShard(path.join("results", "s1.json"), 1, 3, ["a"]);
+      writeShard(path.join("results", "s2.json"), 2, 3, ["b"]);
+      refuses(["results"], "Couldn't merge results: shard `3/3` is missing.");
+    });
+
+    it("refuses shards that disagree on the run's spec count", function () {
+      writeShard("s1.json", 1, 2, ["a"], 2);
+      writeShard("s2.json", 2, 2, ["b"], 3);
+      refuses(
+        ["s1.json", "s2.json"],
+        "Couldn't merge results: the shards report 2 and 3 specs for the whole run, so they ran on different checkouts or configs."
+      );
+    });
+
+    it("refuses a spec that ran in two shards", function () {
+      writeShard("s1.json", 1, 3, ["a"]);
+      writeShard("s2.json", 2, 3, ["a"]);
+      writeShard("s3.json", 3, 3, ["c"]);
+      refuses(["s1.json", "s2.json", "s3.json"], "Couldn't merge results: spec `a` ran in shards 1 and 2.");
+    });
+
+    it("refuses shards whose spec counts don't add up", function () {
+      writeShard("s1.json", 1, 2, ["a"], 3);
+      writeShard("s2.json", 2, 2, ["b"], 3);
+      refuses(["s1.json", "s2.json"], "Couldn't merge results: the shards ran 2 specs, but the run has 3.");
+    });
+
+    // Real shard results from the run, merged.
+    const runShards = () => {
+      for (const index of [1, 2]) {
+        const r = run(["-i", "pass.spec.json,fail.spec.json", "--shard", `${index}/2`, "-o", `s${index}.json`]);
+        expect(r.status, r.stdout + r.stderr).to.be.oneOf([0, 1]);
+      }
+    };
+
+    it("exits 1 when a merged spec failed, and writes one results file", function () {
+      runShards();
+      const r = run(["merge", "s2.json", "s1.json", "--output", "merged.json"]);
+      expect(r.status, r.stdout + r.stderr).to.equal(1);
+      expect(r.stderr).to.include("Merged 2 of 2 shards: 2 specs, 1 passed, 1 failed.\n");
+      expect(r.stdout.trim().split("\n").pop()).to.match(/1 of 2 tests failed/);
+      const merged = JSON.parse(fs.readFileSync(path.join(cwd, "merged.json"), "utf8"));
+      expect(merged.shards).to.deep.equal({ total: 2, merged: [1, 2], runSpecs: 2 });
+      expect(merged.specs.map((spec) => spec.shardIndex)).to.deep.equal([1, 2]);
+      expect(merged.shard).to.equal(undefined);
+      expect(validate({ schemaKey: "report_v3", object: merged }).valid).to.equal(true);
+    });
+
+    it("exits 0 when nothing failed, and 0 with --no-exit-on-fail", function () {
+      runShards();
+      expect(run(["merge", "s1.json", "s2.json", "--no-exit-on-fail"]).status).to.equal(0);
+      writeSpec("fail.spec.json", { runShell: "echo fixed" });
+      runShards();
+      const r = run(["merge", "s1.json", "s2.json"]);
+      expect(r.status, r.stdout + r.stderr).to.equal(0);
+      expect(r.stderr).to.include("Merged 2 of 2 shards: 2 specs, 2 passed.\n");
+    });
+  });
+
   describe("streams", function () {
     it("keeps logs off stdout", function () {
       const r = run(["-i", "pass.spec.json"]);

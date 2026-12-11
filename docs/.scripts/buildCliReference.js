@@ -284,7 +284,7 @@ function installSummary(subcommands) {
 }
 
 function buildPage(data) {
-  const { runFlags, audit, lsp, debug, installSubcommands, configSchema } = data;
+  const { runFlags, audit, lsp, debug, merge, installSubcommands, configSchema } = data;
 
   const negatable = negatableFlags(runFlags);
 
@@ -320,7 +320,7 @@ function buildPage(data) {
     "npx doc-detective [command] [options]",
     "```",
     "",
-    "A bare invocation with no command runs tests; the available commands are `run`, `audit`, `install`, `validate`, `lsp`, `debug`, and `help`. Use `--version` to print the installed version, and `--help` or `-h` to print usage. For one command's usage, add `--help` after it or name it after `help`, including nested commands (for example, `npx doc-detective help install browsers`). The CLI is strict: unknown flags cause an error instead of being ignored.",
+    "A bare invocation with no command runs tests; the available commands are `run`, `audit`, `install`, `validate`, `merge`, `lsp`, `debug`, and `help`. Use `--version` to print the installed version, and `--help` or `-h` to print usage. For one command's usage, add `--help` after it or name it after `help`, including nested commands (for example, `npx doc-detective help install browsers`). The CLI is strict: unknown flags cause an error instead of being ignored.",
     ""
   );
 
@@ -479,6 +479,23 @@ function buildPage(data) {
     ""
   );
 
+  // merge.
+  parts.push(
+    "### merge",
+    "",
+    escapeMdxBraces(merge.describe),
+    "",
+    "Each argument is a results file from a `--shard` run, or a folder whose `.json` files are all read. A folder works on Windows, where the shell doesn't expand `results/*.json`. Before writing anything, `merge` checks that the files come from one run and that every shard from `1` to the total appears exactly once. Any problem exits `2` and names the file or shard.",
+    "",
+    "The merged result has the same shape as an unsharded run's, with `shards` in place of `shard` and a `shardIndex` on each spec. It goes through the same reporters, `--output`, verdict line, and exit codes as a run. `merge` takes `--config`, `--output`, `--output-dir`, `--reporters`, `--fail-on`, `--no-exit-on-fail`, and the global flags, which work as they do in a run.",
+    "",
+    "```bash",
+    "npx doc-detective merge results --output results.json",
+    "npx doc-detective merge results -r junit --output-dir report --fail-on new",
+    "```",
+    ""
+  );
+
   // Exit codes.
   parts.push(
     "## Exit codes",
@@ -633,6 +650,8 @@ async function main() {
     options: readOptions(debugCommand, { except: runFlagNames }),
   };
 
+  const merge = { describe: prose(subcommand(program, "merge").description()) };
+
   const auditCommand = subcommand(program, "audit");
   const audit = {
     describe: prose(auditCommand.description()),
@@ -648,6 +667,7 @@ async function main() {
       audit,
       lsp,
       debug,
+      merge,
       installSubcommands,
       configSchema,
     })
