@@ -530,6 +530,25 @@ describe("CLI contract", function () {
       refuses(["bad.json"], `Couldn't read \`${abs("bad.json")}\`: it isn't valid JSON.`);
     });
 
+    it("names a folder read as a results file in words, not as bad JSON", function () {
+      fs.mkdirSync(path.join(cwd, "results", "inner.json"), { recursive: true });
+      refuses(["results"], `Couldn't read \`${abs(path.join("results", "inner.json"))}\`: it's a folder, not a file.`);
+    });
+
+    it("shows the comparison-mismatch warning at `-l error`", function () {
+      writeShard("s1.json", 1, 2, ["a"]);
+      writeShard("s2.json", 2, 2, ["b"]);
+      const file = path.join(cwd, "s1.json");
+      const results = JSON.parse(fs.readFileSync(file, "utf8"));
+      results.comparison = { previous: { runId: "old", path: "/old" }, summary: { new: 0, existing: 0, fixed: 0 } };
+      fs.writeFileSync(file, JSON.stringify(results));
+      const r = run(["merge", "s1.json", "s2.json", "-l", "error"]);
+      expect(r.status, r.stdout + r.stderr).to.equal(0);
+      expect(r.stderr).to.include(
+        "Warning: the shards compared against different earlier runs, so the merged results have no comparison."
+      );
+    });
+
     it("refuses a folder with no `.json` files", function () {
       fs.mkdirSync(path.join(cwd, "results"));
       refuses(["results"], `Couldn't merge results: \`${abs("results")}\` has no \`.json\` files.`);
