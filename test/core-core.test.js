@@ -3904,9 +3904,14 @@ describe("Sharding a run", function () {
   };
   const shell = (specId) => ({ specId, tests: [{ testId: `${specId}-test`, steps: [{ runShell: "echo ok" }] }] });
   const mainIds = (result) => result.specs.map((s) => s.specId).filter((id) => !["setup", "teardown"].includes(id));
-  // The counts; `specKeys` and `runKey` are checked on their own.
-  const counts = ({ specKeys, runKey, ...rest }) => rest;
-  const hashOf = (keys) => crypto.createHash("sha256").update(JSON.stringify([...keys].sort())).digest("hex");
+  // The counts; `specKeys`, `specDigests`, and `runKey` are checked on their own.
+  const counts = ({ specKeys, specDigests, runKey, ...rest }) => rest;
+  // `runKey`: the SHA-256 of the sorted `[key, digest]` pairs.
+  const hashOf = (keys, digests = []) =>
+    crypto
+      .createHash("sha256")
+      .update(JSON.stringify(keys.map((key, i) => [key, digests[i] ?? ""]).sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0))))
+      .digest("hex");
 
   beforeEach(function () {
     dir = fs.mkdtempSync(path.join(os.tmpdir(), "dd-shard-"));
@@ -3921,10 +3926,12 @@ describe("Sharding a run", function () {
     const afterAll = [write("teardown.json", shell("teardown"))];
     const seen = [];
     const keys = [];
+    const digests = [];
     const runKeys = new Set();
     for (const shard of ["1/2", "2/2"]) {
       const result = await runTests({ ...quiet, input, beforeAll, afterAll, shard });
       keys.push(...result.shard.specKeys);
+      digests.push(...result.shard.specDigests);
       runKeys.add(result.shard.runKey);
       const ids = result.specs.map((s) => s.specId);
       assert.equal(ids[0], "setup");
@@ -3935,8 +3942,8 @@ describe("Sharding a run", function () {
     assert.deepEqual(seen.sort(), ["a", "b", "c", "d", "e"]);
     // Each main spec's key once, and one run identity: the hash of them all.
     const rel = (id) => `${path.relative(process.cwd(), path.join(dir, `${id}.spec.json`)).split(path.sep).join("/")}#${id}`;
-    assert.deepEqual(keys.sort(), ["a", "b", "c", "d", "e"].map(rel).sort());
-    assert.deepEqual([...runKeys], [hashOf(keys)]);
+    assert.deepEqual([...keys].sort(), ["a", "b", "c", "d", "e"].map(rel).sort());
+    assert.deepEqual([...runKeys], [hashOf(keys, digests)]);
   });
 
   it("applies spec filters before sharding", async function () {
@@ -4025,6 +4032,36 @@ describe("Sharding a run", function () {
     const result = await runTests({ ...quiet, input, shard: "2/2" }, { installRuntime: async (packages) => installs.push(packages) });
     assert.deepEqual(counts(result.shard), { index: 2, total: 2, specs: 0, runSpecs: 1 });
     assert.deepEqual(installs, []);
+  });
+
+  it("keys two spec files that share a `specId` and a page apart", async function () {
+    const page = path.join(dir, "page.md");
+    fs.writeFileSync(page, "# Page\n");
+    const input = ["one", "two"].map((name) => write(`${name}.spec.json`, { ...shell("same"), contentPath: page }));
+    const keys = [];
+    for (const shard of ["1/2", "2/2"]) keys.push(...(await runTests({ ...quiet, input, shard, dryRun: true })).shard.specKeys);
+    const rel = (name) => `${path.relative(process.cwd(), path.join(dir, name)).split(path.sep).join("/")}#same`;
+    assert.deepEqual(keys.sort(), [rel("one.spec.json"), rel("two.spec.json")]);
+  });
+
+  it("digests each spec's file the same way every time, and a changed step changes `runKey`", async function () {
+    const file = write("a.spec.json", shell("a"));
+    const plan = async () => (await runTests({ ...quiet, input: [file], shard: "1/1", dryRun: true })).shard;
+    const first = await plan();
+    const again = await plan();
+    assert.match(first.specDigests[0], /^[0-9a-f]{64}$/);
+    assert.deepEqual(again.specDigests, first.specDigests);
+    assert.equal(again.runKey, first.runKey);
+    // A Windows checkout of the same file has CRLF line endings and the same digest.
+    fs.writeFileSync(file, JSON.stringify(shell("a"), null, 2).replace(/\n/g, "\r\n"));
+    const crlf = await plan();
+    fs.writeFileSync(file, JSON.stringify(shell("a"), null, 2));
+    assert.deepEqual((await plan()).specDigests, crlf.specDigests);
+    // A changed step keeps the key but changes the digest and the run's identity.
+    fs.writeFileSync(file, JSON.stringify({ specId: "a", tests: [{ testId: "a-test", steps: [{ runShell: "echo changed" }] }] }));
+    const changed = await plan();
+    assert.deepEqual(changed.specKeys, first.specKeys);
+    assert.notEqual(changed.runKey, first.runKey);
   });
 
   it("prints no running line when filters leave only a setup spec", async function () {

@@ -157,6 +157,7 @@ export {
   parseShard,
   selectShard,
   shardRunKey,
+  specFileDigest,
   shouldFailRun,
   runExitCode,
   summarizeSchemaErrors,
@@ -1439,7 +1440,7 @@ function parseShard(value: unknown): { index: number; total: number } {
 }
 
 // This shard's slice (ADR 01275). Main-phase specs are sorted by specId, then
-// absolute source path, then input position, and dealt out round-robin: spec i
+// the spec file's absolute path, then input position, and dealt out round-robin: spec i
 // goes to shard (i mod total) + 1. Setup and teardown specs run on every
 // shard. The result keeps input order. `mainCount` counts this shard's main specs;
 // `runSpecs` counts the whole run's. `remoteFiles` is detection's map from a
@@ -1453,9 +1454,12 @@ function selectShard(
   const main = specs
     .map((spec, position) => ({ spec, position }))
     .filter(({ spec }) => phaseOf(spec) === "main");
+  // The spec's own file, stamped at detection. `contentPath` can name a page
+  // the spec documents, so it's only the fallback, for specs built in code.
   const source = (spec: any) => {
-    if (typeof spec?.contentPath !== "string") return "";
-    const local = path.resolve(spec.contentPath);
+    const file = typeof spec?._specFile === "string" ? spec._specFile : spec?.contentPath;
+    if (typeof file !== "string") return "";
+    const local = path.resolve(file);
     const download = remoteFiles?.get(local);
     return download ? path.basename(download) : local;
   };
@@ -1480,14 +1484,37 @@ function selectShard(
     mainCount: mine.size,
     runSpecs: main.length,
     specKeys: dealt.map(({ spec }) => key(spec)),
-    runKey: shardRunKey(main.map(({ spec }) => key(spec))),
+    specDigests: dealt.map(({ spec }) => digest(spec)),
+    runKey: shardRunKey(
+      main.map(({ spec }) => key(spec)),
+      main.map(({ spec }) => digest(spec))
+    ),
   };
 }
 
+// A spec's content digest, stamped at detection from its file's bytes. A spec
+// with no file has none.
+const digest = (spec: any): string => (typeof spec?._specDigest === "string" ? spec._specDigest : "");
+
 // A sharded run's identity (ADR 01275): the hex SHA-256 of the JSON array of
-// its main specs' keys, sorted. Every shard of one run computes the same value.
-function shardRunKey(keys: string[]): string {
-  return crypto.createHash("sha256").update(JSON.stringify([...keys].sort())).digest("hex");
+// its main specs' `[key, digest]` pairs, sorted. Every shard of one run
+// computes the same value; a changed spec file changes it.
+function shardRunKey(keys: string[], digests: string[] = []): string {
+  const pairs = keys.map((key, i) => [key, digests[i] ?? ""]);
+  const compare = (a: string[], b: string[]) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : a[1] < b[1] ? -1 : a[1] > b[1] ? 1 : 0);
+  return crypto.createHash("sha256").update(JSON.stringify(pairs.sort(compare))).digest("hex");
+}
+
+// A spec file's content digest: the hex SHA-256 of its bytes, with a leading
+// BOM dropped and CRLF read as LF, so Windows and Linux checkouts of one file
+// agree. A file that can't be read has none.
+function specFileDigest(file: string): string {
+  try {
+    const text = fs.readFileSync(file, "utf8").replace(/^﻿/, "").replace(/\r\n/g, "\n");
+    return crypto.createHash("sha256").update(text).digest("hex");
+  } catch {
+    return "";
+  }
 }
 
 // The exitOnFail gate. Keys on summary.specs.fail — the roll-up equivalent of
