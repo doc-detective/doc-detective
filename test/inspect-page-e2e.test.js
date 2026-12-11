@@ -96,4 +96,49 @@ describe("describePage end to end", function () {
       server.close();
     }
   });
+
+  // Appium logs every command. Unread, its output fills the pipe and Appium
+  // stops answering, a hundred or so commands in.
+  it("keeps answering after hundreds of WebDriver commands", async function () {
+    this.timeout(120000);
+    this.retries(0);
+    const { runner, cleanup } = await getRunner({ headless: true });
+    try {
+      await runner.url(`data:text/html,${encodeURIComponent("<title>t</title><p>x</p>")}`);
+      for (let i = 0; i < 400; i++) assert.equal(await runner.getTitle(), "t");
+    } finally {
+      await cleanup();
+    }
+  });
+
+  // ADR 01271's password amendment: the step types the real keys; the test keeps record's variable.
+  it("types into a password field but keeps a variable in the test", async function () {
+    const { createEngine } = await import("../dist/recorder/inspect/engine.js");
+    const { createInspectSession } = await import("../dist/recorder/inspect/session.js");
+    const engine = await createEngine({ headless: true });
+    const session = createInspectSession({ engine, output: "unused.spec.json" });
+    const ok = async (request) => {
+      const response = await session.handle(request);
+      assert.equal(response.ok, true, JSON.stringify(response));
+      return response.result;
+    };
+    const page = `<!doctype html><body><input id="user"><input type="password" id="pw" data-testid="pw"></body>`;
+    const server = http.createServer((_req, res) => res.end(page));
+    await new Promise((r) => server.listen(0, "127.0.0.1", r));
+    try {
+      assert.equal((await session.open(`http://127.0.0.1:${server.address().port}/`)).ok, true);
+      assert.equal((await ok({ op: "do", step: { type: { keys: "kitten", elementId: "user" } } })).variables, undefined);
+      assert.deepEqual((await ok({ op: "do", step: { type: { keys: "hunter2", elementTestId: "pw" } } })).variables, ["PASSWORD"]);
+      // The page got the real keys.
+      assert.equal(await engine.execute("return document.getElementById('pw').value;", "chrome"), "hunter2");
+      const steps = (await ok({ op: "steps" })).tests[0].steps;
+      assert.deepEqual(steps.slice(1), [
+        { type: { keys: "kitten", elementId: "user" } },
+        { type: { keys: "$PASSWORD", elementTestId: "pw" } },
+      ]);
+    } finally {
+      await ok({ op: "close" });
+      server.close();
+    }
+  });
 });

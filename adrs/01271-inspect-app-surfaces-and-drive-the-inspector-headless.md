@@ -122,7 +122,7 @@ tree node, such as a bare wrapper, adds to `matches` but returns no row. So a `q
 finds right now. User-visible effect: text that only a hidden element repeats no longer counts
 twice. An `aria-label` counts every element with that accessible name, not only that attribute.
 A browser query by more than three classes finds elements. On an app, `elementClass` and a CSS
-`selector` answer with the runner's own refusal, and an XPath of any shape finds elements, not
+`selector` answer with the runner's own refusal. An XPath of any shape finds elements, not
 only the one `suggest` built.
 
 On an app surface, the browser-only actions (`goTo`, `checkLink`, `runBrowserScript`,
@@ -175,16 +175,57 @@ open.
 |---|---|---|
 | `start` | `surface`: a `startSurface` value | `{ "name" }`. The step joins the test. |
 | `tree` | `surface` (optional), `depth` (optional) | The element tree. `depth` counts levels from the top: `1` is the top-level nodes without children. |
-| `query` | `surface` (optional), any of `find`'s locator fields: `elementText`, `elementId`, `elementTestId`, `elementAria`, `elementClass`, `selector` | `[{ ref, matches, element }]` |
+| `query` | `surface` (optional), at least one of `find`'s locator fields: `elementText`, `elementId`, `elementTestId`, `elementAria`, `elementClass`, `selector` | `[{ ref, matches, element }]`. `matches` is how many elements the locator finds, as a `find` step would. It's the same on every row. |
 | `screenshot` | `surface` (optional) | `{ "path" }`, an absolute path to a PNG. |
 | `suggest` | `ref` | `{ locator, locators, groups }`, as in ADR 01270. |
-| `do` | `step`, `add` (default `true`) | `{ "status": "PASS", "index" }`. With `add: false` the step runs but isn't kept. |
+| `do` | `step`, `add` (default `true`) | `{ "status": "PASS", "index", "url", "title" }`. `url` and `title` are where the step left the page, so you can tell whether it navigated; a step on an app surface has neither. With `add: false` the step runs but isn't kept, and the result has no `index`. A kept `type` step into a password field also returns `variables`, as described under "Password fields". |
 | `steps` | none | The spec so far. |
-| `save` | `spec` (optional) | `{ "output", "steps" }`. Saves the given spec, or the one built so far. |
+| `save` | `spec` (optional) | `{ "output", "steps", "variables" }`. Saves the given spec, or the one built so far. `variables` lists the password variables the saved spec types, as `record --json` does. It's `[]` when there are none. |
 | `close` | none | `{}`. Closes every surface and exits 0. |
 
-End of stdin closes the session the same way. The Recorder window sends the same requests to the
+End of stdin closes the session the same way, with no response line. The Recorder window sends the same requests to the
 local server of ADR 01270, at `POST /api/inspect`, with the same token.
+
+#### Password fields
+
+Amendment, 2026-12-10. A `type` step keeps a password out of the test, as `record` does (ADR
+01272). The step runs with the keys the agent sent. The step the test keeps types a variable
+instead, named by `record`'s rules: the first password field types `$PASSWORD`, later ones a name
+from the field's `id` or name, and the same field on the same page keeps its variable.
+
+A field is a password field when the step's target is:
+
+- On a page, an `<input type="password">`. The target is the first element the step's locator
+  finds, by the runner's find, as `query` counts it. A `type` step with no locator targets the
+  focused element.
+- On a Windows app, an element whose UIA `IsPassword` is true. On an Android app, a node with
+  `password="true"`. A `type` step with no locator is kept as sent.
+- On macOS and iOS apps, nothing. `record` doesn't record those platforms, so their steps are kept
+  as sent.
+
+In the kept step, the typed text becomes the variable. Special keys such as `$ENTER$` stay where
+they were. A step that types no literal text, only special keys or `$NAME` variables, is kept as
+sent.
+
+```json
+{"id": 4, "op": "do", "step": {"type": {"keys": ["hunter2", "$ENTER$"], "elementTestId": "password-field"}}}
+{"id": 4, "ok": true, "result": {"status": "PASS", "index": 3, "url": "http://localhost:8092/", "title": "Kittens", "variables": ["PASSWORD"]}}
+{"id": 5, "op": "steps"}
+{"id": 5, "ok": true, "result": {"tests": [{"steps": [{"goTo": "http://localhost:8092/"}, "…", {"type": {"keys": ["$PASSWORD", "$ENTER$"], "elementTestId": "password-field"}}]}]}}
+{"id": 6, "op": "save"}
+{"id": 6, "ok": true, "result": {"output": "/work/inspection.spec.json", "steps": 4, "variables": ["PASSWORD"]}}
+```
+
+`variables` in a `do` result names the variable that step types. It's absent when the step typed
+no password. Under the Recorder window, saving prints `record`'s notice on stderr, even with
+`--quiet`, and `--json` output gains `variables`:
+
+| When | Message | Where | Exit |
+|---|---|---|---|
+| The saved test types one password variable | ``Set `PASSWORD` before you run the test. The recording kept no password, so its step types that variable. Set it in your shell or in the project's `.env` file.`` | stderr | 0 |
+| More than one | ``Set `PASSWORD` and `CONFIRM_PASSWORD` before you run the test. The recording kept no passwords, so their steps type those variables. Set them in your shell or in the project's `.env` file.`` | stderr | 0 |
+
+`--stdio` prints no notice: the `save` result's `variables` carries the same names.
 
 #### Messages
 
@@ -198,6 +239,7 @@ Messages on stdout are protocol responses. Messages on stderr are the CLI's.
 | A line isn't JSON | `Couldn't read the request: it isn't JSON.` | response, `id` null | none |
 | Unknown `op` | ``Couldn't run `<op>`: it isn't an operation. Use `start`, `tree`, `query`, `screenshot`, `suggest`, `do`, `steps`, `save`, or `close`.`` | response | none |
 | Stale `ref` | ``Couldn't find element `<ref>`: the screen changed. Call `tree` again.`` | response | none |
+| A `query` with no locator field | ``Couldn't run `query`: give at least one of `elementText`, `elementId`, `elementTestId`, `elementAria`, `elementClass`, or `selector`.`` | response | none |
 | A `query` `/pattern/` isn't a valid regular expression | ``Couldn't read `<pattern>` as a regular expression.`` | response | none |
 | A `query` the app's locator mapping refuses, such as `elementClass` | ``Couldn't find elements: <the mapping's reason>`` | response | none |
 | Invalid step | `Couldn't run the step: it isn't valid. <first schema error>.` | response | none |
@@ -225,7 +267,7 @@ $ npx doc-detective inspect https://example.com --stdio
 < {"id":3,"op":"do","step":{"click":{"elementText":"More information…"}}}
 {"id":3,"ok":true,"result":{"status":"PASS","index":1}}
 < {"id":4,"op":"save"}
-{"id":4,"ok":true,"result":{"output":"/work/inspection.spec.json","steps":2}}
+{"id":4,"ok":true,"result":{"output":"/work/inspection.spec.json","steps":2,"variables":[]}}
 < {"id":5,"op":"close"}
 {"id":5,"ok":true,"result":{}}
 
@@ -262,7 +304,8 @@ Couldn't start inspecting: give a URL or `--app`, or use `--stdio`.     # exit 2
   smallest containing element.
 - `test/recorder-suggest.test.js`: app locators, ratings, and disabled browser-only actions.
 - `test/inspect-session.test.js`: every op against a fake runner, every message above, stale
-  refs, and `do` keeping only passing steps.
+  refs, and `do` keeping only passing steps. A `type` step into a password field runs with its keys
+  and is kept typing `record`'s variable, and `do` and `save` report it.
 - `test/inspect-stdio.test.js`: the JSON-lines transport, `ready`, ordering, bad lines, and end of
   stdin.
 - `test/inspect-command.test.js`: flags, the usage errors and exit codes, and the existing

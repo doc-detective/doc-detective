@@ -17,6 +17,8 @@ export interface FoundElement {
   width: number;
   height: number;
   role: string;
+  // Only on a password field: its id and name, which name its variable (ADR 01272).
+  password?: { id: string | null; name: string | null };
 }
 
 export interface StepResult {
@@ -262,11 +264,11 @@ export async function createEngine(
       const app = appSession?.surfaces.get(surface);
       let elements: any[];
       if (app) {
-        // The locator a `find` step on this platform compiles, every match.
-        const { buildAppLocator, appSelector } = await import("../../core/tests/appSurface.js");
-        const locator = buildAppLocator(criteria, app.platform ?? platform);
-        if ("error" in locator) throw new Error(`Couldn't find elements: ${locator.error.replace(/\.?$/, ".")}`);
-        elements = await driver.$$(appSelector(locator));
+        // Every element a `find` step on this platform matches (ADR 01275).
+        const { findAppElements } = await import("../../core/tests/appSurface.js");
+        const found = await findAppElements({ driver, criteria, platform: app.platform ?? platform });
+        if (found.error) throw new Error(`Couldn't find elements: ${found.error.replace(/\.?$/, ".")}`);
+        elements = found.elements ?? [];
       } else {
         const { findElementByCriteria } = await import("../../core/tests/findStrategies.js");
         elements = (await findElementByCriteria({ ...criteria, driver, timeout: 0, all: true })).elements ?? [];
@@ -276,13 +278,35 @@ export async function createEngine(
         try {
           if (app) {
             const [rect, role] = await Promise.all([driver.getElementRect(el.elementId), el.getTagName()]);
-            found.push({ ...rect, role });
+            // A password field as record's helpers tell one (ADR 01272); none on macOS and iOS.
+            const kind = app.platform ?? platform;
+            const attr = (name: string) => el.getAttribute(name).catch(() => null);
+            const secret =
+              kind === "android" ? (await attr("password")) === "true" : kind === "windows" ? /^true$/i.test(String(await attr("IsPassword"))) : false;
+            const password = secret
+              ? kind === "android"
+                ? { id: (await attr("resource-id")) || null, name: (await attr("content-desc")) || null }
+                : { id: (await attr("AutomationId")) || null, name: (await attr("Name")) || null }
+              : undefined;
+            found.push({ ...rect, role, ...(password ? { password } : {}) });
           } else {
             found.push(
               await driver.execute((e: Element) => {
                 const r = e.getBoundingClientRect();
                 const round = Math.round;
-                return { x: round(r.x), y: round(r.y), width: round(r.width), height: round(r.height), role: e.getAttribute("role") || e.tagName.toLowerCase() };
+                const input = e as HTMLInputElement;
+                const password =
+                  e.tagName === "INPUT" && input.type === "password"
+                    ? { id: input.id || null, name: input.name || e.getAttribute("aria-label") || null }
+                    : undefined;
+                return {
+                  x: round(r.x),
+                  y: round(r.y),
+                  width: round(r.width),
+                  height: round(r.height),
+                  role: e.getAttribute("role") || e.tagName.toLowerCase(),
+                  ...(password ? { password } : {}),
+                };
               }, el)
             );
           }
@@ -295,7 +319,7 @@ export async function createEngine(
     /* c8 ignore stop */
     screenshot: async (file, surface) => {
       const target = path.resolve(file);
-      fs.mkdirSync(path.dirname(target), { recursive: true });
+      await fs.promises.mkdir(path.dirname(target), { recursive: true });
       await driverFor(surface).saveScreenshot(target);
     },
     appTarget: async (surface) => {
@@ -304,6 +328,7 @@ export async function createEngine(
       const kind = entry.platform ?? platform;
       if (kind === "android") {
         const serial = appSession.deviceSessions?.get(entry.deviceName)?.udid;
+        if (!serial) throw new Error(`Couldn't find the emulator for \`${surface}\`: its device session isn't registered.`);
         return { platform: kind, serial, device: entry.deviceName };
       }
       // NovaWindows gives handles as hex strings.

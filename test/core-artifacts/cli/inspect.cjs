@@ -59,7 +59,15 @@ function inspect(...args) {
       resolve({ status, stdout, stderr });
     })
   );
-  const next = async () => JSON.parse(await new Promise((r) => (lines.length ? r(lines.shift()) : waiters.push(r))));
+  // stdout must hold protocol lines only; name the stray line and stderr's tail.
+  const next = async () => {
+    const line = await new Promise((r) => (lines.length ? r(lines.shift()) : waiters.push(r)));
+    try {
+      return JSON.parse(line);
+    } catch {
+      throw new Error(`stdout line isn't JSON: ${JSON.stringify(line)}\nstderr tail:\n${stderr.slice(-2000)}`);
+    }
+  };
   let id = 0;
   const raw = (line) => {
     child.stdin.write(line + "\n");

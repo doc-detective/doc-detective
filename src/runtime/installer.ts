@@ -57,8 +57,8 @@ export interface InstallerDeps {
 // Read when a debug line is logged, not at import, so importing has no side effects.
 const defaultLogger: Logger = (msg, level = "info") => {
   if (level === "debug" && !isDebugRequested()) return;
-  if (level === "error") console.error(msg);
-  else console.log(msg);
+  // Every level goes to stderr: stdout carries command results only (ADR 01146).
+  console.error(msg);
 };
 
 /**

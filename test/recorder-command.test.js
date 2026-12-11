@@ -56,7 +56,7 @@ describe("record command", function () {
     assert.equal(cmd.name(), "record");
     assert.deepEqual(cmd.registeredArguments.map((a) => a.name()), ["url"]);
     const longs = cmd.options.map((o) => o.long);
-    for (const flag of ["--output", "--replay", "--yes"]) assert.ok(longs.includes(flag), flag);
+    for (const flag of ["--output", "--replay", "--yes", "--no-editor"]) assert.ok(longs.includes(flag), flag);
     // Like every other command, it takes the global flags.
     for (const flag of ["--quiet", "--json", "--no-input"]) assert.ok(longs.includes(flag), flag);
     assert.equal(cmd.options.find((o) => o.long === "--output").defaultValue, "recording.spec.json");
@@ -203,6 +203,26 @@ describe("record command", function () {
       assert.equal(calls.closed, 1);
     });
 
+    it("reads a Windows page source as a Windows tree, so a duplicated AutomationId falls back to the element's XPath", async function () {
+      // Trimmed from Character Map's real NovaWindows page source (test/inspect-tree.test.js).
+      const xml = `<Window AutomationId="" LocalizedControlType="Dialog" Name="Character Map" x="0" y="0" width="735" height="638">
+<Edit AutomationId="104" LocalizedControlType="edit" Name="Characters to copy :" x="214" y="496" width="248" height="38" />
+<Button AutomationId="103" LocalizedControlType="button" Name="Select" x="470" y="496" width="113" height="33" />
+</Window>`;
+      const { engine } = fakeEngine();
+      engine.pageSource = async () => xml;
+      const bounds = { x: 470, y: 496, width: 113, height: 33 };
+      // `103` and `Select` match twice; only the XPath, which needs a populated tree, is unique.
+      engine.find = async (locator) => (String(locator.selector || "").startsWith("/") ? [bounds] : [bounds, bounds]);
+      const capture = fakeCapture([{ event: "click", x: 500, y: 510, element: { role: "Button", name: "Select", text: "Select", id: "103", bounds } }]);
+      const start = capture.startCapture;
+      capture.startCapture = async (target, options) => (await options.pageSource(), start(target, options));
+      const d = appDeps(engine, capture);
+      const output = path.join(dir, "tree.spec.json");
+      assert.equal(await runRecording({ app: CHARMAP, output, yes: true }, d), 0);
+      assert.deepEqual(JSON.parse(fs.readFileSync(output, "utf8")).tests[0].steps[1], { click: { selector: "/*/Button[1]" } });
+    });
+
     it("records an Android app on an emulator and gates the test to android", async function () {
       const { engine, calls } = fakeEngine({ target: { platform: "android", serial: "emulator-5554", device: "Pixel_8" } });
       const tap = { event: "click", x: 400, y: 680, element: el("android.widget.TextView", null, "Network & internet", "android:id/title") };
@@ -246,9 +266,39 @@ describe("record command", function () {
       assert.equal(calls.closed, 1);
     });
 
-    it("exits 2 when the Windows recorder can't start: no display", async function () {
+    it("exits 2 with the engine's message when the app's target can't be found", async function () {
+      const message = "Couldn't find the emulator for `settings`: its device session isn't registered.";
+      const { engine, calls } = fakeEngine({
+        target: () => {
+          throw new Error(message);
+        },
+      });
+      const capture = fakeCapture();
+      const d = appDeps(engine, capture);
+      assert.equal(await runRecording({ app: "com.android.settings", platform: "android", output: path.join(dir, "o.json") }, d), 2);
+      assert.equal(d.state.err, message + "\n");
+      assert.deepEqual(capture.calls.targets, [], "no capture");
+      assert.equal(calls.closed, 1);
+    });
+
+    it("exits 2 with the Windows recorder's own message when PowerShell doesn't run", async function () {
+      const { engine } = fakeEngine();
+      const message = "Couldn't start the app recorder: `powershell.exe` didn't run.";
+      const d = appDeps(engine, fakeCapture([], { failBeforeReady: message }));
+      assert.equal(await runRecording({ app: CHARMAP, output: path.join(dir, "o.json") }, d), 2);
+      assert.equal(d.state.err, message + "\n");
+    });
+
+    it("exits 2 with the Windows recorder's own error text when it can't start", async function () {
       const { engine } = fakeEngine();
       const d = appDeps(engine, fakeCapture([], { failBeforeReady: "Couldn't install the mouse hook." }));
+      assert.equal(await runRecording({ app: CHARMAP, output: path.join(dir, "o.json") }, d), 2);
+      assert.equal(d.state.err, "Couldn't start the app recorder: Couldn't install the mouse hook.\n");
+    });
+
+    it("exits 2 with the display message only when the Windows recorder finds no interactive desktop", async function () {
+      const { engine } = fakeEngine();
+      const d = appDeps(engine, fakeCapture([], { failBeforeReady: "Couldn't find an interactive desktop." }));
       assert.equal(await runRecording({ app: CHARMAP, output: path.join(dir, "o.json") }, d), 2);
       assert.equal(d.state.err, `Couldn't record \`${CHARMAP}\`: recording an app needs a display, and none is available.\n`);
     });
@@ -288,6 +338,35 @@ describe("record command", function () {
       assert.deepEqual(capture.calls.windows, [[11, 12]]);
     });
 
+    it("keeps recording through a failed window check, and stops only when the windows close", async function () {
+      const { engine, calls } = fakeEngine({
+        target: (n) => {
+          if (n === 2 || n === 3) throw new Error("socket hang up");
+          return { platform: "windows", handles: n < 5 ? [11] : [] };
+        },
+      });
+      const capture = fakeCapture();
+      const d = appDeps(engine, capture, { waitForStop: () => new Promise(() => {}) });
+      assert.equal(await runRecording({ app: CHARMAP, output: path.join(dir, "o.json") }, d), 0);
+      assert.equal(calls.targets, 5);
+      assert.equal(d.state.err, "Recording. Use the app, then press Enter here or close the app to stop.\n");
+    });
+
+    it("stops with a message, keeping the steps, when the windows can't be read again and again", async function () {
+      const { engine } = fakeEngine({
+        target: (n) => {
+          if (n > 1) throw new Error("socket hang up");
+          return { platform: "windows", handles: [11] };
+        },
+      });
+      const capture = fakeCapture();
+      const d = appDeps(engine, capture, { waitForStop: () => new Promise(() => {}) });
+      const output = path.join(dir, "o.json");
+      assert.equal(await runRecording({ app: CHARMAP, output }, d), 0);
+      assert.ok(d.state.err.endsWith(`Couldn't keep recording \`${CHARMAP}\`: its windows couldn't be read. The steps so far are kept.\n`), d.state.err);
+      assert.equal(JSON.parse(fs.readFileSync(output, "utf8")).tests[0].steps.length, 3);
+    });
+
     it("names the variable a password field types", async function () {
       const { engine } = fakeEngine();
       const secret = { event: "input", password: true, element: el("Edit", "Admin key", null, "104") };
@@ -305,7 +384,7 @@ describe("record command", function () {
       let resolveSaved;
       const saved = new Promise((r) => (resolveSaved = r));
       let editorOptions;
-      const editor = { url: "http://127.0.0.1:1/?token=t", events: [], addEvents: (e) => editor.events.push(...e), takePickRequest: () => false, draft: () => null, saved, close: async () => (editor.closed = true) };
+      const editor = { url: "http://127.0.0.1:1/?token=t", events: [], addEvents: (e) => editor.events.push(...e), takePickRequest: () => false, stop: () => (editor.stopped = true), draft: () => null, saved, close: async () => (editor.closed = true) };
       const SAVED = { tests: [{ steps: [{ startSurface: { app: CHARMAP } }, { find: "Select" }] }] };
       const d = appDeps(engine, capture, {
         interactive: true,
@@ -324,6 +403,7 @@ describe("record command", function () {
       const output = path.join(dir, "o.json");
       assert.equal(await runRecording({ app: CHARMAP, output }, d), 0);
       assert.equal(editorOptions.recording, true);
+      assert.equal(editor.stopped, true);
       assert.equal(calls.window, editor.url);
       assert.equal(calls.windowClosed, true);
       assert.deepEqual(calls.ran, [{ find: "Select" }]);
@@ -400,7 +480,9 @@ describe("record command", function () {
         return base(script);
       };
       runner.url = async (u) => calls.url.push([current, u]);
-      runner.closeWindow = (h) => open.delete(h);
+      // WebDriver closes the current window; the tests also close one by handle.
+      runner.closeWindow = async (h = current) => open.delete(h);
+      runner.open = open;
       return runner;
     }
     function fakeEditor({ saved, draft = null, picks = 0 } = {}) {
@@ -409,6 +491,7 @@ describe("record command", function () {
         url: "http://127.0.0.1:1/?token=t",
         addEvents: (e) => ed.events.push(...e),
         takePickRequest: () => (ed.pickRequests > 0 ? (ed.pickRequests--, true) : false),
+        stop: () => (ed.stopped = true),
         draft: () => draft,
         saved: saved || new Promise(() => {}),
         close: async () => (ed.closed = true),
@@ -432,6 +515,7 @@ describe("record command", function () {
       assert.deepEqual(runner.calls.rects, [["recorder", 600, 0, 400, 800], ["page", 0, 0, 600, 800]]);
       assert.equal(runner.calls.switched.at(-1), "page");
       assert.equal(editor.closed, true);
+      assert.equal(editor.stopped, true);
       assert.match(d.state.err, /^Recording\. Click and type in Chrome, and edit the test in the Recorder window\. Save there, or press Enter here, to finish\.\n/);
     });
 
@@ -442,6 +526,28 @@ describe("record command", function () {
       await runRecording({ url: "http://a/", output: path.join(dir, "o.json") }, d);
       assert.deepEqual(editor.events, EVENTS);
       assert.equal(runner.calls.picks, 1);
+    });
+
+    it("hands events and picks sent over the BiDi channel to the editor", async function () {
+      const runner = windowRunner();
+      let handler;
+      runner.scriptAddPreloadScript = async () => {};
+      runner.sessionSubscribe = async () => {};
+      runner.on = (_name, fn) => (handler = fn);
+      const send = (event) => handler({ channel: "doc-detective-recorder", data: { type: "string", value: JSON.stringify(event) } });
+      const pick = { type: "pick", element: { tag: "button", locators: [] } };
+      const editor = fakeEditor({ draft: SPEC });
+      const d = deps(runner, {
+        interactive: true,
+        startEditor: async () => editor,
+        waitForStop: () =>
+          new Promise((r) => {
+            send(pick);
+            setTimeout(r, 30);
+          }),
+      });
+      await runRecording({ url: "http://a/", output: path.join(dir, "o.json") }, d);
+      assert.ok(editor.events.some((e) => e.type === "pick"), JSON.stringify(editor.events));
     });
 
     it("saves the editor's draft when Enter ends the recording", async function () {
@@ -486,6 +592,19 @@ describe("record command", function () {
       assert.equal(selected, true);
       assert.equal(editor.closed, true);
       assert.match(d.state.err, /Couldn't open the Recorder window, so review the steps here when you stop\.\n/);
+    });
+
+    it("closes the Recorder window when it can't be set up", async function () {
+      const runner = windowRunner();
+      const url = runner.url;
+      runner.url = async (u) => {
+        if (/127\.0\.0\.1/.test(u)) throw new Error("navigation failed");
+        return url(u);
+      };
+      const d = deps(runner, { interactive: true, startEditor: async () => fakeEditor(), select: async (s) => s });
+      assert.equal(await runRecording({ url: "http://a/", output: path.join(dir, "o.json") }, d), 0);
+      assert.deepEqual([...runner.open], ["page"]);
+      assert.equal(runner.calls.switched.at(-1), "page");
     });
 
     for (const [name, args, interactive] of [
@@ -607,6 +726,231 @@ describe("record command", function () {
     assert.deepEqual(order.map((o) => o[0]), ["preload", "url"]);
     assert.match(order[0][1], /window\.top/);
     assert.match(order[0][1], /__ddRecorder/);
+  });
+
+  // Issue: clicks in the Recorder window (same Chrome session) were recorded as steps.
+  it("installs the capture only in the recorded page's window", async function () {
+    const runner = fakeRunner([EVENTS]);
+    runner.getWindowHandle = async () => "page-ctx";
+    let params;
+    runner.scriptAddPreloadScript = async (p) => (params = p);
+    await runRecording({ url: "http://a/", output: path.join(dir, "o.json") }, deps(runner));
+    assert.deepEqual(params.contexts, ["page-ctx"]);
+  });
+
+  it("ignores channel events from any window but the recorded page's", async function () {
+    const runner = fakeRunner([]);
+    runner.getWindowHandle = async () => "page-ctx";
+    let handler;
+    runner.scriptAddPreloadScript = async () => {};
+    runner.sessionSubscribe = async () => {};
+    runner.on = (_name, fn) => (handler = fn);
+    const send = (context, event) =>
+      handler({ channel: "doc-detective-recorder", source: { context }, data: { type: "string", value: JSON.stringify(event) } });
+    const output = path.join(dir, "o.json");
+    const d = deps(runner, {
+      waitForStop: () =>
+        new Promise((r) => {
+          send("page-ctx", EVENTS[0]);
+          send("recorder-window", { type: "click", locator: { elementText: "Remove step" } });
+          send("page-ctx", EVENTS[1]);
+          setTimeout(r, 30);
+        }),
+    });
+    assert.equal(await runRecording({ url: "http://a/", output }, d), 0);
+    assert.deepEqual(JSON.parse(fs.readFileSync(output, "utf8")).tests[0].steps, [
+      { goTo: "http://a/" },
+      { click: { elementText: "Go" } },
+    ]);
+  });
+
+  it("records events the page sends over the BiDi channel", async function () {
+    const runner = fakeRunner([]);
+    let handler;
+    runner.scriptAddPreloadScript = async () => {};
+    runner.sessionSubscribe = async () => {};
+    runner.on = (_name, fn) => (handler = fn);
+    const send = (event) => handler({ channel: "doc-detective-recorder", data: { type: "string", value: JSON.stringify(event) } });
+    const output = path.join(dir, "o.json");
+    const d = deps(runner, {
+      waitForStop: () =>
+        new Promise((r) => {
+          send(EVENTS[0]);
+          send(EVENTS[1]);
+          setTimeout(r, 30);
+        }),
+    });
+    assert.equal(await runRecording({ url: "http://a/", output }, d), 0);
+    assert.deepEqual(JSON.parse(fs.readFileSync(output, "utf8")).tests[0].steps, [
+      { goTo: "http://a/" },
+      { click: { elementText: "Go" } },
+    ]);
+  });
+
+  it("retries the last collection, then saves and says steps may be missing", async function () {
+    const runner = fakeRunner([EVENTS]);
+    let stopped = false;
+    let tries = 0;
+    const execute = runner.execute;
+    runner.execute = async (script) => {
+      if (stopped) {
+        tries++;
+        throw new Error("page is navigating");
+      }
+      return execute(script);
+    };
+    const output = path.join(dir, "o.json");
+    const d = deps(runner, { waitForStop: () => new Promise((r) => setTimeout(() => ((stopped = true), r()), 50)) });
+    assert.equal(await runRecording({ url: "http://a/", output, quiet: true }, d), 0);
+    assert.ok(tries > 1, `tries: ${tries}`);
+    assert.equal(
+      d.state.err,
+      "Couldn't collect the last steps: the page didn't answer. The saved test may be missing them.\n"
+    );
+    assert.ok(fs.existsSync(output));
+  });
+
+  // A runner whose page sends events over the channel; `send` delivers one.
+  function channelRunner() {
+    const runner = fakeRunner([]);
+    let handler;
+    runner.scriptAddPreloadScript = async () => {};
+    runner.sessionSubscribe = async () => {};
+    runner.on = (_name, fn) => (handler = fn);
+    runner.send = (event) =>
+      handler({ channel: "doc-detective-recorder", data: { type: "string", value: JSON.stringify(event) } });
+    return runner;
+  }
+
+  it("keeps sent events when the page's drain fails, with no warning after a later success", async function () {
+    const runner = channelRunner();
+    let stopped = false;
+    let failures = 0;
+    const execute = runner.execute;
+    // The first drain after Stop fails; the retry succeeds.
+    runner.execute = async (script) => {
+      if (stopped && failures++ === 0) throw new Error("page is navigating");
+      return execute(script);
+    };
+    const output = path.join(dir, "o.json");
+    const d = deps(runner, {
+      waitForStop: () =>
+        new Promise((r) =>
+          setTimeout(() => {
+            runner.send(EVENTS[0]);
+            runner.send(EVENTS[1]);
+            stopped = true;
+            r();
+          }, 30)
+        ),
+    });
+    assert.equal(await runRecording({ url: "http://a/", output, quiet: true }, d), 0);
+    assert.deepEqual(JSON.parse(fs.readFileSync(output, "utf8")).tests[0].steps, [
+      { goTo: "http://a/" },
+      { click: { elementText: "Go" } },
+    ]);
+    assert.equal(d.state.err, undefined);
+  });
+
+  const NO_CHANNEL =
+    "Couldn't open the event channel to Chrome, so a form that submits to another site may lose its last click.";
+
+  it("warns once when the event channel can't be opened", async function () {
+    const d = deps(fakeRunner([EVENTS]));
+    await runRecording({ url: "http://a/", output: path.join(dir, "o.json") }, d);
+    assert.equal(d.state.err.split(NO_CHANNEL).length - 1, 1, d.state.err);
+  });
+
+  it("doesn't warn about the channel when it opens", async function () {
+    const runner = channelRunner();
+    runner.url = async () => runner.send(EVENTS[0]);
+    const d = deps(runner);
+    await runRecording({ url: "http://a/", output: path.join(dir, "o.json") }, d);
+    assert.ok(!d.state.err.includes(NO_CHANNEL), d.state.err);
+  });
+
+  it("checks the locators of events that arrive during the last collection", async function () {
+    const runner = channelRunner();
+    let stopped = false;
+    const taken = [];
+    runner.execute = async (script, arg) => {
+      if (typeof script === "function") return taken.push(arg), null; // take(ref)
+      // An event arrives while the last drain runs.
+      if (stopped && script.startsWith("return window.__ddRecorder ?"))
+        runner.send({ type: "click", locator: { elementText: "Late" }, ref: "p:9", candidates: [{ elementText: "Late" }] });
+      return [];
+    };
+    runner.url = async () => runner.send(EVENTS[0]);
+    const d = deps(runner, { waitForStop: () => new Promise((r) => setTimeout(() => ((stopped = true), r()), 30)) });
+    await runRecording({ url: "http://a/", output: path.join(dir, "o.json"), quiet: true }, d);
+    assert.deepEqual(taken, ["p:9"]);
+  });
+
+  it("keeps an event that arrives while the last events' locators are checked", async function () {
+    const runner = channelRunner();
+    let stopped = false;
+    runner.execute = async (script, arg) => {
+      if (typeof script === "function") {
+        // take(ref) for the late event: another event arrives meanwhile.
+        if (arg === "p:9") runner.send({ type: "click", locator: { elementText: "Later" } });
+        return null;
+      }
+      if (stopped && script.startsWith("return window.__ddRecorder ?"))
+        runner.send({ type: "click", locator: { elementText: "Late" }, ref: "p:9", candidates: [{ elementText: "Late" }] });
+      return [];
+    };
+    runner.url = async () => runner.send(EVENTS[0]);
+    const output = path.join(dir, "o.json");
+    const d = deps(runner, { waitForStop: () => new Promise((r) => setTimeout(() => ((stopped = true), r()), 30)) });
+    await runRecording({ url: "http://a/", output, quiet: true }, d);
+    assert.deepEqual(JSON.parse(fs.readFileSync(output, "utf8")).tests[0].steps.slice(-2), [
+      { click: { elementText: "Late" } },
+      { click: { elementText: "Later" } },
+    ]);
+  });
+
+  it("saves events still arriving after five rounds of checks, and says they're unchecked", async function () {
+    const runner = channelRunner();
+    let stopped = false;
+    let n = 0;
+    const event = () => ({ type: "click", locator: { elementText: `E${n}` }, ref: `p:${n++}`, candidates: [] });
+    runner.execute = async (script) => {
+      // Every locator check sees one more event arrive.
+      if (typeof script === "function") return runner.send(event()), null;
+      if (stopped && script.startsWith("return window.__ddRecorder ?")) runner.send(event());
+      return [];
+    };
+    runner.url = async () => runner.send(EVENTS[0]);
+    const output = path.join(dir, "o.json");
+    const d = deps(runner, { waitForStop: () => new Promise((r) => setTimeout(() => ((stopped = true), r()), 30)) });
+    await runRecording({ url: "http://a/", output }, d);
+    const steps = JSON.parse(fs.readFileSync(output, "utf8")).tests[0].steps;
+    assert.deepEqual(steps.at(-1), { click: { elementText: `E${n - 1}` } });
+    assert.match(
+      d.state.err,
+      /Couldn't check the locators of the last 1 step: the page kept sending events\. Check it before you run the test\.\n/
+    );
+  });
+
+  it("warns that the last steps may be missing when Chrome closes", async function () {
+    const runner = fakeRunner([EVENTS]);
+    let closed = false;
+    const execute = runner.execute;
+    runner.execute = async (script) => {
+      if (closed) throw new Error("no such window");
+      const result = await execute(script);
+      closed = true; // Chrome closes after the first poll.
+      return result;
+    };
+    runner.getWindowHandles = async () => (closed ? [] : ["w"]);
+    const output = path.join(dir, "o.json");
+    const d = deps(runner, { waitForStop: () => new Promise(() => {}) });
+    assert.equal(await runRecording({ url: "http://a/", output, quiet: true }, d), 0);
+    assert.equal(
+      d.state.err,
+      "Couldn't collect the last steps: the page didn't answer. The saved test may be missing them.\n"
+    );
+    assert.ok(fs.existsSync(output));
   });
 
   it("still records where the session can't preload scripts", async function () {

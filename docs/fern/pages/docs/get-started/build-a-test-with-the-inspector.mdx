@@ -70,12 +70,12 @@ The first line out is `{"event":"ready"}`. After that, each request has an `id` 
 |---|---|---|
 | `start` | `surface`: a [`startSurface`](/docs/actions/startsurface) value | `{ "name" }`. The step joins the test. |
 | `tree` | `surface` and `depth`, both optional | The element tree. `depth` counts levels from the top, so `1` returns the top-level elements without their children. |
-| `query` | `surface` (optional), and any of [`find`](/docs/actions/find)'s locator fields: `elementText`, `elementId`, `elementTestId`, `elementAria`, `elementClass`, `selector` | `[{ ref, matches, element }]` |
+| `query` | `surface` (optional), and at least one of [`find`](/docs/actions/find)'s locator fields: `elementText`, `elementId`, `elementTestId`, `elementAria`, `elementClass`, `selector` | `[{ ref, matches, element }]` |
 | `screenshot` | `surface` (optional) | `{ "path" }`, the absolute path to a PNG. |
 | `suggest` | `ref` | `{ locator, locators, groups }`: the recommended locator, every locator with its rating, and the actions with their steps. |
-| `do` | `step`, and `add` (default `true`) | `{ "status": "PASS", "index" }`. With `"add": false`, the step runs but isn't kept. |
+| `do` | `step`, and `add` (default `true`) | `{ "status": "PASS", "index", "url", "title" }`. `url` and `title` are where the step left the page, so you can tell whether it navigated. A step on an app surface has neither. With `"add": false`, the step runs but isn't kept, and the result has no `index`. A kept `type` step into a password field also returns `variables`. See [Passwords](#passwords). |
 | `steps` | none | The spec so far. |
-| `save` | `spec` (optional) | `{ "output", "steps" }`. Saves the given spec, or the one built so far. |
+| `save` | `spec` (optional) | `{ "output", "steps", "variables" }`. Saves the given spec, or the one built so far. `variables` lists the password variables the test types, or `[]`. |
 | `close` | none | `{}`. Closes every surface and exits 0. |
 
 `surface` names a surface. Without it, a request reads the surface the last step used. Use `start` for app options that `--app` can't set, such as `args`.
@@ -95,7 +95,7 @@ Here's a full session with Character Map. Lines starting with `<` are the agent'
 < {"id":4,"op":"do","step":{"find":{"elementText":"Missing button","timeout":500}}}
 {"id":4,"ok":false,"message":"Couldn't run the step. Couldn't find an element matching `{\"elementText\":\"Missing button\",\"timeout\":500,\"moveTo\":false}` on the app surface within 500 ms (locator: `//*[@Name=\"Missing button\"]`)."}
 < {"id":5,"op":"save"}
-{"id":5,"ok":true,"result":{"output":"C:\\work\\charmap.spec.json","steps":2}}
+{"id":5,"ok":true,"result":{"output":"C:\\work\\charmap.spec.json","steps":2,"variables":[]}}
 < {"id":6,"op":"close"}
 {"id":6,"ok":true,"result":{}}
 ```
@@ -103,3 +103,16 @@ Here's a full session with Character Map. Lines starting with `<` are the agent'
 The failed `find` isn't kept, so the saved test holds two steps: the `startSurface` that opened Character Map, and the click.
 
 Closing standard input ends the session the same way `close` does. Only protocol responses go to standard output. Startup problems, such as an existing `--output` file, go to standard error with exit code 2.
+
+## Passwords
+
+A step that types into a password field runs with the keys you give it, but the test never keeps them. The kept step types an environment variable instead, the same one [`record`](/docs/get-started/record-a-test#password-fields) would use: the first password field types `$PASSWORD`, and later fields get a variable named from their ID or name. Special keys such as `$ENTER$` stay in the step. This works on web pages and on Windows and Android apps.
+
+```text
+< {"id":7,"op":"do","step":{"type":{"keys":["hunter2","$ENTER$"],"elementTestId":"password-field"}}}
+{"id":7,"ok":true,"result":{"status":"PASS","index":3,"url":"http://localhost:8092/","title":"Kittens","variables":["PASSWORD"]}}
+< {"id":8,"op":"save"}
+{"id":8,"ok":true,"result":{"output":"/work/inspection.spec.json","steps":4,"variables":["PASSWORD"]}}
+```
+
+The kept step is `{"type": {"keys": ["$PASSWORD", "$ENTER$"], "elementTestId": "password-field"}}`. Set each variable in `variables` before you run the test, for example with `PASSWORD=hunter2 npx doc-detective run inspection.spec.json`, or in the project's `.env` file. When you save from the Recorder window, `inspect` names the variables on standard error, even with `--quiet`, and `--json` output lists them in `variables`.

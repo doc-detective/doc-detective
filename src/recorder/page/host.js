@@ -2,17 +2,20 @@
 // Talks to the CLI's local server; the browser extension supplies its own
 // transport as `window.ddRecorderApi(path, body)` before this script runs.
 // `eventsToSteps`, `suggestUses`, and `actionsFor` come from /recorder.js.
-import "./editor.js";
+import { describeStep } from "./editor.js";
 
 const $ = (id) => document.getElementById(id);
 const token = new URLSearchParams(location.search).get("token") || "";
 const api =
   window.ddRecorderApi ||
   (async (path, body) => {
+    // No answer at all means the CLI stopped and closed its server.
     const res = await fetch(path, {
       method: body === undefined ? "GET" : "POST",
       headers: { "x-dd-token": token, "content-type": "application/json" },
       body: body === undefined ? undefined : JSON.stringify(body),
+    }).catch(() => {
+      throw Object.assign(new Error(mode === "inspect" ? "Inspection stopped." : "Recording stopped."), { stopped: true });
     });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(data.message || "Couldn't reach the recorder.");
@@ -37,7 +40,8 @@ $("tabSteps").onclick = () => show("tabSteps");
 $("tabInspect").onclick = () => show("tabInspect");
 
 // Recorded steps. The last recorded step can still grow (typing), so it's
-// held back until the next one arrives, and added at save.
+// held back until the next one arrives, and added at save. Meanwhile it
+// shows below the steps, marked in progress (ADR 01277).
 let added = 0;
 let pending = null;
 let url = "";
@@ -47,9 +51,17 @@ const fullSpec = () => {
   if (pending) spec.tests[0].steps.push(pending);
   return spec;
 };
+const showPending = () => {
+  $("pending").hidden = !pending;
+  $("pending").textContent = pending ? `In progress: ${describeStep(pending)}` : "";
+};
 const flushPending = () => {
-  if (pending) editor.addStep(pending), added++;
+  if (pending) {
+    editor.addStep(pending, 0, { open: false });
+    added++;
+  }
   pending = null;
+  showPending();
 };
 
 // Inspect mode (ADR 01271): `doc-detective inspect` serves the window. Each
@@ -111,6 +123,7 @@ function renderTree() {
   for (const b of $("tree").querySelectorAll(".node")) b.onclick = () => pickNode(flatten(nodes).find((n) => n.ref === b.dataset.ref));
 }
 $("find").oninput = () => renderTree();
+$("refresh").onclick = () => refresh();
 $("find").onkeydown = (e) => {
   if (e.key === "Enter") $("tree").querySelector(".node")?.click();
 };
@@ -175,7 +188,7 @@ async function runAndAdd(action) {
   try {
     const { index } = await inspect({ op: "do", step: onSurface(structuredClone(action.step)) });
     const spec = await inspect({ op: "steps" });
-    editor.addStep(spec.tests[0].steps[index]);
+    editor.addStep(spec.tests[0].steps[index], 0, { open: false });
     syncSurfaceTags(spec.tests[0].steps);
     status(`Added: ${action.title}.`);
     element = locator = target = chosen = null;
@@ -183,6 +196,7 @@ async function runAndAdd(action) {
   } catch (err) {
     status(err.message, true);
     if ($("add")) $("add").disabled = false;
+    if (err.stopped) return; // The session is gone: keep "Inspection stopped." showing.
   }
   // The step ran, or tried to, so the screen may have changed.
   await refresh();
@@ -206,7 +220,7 @@ editor.addEventListener("pickrequest", (e) => {
 let draftTimer;
 editor.addEventListener("change", () => {
   clearTimeout(draftTimer);
-  draftTimer = setTimeout(() => api("/api/draft", fullSpec()).catch(() => {}), 300);
+  draftTimer = setTimeout(() => saved || api("/api/draft", fullSpec()).catch(() => {}), 300);
 });
 
 // The password variables the test types (ADR 01272), beside Save.
@@ -218,10 +232,14 @@ editor.addEventListener("change", showVariables);
 
 // Set once the save lands: the server closes, so polling and saving stop.
 let saved = false;
+let treeTimer;
+const events = [];
 async function poll() {
   if (saved) return;
   try {
-    const state = await api("/api/state");
+    // Fetch only the new events; convert them all, since typing can span polls.
+    const state = await api(`/api/state?since=${events.length}`);
+    events.push(...state.events);
     if (state.mode === "inspect" && mode !== "inspect") {
       mode = "inspect";
       $("surfaceBox").hidden = false;
@@ -240,9 +258,15 @@ async function poll() {
     }
     const nav = state.events.filter((e) => e.type === "navigate").at(-1);
     if (nav) url = nav.url;
-    const steps = eventsToSteps(state.events);
-    while (added < steps.length - 1) editor.addStep(steps[added++]);
+    const steps = eventsToSteps(events);
+    while (added < steps.length - 1) editor.addStep(steps[added++], 0, { open: false });
     pending = steps.length > added ? steps[steps.length - 1] : null;
+    showPending();
+    // A recorded step means the app's screen changed: once events settle, read it again.
+    if (mode === "inspect" && state.events.length) {
+      clearTimeout(treeTimer);
+      treeTimer = setTimeout(refresh, 1000);
+    }
     if (state.pick && state.pick.id !== lastPick) {
       lastPick = state.pick.id;
       onPick(state.pick.element);
@@ -251,6 +275,10 @@ async function poll() {
     recording = state.recording;
     showVariables();
   } catch (err) {
+    if (err.stopped && !saved) {
+      $("recDot").hidden = true;
+      return status(err.message);
+    }
     if (!saved) status(err.message, true);
   }
   if (!saved) setTimeout(poll, 500);
@@ -259,13 +287,15 @@ async function poll() {
 // Inspector.
 let element = null;
 let locator = null;
+let locators = []; // The picked element's suggestions, best first.
 let target = null;
 let waitingForTarget = false;
 let chosen = null;
 
 function onPick(picked) {
   status("");
-  const { locator: best } = suggestUses(picked);
+  const suggested = suggestUses(picked);
+  const best = suggested.locator;
   if (pickFor) {
     pickFor.resolve(best);
     pickFor = null;
@@ -278,6 +308,7 @@ function onPick(picked) {
   } else {
     element = picked;
     locator = best;
+    locators = suggested.locators;
     target = null;
   }
   show("tabInspect");
@@ -294,13 +325,12 @@ function render() {
   } else {
     const label = element.text ? ` “${esc(element.text.slice(0, 60))}”` : "";
     $("element").innerHTML = `<p><code>&lt;${esc(element.tag || element.role)}&gt;</code>${label}</p>`;
-    const { locators } = suggestUses(element);
     $("ways").innerHTML =
       `<h2>Ways to find it</h2>` +
       locators
         .map(
           (l, i) => `<label class="loc"><input type="radio" name="loc" value="${i}" ${JSON.stringify(l.locator) === JSON.stringify(locator) ? "checked" : ""}>
-            <code>${esc(JSON.stringify(l.locator))}</code><span class="badge ${l.rating}">${l.rating}</span>
+            <code>${esc(JSON.stringify(l.locator))}</code><span class="badge ${esc(l.rating)}">${esc(l.rating)}</span>
             <span class="note muted">${esc(l.note)}</span></label>`
         )
         .join("");
@@ -352,7 +382,7 @@ function renderChosen(action) {
   else
     $("add").onclick = () => {
       flushPending();
-      editor.addStep(structuredClone(action.step));
+      editor.addStep(structuredClone(action.step), 0, { open: false });
       show("tabSteps");
       status(`Added: ${action.title}.`);
     };

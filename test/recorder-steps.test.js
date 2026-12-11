@@ -57,6 +57,15 @@ describe("recorder eventsToSteps", function () {
     );
   });
 
+  it("keeps typed dollar signs from forming a key token or a variable", function () {
+    assert.deepEqual(eventsToSteps([input({ elementId: "t" }, "$HOME$")]), [
+      { type: { keys: ["$", "HOME", "$"], elementId: "t" } },
+    ]);
+    assert.deepEqual(eventsToSteps([input({ elementId: "t" }, "pay $5 to $PATH"), key("Enter", { elementId: "t" })]), [
+      { type: { keys: ["pay ", "$", "5 to ", "$", "PATH", "$ENTER$"], elementId: "t" } },
+    ]);
+  });
+
   it("never records a password value", function () {
     assert.deepEqual(eventsToSteps([input({ elementId: "pw" }, "hunter2", true)]), [
       { type: { keys: "$PASSWORD", elementId: "pw" } },
@@ -233,6 +242,24 @@ describe("recorder eventsToSteps", function () {
     assert.deepEqual(eventsToSteps([{ ...click({ elementText: "Wi-Fi" }), note: "Checked against the screen before this tap." }]), [
       { description: "Checked against the screen before this tap.", click: { elementText: "Wi-Fi" } },
     ]);
+  });
+
+  it("turns a swipe into a directional swipe step that ends the open typing", function () {
+    const q = { elementId: "q" };
+    assert.deepEqual(
+      eventsToSteps([
+        input(q, "a"),
+        { type: "swipe", direction: "up", distance: 0.32 },
+        input(q, "ab"),
+        { type: "swipe", direction: "left", distance: 0.5, surface: { app: "chrome" } },
+      ]),
+      [
+        { type: { keys: "a", elementId: "q" } },
+        { swipe: { direction: "up", distance: 0.32 } },
+        { type: { keys: "ab", elementId: "q" } },
+        { swipe: { direction: "left", distance: 0.5, surface: { app: "chrome" } } },
+      ]
+    );
   });
 
   it("is self-contained so the extension build can serialize it", function () {

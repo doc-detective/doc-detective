@@ -11,6 +11,9 @@ export type HelperElement = NativeElement;
 
 export const WINDOWS_HELPER = fileURLToPath(new URL("./windows-recorder.ps1", import.meta.url));
 
+/** The helper's error when the session has no interactive desktop; it writes this exact text. */
+export const NO_DESKTOP = "Couldn't find an interactive desktop.";
+
 export interface WindowsCapture {
   /** Resolves on the helper's `ready`; rejects if it fails first. */
   ready: Promise<void>;
@@ -18,7 +21,11 @@ export interface WindowsCapture {
   setWindows(handles: number[]): void;
   pause(): void;
   resume(): void;
-  /** Asks the helper to exit, kills it after `stopTimeoutMs`, and resolves once it's gone. */
+  /**
+   * Asks the helper to exit, kills it once it has written nothing for `stopTimeoutMs`, and
+   * resolves once it's gone. Stop queues behind the helper's pending events, so a helper still
+   * writing them is draining, not hung.
+   */
   stop(): Promise<void>;
 }
 
@@ -31,7 +38,7 @@ export function startWindowsCapture({
   handles,
   onEvent,
   spawn = nodeSpawn as any,
-  stopTimeoutMs = 5000,
+  stopTimeoutMs = 15000,
 }: {
   handles: number[];
   onEvent: (event: HelperEvent) => void;
@@ -46,6 +53,7 @@ export function startWindowsCapture({
   let stopping = false;
   let gone = false;
   let failed = false;
+  let isReady = false;
   let resolveReady!: () => void;
   let rejectReady!: (e: Error) => void;
   const ready = new Promise<void>((res, rej) => ((resolveReady = res), (rejectReady = rej)));
@@ -68,7 +76,13 @@ export function startWindowsCapture({
   };
 
   child.stdin?.on("error", () => {}); // EPIPE after a crash; the exit reports it
+  let killTimer: NodeJS.Timeout | undefined;
+  const armKill = () => {
+    clearTimeout(killTimer);
+    killTimer = setTimeout(() => child.kill(), stopTimeoutMs);
+  };
   readline.createInterface({ input: child.stdout! }).on("line", (line) => {
+    if (stopping && !gone) armKill();
     let event: any;
     try {
       event = JSON.parse(line);
@@ -77,7 +91,7 @@ export function startWindowsCapture({
     }
     if (!event || typeof event.event !== "string") return;
     if (event.event === "error") return fail(String(event.message));
-    if (event.event === "ready") resolveReady();
+    if (event.event === "ready") (isReady = true), resolveReady();
     onEvent(event);
   });
   child.on("error", () => {
@@ -85,7 +99,12 @@ export function startWindowsCapture({
     end();
   });
   child.on("close", (code: number | null) => {
-    if (!stopping) fail(`Couldn't keep recording: the recorder exited with code ${code}.`);
+    if (!stopping)
+      fail(
+        isReady
+          ? `Couldn't keep recording: the recorder exited with code ${code}.`
+          : `Couldn't start the app recorder: it exited with code ${code}.`
+      );
     end();
   });
 
@@ -100,9 +119,9 @@ export function startWindowsCapture({
       stopping = true;
       send({ command: "stop" });
       child.stdin?.end();
-      const timer = setTimeout(() => child.kill(), stopTimeoutMs);
+      armKill();
       await exited;
-      clearTimeout(timer);
+      clearTimeout(killTimer);
     },
   };
 }

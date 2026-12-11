@@ -175,7 +175,7 @@ Set `surface` to an app reference, such as `{ "app": "notepad" }`, to type into 
 
 The rules differ per platform. See [Device keys (mobile app surfaces)](#device-keys-mobile-app-surfaces) above for the full set:
 
-- **Windows and macOS** require element criteria, and they reject the `$KEY$` tokens listed under [Special keys](#special-keys). That vocabulary is mobile-only.
+- **Windows and macOS** require element criteria, and they reject the `$KEY$` tokens listed under [Special keys](#special-keys). That vocabulary is mobile-only, except that Windows presses `$DELETE$` and `$BACKSPACE$`.
 - **Android** types text with or without criteria. Without them, it types into whatever element has focus.
 - **iOS** requires criteria for text, but device keys alone are fine without them.
 

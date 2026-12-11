@@ -34,7 +34,15 @@ const cases = {
   async windows() {
     const charmap = path.join(process.env.SystemRoot || "C:\\Windows", "System32", "charmap.exe");
     const since = Date.now();
-    const child = spawn(process.execPath, [bin, "record", "--app", charmap, "--yes", "-o", output], { cwd: dir });
+    // The recorder's trace (see record.ts), printed when a check fails.
+    const traceFile = path.join(dir, "trace.jsonl");
+    const child = spawn(process.execPath, [bin, "record", "--app", charmap, "--yes", "-o", output], {
+      cwd: dir,
+      env: { ...process.env, DOC_DETECTIVE_RECORDER_TRACE: traceFile },
+    });
+    process.on("exit", () => {
+      if (failed && fs.existsSync(traceFile)) console.log(`Recorder trace:\n${fs.readFileSync(traceFile, "utf8")}`);
+    });
     let stderr = "";
     let stdout = "";
     child.stdout.on("data", (c) => (stdout += c));
@@ -79,6 +87,9 @@ const cases = {
     check(steps.some((s) => s.click?.elementId === "103"), "the Select click uses its AutomationId");
     const typed = steps.find((s) => s.type?.elementId === "104");
     check(!!typed && [].concat(typed.type.keys).some((k) => /abc$/.test(k)), "the field's typing is one type step ending in abc");
+    // Select put "!" in the field before the typing, so the step clears that one character first.
+    const keys = [].concat(typed?.type?.keys);
+    check(keys[0] === "$DELETE$" && keys[1] === "$BACKSPACE$" && /^!abc$/.test(keys[2]), `the type step clears the field's "!" first (${JSON.stringify(keys)})`);
     check(!/\r/.test(JSON.stringify(steps)), "no trailing CR in typed text");
     const replay = cli(["run", output]);
     check(replay.status === 0, `the saved spec replays and passes (exit ${replay.status})`);

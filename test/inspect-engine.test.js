@@ -112,6 +112,14 @@ describe("inspect engine", function () {
     assert.equal(calls.runStep.length, 0);
   });
 
+  it("refuses a browser other than Chrome inside the registry's own `Couldn't open` sentence", async function () {
+    const { deps } = fakeCore();
+    const engine = await createEngine({ headless: true }, deps);
+    const result = await engine.run({ goTo: { url: "http://a/", surface: "firefox" } });
+    assert.equal(result.status, "FAIL");
+    assert.equal(result.description, `Couldn't open browser surface "firefox" (firefox). The inspector opens Chrome only.`);
+  });
+
   it("runs a step and turns a thrown error into a FAIL", async function () {
     const { deps } = fakeCore();
     const engine = await createEngine({ headless: true }, deps);
@@ -237,6 +245,16 @@ describe("inspect engine", function () {
       assert.ok(appSession.androidDeviceRegistry instanceof Map);
       assert.deepEqual(engine.surfaces(), [{ name: "settings", kind: "app", platform: "android" }]);
       assert.deepEqual(await engine.appTarget("settings"), { platform: "android", serial: "emulator-5554", device: "dd-phone" });
+    });
+
+    it("refuses an Android target whose device session isn't registered, naming the cause", async function () {
+      const { deps, calls } = android();
+      const engine = await createEngine({ headless: true }, deps);
+      await engine.start(SETTINGS);
+      calls.runStep[0].appSession.deviceSessions.clear();
+      await assert.rejects(engine.appTarget("settings"), {
+        message: "Couldn't find the emulator for `settings`: its device session isn't registered.",
+      });
     });
 
     it("fails the start with the preflight's reason", async function () {

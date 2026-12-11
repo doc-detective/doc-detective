@@ -7,9 +7,10 @@ import readline from "node:readline";
 import type { Readable, Writable } from "node:stream";
 import type { InspectEngine } from "./engine.js";
 import type { EditorServer } from "../server.js";
-import { createInspectSession } from "./session.js";
+import { createInspectSession, existsMessage } from "./session.js";
 import { runStdio } from "./stdio.js";
 import { diag } from "../../cliOutput.js";
+import { variablesNotice } from "../steps.js";
 
 export interface InspectArgv {
   url?: string;
@@ -26,6 +27,8 @@ interface InspectDeps {
   createEngine: (options: { headless: boolean; config?: any }) => Promise<InspectEngine>;
   stdin: Readable;
   stdout: Writable;
+  // Where stray stdout writes go while `--stdio` owns stdout.
+  stderr?: Writable;
   startEditor: (options: { output: string; inspect: any }) => Promise<Pick<EditorServer, "url" | "saved" | "close">>;
   // Opens the Recorder window at this URL; resolves to a function that closes it.
   openWindow: (url: string) => Promise<() => Promise<void>>;
@@ -78,10 +81,29 @@ export async function runInspect(args: InspectArgv, deps: InspectDeps = defaultD
     return 2;
   }
   if (fs.existsSync(output)) {
-    deps.diag(`Couldn't save the inspection: \`${output}\` already exists. Choose another file with \`--output\`.`);
+    deps.diag(existsMessage(output));
     return 2;
   }
 
+  // With --stdio, stdout carries the protocol only (ADR 01271). Anything else
+  // that writes there, such as a just-in-time install's progress or a runner
+  // log, goes to stderr until the session ends.
+  const stdout = deps.stdout;
+  const write = stdout.write;
+  // Not a real stream: runStdio only calls `write`.
+  const protocol = { write: (chunk: string) => write.call(stdout, chunk, "utf8") } as Writable;
+  if (args.stdio) {
+    const stderr = deps.stderr ?? process.stderr;
+    stdout.write = ((...rest: any[]) => (stderr.write as any)(...rest)) as any;
+  }
+  try {
+    return await inspect(args, deps, output, protocol);
+  } finally {
+    stdout.write = write;
+  }
+}
+
+async function inspect(args: InspectArgv, deps: InspectDeps, output: string, protocol: Writable): Promise<number> {
   const engine = await deps.createEngine({
     headless: !!args.stdio,
     ...(args.quiet ? { config: { logLevel: "error" } } : {}),
@@ -103,7 +125,7 @@ export async function runInspect(args: InspectArgv, deps: InspectDeps = defaultD
     }
 
     if (args.stdio) {
-      await runStdio({ session, input: deps.stdin, output: deps.stdout });
+      await runStdio({ session, input: deps.stdin, output: protocol });
       return 0;
     }
 
@@ -117,14 +139,17 @@ export async function runInspect(args: InspectArgv, deps: InspectDeps = defaultD
     const response = await session.handle({ op: "save", ...(spec ? { spec } : {}) });
     if (!response.ok) {
       deps.diag(response.message);
-      return 1;
+      return response.message === existsMessage(output) ? 2 : 1;
     }
-    const { steps } = response.result;
+    const { steps, variables } = response.result;
     deps.log(
       args.json
-        ? JSON.stringify({ output, steps })
+        ? JSON.stringify({ output, steps, variables })
         : `Saved ${steps} step${steps === 1 ? "" : "s"} to \`${output}\`. Run them with \`npx doc-detective run ${output}\`.`
     );
+    // As record does (ADR 01272), even with --quiet: the test can't pass until these are set.
+    const notice = variablesNotice(variables);
+    if (notice) deps.diag(notice);
     return 0;
   } finally {
     await editor?.close();

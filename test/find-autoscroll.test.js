@@ -12,15 +12,27 @@ function makeScrollingDriver({
   platform = "android",
   existsAfterScrolls = Infinity,
   canScrollMore = true,
+  // Wall-clock ms after which the element exists, however many scrolls ran.
+  existsAfterMs = Infinity,
 } = {}) {
   const calls = [];
   let scrolls = 0;
+  const born = Date.now();
+  const exists = () => scrolls >= existsAfterScrolls || Date.now() - born >= existsAfterMs;
   const element = {
-    async waitForExist() {
+    async waitForExist({ timeout = 0 } = {}) {
+      // Without a time-based arrival, a miss is immediate, as before.
+      if (existsAfterMs === Infinity && !exists()) throw new Error("not found");
+      const until = Date.now() + timeout;
+      while (Date.now() < until) {
+        if (exists()) return true;
+        await new Promise((r) => setTimeout(r, 20));
+      }
+      if (exists()) return true;
       throw new Error("not found");
     },
     async isExisting() {
-      return scrolls >= existsAfterScrolls;
+      return exists();
     },
   };
   const driver = {
@@ -74,11 +86,29 @@ describe("findAppElement auto-scroll (mobile)", function () {
     assert.match(found.error, /scrolled 1 time/);
   });
 
-  it("gives up after MAX_FIND_SCROLLS attempts", async function () {
-    const driver = makeScrollingDriver({});
+  // Chrome's URL bar can appear after scrolling has stopped: the find still
+  // has its timeout to wait out.
+  it("keeps waiting out the timeout after scrolling stops", async function () {
+    this.timeout(6000);
+    // Past the 1500 ms initial wait, so it arrives only after the scroll.
+    const driver = makeScrollingDriver({ canScrollMore: false, existsAfterMs: 1800 });
     const found = await findAppElement({
       driver,
-      criteria,
+      criteria: { elementId: "com.android.chrome:id/url_bar" },
+      timeout: 3500,
+      platform: "android",
+    });
+    assert.ok(found.element, found.error);
+    assert.equal(driver.scrollCount(), 1);
+  });
+
+  it("gives up after MAX_FIND_SCROLLS attempts", async function () {
+    const driver = makeScrollingDriver({});
+    // An id waits through the mock's instant waitForExist; text polls its
+    // initial wait out in real time, which would leave 250 ms no scrolls.
+    const found = await findAppElement({
+      driver,
+      criteria: { elementId: "bottom_entry" },
       timeout: 250,
       platform: "android",
     });

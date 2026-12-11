@@ -1,6 +1,6 @@
-// Records a user's taps and typing on an Android emulator (ADR 01272). No
+// Records a user's taps, swipes, and typing on an Android emulator (ADR 01272, 01277). No
 // helper process: taps come from `getevent` on the emulator's touchscreen and
-// are hit-tested against the UiAutomator2 page source; typing is the focused
+// are hit-tested against the UiAutomator2 page source, drags become swipes; typing is the focused
 // field's text once it stops changing. Password fields are never read.
 import { execFile, spawn as spawnProcess } from "node:child_process";
 import readline from "node:readline";
@@ -56,6 +56,11 @@ export function toScreen(
 ): { x: number; y: number } {
   const nx = ((raw.x - axes.x.min) * size.width) / (axes.x.max - axes.x.min + 1);
   const ny = ((raw.y - axes.y.min) * size.height) / (axes.y.max - axes.y.min + 1);
+  return rotate({ x: nx, y: ny }, size, rotation);
+}
+
+/** Natural-orientation pixels to the page source's, rounded. */
+function rotate({ x: nx, y: ny }: { x: number; y: number }, size: { width: number; height: number }, rotation: number) {
   const [x, y] =
     rotation === 1 ? [ny, size.width - nx] : rotation === 2 ? [size.width - nx, size.height - ny] : rotation === 3 ? [size.height - ny, nx] : [nx, ny];
   return { x: Math.round(x), y: Math.round(y) };
@@ -74,6 +79,16 @@ export function parseImeRegion(text: string): Rect[] {
   }));
 }
 
+/**
+ * The touch-down at `eventTime` (getevent's timestamp, in ns) from
+ * `dumpsys input`'s RecentQueue, in natural-orientation pixels.
+ */
+export function parseRecentDown(text: string, eventTime: string): { x: number; y: number } | null {
+  const line = text.split(/\r?\n/).find((l) => l.includes(`eventTime=${eventTime},`) && l.includes("action=DOWN,"));
+  const m = line?.match(/pointers=\[0: \((-?[\d.]+), (-?[\d.]+)\)/);
+  return m ? { x: +m[1], y: +m[2] } : null;
+}
+
 const inside = (r: Rect, x: number, y: number) => x >= r.x && y >= r.y && x < r.x + r.width && y < r.y + r.height;
 
 interface Tree {
@@ -88,6 +103,7 @@ interface Tree {
 function readTree(xml: string, seq: number): Tree {
   const nodes = parsePageSource(xml, "android");
   // Start tags in document order are the refs' depth-first order; the first is `hierarchy`.
+  // This relies on `flatten` walking depth-first in document order, as `parsePageSource` builds refs.
   const tags = [...xml.matchAll(/<([A-Za-z_][\w.$-]*)((?:\s+[\w:.-]+="[^"]*")*)\s*\/?>/g)];
   const attrsOf = (s: string) => Object.fromEntries([...s.matchAll(/([\w:.-]+)="([^"]*)"/g)].map((m) => [m[1], m[2]]));
   const root = tags.length ? attrsOf(tags[0][2]) : {};
@@ -98,17 +114,23 @@ function readTree(xml: string, seq: number): Tree {
 
 const elementOf = (n: InspectNode): NativeElement => ({ role: n.role, name: n.name, text: n.text, id: n.id, bounds: n.bounds });
 
-// The focused text field, if any. Anything with an input type takes text.
+// A node as a text field. Anything with an input type takes text.
+function fieldOf(tree: Tree, n: InspectNode) {
+  const a = tree.attrs.get(n.ref) || {};
+  const editable = /EditText/.test(n.role || "") || (a["input-type"] !== undefined && a["input-type"] !== "0");
+  return { node: n, editable, password: a.password === "true", hint: a["showing-hint"] === "true" };
+}
+
+// The focused text field, if any.
 function focusedField(tree: Tree | null) {
   if (!tree) return null;
-  for (const n of flatten(tree.nodes)) {
-    const a = tree.attrs.get(n.ref) || {};
-    if (a.focused !== "true") continue;
-    const editable = /EditText/.test(n.role || "") || (a["input-type"] !== undefined && a["input-type"] !== "0");
-    return { node: n, editable, password: a.password === "true", hint: a["showing-hint"] === "true" };
-  }
-  return null;
+  const n = flatten(tree.nodes).find((n) => tree.attrs.get(n.ref)?.focused === "true");
+  return n ? fieldOf(tree, n) : null;
 }
+
+// What typing compares: a password field's length only, and nothing for a hint.
+const fieldValue = (f: ReturnType<typeof fieldOf>) =>
+  f.password ? String((f.node.text || "").length) : f.hint ? "" : f.node.text || "";
 
 const KEYS: Record<string, "Enter" | "Tab" | "Escape"> = { KEY_ENTER: "Enter", KEY_KPENTER: "Enter", KEY_TAB: "Tab", KEY_ESC: "Escape" };
 // Further than this between touch-down and touch-up is a swipe, not a tap.
@@ -155,7 +177,7 @@ const defaultSpawn = (args: string[]) => spawnProcess(defaultAdbPath(), args, { 
 
 /**
  * Starts capturing on an emulator. Events go to `onEvent`: `ready` once
- * getevent has opened the touchscreen, then `click`, `input`, and `key`. A
+ * getevent has opened the touchscreen, then `click`, `swipe`, `input`, and `key`. A
  * failure is an `error` event, after which capture has ended. Resolves after
  * `ready` or that `error`. Throws, before any adb call, when the serial isn't
  * an emulator's.
@@ -185,9 +207,13 @@ export async function startAndroidCapture(options: AndroidCaptureOptions): Promi
   };
 
   const [lp, wm] = await Promise.all([shell("getevent", "-lp").catch(() => ""), shell("wm", "size").catch(() => "")]);
-  const touchscreen = parseInputDevices(lp).find((d) => d.x && d.y);
+  // The main display's multi-touch device, `virtio_input_multi_touch_1`, else
+  // the first. API 34 lists the extra displays' touchscreens before it.
+  const touchscreens = parseInputDevices(lp).filter((d) => d.x && d.y);
+  const touchscreen = touchscreens.find((d) => d.name === "virtio_input_multi_touch_1") ?? touchscreens[0];
   const size = parseWmSize(wm);
-  if (!touchscreen || !size) {
+  // The path goes into the emulator's shell command, so it must be a plain device path.
+  if (!touchscreen || !size || !/^\/dev\/input\/[\w.-]+$/.test(touchscreen.path)) {
     fail(touchError);
     return { pause() {}, resume() {}, stop: async () => {}, done };
   }
@@ -249,7 +275,11 @@ export async function startAndroidCapture(options: AndroidCaptureOptions): Promi
     if (!field?.editable) return flush();
     const key = fieldKey(field.node);
     if (pending && pending.key !== key) flush();
-    const value = field.password ? String((field.node.text || "").length) : field.hint ? "" : field.node.text || "";
+    // A password field's text is never kept, only its length, as the change signal. This relies
+    // on the page source showing one mask character per typed character (verified on the API 34
+    // and 36 emulators). A device that reports an empty text for every password never changes
+    // that length, so typing there records no input event.
+    const value = fieldValue(field);
     if (!baseline.has(key)) baseline.set(key, value);
     if (value === baseline.get(key)) {
       pending = null;
@@ -272,18 +302,49 @@ export async function startAndroidCapture(options: AndroidCaptureOptions): Promi
   let active = false;
   // The kernel doesn't repeat an unchanged axis, and `getevent -lp` doesn't
   // know the last touch: a position is unknown until the stream reports it.
-  // ponytail: a first tap exactly where the last touch before recording ended is dropped.
+  // A tap where the last touch before recording ended (a mouse click on an
+  // emulator, repeated) has none: Android's input queue has it, by timestamp.
   let raw = { x: NaN, y: NaN };
-  let down: { raw: { x: number; y: number }; tree: Tree | null; ime: Promise<Rect[]>; moved: boolean } | null = null;
-  const onTouchUp = async (d: NonNullable<typeof down>) => {
-    if (paused || d.moved || Number.isNaN(d.raw.x + d.raw.y)) return refresh();
+  let time = "";
+  type Down = { raw: { x: number; y: number }; time: string; tree: Tree | null; ime: Promise<Rect[]>; moved: boolean };
+  let down: Down | null = null;
+  // A drag is a swipe the way the swipe step reads one: the finger's
+  // direction, and its travel as a fraction of the screen along that axis.
+  const onSwipe = async (d: Down, end: { x: number; y: number }) => {
+    // A drag from an unreported start has no direction to replay.
+    if (Number.isNaN(d.raw.x + d.raw.y)) return refresh();
+    const rotation = d.tree?.rotation ?? 0;
+    const a = toScreen(d.raw, axes, size, rotation);
+    const b = toScreen(end, axes, size, rotation);
+    if ((await d.ime).some((r) => inside(r, a.x, a.y)) || paused || stopped) return refresh();
+    const [w, h] = rotation % 2 ? [size.height, size.width] : [size.width, size.height];
+    const dx = b.x - a.x;
+    const dy = b.y - a.y;
+    const vertical = Math.abs(dy) >= Math.abs(dx);
+    const direction = vertical ? (dy < 0 ? "up" : "down") : dx < 0 ? "left" : "right" as const;
+    const distance = Math.min(1, Math.max(0.01, Math.round((vertical ? Math.abs(dy) / h : Math.abs(dx) / w) * 100) / 100));
+    flush();
+    emitAction({ event: "swipe", direction, distance });
+  };
+  const onTouchUp = async (d: Down, end: { x: number; y: number }) => {
+    if (paused) return refresh();
+    if (d.moved) return onSwipe(d, end);
     const t = d.tree;
     if (!t) return refresh();
-    const point = toScreen(d.raw, axes, size, t.rotation);
-    if ((await d.ime).some((r) => inside(r, point.x, point.y)) || paused || stopped) return refresh();
+    let point: { x: number; y: number } | null = null;
+    if (!Number.isNaN(d.raw.x + d.raw.y)) point = toScreen(d.raw, axes, size, t.rotation);
+    else {
+      const natural = parseRecentDown(await shell("dumpsys", "input").catch(() => ""), d.time);
+      if (natural) point = rotate(natural, size, t.rotation);
+    }
+    if (!point || (await d.ime).some((r) => inside(r, point.x, point.y)) || paused || stopped) return refresh();
     flush();
     const node = hitTest(t.nodes, point.x, point.y);
     if (!node) return refresh();
+    // A tapped field's text as it was at touch-down: typing that lands before the
+    // next page source would otherwise count as the field's starting text.
+    const field = fieldOf(t, node);
+    if (field.editable && !baseline.has(fieldKey(node))) baseline.set(fieldKey(node), fieldValue(field));
     const event: Extract<HelperEvent, { event: "click" }> = { event: "click", ...point, element: elementOf(node) };
     if (t.seq < actions) event.stale = true;
     emitAction(event);
@@ -294,9 +355,11 @@ export async function startAndroidCapture(options: AndroidCaptureOptions): Promi
     if (stopped) return;
     // getevent lists each device as it opens it.
     if (line.trim().endsWith(`: ${touchscreen.path}`) && line.startsWith("add device")) return opened();
-    const m = line.match(/(\/dev\/input\/\S+): (EV_\w+)\s+(\w+)\s+(\S+)/);
+    const m = line.match(/^\[\s*(\d+)\.(\d+)\]\s*(\/dev\/input\/\S+): (EV_\w+)\s+(\w+)\s+(\S+)/);
     if (!m) return;
-    const [, path, type, code, value] = m;
+    const [, sec, usec, path, type, code, value] = m;
+    // As `dumpsys input` writes it: nanoseconds.
+    time = `${sec}${usec.padStart(6, "0")}000`;
     if (type === "EV_KEY" && KEYS[code]) {
       if (value !== "DOWN" || paused) return;
       flush();
@@ -309,15 +372,19 @@ export async function startAndroidCapture(options: AndroidCaptureOptions): Promi
     else if (code === "ABS_MT_POSITION_Y") raw = { ...raw, y: parseInt(value, 16) };
     else if (code === "SYN_REPORT") {
       if (active && !down) {
-        down = { raw, tree, moved: false, ime: shell("dumpsys", "window", "InputMethod").then(parseImeRegion, () => []) };
+        down = { raw, time, tree, moved: false, ime: shell("dumpsys", "window", "InputMethod").then(parseImeRegion, () => []) };
       } else if (active && down) {
         const a = toScreen(down.raw, axes, size, 0);
         const b = toScreen(raw, axes, size, 0);
-        if (Math.hypot(a.x - b.x, a.y - b.y) > TAP_SLOP_PX) down.moved = true;
+        // From an unknown start, any reported movement counts as a swipe.
+        const unknown = Number.isNaN(a.x + a.y);
+        if (unknown ? !Object.is(raw.x, down.raw.x) || !Object.is(raw.y, down.raw.y) : Math.hypot(a.x - b.x, a.y - b.y) > TAP_SLOP_PX)
+          down.moved = true;
       } else if (!active && down) {
         const d = down;
         down = null;
-        onTouchUp(d);
+        // A tap that can't be handled is dropped; it must never end the recording.
+        onTouchUp(d, raw).catch(() => {});
       }
     }
   };
@@ -325,7 +392,7 @@ export async function startAndroidCapture(options: AndroidCaptureOptions): Promi
   await refresh();
   if (stopped) return { pause() {}, resume() {}, stop: async () => {}, done };
   // The grep runs on the emulator: no key but Enter, Tab, and Escape leaves it.
-  child = spawn(["-s", serial, "shell", `getevent -lt | grep -E '^add device|${touchscreen.path}: |EV_KEY +KEY_(ENTER|KPENTER|TAB|ESC) '`]);
+  child = spawn(["-s", serial, "shell", `getevent -lt | grep -E '^add device|${touchscreen.path.replace(/\./g, "\\.")}: |EV_KEY +KEY_(ENTER|KPENTER|TAB|ESC) '`]);
   readline.createInterface({ input: child.stdout }).on("line", onLine);
   child.on("exit", () => fail(touchError));
   const startTimer = setTimeout(() => fail(touchError), 15_000);
@@ -353,6 +420,8 @@ export async function startAndroidCapture(options: AndroidCaptureOptions): Promi
       if (!paused) flush();
       stopped = true;
       child?.kill();
+      // Resolves without waiting for getevent to exit: `stopped` drops any
+      // line still in flight, and an adb that hangs can't hold up the save.
       finish();
       return done;
     },

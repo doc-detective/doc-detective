@@ -2,7 +2,8 @@
 #
 # Reports what the user does in the windows the recorder names, as JSON lines on stdout:
 # clicks (low-level mouse hook, then UI Automation ElementFromPoint), field values after they
-# change (UIA value-changed and text-changed events on the focused element), and Enter, Tab,
+# change (UIA value-changed and text-changed events on the focused element, and a read before
+# each reported key and when focus leaves), and Enter, Tab,
 # and Escape (low-level keyboard hook). No other key is ever queued, so typed characters come
 # only from the field's value. A password field's value is never read.
 #
@@ -12,7 +13,8 @@ $ErrorActionPreference = 'Stop'
 
 function Write-Fatal([string]$message) {
   $out = [Console]::OpenStandardOutput()
-  $bytes = [Text.UTF8Encoding]::new($false).GetBytes('{"event":"error","message":"' + $message + '"}' + "`n")
+  $line = [ordered]@{ event = 'error'; message = $message } | ConvertTo-Json -Compress
+  $bytes = [Text.UTF8Encoding]::new($false).GetBytes($line + "`n")
   $out.Write($bytes, 0, $bytes.Length); $out.Flush()
   exit 1
 }
@@ -35,7 +37,7 @@ using System.Web.Script.Serialization;
 using System.Windows.Automation;
 
 public static class DocDetectiveWindowsRecorder {
-  class Item { public string Kind; public int X, Y; public string Key; public AutomationElement El; public Dictionary<string, object> Cmd; }
+  class Item { public string Kind; public int X, Y; public string Key; public long Fg; public AutomationElement El; public string Value; public Dictionary<string, object> Cmd; }
 
   static readonly BlockingCollection<Item> queue = new BlockingCollection<Item>();
   static readonly JavaScriptSerializer json = new JavaScriptSerializer();
@@ -43,8 +45,9 @@ public static class DocDetectiveWindowsRecorder {
   static HashSet<long> windows = new HashSet<long>();
   static readonly HashSet<long> elevatedReported = new HashSet<long>();
   static bool paused, selfElevated;
-  static AutomationElement focused;   // the focused element when it's in the surface, else null
+  static AutomationElement focused;   // the surface element that last had focus, null before any did
   static string lastValue;
+  static int? focusLength;   // the field's length when it took focus, sent once as `before`
   static AutomationPropertyChangedEventHandler valueHandler;
   static AutomationEventHandler textHandler;
   static AutomationFocusChangedEventHandler focusHandler;
@@ -66,9 +69,12 @@ public static class DocDetectiveWindowsRecorder {
   [DllImport("user32.dll")] static extern bool PostThreadMessage(uint t, uint m, IntPtr w, IntPtr l);
   [DllImport("user32.dll")] static extern IntPtr SetThreadDpiAwarenessContext(IntPtr c);
   [DllImport("user32.dll")] static extern IntPtr WindowFromPoint(POINT p);
+  [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
   [DllImport("user32.dll")] static extern IntPtr GetAncestor(IntPtr h, uint flags);
   [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
   [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr h, StringBuilder s, int n);
+  [DllImport("user32.dll")] static extern IntPtr OpenInputDesktop(uint flags, bool inherit, uint access);
+  [DllImport("user32.dll")] static extern bool CloseDesktop(IntPtr h);
   [DllImport("kernel32.dll")] static extern uint GetCurrentThreadId();
   [DllImport("kernel32.dll")] static extern uint GetCurrentProcessId();
   [DllImport("kernel32.dll")] static extern IntPtr GetModuleHandle(string n);
@@ -97,6 +103,11 @@ public static class DocDetectiveWindowsRecorder {
     stdout.AutoFlush = true;
     stdout.NewLine = "\n";
     try {
+      // No input desktop (a service session, or a locked screen): nothing to record. record.ts
+      // matches this exact text (NO_DESKTOP in windows.ts).
+      IntPtr desk = OpenInputDesktop(0, false, 0x0001 /* DESKTOP_READOBJECTS */);
+      if (desk == IntPtr.Zero) { Emit(Obj("event", "error", "message", "Couldn't find an interactive desktop.")); return 1; }
+      CloseDesktop(desk);
       selfElevated = IsElevated(GetCurrentProcessId()) == true;
       StartStdin();
       StartHooks();
@@ -104,9 +115,9 @@ public static class DocDetectiveWindowsRecorder {
       if (hookError != null) { Emit(Obj("event", "error", "message", hookError)); return 1; }
       valueHandler = (s, e) => queue.Add(new Item { Kind = "change", El = s as AutomationElement });
       textHandler = (s, e) => queue.Add(new Item { Kind = "change", El = s as AutomationElement });
-      focusHandler = (s, e) => queue.Add(new Item { Kind = "focus", El = s as AutomationElement });
+      focusHandler = (s, e) => queue.Add(Focus(s as AutomationElement));
       Automation.AddAutomationFocusChangedEventHandler(focusHandler);
-      try { queue.Add(new Item { Kind = "focus", El = AutomationElement.FocusedElement }); } catch (Exception) { }
+      try { queue.Add(Focus(AutomationElement.FocusedElement)); } catch (Exception) { }
       Emit(Obj("event", "ready"));
       Loop();
       return 0;
@@ -122,17 +133,34 @@ public static class DocDetectiveWindowsRecorder {
   static void Loop() {
     foreach (var it in queue.GetConsumingEnumerable()) {
       if (it.Kind == "stop") return;
-      if (it.Kind == "cmd") { if (Command(it.Cmd)) return; continue; }
+      if (it.Kind == "cmd") { var stop = Command(it.Cmd); Trace(it, null); if (stop) return; continue; }
+      string error = null;
       try {
         if (it.Kind == "click") OnClick(it.X, it.Y);
-        else if (it.Kind == "key") OnKey(it.Key);
-        else if (it.Kind == "focus") OnFocus(it.El);
+        else if (it.Kind == "key") OnKey(it.Key, it.Fg);
+        else if (it.Kind == "focus") OnFocus(it.El, it.Value);
         else if (it.Kind == "change") OnChange(it.El);
-      } catch (ElementNotAvailableException) {
-      } catch (COMException) {
-      } catch (InvalidOperationException) {
+      } catch (ElementNotAvailableException e) { error = e.GetType().Name;
+      } catch (COMException e) { error = e.GetType().Name;
+      } catch (InvalidOperationException e) { error = e.GetType().Name;
       }
+      Trace(it, error);
     }
+  }
+
+  // Debugging aid, not a feature: with DOC_DETECTIVE_RECORDER_TRACE set, each queue item and the
+  // state after it go out as a `trace` event, which `record --app` appends to that file.
+  static readonly bool tracing = !string.IsNullOrEmpty(Environment.GetEnvironmentVariable("DOC_DETECTIVE_RECORDER_TRACE"));
+  static void Trace(Item it, string error) {
+    if (!tracing) return;
+    var d = Obj("event", "trace", "kind", it.Kind, "x", it.X, "y", it.Y, "key", it.Key, "eventValue", it.Value,
+      "cmd", it.Cmd, "error", error, "paused", paused, "windows", new List<long>(windows), "focused", focused != null,
+      "lastValue", lastValue, "focusLength", focusLength);
+    try {
+      if (it.El != null) { d["element"] = Describe(it.El); d["inSurface"] = InSurface(it.El); }
+      if (focused != null) d["focusedElement"] = Describe(focused);
+    } catch (Exception e) { d["traceError"] = e.GetType().Name; }
+    Emit(d);
   }
 
   // Returns true on stop.
@@ -146,6 +174,17 @@ public static class DocDetectiveWindowsRecorder {
         if (cmd.TryGetValue("handles", out list) && list is IEnumerable)
           foreach (var h in (IEnumerable)list) set.Add(Convert.ToInt64(h));
         windows = set;
+        return false;
+      // Test seam: handles a focus event for the window `handle` names, as a notification's web
+      // content raises one on GitHub's Windows runner while the keyboard stays put.
+      case "focus":
+        object target;
+        if (cmd.TryGetValue("handle", out target)) {
+          try {
+            var it = Focus(AutomationElement.FromHandle(new IntPtr(Convert.ToInt64(target))));
+            OnFocus(it.El, it.Value);
+          } catch (Exception) { }
+        }
         return false;
       case "pause": paused = true; return false;
       case "resume": paused = false; return false;
@@ -176,27 +215,66 @@ public static class DocDetectiveWindowsRecorder {
     Emit(Obj("event", "click", "x", x, "y", y, "element", Describe(el)));
   }
 
-  static void OnKey(string key) {
+  static void OnKey(string key, long foreground) {
     if (paused) return;
-    // Queue order puts every earlier focus change before this key, so `focused` is the element
-    // that had focus when the key went down. Null when focus is outside the surface.
+    // A key that went to another app: dropped. `foreground` is the root window in front when the
+    // key went down.
+    if (!windows.Contains(foreground)) return;
+    // Queue order puts every earlier focus change before this key, so `focused` is the surface
+    // element that last had focus when the key went down. Null before any did.
     if (focused == null) return;
+    try { CatchUp(); } catch (Exception) { }   // the text the key submits, before the key
     Emit(Obj("event", "key", "key", key, "element", Describe(focused)));
   }
 
-  static void OnFocus(AutomationElement el) {
+  // A focus change, with the field's value read now, on the event's thread. The queue can be
+  // behind (a slow click lookup), and a value read when the item comes up can already hold
+  // text typed since, which would then never count as typed. Outside the surface, or for a
+  // password, nothing is read.
+  static Item Focus(AutomationElement el) {
+    string value = null;
+    try { if (el != null && InSurface(el) && !el.Current.IsPassword) value = ReadValue(el); } catch (Exception) { }
+    return new Item { Kind = "focus", El = el, Value = value };
+  }
+
+  static void OnFocus(AutomationElement el, string value) {
+    // Windows can raise focus twice for one change. A repeat keeps the field's baseline, so
+    // text typed since the first one still counts as typed.
+    if (el != null && focused != null && Automation.Compare(el, focused)) return;
+    // Focus outside the surface keeps the field watched. Other windows raise focus events while
+    // the keyboard stays in the field (a notification's web content on GitHub's Windows runner),
+    // and dropping the field there lost its typing. Keys outside the surface are dropped by the
+    // foreground check in OnKey, and the field's own value is all that's read.
+    bool inSurface = false;
+    try { inSurface = el != null && InSurface(el); } catch (Exception) { }
+    if (!inSurface) {
+      try { CatchUp(); } catch (Exception) { }
+      return;
+    }
     if (focused != null) {
+      try { CatchUp(); } catch (Exception) { }   // the field's text before focus moves on
       try {
         Automation.RemoveAutomationPropertyChangedEventHandler(focused, valueHandler);
         Automation.RemoveAutomationEventHandler(TextPattern.TextChangedEvent, focused, textHandler);
       } catch (Exception) { }
       focused = null;
     }
-    if (el == null || !InSurface(el)) return;
     focused = el;
-    lastValue = el.Current.IsPassword ? null : ReadValue(el);
+    // Unread at the event: it came before the surface's windows were known, or the read failed.
+    lastValue = el.Current.IsPassword ? null : value ?? ReadValue(el);
+    // A password's value is never read, so its first input sends no `before`. Like the value the
+    // recorder keeps, the length leaves out a trailing line break (Character Map's field has one).
+    focusLength = lastValue == null ? (int?)null : lastValue.TrimEnd('\r', '\n').Length;
     Automation.AddAutomationPropertyChangedEventHandler(el, TreeScope.Element, valueHandler, ValuePattern.ValueProperty);
     Automation.AddAutomationEventHandler(TextPattern.TextChangedEvent, el, TreeScope.Element, textHandler);
+  }
+
+  // Value-changed and text-changed events can stop arriving for a field (seen on Character
+  // Map's edit after a repeated focus event), so the value is also read where it matters
+  // without them: before Enter, Tab, or Escape, and when focus leaves. Not for a password
+  // field, whose value is never read, so there's nothing to compare.
+  static void CatchUp() {
+    if (focused != null && !focused.Current.IsPassword) OnChange(focused);
   }
 
   static void OnChange(AutomationElement el) {
@@ -209,7 +287,11 @@ public static class DocDetectiveWindowsRecorder {
     if (value == null || value == lastValue) return;   // value-changed and text-changed both fire
     lastValue = value;
     if (paused) return;
-    Emit(Obj("event", "input", "value", value, "element", Describe(el)));
+    // The first input since focus carries the focus-time length, so replay clears a field
+    // that held text; later ones leave it to the recorder, which knows the last value.
+    var e = Obj("event", "input", "value", value, "element", Describe(el));
+    if (focusLength != null) { e["before"] = focusLength.Value; focusLength = null; }
+    Emit(e);
   }
 
   static bool InSurface(AutomationElement el) {
@@ -281,7 +363,7 @@ public static class DocDetectiveWindowsRecorder {
         if (c >= 0 && ((int)w == 0x0100 || (int)w == 0x0104) /* WM_KEYDOWN, WM_SYSKEYDOWN */) {
           int vk = Marshal.ReadInt32(l);
           string key = vk == 0x0D ? "Enter" : vk == 0x09 ? "Tab" : vk == 0x1B ? "Escape" : null;
-          if (key != null) queue.Add(new Item { Kind = "key", Key = key });
+          if (key != null) queue.Add(new Item { Kind = "key", Key = key, Fg = GetAncestor(GetForegroundWindow(), GA_ROOT).ToInt64() });
         }
         return CallNextHookEx(IntPtr.Zero, c, w, l);
       };

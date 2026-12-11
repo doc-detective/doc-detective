@@ -610,6 +610,51 @@ async function matchesAttributes(element: any, attributes: any) {
   return true;
 }
 
+// The elements whose accessible name matches a regex, in page order, for a
+// Chrome session. Scanning `//*` asks the driver for each element's computed
+// label, one round trip each: minutes on a real page. Instead, one CDP call
+// (served by chromedriver and Appium) returns every node's computed name, and
+// wdio's `aria/` (BiDi locateNodes) finds the elements for each matching name.
+// The caller's label check still confirms every element.
+async function ariaRegexCandidates(driver: any, pattern: string): Promise<any[] | null> {
+  const { protocol, hostname, port, path = "/" } = driver.options;
+  const response = await fetch(
+    `${protocol}://${hostname}:${port}${path.replace(/\/$/, "")}/session/${driver.sessionId}/goog/cdp/execute`,
+    {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ cmd: "Accessibility.getFullAXTree", params: {} }),
+    }
+  );
+  if (!response.ok) return null;
+  const nodes = (await response.json())?.value?.nodes;
+  if (!Array.isArray(nodes)) return null;
+  const names = new Set<string>();
+  for (const node of nodes) {
+    const name = node?.name?.value;
+    if (typeof name === "string" && name && matchesText(name, pattern)) names.add(name);
+  }
+  const found = new Map<string, any>();
+  for (const name of names) {
+    for (const element of Array.from((await driver.$$(`aria/${name}`)) || []) as any[]) {
+      found.set(element.elementId, element);
+    }
+  }
+  const elements = [...found.values()];
+  if (!elements.length) return elements;
+  // Document order, as the scan finds them, and only elements it can find:
+  // not ones in a shadow root or another frame.
+  const order: number[] = await driver.execute(
+    (list: any[]) =>
+      list
+        .map((_: any, i: number) => i)
+        .filter((i: number) => list[i].getRootNode() === document)
+        .sort((a: number, b: number) => (list[a].compareDocumentPosition(list[b]) & 4 ? -1 : 1)),
+    elements
+  );
+  return order.map((i) => elements[i]);
+}
+
 // Find element by multiple criteria with AND logic
 async function findElementByCriteria({
   selector,
@@ -722,6 +767,13 @@ async function findElementByCriteria({
     let candidates: any[] = [];
 
     try {
+      // A regex accessible name, on Chrome: candidates come from the names in
+      // one read of the accessibility tree. Null when the session can't read
+      // it, so the scan below runs instead.
+      const ariaCandidates =
+        !selector && isRegexPattern(elementAria) && driver.isBidi && driver.isChromium && !driver.isFrame
+          ? await ariaRegexCandidates(driver, elementAria).catch(() => null)
+          : null;
       // Build a combined XPath that includes all non-regex criteria to minimize candidates
       if (selector) {
         // Use CSS selector directly
@@ -729,6 +781,14 @@ async function findElementByCriteria({
         candidates = Array.isArray(rawCandidates)
           ? rawCandidates
           : Array.from(rawCandidates || []);
+      } else if (ariaCandidates) {
+        candidates = ariaCandidates;
+      } else if (elementAria && !isRegexPattern(elementAria) && driver.isBidi) {
+        // An exact accessible name: the browser looks it up (wdio's `aria/`
+        // runs BiDi locateNodes), and the label check below confirms each
+        // hit. The XPath fallback would scan every element's computed label,
+        // one round trip each: minutes on a real page.
+        candidates = Array.from((await driver.$$(`aria/${normalizeText(elementAria)}`)) || []);
       } else {
         // Build XPath with all applicable conditions combined
         const xpathConditions: string[] = [];
@@ -750,6 +810,11 @@ async function findElementByCriteria({
         // Add class condition (check for existence, specific matches checked later)
         if (elementClass) {
           xpathConditions.push(`@class`);
+          // Exact class names narrow the candidates; regex ones are checked later.
+          for (const c of [elementClass].flat()) {
+            if (!isRegexPattern(c))
+              xpathConditions.push(`contains(concat(" ", normalize-space(@class), " "), ${xpathLiteral(` ${c} `)})`);
+          }
         }
 
         // Add attribute conditions

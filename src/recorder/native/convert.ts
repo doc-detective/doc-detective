@@ -22,6 +22,7 @@ export interface ConvertOptions {
   now?: () => number;
 }
 
+// Both sides come from the same parser, so their keys are in the same order.
 const same = (a: any, b: any) => JSON.stringify(a) === JSON.stringify(b);
 const sameBox = (b: NativeElement["bounds"], f: FoundElement) =>
   !!b && b.x === f.x && b.y === f.y && b.width === f.width && b.height === f.height;
@@ -32,6 +33,9 @@ export function createEventConverter({ find, tree = () => [], surface, keys = tr
   const fieldLocators = new Map<string, Promise<Locator | null>>();
   // Each field's last recorded value, so a later edit clears it first.
   const known = new Map<string, string>();
+  // A field's locator is fixed at first sight under this key. Fields sharing an id or name share
+  // a slot; `find` still checks the locator on the live surface, so the worst case is a weaker
+  // locator, never a step on the wrong element.
   const keyOf = (e: NativeElement) => e.id || e.name || `${e.role}@${e.bounds?.x},${e.bounds?.y}`;
 
   const locate = async (element: NativeElement, field: boolean): Promise<Locator | null> => {
@@ -90,6 +94,10 @@ export function createEventConverter({ find, tree = () => [], surface, keys = tr
         return { type: "input", locator, value: "", password: true, field: { id, name }, before };
       }
       return { type: "input", locator, value, before };
+    }
+    if (event.event === "swipe") {
+      const tag = surface?.();
+      return { type: "swipe", direction: event.direction, distance: event.distance, ...(tag ? { surface: tag } : {}), at: now() };
     }
     if (event.event === "key") {
       if (!keys) return null;

@@ -46,6 +46,38 @@ add device 4: /dev/input/event3
     <none>
 `;
 
+// Real `getevent -lp` from an android-34 google_apis x86_64 emulator (the CI
+// image), trimmed: it lists the devices newest first, so the extra displays'
+// touchscreens come before the main display's.
+const LP_34 = `add device 1: /dev/input/event12
+  name:     "virtio_input_multi_touch_11"
+  events:
+    ABS (0003): ABS_MT_POSITION_X     : value 0, min 0, max 32767, fuzz 0, flat 0, resolution 0
+                ABS_MT_POSITION_Y     : value 0, min 0, max 32767, fuzz 0, flat 0, resolution 0
+  input props:
+    <none>
+add device 2: /dev/input/event3
+  name:     "virtio_input_multi_touch_2"
+  events:
+    ABS (0003): ABS_MT_POSITION_X     : value 0, min 0, max 32767, fuzz 0, flat 0, resolution 0
+                ABS_MT_POSITION_Y     : value 0, min 0, max 32767, fuzz 0, flat 0, resolution 0
+  input props:
+    <none>
+add device 3: /dev/input/event2
+  name:     "virtio_input_multi_touch_1"
+  events:
+    ABS (0003): ABS_MT_POSITION_X     : value 0, min 0, max 32767, fuzz 0, flat 0, resolution 0
+                ABS_MT_POSITION_Y     : value 0, min 0, max 32767, fuzz 0, flat 0, resolution 0
+  input props:
+    <none>
+add device 4: /dev/input/event1
+  name:     "AT Translated Set 2 keyboard"
+  events:
+    KEY (0001): KEY_ESC               KEY_TAB               KEY_ENTER
+  input props:
+    <none>
+`;
+
 // Real `getevent -lt` lines for `adb emu event mouse 428 705 0 1`, then `... 0 0`.
 const TAP_428_705 = `[     149.576787] /dev/input/event2: EV_ABS       ABS_MT_TRACKING_ID   00000001
 [     149.576787] /dev/input/event2: EV_ABS       ABS_MT_POSITION_X    000032b9
@@ -128,14 +160,15 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // A fake emulator: adb answers from a table, the getevent stream is a PassThrough.
 // getevent prints each device as it opens it; the touchscreen's line means it's streaming.
-function fakeEmulator({ lp = LP, wm = "Physical size: 1080x2400\n", ime = "", source = HOME, opens = true } = {}) {
-  const fake = { calls: [], streams: [], source, ime, sources: 0 };
+function fakeEmulator({ lp = LP, wm = "Physical size: 1080x2400\n", ime = "", input = "", source = HOME, opens = true } = {}) {
+  const fake = { calls: [], streams: [], source, ime, input, sources: 0 };
   fake.adb = async (args) => {
     fake.calls.push(args);
     const cmd = args.slice(2).join(" ");
     if (cmd === "shell getevent -lp") return lp;
     if (cmd === "shell wm size") return wm;
     if (cmd === "shell dumpsys window InputMethod") return fake.ime;
+    if (cmd === "shell dumpsys input") return fake.input;
     throw new Error(`unexpected adb ${cmd}`);
   };
   fake.spawn = (args) => {
@@ -241,6 +274,16 @@ describe("Android emulator capture", function () {
       await capture.done;
     });
 
+    it("refuses a touchscreen path that isn't a plain input device, and streams nothing", async function () {
+      const fake = fakeEmulator({ lp: LP.replace("/dev/input/event2", "/dev/input/event2;reboot") });
+      const { capture, events } = await start(fake);
+      assert.deepEqual(events, [
+        { event: "error", message: "Couldn't record on `emulator-5554`: Doc Detective couldn't read the emulator's touchscreen." },
+      ]);
+      assert.equal(fake.streams.length, 0);
+      await capture.done;
+    });
+
     it("names the serial when no device name is given", async function () {
       const fake = fakeEmulator({ lp: "" });
       const { events } = await start(fake);
@@ -262,6 +305,38 @@ describe("Android emulator capture", function () {
       await capture.stop();
       for (const call of fake.calls) assert.deepEqual(call.slice(0, 2), ["-s", "emulator-5554"]);
       assert.ok(fake.streams[0].killed);
+    });
+
+    it("streams the main display's touchscreen when getevent lists the extra displays' first", async function () {
+      const fake = fakeEmulator({ lp: LP_34 });
+      const { capture, events } = await start(fake);
+      assert.match(fake.calls.at(-1)[3], /\|\/dev\/input\/event2: \|/);
+      fake.write(TAP_428_705);
+      await until(() => events.length === 2);
+      assert.equal(events[1].element.text, "Network & internet");
+      await capture.stop();
+    });
+
+    it("survives a tap whose handling throws, without an unhandled rejection", async function () {
+      const fake = fakeEmulator();
+      const rejections = [];
+      const onRejection = (reason) => rejections.push(reason);
+      process.on("unhandledRejection", onRejection);
+      let clicks = 0;
+      try {
+        const { capture } = await start(fake, {
+          onEvent: (e) => {
+            if (e.event === "click" && ++clicks === 1) throw new Error("boom");
+          },
+        });
+        fake.write(TAP_428_705);
+        await until(() => clicks === 1);
+        await new Promise((r) => setTimeout(r, 50));
+        await capture.stop();
+      } finally {
+        process.off("unhandledRejection", onRejection);
+      }
+      assert.deepEqual(rejections, []);
     });
 
     it("turns a tap into a click on the smallest element under it", async function () {
@@ -301,15 +376,58 @@ describe("Android emulator capture", function () {
       await capture.stop();
     });
 
-    it("ignores a swipe", async function () {
+    it("turns a drag into a swipe in the finger's direction, as a fraction of the screen", async function () {
       const fake = fakeEmulator();
       const { capture, events } = await start(fake);
+      // (428, 1465) up to (428, 705): 760 of 2400 pixels.
       fake.write(touch([[12985, 20000], [12985, 15000], [12985, 9625]]));
+      // (659, 705) left to (165, 705): 494 of 1080 pixels.
+      fake.write(touch([[20000, 9625], [5000, 9625]]));
+      fake.write(TAP_428_705);
+      await until(() => events.length === 4);
+      assert.deepEqual(events.slice(1, 3), [
+        { event: "swipe", direction: "up", distance: 0.32 },
+        { event: "swipe", direction: "left", distance: 0.46 },
+      ]);
+      assert.equal(events[3].event, "click");
+      await capture.stop();
+    });
+
+    it("ignores a swipe that starts on the on-screen keyboard", async function () {
+      const fake = fakeEmulator({ ime: IME_SHOWN });
+      const { capture, events } = await start(fake);
+      fake.write(touch([[16383, 27305], [5000, 27305]])); // from (540, 2000), on the keyboard
       fake.write(TAP_428_705);
       await until(() => events.length === 2);
       assert.equal(events[1].event, "click");
+      await sleep(20);
       assert.equal(events.length, 2);
       await capture.stop();
+    });
+
+    it("reports typing that lands before the tapped field's first refresh", async function () {
+      // A login page: the field is empty when tapped, and already holds the
+      // typing by the time the page source after the tap comes back.
+      const login = (text, focused) => `<?xml version='1.0' encoding='UTF-8' standalone='yes' ?>
+<hierarchy index="0" class="hierarchy" rotation="0" width="1080" height="2400">
+  <android.widget.FrameLayout class="android.widget.FrameLayout" text="" focused="false" password="false" bounds="[0,0][1080,2400]" showing-hint="false">
+    <android.widget.EditText class="android.widget.EditText" text="${text}" resource-id="username-input" focusable="true" focused="${focused}" password="false" bounds="[100,500][980,600]" showing-hint="false" input-type="1" />
+  </android.widget.FrameLayout>
+</hierarchy>`;
+      const fake = fakeEmulator({ source: login("", false) });
+      const { capture, events } = await start(fake, { pollMs: 10_000 });
+      fake.source = login("kittens", true);
+      fake.write(touch([[16384, 7510]])); // (540, 550): the field
+      await until(() => events.length === 2);
+      await sleep(20); // the refresh after the tap
+      await capture.stop();
+      assert.deepEqual(
+        events.slice(1).map((e) => [e.event, e.element.id, e.value, e.before]),
+        [
+          ["click", "username-input", undefined, undefined],
+          ["input", "username-input", "kittens", 0],
+        ]
+      );
     });
 
     it("ignores taps on the on-screen keyboard", async function () {
@@ -502,6 +620,33 @@ describe("Android emulator capture", function () {
       fake.write(TAP_428_705 + samePlace);
       await until(() => events.length === 3);
       assert.deepEqual(events.slice(1).map((e) => [e.x, e.y]), [[428, 705], [428, 705]]);
+      await capture.stop();
+    });
+
+    it("takes a first tap's unreported position from Android's input queue, matched by its timestamp", async function () {
+      // `dumpsys input` on an API 34 emulator, after `emu event mouse` tapped
+      // where the last touch ended: getevent showed no position lines.
+      const fake = fakeEmulator({
+        input: `  RecentQueue: length=3
+    MotionEvent(deviceId=12, eventTime=149500000000, source=TOUCHSCREEN | STYLUS, displayId=0, action=DOWN, actionButton=0x00000000, flags=0x00000080, metaState=0x00000000, buttonState=0x00000000, classification=NONE, edgeFlags=0x00000000, xPrecision=30.3, yPrecision=17.1, xCursorPosition=nan, yCursorPosition=nan, pointers=[0: (270.0, 263.0)]), policyFlags=0x62000000, age=900ms
+    MotionEvent(deviceId=12, eventTime=149576787000, source=TOUCHSCREEN | STYLUS, displayId=0, action=DOWN, actionButton=0x00000000, flags=0x00000080, metaState=0x00000000, buttonState=0x00000000, classification=NONE, edgeFlags=0x00000000, xPrecision=30.3, yPrecision=17.1, xCursorPosition=nan, yCursorPosition=nan, pointers=[0: (430.4, 705.9)]), policyFlags=0x62000000, age=30ms
+    MotionEvent(deviceId=12, eventTime=149600705000, source=TOUCHSCREEN | STYLUS, displayId=0, action=UP, actionButton=0x00000000, flags=0x00000080, metaState=0x00000000, buttonState=0x00000000, classification=NONE, edgeFlags=0x00000000, xPrecision=30.3, yPrecision=17.1, xCursorPosition=nan, yCursorPosition=nan, pointers=[0: (430.4, 705.9)]), policyFlags=0x62000000, age=6ms
+`,
+      });
+      const { capture, events } = await start(fake);
+      fake.write(TAP_428_705.split("\n").filter((l) => !/POSITION/.test(l)).join("\n"));
+      await until(() => events.length === 2);
+      assert.deepEqual([events[1].x, events[1].y, events[1].element.text], [430, 706, "Network & internet"]);
+      await capture.stop();
+    });
+
+    it("treats movement from an unreported start as a swipe", async function () {
+      const fake = fakeEmulator({ input: "MotionEvent(deviceId=12, eventTime=1000000000, action=DOWN, pointers=[0: (428.0, 705.0)])\n" });
+      const { capture, events } = await start(fake);
+      // Touch-down with no position, then one movement report, then up.
+      fake.write(touch([[12985, 9625]]).replace(/^(.*TRACKING_ID.*\n)/, "$1[ 1.0] /dev/input/event2: EV_SYN       SYN_REPORT           00000000\n"));
+      await sleep(40);
+      assert.deepEqual(events, [{ event: "ready" }]);
       await capture.stop();
     });
 

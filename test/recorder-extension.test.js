@@ -63,14 +63,16 @@ describe("recorder extension build", function () {
   // background.js in a VM with fake chrome APIs. `tabMessage` answers
   // chrome.tabs.sendMessage.
   // `failWrites`: how many of the next storage writes reject.
-  function loadBackground({ store = { tabId: null, events: [] }, tabMessage = async () => ({ ok: true }), get, failWrites = 0 } = {}) {
+  // `writeGate`: a promise every storage write waits on.
+  function loadBackground({ store = { tabId: null, events: [] }, tabMessage = async () => ({ ok: true }), get, failWrites = 0, writeGate, failWriteAt } = {}) {
     let listener;
     const chrome = {
       storage: {
         session: {
           get: async (defaults) => (get ? get(defaults, store) : { ...defaults, ...store }),
           set: async (value) => {
-            if (failWrites-- > 0) throw new Error("quota");
+            await writeGate;
+            if (failWrites-- > 0 || --failWriteAt === 0) throw new Error("quota");
             store = { ...store, ...value };
           },
         },
@@ -111,6 +113,37 @@ describe("recorder extension build", function () {
     assert.deepEqual(await bg.send({ type: "dd-stop" }), { error: STORAGE_ERROR });
     assert.deepEqual(await bg.send({ type: "dd-stop" }), null);
     assert.deepEqual(await bg.send({ type: "dd-get" }), { tabId: null, events: [], pick: null });
+  });
+
+  it("keeps the last recording when Start fails", async function () {
+    const bg = loadBackground({
+      store: { tabId: null, events: [{ type: "click" }] },
+      tabMessage: async () => {
+        throw new Error("Receiving end does not exist.");
+      },
+    });
+    assert.ok((await bg.send({ type: "dd-start", tabId: 7 })).error);
+    assert.deepEqual((await bg.send({ type: "dd-get" })).events, [{ type: "click" }]);
+  });
+
+  it("answers dd-status after pending writes, so a page loading during Stop doesn't restart capture", async function () {
+    let release;
+    const gate = new Promise((r) => (release = r));
+    // Stop's clear is held until dd-status has been asked.
+    const bg = loadBackground({ store: { tabId: 7, events: [] }, writeGate: gate });
+    const stop = bg.send({ type: "dd-stop" }, 7);
+    await new Promise((r) => setTimeout(r, 5));
+    const status = bg.send({ type: "dd-status" }, 7);
+    setTimeout(release, 20);
+    await stop;
+    assert.deepEqual(await status, { recordingThisTab: false });
+  });
+
+  it("starts with one write, so no later write can leave a half-started recording", async function () {
+    // Only the first write succeeds.
+    const bg = loadBackground({ store: { tabId: null, events: [], pick: null }, failWriteAt: 2 });
+    assert.deepEqual(await bg.send({ type: "dd-start", tabId: 7 }), {});
+    assert.deepEqual(JSON.parse(JSON.stringify(bg.store())), { tabId: 7, events: [], pick: null });
   });
 
   it("starts recording when the page's recorder answers", async function () {
@@ -319,7 +352,9 @@ describe("recorder extension build", function () {
       pick: null,
       output: "recording.spec.json",
       recording: true,
+      total: state.events.length,
     });
+    assert.deepEqual(JSON.parse(JSON.stringify(await window.ddRecorderApi(`/api/state?since=${state.events.length}`))).events, []);
     await window.ddRecorderApi("/api/pick", {});
     assert.deepEqual(JSON.parse(JSON.stringify(sent.at(-1))), { type: "dd-pick", tabId: 7 });
     assert.deepEqual(JSON.parse(JSON.stringify(await window.ddRecorderApi("/api/save", { tests: [] }))), {

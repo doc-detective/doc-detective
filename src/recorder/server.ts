@@ -2,6 +2,7 @@
 // a token-guarded API on 127.0.0.1 for the length of one `record` run.
 import http from "node:http";
 import fs from "node:fs";
+import path from "node:path";
 import crypto from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { eventsToSteps, passwordVariables, variablesNotice } from "./steps.js";
@@ -9,18 +10,13 @@ import { suggestUses, actionsFor } from "./suggest.js";
 import { flatten, hitTest, LOCATOR_KEYS } from "./inspect/tree.js";
 import { validate } from "../common/src/validate.js";
 import { toEditorErrors } from "../common/src/editor/model.js";
+import { diag } from "../cliOutput.js";
 
 const PAGE_DIR = fileURLToPath(new URL("./page/", import.meta.url));
 const STATIC: Record<string, [string, string]> = {
   "/": ["index.html", "text/html; charset=utf-8"],
   "/host.js": ["host.js", "text/javascript; charset=utf-8"],
   "/editor.js": ["editor.js", "text/javascript; charset=utf-8"],
-};
-// Each page file is read once, without blocking (editor.js is large).
-const pages = new Map<string, Promise<Buffer>>();
-const readPage = (name: string) => {
-  if (!pages.has(name)) pages.set(name, fs.promises.readFile(PAGE_DIR + name));
-  return pages.get(name)!;
 };
 // The page's copy of the recorder helpers, as classic-script globals.
 const RECORDER_JS =
@@ -38,6 +34,8 @@ export interface EditorServer {
   token: string;
   addEvents(events: any[]): void;
   takePickRequest(): boolean;
+  /** Marks the recording stopped, so the page stops showing it as live. */
+  stop(): void;
   draft(): any;
   saved: Promise<any>;
   close(): Promise<void>;
@@ -70,8 +68,15 @@ export async function startEditorServer({
   let picks = 0;
   let pickRequested = false;
   let draft: any = null;
+  let live = true; // Until the record loop stops.
   let resolveSaved!: (spec: any) => void;
   const saved = new Promise<any>((r) => (resolveSaved = r));
+  // Each page file is read once per server, without blocking (editor.js is large).
+  const pages = new Map<string, Promise<Buffer>>();
+  const readPage = (name: string) => {
+    if (!pages.has(name)) pages.set(name, fs.promises.readFile(path.join(PAGE_DIR, name)));
+    return pages.get(name)!;
+  };
 
   const send = (res: http.ServerResponse, status: number, body: any, type = "application/json") => {
     res.writeHead(status, { "content-type": type, "cache-control": "no-store" });
@@ -99,7 +104,9 @@ export async function startEditorServer({
     });
 
   const server = http.createServer((req, res) =>
-    handle(req, res).catch(() => {
+    handle(req, res).catch((error) => {
+      // Unexpected, so say what went wrong where a bug report can quote it.
+      diag(`Couldn't handle a recorder request: ${error?.message || "an unknown error"}.`);
       if (res.headersSent) return res.destroy();
       send(res, 500, { message: "Couldn't handle the request: the recorder server hit an unexpected error." });
     })
@@ -124,14 +131,17 @@ export async function startEditorServer({
       return send(res, 400, { message: "Couldn't read the request: it isn't JSON." });
     }
     switch (pathname) {
-      case "/api/state":
+      case "/api/state": {
+        // The page sends how many events it has, and gets only the rest.
+        const since = { events: events.slice(Number(searchParams.get("since")) || 0), total: events.length };
         return send(
           res,
           200,
           inspect
-            ? { mode: "inspect", events, pick, output, recording: !!recording, surfaces: inspect.surfaces() }
-            : { mode: "record", events, pick, output, recording: true }
+            ? { mode: "inspect", ...since, pick, output, recording: !!recording && live, surfaces: inspect.surfaces() }
+            : { mode: "record", ...since, pick, output, recording: live }
         );
+      }
       case "/api/screenshot": {
         if (!inspect) break;
         const shot = await inspect.handle({ op: "screenshot", surface: searchParams.get("surface") ?? undefined });
@@ -177,6 +187,9 @@ export async function startEditorServer({
       const was = pickRequested;
       pickRequested = false;
       return was;
+    },
+    stop() {
+      live = false;
     },
     draft: () => draft,
     saved,

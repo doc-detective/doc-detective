@@ -7,11 +7,12 @@
 //
 // Without `emit`, events buffer in sessionStorage (so a same-origin navigation
 // keeps them) until `window.__ddRecorder.drain()` takes them. With `emit`, each
-// event goes straight to the callback.
+// event goes straight to the callback. With `checked` (the CLI), each event
+// keeps the references the CLI's locator check needs, however it's delivered.
 
 /* c8 ignore start - runs only inside the browser (serialized and injected), so
    Node's V8 coverage can't see it; test/recorder-e2e.test.js exercises it in Chrome. */
-export function installRecorder(emit?: (event: any) => void): void {
+export function installRecorder(emit?: (event: any) => void, checked = false): void {
   const w = window as any;
   if (w.__ddRecorder) return;
   const KEY = "__ddRecorderEvents";
@@ -84,8 +85,9 @@ export function installRecorder(emit?: (event: any) => void): void {
     return parts.join(" > ");
   };
   // Every locator that finds the element, with how many elements the page
-  // itself finds by it, in the recorder's order of preference (ADR 01270). The
-  // CLI recounts them with the runner's find (ADR 01269).
+  // itself finds by it when the event happens (0: the page can't tell), in the
+  // recorder's order of preference (ADR 01270). The CLI recounts them with the
+  // runner's find, skipping any that matched more than one here (ADR 01269).
   const candidates = (el: Element) => {
     const found: { kind: string; locator: Record<string, any>; matches: number }[] = [];
     const tag = el.tagName.toLowerCase();
@@ -97,10 +99,14 @@ export function installRecorder(emit?: (event: any) => void): void {
     if (text && text.length <= 60) {
       const matches = textMatches(text);
       // Text the page can't match by source (CSS `text-transform`) is left to
-      // the runner's find, which reads rendered text.
+      // the runner's find, which reads rendered text. Hidden twins don't count.
       if (matches.some((m) => m === el || el.contains(m)))
-        found.push({ kind: "text", locator: { elementText: text }, matches: matches.length });
-      else if (!emit) found.push({ kind: "text", locator: { elementText: text }, matches: 0 });
+        found.push({
+          kind: "text",
+          locator: { elementText: text },
+          matches: matches.filter((m: any) => !m.checkVisibility || m.checkVisibility()).length,
+        });
+      else if (checked || !emit) found.push({ kind: "text", locator: { elementText: text }, matches: 0 });
     }
     const aria = el.getAttribute("aria-label");
     if (aria) found.push({ kind: "aria", locator: { elementAria: aria }, matches: count(`[aria-label=${quote(aria)}]`) });
@@ -139,9 +145,9 @@ export function installRecorder(emit?: (event: any) => void): void {
       );
     const all = candidates(el).filter((c) => c.kind !== "class" && (c.kind !== "text" || named));
     const locator = (all.find((c) => c.matches === 1) || all[all.length - 1]).locator;
-    // With `emit` (the extension) nothing checks it, so hold no element.
-    if (emit) return { locator };
-    return { locator, ref: hold(el), candidates: all.map((c) => c.locator) };
+    // In the extension (`emit` without `checked`) nothing checks it, so hold no element.
+    if (!checked && emit) return { locator };
+    return { locator, ref: hold(el), candidates: all.map((c) => c.locator), counts: all.map((c) => c.matches) };
   };
   const NON_TEXT = /^(checkbox|radio|button|submit|reset|file|image|color|range|hidden)$/;
   const isTextField = (el: any) =>
@@ -219,29 +225,45 @@ export function installRecorder(emit?: (event: any) => void): void {
   // off) leaves `navigates: false`. It's flushed on the next task, or at
   // pagehide if the page unloads first.
   let followers: Event[] | null = null;
+  const pending = new Set<() => void>();
   const pushAfterDispatch = (e: Event, event: any) => {
     const seen: Event[] = (followers = [e]);
-    let done = false;
     const flush = () => {
-      if (done) return;
-      done = true;
-      window.removeEventListener("pagehide", flush);
+      if (!pending.delete(flush)) return;
       if (followers === seen) followers = null;
       event.navigates = !seen.some((f) => f.defaultPrevented);
       push(event);
     };
-    window.addEventListener("pagehide", flush);
+    pending.add(flush);
     setTimeout(flush, 0);
+  };
+  // Whether Enter in `field` submits its form, per HTML's implicit
+  // submission: the form's default button, if any, decides; without one, the
+  // form submits only when it has exactly one field that blocks it.
+  const submitsOnEnter = (field: any): boolean => {
+    const form = field.form;
+    if (field.tagName !== "INPUT" || !form) return false;
+    const controls: any[] = Array.from(form.elements);
+    // `form.elements` leaves out image inputs, so look for the default
+    // button among every submit control the form owns, in tree order.
+    const button = Array.from(document.querySelectorAll("button, input[type=submit], input[type=image]")).find(
+      (c: any) =>
+        c.form === form && (c.tagName !== "BUTTON" || (c.getAttribute("type") || "submit").toLowerCase() === "submit")
+    ) as any;
+    if (button) return !button.matches(":disabled"); // A disabled fieldset counts.
+    const blocking = /^(text|search|url|tel|email|password|date|month|week|time|datetime-local|number)$/i;
+    return controls.filter((c) => c.tagName === "INPUT" && blocking.test(c.type)).length === 1;
   };
   const onSubmit = (e: Event) => followers?.push(e);
   const onClick = (e: MouseEvent) => {
-    followers?.push(e);
+    // A pick click is blocked, so it mustn't cancel a pending navigation.
+    if (!picking) followers?.push(e);
     if (!e.isTrusted || !(e.target instanceof Element)) return;
     const el = e.target.closest(ACTIONABLE) || e.target;
     if (picking) {
       block(e);
       endPick();
-      push({ type: "pick", element: describe(el), ...(emit ? {} : { ref: hold(el) }) });
+      push({ type: "pick", element: describe(el), ...(!checked && emit ? {} : { ref: hold(el) }) });
       return;
     }
     const recent = Date.now() - lastActivation < 100;
@@ -292,7 +314,7 @@ export function installRecorder(emit?: (event: any) => void): void {
     const event: any = isTextField(target) ? { type: "key", key: e.key, ...locate(target) } : { type: "key", key: e.key };
     // Enter submits a field's form, or activates a focused link or submit button.
     if (e.key === "Enter")
-      event.navigates = !!target && (isTextField(target) ? target.tagName === "INPUT" && !!target.form : navigates(target));
+      event.navigates = !!target && (isTextField(target) ? submitsOnEnter(target) : navigates(target));
     if (event.navigates) pushAfterDispatch(e, event);
     else push(event);
   };
@@ -304,6 +326,9 @@ export function installRecorder(emit?: (event: any) => void): void {
   document.addEventListener("mousemove", onMove, true);
   for (const type of POINTER) document.addEventListener(type, block, true);
   document.addEventListener("submit", onSubmit, true);
+  // Leaving the page: record what's still waiting on its handlers.
+  const onPageHide = () => pending.forEach((flush) => flush());
+  window.addEventListener("pagehide", onPageHide);
   w.__ddRecorder = {
     pick() {
       picking = true;
@@ -333,6 +358,7 @@ export function installRecorder(emit?: (event: any) => void): void {
       for (const type of POINTER) document.removeEventListener(type, block, true);
       endPick();
       document.removeEventListener("submit", onSubmit, true);
+      window.removeEventListener("pagehide", onPageHide);
       delete w.__ddRecorder;
     },
   };

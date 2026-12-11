@@ -5,19 +5,52 @@ import { eventsToSteps, type RecorderEvent } from "./steps.js";
 
 const DRAIN = "return window.__ddRecorder ? window.__ddRecorder.drain() : null;";
 const INSTALL = `(${installRecorder.toString()})(); return window.__ddRecorder.drain();`;
-// Top frame only: an iframe's page load isn't a step.
-const PRELOAD = `() => { if (window.top === window) (${installRecorder.toString()})(); }`;
+// Top frame only: an iframe's page load isn't a step. `out`, when given, is
+// a BiDi channel that carries each event out of the page as JSON.
+const PRELOAD = `(out) => { if (window.top === window) (${installRecorder.toString()})(out && ((event) => out(JSON.stringify(event))), true); }`;
+const CHANNEL = "doc-detective-recorder";
 
 /**
  * Install the capture as each new document starts, so a click right after a
  * page load isn't lost. Needs a BiDi session (Chrome, ADR 01219); elsewhere
- * `drainPage` installs it on the next poll.
+ * `drainPage` installs it on the next poll. With `onEvent`, each event leaves
+ * the page over a BiDi channel as it happens, so a form posted to another
+ * origin between polls isn't lost with the first origin's sessionStorage.
+ * Returns whether that channel is open.
+ *
+ * `context` is the recorded page's window: the capture runs only there, and
+ * only its events count, so clicks in the Recorder window (ADR 01270, same
+ * Chrome session) never become steps.
  */
-export async function preloadRecorder(runner: any): Promise<void> {
+export async function preloadRecorder(
+  runner: any,
+  onEvent?: (event: RecorderEvent) => void,
+  context?: string
+): Promise<boolean> {
+  let channel = false;
   try {
-    await runner.scriptAddPreloadScript?.({ functionDeclaration: PRELOAD });
+    if (!runner.scriptAddPreloadScript) return false;
+    if (onEvent) {
+      try {
+        await runner.sessionSubscribe({ events: ["script.message"] });
+        runner.on("script.message", (message: any) => {
+          if (context && message?.source?.context && message.source.context !== context) return;
+          if (message?.channel === CHANNEL && message.data?.type === "string") onEvent(JSON.parse(message.data.value));
+        });
+        channel = true;
+      } catch {
+        // No message events: the page buffers events for drainPage instead.
+      }
+    }
+    await runner.scriptAddPreloadScript({
+      functionDeclaration: PRELOAD,
+      ...(context ? { contexts: [context] } : {}),
+      ...(channel ? { arguments: [{ type: "channel", value: { channel: CHANNEL } }] } : {}),
+    });
+    return channel;
   } catch {
     // No BiDi: polling installs the capture instead.
+    return false;
   }
 }
 
@@ -38,9 +71,10 @@ const ELEMENT_KEY = "element-6066-11e4-a52e-4f735466cecf";
 export async function checkLocators(runner: any, events: any[]): Promise<RecorderEvent[]> {
   let find: any;
   for (const event of events) {
-    const { ref, candidates } = event;
+    const { ref, candidates, counts } = event;
     delete event.ref;
     delete event.candidates;
+    delete event.counts;
     if (!ref) continue;
     const target = await runner
       .execute((r: string) => (window as any).__ddRecorder?.take(r) ?? null, ref)
@@ -58,7 +92,10 @@ export async function checkLocators(runner: any, events: any[]): Promise<Recorde
     if (!Array.isArray(candidates)) continue;
     // ponytail: one runner find per candidate, so an `elementAria` candidate
     // scans every element's accessible name, as a find step would.
-    for (const locator of candidates) {
+    for (const [i, locator] of candidates.entries()) {
+      // Ambiguous when the event happened: a handler may have removed the
+      // twin since. A count of 0 means the page couldn't tell, so it stays.
+      if (counts?.[i] > 1) continue;
       const found = await find({ ...locator, driver: runner, timeout: 0, all: true }).catch(() => ({}));
       const [only] = found.elements ?? [];
       if (found.elements?.length !== 1) continue;

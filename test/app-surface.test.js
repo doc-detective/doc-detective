@@ -26,6 +26,7 @@ import {
   startAppSurface,
   buildAppLocator,
   findAppElement,
+  findAppElements,
   closeAppSurface,
   teardownAppSession,
   createAppServerPool,
@@ -33,7 +34,28 @@ import {
   reapConsoleOrphans,
   listWindowsDescendantPids,
   invalidateStaleAppiumManifest,
+  listTopLevelWindows,
+  probeRunningMacApp,
+  APP_DRIVER_PLATFORMS,
 } from "../dist/core/tests/appSurface.js";
+
+describe("android buildCapabilities appWaitActivity (ADR 01276)", function () {
+  const build = (descriptor) =>
+    APP_DRIVER_PLATFORMS.android.buildCapabilities(descriptor, descriptor.app, {});
+
+  it("waits for any of the app's activities when no activity is given", function () {
+    // Chrome opens a first-run activity, not its launcher activity; the
+    // session must still count as started.
+    const caps = build({ app: "com.android.chrome" });
+    assert.equal(caps["appium:appWaitActivity"], "*");
+  });
+
+  it("leaves appWaitActivity to the driver when an activity is given", function () {
+    const caps = build({ app: "com.example", activity: ".Main" });
+    assert.equal(caps["appium:appActivity"], ".Main");
+    assert.equal(caps["appium:appWaitActivity"], undefined);
+  });
+});
 
 describe("classifyAppIdentifier", function () {
   it("classifies absolute and relative paths", function () {
@@ -94,6 +116,11 @@ describe("classifyNativeSelector", function () {
       classifyNativeSelector('(//Button)[last()]'),
       "xpath"
     );
+  });
+
+  it("classifies absolute positional XPaths (the recorder's /*/… form) as XPath (ADR 01276)", function () {
+    assert.equal(classifyNativeSelector("/*/*[1]/*[2]"), "xpath");
+    assert.equal(classifyNativeSelector("/hierarchy/android.widget.FrameLayout"), "xpath");
   });
 
   it("classifies ~ prefixed selectors as accessibility ids", function () {
@@ -251,18 +278,31 @@ describe("buildAxLocator", function () {
 });
 
 describe("buildUiAutomator2Locator", function () {
-  it("maps a lone elementId to the `id` strategy (resource-id, NOT accessibility id)", function () {
+  it("maps a lone fully-qualified elementId to the `id` strategy (resource-id, NOT accessibility id)", function () {
     // Critical A3b correction: on UiAutomator2 the WebDriver "accessibility id"
     // strategy is content-desc, so a lone resource-id must use the `id`
-    // strategy (which auto-prefixes the current appPackage).
-    assert.deepEqual(buildUiAutomator2Locator({ elementId: "save_button" }), {
+    // strategy. A `pkg:id/name` value is matched as-is (no auto-prefix).
+    assert.deepEqual(buildUiAutomator2Locator({ elementId: "com.app:id/save_button" }), {
       strategy: "id",
-      value: "save_button",
+      value: "com.app:id/save_button",
     });
-    assert.deepEqual(buildUiAutomator2Locator({ elementTestId: "save_button" }), {
+    assert.deepEqual(buildUiAutomator2Locator({ elementTestId: "com.app:id/save_button" }), {
       strategy: "id",
-      value: "save_button",
+      value: "com.app:id/save_button",
     });
+  });
+
+  it("maps a lone bare elementId to a resource-id XPath matching it exactly or as a package-scoped short name (ADR 01276)", function () {
+    // The `id` strategy auto-prefixes the app package, so a WebView element's
+    // bare resource-id (`username-input`) never matched. The XPath matches the
+    // bare id and still matches the short form of a native `pkg:id/name`.
+    const expected = {
+      strategy: "xpath",
+      value:
+        '//*[@resource-id="save_button" or substring(@resource-id, string-length(@resource-id) - 14)=":id/save_button"]',
+    };
+    assert.deepEqual(buildUiAutomator2Locator({ elementId: "save_button" }), expected);
+    assert.deepEqual(buildUiAutomator2Locator({ elementTestId: "save_button" }), expected);
   });
 
   it("maps elementText to an XPath @text match", function () {
@@ -487,9 +527,9 @@ describe("buildAppLocator", function () {
       strategy: "xpath",
       value: '//*[@text="Save"]',
     });
-    assert.deepEqual(buildAppLocator({ elementId: "save_button" }, "android"), {
+    assert.deepEqual(buildAppLocator({ elementId: "com.app:id/save_button" }, "android"), {
       strategy: "id",
-      value: "save_button",
+      value: "com.app:id/save_button",
     });
   });
 
@@ -1036,7 +1076,7 @@ describe("startAppSurface", function () {
     // Readiness success: waitUntil.find resolves -> surface registers.
     const readyDriver = {
       async deleteSession() {},
-      $: async () => ({ async waitForExist() {} }),
+      $: async () => ({ async waitForExist() {}, async isExisting() { return true; } }),
     };
     const okSession = preflighted();
     const ok = await startAppSurface({
@@ -1064,6 +1104,9 @@ describe("startAppSurface", function () {
       $: async () => ({
         async waitForExist() {
           throw new Error("nope");
+        },
+        async isExisting() {
+          return false;
         },
       }),
     };
@@ -1796,7 +1839,7 @@ describe("startAppSurface", function () {
 
 describe("findAppElement / closeAppSurface / teardownAppSession", function () {
   it("findAppElement returns the element or a criteria-naming error", async function () {
-    const element = { async waitForExist() {} };
+    const element = { async waitForExist() {}, async isExisting() { return true; } };
     const found = await findAppElement({
       driver: { $: async () => element },
       criteria: { elementText: "Save" },
@@ -1808,6 +1851,9 @@ describe("findAppElement / closeAppSurface / teardownAppSession", function () {
         $: async () => ({
           async waitForExist() {
             throw new Error("nope");
+          },
+          async isExisting() {
+            return false;
           },
         }),
       },
@@ -1856,6 +1902,185 @@ describe("findAppElement / closeAppSurface / teardownAppSession", function () {
     });
     assert.match(broken.error, /App driver error/);
     assert.match(broken.error, /invalid session id/);
+  });
+
+  // ADR 01275: regex and normalized text resolve against the page source.
+  // A driver whose elements exist when `exists(selector)` says so. Records
+  // every selector and page-source read.
+  function sourceDriver(xml, exists) {
+    const driver = {
+      selectors: [],
+      sourceReads: 0,
+      async getPageSource() {
+        driver.sourceReads += 1;
+        return typeof xml === "function" ? xml() : xml;
+      },
+      async $(selector) {
+        driver.selectors.push(selector);
+        return {
+          selector,
+          async waitForExist() {
+            if (!exists(selector)) throw new Error("not found");
+          },
+          async isExisting() {
+            return exists(selector);
+          },
+        };
+      },
+      async $$(selector) {
+        driver.selectors.push(selector);
+        return exists(selector) ? [{ selector }, { selector }] : [];
+      },
+    };
+    return driver;
+  }
+
+  const calc = (name) =>
+    `<?xml version="1.0"?><Window Name="Calculator"><Text AutomationId="CalculatorResults" Name="${name}" /><Button AutomationId="num3Button" Name="Three" /></Window>`;
+
+  it("matches a regex elementText against the Windows Name", async function () {
+    const driver = sourceDriver(calc("Display is 3"), (s) => s.includes('@Name="Display is 3"'));
+    const found = await findAppElement({
+      driver,
+      criteria: { elementId: "CalculatorResults", elementText: "/is 3$/" },
+      timeout: 0,
+      platform: "windows",
+    });
+    assert.ok(found.element, found.error);
+    assert.equal(found.element.selector, '//*[@AutomationId="CalculatorResults" and @Name="Display is 3"]');
+  });
+
+  it("matches a regex elementId and elementAria name", async function () {
+    const driver = sourceDriver(calc("Display is 3"), (s) => s.includes('@AutomationId="num3Button"'));
+    const found = await findAppElement({
+      driver,
+      criteria: { elementId: "/^num\\d/", elementAria: "/^Thr/" },
+      timeout: 0,
+      platform: "windows",
+    });
+    assert.ok(found.element, found.error);
+    assert.equal(found.element.selector, '//*[@AutomationId="num3Button" and @Name="Three"]');
+  });
+
+  it("ignores invisible format characters in exact text", async function () {
+    const raw = "Display is ‭1‬";
+    const driver = sourceDriver(calc(raw), (s) => s.includes(`@Name="${raw}"`));
+    const found = await findAppElement({
+      driver,
+      criteria: { elementId: "CalculatorResults", elementText: "Display is 1" },
+      timeout: 0,
+      platform: "windows",
+    });
+    assert.ok(found.element, found.error);
+    assert.equal(found.element.selector, `//*[@AutomationId="CalculatorResults" and @Name="${raw}"]`);
+  });
+
+  it("regex tests the value without invisible format characters", async function () {
+    const raw = "Display is ‭12‬";
+    const driver = sourceDriver(calc(raw), (s) => s.includes(`@Name="${raw}"`));
+    const found = await findAppElement({
+      driver,
+      criteria: { elementText: "/^Display is 12$/" },
+      timeout: 0,
+      platform: "windows",
+    });
+    assert.ok(found.element, found.error);
+  });
+
+  it("collapses whitespace in exact text, as web find does", async function () {
+    const driver = sourceDriver(calc("Display  is\n3"), (s) => s.includes('@Name="Display  is\n3"'));
+    const found = await findAppElement({
+      driver,
+      criteria: { elementText: "Display is 3" },
+      timeout: 0,
+      platform: "windows",
+    });
+    assert.ok(found.element, found.error);
+  });
+
+  it("decodes XML entities in the page source", async function () {
+    const driver = sourceDriver(calc("A &amp; B &#x202D;7&#x202C;"), (s) => s.includes('@Name="A & B ‭7‬"'));
+    const found = await findAppElement({ driver, criteria: { elementText: "A & B 7" }, timeout: 0 });
+    assert.ok(found.element, found.error);
+  });
+
+  it("keeps a raw-matching plain text find off the page source", async function () {
+    const driver = sourceDriver(calc("Display is 3"), (s) => s.includes('@Name="Display is 3"'));
+    const found = await findAppElement({ driver, criteria: { elementText: "Display is 3" }, timeout: 0 });
+    assert.ok(found.element, found.error);
+    assert.equal(driver.sourceReads, 0);
+  });
+
+  it("keeps a lone exact elementId on its fast path", async function () {
+    const driver = sourceDriver(calc("x"), () => true);
+    const found = await findAppElement({ driver, criteria: { elementId: "num3Button" }, timeout: 0 });
+    assert.ok(found.element, found.error);
+    assert.deepEqual(driver.selectors, ["~num3Button"]);
+    assert.equal(driver.sourceReads, 0);
+  });
+
+  it("polls the page source until the text appears", async function () {
+    let reads = 0;
+    const driver = sourceDriver(
+      () => calc(++reads > 2 ? "Display is 9" : "Display is 0"),
+      (s) => s.includes('@Name="Display is 9"')
+    );
+    const found = await findAppElement({ driver, criteria: { elementText: "/9$/" }, timeout: 3000 });
+    assert.ok(found.element, found.error);
+    assert.ok(reads >= 3);
+  });
+
+  it("says what text the element with that id has when the text misses", async function () {
+    const xml =
+      '<Window><Text AutomationId="statusLabel" Name="Signed in as kitt" /></Window>';
+    const driver = sourceDriver(xml, () => false);
+    const found = await findAppElement({
+      driver,
+      criteria: { elementId: "statusLabel", elementText: "Signed in as kittens" },
+      timeout: 0,
+    });
+    assert.match(found.error, /^Couldn't find an element matching/);
+    assert.match(found.error, /The element with `elementId` `statusLabel` has the text "Signed in as kitt"\.$/);
+  });
+
+  it("reports a regex miss without a literal pattern locator", async function () {
+    const driver = sourceDriver(calc("Display is 3"), () => false);
+    const found = await findAppElement({ driver, criteria: { elementText: "/^nope$/" }, timeout: 0 });
+    assert.match(found.error, /^Couldn't find an element matching/);
+    assert.doesNotMatch(found.error, /@Name="\/\^nope\$\/"/);
+  });
+
+  it("maps macOS text to title, label, and value", async function () {
+    const xml = '<XCUIElementTypeApplication><XCUIElementTypeStaticText label="Total: 42" /></XCUIElementTypeApplication>';
+    const driver = sourceDriver(xml, (s) => s.includes('@label="Total: 42"'));
+    const found = await findAppElement({ driver, criteria: { elementText: "/Total/" }, timeout: 0, platform: "mac" });
+    assert.ok(found.element, found.error);
+    assert.equal(found.element.selector, '//*[@title="Total: 42" or @label="Total: 42" or @value="Total: 42"]');
+  });
+
+  // Android runs in unit tests only: no emulator on the development host.
+  it("maps Android text and resource-id", async function () {
+    const xml =
+      '<hierarchy><android.widget.TextView resource-id="com.x:id/total" text="Total: 42" content-desc="" /></hierarchy>';
+    const driver = sourceDriver(xml, (s) => s.includes('@resource-id="com.x:id/total"'));
+    const found = await findAppElement({
+      driver,
+      criteria: { elementId: "/:id\\/total$/", elementText: "/^Total/" },
+      timeout: 0,
+      platform: "android",
+    });
+    assert.ok(found.element, found.error);
+    assert.equal(found.element.selector, '//*[@resource-id="com.x:id/total" and @text="Total: 42"]');
+  });
+
+  it("findAppElements returns every match through the same resolution", async function () {
+    const driver = sourceDriver(calc("Display is 3"), (s) => s.includes('@Name="Display is 3"'));
+    const found = await findAppElements({ driver, criteria: { elementText: "/is 3/" }, platform: "windows" });
+    assert.equal(found.elements.length, 2);
+    const none = await findAppElements({ driver, criteria: { elementText: "/zzz/" }, platform: "windows" });
+    assert.deepEqual(none.elements, []);
+    const bad = await findAppElements({ driver, criteria: { selector: "#css" }, platform: "windows" });
+    assert.match(bad.error, /CSS selectors/);
   });
 
   it("closeAppSurface deregisters and ends the session idempotently", async function () {
@@ -2250,5 +2475,279 @@ describe("createAppServerPool (one app Appium server reused across contexts, ADR
     a.release();
     assert.deepEqual(pool.drain().map((s) => s.port).sort(), [a.port, b.port].sort());
     assert.deepEqual(pool.drain(), []);
+  });
+});
+
+// ADR 01273: a run never closes or restarts an app it didn't launch. The
+// window/running probes are injected through serverDeps so these stay hermetic.
+describe("apps that were already running (ADR 01273)", function () {
+  const preflighted = () => {
+    const appSession = createAppSessionState();
+    appSession.appiumEntry = "/x/appium/index.js";
+    appSession.appiumHome = "/x";
+    return appSession;
+  };
+  // NovaWindows reports the attached window as a 0x-padded hex string.
+  const windowsDriver = (handle) => ({
+    deleted: 0,
+    async deleteSession() {
+      this.deleted++;
+    },
+    async getWindowHandle() {
+      return `0x${handle.toString(16).padStart(8, "0")}`;
+    },
+  });
+  const winDeps = (driver, before) => ({
+    startServer: async () => ({ port: 1, process: {} }),
+    startDriver: async () => driver,
+    listTopLevelWindows: async () => new Set(before),
+  });
+
+  it("marks a Windows surface attached when its window existed before launch, warns, and never closes it", async function () {
+    const appSession = preflighted();
+    const driver = windowsDriver(0x1014c);
+    const result = await startAppSurface({
+      config: {},
+      step: { startSurface: { app: "C:\\x\\notepad.exe" } },
+      appSession,
+      platform: "windows",
+      serverDeps: winDeps(driver, [0x1014c, 0x2000]),
+    });
+    assert.equal(result.status, "PASS");
+    assert.match(result.description, /already running/);
+    const entry = appSession.surfaces.get("notepad");
+    assert.equal(entry.launchedByUs, false);
+    await closeAppSurface({ entry, appSession });
+    assert.equal(driver.deleted, 0);
+    assert.equal(appSession.surfaces.size, 0);
+  });
+
+  it("turns off Appium's idle timeout for Windows sessions, whose expiry would close an attached window", async function () {
+    const appSession = preflighted();
+    let caps;
+    const driver = windowsDriver(0x1014c);
+    await startAppSurface({
+      config: {},
+      step: { startSurface: { app: "C:\\x\\notepad.exe" } },
+      appSession,
+      platform: "windows",
+      serverDeps: {
+        ...winDeps(driver, [0x1014c]),
+        startDriver: async (c) => ((caps = c), driver),
+      },
+    });
+    assert.equal(caps["appium:newCommandTimeout"], 0);
+  });
+
+  it("keeps the Windows idle timeout off even when driverOptions set one", async function () {
+    const appSession = preflighted();
+    let caps;
+    const driver = windowsDriver(0x1014c);
+    await startAppSurface({
+      config: {},
+      step: {
+        startSurface: {
+          app: "C:/x/notepad.exe",
+          driverOptions: {
+            "appium:newCommandTimeout": 300,
+            "appium:options": { newCommandTimeout: 300 },
+          },
+        },
+      },
+      appSession,
+      platform: "windows",
+      serverDeps: {
+        ...winDeps(driver, [0x1014c]),
+        startDriver: async (c) => ((caps = c), driver),
+      },
+    });
+    assert.equal(caps["appium:newCommandTimeout"], 0);
+    assert.equal(caps["appium:options"].newCommandTimeout, undefined);
+  });
+
+  it("teardown leaves an attached Windows surface's window open", async function () {
+    const appSession = preflighted();
+    const driver = windowsDriver(0x1014c);
+    await startAppSurface({
+      config: {},
+      step: { startSurface: { app: "C:\\x\\notepad.exe" } },
+      appSession,
+      platform: "windows",
+      serverDeps: winDeps(driver, [0x1014c]),
+    });
+    await teardownAppSession(appSession, async () => {}, {
+      isAlive: () => false,
+    });
+    assert.equal(driver.deleted, 0);
+  });
+
+  it("doesn't close an attached Windows window when readiness fails", async function () {
+    const appSession = preflighted();
+    const driver = windowsDriver(0x1014c);
+    driver.$ = async () => ({
+      async waitForExist() {
+        throw new Error("nope");
+      },
+    });
+    const result = await startAppSurface({
+      config: {},
+      step: {
+        startSurface: {
+          app: "C:\\x\\notepad.exe",
+          waitUntil: { find: { elementText: "Ready" } },
+          timeout: 10,
+        },
+      },
+      appSession,
+      platform: "windows",
+      serverDeps: winDeps(driver, [0x1014c]),
+    });
+    assert.equal(result.status, "FAIL");
+    assert.equal(driver.deleted, 0);
+  });
+
+  it("still closes a Windows window the launch created", async function () {
+    const appSession = preflighted();
+    const driver = windowsDriver(0x3000);
+    const result = await startAppSurface({
+      config: {},
+      step: { startSurface: { app: "C:\\x\\charmap.exe" } },
+      appSession,
+      platform: "windows",
+      serverDeps: winDeps(driver, [0x1014c]),
+    });
+    assert.doesNotMatch(result.description, /already running/);
+    const entry = appSession.surfaces.get("charmap");
+    assert.equal(entry.launchedByUs, true);
+    await closeAppSurface({ entry, appSession });
+    assert.equal(driver.deleted, 1);
+  });
+
+  it("keeps the old behavior when the window snapshot fails", async function () {
+    const appSession = preflighted();
+    const driver = windowsDriver(0x1014c);
+    await startAppSurface({
+      config: {},
+      step: { startSurface: { app: "C:\\x\\notepad.exe" } },
+      appSession,
+      platform: "windows",
+      serverDeps: {
+        ...winDeps(driver, []),
+        listTopLevelWindows: async () => {
+          throw new Error("UIA unavailable");
+        },
+      },
+    });
+    assert.equal(appSession.surfaces.get("notepad").launchedByUs, true);
+  });
+
+  const macStart = async (app, running, extra = {}) => {
+    const appSession = preflighted();
+    let caps;
+    const result = await startAppSurface({
+      config: {},
+      step: { startSurface: { app, ...extra } },
+      appSession,
+      platform: "mac",
+      serverDeps: {
+        startServer: async () => ({ port: 1, process: {} }),
+        startDriver: async (capabilities) => {
+          caps = capabilities;
+          return { async deleteSession() {} };
+        },
+        probeRunningMacApp: async () => running,
+      },
+    });
+    return { result, caps, appSession };
+  };
+
+  it("attaches to a running macOS app by bundle id without relaunching or terminating it", async function () {
+    const { result, caps, appSession } = await macStart(
+      "/Applications/TextEdit.app",
+      "com.apple.TextEdit",
+      { args: ["/tmp/x.txt"] }
+    );
+    assert.equal(result.status, "PASS");
+    assert.equal(caps["appium:bundleId"], "com.apple.TextEdit");
+    assert.equal(caps["appium:appPath"], undefined);
+    assert.equal(caps["appium:noReset"], true);
+    assert.equal(caps["appium:skipAppKill"], true);
+    assert.match(result.description, /already running/);
+    assert.match(result.description, /args/);
+    assert.equal(appSession.surfaces.get("TextEdit").launchedByUs, false);
+  });
+
+  it("keeps the macOS attach caps even when driverOptions try to override them", async function () {
+    const { caps } = await macStart("/Applications/TextEdit.app", "com.apple.TextEdit", {
+      driverOptions: {
+        "appium:skipAppKill": false,
+        "appium:noReset": false,
+        "appium:appPath": "/Applications/TextEdit.app",
+        "appium:bundleId": "com.example.other",
+      },
+    });
+    assert.equal(caps["appium:skipAppKill"], true);
+    assert.equal(caps["appium:noReset"], true);
+    assert.equal(caps["appium:appPath"], undefined);
+    assert.equal(caps["appium:bundleId"], "com.apple.TextEdit");
+  });
+
+  it("keeps the macOS attach caps when driverOptions nest overrides in appium:options", async function () {
+    const { caps } = await macStart("/Applications/TextEdit.app", "com.apple.TextEdit", {
+      driverOptions: {
+        "appium:options": {
+          skipAppKill: false,
+          noReset: false,
+          appPath: "/Applications/TextEdit.app",
+          bundleId: "com.example.other",
+          showServerLogs: true,
+        },
+      },
+    });
+    assert.deepEqual(caps["appium:options"], { showServerLogs: true });
+    assert.equal(caps["appium:skipAppKill"], true);
+  });
+
+  it("leaves nested driverOptions alone for a macOS app that isn't running", async function () {
+    const { caps } = await macStart("com.apple.TextEdit", null, {
+      driverOptions: { "appium:options": { noReset: true } },
+    });
+    assert.deepEqual(caps["appium:options"], { noReset: true });
+  });
+
+  it("doesn't warn about ignored env when the macOS attach step's env is empty", async function () {
+    const { result } = await macStart("/Applications/TextEdit.app", "com.apple.TextEdit", { env: {} });
+    assert.match(result.description, /already running/);
+    assert.doesNotMatch(result.description, /ignored/);
+  });
+
+  it("warns that env was ignored when a macOS attach step sets only env", async function () {
+    const { result } = await macStart("/Applications/TextEdit.app", "com.apple.TextEdit", { env: { FOO: "bar" } });
+    assert.match(result.description, /ignored/);
+  });
+
+  it("launches a macOS app that isn't running as before", async function () {
+    const { result, caps, appSession } = await macStart(
+      "com.apple.TextEdit",
+      null
+    );
+    assert.equal(caps["appium:noReset"], undefined);
+    assert.equal(caps["appium:skipAppKill"], undefined);
+    assert.doesNotMatch(result.description, /already running/);
+    assert.equal(appSession.surfaces.get("TextEdit").launchedByUs, true);
+  });
+
+  it("the real Windows window list resolves to a set of handles", async function () {
+    if (process.platform !== "win32") this.skip();
+    this.timeout(20000);
+    const handles = await listTopLevelWindows();
+    assert.ok(handles instanceof Set);
+    for (const h of handles) assert.ok(Number.isInteger(h) && h > 0);
+  });
+
+  it("the real macOS probe reports Finder as running by bundle id", async function () {
+    if (process.platform !== "darwin") this.skip();
+    this.timeout(20000);
+    assert.equal(await probeRunningMacApp("com.apple.finder"), "com.apple.finder");
   });
 });

@@ -252,6 +252,24 @@ describe("typeKeys desktop app surfaces (unchanged behavior)", function () {
     assert.match(result.description, /mobile-only/);
   });
 
+  // The recorder clears a Windows field that held text with these keys (ADR 01272), and
+  // NovaWindows presses WebDriver key code points it gets in the typed text.
+  it("presses $DELETE$ and $BACKSPACE$ on a Windows app surface, in order with the text", async function () {
+    const typed = [];
+    const appSession = makeDesktopSession();
+    appSession.surfaces.get("charmap").driver = {
+      $: async () => ({ async waitForExist() {}, async click() {}, async addValue(v) { typed.push(v); } }),
+    };
+    const result = await typeKeys({
+      config,
+      step: { type: { keys: ["$DELETE$", "$BACKSPACE$", "!abc"], elementId: "104", surface: { app: "charmap" } } },
+      driver: undefined,
+      appSession,
+    });
+    assert.equal(result.status, "PASS", result.description);
+    assert.deepEqual(typed, ["!abc"]);
+  });
+
   it("rejects digit-bearing tokens ($F11$) on desktop app surfaces too", async function () {
     const result = await typeKeys({
       config,

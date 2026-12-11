@@ -135,7 +135,7 @@ describe("inspect command", function () {
     assert.equal(engine.calls.closed, 1);
     assert.deepEqual(d.state.stdio.trim().split("\n").map((l) => JSON.parse(l)), [
       { event: "ready" },
-      { id: 1, ok: true, result: { output, steps: 2 } },
+      { id: 1, ok: true, result: { output, steps: 2, variables: [] } },
       { id: 2, ok: true, result: {} },
     ]);
     assert.deepEqual(JSON.parse(fs.readFileSync(output, "utf8")).tests[0].steps, [
@@ -143,6 +143,49 @@ describe("inspect command", function () {
       { startSurface: { app: "calc.exe" } },
     ]);
     assert.equal(d.state.out, "");
+  });
+
+  it("with --stdio, sends stray stdout writes (a just-in-time install's progress) to stderr", async function () {
+    const engine = fakeEngine();
+    const stdin = new PassThrough();
+    const stderr = new PassThrough();
+    let errText = "";
+    stderr.on("data", (c) => (errText += c));
+    const d = deps(engine, { stdin });
+    d.stderr = stderr;
+    const realStart = engine.start;
+    engine.start = async (surface) => {
+      d.stdout.write("Installing dependencies…\n");
+      return realStart(surface);
+    };
+    d.createEngine = async (options) => {
+      d.state.engineOptions = options;
+      d.stdout.write("Installing dependencies…\n");
+      return engine;
+    };
+    const writeBefore = d.stdout.write;
+    const done = runInspect({ app: "calc.exe", output: path.join(dir, "out.json"), stdio: true }, d);
+    stdin.end('{"id":1,"op":"close"}\n');
+    assert.equal(await done, 0);
+    for (const line of d.state.stdio.trim().split("\n")) assert.doesNotThrow(() => JSON.parse(line), line);
+    assert.equal(errText, "Installing dependencies…\nInstalling dependencies…\n");
+    assert.equal(d.stdout.write, writeBefore);
+  });
+
+  it("without --stdio, an `--output` that appears during the session isn't overwritten, and exits 2", async function () {
+    const output = path.join(dir, "late.json");
+    const d = deps(fakeEngine(), { waitForEnter: () => Promise.resolve() });
+    const create = d.createEngine;
+    d.createEngine = async (options) => {
+      fs.writeFileSync(output, "theirs");
+      return create(options);
+    };
+    assert.equal(await runInspect({ url: "http://a/", output, quiet: true }, d), 2);
+    assert.equal(fs.readFileSync(output, "utf8"), "theirs");
+    assert.equal(
+      d.state.err.trim(),
+      `Couldn't save the inspection: \`${output}\` already exists. Choose another file with \`--output\`.`
+    );
   });
 
   it("with --stdio and nothing to open, waits for a `start`", async function () {
@@ -206,6 +249,18 @@ describe("inspect command", function () {
     const d = deps(fakeEngine(), { waitForEnter: () => Promise.resolve() });
     const output = path.join(dir, "out.json");
     assert.equal(await runInspect({ url: "http://a/", output, json: true }, d), 0);
-    assert.deepEqual(JSON.parse(d.state.out), { output, steps: 1 });
+    assert.deepEqual(JSON.parse(d.state.out), { output, steps: 1, variables: [] });
+  });
+
+  it("names the password variables the saved test types, even with --quiet (ADR 01272)", async function () {
+    const spec = { tests: [{ steps: [{ goTo: "http://a/" }, { type: { keys: "$PASSWORD", elementId: "pw" } }] }] };
+    const d = deps(fakeEngine(), { saved: Promise.resolve(spec) });
+    const output = path.join(dir, "out.json");
+    assert.equal(await runInspect({ url: "http://a/", output, quiet: true, json: true }, d), 0);
+    assert.deepEqual(JSON.parse(d.state.out), { output, steps: 2, variables: ["PASSWORD"] });
+    assert.equal(
+      d.state.err,
+      "Set `PASSWORD` before you run the test. The recording kept no password, so its step types that variable. Set it in your shell or in the project's `.env` file.\n"
+    );
   });
 });

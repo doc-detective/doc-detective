@@ -22,7 +22,16 @@ const PAGES = {
     <div role="button">Pressable</div>`,
   "/cancel.html": `<!doctype html><title>Cancel</title>
     <form onsubmit="event.preventDefault()"><input id="f"></form>
+    <form><input id="g"><input id="h"></form>
+    <form><input id="k"><input type="image" alt="Go" disabled></form>
+    <form><input id="m"><fieldset disabled><button>Send</button></fieldset></form>
     <a href="/two.html" onclick="event.preventDefault(); setTimeout(() => (location = '/two.html?n=T'), 50)">Stay</a>`,
+  "/literal.html": `<!doctype html><title>Literal</title>
+    <input id="t" oninput="echo.textContent='T='+this.value"><p id="echo"></p>`,
+  // Posts to the other origin (localhost vs 127.0.0.1) of the same server.
+  "/post.html": `<!doctype html><title>Post</title>
+    <form method="post" id="f"><button>Send</button></form>
+    <script>f.action = location.href.replace("127.0.0.1", "localhost").replace("post.html", "two.html?n=P")</script>`,
   "/edit.html": `<!doctype html><title>Edit</title>
     <input id="q" value="old" oninput="echo.textContent='Q='+this.value"><p id="echo"></p>
     <button id="close">Close</button>`,
@@ -30,16 +39,24 @@ const PAGES = {
     <p hidden>Delete</p><button>Delete</button>
     <button style="text-transform:uppercase">save</button>
     <button aria-label="Close"><svg width="10" height="10"></svg></button><button>Close</button>`,
+  // Clicking Act removes its test-ID twin, so the test ID only looks unique afterward.
+  "/twin.html": `<!doctype html><title>Twin</title>
+    <button data-testid="act" onclick="document.getElementById('other').remove()">Act</button>
+    <button data-testid="act" id="other">Other</button>`,
+  // The link turns picking on and sets off a click the page cancels, as a
+  // pick click lands while the link's navigation is still pending.
+  "/pickrace.html": `<!doctype html><title>Pick race</title><p id="spot" onclick="event.preventDefault()">Spot</p>
+    <a href="/two.html?n=R" onclick="__ddRecorder.pick(); spot.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }))">Go</a>`,
 };
 
 describe("recorder end to end", function () {
   this.timeout(300000);
   this.retries(1);
-  let server, base, getRunner, runTests, drainPage, buildSpec, preloadRecorder, validate, dir;
+  let server, base, getRunner, runTests, drainPage, buildSpec, preloadRecorder, checkLocators, validate, dir;
 
   before(async function () {
     ({ getRunner, runTests } = await import("../dist/core/index.js"));
-    ({ drainPage, buildSpec, preloadRecorder } = await import("../dist/recorder/session.js"));
+    ({ drainPage, buildSpec, preloadRecorder, checkLocators } = await import("../dist/recorder/session.js"));
     ({ validate } = await import("../dist/common/src/validate.js"));
     server = http.createServer((req, res) => {
       const body = PAGES[req.url.split("?")[0]];
@@ -185,6 +202,22 @@ describe("recorder end to end", function () {
     assert.equal(result.summary.specs.pass, 1);
   });
 
+  it("doesn't let a click during a pick cancel a pending navigating click", async function () {
+    const { runner, cleanup } = await getRunner({ headless: true });
+    let events;
+    try {
+      await preloadRecorder(runner);
+      await runner.url(`${base}/pickrace.html`);
+      await (await runner.$("a")).click();
+      await runner.waitUntil(async () => (await runner.getUrl()).includes("n=R"));
+      events = await drainPage(runner);
+    } finally {
+      await cleanup();
+    }
+    const click = events.find((e) => e.type === "click");
+    assert.equal(click.navigates, true, JSON.stringify(click));
+  });
+
   it("keeps the goTo of a redirect after a link click or submit the page canceled", async function () {
     const { runner, cleanup } = await getRunner({ headless: true });
     let events;
@@ -193,6 +226,15 @@ describe("recorder end to end", function () {
       await runner.url(`${base}/cancel.html`);
       await (await runner.$("#f")).click();
       await runner.keys(["x", ""]);
+      // Two text fields and no submit button: Enter doesn't submit.
+      await (await runner.$("#g")).click();
+      await runner.keys(["y", ""]);
+      // Its default button is a disabled image input: Enter doesn't submit.
+      await (await runner.$("#k")).click();
+      await runner.keys(["z", ""]);
+      // Its default button is disabled by its fieldset.
+      await (await runner.$("#m")).click();
+      await runner.keys(["w", ""]);
       await (await runner.$("a")).click();
       await runner.waitUntil(async () => (await runner.getUrl()).includes("n=T"));
       events = await drainPage(runner);
@@ -202,10 +244,53 @@ describe("recorder end to end", function () {
     const key = events.find((e) => e.type === "key");
     const click = events.find((e) => e.type === "click");
     assert.equal(key.navigates, false, JSON.stringify(key));
+    const enterG = events.find((e) => e.type === "key" && e.locator?.elementId === "g");
+    assert.equal(enterG.navigates, false, JSON.stringify(enterG));
+    const enterK = events.find((e) => e.type === "key" && e.locator?.elementId === "k");
+    assert.equal(enterK.navigates, false, JSON.stringify(enterK));
+    const enterM = events.find((e) => e.type === "key" && e.locator?.elementId === "m");
+    assert.equal(enterM.navigates, false, JSON.stringify(enterM));
     assert.equal(click.navigates, false, JSON.stringify(click));
     assert.deepEqual(buildSpec(events, `${base}/cancel.html`).tests[0].steps.slice(-2), [
       { click: { elementText: "Stay" } },
       { goTo: `${base}/two.html?n=T` },
+    ]);
+  });
+
+  it("replays typed text that looks like a key token as text", async function () {
+    const { runner, cleanup } = await getRunner({ headless: true });
+    let events;
+    try {
+      await runner.url(`${base}/literal.html`);
+      await drainPage(runner);
+      await (await runner.$("#t")).setValue("$HOME$");
+      events = [{ type: "navigate", url: `${base}/literal.html` }, ...(await drainPage(runner))];
+    } finally {
+      await cleanup();
+    }
+    const spec = buildSpec(events, `${base}/literal.html`);
+    spec.tests[0].steps.push({ find: "T=$HOME$" });
+    const file = path.join(dir, "literal.spec.json");
+    fs.writeFileSync(file, JSON.stringify(spec));
+    const result = await runTests({ input: file, logLevel: "error", output: dir });
+    assert.equal(result.summary.specs.fail, 0, JSON.stringify(result.specs, null, 2));
+  });
+
+  it("keeps a form submit that posts to another origin before a poll", async function () {
+    const { runner, cleanup } = await getRunner({ headless: true });
+    const events = [];
+    try {
+      await preloadRecorder(runner, (event) => events.push(event));
+      await runner.url(`${base}/post.html`);
+      await (await runner.$("button")).click();
+      await runner.waitUntil(async () => (await runner.getUrl()).includes("localhost"));
+      events.push(...(await drainPage(runner)));
+    } finally {
+      await cleanup();
+    }
+    assert.deepEqual(buildSpec(events, `${base}/post.html`).tests[0].steps, [
+      { goTo: `${base}/post.html` },
+      { click: { elementText: "Send" } },
     ]);
   });
 
@@ -268,5 +353,37 @@ describe("recorder end to end", function () {
     assert.equal(count(picks[0], "text"), 1, "the hidden twin counted");
     assert.equal(count(picks[1], "aria"), 2, "the other accessible name didn't count");
     assert.ok(!picks.some((e) => "ref" in e), "internal fields leaked");
+  });
+
+  it("checks locators of events sent over the BiDi channel too", async function () {
+    const { runner, cleanup } = await getRunner({ headless: true });
+    const sent = [];
+    let events;
+    try {
+      await preloadRecorder(runner, (event) => sent.push(event));
+      await runner.url(`${base}/finder.html`);
+      await (await runner.$("button[aria-label=Close]")).click();
+      await runner.waitUntil(async () => sent.some((e) => e.type === "click"));
+      events = await checkLocators(runner, sent);
+    } finally {
+      await cleanup();
+    }
+    const click = events.find((e) => e.type === "click").locator;
+    assert.ok(!("elementAria" in click), JSON.stringify(click));
+  });
+
+  it("doesn't promote a locator that matched two elements when clicked", async function () {
+    const { runner, cleanup } = await getRunner({ headless: true });
+    const events = [];
+    try {
+      await runner.url(`${base}/twin.html`);
+      events.push(...(await drainPage(runner)));
+      await (await runner.$("button=Act")).click();
+      events.push(...(await drainPage(runner)));
+    } finally {
+      await cleanup();
+    }
+    const click = events.find((e) => e.type === "click").locator;
+    assert.deepEqual(click, { elementText: "Act" });
   });
 });

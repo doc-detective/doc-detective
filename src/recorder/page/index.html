@@ -16,6 +16,8 @@
   nav button[aria-selected="true"] { border-bottom-color: var(--accent); font-weight: 600; }
   main { flex: 1; overflow: auto; padding: 12px; }
   [hidden] { display: none !important; }
+  /* The steps column fills the window, up to a readable width (ADR 01270). */
+  dd-test-editor { max-width: 72rem; }
   button.primary { background: var(--accent); color: white; border: 0; border-radius: 6px; padding: 6px 12px; font: inherit; cursor: pointer; }
   button.plain { background: none; border: 1px solid var(--line); border-radius: 6px; padding: 5px 10px; font: inherit; cursor: pointer; color: inherit; }
   button:disabled { opacity: .5; cursor: default; }
@@ -63,10 +65,12 @@
 <main>
   <section id="steps" role="tabpanel">
     <dd-test-editor pick></dd-test-editor>
+    <p id="pending" class="muted" role="status" hidden></p>
   </section>
   <section id="inspect" role="tabpanel" hidden>
     <div id="surfaceBox" hidden>
       <div id="surfaces" aria-label="Surfaces"></div>
+      <button class="plain" id="refresh">Refresh</button>
       <div class="split">
         <img id="shot" alt="The surface. Click an element to pick it.">
         <div class="treeBox">

@@ -3,7 +3,7 @@
 //
 //   node test/core-artifacts/apps-android/record-android.cjs
 //
-// Records Settings on an emulator while this script taps a row through the
+// Records Settings on an emulator while this script taps a row, then swipes, through the
 // emulator console, then replays the saved spec. Every adb call names the
 // emulator's serial, so a phone on the same machine is never touched. Writes
 // under .tmp/rec-android/. Exits 1 on any mismatch.
@@ -62,6 +62,14 @@ async function main() {
     await sleep(150);
     adb("-s", serial, "emu", "event", "mouse", String(x), String(y), "0", "0");
     await sleep(4000);
+    // A swipe up on the page the tap opened (ADR 01277): the button stays down while the pointer moves.
+    const sx = Math.round(w / 2);
+    for (let i = 0; i <= 5; i++) {
+      adb("-s", serial, "emu", "event", "mouse", String(sx), String(Math.round(h * (0.75 - i * 0.08))), "0", "1");
+      await sleep(30);
+    }
+    adb("-s", serial, "emu", "event", "mouse", String(sx), String(Math.round(h * 0.35)), "0", "0");
+    await sleep(3000);
   }
   child.stdin.write("\n");
   await exited;
@@ -73,7 +81,14 @@ async function main() {
   const test = spec.tests[0];
   check(JSON.stringify(test.runOn) === JSON.stringify([{ platforms: "android" }]), "the test runs on android");
   check(test.steps[0]?.startSurface?.app === "com.android.settings", "first step starts Settings");
-  check(test.steps.slice(1).some((s) => s.click && Object.keys(s.click).length), "the tap is a click with a locator");
+  const clicked = test.steps.slice(1).some((s) => s.click && Object.keys(s.click).length);
+  check(clicked, "the tap is a click with a locator");
+  check(test.steps.some((s) => s.swipe?.direction === "up" && s.swipe.distance > 0.2), "the drag is a swipe up");
+  if (!clicked && serial) {
+    // Which touchscreens the recorder could pick from, and whether Android saw the tap, and where.
+    console.log(adb("-s", serial, "shell", "getevent", "-lp").split(/\r?\n/).filter((l) => /add device|name:|MT_POSITION/.test(l)).join("\n"));
+    console.log((adb("-s", serial, "shell", "dumpsys", "input").match(/RecentQueue:[\s\S]*?(?=\n\s*\n|\n  \w)/) || ["RecentQueue: none"])[0]);
+  }
   const replay = spawnSync(process.execPath, [bin, "run", output], { encoding: "utf8", timeout: 900000, cwd: dir });
   console.log(replay.stdout, replay.stderr);
   check(replay.status === 0, `the saved spec replays and passes (exit ${replay.status})`);

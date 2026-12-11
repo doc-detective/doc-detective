@@ -104,9 +104,11 @@ are physical screen pixels on Windows and device pixels on Android.
  "element":{"role":"Button","name":"Select","text":"Select","id":"103",
             "bounds":{"x":1290,"y":826,"width":110,"height":34}}}
 
-// The focused field's value after it changed. Windows: UIA value-changed or text-changed.
+// The focused field's value after it changed. Windows: UIA value-changed or text-changed, or a read before a key or a focus change.
 // Android: the page source's `text` after typing pauses. Windows trims a trailing CR or LF.
-{"event":"input","value":"!abc",
+// `before`: the field's length when it took focus. Android sends it on every input. Windows sends
+// it on the first input since focus, and never for a password field, whose value it never reads.
+{"event":"input","value":"!abc","before":1,
  "element":{"role":"Edit","name":"Characters to copy :","text":"!abc","id":"104",
             "bounds":{"x":820,"y":1180,"width":600,"height":34}}}
 
@@ -116,8 +118,8 @@ are physical screen pixels on Windows and device pixels on Android.
             "id":"com.android.settings:id/password_entry",
             "bounds":{"x":63,"y":980,"width":954,"height":147}}}
 
-// Enter, Tab, or Escape only. `element` is the focused element, or null when nothing in the
-// surface has focus.
+// Enter, Tab, or Escape only, pressed in the surface. `element` is the focused element (Windows:
+// the surface element that last had focus), or null when nothing in the surface has had focus.
 {"event":"key","key":"Enter","element":{"role":"Edit","name":"Characters to copy :","text":"!abc","id":"104",
                                         "bounds":{"x":820,"y":1180,"width":600,"height":34}}}
 
@@ -141,7 +143,7 @@ The recorder writes commands to the Windows helper's stdin, one JSON object per 
 
 | Platform | Clicks | Typing | Secure fields | Permission | Helper |
 |---|---|---|---|---|---|
-| Windows | Low-level mouse hook, then UI Automation `ElementFromPoint` | UIA value-changed and text-changed events on the focused element. The keyboard hook reports only Enter, Tab, and Escape. | UIA `IsPassword` | None | PowerShell script with inline C#, shipped in the npm package |
+| Windows | Low-level mouse hook, then UI Automation `ElementFromPoint` | UIA value-changed and text-changed events on the focused element. Those events can stop arriving, so the helper also reads the value before each reported key and when focus leaves. The keyboard hook reports only Enter, Tab, and Escape. | UIA `IsPassword` | None | PowerShell script with inline C#, shipped in the npm package |
 | Android emulator | `adb shell getevent` on the touchscreen, then a hit-test of the UiAutomator2 page source | Page source `text` of the focused field after typing pauses. On-device `getevent` filtering passes only Enter, Tab, and Escape. | Page source `password="true"` | None beyond adb | None. Uses adb and the Appium session the surface already has. |
 
 Every other target is a usage error, exit 2: `--app` on macOS or Linux without `--platform android`,
@@ -163,11 +165,29 @@ driver, NovaWindows, already runs on PowerShell and UI Automation, so nothing ne
   recorder drops the helper's `key` events on Windows, and records only the field's value. A
   key that changes the value, such as Enter in Character Map's field, still shows in it, minus a
   trailing line break.
+- The helper reads the field's value when it takes focus, and sends its length as `before` on the
+  first input since then. So replay clears a field that held text, as on the web and Android. A
+  password field's value is never read, so its step clears nothing.
+  - It reads that value on the focus event's own thread, as the event arrives. Its queue can run
+    seconds behind on a busy machine, behind slow `ElementFromPoint` lookups. A value read when
+    the focus change comes up there can already hold the typing, which then never counts as
+    typed.
+  - The length leaves out a trailing CR or LF, as the value does.
+  - A focus change to another window keeps the field watched. Other windows raise focus events
+    while the keyboard stays in the field. GitHub's Windows runner does it for a notification's
+    web content, and dropping the field there lost its typing. A key reports only when a surface
+    window was in front as it went down.
+  - Stop queues behind the helper's pending events. The helper is killed only after 15 s with no
+    output, so a backlogged helper drains instead of losing the typing that Enter reads.
+  - A `type` step on a Windows app surface presses `$DELETE$` and `$BACKSPACE$`: NovaWindows
+    presses the WebDriver key code points it gets in the typed text. Other `$KEY$` tokens are
+    still refused there.
 - An app running as administrator can't be read from a normal process. The helper reports that
   once, and records nothing from it.
 - A Group Policy that forces `AllSigned` blocks the script. NovaWindows has the same limit.
-- Recording needs the interactive desktop. Without one, `record --app` fails with the "needs a
-  display" message.
+- Recording needs the interactive desktop. The helper checks for one first, and without one,
+  `record --app` fails with the "needs a display" message. Any other failure to start shows the
+  helper's own error text.
 
 A .NET single-file helper was the alternative. It needs a signed binary, a download, and
 SmartScreen trust, and gains nothing the spike needed.
@@ -178,9 +198,14 @@ Android needs no helper app. The recorder reads the emulator's touchscreen with 
 getevent`, and the element tree from the UiAutomator2 session the surface already holds.
 
 - A click on the emulator window reaches the guest as a touch on its virtio multi-touch device.
-  `getevent -lt` on that device reports it in touchscreen units.
+  `getevent -lt` on that device reports it in touchscreen units. The device is
+  `virtio_input_multi_touch_1`, the main display's. Each extra display has one too, and API 34
+  lists those first, so the recorder picks the main display's by name.
 - The recorder scales units to pixels with the axis maximum from `getevent -p` and the size from
   `wm size`. It swaps axes for the current rotation.
+- The kernel drops an axis value that hasn't changed, so a tap where the last touch ended has no
+  position in the stream. The recorder then reads the tap's touch-down from `dumpsys input`'s
+  recent queue, matched by its timestamp.
 - It hit-tests the latest page source from the Appium session, as the Inspect tab does for a
   screenshot click. It refreshes the page source after every event and when idle. A tap that
   lands before the refresh finishes uses the previous tree. Its step gets the `description`
@@ -409,7 +434,8 @@ Stderr unless noted. Exit codes follow ADR 01146: `2` when the CLI couldn't proc
 | `--device` or `--platform` without `--app` | ``Couldn't start recording: `--device` and `--platform` need `--app`.`` (`inspect`: ``Couldn't start inspecting: `--device` and `--platform` need `--app`.``) | 2 |
 | `--platform` isn't `android` or `ios` | ``error: option '--platform <platform>' argument '<value>' is invalid. Allowed choices are android, ios.``, from commander, for both commands | 2 |
 | `--app` on a host other than Windows with no `--platform`, `--platform ios`, or an Android device that isn't an emulator | ``Couldn't start recording: recording an app works on Windows and on Android emulators.`` | 2 |
-| Windows with no interactive desktop | ``Couldn't record `<app>`: recording an app needs a display, and none is available.`` | 2 |
+| Windows with no interactive desktop (the helper reports it) | ``Couldn't record `<app>`: recording an app needs a display, and none is available.`` | 2 |
+| The Windows helper can't start for any other reason | ``Couldn't start the app recorder: <the helper's error>`` (for example ``Couldn't start the app recorder: Couldn't install the mouse hook.``), or ``Couldn't start the app recorder: `powershell.exe` didn't run.`` or ``Couldn't start the app recorder: it exited with code <code>.`` | 2 |
 | Android touch input can't be read | ``Couldn't record on `<device>`: Doc Detective couldn't read the emulator's touchscreen.`` | 2 |
 | The helper stops mid-recording | ``Couldn't keep recording `<app>`: the recorder stopped. The steps so far are kept.`` Then the save flow. | per the save |
 | A click lands in an app running as administrator (Windows, once per window) | ``Couldn't record clicks in `<window>`: it runs as administrator and Doc Detective doesn't. Run the terminal as administrator to record it.`` | none |
@@ -567,8 +593,6 @@ machine's other AVD wasn't booted.
 - Bad: on Android, a fast tap can be checked against the screen before it.
 - Bad: Android works on emulators only.
 - Bad: macOS and iOS can't record yet. They get a usage error until the later ADR.
-- Bad: on Windows, a `type` step appends to a field that was filled before recording. The helper
-  sees the field's value only after it changes. The web and Android recorders clear it first.
 - Changed for web recordings: the second and later password fields get their own variables. A
   recording with one password field still types `$PASSWORD`, as before.
 - Changed: `record --json` output gains `variables`, and saving prints which variables to set.
@@ -580,15 +604,15 @@ machine's other AVD wasn't booted.
 - `test/recorder-native-events.test.js`: the Windows and Android event shapes above map onto ADR
   01271's tree shape and a `RecorderEvent`. Events outside the app's windows are dropped. Enter,
   Tab, and Escape fold into `type`. A password `input` carries no value.
-- `test/recorder-android-touch.test.js`: `getevent -lt` lines become pixel points across axis
+- `test/native-android.test.js`: `getevent -lt` lines become pixel points across axis
   ranges, screen sizes, and rotations. Hit-testing picks the smallest element. A field with
   `password="true"` is never read. Every adb call names `-s emulator-NNNN`.
 - `test/recorder-steps.test.js`: the first password field types `$PASSWORD`. Then the naming rule,
   every row of its table, digits-only ids, collisions with `PASSWORD`, and one field reused. Web
   and app password events give the same steps.
-- `test/recorder-native-session.test.js`: against a fake helper, the helper pauses during
-  **Run and add**, and a helper crash keeps the steps. The recorder resends the `windows` command
-  when the surface's windows change.
+- `test/native-windows.test.js` and `test/recorder-command.test.js`: against a fake helper, the
+  helper pauses during **Run and add**, and a helper crash keeps the steps. The recorder resends
+  the `windows` command when the surface's windows change.
 - `test/recorder-command.test.js` and `test/inspect-command.test.js`: the new flags on both
   commands, every message above, and the exit codes. The unsupported-target error covers macOS,
   Linux, `--platform ios`, and a non-emulator Android device. The variables message prints with

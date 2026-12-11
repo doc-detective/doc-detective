@@ -8,8 +8,9 @@ export type NativeElement = Pick<InspectNode, "role" | "name" | "text" | "id" | 
 
 /**
  * `stale` (Android): the click was hit-tested against a page source fetched
- * before the previous tap. `before` (Android): the field's length when it
- * first took focus. Android never sends `elevated`.
+ * before the previous tap. `before`: the field's length when it took focus;
+ * Windows sends it on the first input since focus, never for a password.
+ * Android never sends `elevated`.
  */
 export type HelperEvent =
   | { event: "ready" }
@@ -17,5 +18,8 @@ export type HelperEvent =
   | { event: "input"; value: string; element: NativeElement; password?: undefined; before?: number }
   | { event: "input"; password: true; element: NativeElement; value?: undefined; before?: number }
   | { event: "key"; key: "Enter" | "Tab" | "Escape"; element: NativeElement | null }
+  // Android: a drag. `direction` is the finger's, as the swipe step reads it;
+  // `distance` its travel as a fraction of the screen along that axis.
+  | { event: "swipe"; direction: "up" | "down" | "left" | "right"; distance: number }
   | { event: "elevated"; window: string }
   | { event: "error"; message: string };

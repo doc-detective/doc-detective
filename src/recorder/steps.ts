@@ -24,6 +24,9 @@ export type RecorderEvent = (
     }
   // No locator: the key went to something other than a text field.
   | { type: "key"; key: string; locator?: Locator }
+  // A drag on an app surface (ADR 01277): the finger's direction, and its
+  // travel as a fraction of the surface.
+  | { type: "swipe"; direction: string; distance: number; surface?: any }
 ) & {
   at?: number;
   // On a click or Enter: whether its target navigates by itself (a link, a
@@ -103,8 +106,10 @@ export function eventsToSteps(events: RecorderEvent[]): any[] {
         typing = { step: { type: { ...event.locator } }, field, clear };
         steps.push(typing.step);
       }
-      const value = event.password ? `$${variableFor(event)}` : event.value;
-      const keys = value ? [...typing.clear, value] : typing.clear;
+      // Typed text with a `$` goes in as separate entries, each `$` alone, so
+      // replay can't read `$HOME$` as a key or `$PATH` as a variable.
+      const text = event.password ? [`$${variableFor(event)}`] : event.value.split(/(\$)/).filter(Boolean);
+      const keys = [...typing.clear, ...text];
       typing.step.type = { keys: keys.length === 1 ? keys[0] : keys, ...event.locator };
       cause = null;
     } else if (event.type === "key" && SPECIAL[event.key]) {
@@ -116,6 +121,11 @@ export function eventsToSteps(events: RecorderEvent[]): any[] {
       }
       // Enter can submit a form; Tab and Escape don't navigate.
       cause = event.key === "Enter" ? event : null;
+      typing = null;
+    } else if (event.type === "swipe") {
+      const { direction, distance, surface } = event;
+      steps.push({ swipe: { direction, distance, ...(surface ? { surface } : {}) } });
+      cause = null;
       typing = null;
     }
   }
@@ -132,7 +142,10 @@ export function passwordVariables(spec: any): string[] {
   const names: string[] = [];
   for (const test of spec?.tests || [])
     for (const step of test?.steps || [])
-      for (const key of [].concat(step?.type?.keys ?? [])) {
+      // `type` may be its keys alone: a string or an array.
+      for (const key of [].concat(
+        (step?.type && typeof step.type === "object" && !Array.isArray(step.type) ? step.type.keys : step?.type) ?? []
+      )) {
         const m = typeof key === "string" ? /^\$([A-Z0-9_]*PASSWORD[A-Z0-9_]*)$/.exec(key) : null;
         if (m && !names.includes(m[1])) names.push(m[1]);
       }
