@@ -178,7 +178,7 @@ open.
 | `query` | `surface` (optional), at least one of `find`'s locator fields: `elementText`, `elementId`, `elementTestId`, `elementAria`, `elementClass`, `selector` | `[{ ref, matches, element }]`. `matches` is how many elements the locator finds, as a `find` step would. It's the same on every row. |
 | `screenshot` | `surface` (optional) | `{ "path" }`, an absolute path to a PNG. |
 | `suggest` | `ref` | `{ locator, locators, groups }`, as in ADR 01270. |
-| `do` | `step`, `add` (default `true`) | `{ "status": "PASS", "index" }`. With `add: false` the step runs but isn't kept. |
+| `do` | `step`, `add` (default `true`) | `{ "status": "PASS", "index", "url", "title" }`. `url` and `title` are where the step left the page, so you can tell whether it navigated; a step on an app surface has neither. With `add: false` the step runs but isn't kept, and the result has no `index`. |
 | `steps` | none | The spec so far. |
 | `save` | `spec` (optional) | `{ "output", "steps" }`. Saves the given spec, or the one built so far. |
 | `close` | none | `{}`. Closes every surface and exits 0. |

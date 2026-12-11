@@ -81,6 +81,7 @@ function fakeEngine() {
     },
     execute: async (script, surface) => {
       calls.execute.push([script, surface]);
+      if (script.includes("document.title")) return ["http://a/next", "Next"];
       if (script.includes("location.href")) return "http://a/";
       return PAGE_NODES();
     },
@@ -271,7 +272,12 @@ describe("inspect session", function () {
 
   it("runs a valid step, keeps it only when it passes, and indexes it in the test", async function () {
     await session.open("http://a/");
-    assert.deepEqual(await ok({ op: "do", step: { click: { elementText: "Save" } } }), { status: "PASS", index: 1 });
+    assert.deepEqual(await ok({ op: "do", step: { click: { elementText: "Save" } } }), {
+      status: "PASS",
+      index: 1,
+      url: "http://a/next",
+      title: "Next",
+    });
     // The runner gets the step with its defaults.
     assert.deepEqual(engine.calls.run[0], { click: { elementText: "Save", timeout: 5000, button: "left" } });
     assert.equal(
@@ -282,9 +288,18 @@ describe("inspect session", function () {
       await fail({ op: "do", step: { goTo: 5 } }),
       "Couldn't run the step: it isn't valid. `goTo` doesn't match any of its allowed forms."
     );
-    assert.deepEqual(await ok({ op: "do", step: { wait: 10 }, add: false }), { status: "PASS" });
+    assert.deepEqual(await ok({ op: "do", step: { wait: 10 }, add: false }), {
+      status: "PASS",
+      url: "http://a/next",
+      title: "Next",
+    });
     assert.equal(engine.calls.run.length, 3);
     assert.deepEqual((await ok({ op: "steps" })).tests[0].steps, [{ goTo: "http://a/" }, { click: { elementText: "Save" } }]);
+  });
+
+  it("leaves `url` and `title` out of a step's result on an app surface", async function () {
+    await ok({ op: "start", surface: { app: "calc.exe" } });
+    assert.deepEqual(await ok({ op: "do", step: { click: { elementId: "num1Button" } } }), { status: "PASS", index: 1 });
   });
 
   it("names the surface on element steps once the test has more than one surface", async function () {

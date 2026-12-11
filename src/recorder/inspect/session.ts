@@ -212,9 +212,17 @@ export function createInspectSession({ engine, output }: { engine: InspectEngine
       // WARNING steps are kept on purpose: screenshot variation and recording staleness warn but still ran.
       if (result.status !== "PASS" && result.status !== "WARNING")
         refuse(`Couldn't run the step. ${sentence(result.description || "It failed")}`);
-      if (!add) return { status: result.status };
+      // On a page, say where the step left it, so an agent can tell whether it navigated.
+      let page = {};
+      if (active?.kind === "browser") {
+        const [url, title] = await engine
+          .execute("return [location.href, document.title];", active.name)
+          .catch(() => []);
+        if (typeof url === "string") page = { url, title: title ?? "" };
+      }
+      if (!add) return { status: result.status, ...page };
       kept.push({ step, surface: active });
-      return { status: result.status, index: kept.length - 1 };
+      return { status: result.status, index: kept.length - 1, ...page };
     },
     steps: async () => buildSpec(),
     save: async ({ spec }) => {
