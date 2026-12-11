@@ -269,6 +269,9 @@ export async function startAndroidCapture(options: AndroidCaptureOptions): Promi
     if (password) onEvent({ event: "input", password: true, before, element: { ...elementOf(node), text: null } });
     else onEvent({ event: "input", value, before, element: { ...elementOf(node), text: value } });
   };
+  // When the last tap landed, and the last tap on the on-screen keyboard.
+  let tappedAt = 0;
+  let keyedAt = 0;
   function checkTyping() {
     if (paused || stopped) return;
     const field = focusedField(tree);
@@ -280,7 +283,11 @@ export async function startAndroidCapture(options: AndroidCaptureOptions): Promi
     // and 36 emulators). A device that reports an empty text for every password never changes
     // that length, so typing there records no input event.
     const value = fieldValue(field);
-    if (!baseline.has(key)) baseline.set(key, value);
+    // A field first seen here that a tap moved focus to (Chrome's search box opens the URL bar)
+    // starts empty when the keyboard was tapped since that tap: its text is typing that landed
+    // before this page source came back. Otherwise its text now is its starting text, as for a
+    // field that opens prefilled (ADR 01277).
+    if (!baseline.has(key)) baseline.set(key, keyedAt > tappedAt ? (field.password ? "0" : "") : value);
     if (value === baseline.get(key)) {
       pending = null;
       return;
@@ -337,7 +344,12 @@ export async function startAndroidCapture(options: AndroidCaptureOptions): Promi
       const natural = parseRecentDown(await shell("dumpsys", "input").catch(() => ""), d.time);
       if (natural) point = rotate(natural, size, t.rotation);
     }
-    if (!point || (await d.ime).some((r) => inside(r, point.x, point.y)) || paused || stopped) return refresh();
+    if (point && (await d.ime).some((r) => inside(r, point.x, point.y))) {
+      keyedAt = now();
+      return refresh();
+    }
+    if (!point || paused || stopped) return refresh();
+    tappedAt = now();
     flush();
     const node = hitTest(t.nodes, point.x, point.y);
     if (!node) return refresh();
