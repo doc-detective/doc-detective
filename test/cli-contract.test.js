@@ -5,6 +5,7 @@ import fs from "node:fs";
 import http from "node:http";
 import os from "node:os";
 import path from "node:path";
+import crypto from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { expect } from "chai";
 import treeKill from "tree-kill";
@@ -494,11 +495,14 @@ describe("CLI contract", function () {
   describe("merge", function () {
     const counts = (pass = 0) => ({ pass, fail: 0, warning: 0, skipped: 0 });
     // A shard's results file, written by hand, with one main spec per ID.
-    const writeShard = (name, index, total, ids, runSpecs = total) =>
+    // `run` is every main spec ID in the whole run, which sets its `runKey`.
+    const key = (specId) => `docs/${specId}.md#${specId}`;
+    const runKeyOf = (ids) => crypto.createHash("sha256").update(JSON.stringify(ids.map(key).sort())).digest("hex");
+    const writeShard = (name, index, total, ids, run = ["a", "b", "c"].slice(0, total)) =>
       fs.writeFileSync(
         path.join(cwd, name),
         JSON.stringify({
-          shard: { index, total, specs: ids.length, runSpecs },
+          shard: { index, total, specs: ids.length, runSpecs: run.length, specKeys: ids.map(key), runKey: runKeyOf(run) },
           summary: { specs: counts(ids.length), tests: counts(ids.length), contexts: counts(), steps: counts() },
           specs: ids.map((specId) => ({ specId, tests: [] })),
         })
@@ -565,12 +569,34 @@ describe("CLI contract", function () {
       refuses(["results"], "Couldn't merge results: shard `3/3` is missing.");
     });
 
-    it("refuses shards that disagree on the run's spec count", function () {
-      writeShard("s1.json", 1, 2, ["a"], 2);
-      writeShard("s2.json", 2, 2, ["b"], 3);
+    it("refuses shards from different runs", function () {
+      writeShard("s1.json", 1, 2, ["a"]);
+      writeShard("s2.json", 2, 2, ["b"], ["a", "b", "c"]);
       refuses(
         ["s1.json", "s2.json"],
-        "Couldn't merge results: the shards report 2 and 3 specs for the whole run, so they ran on different checkouts or configs."
+        `Couldn't merge results: \`${abs("s1.json")}\` and \`${abs("s2.json")}\` come from different runs (different specs, checkout, or config).`
+      );
+    });
+
+    it("refuses an index outside 1 to the total", function () {
+      writeShard("s1.json", 1, 2, ["a"]);
+      writeShard("s3.json", 3, 2, ["b"]);
+      refuses(
+        ["s1.json", "s3.json"],
+        `Couldn't merge results: \`${abs("s3.json")}\` reports shard \`3/2\`, but a shard's index runs from 1 to its total, and the total is at least 1.`
+      );
+    });
+
+    it("refuses a summary count that isn't a whole number", function () {
+      writeShard("s1.json", 1, 2, ["a"]);
+      writeShard("s2.json", 2, 2, ["b"]);
+      const file = path.join(cwd, "s2.json");
+      const results = JSON.parse(fs.readFileSync(file, "utf8"));
+      results.summary.specs.pass = "1";
+      fs.writeFileSync(file, JSON.stringify(results));
+      refuses(
+        ["s1.json", "s2.json"],
+        `Couldn't merge results: \`${abs("s2.json")}\` has a \`summary.specs.pass\` of \`"1"\`, not a whole number.`
       );
     });
 
@@ -578,13 +604,16 @@ describe("CLI contract", function () {
       writeShard("s1.json", 1, 3, ["a"]);
       writeShard("s2.json", 2, 3, ["a"]);
       writeShard("s3.json", 3, 3, ["c"]);
-      refuses(["s1.json", "s2.json", "s3.json"], "Couldn't merge results: spec `a` ran in shards 1 and 2.");
+      refuses(["s1.json", "s2.json", "s3.json"], "Couldn't merge results: spec `docs/a.md#a` ran in shards 1 and 2.");
     });
 
-    it("refuses shards whose spec counts don't add up", function () {
-      writeShard("s1.json", 1, 2, ["a"], 3);
-      writeShard("s2.json", 2, 2, ["b"], 3);
-      refuses(["s1.json", "s2.json"], "Couldn't merge results: the shards ran 2 specs, but the run has 3.");
+    it("refuses shards whose specs don't add up to their run", function () {
+      writeShard("s1.json", 1, 2, ["a"], ["a", "b", "c"]);
+      writeShard("s2.json", 2, 2, ["b"], ["a", "b", "c"]);
+      refuses(
+        ["s1.json", "s2.json"],
+        "Couldn't merge results: the shards' specs don't add up to their run. Merge every shard's results from the same run."
+      );
     });
 
     // Real shard results from the run, merged.
@@ -606,6 +635,18 @@ describe("CLI contract", function () {
       expect(merged.specs.map((spec) => spec.shardIndex)).to.deep.equal([1, 2]);
       expect(merged.shard).to.equal(undefined);
       expect(validate({ schemaKey: "report_v3", object: merged }).valid).to.equal(true);
+    });
+
+    it("archives the merged run as `testResults.json`, so a later run can compare against it", function () {
+      runShards();
+      const r = run(["merge", "s1.json", "s2.json", "--output", "merged.json"]);
+      expect(r.status, r.stdout + r.stderr).to.equal(1);
+      const merged = JSON.parse(fs.readFileSync(path.join(cwd, "merged.json"), "utf8"));
+      expect(fs.existsSync(path.join(merged.runDir, "testResults.json")), merged.runDir).to.equal(true);
+      const next = run(["-i", "pass.spec.json,fail.spec.json", "--compare-to", merged.runDir, "-o", "next.json"]);
+      expect(next.status, next.stdout + next.stderr).to.equal(1);
+      const compared = JSON.parse(fs.readFileSync(path.join(cwd, "next.json"), "utf8"));
+      expect(compared.comparison?.previous?.runId, next.stderr).to.equal(merged.runId);
     });
 
     it("exits 0 when nothing failed, and 0 with --no-exit-on-fail", function () {

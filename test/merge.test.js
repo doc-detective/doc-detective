@@ -3,12 +3,23 @@
 import assert from "node:assert/strict";
 import { mergeShardResults } from "../dist/index.js";
 import { validate } from "../dist/common/src/index.js";
+import crypto from "node:crypto";
+import path from "node:path";
 
 const counts = (pass = 0, fail = 0) => ({ pass, fail, warning: 0, skipped: 0 });
 
+// A main spec's key, and a run's identity, as a sharded run writes them (ADR 01275).
+const key = (specId) => `docs/${specId}.md#${specId}`;
+const runKeyOf = (ids) => crypto.createHash("sha256").update(JSON.stringify(ids.map(key).sort())).digest("hex");
+
 // One shard's results: `main` spec IDs from its slice, plus any `setup` specs
-// that ran on every shard.
-function shard(index, total, main, { runSpecs = 5, setup = [], fail = [], startedAt, durationMs = 100, comparison } = {}) {
+// that ran on every shard. `run` is every main spec ID in the whole run.
+function shard(
+  index,
+  total,
+  main,
+  { runSpecs = 5, run = ["a", "b", "c", "d", "e"].slice(0, runSpecs), setup = [], fail = [], startedAt, durationMs = 100, comparison } = {}
+) {
   const spec = (specId) => ({
     specId,
     result: fail.includes(specId) ? "FAIL" : "PASS",
@@ -22,7 +33,7 @@ function shard(index, total, main, { runSpecs = 5, setup = [], fail = [], starte
     runDir: `/runs/run-${index}`,
     startedAt: startedAt ?? `2026-12-10T10:00:0${index}.000Z`,
     environment: { platform: "linux", osRelease: `release-${index}` },
-    shard: { index, total, specs: main.length, runSpecs },
+    shard: { index, total, specs: main.length, runSpecs, specKeys: main.map(key), runKey: runKeyOf(run) },
     summary: { specs: level, tests: level, contexts: counts(), steps: counts(ids.length) },
     specs: ids.map(spec),
     durationMs,
@@ -91,6 +102,32 @@ describe("mergeShardResults", function () {
     const merged = mergeShardResults([shard(1, 3, ["a"], { runSpecs: 2 }), shard(2, 3, ["b"], { runSpecs: 2 }), empty]);
     assert.deepEqual(merged.shards.merged, [1, 2, 3]);
     assert.equal(merged.specs.length, 2);
+  });
+
+  it("rebases each shard's run-relative capture paths onto the merged run folder", function () {
+    const reports = [shard(1, 2, ["a"], { runSpecs: 2 }), shard(2, 2, ["b"], { runSpecs: 2 })];
+    reports[0].runDir = path.resolve("/out/runs/one");
+    reports[1].runDir = path.resolve("/elsewhere/two");
+    for (const report of reports) {
+      report.specs[0].tests[0].contexts = [
+        {
+          autoRecording: { result: "PASS", recordingPath: "specs/s/rec.mp4" },
+          steps: [{ autoScreenshotPath: "specs/s/shot.png" }, { autoScreenshotPath: path.resolve("/abs/shot.png") }, { runShell: "x" }],
+        },
+      ];
+    }
+    const merged = mergeShardResults(reports, { runDir: path.resolve("/out/runs/merged") });
+    const contexts = merged.specs.map((spec) => spec.tests[0].contexts[0]);
+    assert.deepEqual(
+      contexts.map((context) => [context.autoRecording.recordingPath, ...context.steps.map((step) => step.autoScreenshotPath)]),
+      [
+        ["../one/specs/s/rec.mp4", "../one/specs/s/shot.png", path.resolve("/abs/shot.png"), undefined],
+        ["../../../elsewhere/two/specs/s/rec.mp4", "../../../elsewhere/two/specs/s/shot.png", path.resolve("/abs/shot.png"), undefined],
+      ]
+    );
+    assert.equal("autoScreenshotPath" in contexts[0].steps[2], false);
+    // The input reports are left as they were.
+    assert.equal(reports[0].specs[0].tests[0].contexts[0].steps[0].autoScreenshotPath, "specs/s/shot.png");
   });
 
   describe("comparison", function () {
@@ -164,13 +201,53 @@ describe("mergeShardResults", function () {
       );
     });
 
-    it("refuses shards that disagree on the run's spec count", function () {
+    it("refuses shards from different runs", function () {
       const reports = set();
-      reports[2] = shard(3, 3, ["c"], { runSpecs: 4 });
+      reports[2] = shard(3, 3, ["c"], { run: ["a", "b", "c", "d", "x"] });
       throwsMessage(
         () => mergeShardResults(reports, { paths }),
-        "Couldn't merge results: the shards report 5 and 4 specs for the whole run, so they ran on different checkouts or configs."
+        "Couldn't merge results: `/r/two.json` and `/r/three.json` come from different runs (different specs, checkout, or config)."
       );
+    });
+
+    it("refuses a shard without `specKeys` or `runKey` as unsharded", function () {
+      for (const field of ["specKeys", "runKey"]) {
+        const reports = set();
+        delete reports[1].shard[field];
+        throwsMessage(
+          () => mergeShardResults(reports, { paths }),
+          "Couldn't merge results: `/r/one.json` isn't a sharded results file. Run with `--shard` to make one."
+        );
+      }
+    });
+
+    it("refuses an index outside 1 to the total, and a total below 1", function () {
+      for (const [index, total] of [[0, 3], [4, 3], [1, 0]]) {
+        const reports = set();
+        Object.assign(reports[1].shard, { index, total });
+        throwsMessage(
+          () => mergeShardResults(reports, { paths }),
+          `Couldn't merge results: \`/r/one.json\` reports shard \`${index}/${total}\`, but a shard's index runs from 1 to its total, and the total is at least 1.`
+        );
+      }
+    });
+
+    it("refuses a summary count that isn't a whole number", function () {
+      for (const value of ["1", -1, 1.5, true]) {
+        const reports = set();
+        reports[1].summary.tests = { ...reports[1].summary.tests, pass: value };
+        throwsMessage(
+          () => mergeShardResults(reports, { paths }),
+          `Couldn't merge results: \`/r/one.json\` has a \`summary.tests.pass\` of \`${JSON.stringify(value)}\`, not a whole number.`
+        );
+      }
+    });
+
+    it("treats a missing or null summary count as 0", function () {
+      const reports = set();
+      delete reports[0].summary.steps.pass;
+      reports[1].summary.steps.pass = null;
+      assert.equal(mergeShardResults(reports).summary.steps.pass, 1);
     });
 
     it("refuses an index that appears twice", function () {
@@ -191,13 +268,30 @@ describe("mergeShardResults", function () {
 
     it("refuses a spec that ran in two shards", function () {
       const reports = [shard(1, 3, ["a", "d"]), shard(2, 3, ["b", "a"]), shard(3, 3, ["c"])];
-      throwsMessage(() => mergeShardResults(reports), "Couldn't merge results: spec `a` ran in shards 1 and 2.");
+      throwsMessage(() => mergeShardResults(reports), "Couldn't merge results: spec `docs/a.md#a` ran in shards 1 and 2.");
     });
 
-    it("refuses shards whose spec counts don't add up to the run's", function () {
+    it("catches a main spec in every shard, which a setup spec can't be", function () {
+      const reports = [shard(1, 2, ["a", "b"], { runSpecs: 3 }), shard(2, 2, ["c", "a"], { runSpecs: 3 })];
+      throwsMessage(() => mergeShardResults(reports), "Couldn't merge results: spec `docs/a.md#a` ran in shards 1 and 2.");
+    });
+
+    it("tells same-`specId` specs from different files apart", function () {
+      const reports = [shard(1, 2, ["a"], { runSpecs: 2 }), shard(2, 2, ["b"], { runSpecs: 2 })];
+      const other = "other/a.md#a";
+      reports[1].shard.specKeys = [other];
+      reports[1].specs[0].specId = "a";
+      for (const report of reports) report.shard.runKey = crypto.createHash("sha256").update(JSON.stringify([key("a"), other].sort())).digest("hex");
+      assert.deepEqual(mergeShardResults(reports).specs.map((spec) => spec.specId), ["a", "a"]);
+    });
+
+    it("refuses shards whose specs don't add up to their run", function () {
       const reports = set();
       reports[2] = { ...shard(3, 3, []), specs: [] };
-      throwsMessage(() => mergeShardResults(reports), "Couldn't merge results: the shards ran 4 specs, but the run has 5.");
+      throwsMessage(
+        () => mergeShardResults(reports),
+        "Couldn't merge results: the shards' specs don't add up to their run. Merge every shard's results from the same run."
+      );
     });
 
     it("names a report by its position when no paths are given", function () {
