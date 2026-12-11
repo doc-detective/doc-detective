@@ -1,4 +1,4 @@
-// Node side of the recorder (ADR 01269): inject the capture into whatever page
+// Node side of the recorder (ADR 01278): inject the capture into whatever page
 // the WebDriver session shows, and take its buffered events.
 import { installRecorder } from "./capture.js";
 import { eventsToSteps, type RecorderEvent } from "./steps.js";
@@ -64,7 +64,7 @@ export async function drainPage(runner: any): Promise<RecorderEvent[]> {
 const ELEMENT_KEY = "element-6066-11e4-a52e-4f735466cecf";
 
 /**
- * Re-choose each event's locator with the runner's own find (ADR 01269): the
+ * Re-choose each event's locator with the runner's own find (ADR 01278): the
  * first candidate that finds exactly one element, the target or one inside it.
  * A target that's gone (the page navigated) keeps the capture's choice.
  */

@@ -65,10 +65,12 @@
 <main>
   <section id="steps" role="tabpanel">
     <dd-test-editor pick></dd-test-editor>
+    <p id="pending" class="muted" role="status" hidden></p>
   </section>
   <section id="inspect" role="tabpanel" hidden>
     <div id="surfaceBox" hidden>
       <div id="surfaces" aria-label="Surfaces"></div>
+      <button class="plain" id="refresh">Refresh</button>
       <div class="split">
         <img id="shot" alt="The surface. Click an element to pick it.">
         <div class="treeBox">

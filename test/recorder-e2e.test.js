@@ -1,5 +1,5 @@
 // End-to-end: capture real interactions in Chrome, convert them, validate the
-// spec, and replay it through the runner (ADR 01269).
+// spec, and replay it through the runner (ADR 01278).
 import assert from "node:assert/strict";
 import http from "node:http";
 import fs from "node:fs";
@@ -312,7 +312,7 @@ describe("recorder end to end", function () {
     assert.deepEqual(clicks[1], { elementText: "Pressable" });
   });
 
-  // ADR 01269: the runner's find decides, where the page's own count disagrees.
+  // ADR 01278: the runner's find decides, where the page's own count disagrees.
   it("chooses each locator with the runner's find", async function () {
     const { runner, cleanup } = await getRunner({ headless: true });
     const events = [];

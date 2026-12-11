@@ -270,7 +270,9 @@ The following step runs only on Linux and macOS. On Windows, Doc Detective skips
 
 ### Reference values in conditions
 
-Spec- and test-level conditions can reference `$$platform` for the current operating system (`linux`, `mac`, or `windows`).
+Spec- and test-level conditions can reference `$$platform` for the current operating system (`linux`, `mac`, or `windows`). They can also reference environment variables, such as `$DEPLOY_TARGET == staging`. A spec `if` reads only variables set before the run starts, such as from your shell or CI. A variable that a `beforeAll` spec saves is still unset there. Doc Detective checks a test `if` when the test starts, so it can also read variables that a [`beforeAll`](#set-up-and-tear-down-the-whole-run) spec saved with `variables`.
+
+Step-level conditions and routing entries read environment variables too, including ones saved earlier in the run with `variables`. An earlier step in the same test or a `beforeAll` spec can save one. At any level, an unset variable written bare makes the condition false, and Doc Detective skips the spec, test, or step. When you quote an unset variable, as `"$NAME"`, Doc Detective compares it as its literal text instead. For how Doc Detective compares a variable's value, see [Environment variables in conditions](/reference/reference/expressions#environment-variables-in-conditions).
 
 Step-level conditions can also read earlier steps' outputs through the `$$steps.<stepId>.outputs.*` namespace, so you can gate a step on what a previous step produced. Give the earlier step a `stepId` to reference it:
 
@@ -524,7 +526,7 @@ When a backward `goToStep` re-runs a step, each report after the first records a
 
 ## Route between tests
 
-Routing handlers work at the test level too. Add an `onPass`, `onFail`, `onWarning`, or `onSkip` handler to a test. Once that test finishes, Doc Detective evaluates the matching handler against the test's overall result to decide whether the spec keeps running. Test-level handlers use the same entry shape as step-level handlers. Each is an array of entries, each with an optional `if` condition and exactly one action, and the first entry whose `if` matches wins. Because tests don't run in sequence relative to one another, only `$$platform` is meaningful in a test-level `if`.
+Routing handlers work at the test level too. Add an `onPass`, `onFail`, `onWarning`, or `onSkip` handler to a test. Once that test finishes, Doc Detective evaluates the matching handler against the test's overall result to decide whether the spec keeps running. Test-level handlers use the same entry shape as step-level handlers. Each is an array of entries, each with an optional `if` condition and exactly one action, and the first entry whose `if` matches wins. Because tests don't run in sequence relative to one another, a test-level `if` can't rely on another test's results. Use `$$platform`, or an environment variable set before the run or saved by a [`beforeAll`](#set-up-and-tear-down-the-whole-run) spec.
 
 At the test level, the available actions are `continue`, `stop`, and `goToTest`. The `retry` and `goToStep` actions don't apply between tests, so a test-level entry that uses either one makes the spec invalid, and the run exits `2`. The `goToTest` action jumps to another test in the spec; see [Jump to another test](#jump-to-another-test).
 
@@ -648,7 +650,7 @@ Use a test's `before` and `after` fields to run setup and cleanup steps around a
 - **`before`**: Steps that run before the test. The setup steps are prepended to the test and run under the test's own identifiers. The report therefore shows a single logical test that starts with those steps.
 - **`after`**: Steps that run after the test. Cleanup steps always run, even when an earlier step fails, so your environment is always restored. A failing cleanup step doesn't skip the remaining cleanup steps, and cleanup results still count toward the test's result.
 
-With a path, Doc Detective uses only the `steps` from the first test in that spec. If a `before` or `after` file doesn't exist, the spec is invalid. An invalid step, from a file or inline, is dropped with a warning, and the rest of the test still runs. To keep short setup or cleanup beside the test, see [Write setup and cleanup steps inline](/reference/docs-as-tests/structure#write-setup-and-cleanup-steps-inline).
+With a path, Doc Detective uses only the `steps` from the first test in that spec. If a `before` or `after` file doesn't exist, the spec is invalid. So is a spec with an invalid `before` or `after` step, from a file or inline. By default, an invalid spec makes the run [exit `2`](/reference/reference/cli#exit-codes) before any test runs. With `exitOnFail: false`, Doc Detective drops the invalid step with a warning and runs the rest of the test. To find invalid steps without running tests, use [`validate`](/reference/reference/cli#validate). To keep short setup or cleanup beside the test, see [Write setup and cleanup steps inline](/reference/docs-as-tests/structure#write-setup-and-cleanup-steps-inline).
 
 ```json
 {

@@ -264,7 +264,7 @@ export async function createEngine(
       const app = appSession?.surfaces.get(surface);
       let elements: any[];
       if (app) {
-        // Every element a `find` step on this platform matches (ADR 01275).
+        // Every element a `find` step on this platform matches (ADR 01279).
         const { findAppElements } = await import("../../core/tests/appSurface.js");
         const found = await findAppElements({ driver, criteria, platform: app.platform ?? platform });
         if (found.error) throw new Error(`Couldn't find elements: ${found.error.replace(/\.?$/, ".")}`);

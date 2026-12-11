@@ -38,6 +38,20 @@ describe("inspect command", function () {
   beforeEach(() => (dir = fs.mkdtempSync(path.join(os.tmpdir(), "dd-inspect-command-"))));
   afterEach(() => fs.rmSync(dir, { recursive: true, force: true }));
 
+  it("takes global flags written before `inspect`", async function () {
+    const { buildProgram } = await import("../dist/cliProgram.js");
+    const { inspectArgv } = await import("../dist/recorder/inspect/command.js");
+    const program = buildProgram({ runTests: () => {} });
+    let argv;
+    program.commands.find((c) => c.name() === "inspect").action((url, _o, c) => (argv = inspectArgv(url, c)));
+    await program.parseAsync(["node", "x", "--json", "--quiet", "inspect", "http://a/", "--stdio"]);
+    assert.equal(argv.url, "http://a/");
+    assert.equal(argv.json, true);
+    assert.equal(argv.quiet, true);
+    assert.equal(argv.stdio, true);
+    assert.equal(argv.output, "inspection.spec.json");
+  });
+
   const deps = (engine, extra = {}) => {
     const state = { out: "", err: "", engineOptions: null, windows: [] };
     const stdout = new PassThrough();

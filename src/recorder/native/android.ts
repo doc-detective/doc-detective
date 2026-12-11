@@ -1,6 +1,6 @@
-// Records a user's taps and typing on an Android emulator (ADR 01272). No
+// Records a user's taps, swipes, and typing on an Android emulator (ADR 01272, 01277). No
 // helper process: taps come from `getevent` on the emulator's touchscreen and
-// are hit-tested against the UiAutomator2 page source; typing is the focused
+// are hit-tested against the UiAutomator2 page source, drags become swipes; typing is the focused
 // field's text once it stops changing. Password fields are never read.
 import { execFile, spawn as spawnProcess } from "node:child_process";
 import readline from "node:readline";
@@ -114,17 +114,23 @@ function readTree(xml: string, seq: number): Tree {
 
 const elementOf = (n: InspectNode): NativeElement => ({ role: n.role, name: n.name, text: n.text, id: n.id, bounds: n.bounds });
 
-// The focused text field, if any. Anything with an input type takes text.
+// A node as a text field. Anything with an input type takes text.
+function fieldOf(tree: Tree, n: InspectNode) {
+  const a = tree.attrs.get(n.ref) || {};
+  const editable = /EditText/.test(n.role || "") || (a["input-type"] !== undefined && a["input-type"] !== "0");
+  return { node: n, editable, password: a.password === "true", hint: a["showing-hint"] === "true" };
+}
+
+// The focused text field, if any.
 function focusedField(tree: Tree | null) {
   if (!tree) return null;
-  for (const n of flatten(tree.nodes)) {
-    const a = tree.attrs.get(n.ref) || {};
-    if (a.focused !== "true") continue;
-    const editable = /EditText/.test(n.role || "") || (a["input-type"] !== undefined && a["input-type"] !== "0");
-    return { node: n, editable, password: a.password === "true", hint: a["showing-hint"] === "true" };
-  }
-  return null;
+  const n = flatten(tree.nodes).find((n) => tree.attrs.get(n.ref)?.focused === "true");
+  return n ? fieldOf(tree, n) : null;
 }
+
+// What typing compares: a password field's length only, and nothing for a hint.
+const fieldValue = (f: ReturnType<typeof fieldOf>) =>
+  f.password ? String((f.node.text || "").length) : f.hint ? "" : f.node.text || "";
 
 const KEYS: Record<string, "Enter" | "Tab" | "Escape"> = { KEY_ENTER: "Enter", KEY_KPENTER: "Enter", KEY_TAB: "Tab", KEY_ESC: "Escape" };
 // Further than this between touch-down and touch-up is a swipe, not a tap.
@@ -171,7 +177,7 @@ const defaultSpawn = (args: string[]) => spawnProcess(defaultAdbPath(), args, { 
 
 /**
  * Starts capturing on an emulator. Events go to `onEvent`: `ready` once
- * getevent has opened the touchscreen, then `click`, `input`, and `key`. A
+ * getevent has opened the touchscreen, then `click`, `swipe`, `input`, and `key`. A
  * failure is an `error` event, after which capture has ended. Resolves after
  * `ready` or that `error`. Throws, before any adb call, when the serial isn't
  * an emulator's.
@@ -263,6 +269,9 @@ export async function startAndroidCapture(options: AndroidCaptureOptions): Promi
     if (password) onEvent({ event: "input", password: true, before, element: { ...elementOf(node), text: null } });
     else onEvent({ event: "input", value, before, element: { ...elementOf(node), text: value } });
   };
+  // When the last tap landed, and the last tap on the on-screen keyboard.
+  let tappedAt = 0;
+  let keyedAt = 0;
   function checkTyping() {
     if (paused || stopped) return;
     const field = focusedField(tree);
@@ -273,8 +282,12 @@ export async function startAndroidCapture(options: AndroidCaptureOptions): Promi
     // on the page source showing one mask character per typed character (verified on the API 34
     // and 36 emulators). A device that reports an empty text for every password never changes
     // that length, so typing there records no input event.
-    const value = field.password ? String((field.node.text || "").length) : field.hint ? "" : field.node.text || "";
-    if (!baseline.has(key)) baseline.set(key, value);
+    const value = fieldValue(field);
+    // A field first seen here that a tap moved focus to (Chrome's search box opens the URL bar)
+    // starts empty when the keyboard was tapped since that tap: its text is typing that landed
+    // before this page source came back. Otherwise its text now is its starting text, as for a
+    // field that opens prefilled (ADR 01277).
+    if (!baseline.has(key)) baseline.set(key, keyedAt > tappedAt ? (field.password ? "0" : "") : value);
     if (value === baseline.get(key)) {
       pending = null;
       return;
@@ -300,9 +313,29 @@ export async function startAndroidCapture(options: AndroidCaptureOptions): Promi
   // emulator, repeated) has none: Android's input queue has it, by timestamp.
   let raw = { x: NaN, y: NaN };
   let time = "";
-  let down: { raw: { x: number; y: number }; time: string; tree: Tree | null; ime: Promise<Rect[]>; moved: boolean } | null = null;
-  const onTouchUp = async (d: NonNullable<typeof down>) => {
-    if (paused || d.moved) return refresh();
+  type Down = { raw: { x: number; y: number }; time: string; tree: Tree | null; ime: Promise<Rect[]>; moved: boolean };
+  let down: Down | null = null;
+  // A drag is a swipe the way the swipe step reads one: the finger's
+  // direction, and its travel as a fraction of the screen along that axis.
+  const onSwipe = async (d: Down, end: { x: number; y: number }) => {
+    // A drag from an unreported start has no direction to replay.
+    if (Number.isNaN(d.raw.x + d.raw.y)) return refresh();
+    const rotation = d.tree?.rotation ?? 0;
+    const a = toScreen(d.raw, axes, size, rotation);
+    const b = toScreen(end, axes, size, rotation);
+    if ((await d.ime).some((r) => inside(r, a.x, a.y)) || paused || stopped) return refresh();
+    const [w, h] = rotation % 2 ? [size.height, size.width] : [size.width, size.height];
+    const dx = b.x - a.x;
+    const dy = b.y - a.y;
+    const vertical = Math.abs(dy) >= Math.abs(dx);
+    const direction = vertical ? (dy < 0 ? "up" : "down") : dx < 0 ? "left" : "right" as const;
+    const distance = Math.min(1, Math.max(0.01, Math.round((vertical ? Math.abs(dy) / h : Math.abs(dx) / w) * 100) / 100));
+    flush();
+    emitAction({ event: "swipe", direction, distance });
+  };
+  const onTouchUp = async (d: Down, end: { x: number; y: number }) => {
+    if (paused) return refresh();
+    if (d.moved) return onSwipe(d, end);
     const t = d.tree;
     if (!t) return refresh();
     let point: { x: number; y: number } | null = null;
@@ -311,10 +344,19 @@ export async function startAndroidCapture(options: AndroidCaptureOptions): Promi
       const natural = parseRecentDown(await shell("dumpsys", "input").catch(() => ""), d.time);
       if (natural) point = rotate(natural, size, t.rotation);
     }
-    if (!point || (await d.ime).some((r) => inside(r, point.x, point.y)) || paused || stopped) return refresh();
+    if (point && (await d.ime).some((r) => inside(r, point.x, point.y))) {
+      keyedAt = now();
+      return refresh();
+    }
+    if (!point || paused || stopped) return refresh();
+    tappedAt = now();
     flush();
     const node = hitTest(t.nodes, point.x, point.y);
     if (!node) return refresh();
+    // A tapped field's text as it was at touch-down: typing that lands before the
+    // next page source would otherwise count as the field's starting text.
+    const field = fieldOf(t, node);
+    if (field.editable && !baseline.has(fieldKey(node))) baseline.set(fieldKey(node), fieldValue(field));
     const event: Extract<HelperEvent, { event: "click" }> = { event: "click", ...point, element: elementOf(node) };
     if (t.seq < actions) event.stale = true;
     emitAction(event);
@@ -354,7 +396,7 @@ export async function startAndroidCapture(options: AndroidCaptureOptions): Promi
         const d = down;
         down = null;
         // A tap that can't be handled is dropped; it must never end the recording.
-        onTouchUp(d).catch(() => {});
+        onTouchUp(d, raw).catch(() => {});
       }
     }
   };
@@ -362,7 +404,7 @@ export async function startAndroidCapture(options: AndroidCaptureOptions): Promi
   await refresh();
   if (stopped) return { pause() {}, resume() {}, stop: async () => {}, done };
   // The grep runs on the emulator: no key but Enter, Tab, and Escape leaves it.
-  child = spawn(["-s", serial, "shell", `getevent -lt | grep -E '^add device|${touchscreen.path.replace(/\./g, "\\.")}: |EV_KEY +KEY_(ENTER|KPENTER|TAB|ESC) '`]);
+  child = spawn(["-s", serial, "shell", `getevent -lt | grep -E '^add device|${touchscreen.path.replace(/[\\^$.*+?()[\]{}|]/g, "\\$&")}: |EV_KEY +KEY_(ENTER|KPENTER|TAB|ESC) '`]);
   readline.createInterface({ input: child.stdout }).on("line", onLine);
   child.on("exit", () => fail(touchError));
   const startTimer = setTimeout(() => fail(touchError), 15_000);

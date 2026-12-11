@@ -1,4 +1,4 @@
-// eventsToSteps: raw recorder events -> v3 steps (ADR 01269).
+// eventsToSteps: raw recorder events -> v3 steps (ADR 01278).
 import assert from "node:assert/strict";
 
 let eventsToSteps;
@@ -242,6 +242,24 @@ describe("recorder eventsToSteps", function () {
     assert.deepEqual(eventsToSteps([{ ...click({ elementText: "Wi-Fi" }), note: "Checked against the screen before this tap." }]), [
       { description: "Checked against the screen before this tap.", click: { elementText: "Wi-Fi" } },
     ]);
+  });
+
+  it("turns a swipe into a directional swipe step that ends the open typing", function () {
+    const q = { elementId: "q" };
+    assert.deepEqual(
+      eventsToSteps([
+        input(q, "a"),
+        { type: "swipe", direction: "up", distance: 0.32 },
+        input(q, "ab"),
+        { type: "swipe", direction: "left", distance: 0.5, surface: { app: "chrome" } },
+      ]),
+      [
+        { type: { keys: "a", elementId: "q" } },
+        { swipe: { direction: "up", distance: 0.32 } },
+        { type: { keys: "ab", elementId: "q" } },
+        { swipe: { direction: "left", distance: 0.5, surface: { app: "chrome" } } },
+      ]
+    );
   });
 
   it("is self-contained so the extension build can serialize it", function () {

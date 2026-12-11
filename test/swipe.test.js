@@ -116,10 +116,11 @@ describe("swipe step: app surfaces", function () {
       appSession,
     });
     assert.equal(result.status, "PASS");
-    const call = driver.calls.find((c) => c.command === "mobile: swipeGesture");
-    assert.ok(call, "expected mobile: swipeGesture");
-    assert.equal(call.args.direction, "up");
-    assert.equal(call.args.percent, 0.5);
+    // A centered touch drag (ADR 01280): half the surface, finger moving up.
+    const moves = driver.actions[0].steps.filter((s) => s.kind === "move");
+    const [from, to] = [moves[0].args, moves.at(-1).args];
+    const { height } = await driver.getWindowRect();
+    assert.equal(from.y - to.y, Math.round(height * 0.5));
     assert.deepEqual(result.outputs.direction, "up");
   });
 
@@ -146,8 +147,10 @@ describe("swipe step: app surfaces", function () {
       appSession,
     });
     assert.equal(result.status, "PASS");
-    const call = driver.calls.find((c) => c.command === "mobile: swipeGesture");
-    assert.equal(call.args.percent, 0.8);
+    const moves = driver.actions[0].steps.filter((s) => s.kind === "move");
+    const { width } = await driver.getWindowRect();
+    assert.equal(moves[0].args.x - moves.at(-1).args.x, Math.round(width * 0.8));
+    assert.equal(moves.at(-1).args.duration, 250);
     assert.equal(result.outputs.duration, 250);
   });
 
@@ -356,7 +359,7 @@ describe("swipe step: app surfaces", function () {
 
   it("wraps adapter throws into a FAIL", async function () {
     const driver = makeFakeAppDriver();
-    driver.execute = async () => {
+    driver.action = () => {
       throw new Error("gesture endpoint missing");
     };
     const appSession = appSessionWith({

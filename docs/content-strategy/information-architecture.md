@@ -134,7 +134,7 @@ author; the rest are existing pages being moved or retitled.
 | Installation | W1 | ★ | Install + runtime/browser setup. |
 | Core concepts | All | ★ | spec → test → step → action → context. |
 | Create your first test | W1 | ★ | Inline or standalone first test, run, read results. |
-| Record a test (`get-started/record-a-test`) | W1, A1 | | Record clicks and typing with `doc-detective record` or the Recorder extension, then edit and run the spec (ADR 01269). Edit steps in the Recorder window and add more with its inspector (ADR 01270). Record Windows apps and Android emulator apps with `--app`, and set the password variables a recording types (ADR 01272). |
+| Record a test (`get-started/record-a-test`) | W1, A1 | | Record clicks and typing with `doc-detective record` or the Recorder extension, then edit and run the spec (ADR 01278). Edit steps in the Recorder window and add more with its inspector (ADR 01270). Record Windows apps and Android emulator apps with `--app`, and set the password variables a recording types (ADR 01272). |
 | Find elements and build a test with the inspector (`get-started/build-a-test-with-the-inspector`) | W1, W3, A1 | | `doc-detective inspect` on a page, a desktop app, or an Android emulator app (ADR 01272). Pick elements in the Recorder window's screenshot and tree, **Run and add** steps that pass (W1, W3). Agents drive the same inspector over the `--stdio` JSON-lines protocol (A1) (ADR 01271). |
 | How testing works | W1 | ★ | Standalone vs. inline vs. detected, the three test sources. |
 | Sample tests | W1 | | Worked examples. |
@@ -217,7 +217,7 @@ These pages apply equally to UI and CLI/code/API tests; W3 is the CUJ anchor, no
 | Page | CUJ | ★ | Notes |
 |---|---|---|---|
 | Track overview / start here (new) | P1 | ★ | |
-| CI/CD: GitHub Action recipe | P1 | ★ | |
+| CI/CD: GitHub Action recipe | P1, P3 | ★ | Its "Split a run across machines" section serves P3: `--shard` across a matrix (ADR 01275). |
 | AI issue mentions | P1 | | Authored: `/docs/ci/issue-mentions`. The Action's `issue_mentions` and `issue_prompt` inputs (deprecated aliases `integrations` and `prompt`). Moved from `/docs/test-docs/integrations`, whose title collided with the config's `integrations` key. |
 | CI recipes: other platforms (new) | P1 | | Fills the GitHub-only gap. |
 | Run Doc Detective from a Cucumber suite | P1, D1 | | Authored: `/docs/ci/cucumber`. Calls `runTests()` from a cucumber-js step definition and a `BeforeAll` hook, and points to the CLI's `--reporters` for JUnit or HTML output. Inline tests run the sample in `test/core-artifacts/cucumber-recipe/`. |

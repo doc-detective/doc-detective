@@ -1,0 +1,98 @@
+{
+  "specId": "android-chrome-webview",
+  "description": "Chrome as an Android app surface (ADR 01280): web content inside a native app. startSurface launches Chrome with no `activity`, so the session starts on whichever activity Chrome opens first, including its first-run screen. open-in-chrome.cjs then skips first run and opens the test page (the job's server on the host, 10.0.2.2 from the emulator). A bare elementId matches the web element's bare resource-id, a native selector starting with `/` is XPath, and find auto-scroll keeps scrolling Chrome's page to an element below the fold. Runs on the Android KVM legs; elsewhere the android preflight lands it SKIPPED.",
+  "tests": [
+    {
+      "testId": "android-chrome-webview-find",
+      "runOn": [
+        {
+          "platforms": "android"
+        }
+      ],
+      "steps": [
+        {
+          "description": "No activity: any launched activity of the app counts as started.",
+          "startSurface": {
+            "app": "com.android.chrome",
+            "timeout": 180000
+          }
+        },
+        {
+          "runShell": {
+            "command": "node test/core-artifacts/apps-android/open-in-chrome.cjs http://10.0.2.2:8092/enhanced-elements.html",
+            "workingDirectory": "../../..",
+            "timeout": 120000
+          }
+        },
+        {
+          "description": "A bare elementId matches a web element's bare resource-id.",
+          "find": {
+            "elementId": "username-input",
+            "surface": {
+              "app": "chrome"
+            },
+            "timeout": 30000
+          }
+        },
+        {
+          "description": "An absolute XPath (the recorder writes /*/… paths) is a native selector.",
+          "find": {
+            "selector": "/hierarchy//*[@resource-id=\"username-input\"]",
+            "surface": {
+              "app": "chrome"
+            }
+          }
+        },
+        {
+          "closeSurface": {
+            "app": "chrome"
+          }
+        }
+      ]
+    },
+    {
+      "testId": "android-chrome-webview-autoscroll",
+      "description": "Gated by `requires.env` on DD_FIXTURE_CHROME_AUTOSCROLL, which the reuse and lazy Android legs set. The managed-boot leg's Pixel-profile API 34 emulator (Chrome 113, SwiftShader) is CPU-starved on CI: after a swipe, Chrome drops the page's web content from its accessibility tree for 20 s or more, so no find can see the target and the scroll reads as the end. That leg lands this test SKIPPED.",
+      "runOn": [
+        {
+          "platforms": "android",
+          "requires": {
+            "env": [
+              "DD_FIXTURE_CHROME_AUTOSCROLL"
+            ]
+          }
+        }
+      ],
+      "steps": [
+        {
+          "startSurface": {
+            "app": "com.android.chrome",
+            "timeout": 180000
+          }
+        },
+        {
+          "runShell": {
+            "command": "node test/core-artifacts/apps-android/open-in-chrome.cjs http://10.0.2.2:8092/enhanced-elements.html",
+            "workingDirectory": "../../..",
+            "timeout": 120000
+          }
+        },
+        {
+          "description": "Auto-scroll keeps scrolling the web page to an element below the fold.",
+          "click": {
+            "elementId": "contact-email",
+            "surface": {
+              "app": "chrome"
+            },
+            "timeout": 30000
+          }
+        },
+        {
+          "closeSurface": {
+            "app": "chrome"
+          }
+        }
+      ]
+    }
+  ]
+}

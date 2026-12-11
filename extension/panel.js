@@ -25,9 +25,17 @@ const button = (label, cls, onclick) => {
   b.onclick = onclick;
   return b;
 };
+// Side panels don't show confirm(), so a Start that would clear steps asks in
+// the status line, and a second click goes ahead.
+let clearAsked = false;
 const startButton = button("Start recording", "plain", async () => {
   const steps = (document.querySelector("dd-test-editor")?.spec?.tests || []).flatMap((t) => t?.steps || []);
-  if (steps.length && !confirm("Start a new recording? The steps in the editor will be cleared.")) return;
+  if (steps.length && !clearAsked) {
+    clearAsked = true;
+    document.getElementById("status").textContent = "Click Start recording again to clear the steps in the editor.";
+    return;
+  }
+  clearAsked = false;
   try {
     await send({ type: "dd-start", tabId: await activeTab() });
   } catch (err) {
@@ -64,7 +72,8 @@ window.ddRecorderApi = async (route, body) => {
       const url = URL.createObjectURL(new Blob([JSON.stringify(body, null, 2)], { type: "application/json" }));
       const a = Object.assign(document.createElement("a"), { href: url, download: OUTPUT });
       a.click();
-      URL.revokeObjectURL(url);
+      // The download starts after the click returns.
+      setTimeout(() => URL.revokeObjectURL(url), 100);
       return { output: OUTPUT };
     }
     default:

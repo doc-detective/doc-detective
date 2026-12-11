@@ -8375,6 +8375,11 @@
           "type": "string",
           "readOnly": true
         },
+        "shardIndex": {
+          "type": "integer",
+          "minimum": 1,
+          "readOnly": true
+        },
         "durationMs": {
           "type": "integer",
           "minimum": 0,
@@ -8517,6 +8522,86 @@
                 "$ref": "spec_v3.nodefaults.schema.json#"
               }
             ]
+          }
+        },
+        "shard": {
+          "type": "object",
+          "readOnly": true,
+          "additionalProperties": false,
+          "required": [
+            "index",
+            "total",
+            "specs",
+            "runSpecs",
+            "specKeys",
+            "specDigests",
+            "runKey",
+            "configKey"
+          ],
+          "properties": {
+            "index": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "total": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "specs": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "runSpecs": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "specKeys": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "specDigests": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "runKey": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            },
+            "configKey": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            }
+          }
+        },
+        "shards": {
+          "type": "object",
+          "readOnly": true,
+          "additionalProperties": false,
+          "required": [
+            "total",
+            "merged",
+            "runSpecs"
+          ],
+          "properties": {
+            "total": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "merged": {
+              "type": "array",
+              "items": {
+                "type": "integer",
+                "minimum": 1
+              }
+            },
+            "runSpecs": {
+              "type": "integer",
+              "minimum": 0
+            }
           }
         },
         "warm": {
@@ -8699,6 +8784,10 @@
             "minLength": 1,
             "pattern": "\\S"
           }
+        },
+        "shard": {
+          "type": "string",
+          "pattern": "^[1-9][0-9]*/[1-9][0-9]*$"
         },
         "testFilter": {
           "type": "array",
@@ -17885,6 +17974,11 @@
           "type": "string",
           "readOnly": true
         },
+        "shardIndex": {
+          "type": "integer",
+          "minimum": 1,
+          "readOnly": true
+        },
         "durationMs": {
           "type": "integer",
           "minimum": 0,
@@ -18024,6 +18118,86 @@
                 "$ref": "spec_v3.nodefaults.schema.json#"
               }
             ]
+          }
+        },
+        "shard": {
+          "type": "object",
+          "readOnly": true,
+          "additionalProperties": false,
+          "required": [
+            "index",
+            "total",
+            "specs",
+            "runSpecs",
+            "specKeys",
+            "specDigests",
+            "runKey",
+            "configKey"
+          ],
+          "properties": {
+            "index": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "total": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "specs": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "runSpecs": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "specKeys": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "specDigests": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "runKey": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            },
+            "configKey": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            }
+          }
+        },
+        "shards": {
+          "type": "object",
+          "readOnly": true,
+          "additionalProperties": false,
+          "required": [
+            "total",
+            "merged",
+            "runSpecs"
+          ],
+          "properties": {
+            "total": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "merged": {
+              "type": "array",
+              "items": {
+                "type": "integer",
+                "minimum": 1
+              }
+            },
+            "runSpecs": {
+              "type": "integer",
+              "minimum": 0
+            }
           }
         },
         "warm": {
@@ -18197,6 +18371,10 @@
             "minLength": 1,
             "pattern": "\\S"
           }
+        },
+        "shard": {
+          "type": "string",
+          "pattern": "^[1-9][0-9]*/[1-9][0-9]*$"
         },
         "testFilter": {
           "type": "array",

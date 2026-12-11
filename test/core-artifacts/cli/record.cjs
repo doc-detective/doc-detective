@@ -1,4 +1,4 @@
-// `doc-detective record <url>` through the real CLI (ADR 01269), run by
+// `doc-detective record <url>` through the real CLI (ADR 01278), run by
 // cli/record.spec.json.
 //
 //   node test/core-artifacts/cli/record.cjs <case>
