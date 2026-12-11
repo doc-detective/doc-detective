@@ -1569,8 +1569,9 @@ function shardSpecs(specs: any[], config: any): { specs: any[]; shard?: any; emp
     }
     return { specs: [], shard, empty: true };
   }
-  // A run the filters emptied gets their warning instead.
-  if (specs.length > 0) log(config, "info", `Shard \`${index}/${total}\`: running ${shard.specs} of ${n(shard.runSpecs)}.`);
+  // A run with no main specs, such as one the filters left only setup in,
+  // gets no line: "running 0 of 0" says nothing.
+  if (shard.runSpecs > 0) log(config, "info", `Shard \`${index}/${total}\`: running ${shard.specs} of ${n(shard.runSpecs)}.`);
   return { specs: selected.specs, shard };
 }
 
