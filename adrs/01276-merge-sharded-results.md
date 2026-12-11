@@ -47,7 +47,9 @@ and a network path between CI jobs.
 2. **Checks, all before writing anything.** Every file is a sharded result; all files agree on
    `total` and `runSpecs`; each index 1 to `total` appears exactly once; no main-phase `specId`
    appears in two shards; and the shards' `shard.specs` add up to `runSpecs`. Any failure is exit `2`
-   with nothing written.
+   with nothing written. Results don't record a spec's phase, so a `specId` present in every shard
+   that ran specs is taken to be `beforeAll` or `afterAll`. A main spec duplicated into every such
+   shard therefore isn't caught by the overlap check.
 3. **Combining.**
    * `specs`: each shard's specs in index order. Each spec gains `shardIndex`. `beforeAll` and
      `afterAll` specs stay once per shard, because they ran once per shard, and count toward the
@@ -89,6 +91,9 @@ There's no config key: merging is a command, not a run setting. `merge` reads th
 a run, so `reporters`, `outputDir` and `failOn` from config apply.
 
 #### Messages
+
+Errors go through the CLI's top-level handler, so stderr shows them with its `Error: ` prefix, as it
+does for ``Couldn't start the run``.
 
 | When | Stream | Text | Exit |
 |---|---|---|---|
@@ -157,9 +162,11 @@ Couldn't merge results: `C:\work\old-run.json` isn't a sharded results file. Run
 
 #### Programmatic API
 
-`doc-detective` exports `mergeShardResults(reports)`, which returns the merged report or throws an
-`Error` whose message is one of the `Couldn't merge results: …` lines. File reading stays in the
-command.
+`doc-detective` exports `mergeShardResults(reports, { paths, warn })`, which returns the merged
+report or throws an `Error` whose message is one of the `Couldn't merge results: …` lines. `paths`
+names each report in those messages, falling back to `report N`. `warn` receives the comparison
+warning. An empty `reports` throws ``Couldn't merge results: there are no results to merge.`` File
+reading, `runId` and `runDir` stay in the command.
 
 ### Consequences
 
