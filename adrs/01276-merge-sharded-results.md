@@ -49,7 +49,8 @@ and a network path between CI jobs.
    with nothing written.
    * Every file is a sharded result. Its `shard` has whole-number `index`, `total`, `specs`, and
      `runSpecs`. It has `specKeys` and `specDigests` arrays of strings, of the same length, and a
-     string `runKey`. A file without one of these isn't a sharded result.
+     string `runKey`. Its `specs` is an array, which can be empty. A file without one of these isn't a
+     sharded result.
    * Each file's `index` is from 1 to its `total`, and `total` is at least 1. An empty shard
      (`specs: 0`) is valid.
    * Every `summary` count, and every `comparison.summary` count, is a whole number of 0 or more. A
@@ -73,16 +74,18 @@ and a network path between CI jobs.
    * `startedAt`: the earliest shard's. `durationMs`: the longest shard's, since shards run side by
      side.
    * `environment`: shard 1's. `runId` and `runDir`: new, for the merged run. The run folder is
-     created once the checks pass.
+     reserved once the checks pass, exclusively, as a run reserves its own. A merge in the same
+     millisecond takes the next suffix, such as `-2`. Capture paths and the run folder reporter
+     both use the reserved folder.
    * Capture paths: a step's `autoScreenshotPath` and a context's `autoRecording.recordingPath` are
      relative to their shard's `runDir`. Each is rewritten relative to the merged `runDir`, from
      that shard's `runDir`, with `/` separators, so the HTML reporter finds the files. An absent
      or absolute path is left alone. These are the report's only `runDir`-relative fields.
    * `shard` is replaced by `shards: { total, merged, runSpecs }`, where `merged` lists the indexes
      and `runSpecs` counts the run's main specs.
-   * `comparison`: when every shard compared against the same earlier run (same
-     `comparison.previous.runId`), the summaries are summed and `previous` kept. Otherwise it's left
-     out, with a warning. Comparing per shard is already correct, because a comparison only looks at
+   * `comparison`: when every shard compared against the same earlier run, the summaries are summed
+     and `previous` kept. "Same" means one non-empty `comparison.previous.runId` that every shard
+     shares. Otherwise it's left out, with a warning. Comparing per shard is already correct, because a comparison only looks at
      the contexts the current report holds.
    * `warm` is left out. It describes each machine's provisioning, not the run.
 4. **Output and exit.** The merged report goes through the same steps as a finished run: the
