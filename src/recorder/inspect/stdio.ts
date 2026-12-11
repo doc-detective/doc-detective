@@ -20,7 +20,8 @@ export async function runStdio({
       if (!line.trim()) continue;
       let request: any;
       try {
-        request = JSON.parse(line);
+        // Windows PowerShell 5.1 pipes start with a byte order mark.
+        request = JSON.parse(line.replace(/^﻿/, ""));
       } catch {
         write({ id: null, ok: false, message: "Couldn't read the request: it isn't JSON." });
         continue;
