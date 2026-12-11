@@ -12,13 +12,15 @@ const matrixPath = path.join(repoRoot, ".github", "workflows", "test.yml");
 
 // The contexts the `main` ruleset requires. A required check that never reports
 // blocks a PR forever, which is exactly what happened to a docs-only PR: the
-// matrix was path-filtered away, so these four never appeared. See ADR 01103.
+// matrix was path-filtered away, so these never appeared. See ADR 01103. The
+// root coverage ratchet left this list when it moved to the release gate
+// (ADR 01269).
 const REQUIRED_CONTEXTS = [
   "Test (ubuntu-latest, node 24, shard 1)",
   "Test (ubuntu-latest, node 24, shard 2)",
   "Coverage ratchet (src/common)",
-  "Coverage ratchet (root, cross-platform)",
 ];
+const ALL_OSES = '["ubuntu-latest","windows-latest","macos-latest"]';
 
 describe("npm-test gate reports on every pull request", function () {
   let caller;
@@ -206,6 +208,47 @@ describe("npm-test gate reports on every pull request", function () {
       );
     });
 
+    it("re-runs when a label changes, so a platform label takes effect (ADR 01269)", function () {
+      const types = caller.on.pull_request.types;
+      assert.ok(types.includes("labeled") && types.includes("unlabeled"));
+    });
+
+    it("ignores label events for labels that aren't ci:*, without cancelling the real run", function () {
+      // Any label change triggers the workflow. One that can't change the
+      // platforms gets its own concurrency group, so it doesn't cancel the run
+      // in progress, and skips `changes`, so it reports no contexts of its own.
+      const ignore = /github\.event\.label\.name, 'ci:'/;
+      assert.match(String(caller.concurrency.group), ignore);
+      assert.match(String(caller.jobs.changes.if), ignore);
+      for (const id of ["test", "fixtures"])
+        assert.match(String(caller.jobs[id].if), /needs\.changes\.result != 'skipped'/, id);
+    });
+
+    it("reads the PR's labels through env, never inline in the script", function () {
+      const step = caller.jobs.changes.steps.find((s) => s.id === "decide");
+      assert.match(String(step.env.LABELS), /github\.event\.pull_request\.labels/);
+      assert.doesNotMatch(String(step.run), /github\.event\.pull_request\.labels/);
+      assert.match(String(step.run), /select-test-matrix\.cjs --json/);
+    });
+
+    it("exposes the platform decision and the file list", function () {
+      for (const out of ["oses", "ios", "android", "files"])
+        assert.ok(caller.jobs.changes.outputs[out], `changes.${out} output missing`);
+    });
+
+    it("narrows a pull request and runs everything otherwise (ADR 01269)", function () {
+      const test = caller.jobs.test.with;
+      assert.match(String(test.oses), /needs\.changes\.outputs\.oses/);
+      assert.ok(String(test.oses).includes(ALL_OSES), "a failed changes job must fall back to every OS");
+      assert.equal(test["full-suite"], "${{ github.event_name != 'pull_request' }}");
+      assert.match(String(test["changed-files"]), /needs\.changes\.outputs\.files/);
+      const fixtures = caller.jobs.fixtures.with;
+      assert.match(String(fixtures.oses), /needs\.changes\.outputs\.oses/);
+      assert.match(String(fixtures.ios), /needs\.changes\.outputs\.ios != 'false'/);
+      assert.match(String(fixtures.android), /needs\.changes\.outputs\.android != 'false'/);
+      assert.equal(fixtures.split, "${{ github.event_name == 'pull_request' }}");
+    });
+
     it("keeps the fixture fan-out off a docs-only PR", function () {
       // The fixture selector fails safe to the FULL matrix when nothing
       // relevant matched, so dropping the path filter without this guard would
@@ -243,14 +286,65 @@ describe("npm-test gate reports on every pull request", function () {
       }
     });
 
+    it("takes platform, suite, and file-list inputs that default to the release gate", function () {
+      const inputs = reusable.on.workflow_call.inputs;
+      assert.equal(inputs.oses.type, "string");
+      assert.equal(inputs.oses.default, ALL_OSES);
+      assert.equal(inputs["full-suite"].type, "boolean");
+      assert.equal(inputs["full-suite"].default, true);
+      assert.equal(inputs["changed-files"].type, "string");
+      assert.equal(inputs["changed-files"].default, "");
+    });
+
+    it("builds the mocha matrix from scripts/test-matrix.cjs", function () {
+      const plan = reusable.jobs.plan;
+      assert.ok(plan, "plan job missing");
+      assert.match(JSON.stringify(plan.steps), /scripts\/test-matrix\.cjs/);
+      assert.match(JSON.stringify(plan.steps), /inputs\.oses/);
+      assert.match(JSON.stringify(plan.steps), /inputs\.full-suite/);
+      assert.equal(reusable.jobs.test.needs, "plan");
+      assert.equal(reusable.jobs.test.strategy.matrix, "${{ fromJSON(needs.plan.outputs.matrix) }}");
+    });
+
+    it("selects tests and skips coverage only when not running the full suite", function () {
+      const steps = reusable.jobs.test.steps;
+      const run = steps.find((s) => String(s.run || "").includes("run-test-shard.cjs"));
+      assert.match(run.run, /select-tests\.cjs/);
+      assert.match(run.run, /--files/);
+      assert.match(run.run, /FULL_SUITE/);
+      assert.match(run.run, /NODE_V8_COVERAGE/);
+      assert.match(String(run.env.FULL_SUITE), /inputs\.full-suite/);
+      assert.match(String(run.env.CHANGED_FILES), /inputs\.changed-files/);
+      assert.equal(run.env.NODE_V8_COVERAGE, undefined, "coverage is set by the script, only for the full suite");
+      const prune = steps.find((s) => String(s.run || "").includes("prune-coverage"));
+      const upload = steps.find((s) => String(s.uses || "").startsWith("actions/upload-artifact"));
+      for (const s of [prune, upload]) assert.match(String(s.if), /inputs\.full-suite/);
+    });
+
+    it("runs the root coverage ratchet only for the full suite, with no placeholder", function () {
+      assert.equal(reusable.jobs["coverage-merge"].if, "${{ inputs.run-matrix && inputs.full-suite }}");
+      assert.equal(reusable.jobs["coverage-merge-placeholder"], undefined);
+    });
+
     it("reports every required context under both outcomes", function () {
       // Each required name must be produced whether or not the matrix runs,
       // once by the real job and once by its placeholder.
+      const { buildMatrix } = require(path.join(repoRoot, "scripts", "test-matrix.cjs"));
       const names = [];
       for (const job of Object.values(reusable.jobs)) {
         const matrix = job.strategy?.matrix;
         const include = matrix?.include;
-        if (job.name && job.name.includes("${{") && Array.isArray(include)) {
+        if (typeof matrix === "string" && matrix.includes("needs.plan.outputs.matrix")) {
+          // The real grid comes from the plan job; every variant must produce
+          // the contexts, so count the names the narrowest variant produces.
+          for (const cell of buildMatrix({ oses: ["ubuntu-latest"], fullSuite: false }))
+            names.push(
+              job.name
+                .replace("${{ matrix.os }}", cell.os)
+                .replace("${{ matrix.node }}", String(cell.node))
+                .replace("${{ matrix.shard }}", String(cell.shard))
+            );
+        } else if (job.name && job.name.includes("${{") && Array.isArray(include)) {
           // The real grid's cells come from the base dimensions, with `include`
           // only adding to them.
           const base = (matrix.os ?? []).flatMap((os) =>
@@ -289,10 +383,10 @@ describe("npm-test gate reports on every pull request", function () {
       const placeholders = Object.values(reusable.jobs).filter(
         (j) => String(j.if || "") === "${{ !inputs.run-matrix }}"
       );
-      assert.ok(real.length >= 3, `expected the three real jobs to be gated, got ${real.length}`);
+      assert.ok(real.length >= 2, `expected the real jobs to be gated, got ${real.length}`);
       assert.ok(
-        placeholders.length >= 3,
-        `expected three placeholder jobs, got ${placeholders.length}`
+        placeholders.length >= 2,
+        `expected two placeholder jobs, got ${placeholders.length}`
       );
     });
   });
