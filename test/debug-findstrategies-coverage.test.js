@@ -596,6 +596,67 @@ describe("findStrategies coverage (phase 13)", function () {
       }
     });
 
+    // A Chrome BiDi session as getRunner/runSpecs open it, with the CDP
+    // endpoint Appium and chromedriver serve stubbed through `fetch`.
+    function chromeDriver({ names, $$, order }) {
+      const requests = [];
+      sinon.stub(globalThis, "fetch").callsFake(async (url, init) => {
+        requests.push([url, JSON.parse(init.body)]);
+        if (!names) return { ok: false, json: async () => ({ value: { error: "unknown command" } }) };
+        return { ok: true, json: async () => ({ value: { nodes: names.map((n) => ({ name: { type: "computedString", value: n } })) } }) };
+      });
+      const queries = [];
+      const driver = makeDriver({ $$: (q) => (queries.push(q), $$(q)) });
+      Object.assign(driver, {
+        isBidi: true,
+        isChromium: true,
+        sessionId: "s1",
+        options: { protocol: "http", hostname: "127.0.0.1", port: 4723, path: "/" },
+        execute: async (_fn, els) => order ?? els.map((_, i) => i),
+      });
+      return { driver, queries, requests };
+    }
+
+    it("looks a regex elementAria up through Chrome's accessibility tree, not by scanning every element", async function () {
+      const ddg = makeElement({ elementId: "a", computedLabel: "Search with DuckDuckGo" });
+      const bing = makeElement({ elementId: "b", computedLabel: "Search with Bing" });
+      const { driver, queries, requests } = chromeDriver({
+        names: ["About", "Search with DuckDuckGo", "", "Search with Bing", "Search with DuckDuckGo"],
+        $$: (q) => (q === "aria/Search with DuckDuckGo" ? [ddg] : q === "aria/Search with Bing" ? [bing] : [makeElement()]),
+        // The page puts Bing first.
+        order: [1, 0],
+      });
+      const res = await findElementByCriteria({ elementAria: "/Search with/", timeout: 0, all: true, driver });
+      assert.deepEqual(requests, [
+        ["http://127.0.0.1:4723/session/s1/goog/cdp/execute", { cmd: "Accessibility.getFullAXTree", params: {} }],
+      ]);
+      assert.deepEqual(queries, ["aria/Search with DuckDuckGo", "aria/Search with Bing"]);
+      assert.deepEqual(res.elements, [bing, ddg]);
+      assert.deepEqual(res.foundBy, ["elementAria"]);
+    });
+
+    it("still confirms each regex elementAria hit with its computed label, and drops what the page leaves out", async function () {
+      const stale = makeElement({ elementId: "a", computedLabel: "Gone" });
+      const shadow = makeElement({ elementId: "b", computedLabel: "Search shadow" });
+      const ok = makeElement({ elementId: "c", computedLabel: "Search" });
+      const { driver } = chromeDriver({
+        names: ["Search"],
+        $$: () => [stale, shadow, ok],
+        // The page script drops elements outside the document, as `//*` never finds them.
+        order: [2, 0],
+      });
+      const res = await findElementByCriteria({ elementAria: "/Search/", timeout: 0, all: true, driver });
+      assert.deepEqual(res.elements, [ok]);
+    });
+
+    it("falls back to scanning for a regex elementAria when the session serves no CDP", async function () {
+      const el = makeElement({ computedLabel: "Search" });
+      const { driver, queries } = chromeDriver({ names: null, $$: () => [el] });
+      const res = await findElementByCriteria({ elementAria: "/Sea/", timeout: 0, driver });
+      assert.equal(res.element, el);
+      assert.deepEqual(queries, ["//*"]);
+    });
+
     it("narrows an elementClass XPath to elements holding each exact class", async function () {
       // `//*[@class]` alone checks nearly every element on a real page, one
       // round trip each.
