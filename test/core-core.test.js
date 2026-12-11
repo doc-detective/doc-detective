@@ -4016,6 +4016,25 @@ describe("Sharding a run", function () {
     assert.deepEqual(plan.specs.map((s) => s.specId), ["setup"]);
   });
 
+  it("keeps remote specs' tie-break when given pre-resolved tests", async function () {
+    // A caller that resolves in-process and passes the result keeps the
+    // download map, so the tie breaks on the download name, not the copy.
+    const config = { ...quiet, shard: "1/2", dryRun: true };
+    const resolvedConfig = { ...quiet };
+    Object.defineProperty(resolvedConfig, "_remoteFiles", {
+      value: new Map([
+        [path.resolve("/tmp/x9/a.json"), path.resolve("/dl/1111_a.json")],
+        [path.resolve("/tmp/x0/b.json"), path.resolve("/dl/2222_b.json")],
+      ]),
+    });
+    const specs = [
+      { specId: "same", contentPath: "/tmp/x9/a.json", tests: [{ testId: "a", contexts: [] }] },
+      { specId: "same", contentPath: "/tmp/x0/b.json", tests: [{ testId: "b", contexts: [] }] },
+    ];
+    const plan = await runTests(config, { resolvedTests: { config: resolvedConfig, specs } });
+    assert.deepEqual(plan.specs.map((s) => s.tests[0].testId), ["a"]);
+  });
+
   it("refuses a `shard` index above its total", async function () {
     const input = [write("a.spec.json", shell("a"))];
     await assert.rejects(runTests({ ...quiet, input, shard: "5/4" }), {
