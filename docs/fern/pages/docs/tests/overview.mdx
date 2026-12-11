@@ -902,6 +902,8 @@ Set `concurrentRunners` to `true` or `"auto"` to use your CPU core count (capped
 Recordings are safe to run concurrently, so you no longer need to keep `concurrentRunners` at `1` to record. The `browser` engine records each context's own window, and Doc Detective automatically serializes `ffmpeg` recordings with other browser-based tests. Android and iOS device recordings capture the device screen and run fully concurrently, because they never touch the shared display. See [`record`](/docs/actions/record) for details.
 </Note>
 
+When one machine isn't enough, [split the run across machines](/docs/ci/github-action#split-a-run-across-machines) with `--shard`.
+
 ## Read the results
 
 Doc Detective supports multiple output reporters. By default, it uses `terminal` and `runFolder`. Customize reporters with the `--reporters` (or `-r`) flag:

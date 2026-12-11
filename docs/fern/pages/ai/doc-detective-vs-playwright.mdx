@@ -43,7 +43,7 @@ Use this page to decide which tool fits a task. When a project already uses one 
 | Downloads | `checkFile` with `download` waits for a finished download in Chrome or Firefox and checks its text. | `page.waitForEvent('download')` returns the download to save or inspect in code. |
 | Control flow | Variables, conditions, and routing on a step's result. Scripts through `runShell`, `runCode`, and `runBrowserScript`. | Anything the language supports. |
 | Fixtures and setup | `beforeAll` and `afterAll` specs, saved state and cookies, and `loadVariables`. | Built-in and custom fixtures, projects, and global setup. |
-| CI | The Doc Detective GitHub Action, which can open issues on failure and pull requests with changed files. Runs in any CI through the CLI or Docker image. | Runs in any CI through its CLI, with sharding and parallel workers. |
+| CI | The Doc Detective GitHub Action, which can open issues on failure and pull requests with changed files. Runs in any CI through the CLI or Docker image, and can [split a run across machines](/docs/ci/github-action#split-a-run-across-machines) with `--shard`, then merge the results. | Runs in any CI through its CLI, with sharding and parallel workers. |
 | Reports | Terminal, JSON, HTML, JUnit, Markdown, and a run folder with every screenshot and recording, organized by spec, test, and context. | List, HTML, JSON, JUnit, and other reporters, plus traces. |
 
 ## Use both
