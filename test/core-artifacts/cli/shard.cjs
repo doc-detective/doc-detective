@@ -15,12 +15,16 @@ const ROOT = path.resolve(__dirname, "..", "..", "..");
 const CLI = path.join(ROOT, "bin", "doc-detective.js");
 const MAIN = ["a", "b", "c", "d", "e"];
 
-function setup(name) {
+function setup(name, { failing = false } = {}) {
   const dir = path.join(ROOT, ".tmp", "fixture-shard", name);
   fs.rmSync(dir, { recursive: true, force: true });
   fs.mkdirSync(path.join(dir, "docs"), { recursive: true });
   const spec = (specId) => JSON.stringify({ specId, tests: [{ steps: [{ runShell: "echo ok" }] }] });
   for (const id of MAIN) fs.writeFileSync(path.join(dir, "docs", `${id}.spec.json`), spec(id));
+  if (failing) {
+    const fail = { specId: "f", tests: [{ steps: [{ runShell: "exit 1" }] }] };
+    fs.writeFileSync(path.join(dir, "docs", "f.spec.json"), JSON.stringify(fail));
+  }
   fs.writeFileSync(path.join(dir, "setup.spec.json"), spec("setup"));
   fs.writeFileSync(
     path.join(dir, "config.json"),
@@ -30,7 +34,8 @@ function setup(name) {
 }
 
 function cli(dir, args) {
-  const r = spawnSync(process.execPath, [CLI, "-c", "config.json", "--output-dir", "out", ...args], {
+  // Flags after args, so a leading `merge` stays the subcommand.
+  const r = spawnSync(process.execPath, [CLI, ...args, "-c", "config.json", "--output-dir", "out"], {
     cwd: dir,
     encoding: "utf8",
     env: { ...process.env, NO_COLOR: "1" },
@@ -42,6 +47,14 @@ const problems = [];
 const check = (ok, message) => {
   if (!ok) problems.push(message);
 };
+
+// Every shard of 3, each writing its results into results/.
+function runShards(dir) {
+  fs.mkdirSync(path.join(dir, "results"));
+  for (let index = 1; index <= 3; index++) {
+    cli(dir, ["--shard", `${index}/3`, "-o", path.join("results", `shard-${index}.json`)]);
+  }
+}
 
 const cases = {
   // Every shard of 3 runs setup; together they run each main spec once.
@@ -76,6 +89,40 @@ const cases = {
     );
     const results = JSON.parse(fs.readFileSync(path.join(dir, "results.json"), "utf8"));
     check(results.specs.length === 0, `--shard 6/6 ran ${results.specs.map((s) => s.specId)}`);
+  },
+  // `merge` (ADR 01276) combines a folder of shard results into one.
+  merge() {
+    const dir = setup("merge");
+    runShards(dir);
+    const r = cli(dir, ["merge", "results", "--output", "merged.json"]);
+    check(r.status === 0, `merge exited ${r.status}: ${r.stderr}`);
+    check(r.stderr.includes("Merged 3 of 3 shards: 8 specs, 8 passed."), `merge stderr: ${r.stderr}`);
+    const merged = JSON.parse(fs.readFileSync(path.join(dir, "merged.json"), "utf8"));
+    check(
+      JSON.stringify(merged.shards) === JSON.stringify({ total: 3, merged: [1, 2, 3], runSpecs: 5 }),
+      `merge reported shards ${JSON.stringify(merged.shards)}`
+    );
+    const main = merged.specs.map((s) => s.specId).filter((id) => id !== "setup");
+    check(JSON.stringify([...main].sort()) === JSON.stringify(MAIN), `merged results hold ${main}, not each of ${MAIN} once`);
+    check(merged.specs.every((s) => [1, 2, 3].includes(s.shardIndex)), "a merged spec has no `shardIndex`");
+  },
+  // A shard that never wrote results makes the merge exit 2, writing nothing.
+  "merge-missing"() {
+    const dir = setup("merge-missing");
+    runShards(dir);
+    fs.rmSync(path.join(dir, "results", "shard-2.json"));
+    const r = cli(dir, ["merge", "results", "--output", "merged.json"]);
+    check(r.status === 2, `merge without shard 2 exited ${r.status}`);
+    check(r.stderr.includes("Couldn't merge results: shard `2/3` is missing."), `merge stderr: ${r.stderr}`);
+    check(!fs.existsSync(path.join(dir, "merged.json")), "merge wrote results without shard 2");
+  },
+  // A failing spec in any shard makes the merge exit 1.
+  "merge-fail"() {
+    const dir = setup("merge-fail", { failing: true });
+    runShards(dir);
+    const r = cli(dir, ["merge", "results"]);
+    check(r.status === 1, `merge with a failing spec exited ${r.status}: ${r.stderr}`);
+    check(r.stderr.includes("1 failed."), `merge stderr: ${r.stderr}`);
   },
   // An index above its total is a usage error.
   "out-of-range"() {

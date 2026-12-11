@@ -1,6 +1,6 @@
 {
   "specId": "cli-shard",
-  "description": "`--shard <index>/<total>` splits a run across machines (ADR 01275), through the real CLI. Each test runs one case of shard.cjs, which writes five specs and a beforeAll spec under .tmp/fixture-shard/, runs doc-detective there, and checks exit codes, stderr, and the results JSON. No browser or network.",
+  "description": "`--shard <index>/<total>` splits a run across machines (ADR 01275), through the real CLI. Each test runs one case of shard.cjs, which writes five specs and a beforeAll spec under .tmp/fixture-shard/, runs doc-detective there, and checks exit codes, stderr, and the results JSON, then merges shard sets with `doc-detective merge` (ADR 01276). No browser or network.",
   "tests": [
     {
       "testId": "partition",
@@ -33,6 +33,42 @@
         {
           "runShell": {
             "command": "node test/core-artifacts/cli/shard.cjs out-of-range",
+            "workingDirectory": "../../.."
+          }
+        }
+      ]
+    },
+    {
+      "testId": "merge",
+      "description": "`doc-detective merge results` combines the three shards' results: exit 0, every spec once, and `shards.merged` of [1, 2, 3].",
+      "steps": [
+        {
+          "runShell": {
+            "command": "node test/core-artifacts/cli/shard.cjs merge",
+            "workingDirectory": "../../.."
+          }
+        }
+      ]
+    },
+    {
+      "testId": "merge-missing",
+      "description": "Merging without shard 2's results exits 2 with the missing-shard message and writes nothing.",
+      "steps": [
+        {
+          "runShell": {
+            "command": "node test/core-artifacts/cli/shard.cjs merge-missing",
+            "workingDirectory": "../../.."
+          }
+        }
+      ]
+    },
+    {
+      "testId": "merge-fail",
+      "description": "Merging a shard set with a failing spec exits 1.",
+      "steps": [
+        {
+          "runShell": {
+            "command": "node test/core-artifacts/cli/shard.cjs merge-fail",
             "workingDirectory": "../../.."
           }
         }
