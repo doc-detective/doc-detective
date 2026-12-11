@@ -44,6 +44,40 @@
           }
         },
         {
+          "closeSurface": {
+            "app": "chrome"
+          }
+        }
+      ]
+    },
+    {
+      "testId": "android-chrome-webview-autoscroll",
+      "description": "Gated by `requires.env` on DD_FIXTURE_CHROME_AUTOSCROLL, which the reuse and lazy Android legs set. The managed-boot leg's Pixel-profile API 34 emulator (Chrome 113, SwiftShader) is CPU-starved on CI: after a swipe, Chrome drops the page's web content from its accessibility tree for 20 s or more, so no find can see the target and the scroll reads as the end. That leg lands this test SKIPPED.",
+      "runOn": [
+        {
+          "platforms": "android",
+          "requires": {
+            "env": [
+              "DD_FIXTURE_CHROME_AUTOSCROLL"
+            ]
+          }
+        }
+      ],
+      "steps": [
+        {
+          "startSurface": {
+            "app": "com.android.chrome",
+            "timeout": 180000
+          }
+        },
+        {
+          "runShell": {
+            "command": "node test/core-artifacts/apps-android/open-in-chrome.cjs http://10.0.2.2:8092/enhanced-elements.html",
+            "workingDirectory": "../../..",
+            "timeout": 120000
+          }
+        },
+        {
           "description": "Auto-scroll keeps scrolling the web page to an element below the fold.",
           "click": {
             "elementId": "contact-email",

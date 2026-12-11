@@ -492,6 +492,11 @@ jobs:
     # Headroom for the second (mobile-web, phase A5) gated run on the same
     # emulator — chromedriver download + Chrome session.
     timeout-minutes: 45
+    # Un-gates android-chrome-webview-autoscroll. Not set on the managed-boot
+    # leg, whose starved Pixel-profile Chrome 113 drops its web content from
+    # the accessibility tree mid-scroll (see that test's description).
+    env:
+      DD_FIXTURE_CHROME_AUTOSCROLL: '1'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -726,6 +731,9 @@ jobs:
     if: needs.select.outputs.androidLegs != 'false'
     runs-on: ubuntu-latest
     timeout-minutes: 35
+    # Un-gates android-chrome-webview-autoscroll (see the reuse leg).
+    env:
+      DD_FIXTURE_CHROME_AUTOSCROLL: '1'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

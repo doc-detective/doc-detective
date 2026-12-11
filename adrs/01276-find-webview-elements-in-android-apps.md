@@ -117,7 +117,13 @@ fixture drives Chrome on the emulator. It finds a WebView element by bare id and
 XPath, and scrolls to one below the fold. Its helper starts Chrome with Vulkan off. On CI's
 API 34 image under SwiftShader, Chrome 113's GPU process crashes on Vulkan. The system's crash
 dialog then takes focus from the page. The page comes from the job's test server, so every
-leg that runs `apps-android` starts it. The helper fails fast when it isn't up.
+leg that runs `apps-android` starts it. The helper fails fast when it isn't up. The
+below-the-fold step is its own test, gated on `DD_FIXTURE_CHROME_AUTOSCROLL`, and SKIPs on the
+managed-boot leg. That leg's emulator is CPU-starved (Pixel profile, API 34, Chrome 113,
+SwiftShader). After a swipe, Chrome drops the page's web content from its accessibility tree
+for 20 s or more. Then no find can see the target, and two identical sources read as the end of
+the page. Scrolling can't recover what the tree doesn't expose. This is a known limit of starved
+emulators, not a scroll bug.
 
 ## Pros and Cons of the Options
 
