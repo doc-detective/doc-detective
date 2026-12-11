@@ -209,6 +209,7 @@ export function createInspectSession({ engine, output }: { engine: InspectEngine
       const result = await engine.run(normalized);
       noteStarted();
       noteStepSurface(step);
+      // WARNING steps are kept on purpose: screenshot variation and recording staleness warn but still ran.
       if (result.status !== "PASS" && result.status !== "WARNING")
         refuse(`Couldn't run the step. ${sentence(result.description || "It failed")}`);
       if (!add) return { status: result.status };

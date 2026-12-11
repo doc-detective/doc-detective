@@ -213,7 +213,7 @@ editor.addEventListener("pickrequest", (e) => {
 let draftTimer;
 editor.addEventListener("change", () => {
   clearTimeout(draftTimer);
-  draftTimer = setTimeout(() => api("/api/draft", fullSpec()).catch(() => {}), 300);
+  draftTimer = setTimeout(() => saved || api("/api/draft", fullSpec()).catch(() => {}), 300);
 });
 
 // The password variables the test types (ADR 01272), beside Save.
@@ -225,10 +225,13 @@ editor.addEventListener("change", showVariables);
 
 // Set once the save lands: the server closes, so polling and saving stop.
 let saved = false;
+const events = [];
 async function poll() {
   if (saved) return;
   try {
-    const state = await api("/api/state");
+    // Fetch only the new events; convert them all, since typing can span polls.
+    const state = await api(`/api/state?since=${events.length}`);
+    events.push(...state.events);
     if (state.mode === "inspect" && mode !== "inspect") {
       mode = "inspect";
       $("surfaceBox").hidden = false;
@@ -247,7 +250,7 @@ async function poll() {
     }
     const nav = state.events.filter((e) => e.type === "navigate").at(-1);
     if (nav) url = nav.url;
-    const steps = eventsToSteps(state.events);
+    const steps = eventsToSteps(events);
     while (added < steps.length - 1) editor.addStep(steps[added++]);
     pending = steps.length > added ? steps[steps.length - 1] : null;
     if (state.pick && state.pick.id !== lastPick) {
@@ -270,13 +273,15 @@ async function poll() {
 // Inspector.
 let element = null;
 let locator = null;
+let locators = []; // The picked element's suggestions, best first.
 let target = null;
 let waitingForTarget = false;
 let chosen = null;
 
 function onPick(picked) {
   status("");
-  const { locator: best } = suggestUses(picked);
+  const suggested = suggestUses(picked);
+  const best = suggested.locator;
   if (pickFor) {
     pickFor.resolve(best);
     pickFor = null;
@@ -289,6 +294,7 @@ function onPick(picked) {
   } else {
     element = picked;
     locator = best;
+    locators = suggested.locators;
     target = null;
   }
   show("tabInspect");
@@ -305,7 +311,6 @@ function render() {
   } else {
     const label = element.text ? ` “${esc(element.text.slice(0, 60))}”` : "";
     $("element").innerHTML = `<p><code>&lt;${esc(element.tag || element.role)}&gt;</code>${label}</p>`;
-    const { locators } = suggestUses(element);
     $("ways").innerHTML =
       `<h2>Ways to find it</h2>` +
       locators
