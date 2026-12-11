@@ -153,6 +153,9 @@ export {
   isTransientProcessInitError,
   matchesFilter,
   selectSpecsForRun,
+  phaseOf,
+  parseShard,
+  selectShard,
   shouldFailRun,
   runExitCode,
   summarizeSchemaErrors,
@@ -1397,6 +1400,60 @@ function selectSpecsForRun(specs: any[], config: any): any[] {
     out.push({ ...spec, tests: filteredTests });
   }
   return out;
+}
+
+// A spec's run phase. A plan resolved before ADR 01169 still says "beforeAny",
+// which is "beforeAll". Matching is exact, since the runtime only writes these
+// names: any other value (a prototype key such as "__proto__", a differently
+// cased "BEFOREANY") runs as "main".
+const PHASES = ["beforeAll", "main", "afterAll"];
+function phaseOf(spec: any): string {
+  const phase = spec?._phase === "beforeAny" ? "beforeAll" : spec?._phase;
+  return PHASES.includes(phase) ? phase : "main";
+}
+
+// Parse `shard` ("<index>/<total>", ADR 01275). The schema checks the shape of
+// a config value; index ≤ total can only be checked here.
+function parseShard(value: unknown): { index: number; total: number } {
+  const match = typeof value === "string" ? /^([1-9]\d*)\/([1-9]\d*)$/.exec(value) : null;
+  if (!match) {
+    throw new Error(
+      `Couldn't start the run: \`shard\` must be \`<index>/<total>\`, like \`2/4\`, not \`${String(value)}\`.`
+    );
+  }
+  const index = Number(match[1]);
+  const total = Number(match[2]);
+  if (index > total) {
+    throw new Error(
+      `Couldn't start the run: \`shard\` index ${index} is above its total, ${total}. Set \`shard\` to a value from \`1/${total}\` to \`${total}/${total}\`.`
+    );
+  }
+  return { index, total };
+}
+
+// This shard's slice (ADR 01275). Main-phase specs are sorted by specId, then
+// absolute source path, then input position, and dealt out round-robin: spec i
+// goes to shard (i mod total) + 1. Setup and teardown specs run on every
+// shard. The result keeps input order. `slice` counts this shard's main specs;
+// `runSpecs` counts the whole run's.
+function selectShard(specs: any[], shard: { index: number; total: number }) {
+  const main = specs
+    .map((spec, position) => ({ spec, position }))
+    .filter(({ spec }) => phaseOf(spec) === "main");
+  const source = (spec: any) => (typeof spec?.contentPath === "string" ? path.resolve(spec.contentPath) : "");
+  const compare = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
+  main.sort(
+    (a, b) =>
+      compare(String(a.spec?.specId ?? ""), String(b.spec?.specId ?? "")) ||
+      compare(source(a.spec), source(b.spec)) ||
+      a.position - b.position
+  );
+  const mine = new Set(main.filter((_, i) => i % shard.total === shard.index - 1).map(({ spec }) => spec));
+  return {
+    specs: specs.filter((spec) => phaseOf(spec) !== "main" || mine.has(spec)),
+    slice: mine.size,
+    runSpecs: main.length,
+  };
 }
 
 // The exitOnFail gate. Keys on summary.specs.fail — the roll-up equivalent of

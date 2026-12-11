@@ -7,6 +7,9 @@ import {
   compileFilter,
   matchesFilter,
   selectSpecsForRun,
+  parseShard,
+  selectShard,
+  phaseOf,
   serializeBrowserResult,
   matchesExpectedOutput,
 } from "../dist/core/utils.js";
@@ -1656,6 +1659,105 @@ describe("runViaApi filter short-circuit", function () {
       await runViaApi({ resolvedTests, apiKey: "fake-key" }).catch((e) => (error = e));
       expect(error?.message).to.match(/^Couldn't run tests through the Doc Detective API: couldn't reach it \(\w+\)\.$/);
     });
+  });
+});
+
+describe("parseShard (ADR 01275)", function () {
+  it("parses `<index>/<total>`", function () {
+    expect(parseShard("2/4")).to.deep.equal({ index: 2, total: 4 });
+    expect(parseShard("1/1")).to.deep.equal({ index: 1, total: 1 });
+  });
+
+  it("throws the ADR's message when index is above total", function () {
+    expect(() => parseShard("5/4")).to.throw(
+      "Couldn't start the run: `shard` index 5 is above its total, 4. Set `shard` to a value from `1/4` to `4/4`."
+    );
+  });
+
+  it("throws a Couldn't message for a malformed value", function () {
+    for (const value of ["2-4", "0/4", "/4", "", 2]) {
+      expect(() => parseShard(value), JSON.stringify(value)).to.throw(/^Couldn't start the run: `shard` must be `<index>\/<total>`/);
+    }
+  });
+});
+
+describe("selectShard (ADR 01275)", function () {
+  const main = (n) =>
+    Array.from({ length: n }, (_, i) => ({ specId: `spec-${String(i).padStart(2, "0")}`, contentPath: `/docs/${i}.md`, tests: [] }));
+  const ids = (specs) => specs.map((s) => s.specId).sort();
+  const shuffle = (list) => list.map((v, i) => [((i * 7919) % 13) + i / 100, v]).sort((a, b) => a[0] - b[0]).map(([, v]) => v);
+
+  it("partitions main specs disjointly and completely, with sizes within one", function () {
+    for (const n of [0, 1, 2, 5, 7]) {
+      const specs = main(n);
+      for (let total = 1; total <= n + 2; total++) {
+        const slices = [];
+        for (let index = 1; index <= total; index++) {
+          const result = selectShard(specs, { index, total });
+          expect(result.slice).to.equal(result.specs.length);
+          expect(result.runSpecs).to.equal(n);
+          slices.push(ids(result.specs));
+        }
+        const all = slices.flat();
+        expect(new Set(all).size, `n=${n} total=${total}`).to.equal(all.length);
+        expect(all.sort()).to.deep.equal(ids(specs));
+        const sizes = slices.map((s) => s.length);
+        expect(Math.max(...sizes) - Math.min(...sizes)).to.be.at.most(1);
+      }
+    }
+  });
+
+  it("doesn't depend on input order", function () {
+    const specs = main(9);
+    for (let index = 1; index <= 4; index++) {
+      expect(ids(selectShard(shuffle(specs), { index, total: 4 }).specs)).to.deep.equal(
+        ids(selectShard(specs, { index, total: 4 }).specs)
+      );
+    }
+  });
+
+  it("deals specs out by `specId` order", function () {
+    const specs = [{ specId: "c" }, { specId: "a" }, { specId: "b" }];
+    // The slice keeps input order; membership follows `specId` order.
+    expect(selectShard(specs, { index: 1, total: 2 }).specs.map((s) => s.specId)).to.deep.equal(["c", "a"]);
+    expect(selectShard(specs, { index: 2, total: 2 }).specs.map((s) => s.specId)).to.deep.equal(["b"]);
+  });
+
+  it("breaks `specId` ties by absolute source path", function () {
+    const specs = [
+      { specId: "same", contentPath: "/z.md" },
+      { specId: "same", contentPath: "/a.md" },
+    ];
+    expect(selectShard(specs, { index: 1, total: 2 }).specs[0].contentPath).to.equal("/a.md");
+    expect(selectShard(specs, { index: 2, total: 2 }).specs[0].contentPath).to.equal("/z.md");
+  });
+
+  it("keeps setup and teardown specs on every shard, in place", function () {
+    const specs = [
+      { specId: "setup", _phase: "beforeAll" },
+      { specId: "legacy", _phase: "beforeAny" },
+      ...main(3),
+      { specId: "teardown", _phase: "afterAll" },
+    ];
+    for (let index = 1; index <= 5; index++) {
+      const { specs: out, slice, runSpecs } = selectShard(specs, { index, total: 5 });
+      expect(out.map((s) => s.specId)).to.include.members(["setup", "legacy", "teardown"]);
+      expect(out[0].specId).to.equal("setup");
+      expect(out[out.length - 1].specId).to.equal("teardown");
+      expect(runSpecs).to.equal(3);
+      expect(slice).to.equal(index <= 3 ? 1 : 0);
+    }
+  });
+});
+
+describe("phaseOf", function () {
+  it("maps `beforeAny` to `beforeAll` and anything unknown to `main`", function () {
+    expect(phaseOf({ _phase: "beforeAll" })).to.equal("beforeAll");
+    expect(phaseOf({ _phase: "beforeAny" })).to.equal("beforeAll");
+    expect(phaseOf({ _phase: "afterAll" })).to.equal("afterAll");
+    expect(phaseOf({ _phase: "__proto__" })).to.equal("main");
+    expect(phaseOf({ _phase: "BEFOREANY" })).to.equal("main");
+    expect(phaseOf(undefined)).to.equal("main");
   });
 });
 
