@@ -5,7 +5,13 @@
 import { describeStep } from "./editor.js";
 
 const $ = (id) => document.getElementById(id);
-const token = new URLSearchParams(location.search).get("token") || "";
+// The token arrives in the URL; keep it for reloads in this tab only, and take
+// it out of the address bar and history so other pages can't read it there.
+const token = new URLSearchParams(location.search).get("token") || sessionStorage.getItem("ddToken") || "";
+if (location.search.includes("token=")) {
+  sessionStorage.setItem("ddToken", token);
+  history.replaceState(null, "", location.pathname);
+}
 const api =
   window.ddRecorderApi ||
   (async (path, body) => {
