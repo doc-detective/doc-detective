@@ -3979,6 +3979,14 @@ describe("Sharding a run", function () {
     assert.deepEqual(plan.specs.map((s) => s.specId), ["a", "c"]);
   });
 
+  it("keeps a setup-only plan's specs in a dry run, as the run would", async function () {
+    const input = [write("a.spec.json", shell("a"))];
+    const beforeAll = [write("setup.json", shell("setup"))];
+    const plan = await runTests({ ...quiet, input, beforeAll, specFilter: ["^setup$"], shard: "1/2", dryRun: true });
+    assert.deepEqual(plan.shard, { index: 1, total: 2, specs: 0, runSpecs: 0 });
+    assert.deepEqual(plan.specs.map((s) => s.specId), ["setup"]);
+  });
+
   it("refuses a `shard` index above its total", async function () {
     const input = [write("a.spec.json", shell("a"))];
     await assert.rejects(runTests({ ...quiet, input, shard: "5/4" }), {

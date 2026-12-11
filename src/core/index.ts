@@ -238,7 +238,7 @@ async function runTestsAndReport(config: any, options: any) {
     if (resolvedTests.config?.shard) {
       const { index, total } = parseShard(resolvedTests.config.shard);
       const selected = selectShard(selectSpecsForRun(planSpecs, resolvedTests.config), { index, total }, resolvedTests.config._remoteFiles);
-      planSpecs = selected.mainCount === 0 ? [] : selected.specs;
+      planSpecs = selected.mainCount === 0 && selected.runSpecs > 0 ? []: selected.specs;
       shard = { index, total, specs: selected.mainCount, runSpecs: selected.runSpecs };
     }
     return maskDeep({
