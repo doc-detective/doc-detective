@@ -114,7 +114,9 @@ Unit tests in `test/app-surface.test.js` (locator, classifier, capabilities) and
 `test/find-autoscroll.test.js` (waiting out the timeout). The re-recorded kitten flow replays on
 the emulator, with its swipes. The `apps-android/android-chrome-webview.spec.json`
 fixture drives Chrome on the emulator. It finds a WebView element by bare id and by absolute
-XPath, and scrolls to one below the fold.
+XPath, and scrolls to one below the fold. Its helper starts Chrome with Vulkan off. On CI's
+API 34 image under SwiftShader, Chrome 113's GPU process crashes on Vulkan. The system's crash
+dialog then takes focus from the page.
 
 ## Pros and Cons of the Options
 
