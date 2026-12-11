@@ -148,9 +148,13 @@ export async function runRecording(args: RecordArgv, deps: RecordDeps = defaultD
       if (!collected)
         deps.diag(LAST_STEPS);
     }
-    // Events that arrived during the last collection get the same check.
-    const late = sent.splice(0);
-    events.push(...(await checkLocators(runner, late).catch(() => late)));
+    // Events that arrived during the last collection get the same check. More
+    // can arrive while it runs, so repeat until none are left.
+    // ponytail: bounded at 5 rounds; a page still sending after that loses the rest.
+    for (let round = 0; round < 5 && sent.length; round++) {
+      const late = sent.splice(0);
+      events.push(...(await checkLocators(runner, late).catch(() => late)));
+    }
   } finally {
     stopReader.abort();
     await cleanup();

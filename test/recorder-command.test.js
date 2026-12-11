@@ -338,6 +338,29 @@ describe("record command", function () {
     assert.deepEqual(taken, ["p:9"]);
   });
 
+  it("keeps an event that arrives while the last events' locators are checked", async function () {
+    const runner = channelRunner();
+    let stopped = false;
+    runner.execute = async (script, arg) => {
+      if (typeof script === "function") {
+        // take(ref) for the late event: another event arrives meanwhile.
+        if (arg === "p:9") runner.send({ type: "click", locator: { elementText: "Later" } });
+        return null;
+      }
+      if (stopped && script.startsWith("return window.__ddRecorder ?"))
+        runner.send({ type: "click", locator: { elementText: "Late" }, ref: "p:9", candidates: [{ elementText: "Late" }] });
+      return [];
+    };
+    runner.url = async () => runner.send(EVENTS[0]);
+    const output = path.join(dir, "o.json");
+    const d = deps(runner, { waitForStop: () => new Promise((r) => setTimeout(() => ((stopped = true), r()), 30)) });
+    await runRecording({ url: "http://a/", output, quiet: true }, d);
+    assert.deepEqual(JSON.parse(fs.readFileSync(output, "utf8")).tests[0].steps.slice(-2), [
+      { click: { elementText: "Late" } },
+      { click: { elementText: "Later" } },
+    ]);
+  });
+
   it("warns that the last steps may be missing when Chrome closes", async function () {
     const runner = fakeRunner([EVENTS]);
     let closed = false;
