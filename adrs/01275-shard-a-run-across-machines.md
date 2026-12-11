@@ -56,8 +56,8 @@ and can be layered on later without changing the interface. E is what this decis
    them, then sharding picks this shard's slice. Filters are applied before sharding, so every
    shard sees the same filtered list.
 2. **Partition.** Only main-phase specs (those from `input`) are sharded. They're sorted by
-   `specId`, with ties broken by the spec's absolute source path and then by its position in that
-   file. A spec downloaded from a URL is read from a copy in a random per-run folder. Its tie
+   `specId`, with ties broken by the spec file's absolute path and then by its position in that
+   file. The spec file is the one the spec came from, even when its `contentPath` names another page. A spec downloaded from a URL is read from a copy in a random per-run folder. Its tie
    breaks on its download's file name instead, which every shard computes the same. Spec *i*
    (0-based) in that order goes to shard `(i mod total) + 1`. `specId` defaults to a
    value derived from the file path ([detectTests.ts](../src/core/detectTests.ts)), so the order
@@ -151,6 +151,7 @@ When `shard` is set, the results JSON gains a top-level object. Unsharded result
     "specs": 7,
     "runSpecs": 27,
     "specKeys": ["docs/install.md#install", "..."],
+    "specDigests": ["9b71...64 hex digits", "..."],
     "runKey": "3f2a...64 hex digits"
   },
   "summary": { "...": "unchanged, counting only this shard" },
@@ -163,11 +164,16 @@ When `shard` is set, the results JSON gains a top-level object. Unsharded result
 | `shard.index`, `shard.total` | The parsed `shard` value. |
 | `shard.specs` | Main-phase specs this shard ran. |
 | `shard.runSpecs` | Main-phase specs in the whole filtered run, across all shards. |
-| `shard.specKeys` | One key per main-phase spec this shard ran, as `<source>#<specId>`. `<source>` is a local spec's path relative to the working directory, with `/` separators, or a downloaded spec's download file name (the name the tie-break uses). It's empty for a spec with no file. Every machine gives a spec the same key. |
-| `shard.runKey` | The whole filtered run's identity: the full hex SHA-256 of `JSON.stringify` of every shard's `specKeys`, together and sorted by code unit. Every shard of one run reports the same value. A different checkout, config, or filter set gives a different one. A run the filters emptied has `specKeys: []` and the hash of `[]`. |
+| `shard.specKeys` | One key per main-phase spec this shard ran, as `<source>#<specId>`. For a local spec, `<source>` is the spec file's path relative to the working directory, with `/` separators. For a downloaded spec, it's the download's file name, which the tie-break also uses. It names the spec's own file, not a page its `contentPath` points at. It's empty for a spec with no file. Every machine gives a spec the same key. |
+| `shard.specDigests` | Each `specKeys` entry's content digest, in the same order. It's the hex SHA-256 of the spec file's text. A leading byte-order mark is dropped and CRLF reads as LF, so Windows and Linux checkouts agree. It's empty for a spec with no file. |
+| `shard.runKey` | The whole filtered run's identity. It's the full hex SHA-256 of `JSON.stringify` of the run's `[key, digest]` pairs, sorted by code unit. It covers which main specs the run has, by source and `specId`, and each spec file's content. Every shard of one run reports the same value. It doesn't cover the config. A run the filters emptied has empty lists and the hash of `[]`. |
 
-`specKeys` and `runKey` let a consumer, such as `doc-detective merge`, tell a complete set of shards
-from one run apart from a mix of runs, without trusting `specId` to be unique.
+`specKeys` and `runKey` let a consumer, such as `doc-detective merge`, tell one run's shards from a
+mix of runs. They don't trust `specId` to be unique.
+
+Detection stamps each spec with its file's absolute path and digest, as internal `_specFile` and
+`_specDigest` keys beside `_phase`. Reports and plans drop `_` keys, so neither reaches the results.
+A step a spec pulls in from another file with `includeSteps` isn't in the digest.
 
 `--plain`, `--json`, and the other reporters show only this shard's specs. The terminal reporter's
 final verdict line reads `Shard 2/4:` before its usual counts.
@@ -244,15 +250,19 @@ object. No new exports.
 * Unit: the partition helper in `src/core/utils.ts`, for a list of specs and every `total` from 1 to
   the list length + 2. The shards are disjoint, and their union is the input. Their sizes differ by
   at most 1, and the result doesn't depend on input order.
-* Unit: each shard's `specKeys` use the working-directory-relative path, or a download's name, and
-  every shard of a run reports the same `runKey`, the SHA-256 of all the keys sorted.
+* Unit: each shard's `specKeys` use the spec file's working-directory-relative path, or a
+  download's name. Every shard of a run reports the same `runKey`. A changed digest changes it.
 * Unit: `--shard` parsing and the `setConfig` override, per the
   [TDD cycle per flag](../CLAUDE.md#tdd-cycle-per-flag); schema positive and negative cases in
   `src/common/test/validate.test.js`.
-* Integration in `test/core-core.test.js`: `beforeAll`/`afterAll` run on every shard; filters apply
-  before sharding; the shards' `specKeys` together cover the run once and share one `runKey`; the
-  empty-shard path exits `0` with the skip line and the run's `runKey`; an empty run still exits `2`,
-  with `specKeys: []`.
+* Integration in `test/core-core.test.js`:
+  * `beforeAll`/`afterAll` run on every shard, and filters apply before sharding.
+  * The shards' `specKeys` together cover the run once and share one `runKey`.
+  * Two spec files that share a `specId` and a `contentPath` page get different keys.
+  * Two independent resolutions of one file give the same digest, with LF or CRLF endings. A
+    changed step keeps the key but changes `runKey`.
+  * The empty-shard path exits `0` with the skip line and the run's `runKey`.
+  * An empty run still exits `2`, with `specKeys: []`.
 * CLI contract in `test/cli-contract.test.js`: each usage error's stderr line and exit code.
 * Fixture: `test/core-artifacts/cli/shard.spec.json`, in the existing `cli` group. It writes a small
   suite with a `beforeAll` spec and runs every shard of it through the real CLI. It checks that each
