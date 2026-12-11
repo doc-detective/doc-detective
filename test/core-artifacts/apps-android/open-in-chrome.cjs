@@ -10,6 +10,17 @@ const { spawnSync } = require("child_process");
 
 async function main() {
   const url = process.argv[2];
+  // 10.0.2.2 is the host from inside the emulator. Fail here, not as a later
+  // find miss, when the job didn't start the test server.
+  const hostUrl = url.replace("//10.0.2.2", "//localhost");
+  await fetch(hostUrl).then(
+    (response) => {
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    },
+    (error) => {
+      throw new Error(`${hostUrl} isn't reachable (${error.cause?.code ?? error.message}); start the test server (node test/server/start.js).`);
+    }
+  );
   const { detectAndroidSdk } = await import("../../../dist/runtime/androidSdk.js");
   const adbPath = detectAndroidSdk()?.adb || "adb";
   const adb = (...args) => {

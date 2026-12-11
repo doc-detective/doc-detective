@@ -116,7 +116,8 @@ the emulator, with its swipes. The `apps-android/android-chrome-webview.spec.jso
 fixture drives Chrome on the emulator: it finds a WebView element by bare id and by absolute
 XPath, and scrolls to one below the fold. Its helper starts Chrome with Vulkan off: on CI's
 API 34 image under SwiftShader, Chrome 113's GPU process crashes on Vulkan, and the system's
-crash dialog takes focus from the page.
+crash dialog takes focus from the page. The page comes from the job's test server, so every
+leg that runs `apps-android` starts it, and the helper fails fast when it isn't up.
 
 ## Pros and Cons of the Options
 
