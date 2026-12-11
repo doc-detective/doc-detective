@@ -101,6 +101,8 @@ Doc Detective locates elements on an app surface through the platform's accessib
 - `elementId` and `elementTestId` match a control's automation ID (its accessibility identifier on macOS and iOS, its resource ID on Android).
 - `elementAria` matches a control's role, and its accessible name when you provide one. Pass the accessible name as a string; the `{ role, name }` object form isn't available yet. On Android the role maps to the widget's class (for example, `button` to `android.widget.Button`) and the accessible name matches its content description.
 
+Text matches the way it does in the browser. A `/pattern/` value in `elementText`, `elementId`, `elementTestId`, or `elementAria` is a regular expression, such as `"elementText": "/^Display is \\d+$/"`. Plain `elementText` and `elementAria` values treat a run of whitespace as one space and ignore invisible formatting characters, such as the bidirectional marks some apps put around numbers. Text you copy from the [inspector](/docs/get-started/build-a-test-with-the-inspector) therefore matches even when the app adds characters you can't see. When an element has the `elementId` you gave but different text, the failure message shows the text it has.
+
 On Android, a control's `text` and its content description are two distinct attributes. `elementText` and `elementAria`'s name therefore target different things, and one control can carry both. On Windows, macOS, and iOS the two collapse to a single accessible name, so setting both `elementText` and `elementAria` on one step conflicts and fails. Specify one.
 
 For controls the semantic fields can't reach, `selector` accepts a native locator instead of a CSS selector:
@@ -311,6 +313,15 @@ Close an app surface with [`closeSurface`](/docs/actions/closesurface), referenc
 ```
 
 You don't have to close every app explicitly. Doc Detective closes any app surfaces that are still open when the run finishes.
+
+### Apps that were already running
+
+On Windows and macOS, the app driver can attach to an app that's already open instead of launching a new copy. On Windows 11, for example, Notepad runs every window in one process, so a `notepad.exe` surface can attach to a window you already had open. When Doc Detective detects this, it doesn't close or restart the app. If the check can't run, for example because PowerShell or `osascript` fails, the step launches the app as before.
+
+- On Windows, the surface might attach to a window that was open before the step. Closing the surface, or the end of the run, then leaves that window open.
+- On macOS, if the app is running when the step starts, Doc Detective attaches to it without relaunching it and leaves it running afterward. Because the app doesn't relaunch, it ignores `args` and `env`.
+
+In both cases the step still passes. Its description and the log carry a warning that the test attached to an app that was already running. The test then acts on that app's current state, such as an open document. For a clean, repeatable run, close the app before you run the test.
 
 ## Examples
 

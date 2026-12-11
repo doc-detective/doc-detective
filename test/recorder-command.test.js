@@ -56,7 +56,7 @@ describe("record command", function () {
     assert.equal(cmd.name(), "record");
     assert.deepEqual(cmd.registeredArguments.map((a) => a.name()), ["url"]);
     const longs = cmd.options.map((o) => o.long);
-    for (const flag of ["--output", "--replay", "--yes"]) assert.ok(longs.includes(flag), flag);
+    for (const flag of ["--output", "--replay", "--yes", "--no-editor"]) assert.ok(longs.includes(flag), flag);
     // Like every other command, it takes the global flags.
     for (const flag of ["--quiet", "--json", "--no-input"]) assert.ok(longs.includes(flag), flag);
     assert.equal(cmd.options.find((o) => o.long === "--output").defaultValue, "recording.spec.json");
@@ -728,6 +728,42 @@ describe("record command", function () {
     assert.match(order[0][1], /__ddRecorder/);
   });
 
+  // Issue: clicks in the Recorder window (same Chrome session) were recorded as steps.
+  it("installs the capture only in the recorded page's window", async function () {
+    const runner = fakeRunner([EVENTS]);
+    runner.getWindowHandle = async () => "page-ctx";
+    let params;
+    runner.scriptAddPreloadScript = async (p) => (params = p);
+    await runRecording({ url: "http://a/", output: path.join(dir, "o.json") }, deps(runner));
+    assert.deepEqual(params.contexts, ["page-ctx"]);
+  });
+
+  it("ignores channel events from any window but the recorded page's", async function () {
+    const runner = fakeRunner([]);
+    runner.getWindowHandle = async () => "page-ctx";
+    let handler;
+    runner.scriptAddPreloadScript = async () => {};
+    runner.sessionSubscribe = async () => {};
+    runner.on = (_name, fn) => (handler = fn);
+    const send = (context, event) =>
+      handler({ channel: "doc-detective-recorder", source: { context }, data: { type: "string", value: JSON.stringify(event) } });
+    const output = path.join(dir, "o.json");
+    const d = deps(runner, {
+      waitForStop: () =>
+        new Promise((r) => {
+          send("page-ctx", EVENTS[0]);
+          send("recorder-window", { type: "click", locator: { elementText: "Remove step" } });
+          send("page-ctx", EVENTS[1]);
+          setTimeout(r, 30);
+        }),
+    });
+    assert.equal(await runRecording({ url: "http://a/", output }, d), 0);
+    assert.deepEqual(JSON.parse(fs.readFileSync(output, "utf8")).tests[0].steps, [
+      { goTo: "http://a/" },
+      { click: { elementText: "Go" } },
+    ]);
+  });
+
   it("records events the page sends over the BiDi channel", async function () {
     const runner = fakeRunner([]);
     let handler;
@@ -831,6 +867,69 @@ describe("record command", function () {
     const d = deps(runner);
     await runRecording({ url: "http://a/", output: path.join(dir, "o.json") }, d);
     assert.ok(!d.state.err.includes(NO_CHANNEL), d.state.err);
+  });
+
+  it("checks the locators of events that arrive during the last collection", async function () {
+    const runner = channelRunner();
+    let stopped = false;
+    const taken = [];
+    runner.execute = async (script, arg) => {
+      if (typeof script === "function") return taken.push(arg), null; // take(ref)
+      // An event arrives while the last drain runs.
+      if (stopped && script.startsWith("return window.__ddRecorder ?"))
+        runner.send({ type: "click", locator: { elementText: "Late" }, ref: "p:9", candidates: [{ elementText: "Late" }] });
+      return [];
+    };
+    runner.url = async () => runner.send(EVENTS[0]);
+    const d = deps(runner, { waitForStop: () => new Promise((r) => setTimeout(() => ((stopped = true), r()), 30)) });
+    await runRecording({ url: "http://a/", output: path.join(dir, "o.json"), quiet: true }, d);
+    assert.deepEqual(taken, ["p:9"]);
+  });
+
+  it("keeps an event that arrives while the last events' locators are checked", async function () {
+    const runner = channelRunner();
+    let stopped = false;
+    runner.execute = async (script, arg) => {
+      if (typeof script === "function") {
+        // take(ref) for the late event: another event arrives meanwhile.
+        if (arg === "p:9") runner.send({ type: "click", locator: { elementText: "Later" } });
+        return null;
+      }
+      if (stopped && script.startsWith("return window.__ddRecorder ?"))
+        runner.send({ type: "click", locator: { elementText: "Late" }, ref: "p:9", candidates: [{ elementText: "Late" }] });
+      return [];
+    };
+    runner.url = async () => runner.send(EVENTS[0]);
+    const output = path.join(dir, "o.json");
+    const d = deps(runner, { waitForStop: () => new Promise((r) => setTimeout(() => ((stopped = true), r()), 30)) });
+    await runRecording({ url: "http://a/", output, quiet: true }, d);
+    assert.deepEqual(JSON.parse(fs.readFileSync(output, "utf8")).tests[0].steps.slice(-2), [
+      { click: { elementText: "Late" } },
+      { click: { elementText: "Later" } },
+    ]);
+  });
+
+  it("saves events still arriving after five rounds of checks, and says they're unchecked", async function () {
+    const runner = channelRunner();
+    let stopped = false;
+    let n = 0;
+    const event = () => ({ type: "click", locator: { elementText: `E${n}` }, ref: `p:${n++}`, candidates: [] });
+    runner.execute = async (script) => {
+      // Every locator check sees one more event arrive.
+      if (typeof script === "function") return runner.send(event()), null;
+      if (stopped && script.startsWith("return window.__ddRecorder ?")) runner.send(event());
+      return [];
+    };
+    runner.url = async () => runner.send(EVENTS[0]);
+    const output = path.join(dir, "o.json");
+    const d = deps(runner, { waitForStop: () => new Promise((r) => setTimeout(() => ((stopped = true), r()), 30)) });
+    await runRecording({ url: "http://a/", output }, d);
+    const steps = JSON.parse(fs.readFileSync(output, "utf8")).tests[0].steps;
+    assert.deepEqual(steps.at(-1), { click: { elementText: `E${n - 1}` } });
+    assert.match(
+      d.state.err,
+      /Couldn't check the locators of the last 1 step: the page kept sending events\. Check it before you run the test\.\n/
+    );
   });
 
   it("warns that the last steps may be missing when Chrome closes", async function () {

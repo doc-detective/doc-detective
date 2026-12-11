@@ -572,6 +572,41 @@ describe("findStrategies coverage (phase 13)", function () {
       assert.ok(res.foundBy.includes("elementId"));
     });
 
+    it("looks an exact elementAria up by accessible name on a BiDi session, not by scanning every element", async function () {
+      // Scanning `//*` asks the driver for every element's computed label, one
+      // round trip each: minutes on a real page.
+      const el = makeElement({ computedLabel: "Search with DuckDuckGo" });
+      const queries = [];
+      const driver = makeDriver({ $$: (q) => (queries.push(q), q.startsWith("aria/") ? [el] : [makeElement(), el]) });
+      driver.isBidi = true;
+      const res = await findElementByCriteria({ elementAria: "  Search with\nDuckDuckGo ", timeout: 0, all: true, driver });
+      assert.deepEqual(res.elements, [el]);
+      assert.deepEqual(queries, ["aria/Search with DuckDuckGo"]);
+    });
+
+    it("scans for an elementAria regex, and without BiDi", async function () {
+      const el = makeElement({ computedLabel: "Search" });
+      for (const [elementAria, isBidi] of [["/Sea/", true], ["Search", false]]) {
+        const queries = [];
+        const driver = makeDriver({ $$: (q) => (queries.push(q), [el]) });
+        driver.isBidi = isBidi;
+        const res = await findElementByCriteria({ elementAria, timeout: 0, driver });
+        assert.equal(res.element, el);
+        assert.deepEqual(queries, ["//*"]);
+      }
+    });
+
+    it("narrows an elementClass XPath to elements holding each exact class", async function () {
+      // `//*[@class]` alone checks nearly every element on a real page, one
+      // round trip each.
+      const el = makeElement({ attributes: { class: "primary big" } });
+      const queries = [];
+      const driver = makeDriver({ $$: (q) => (queries.push(q), [el]) });
+      const res = await findElementByCriteria({ elementClass: ["primary", "/^big$/"], timeout: 0, driver });
+      assert.equal(res.element, el);
+      assert.deepEqual(queries, [`//*[@class and contains(concat(" ", normalize-space(@class), " "), " primary ")]`]);
+    });
+
     it("quotes an id or test ID that holds a double quote as a valid XPath literal", async function () {
       const el = makeElement({ attributes: { id: 'a"b', "data-testid": 't"1' } });
       const queries = [];

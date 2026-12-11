@@ -7,6 +7,7 @@ import type { InspectEngine, EngineSurface } from "./engine.js";
 import { parsePageSource, describePage, flatten, findRef, appLocators, LOCATOR_KEYS, type InspectNode } from "./tree.js";
 import { suggestUses, actionsFor } from "../suggest.js";
 import { saveProblem } from "../server.js";
+import { eventsToSteps, passwordVariables, type RecorderEvent } from "../steps.js";
 import { validate } from "../../common/src/validate.js";
 import { toEditorErrors } from "../../common/src/editor/model.js";
 
@@ -25,6 +26,24 @@ export interface InspectSession {
 
 // The `find` locator fields `query` takes.
 const QUERY_KEYS = ["elementText", "elementId", "elementTestId", "elementAria", "elementClass", "selector"];
+
+// The locator fields a `type` step finds its field by.
+const FIND_KEYS = [...QUERY_KEYS, "elementAttribute"];
+// The focused element's id and name when it's a password field, as capture.ts names it.
+const FOCUSED_PASSWORD = `const e = document.activeElement;
+return e && e.tagName === "INPUT" && e.type === "password" ? { id: e.id || null, name: e.name || e.getAttribute("aria-label") || null } : null;`;
+// `$ENTER$` and `$NAME` aren't typed text; everything else is.
+const isText = (key: unknown) => typeof key === "string" && !/^\$\w+\$?$/.test(key);
+const hasText = (keys: unknown) => ([] as unknown[]).concat(keys ?? []).some(isText);
+// The keys with their typed text replaced by one `$<variable>`, as record writes them.
+function masked(keys: any, variable: string) {
+  const out: any[] = [];
+  for (const key of [].concat(keys)) {
+    if (!isText(key)) out.push(key);
+    else if (!out.includes(`$${variable}`)) out.push(`$${variable}`);
+  }
+  return out.length === 1 ? out[0] : out;
+}
 
 const OPS = ["start", "tree", "query", "screenshot", "suggest", "do", "steps", "save", "close"];
 const DESCRIBE = `return (${describePage.toString()})();`;
@@ -134,6 +153,32 @@ export function createInspectSession({ engine, output }: { engine: InspectEngine
     return current;
   };
 
+  // A `type` step into a password field keeps a variable, not the password
+  // (ADR 01272). Names come from record's own eventsToSteps, fed one
+  // navigate and one password input per field typed into.
+  const passwordEvents: RecorderEvent[] = [];
+  const passwordVariable = async (typed: any): Promise<string | null> => {
+    const surface = active as EngineSurface | null;
+    const keys = typeof typed === "object" && !Array.isArray(typed) ? typed.keys : typed;
+    if (!surface || !hasText(keys)) return null;
+    const criteria: any = {};
+    for (const key of FIND_KEYS) if (typed?.[key] !== undefined) criteria[key] = typed[key];
+    const browser = surface.kind === "browser";
+    const field = await (Object.keys(criteria).length
+      ? engine.find(criteria, surface.name).then((hits) => hits[0]?.password)
+      : browser
+        ? engine.execute(FOCUSED_PASSWORD, surface.name)
+        : Promise.resolve(null)
+    ).catch(() => null);
+    if (!field) return null;
+    const url = browser ? await engine.execute("return location.href;", surface.name).catch(() => "") : `app:${surface.name}`;
+    passwordEvents.push(
+      { type: "navigate", url: String(url), direct: true },
+      { type: "input", locator: Object.keys(criteria).length ? criteria : { focused: JSON.stringify(field) }, value: "", password: true, field }
+    );
+    return String(eventsToSteps(passwordEvents).at(-1).type.keys).slice(1);
+  };
+
   const nodeFor = (ref: string) =>
     (current && (findRef(current.nodes, ref) as any)) ?? refuse(`Couldn't find element \`${ref}\`: the screen changed. Call \`tree\` again.`);
 
@@ -206,14 +251,32 @@ export function createInspectSession({ engine, output }: { engine: InspectEngine
     do: async ({ step, add = true }) => {
       const normalized = validStep(step);
       current = null;
+      noteStepSurface(step);
+      // Looked up before the step runs: typing Enter can leave the page.
+      const variable = add && "type" in normalized ? await passwordVariable(normalized.type) : null;
       const result = await engine.run(normalized);
       noteStarted();
       noteStepSurface(step);
+      // WARNING steps are kept on purpose: screenshot variation and recording staleness warn but still ran.
       if (result.status !== "PASS" && result.status !== "WARNING")
         refuse(`Couldn't run the step. ${sentence(result.description || "It failed")}`);
-      if (!add) return { status: result.status };
-      kept.push({ step, surface: active });
-      return { status: result.status, index: kept.length - 1 };
+      // On a page, say where the step left it, so an agent can tell whether it navigated.
+      let page = {};
+      if (active?.kind === "browser") {
+        const [url, title] = await engine
+          .execute("return [location.href, document.title];", active.name)
+          .catch(() => []);
+        if (typeof url === "string") page = { url, title: title ?? "" };
+      }
+      if (!add) return { status: result.status, ...page };
+      if (!variable) {
+        kept.push({ step, surface: active });
+        return { status: result.status, index: kept.length - 1, ...page };
+      }
+      const value = step.type;
+      const keys = typeof value === "object" && !Array.isArray(value) ? { ...value, keys: masked(value.keys, variable) } : masked(value, variable);
+      kept.push({ step: { ...step, type: keys }, surface: active });
+      return { status: result.status, index: kept.length - 1, ...page, variables: [variable] };
     },
     steps: async () => buildSpec(),
     save: async ({ spec }) => {
@@ -230,7 +293,7 @@ export function createInspectSession({ engine, output }: { engine: InspectEngine
         throw error;
       }
       wrote = true;
-      return { output, steps: spec.tests.flatMap((t: any) => t?.steps || []).length };
+      return { output, steps: spec.tests.flatMap((t: any) => t?.steps || []).length, variables: passwordVariables(spec) };
     },
     close: async () => {
       if (closed) return {};

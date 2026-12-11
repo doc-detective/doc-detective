@@ -352,7 +352,9 @@ describe("recorder extension build", function () {
       pick: null,
       output: "recording.spec.json",
       recording: true,
+      total: state.events.length,
     });
+    assert.deepEqual(JSON.parse(JSON.stringify(await window.ddRecorderApi(`/api/state?since=${state.events.length}`))).events, []);
     await window.ddRecorderApi("/api/pick", {});
     assert.deepEqual(JSON.parse(JSON.stringify(sent.at(-1))), { type: "dd-pick", tabId: 7 });
     assert.deepEqual(JSON.parse(JSON.stringify(await window.ddRecorderApi("/api/save", { tests: [] }))), {

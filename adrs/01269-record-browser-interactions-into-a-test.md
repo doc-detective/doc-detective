@@ -102,7 +102,11 @@ Chosen option: **A**.
   gets up to five tries, since a page mid-navigation can't run scripts. If every try fails, the
   CLI still saves and prints "Couldn't collect the last steps: the page didn't answer. The
   saved test may be missing them." on stderr. Closing Chrome prints the same line when there's
-  no channel, since the page's buffer closes with it. The user can deselect
+  no channel, since the page's buffer closes with it. Events that arrive during the last
+  collection get the locator check too, in up to five rounds. Events still arriving after that
+  are saved unchecked, and the CLI prints, unless `--quiet`:
+  `Couldn't check the locators of the last <n> steps: the page kept sending events. Check them before you run the test.`
+  The user can deselect
   steps in an interactive checklist. The spec is written to `--output` with exclusive creation,
   so a file that appeared while recording is never overwritten. `--replay` runs the saved spec
   through `doc-detective run`.
@@ -130,6 +134,12 @@ runner's `findElementByCriteria` (`all: true`, `timeout: 0`) for each candidate 
 It keeps the first candidate that finds exactly one element, where that element is the target or
 inside it. The runner's find reads the driver's rendered text and the browser's computed
 accessible name, which no in-page script can reproduce.
+
+The page may have changed between the event and the drain. A click handler can remove a twin
+that shared the target's test ID, for example. So the capture also records how many elements
+each candidate matched in the page when the event happened, counting visible elements for text.
+The CLI skips a candidate that matched more than one. A count of 0 means the page couldn't
+tell, such as text that CSS `text-transform` changes, so that candidate stays eligible.
 
 Considered alternative: move the runner's text, aria, and class matching into one
 self-contained function that the capture also injects. Rejected: the runner matches on

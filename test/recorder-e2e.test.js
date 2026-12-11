@@ -39,6 +39,14 @@ const PAGES = {
     <p hidden>Delete</p><button>Delete</button>
     <button style="text-transform:uppercase">save</button>
     <button aria-label="Close"><svg width="10" height="10"></svg></button><button>Close</button>`,
+  // Clicking Act removes its test-ID twin, so the test ID only looks unique afterward.
+  "/twin.html": `<!doctype html><title>Twin</title>
+    <button data-testid="act" onclick="document.getElementById('other').remove()">Act</button>
+    <button data-testid="act" id="other">Other</button>`,
+  // The link turns picking on and sets off a click the page cancels, as a
+  // pick click lands while the link's navigation is still pending.
+  "/pickrace.html": `<!doctype html><title>Pick race</title><p id="spot" onclick="event.preventDefault()">Spot</p>
+    <a href="/two.html?n=R" onclick="__ddRecorder.pick(); spot.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }))">Go</a>`,
 };
 
 describe("recorder end to end", function () {
@@ -194,6 +202,22 @@ describe("recorder end to end", function () {
     assert.equal(result.summary.specs.pass, 1);
   });
 
+  it("doesn't let a click during a pick cancel a pending navigating click", async function () {
+    const { runner, cleanup } = await getRunner({ headless: true });
+    let events;
+    try {
+      await preloadRecorder(runner);
+      await runner.url(`${base}/pickrace.html`);
+      await (await runner.$("a")).click();
+      await runner.waitUntil(async () => (await runner.getUrl()).includes("n=R"));
+      events = await drainPage(runner);
+    } finally {
+      await cleanup();
+    }
+    const click = events.find((e) => e.type === "click");
+    assert.equal(click.navigates, true, JSON.stringify(click));
+  });
+
   it("keeps the goTo of a redirect after a link click or submit the page canceled", async function () {
     const { runner, cleanup } = await getRunner({ headless: true });
     let events;
@@ -346,5 +370,20 @@ describe("recorder end to end", function () {
     }
     const click = events.find((e) => e.type === "click").locator;
     assert.ok(!("elementAria" in click), JSON.stringify(click));
+  });
+
+  it("doesn't promote a locator that matched two elements when clicked", async function () {
+    const { runner, cleanup } = await getRunner({ headless: true });
+    const events = [];
+    try {
+      await runner.url(`${base}/twin.html`);
+      events.push(...(await drainPage(runner)));
+      await (await runner.$("button=Act")).click();
+      events.push(...(await drainPage(runner)));
+    } finally {
+      await cleanup();
+    }
+    const click = events.find((e) => e.type === "click").locator;
+    assert.deepEqual(click, { elementText: "Act" });
   });
 });

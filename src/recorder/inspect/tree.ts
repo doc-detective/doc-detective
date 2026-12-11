@@ -231,7 +231,7 @@ export function findRef(nodes: InspectNode[], ref: string): InspectNode | null {
   return flatten(nodes).find((n) => n.ref === ref) || null;
 }
 
-/** The smallest node whose bounds contain the point; the deeper one on a tie. */
+/** The smallest node whose bounds contain the point; on equal area, the later one in depth-first order (so the deeper one when the bounds are the same). */
 export function hitTest(nodes: InspectNode[], x: number, y: number): InspectNode | null {
   let best: InspectNode | null = null;
   for (const n of flatten(nodes)) {

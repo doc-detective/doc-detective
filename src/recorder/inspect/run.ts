@@ -10,6 +10,7 @@ import type { EditorServer } from "../server.js";
 import { createInspectSession, existsMessage } from "./session.js";
 import { runStdio } from "./stdio.js";
 import { diag } from "../../cliOutput.js";
+import { variablesNotice } from "../steps.js";
 
 export interface InspectArgv {
   url?: string;
@@ -140,12 +141,15 @@ async function inspect(args: InspectArgv, deps: InspectDeps, output: string, pro
       deps.diag(response.message);
       return response.message === existsMessage(output) ? 2 : 1;
     }
-    const { steps } = response.result;
+    const { steps, variables } = response.result;
     deps.log(
       args.json
-        ? JSON.stringify({ output, steps })
+        ? JSON.stringify({ output, steps, variables })
         : `Saved ${steps} step${steps === 1 ? "" : "s"} to \`${output}\`. Run them with \`npx doc-detective run ${output}\`.`
     );
+    // As record does (ADR 01272), even with --quiet: the test can't pass until these are set.
+    const notice = variablesNotice(variables);
+    if (notice) deps.diag(notice);
     return 0;
   } finally {
     await editor?.close();

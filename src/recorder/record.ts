@@ -198,7 +198,9 @@ async function recordPage(args: RecordArgv & { url: string }, output: string, de
     // Events a preloaded page sends over BiDi as they happen; the page's own
     // buffer is the fallback for pages the preload missed.
     const sent: any[] = [];
-    const channel = await preloadRecorder(runner, (event) => sent.push(event));
+    // Only the page's window records: the Recorder window opens in the same session.
+    const pageContext: string | undefined = await runner.getWindowHandle?.().catch(() => undefined);
+    const channel = await preloadRecorder(runner, (event) => sent.push(event), pageContext);
     const take = (batch: any[]) => {
       events.push(...batch);
       editor?.addEvents(batch);
@@ -269,7 +271,21 @@ async function recordPage(args: RecordArgv & { url: string }, output: string, de
       if (!collected)
         deps.diag(LAST_STEPS);
     }
-    take(sent.splice(0));
+    // Events that arrived during the last collection get the same check. More
+    // can arrive while it runs, so repeat until none are left.
+    for (let round = 0; round < 5 && sent.length; round++) {
+      const late = sent.splice(0);
+      take(await checkLocators(runner, late).catch(() => late));
+    }
+    // A page still sending after that: keep its events, unchecked, and say so.
+    if (sent.length) {
+      const n = sent.length;
+      take(sent.splice(0));
+      if (!args.quiet)
+        deps.diag(
+          `Couldn't check the locators of the last ${n} step${n === 1 ? "" : "s"}: the page kept sending events. Check ${n === 1 ? "it" : "them"} before you run the test.`
+        );
+    }
   } finally {
     stopReader.abort();
     await editor?.close();

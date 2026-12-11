@@ -1,0 +1,143 @@
+{
+  "specId": "app-text-matching",
+  "description": "ADR 01275: element text on a Windows app surface matches like web text. A `/pattern/` in elementText, elementId, or elementAria is a regex, resolved against the page source; plain text ignores invisible Unicode format characters and collapses whitespace. Character Map is on every Windows edition, including Server CI runners. Calculator is a Store app that Server images don't have, so its test needs Calculator's package folder and lands SKIPPED without it.",
+  "tests": [
+    {
+      "testId": "app-text-regex-charmap",
+      "description": "Regex readiness, a regex click, and regex finds on elementText, elementId, and elementAria, beside a plain find of the same control.",
+      "runOn": [
+        {
+          "platforms": [
+            "windows"
+          ],
+          "requires": {
+            "files": [
+              "C:\\Windows\\System32\\charmap.exe"
+            ]
+          }
+        }
+      ],
+      "steps": [
+        {
+          "startSurface": {
+            "app": "C:\\Windows\\System32\\charmap.exe",
+            "timeout": 120000,
+            "waitUntil": {
+              "find": {
+                "elementText": "/^Sel/"
+              }
+            }
+          }
+        },
+        {
+          "click": {
+            "elementText": "/^Sel.ct$/",
+            "surface": {
+              "app": "charmap"
+            }
+          }
+        },
+        {
+          "find": {
+            "elementText": "/^C.py$/",
+            "surface": {
+              "app": "charmap"
+            },
+            "timeout": 15000
+          }
+        },
+        {
+          "find": {
+            "elementId": "/^10[0-9]$/",
+            "elementText": "Select",
+            "surface": {
+              "app": "charmap"
+            }
+          }
+        },
+        {
+          "find": {
+            "elementAria": "/^Cop/",
+            "surface": {
+              "app": "charmap"
+            }
+          }
+        },
+        {
+          "closeSurface": {
+            "app": "charmap"
+          }
+        }
+      ]
+    },
+    {
+      "testId": "app-text-calculator-display",
+      "description": "Calculator's display reads `Display is 1` after the 1 button. The exact text and a regex both find it, combined with its AutomationId.",
+      "runOn": [
+        {
+          "platforms": [
+            "windows"
+          ],
+          "requires": {
+            "files": [
+              "$LOCALAPPDATA/Packages/Microsoft.WindowsCalculator_8wekyb3d8bbwe"
+            ]
+          }
+        }
+      ],
+      "steps": [
+        {
+          "startSurface": {
+            "app": "Microsoft.WindowsCalculator_8wekyb3d8bbwe!App",
+            "name": "calc",
+            "timeout": 120000,
+            "waitUntil": {
+              "find": {
+                "elementId": "num1Button"
+              }
+            }
+          }
+        },
+        {
+          "click": {
+            "elementId": "clearButton",
+            "surface": {
+              "app": "calc"
+            }
+          }
+        },
+        {
+          "click": {
+            "elementId": "num1Button",
+            "surface": {
+              "app": "calc"
+            }
+          }
+        },
+        {
+          "find": {
+            "elementId": "CalculatorResults",
+            "elementText": "Display is 1",
+            "surface": {
+              "app": "calc"
+            }
+          }
+        },
+        {
+          "find": {
+            "elementId": "CalculatorResults",
+            "elementText": "/^Display is \\d$/",
+            "surface": {
+              "app": "calc"
+            }
+          }
+        },
+        {
+          "closeSurface": {
+            "app": "calc"
+          }
+        }
+      ]
+    }
+  ]
+}
