@@ -1,9 +1,8 @@
 import { runTests, awaitTelemetryFlush } from "./core/index.js";
-import { runExitCode, localUrlPolicy } from "./core/utils.js";
+import { localUrlPolicy } from "./core/utils.js";
 import { CommanderError } from "commander";
 import {
   setConfig,
-  outputResults,
   setMeta,
   getVersionData,
   log,
@@ -17,8 +16,8 @@ import {
   isDebugRequested,
 } from "./utils.js";
 import { buildProgram } from "./cliProgram.js";
-import { maybeShowHint } from "./hints/index.js";
-import { applyColorFlags, applyInputFlag, diag, reportCrash, showRunProgress, verdictLine } from "./cliOutput.js";
+import { finishRun, publishResults } from "./finishRun.js";
+import { applyColorFlags, applyInputFlag, diag, reportCrash, showRunProgress } from "./cliOutput.js";
 import { runProgress } from "./core/progress.js";
 import { setRunCacheDir } from "./runtime/cacheDir.js";
 import type { Logger } from "./runtime/loader.js";
@@ -76,22 +75,6 @@ async function main(argv: string[]) {
 }
 
 // Legacy "run tests" flow — unchanged behavior when no subcommand is given.
-// The first skip's explanation, looking at the most specific level first.
-function firstSkipReason(results: any): string | undefined {
-  for (const spec of results?.specs ?? []) {
-    for (const test of spec.tests ?? []) {
-      for (const context of test.contexts ?? []) {
-        const skippedStep = (context.steps ?? []).find((step: any) => step.result === "SKIPPED");
-        const reason = skippedStep?.resultDescription ?? context.resultDescription;
-        if (reason) return reason;
-      }
-      if (test.resultDescription) return test.resultDescription;
-    }
-    if (spec.resultDescription) return spec.resultDescription;
-  }
-  return undefined;
-}
-
 async function runTestsHandler(args: any) {
   await loadProjectEnv(args);
   await readStdinInputs(args);
@@ -234,53 +217,12 @@ async function runTestsHandler(args: any) {
     await reportResults({ apiConfig, results });
     /* c8 ignore stop */
   } else {
-    // Output results — config.reporters (populated from args.reporters by
-    // setConfig) is the source of truth for which reporters run.
-    await outputResults(config, config.outputDir, results, { command: "runTests" });
-    writeResultsFile(config.output, results);
-    // Optionally print one contextual hint after the reporters finish.
-    // Wrapped in its own try/catch internally — never throws.
-    await maybeShowHint(config, results);
+    await publishResults(config, results, "runTests");
   }
 
-  // Last on stdout, so it's what a person reads first. Modes that make stdout
-  // machine-readable, and -l silent, leave it out.
-  if (!config._stdoutReporters?.length && config.logLevel !== "silent") {
-    console.log(verdictLine(results));
-  }
-
-  // A bare command in the wrong folder is the likeliest first-run mistake.
-  const testCounts: number[] = Object.values(results?.summary?.tests ?? {});
-  const nothingRan = testCounts.every((count) => count === 0);
-  if (nothingRan && !results?.shard && !args.input && !args.inputs?.length && logLevelEnabled("info", config)) {
-    diag("No tests found here. Point at your docs with `doc-detective -i <path>`, or see `doc-detective --help`.");
-  }
-
-  // Results are written before the exit code is set (ADR 01146). The guard
-  // preserves any non-zero code an earlier stage already set.
-  if (!process.exitCode) {
-    process.exitCode = runExitCode(results, config);
-    // failOn: new passed a run that has failures; say why (ADR 01245).
-    const existing = results?.comparison?.summary?.existing;
-    if (
-      process.exitCode === 0 &&
-      config.failOn === "new" &&
-      config.exitOnFail !== false &&
-      results?.summary?.specs?.fail > 0 &&
-      logLevelEnabled("info", config)
-    ) {
-      const failures = existing === 1 ? "1 failure was" : `${existing} failures were`;
-      diag(`No new failures: ${failures} already failing, so the run exits 0 (\`failOn: new\`).`);
-    }
-    // A bare exit 2 after a clean-looking summary would be a mystery. This is
-    // an error, so it survives -q, though not -l silent.
-    if (process.exitCode === 2 && results?.summary?.specs?.skipped > 0 && logLevelEnabled("error", config)) {
-      const reason = firstSkipReason(results);
-      diag(
-        `Nothing was tested: every test was skipped.${reason ? ` First reason: ${reason.replace(/^Skipped: /, "")}` : ""} Run where these tests apply, or pass --no-exit-on-fail.`
-      );
-    }
-  }
+  finishRun(config, results, {
+    noInputHint: !results?.shard && !args.input && !args.inputs?.length,
+  });
 
   // Join the telemetry flush started inside runTests. Awaited only NOW — after
   // reporters + hint — so the PostHog round-trip overlaps that I/O instead of
