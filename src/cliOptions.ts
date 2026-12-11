@@ -55,6 +55,16 @@ function parseConcurrentRunners(value: string): string {
   throw new InvalidArgumentError("Expected a positive whole number, or auto.");
 }
 
+// `<index>/<total>`, 1-based, index ≤ total (ADR 01275).
+function parseShardArg(value: string): string {
+  const match = /^(\d+)\/([1-9]\d*)$/.exec(value);
+  if (!match) throw new InvalidArgumentError("Expected `<index>/<total>`, like `2/4`.");
+  const index = Number(match[1]);
+  const total = Number(match[2]);
+  if (index < 1 || index > total) throw new InvalidArgumentError(`Expected an index from 1 to ${total}.`);
+  return value;
+}
+
 export const REPORTER_NAMES = ["terminal", "json", "html", "runFolder", "junit", "markdown", "cucumber"];
 
 // A list option takes one comma-separated value, given once (ADR 01166). A
@@ -163,6 +173,13 @@ export function addRunOptions(command: Command): Command {
       grouped(RUN_GROUP, "-s, --spec <patterns>", "Run only specs with a matching ID, comma-separated").argParser(
         commaList()
       )
+    )
+    .addOption(
+      grouped(
+        RUN_GROUP,
+        "--shard <index/total>",
+        "Run one slice of the specs, like 2/4, to split a run across machines"
+      ).argParser(parseShardArg)
     );
   addBooleanPair(
     command,

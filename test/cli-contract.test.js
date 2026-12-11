@@ -138,6 +138,9 @@ describe("CLI contract", function () {
       { name: "an invalid --concurrent-runners", args: ["--concurrent-runners", "abc", "-i", "pass.spec.json"], code: 2 },
       { name: "--concurrent-runners with no value", args: ["-i", "pass.spec.json", "--concurrent-runners"], code: 2 },
       { name: "an unknown reporter", args: ["-r", "bogus", "-i", "pass.spec.json"], code: 2 },
+      { name: "a malformed --shard", args: ["--shard", "2-4", "-i", "pass.spec.json"], code: 2 },
+      { name: "a --shard index above its total", args: ["--shard", "5/4", "-i", "pass.spec.json"], code: 2 },
+      { name: "a --shard index of 0", args: ["--shard", "0/4", "-i", "pass.spec.json"], code: 2 },
       { name: "a folder as --output", args: ["-o", ".", "-i", "pass.spec.json"], code: 2 },
       { name: "an unknown install asset", args: ["install", "nope"], code: 2 },
       { name: "an unknown runtime package", args: ["install", "runtime", "nope", "--dry-run", "--cache-dir", "cc"], code: 2 },
@@ -312,6 +315,19 @@ describe("CLI contract", function () {
         expect(r.status, r.stdout + r.stderr).to.equal(2);
         expect(r.stderr).to.equal(`Error: ${failOnNeedsComparison}\n`);
         expect(r.stdout).to.equal("");
+      });
+    }
+
+    // ADR 01275.
+    for (const [value, expected] of [
+      ["2-4", "Expected `<index>/<total>`, like `2/4`."],
+      ["5/4", "Expected an index from 1 to 4."],
+      ["0/4", "Expected an index from 1 to 4."],
+    ]) {
+      it(`refuses --shard ${value} with its usage line`, function () {
+        const r = run(["-i", "pass.spec.json", "--shard", value]);
+        expect(r.status, r.stdout + r.stderr).to.equal(2);
+        expect(r.stderr).to.include(`error: option '--shard <index/total>' argument '${value}' is invalid. ${expected}\n`);
       });
     }
 

@@ -651,6 +651,27 @@ describe("Util tests", function () {
     expect(absent.concurrentRunners).to.equal(undefined);
   });
 
+  it("CLI parses --shard as `<index>/<total>` (ADR 01275)", function () {
+    expect(setArgs(["node", "runTests.js", "--shard", "2/4"]).shard).to.equal("2/4");
+    expect(setArgs(["node", "runTests.js", "--input", "."]).shard).to.equal(undefined);
+    for (const bad of ["2-4", "/4", "2/0", "abc"]) {
+      expect(() => setArgs(["node", "runTests.js", "--shard", bad]), bad).to.throw(
+        "Expected `<index>/<total>`, like `2/4`."
+      );
+    }
+    for (const bad of ["5/4", "0/4"]) {
+      expect(() => setArgs(["node", "runTests.js", "--shard", bad]), bad).to.throw("Expected an index from 1 to 4.");
+    }
+  });
+
+  it("setConfig maps --shard to config.shard, over a config value", async function () {
+    this.timeout(5000);
+    const config = await setConfig({ configPath: null, args: setArgs(["node", "runTests.js", "--shard", "3/4"]) });
+    expect(config.shard).to.equal("3/4");
+    const absent = await setConfig({ configPath: null, args: setArgs(["node", "runTests.js", "--input", "."]) });
+    expect(absent.shard).to.equal(undefined);
+  });
+
   it("setConfig maps --concurrent-runners to config.concurrentRunners", async function () {
     this.timeout(5000);
     const argsNumeric = setArgs([
