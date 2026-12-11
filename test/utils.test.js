@@ -1723,6 +1723,7 @@ describe("selectShard (ADR 01275)", function () {
         const slices = [];
         for (let index = 1; index <= total; index++) {
           const result = selectShard(specs, { index, total });
+          // Every spec here is main-phase, so the slice is all of `specs`.
           expect(result.mainCount).to.equal(result.specs.length);
           expect(result.runSpecs).to.equal(n);
           slices.push(ids(result.specs));
