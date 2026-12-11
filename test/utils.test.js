@@ -1784,6 +1784,38 @@ describe("selectShard (ADR 01275)", function () {
     }
   });
 
+  it("keys each main spec by its cwd-relative source and `specId`", function () {
+    const specs = [
+      { specId: "b", contentPath: path.resolve("docs", "b.md") },
+      { specId: "a", contentPath: path.resolve("docs", "a.md") },
+      { specId: "inline" },
+      { specId: "setup", contentPath: path.resolve("setup.md"), _phase: "beforeAll" },
+    ];
+    expect(selectShard(specs, { index: 1, total: 2 }).specKeys).to.deep.equal(["docs/a.md#a", "#inline"]);
+    expect(selectShard(specs, { index: 2, total: 2 }).specKeys).to.deep.equal(["docs/b.md#b"]);
+  });
+
+  it("keys a remote spec by its download's name", function () {
+    const copy = path.resolve("/tmp/x1/a.md");
+    const remoteFiles = new Map([[copy, path.resolve("/dl/1111_a.md")]]);
+    expect(selectShard([{ specId: "a", contentPath: copy }], { index: 1, total: 1 }, remoteFiles).specKeys).to.deep.equal([
+      "1111_a.md#a",
+    ]);
+  });
+
+  it("gives every shard the same `runKey`: the SHA-256 of the run's sorted keys", function () {
+    const specs = main(5).map((spec) => ({ ...spec, contentPath: path.resolve(spec.contentPath.slice(1)) }));
+    const all = specs.map((spec) => `${spec.contentPath.slice(process.cwd().length + 1).split(path.sep).join("/")}#${spec.specId}`).sort();
+    const expected = require("node:crypto").createHash("sha256").update(JSON.stringify(all)).digest("hex");
+    for (let index = 1; index <= 3; index++) {
+      expect(selectShard(specs, { index, total: 3 }).runKey).to.equal(expected);
+    }
+    expect(selectShard(specs.slice(1), { index: 1, total: 3 }).runKey).to.not.equal(expected);
+    expect(selectShard([], { index: 1, total: 3 }).runKey).to.equal(
+      require("node:crypto").createHash("sha256").update("[]").digest("hex")
+    );
+  });
+
   it("keeps setup and teardown specs on every shard, in place", function () {
     const specs = [
       { specId: "setup", _phase: "beforeAll" },

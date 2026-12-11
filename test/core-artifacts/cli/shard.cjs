@@ -61,6 +61,8 @@ const cases = {
   partition() {
     const dir = setup("partition");
     const ran = [];
+    const keys = [];
+    const runKeys = new Set();
     for (let index = 1; index <= 3; index++) {
       const output = `results-${index}.json`;
       const r = cli(dir, ["--shard", `${index}/3`, "-o", output]);
@@ -69,14 +71,22 @@ const cases = {
       const ids = results.specs.map((s) => s.specId);
       check(ids.includes("setup"), `shard ${index}/3 didn't run setup: ${ids}`);
       const main = ids.filter((id) => id !== "setup");
+      const { specKeys, runKey, ...counts } = results.shard;
       check(
-        JSON.stringify(results.shard) === JSON.stringify({ index, total: 3, specs: main.length, runSpecs: 5 }),
+        JSON.stringify(counts) === JSON.stringify({ index, total: 3, specs: main.length, runSpecs: 5 }),
         `shard ${index}/3 reported ${JSON.stringify(results.shard)}`
       );
+      keys.push(...specKeys);
+      runKeys.add(runKey);
       check(r.stderr.includes(`Shard \`${index}/3\`: running ${main.length} of 5 specs.`), `shard ${index}/3 stderr: ${r.stderr}`);
       ran.push(...main);
     }
     check(JSON.stringify([...ran].sort()) === JSON.stringify(MAIN), `shards ran ${ran}, not each of ${MAIN} once`);
+    // Keys name each spec by its cwd-relative file; every shard shares one runKey.
+    const expected = MAIN.map((id) => `docs/${id}.spec.json#${id}`);
+    check(JSON.stringify([...keys].sort()) === JSON.stringify(expected), `shards keyed ${keys}, not ${expected}`);
+    const hash = require("crypto").createHash("sha256").update(JSON.stringify(expected)).digest("hex");
+    check(runKeys.size === 1 && runKeys.has(hash), `shards reported runKeys ${[...runKeys]}, not ${hash}`);
   },
   // More shards than specs: the extra shard runs nothing and exits 0.
   empty() {

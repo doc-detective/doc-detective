@@ -8532,7 +8532,9 @@
             "index",
             "total",
             "specs",
-            "runSpecs"
+            "runSpecs",
+            "specKeys",
+            "runKey"
           ],
           "properties": {
             "index": {
@@ -8550,6 +8552,16 @@
             "runSpecs": {
               "type": "integer",
               "minimum": 0
+            },
+            "specKeys": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "runKey": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
             }
           }
         },
@@ -18104,7 +18116,9 @@
             "index",
             "total",
             "specs",
-            "runSpecs"
+            "runSpecs",
+            "specKeys",
+            "runKey"
           ],
           "properties": {
             "index": {
@@ -18122,6 +18136,16 @@
             "runSpecs": {
               "type": "integer",
               "minimum": 0
+            },
+            "specKeys": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "runKey": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
             }
           }
         },

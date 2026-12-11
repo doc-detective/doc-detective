@@ -921,13 +921,21 @@ import { schemas } from "../dist/index.js";
       it("should validate a report_v3 shard object and reject a malformed one", function () {
         const counts = { pass: 0, fail: 0, warning: 0, skipped: 0 };
         const summary = { specs: counts, tests: counts, contexts: counts, steps: counts };
+        const good = { index: 2, total: 4, specs: 7, runSpecs: 27, specKeys: [], runKey: "a".repeat(64) };
         const ok = validate({
           schemaKey: "report_v3",
-          object: { shard: { index: 2, total: 4, specs: 7, runSpecs: 27 }, summary, specs: [] },
+          object: { shard: { ...good, specKeys: ["docs/a.md#a"] }, summary, specs: [] },
         });
         expect(ok.valid, ok.errors).to.be.true;
 
-        for (const shard of [{ index: 0, total: 4, specs: 0, runSpecs: 1 }, { index: 1 }, "2/4"]) {
+        for (const shard of [
+          { ...good, index: 0 },
+          { index: 1 },
+          "2/4",
+          { index: 2, total: 4, specs: 7, runSpecs: 27 },
+          { ...good, runKey: "abc" },
+          { ...good, specKeys: "docs/a.md#a" },
+        ]) {
           const bad = validate({
             schemaKey: "report_v3",
             object: { shard, summary, specs: [] },
