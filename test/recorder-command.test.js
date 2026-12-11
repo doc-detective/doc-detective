@@ -486,6 +486,23 @@ describe("record command", function () {
     assert.ok(!d.state.err.includes(NO_CHANNEL), d.state.err);
   });
 
+  it("checks the locators of events that arrive during the last collection", async function () {
+    const runner = channelRunner();
+    let stopped = false;
+    const taken = [];
+    runner.execute = async (script, arg) => {
+      if (typeof script === "function") return taken.push(arg), null; // take(ref)
+      // An event arrives while the last drain runs.
+      if (stopped && script.startsWith("return window.__ddRecorder ?"))
+        runner.send({ type: "click", locator: { elementText: "Late" }, ref: "p:9", candidates: [{ elementText: "Late" }] });
+      return [];
+    };
+    runner.url = async () => runner.send(EVENTS[0]);
+    const d = deps(runner, { waitForStop: () => new Promise((r) => setTimeout(() => ((stopped = true), r()), 30)) });
+    await runRecording({ url: "http://a/", output: path.join(dir, "o.json"), quiet: true }, d);
+    assert.deepEqual(taken, ["p:9"]);
+  });
+
   it("warns that the last steps may be missing when Chrome closes", async function () {
     const runner = fakeRunner([EVENTS]);
     let closed = false;

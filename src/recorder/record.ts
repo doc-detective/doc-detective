@@ -207,7 +207,9 @@ export async function runRecording(args: RecordArgv, deps: RecordDeps = defaultD
       if (!collected)
         deps.diag(LAST_STEPS);
     }
-    take(sent.splice(0));
+    // Events that arrived during the last collection get the same check.
+    const late = sent.splice(0);
+    take(await checkLocators(runner, late).catch(() => late));
   } finally {
     stopReader.abort();
     await editor?.close();
