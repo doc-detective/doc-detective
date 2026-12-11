@@ -58,7 +58,9 @@ and can be layered on later without changing the interface. E is what this decis
 2. **Partition.** Only main-phase specs (those from `input`) are sharded. They're sorted by
    `specId`, with ties broken by the spec file's absolute path and then by its position in that
    file. The spec file is the one the spec came from, even when its `contentPath` names another page. A spec downloaded from a URL is read from a copy in a random per-run folder. Its tie
-   breaks on its download's file name instead, which every shard computes the same. Spec *i*
+   breaks on its download's file name instead, which every shard computes the same. A downloaded spec
+   with no `specId` gets one generated from its URL, not its download path, which holds the
+   machine's temp folder. Spec *i*
    (0-based) in that order goes to shard `(i mod total) + 1`. `specId` defaults to a
    value derived from the file path ([detectTests.ts](../src/core/detectTests.ts)), so the order
    doesn't depend on directory-listing order, which differs by OS.
