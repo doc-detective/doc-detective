@@ -57,7 +57,8 @@ and can be layered on later without changing the interface. E is what this decis
    shard sees the same filtered list.
 2. **Partition.** Only main-phase specs (those from `input`) are sharded. They're sorted by
    `specId`, with ties broken by the spec's absolute source path and then by its position in that
-   file. Spec *i* (0-based) in that order goes to shard `(i mod total) + 1`. `specId` defaults to a
+   file. A spec downloaded from a URL is read from a copy in a random per-run folder, so its tie
+   breaks on its download's file name instead, which every shard computes the same. Spec *i* (0-based) in that order goes to shard `(i mod total) + 1`. `specId` defaults to a
    value derived from the file path ([detectTests.ts](../src/core/detectTests.ts)), so the order
    doesn't depend on directory-listing order, which differs by OS.
 3. **Setup and teardown.** `beforeAll` and `afterAll` specs run on **every** shard, around that

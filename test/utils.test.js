@@ -1761,6 +1761,28 @@ describe("selectShard (ADR 01275)", function () {
     expect(selectShard(specs, { index: 2, total: 2 }).specs[0].contentPath).to.equal("/z.md");
   });
 
+  it("breaks a remote spec's `specId` tie by its download, not its per-run copy", function () {
+    // Each run copies a download into a random folder, so two machines can
+    // order the copies either way. The download's name is the same on both.
+    const machine = (copyA, copyB) => {
+      const remoteFiles = new Map([
+        [path.resolve(copyA), path.resolve("/dl/1111_a.md")],
+        [path.resolve(copyB), path.resolve("/dl/2222_b.md")],
+      ]);
+      const specs = [
+        { specId: "same", contentPath: copyA, source: "a" },
+        { specId: "same", contentPath: copyB, source: "b" },
+      ];
+      return [specs, remoteFiles];
+    };
+    for (const [specs, remoteFiles] of [machine("/tmp/x1/a.md", "/tmp/x2/b.md"), machine("/tmp/x9/a.md", "/tmp/x0/b.md")]) {
+      for (const order of [specs, [...specs].reverse()]) {
+        expect(selectShard(order, { index: 1, total: 2 }, remoteFiles).specs[0].source).to.equal("a");
+        expect(selectShard(order, { index: 2, total: 2 }, remoteFiles).specs[0].source).to.equal("b");
+      }
+    }
+  });
+
   it("keeps setup and teardown specs on every shard, in place", function () {
     const specs = [
       { specId: "setup", _phase: "beforeAll" },

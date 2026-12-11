@@ -237,7 +237,7 @@ async function runTestsAndReport(config: any, options: any) {
     let shard: any;
     if (resolvedTests.config?.shard) {
       const { index, total } = parseShard(resolvedTests.config.shard);
-      const selected = selectShard(selectSpecsForRun(planSpecs, resolvedTests.config), { index, total });
+      const selected = selectShard(selectSpecsForRun(planSpecs, resolvedTests.config), { index, total }, resolvedTests.config._remoteFiles);
       planSpecs = selected.mainCount === 0 ? [] : selected.specs;
       shard = { index, total, specs: selected.mainCount, runSpecs: selected.runSpecs };
     }
