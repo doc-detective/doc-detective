@@ -52,7 +52,7 @@ const fullSpec = () => {
 };
 const flushPending = () => {
   if (pending) {
-    editor.addStep(pending);
+    editor.addStep(pending, 0, { open: false });
     added++;
   }
   pending = null;
@@ -181,7 +181,7 @@ async function runAndAdd(action) {
   try {
     const { index } = await inspect({ op: "do", step: onSurface(structuredClone(action.step)) });
     const spec = await inspect({ op: "steps" });
-    editor.addStep(spec.tests[0].steps[index]);
+    editor.addStep(spec.tests[0].steps[index], 0, { open: false });
     syncSurfaceTags(spec.tests[0].steps);
     status(`Added: ${action.title}.`);
     element = locator = target = chosen = null;
@@ -251,7 +251,7 @@ async function poll() {
     const nav = state.events.filter((e) => e.type === "navigate").at(-1);
     if (nav) url = nav.url;
     const steps = eventsToSteps(events);
-    while (added < steps.length - 1) editor.addStep(steps[added++]);
+    while (added < steps.length - 1) editor.addStep(steps[added++], 0, { open: false });
     pending = steps.length > added ? steps[steps.length - 1] : null;
     if (state.pick && state.pick.id !== lastPick) {
       lastPick = state.pick.id;
@@ -368,7 +368,7 @@ function renderChosen(action) {
   else
     $("add").onclick = () => {
       flushPending();
-      editor.addStep(structuredClone(action.step));
+      editor.addStep(structuredClone(action.step), 0, { open: false });
       show("tabSteps");
       status(`Added: ${action.title}.`);
     };

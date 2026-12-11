@@ -52,7 +52,7 @@ Importing it defines the `<dd-test-editor>` custom element. Its styles live in i
 |---|---|---|
 | `spec` | property | The spec being edited, a `spec_v3` object. Setting it re-renders. Default `{"tests":[{"steps":[]}]}`. |
 | `pick` | boolean attribute | Shows **Pick on the page** beside each element locator. |
-| `addStep(step, test = 0)` | method | Appends a step to a test and opens it. |
+| `addStep(step, test = 0, { open = true } = {})` | method | Appends a step to a test. Opens it unless `open` is `false`. |
 | `validate()` | method | Returns `{ valid, errors }`, each error `{ path, message }`. |
 | `change` | event | After every edit. `detail` is `{ spec, valid }`. |
 | `pickrequest` | event | **Pick on the page** was pressed. `detail` is `{ path, resolve }`; call `resolve(locator)` with the picked element's locator. |
@@ -138,6 +138,10 @@ With the Recorder window:
   which only the window's URL carries. Any other API request gets `403`.
 - The page window takes the left 60% of the screen, and the Recorder window the right 40%. Both
   are in the same Chrome session.
+- Steps the Recorder adds, recorded or added from the inspector, arrive collapsed, one summary
+  line each, such as `Click “Save”`. A step opens only when the user opens it, so the list stays
+  in view while recording. A step from the editor's own **Add a step** opens, to be filled in.
+- The steps column fills the window's width, up to `72rem`.
 - **Save** validates the spec against `spec_v3`, writes it to `--output`, and ends the
   recording. An empty spec shows `Couldn't save: the test has no steps.` An invalid one shows
   `Couldn't save: the test isn't valid. <first schema error>.`

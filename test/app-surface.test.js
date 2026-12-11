@@ -26,6 +26,7 @@ import {
   startAppSurface,
   buildAppLocator,
   findAppElement,
+  findAppElements,
   closeAppSurface,
   teardownAppSession,
   createAppServerPool,
@@ -1038,7 +1039,7 @@ describe("startAppSurface", function () {
     // Readiness success: waitUntil.find resolves -> surface registers.
     const readyDriver = {
       async deleteSession() {},
-      $: async () => ({ async waitForExist() {} }),
+      $: async () => ({ async waitForExist() {}, async isExisting() { return true; } }),
     };
     const okSession = preflighted();
     const ok = await startAppSurface({
@@ -1066,6 +1067,9 @@ describe("startAppSurface", function () {
       $: async () => ({
         async waitForExist() {
           throw new Error("nope");
+        },
+        async isExisting() {
+          return false;
         },
       }),
     };
@@ -1798,7 +1802,7 @@ describe("startAppSurface", function () {
 
 describe("findAppElement / closeAppSurface / teardownAppSession", function () {
   it("findAppElement returns the element or a criteria-naming error", async function () {
-    const element = { async waitForExist() {} };
+    const element = { async waitForExist() {}, async isExisting() { return true; } };
     const found = await findAppElement({
       driver: { $: async () => element },
       criteria: { elementText: "Save" },
@@ -1810,6 +1814,9 @@ describe("findAppElement / closeAppSurface / teardownAppSession", function () {
         $: async () => ({
           async waitForExist() {
             throw new Error("nope");
+          },
+          async isExisting() {
+            return false;
           },
         }),
       },
@@ -1858,6 +1865,185 @@ describe("findAppElement / closeAppSurface / teardownAppSession", function () {
     });
     assert.match(broken.error, /App driver error/);
     assert.match(broken.error, /invalid session id/);
+  });
+
+  // ADR 01275: regex and normalized text resolve against the page source.
+  // A driver whose elements exist when `exists(selector)` says so. Records
+  // every selector and page-source read.
+  function sourceDriver(xml, exists) {
+    const driver = {
+      selectors: [],
+      sourceReads: 0,
+      async getPageSource() {
+        driver.sourceReads += 1;
+        return typeof xml === "function" ? xml() : xml;
+      },
+      async $(selector) {
+        driver.selectors.push(selector);
+        return {
+          selector,
+          async waitForExist() {
+            if (!exists(selector)) throw new Error("not found");
+          },
+          async isExisting() {
+            return exists(selector);
+          },
+        };
+      },
+      async $$(selector) {
+        driver.selectors.push(selector);
+        return exists(selector) ? [{ selector }, { selector }] : [];
+      },
+    };
+    return driver;
+  }
+
+  const calc = (name) =>
+    `<?xml version="1.0"?><Window Name="Calculator"><Text AutomationId="CalculatorResults" Name="${name}" /><Button AutomationId="num3Button" Name="Three" /></Window>`;
+
+  it("matches a regex elementText against the Windows Name", async function () {
+    const driver = sourceDriver(calc("Display is 3"), (s) => s.includes('@Name="Display is 3"'));
+    const found = await findAppElement({
+      driver,
+      criteria: { elementId: "CalculatorResults", elementText: "/is 3$/" },
+      timeout: 0,
+      platform: "windows",
+    });
+    assert.ok(found.element, found.error);
+    assert.equal(found.element.selector, '//*[@AutomationId="CalculatorResults" and @Name="Display is 3"]');
+  });
+
+  it("matches a regex elementId and elementAria name", async function () {
+    const driver = sourceDriver(calc("Display is 3"), (s) => s.includes('@AutomationId="num3Button"'));
+    const found = await findAppElement({
+      driver,
+      criteria: { elementId: "/^num\\d/", elementAria: "/^Thr/" },
+      timeout: 0,
+      platform: "windows",
+    });
+    assert.ok(found.element, found.error);
+    assert.equal(found.element.selector, '//*[@AutomationId="num3Button" and @Name="Three"]');
+  });
+
+  it("ignores invisible format characters in exact text", async function () {
+    const raw = "Display is ‭1‬";
+    const driver = sourceDriver(calc(raw), (s) => s.includes(`@Name="${raw}"`));
+    const found = await findAppElement({
+      driver,
+      criteria: { elementId: "CalculatorResults", elementText: "Display is 1" },
+      timeout: 0,
+      platform: "windows",
+    });
+    assert.ok(found.element, found.error);
+    assert.equal(found.element.selector, `//*[@AutomationId="CalculatorResults" and @Name="${raw}"]`);
+  });
+
+  it("regex tests the value without invisible format characters", async function () {
+    const raw = "Display is ‭12‬";
+    const driver = sourceDriver(calc(raw), (s) => s.includes(`@Name="${raw}"`));
+    const found = await findAppElement({
+      driver,
+      criteria: { elementText: "/^Display is 12$/" },
+      timeout: 0,
+      platform: "windows",
+    });
+    assert.ok(found.element, found.error);
+  });
+
+  it("collapses whitespace in exact text, as web find does", async function () {
+    const driver = sourceDriver(calc("Display  is\n3"), (s) => s.includes('@Name="Display  is\n3"'));
+    const found = await findAppElement({
+      driver,
+      criteria: { elementText: "Display is 3" },
+      timeout: 0,
+      platform: "windows",
+    });
+    assert.ok(found.element, found.error);
+  });
+
+  it("decodes XML entities in the page source", async function () {
+    const driver = sourceDriver(calc("A &amp; B &#x202D;7&#x202C;"), (s) => s.includes('@Name="A & B ‭7‬"'));
+    const found = await findAppElement({ driver, criteria: { elementText: "A & B 7" }, timeout: 0 });
+    assert.ok(found.element, found.error);
+  });
+
+  it("keeps a raw-matching plain text find off the page source", async function () {
+    const driver = sourceDriver(calc("Display is 3"), (s) => s.includes('@Name="Display is 3"'));
+    const found = await findAppElement({ driver, criteria: { elementText: "Display is 3" }, timeout: 0 });
+    assert.ok(found.element, found.error);
+    assert.equal(driver.sourceReads, 0);
+  });
+
+  it("keeps a lone exact elementId on its fast path", async function () {
+    const driver = sourceDriver(calc("x"), () => true);
+    const found = await findAppElement({ driver, criteria: { elementId: "num3Button" }, timeout: 0 });
+    assert.ok(found.element, found.error);
+    assert.deepEqual(driver.selectors, ["~num3Button"]);
+    assert.equal(driver.sourceReads, 0);
+  });
+
+  it("polls the page source until the text appears", async function () {
+    let reads = 0;
+    const driver = sourceDriver(
+      () => calc(++reads > 2 ? "Display is 9" : "Display is 0"),
+      (s) => s.includes('@Name="Display is 9"')
+    );
+    const found = await findAppElement({ driver, criteria: { elementText: "/9$/" }, timeout: 3000 });
+    assert.ok(found.element, found.error);
+    assert.ok(reads >= 3);
+  });
+
+  it("says what text the element with that id has when the text misses", async function () {
+    const xml =
+      '<Window><Text AutomationId="statusLabel" Name="Signed in as kitt" /></Window>';
+    const driver = sourceDriver(xml, () => false);
+    const found = await findAppElement({
+      driver,
+      criteria: { elementId: "statusLabel", elementText: "Signed in as kittens" },
+      timeout: 0,
+    });
+    assert.match(found.error, /^Couldn't find an element matching/);
+    assert.match(found.error, /The element with `elementId` `statusLabel` has the text "Signed in as kitt"\.$/);
+  });
+
+  it("reports a regex miss without a literal pattern locator", async function () {
+    const driver = sourceDriver(calc("Display is 3"), () => false);
+    const found = await findAppElement({ driver, criteria: { elementText: "/^nope$/" }, timeout: 0 });
+    assert.match(found.error, /^Couldn't find an element matching/);
+    assert.doesNotMatch(found.error, /@Name="\/\^nope\$\/"/);
+  });
+
+  it("maps macOS text to title, label, and value", async function () {
+    const xml = '<XCUIElementTypeApplication><XCUIElementTypeStaticText label="Total: 42" /></XCUIElementTypeApplication>';
+    const driver = sourceDriver(xml, (s) => s.includes('@label="Total: 42"'));
+    const found = await findAppElement({ driver, criteria: { elementText: "/Total/" }, timeout: 0, platform: "mac" });
+    assert.ok(found.element, found.error);
+    assert.equal(found.element.selector, '//*[@title="Total: 42" or @label="Total: 42" or @value="Total: 42"]');
+  });
+
+  // Android runs in unit tests only: no emulator on the development host.
+  it("maps Android text and resource-id", async function () {
+    const xml =
+      '<hierarchy><android.widget.TextView resource-id="com.x:id/total" text="Total: 42" content-desc="" /></hierarchy>';
+    const driver = sourceDriver(xml, (s) => s.includes('@resource-id="com.x:id/total"'));
+    const found = await findAppElement({
+      driver,
+      criteria: { elementId: "/:id\\/total$/", elementText: "/^Total/" },
+      timeout: 0,
+      platform: "android",
+    });
+    assert.ok(found.element, found.error);
+    assert.equal(found.element.selector, '//*[@resource-id="com.x:id/total" and @text="Total: 42"]');
+  });
+
+  it("findAppElements returns every match through the same resolution", async function () {
+    const driver = sourceDriver(calc("Display is 3"), (s) => s.includes('@Name="Display is 3"'));
+    const found = await findAppElements({ driver, criteria: { elementText: "/is 3/" }, platform: "windows" });
+    assert.equal(found.elements.length, 2);
+    const none = await findAppElements({ driver, criteria: { elementText: "/zzz/" }, platform: "windows" });
+    assert.deepEqual(none.elements, []);
+    const bad = await findAppElements({ driver, criteria: { selector: "#css" }, platform: "windows" });
+    assert.match(bad.error, /CSS selectors/);
   });
 
   it("closeAppSurface deregisters and ends the session idempotently", async function () {
