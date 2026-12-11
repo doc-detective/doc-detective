@@ -283,6 +283,7 @@ const APPIUM_READY_POLL_MS = 50;
 export {
   runSpecs,
   runViaApi,
+  shardSpecs,
   emptyReport,
   getRunner,
   useEffectiveStep,
@@ -1552,12 +1553,16 @@ function shardSpecs(specs: any[], config: any): { specs: any[]; shard?: any; emp
     }
     return { specs: [], shard, empty: true };
   }
-  log(config, "info", `Shard \`${index}/${total}\`: running ${shard.specs} of ${n(shard.runSpecs)}.`);
+  // A run the filters emptied gets their warning instead.
+  if (specs.length > 0) log(config, "info", `Shard \`${index}/${total}\`: running ${shard.specs} of ${n(shard.runSpecs)}.`);
   return { specs: selected.specs, shard };
 }
 
-// Run specifications via API.
-async function runViaApi({ resolvedTests, apiKey, config = {} }: { resolvedTests: any; apiKey: any; config?: any }): Promise<any> {
+type Sharded = { specs: any[]; shard?: any; empty?: boolean };
+
+// Run specifications via API. `sharded` is runTests' shardSpecs result, so the
+// slice isn't computed, or announced, twice.
+async function runViaApi({ resolvedTests, apiKey, config = {}, sharded: presharded }: { resolvedTests: any; apiKey: any; config?: any; sharded?: Sharded }): Promise<any> {
   const axios = await loadAxios();
   // Apply specFilter / testFilter before sending. Without this the API run
   // path silently ignores --test / --spec, since the orchestration server
@@ -1566,6 +1571,7 @@ async function runViaApi({ resolvedTests, apiKey, config = {} }: { resolvedTests
   const filtersActive =
     (Array.isArray(runConfig?.specFilter) && runConfig.specFilter.length > 0) ||
     (Array.isArray(runConfig?.testFilter) && runConfig.testFilter.length > 0);
+  if (presharded?.empty) return { ...emptyReport(), shard: presharded.shard };
   if (filtersActive) {
     const filteredSpecs = selectSpecsForRun(resolvedTests?.specs ?? [], runConfig);
     if (filteredSpecs.length === 0) {
@@ -1578,7 +1584,7 @@ async function runViaApi({ resolvedTests, apiKey, config = {} }: { resolvedTests
     }
     resolvedTests = { ...resolvedTests, specs: filteredSpecs };
   }
-  const sharded = shardSpecs(resolvedTests?.specs ?? [], runConfig);
+  const sharded = presharded ?? shardSpecs(resolvedTests?.specs ?? [], runConfig);
   if (sharded.empty) return { ...emptyReport(), shard: sharded.shard };
   if (sharded.shard) resolvedTests = { ...resolvedTests, specs: sharded.specs };
 
@@ -1683,7 +1689,7 @@ async function runViaApi({ resolvedTests, apiKey, config = {} }: { resolvedTests
  *    specs: [ { specId, description, contentPath, result, tests: [ { testId, description, contentPath, result, contexts: [ { platform, browser, result, steps: [...] } ] } ] } ]
  *  }
  */
-async function runSpecs({ resolvedTests }: { resolvedTests: any }) {
+async function runSpecs({ resolvedTests, sharded: presharded }: { resolvedTests: any; sharded?: Sharded }) {
   const config: any = resolvedTests.config;
   // Run-level wall clock, scoped to the EXECUTION phase — detection,
   // resolution, and JIT dependency installs happen in runTests before this
@@ -1700,6 +1706,7 @@ async function runSpecs({ resolvedTests }: { resolvedTests: any }) {
     (Array.isArray(config?.specFilter) && config.specFilter.length > 0) ||
     (Array.isArray(config?.testFilter) && config.testFilter.length > 0);
   const filtered = selectSpecsForRun(resolvedTests.specs, config);
+  if (presharded?.empty) return { ...emptyReport(runStart), shard: presharded.shard };
   if (filtersActive && filtered.length === 0) {
     log(
       config,
@@ -1715,7 +1722,8 @@ async function runSpecs({ resolvedTests }: { resolvedTests: any }) {
   }
   // Shard after filtering (ADR 01275), before anything sizes the run, so the
   // worker pool, warm-up, and Appium pool see only this shard's slice.
-  const sharded = shardSpecs(filtered, config);
+  // runTests passes the slice it already took for its preflight.
+  const sharded = presharded ?? shardSpecs(filtered, config);
   if (sharded.empty) return { ...emptyReport(runStart), shard: sharded.shard };
   const specs = sharded.specs;
 

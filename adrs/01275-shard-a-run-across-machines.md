@@ -65,9 +65,11 @@ and can be layered on later without changing the interface. E is what this decis
    shard's slice, with the phase barriers of [ADR 01000](01000-gate-advanced-ordering-under-concurrent-runners.md).
    This changes their meaning from "once per run" to "once per shard" when sharding is on. Test-level
    `before` and `after` steps travel with their test, so they're unaffected.
-4. **Concurrency.** Sharding happens before the worker pool is built. `concurrentRunners`, warm-up,
-   recording and native-app serialization, and Appium pool sizing all apply to the shard's slice
-   only. N shards × M runners run at most N × M contexts at once, M per machine.
+4. **Provisioning and concurrency.** Sharding happens once, right after resolution and filtering,
+   before browser detection, the runtime preflight (npm packages and browser installs), and the
+   worker pool. A shard installs only what its own slice needs, and an empty shard installs nothing.
+   `concurrentRunners`, warm-up, recording and native-app serialization, and Appium pool sizing all
+   apply to the shard's slice only. N shards × M runners run at most N × M contexts at once, M per machine.
 5. **Empty shard.** If the filtered run has specs but this shard's slice is empty (more shards than
    specs), the shard runs nothing, not even `beforeAll` or `afterAll`. It prints a skip notice and
    exits `0`. If the filtered run has no specs before sharding, the existing contract holds: exit
