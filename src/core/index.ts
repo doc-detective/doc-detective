@@ -200,7 +200,9 @@ async function runTestsAndReport(config: any, options: any) {
   // browser detection, the plan, and the runtime preflight see only this
   // shard's slice (ADR 01275). The runners reuse this result. The copy keeps
   // non-enumerable bookkeeping such as `_qualifiedFiles`.
-  let sharded: { specs: any[]; shard?: any; empty?: boolean } | undefined;
+  let sharded:
+    | { specs: any[]; shard?: { index: number; total: number; specs: number; runSpecs: number }; empty?: boolean }
+    | undefined;
   if (resolvedTests.config?.shard) {
     sharded = shardSpecs(selectSpecsForRun(resolvedTests.specs, resolvedTests.config), resolvedTests.config);
     resolvedTests = Object.defineProperties({}, Object.getOwnPropertyDescriptors(resolvedTests));
