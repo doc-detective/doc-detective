@@ -127,6 +127,8 @@ repos.
 | The slice is empty but the run isn't | stderr | ``Skipped: shard `4/4` got no specs, because the run has 3 specs for 4 shards.`` | `0` |
 | `--shard` isn't `<index>/<total>` | stderr | ``error: option '--shard <index/total>' argument '2-4' is invalid. Expected `<index>/<total>`, like `2/4`.`` | `2` |
 | `--shard` index is 0 or above total | stderr | ``error: option '--shard <index/total>' argument '5/4' is invalid. Expected an index from 1 to 4.`` | `2` |
+| `--shard` index or total above 9007199254740991 | stderr | ``error: option '--shard <index/total>' argument '1/9007199254740992' is invalid. Expected whole numbers up to 9007199254740991.`` | `2` |
+| Config `shard` index or total above 9007199254740991 | stderr | ``Couldn't start the run: `shard` must use whole numbers up to 9007199254740991, not `1/9007199254740992`.`` | `2` |
 | Config `shard` index above total | stderr | ``Couldn't start the run: `shard` index 5 is above its total, 4. Set `shard` to a value from `1/4` to `4/4`.`` | `2` |
 | Config `shard` malformed | stderr | The existing config-validation error for a `pattern` mismatch on `shard`. | `2` |
 

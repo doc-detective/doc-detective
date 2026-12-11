@@ -1695,6 +1695,14 @@ describe("parseShard (ADR 01275)", function () {
     );
   });
 
+  it("throws a Couldn't message for numbers past the safe-integer range", function () {
+    for (const value of ["9007199254740993/9007199254740992", `1/${"9".repeat(309)}`]) {
+      expect(() => parseShard(value), value).to.throw(
+        `Couldn't start the run: \`shard\` must use whole numbers up to 9007199254740991, not \`${value}\`.`
+      );
+    }
+  });
+
   it("throws a Couldn't message for a malformed value", function () {
     for (const value of ["2-4", "0/4", "/4", "", 2]) {
       expect(() => parseShard(value), JSON.stringify(value)).to.throw(/^Couldn't start the run: `shard` must be `<index>\/<total>`/);

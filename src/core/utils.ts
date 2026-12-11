@@ -1423,6 +1423,12 @@ function parseShard(value: unknown): { index: number; total: number } {
   }
   const index = Number(match[1]);
   const total = Number(match[2]);
+  // Past this, distinct values round to the same number.
+  if (!Number.isSafeInteger(index) || !Number.isSafeInteger(total)) {
+    throw new Error(
+      `Couldn't start the run: \`shard\` must use whole numbers up to ${Number.MAX_SAFE_INTEGER}, not \`${value}\`.`
+    );
+  }
   if (index > total) {
     throw new Error(
       `Couldn't start the run: \`shard\` index ${index} is above its total, ${total}. Set \`shard\` to a value from \`1/${total}\` to \`${total}/${total}\`.`

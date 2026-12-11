@@ -323,6 +323,8 @@ describe("CLI contract", function () {
       ["2-4", "Expected `<index>/<total>`, like `2/4`."],
       ["5/4", "Expected an index from 1 to 4."],
       ["0/4", "Expected an index from 1 to 4."],
+      ["9007199254740993/9007199254740992", "Expected whole numbers up to 9007199254740991."],
+      [`1/${"9".repeat(309)}`, "Expected whole numbers up to 9007199254740991."],
     ]) {
       it(`refuses --shard ${value} with its usage line`, function () {
         const r = run(["-i", "pass.spec.json", "--shard", value]);
