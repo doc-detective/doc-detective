@@ -48,7 +48,7 @@ BREAKING CHANGE: The --legacy flag is no longer supported.
 
 ## Tests on pull requests
 
-To give quick feedback, a pull request runs its tests on Ubuntu only. It runs only the test files that import the code you changed. A change to shared code, such as a test helper, a schema, or most of the test runner, runs every test file. Every merge to `main` runs the full set before it releases anything: every test on Ubuntu, Windows, and macOS, and the iOS and Android fixtures. A failure there blocks the release.
+To give quick feedback, a pull request runs its tests on Ubuntu only. It runs only the test files that import the code you changed. A change to shared code, such as a test helper, a schema, or most of the test runner, runs every test file. Before each release, the release workflow runs the full set: every test on Ubuntu, Windows, and macOS, and the iOS and Android fixtures. A failure there blocks the release.
 
 If your change could behave differently on another platform, ask a maintainer in a comment on your pull request to add one of these labels. Adding or removing one re-runs the tests.
 
