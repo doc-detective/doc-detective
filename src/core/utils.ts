@@ -1510,7 +1510,7 @@ function shardRunKey(keys: string[], digests: string[] = []): string {
 // agree. A file that can't be read has none.
 function specFileDigest(file: string): string {
   try {
-    const text = fs.readFileSync(file, "utf8").replace(/^﻿/, "").replace(/\r\n/g, "\n");
+    const text = fs.readFileSync(file, "utf8").replace(/^\uFEFF/, "").replace(/\r\n/g, "\n");
     return crypto.createHash("sha256").update(text).digest("hex");
   } catch {
     return "";
