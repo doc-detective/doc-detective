@@ -222,7 +222,7 @@ describe("mergeShardResults", function () {
     });
 
     it("refuses an index outside 1 to the total, and a total below 1", function () {
-      for (const [index, total] of [[0, 3], [4, 3], [1, 0]]) {
+      for (const [index, total] of [[0, 3], [4, 3], [1, 0], [0, 0]]) {
         const reports = set();
         Object.assign(reports[1].shard, { index, total });
         throwsMessage(

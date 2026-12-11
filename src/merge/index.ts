@@ -24,9 +24,25 @@ function resultFiles(paths: string[]): string[] {
   });
 }
 
+// A file system error's cause, in words.
+const READ_CAUSES: Record<string, string> = {
+  EISDIR: "it's a folder, not a file",
+  EACCES: "permission was denied",
+  EPERM: "permission was denied",
+  ENOENT: "it doesn't exist",
+  EMFILE: "too many files are open",
+};
+
 function readResults(file: string): any {
+  let text: string;
   try {
-    return JSON.parse(fs.readFileSync(file, "utf8"));
+    text = fs.readFileSync(file, "utf8");
+  } catch (error: any) {
+    const cause = READ_CAUSES[error?.code] ?? "the file system refused to read it";
+    throw new Error(`Couldn't read \`${file}\`: ${cause}.`);
+  }
+  try {
+    return JSON.parse(text);
   } catch {
     throw new Error(`Couldn't read \`${file}\`: it isn't valid JSON.`);
   }
@@ -55,7 +71,11 @@ export async function mergeHandler(paths: string[], argv: Record<string, any>) {
   const runDir = getRunOutputDir(config, { create: false });
   const merged = mergeShardResults(files.map(readResults), {
     paths: files,
-    warn: (message) => logLevelEnabled("warning", config) && diag(message),
+    // Shown at `error` too: under `--fail-on new` it explains why the gate
+    // changed, as finishRun keeps its all-skipped message.
+    warn: (message) => {
+      if (logLevelEnabled("error", config)) diag(message);
+    },
     runDir,
   });
   // The checks passed, so the merged run gets its folder. The run folder

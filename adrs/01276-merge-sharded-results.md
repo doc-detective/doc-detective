@@ -118,6 +118,7 @@ does for ``Couldn't start the run``.
 | Success | stderr | ``Merged 4 of 4 shards: 27 specs, 25 passed, 2 failed.`` | per results |
 | No paths | stderr | commander's missing-argument error for `<paths...>` | `2` |
 | A path doesn't exist or isn't JSON | stderr | ``Couldn't read `<abs path>`: it doesn't exist.`` / ``…: it isn't valid JSON.`` | `2` |
+| A file can't be read | stderr | ``Couldn't read `<abs path>`: <cause>.`` The cause is in words: ``it's a folder, not a file``, ``permission was denied``, ``too many files are open``, or ``the file system refused to read it``. Only a parse failure says ``it isn't valid JSON``. | `2` |
 | A folder holds no `.json` files | stderr | ``Couldn't merge results: `<abs dir>` has no `.json` files.`` | `2` |
 | A file isn't sharded results | stderr | ``Couldn't merge results: `<abs path>` isn't a sharded results file. Run with `--shard` to make one.`` | `2` |
 | An index or total is out of range | stderr | ``Couldn't merge results: `<abs path>` reports shard `5/4`, but a shard's index runs from 1 to its total, and the total is at least 1.`` | `2` |
@@ -128,7 +129,7 @@ does for ``Couldn't start the run``.
 | `runKey` differs | stderr | ``Couldn't merge results: `<abs a>` and `<abs b>` come from different runs (different specs, checkout, or config).`` | `2` |
 | A spec in two shards | stderr | ``Couldn't merge results: spec `<source>#<specId>` ran in shards 1 and 3.`` The key names the spec's `specId` and its file. | `2` |
 | Specs don't add up to the run | stderr | ``Couldn't merge results: the shards' specs don't add up to their run. Merge every shard's results from the same run.`` | `2` |
-| Comparisons disagree | stderr | ``Warning: the shards compared against different earlier runs, so the merged results have no comparison.`` | per results |
+| Comparisons disagree | stderr | ``Warning: the shards compared against different earlier runs, so the merged results have no comparison.`` Shown at `-l error` too, because under `--fail-on new` it explains the gate. | per results |
 
 #### Output
 
