@@ -1568,6 +1568,7 @@ function shardSpecs(specs: any[], config: any): ShardResult {
   };
   const n = (count: number) => `${count} spec${count === 1 ? "" : "s"}`;
   if (shard.specs === 0 && shard.runSpecs > 0) {
+    // Not logLevelEnabled: this line survives `-q`, like a verdict.
     if (config.logLevel !== "silent") {
       diag(`Skipped: shard \`${index}/${total}\` got no specs, because the run has ${n(shard.runSpecs)} for ${total} shards.`);
     }
