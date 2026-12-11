@@ -205,7 +205,11 @@ async function runTestsAndReport(config: any, options: any) {
   // shard's slice (ADR 01275). The runners reuse this result. The copy keeps
   // non-enumerable bookkeeping such as `_qualifiedFiles`.
   let sharded:
-    | { specs: any[]; shard?: { index: number; total: number; specs: number; runSpecs: number }; empty?: boolean }
+    | {
+        specs: any[];
+        shard?: { index: number; total: number; specs: number; runSpecs: number; specKeys: string[]; runKey: string };
+        empty?: boolean;
+      }
     | undefined;
   if (resolvedTests.config?.shard) {
     sharded = shardSpecs(selectSpecsForRun(resolvedTests.specs, resolvedTests.config), resolvedTests.config);

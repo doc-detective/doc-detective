@@ -17275,6 +17275,14 @@ export interface Report {
      * Main-phase specs in the whole filtered run, across all shards. `beforeAll` and `afterAll` specs aren't counted.
      */
     runSpecs: number;
+    /**
+     * One key per main-phase spec this shard ran, the same on every machine: `<source>#<specId>`. `<source>` is a local spec's path relative to the working directory, with `/` separators, or a downloaded spec's download file name. It's empty for a spec with no file.
+     */
+    specKeys: string[];
+    /**
+     * The whole filtered run's identity: the hex SHA-256 of the JSON array of every shard's `specKeys`, sorted. Every shard of one run reports the same value. A different checkout, config, or filter gives a different one.
+     */
+    runKey: string;
   };
   /**
    * The shard set that `doc-detective merge` combined into this report. Absent from a single run. System-populated.
