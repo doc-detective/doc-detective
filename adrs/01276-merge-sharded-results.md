@@ -35,8 +35,8 @@ How do N shard results become one result that is provably the whole run?
 
 ## Decision Outcome
 
-Chosen option: **A**. Each shard already records `index`, `total`, its own spec count and the whole
-run's spec count (`runSpecs`), which is exactly what a completeness check needs, with no service.
+Chosen option: **A**. Each shard already records `index`, `total`, its own spec count, and the whole
+run's spec count (`runSpecs`). That's exactly what a completeness check needs, with no service.
 B gives a test table but no Doc Detective report and no completeness check. C needs infrastructure
 and a network path between CI jobs.
 
@@ -44,9 +44,9 @@ and a network path between CI jobs.
 
 1. **Inputs.** Each argument is a results file, or a folder whose `*.json` files (not recursive) are
    all read. Arguments combine. Order doesn't matter: shards are ordered by `shard.index`.
-2. **Checks, all before writing anything.** Every file is a sharded result; all files agree on
-   `total` and `runSpecs`; each index 1 to `total` appears exactly once; no main-phase `specId`
-   appears in two shards; and the shards' `shard.specs` add up to `runSpecs`. Any failure is exit `2`
+2. **Checks, all before writing anything.** Every file is a sharded result, and all files agree on
+   `total` and `runSpecs`. Each index 1 to `total` appears exactly once. No main-phase `specId`
+   appears in two shards. The shards' `shard.specs` add up to `runSpecs`. Any failure is exit `2`
    with nothing written. Results don't record a spec's phase, so a `specId` present in every shard
    that ran specs is taken to be `beforeAll` or `afterAll`. A main spec duplicated into every such
    shard therefore isn't caught by the overlap check.
