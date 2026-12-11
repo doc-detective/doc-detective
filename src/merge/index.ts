@@ -60,10 +60,10 @@ function countLine(summary: any): string {
   const s = summary?.specs ?? {};
   const total = (s.pass ?? 0) + (s.fail ?? 0) + (s.warning ?? 0) + (s.skipped ?? 0);
   const parts = [
-    s.pass && `${s.pass} passed`,
-    s.fail && `${s.fail} failed`,
-    s.warning && `${s.warning} with warnings`,
-    s.skipped && `${s.skipped} skipped`,
+    s.pass > 0 && `${s.pass} passed`,
+    s.fail > 0 && `${s.fail} failed`,
+    s.warning > 0 && `${s.warning} with warnings`,
+    s.skipped > 0 && `${s.skipped} skipped`,
   ].filter(Boolean);
   return [`${total} spec${total === 1 ? "" : "s"}`, ...parts].join(", ");
 }
