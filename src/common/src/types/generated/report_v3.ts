@@ -17256,6 +17256,60 @@ export interface Report {
    */
   specs: Specification[];
   /**
+   * The slice of the run this report covers, when `shard` was set. Absent from an unsharded run. System-populated.
+   */
+  shard?: {
+    /**
+     * This shard's 1-based index, from `shard`.
+     */
+    index: number;
+    /**
+     * The number of shards in the set, from `shard`.
+     */
+    total: number;
+    /**
+     * Main-phase specs this shard ran. `beforeAll` and `afterAll` specs aren't counted.
+     */
+    specs: number;
+    /**
+     * Main-phase specs in the whole filtered run, across all shards. `beforeAll` and `afterAll` specs aren't counted.
+     */
+    runSpecs: number;
+    /**
+     * One key per main-phase spec this shard ran, the same on every machine: `<source>#<specId>`. `<source>` is the spec file's path relative to the working directory, with `/` separators, or a downloaded spec's download file name. It's the file the spec came from, even when the spec's `contentPath` names another page. It's empty for a spec with no file.
+     */
+    specKeys: string[];
+    /**
+     * The content digest of each spec in `specKeys`, in the same order: the hex SHA-256 of the spec file's text as the run parsed it, with a leading byte-order mark dropped and CRLF line endings read as LF, so every machine's checkout of one file gives the same digest. It's empty for a spec with no file, or one whose file couldn't be read. Its key still names that file, so `runKey` still differs from a readable copy's.
+     */
+    specDigests: string[];
+    /**
+     * The whole filtered run's identity: the hex SHA-256 of the JSON array of `[key, digest]` pairs, from every shard's `specKeys` and `specDigests`, sorted. It covers which main-phase specs the run has, by source and `specId`, and each spec file's content. Every shard of one run reports the same value. It doesn't cover the config: `configKey` does.
+     */
+    runKey: string;
+    /**
+     * The run's config identity: the hex SHA-256 of its settled config, keys sorted, leaving out the keys that differ by shard or machine without changing what a spec does (`shard`, `output`, `outputDir`, `reporters`, `compareTo`, `failOn`, `exitOnFail`, `dryRun`, `logLevel`, `debug`, `telemetry`, `hints`, `autoUpdate`, `cacheDir`, `concurrentRunners`, `configId`, `configPath`, `environment`, and internal keys). Paths under the working directory count relative to it. Every shard of one run reports the same value; `doc-detective merge` refuses shards that don't.
+     */
+    configKey: string;
+  };
+  /**
+   * The shard set that `doc-detective merge` combined into this report. Absent from a single run. System-populated.
+   */
+  shards?: {
+    /**
+     * The number of shards in the set.
+     */
+    total: number;
+    /**
+     * The indexes of the merged shards, in order.
+     */
+    merged: number[];
+    /**
+     * Main-phase specs in the whole run, across all shards.
+     */
+    runSpecs: number;
+  };
+  /**
    * Results of the run's inline warm phase — the always-on, best-effort provisioning pass (dependency installs, device boots, session probes) performed between test resolution and test execution. A failed task never gates the run; the per-context paths retry or skip with their normal semantics. Absent when the run ended before the phase (for example, when no specs matched). System-populated.
    */
   warm?: {
@@ -17403,6 +17457,10 @@ export interface Specification {
    * Why this spec had its outcome. Doc Detective populates it. You never set it yourself.
    */
   resultDescription?: string;
+  /**
+   * The shard that ran this spec, in results that `doc-detective merge` combined. Absent from a single run. System-populated.
+   */
+  shardIndex?: number;
   /**
    * Total time this specification's tests took, in milliseconds: the sum of the per-test durations. A sum rather than a wall-clock span, because this spec's contexts share a concurrent pool with every other spec's. Present only in test results. System-populated.
    */
