@@ -136,3 +136,17 @@ describe("fixtures.yml platform inputs (ADR 01269)", function () {
     assert.match(step.run, /sleep 60/);
   });
 });
+
+describe("fixtures-debug.yml can debug a PR's split legs (ADR 01269)", function () {
+  it("takes a split input, off by default, and passes it to both selector calls", function () {
+    const wf = parseYaml(
+      fs.readFileSync(path.join(process.cwd(), ".github", "workflows", "fixtures-debug.yml"), "utf8")
+    );
+    const input = wf.on.workflow_dispatch.inputs.split;
+    assert.equal(input.type, "boolean");
+    assert.equal(input.default, false);
+    const step = wf.jobs.select.steps.find((s) => s.id === "pick");
+    assert.match(String(step.env.SPLIT), /inputs\.split/);
+    assert.equal((step.run.match(/--legs-(ios|rest) "\$\{scope\[@\]\}"/g) || []).length, 2);
+  });
+});
