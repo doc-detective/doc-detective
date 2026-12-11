@@ -21,7 +21,7 @@ export async function runStdio({
       let request: any;
       try {
         // Windows PowerShell 5.1 pipes start with a byte order mark.
-        request = JSON.parse(line.replace(/^﻿/, ""));
+        request = JSON.parse(line.replace(/^\uFEFF/, ""));
       } catch {
         write({ id: null, ok: false, message: "Couldn't read the request: it isn't JSON." });
         continue;

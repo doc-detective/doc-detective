@@ -111,9 +111,9 @@ const cases = {
     check(same(suggested?.result?.locator, { elementText: HEADING }), "suggest recommends the heading's text");
     check(Array.isArray(suggested?.result?.groups), "suggest lists the actions");
     const done = await s.ask({ op: "do", step: { find: suggested.result.locator } });
+    const { status: doneStatus, index, url, title, ...rest } = done?.result ?? {};
     check(
-      same(done?.result, { status: "PASS", index: 1, url: URL, title: done?.result?.title }) &&
-        typeof done.result.title === "string",
+      doneStatus === "PASS" && index === 1 && url === URL && typeof title === "string" && same(rest, {}),
       "do runs the step, keeps it after the goTo, and says where the page is"
     );
     check((await stepCount(s)) === 2, "steps holds the goTo and the find");
@@ -176,8 +176,9 @@ const cases = {
   async addFalse() {
     const s = await web();
     const response = await s.ask({ op: "do", step: { find: { elementText: HEADING } }, add: false });
+    const { status: tryStatus, url, title, ...rest } = response?.result ?? {};
     check(
-      same(response?.result, { status: "PASS", url: URL, title: response?.result?.title }),
+      tryStatus === "PASS" && url === URL && typeof title === "string" && same(rest, {}),
       "the step runs, with no index"
     );
     check((await stepCount(s)) === 1, "the step isn't kept");
