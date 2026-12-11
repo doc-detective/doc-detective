@@ -147,6 +147,7 @@
     "c8": "^12.0.0",
     "chai": "^6.3.0",
     "conventional-changelog-conventionalcommits": "^9.3.1",
+    "depcheck": "^1.4.7",
     "esbuild": "^0.28.2",
     "express": "^5.3.0",
     "husky": "^9.1.7",
@@ -157,10 +158,5 @@
     "semver": "^7.8.6",
     "sinon": "^22.1.0",
     "typescript": "^7.0.2"
-  },
-  "overrides": {
-    "glob@<14.0.6": "^14.0.9",
-    "minimatch@>=7 <11.0.10": "^11.0.12",
-    "css-what@<8.1.0": "^8.1.0"
   }
 }
