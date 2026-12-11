@@ -297,6 +297,41 @@ GitHub discards the checkout when the job ends. To keep the reports, upload them
 
 `if: always()` uploads the files even when a failing test fails the job. `upload-artifact` treats files in a folder whose name starts with `.` as hidden and skips them by default, so set `include-hidden-files: true` to upload the run folder. Upload the run folder with `junit.xml`, because its [attachments](/docs/ci/reporters-and-artifacts#read-the-junit-report) are relative to that file.
 
+## Split a run across machines
+
+[`concurrentRunners`](/reference/schemas/config) runs tests side by side on one machine. When one machine isn't enough, split the run into shards: each job in a matrix runs one slice of the specs with `--shard <index>/<total>`, and together the jobs run every spec once.
+
+```yaml title=".github/workflows/doc-detective.yml"
+jobs:
+  doc-tests:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false  # Let every shard finish, so you see every failure.
+      matrix:
+        shard: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npx doc-detective --shard ${{ matrix.shard }}/4 --output results/shard-${{ matrix.shard }}.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: doc-detective-shard-${{ matrix.shard }}
+          path: results/
+```
+
+How shards split the run:
+
+- Doc Detective applies `--spec` and `--test` filters first, then sorts the matching specs by `specId` and deals them out in turn. Every shard computes the same split, so the jobs don't need to talk to each other.
+- A spec never splits: all its tests run on the same shard.
+- `beforeAll` and `afterAll` specs run on **every** shard, because each shard is its own machine. Setup that must happen exactly once, such as seeding a shared database, belongs in a job that runs before the matrix.
+- A shard that gets no specs, because the matrix has more shards than the run has specs, prints `Skipped: shard 4/4 got no specs, because the run has 3 specs for 4 shards.` and exits `0`. If the run has no specs at all, every shard exits `2`, so a wrong `--input` path still fails the build.
+- Each shard's results cover its slice only. They carry a `shard` object with the shard's `index` and `total`, the number of specs it ran, and `runSpecs`, the number in the whole run. The run passes when every shard job passes.
+
+You can also set the shard in config, as `"shard": "2/4"`. The flag overrides it.
+
 ## Tests are code
 
 Running Doc Detective on a repository runs that repository's tests, the same way `npm test` runs its test suite. Tests can run shell commands, run code, and send HTTP requests. That's true of inline tests in your docs and of standalone spec files alike. Anyone who can change your tests can change what your workflow runs.
