@@ -37,7 +37,7 @@ using System.Web.Script.Serialization;
 using System.Windows.Automation;
 
 public static class DocDetectiveWindowsRecorder {
-  class Item { public string Kind; public int X, Y; public string Key; public AutomationElement El; public string Value; public Dictionary<string, object> Cmd; }
+  class Item { public string Kind; public int X, Y; public string Key; public long Fg; public AutomationElement El; public string Value; public Dictionary<string, object> Cmd; }
 
   static readonly BlockingCollection<Item> queue = new BlockingCollection<Item>();
   static readonly JavaScriptSerializer json = new JavaScriptSerializer();
@@ -45,7 +45,7 @@ public static class DocDetectiveWindowsRecorder {
   static HashSet<long> windows = new HashSet<long>();
   static readonly HashSet<long> elevatedReported = new HashSet<long>();
   static bool paused, selfElevated;
-  static AutomationElement focused;   // the focused element when it's in the surface, else null
+  static AutomationElement focused;   // the surface element that last had focus, null before any did
   static string lastValue;
   static int? focusLength;   // the field's length when it took focus, sent once as `before`
   static AutomationPropertyChangedEventHandler valueHandler;
@@ -69,6 +69,7 @@ public static class DocDetectiveWindowsRecorder {
   [DllImport("user32.dll")] static extern bool PostThreadMessage(uint t, uint m, IntPtr w, IntPtr l);
   [DllImport("user32.dll")] static extern IntPtr SetThreadDpiAwarenessContext(IntPtr c);
   [DllImport("user32.dll")] static extern IntPtr WindowFromPoint(POINT p);
+  [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
   [DllImport("user32.dll")] static extern IntPtr GetAncestor(IntPtr h, uint flags);
   [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
   [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr h, StringBuilder s, int n);
@@ -136,7 +137,7 @@ public static class DocDetectiveWindowsRecorder {
       string error = null;
       try {
         if (it.Kind == "click") OnClick(it.X, it.Y);
-        else if (it.Kind == "key") OnKey(it.Key);
+        else if (it.Kind == "key") OnKey(it.Key, it.Fg);
         else if (it.Kind == "focus") OnFocus(it.El, it.Value);
         else if (it.Kind == "change") OnChange(it.El);
       } catch (ElementNotAvailableException e) { error = e.GetType().Name;
@@ -174,6 +175,17 @@ public static class DocDetectiveWindowsRecorder {
           foreach (var h in (IEnumerable)list) set.Add(Convert.ToInt64(h));
         windows = set;
         return false;
+      // Test seam: handles a focus event for the window `handle` names, as a notification's web
+      // content raises one on GitHub's Windows runner while the keyboard stays put.
+      case "focus":
+        object target;
+        if (cmd.TryGetValue("handle", out target)) {
+          try {
+            var it = Focus(AutomationElement.FromHandle(new IntPtr(Convert.ToInt64(target))));
+            OnFocus(it.El, it.Value);
+          } catch (Exception) { }
+        }
+        return false;
       case "pause": paused = true; return false;
       case "resume": paused = false; return false;
       case "stop": return true;
@@ -203,10 +215,13 @@ public static class DocDetectiveWindowsRecorder {
     Emit(Obj("event", "click", "x", x, "y", y, "element", Describe(el)));
   }
 
-  static void OnKey(string key) {
+  static void OnKey(string key, long foreground) {
     if (paused) return;
-    // Queue order puts every earlier focus change before this key, so `focused` is the element
-    // that had focus when the key went down. Null when focus is outside the surface.
+    // A key that went to another app: dropped. `foreground` is the root window in front when the
+    // key went down.
+    if (!windows.Contains(foreground)) return;
+    // Queue order puts every earlier focus change before this key, so `focused` is the surface
+    // element that last had focus when the key went down. Null before any did.
     if (focused == null) return;
     try { CatchUp(); } catch (Exception) { }   // the text the key submits, before the key
     Emit(Obj("event", "key", "key", key, "element", Describe(focused)));
@@ -226,6 +241,16 @@ public static class DocDetectiveWindowsRecorder {
     // Windows can raise focus twice for one change. A repeat keeps the field's baseline, so
     // text typed since the first one still counts as typed.
     if (el != null && focused != null && Automation.Compare(el, focused)) return;
+    // Focus outside the surface keeps the field watched. Other windows raise focus events while
+    // the keyboard stays in the field (a notification's web content on GitHub's Windows runner),
+    // and dropping the field there lost its typing. Keys outside the surface are dropped by the
+    // foreground check in OnKey, and the field's own value is all that's read.
+    bool inSurface = false;
+    try { inSurface = el != null && InSurface(el); } catch (Exception) { }
+    if (!inSurface) {
+      try { CatchUp(); } catch (Exception) { }
+      return;
+    }
     if (focused != null) {
       try { CatchUp(); } catch (Exception) { }   // the field's text before focus moves on
       try {
@@ -234,7 +259,6 @@ public static class DocDetectiveWindowsRecorder {
       } catch (Exception) { }
       focused = null;
     }
-    if (el == null || !InSurface(el)) return;
     focused = el;
     // Unread at the event: it came before the surface's windows were known, or the read failed.
     lastValue = el.Current.IsPassword ? null : value ?? ReadValue(el);
@@ -339,7 +363,7 @@ public static class DocDetectiveWindowsRecorder {
         if (c >= 0 && ((int)w == 0x0100 || (int)w == 0x0104) /* WM_KEYDOWN, WM_SYSKEYDOWN */) {
           int vk = Marshal.ReadInt32(l);
           string key = vk == 0x0D ? "Enter" : vk == 0x09 ? "Tab" : vk == 0x1B ? "Escape" : null;
-          if (key != null) queue.Add(new Item { Kind = "key", Key = key });
+          if (key != null) queue.Add(new Item { Kind = "key", Key = key, Fg = GetAncestor(GetForegroundWindow(), GA_ROOT).ToInt64() });
         }
         return CallNextHookEx(IntPtr.Zero, c, w, l);
       };

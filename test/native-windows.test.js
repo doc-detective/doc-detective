@@ -227,6 +227,39 @@ describe("native Windows capture (ADR 01272)", function () {
       }
     });
 
+    // GitHub's Windows runner raises focus events for a notification's web content while the
+    // keyboard stays in the recorded field. The field keeps being watched, so its typing and the
+    // Enter that follows still count. The helper's `focus` test command stands in for that event
+    // (a real one can't be raised from outside the foreground). 500 ms after the field's click
+    // arrives, it focuses the other Character Map: after the driver raises the field's focus
+    // again (400 ms), before it types (700 ms).
+    it("keeps the field when another window raises a focus event and the keyboard stays put", async function () {
+      this.timeout(90000);
+      const setup = await ps("start", charmap);
+      pids.push(setup.pidA, setup.pidB);
+      if (!setup.ok) this.skip(); // another window covers the test windows
+      const events = [];
+      let helper;
+      const spawnKeep = (cmd, args, opts) => (helper = nodeSpawn(cmd, args, opts));
+      const onEvent = (e) => {
+        events.push(e);
+        if (e.event === "click" && e.element && e.element.id === "104")
+          setTimeout(() => helper.stdin.write(JSON.stringify({ command: "focus", handle: setup.hwndB }) + "\n"), 500);
+      };
+      const cap = startWindowsCapture({ handles: [setup.hwndA], onEvent, spawn: spawnKeep });
+      await cap.ready;
+      const acts = await ps("act", JSON.stringify(setup));
+      await new Promise((r) => setTimeout(r, 1500));
+      await cap.stop();
+      assert.ok(acts.foreground, "Character Map should be in front before typing");
+      const inputs = events.filter((e) => e.event === "input" && e.element && e.element.id === "104");
+      assert.ok(inputs.length, `no input in the field: ${JSON.stringify({ acts, events })}`);
+      assert.equal(inputs.at(-1).value, acts.value);
+      assert.equal(inputs[0].before, trimmed(acts.prefill).length);
+      const key = events.find((e) => e.event === "key");
+      assert.equal(key && key.element && key.element.id, "104", JSON.stringify(events));
+    });
+
     it("records a click and typing in Character Map, and nothing from another window", async function () {
       this.timeout(90000);
       const setup = await ps("start", charmap);

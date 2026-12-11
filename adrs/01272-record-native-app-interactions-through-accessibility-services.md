@@ -118,8 +118,8 @@ are physical screen pixels on Windows and device pixels on Android.
             "id":"com.android.settings:id/password_entry",
             "bounds":{"x":63,"y":980,"width":954,"height":147}}}
 
-// Enter, Tab, or Escape only. `element` is the focused element, or null when nothing in the
-// surface has focus.
+// Enter, Tab, or Escape only, pressed in the surface. `element` is the focused element (Windows:
+// the surface element that last had focus), or null when nothing in the surface has had focus.
 {"event":"key","key":"Enter","element":{"role":"Edit","name":"Characters to copy :","text":"!abc","id":"104",
                                         "bounds":{"x":820,"y":1180,"width":600,"height":34}}}
 
@@ -173,6 +173,12 @@ driver, NovaWindows, already runs on PowerShell and UI Automation, so nothing ne
     the focus change comes up there can already hold the typing, which then never counts as
     typed.
   - The length leaves out a trailing CR or LF, as the value does.
+  - A focus change to another window keeps the field watched. Other windows raise focus events
+    while the keyboard stays in the field. GitHub's Windows runner does it for a notification's
+    web content, and dropping the field there lost its typing. A key reports only when a surface
+    window was in front as it went down.
+  - Stop queues behind the helper's pending events. The helper is killed only after 15 s with no
+    output, so a backlogged helper drains instead of losing the typing that Enter reads.
   - A `type` step on a Windows app surface presses `$DELETE$` and `$BACKSPACE$`: NovaWindows
     presses the WebDriver key code points it gets in the typed text. Other `$KEY$` tokens are
     still refused there.
