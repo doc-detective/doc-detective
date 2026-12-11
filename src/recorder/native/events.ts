@@ -18,5 +18,8 @@ export type HelperEvent =
   | { event: "input"; value: string; element: NativeElement; password?: undefined; before?: number }
   | { event: "input"; password: true; element: NativeElement; value?: undefined; before?: number }
   | { event: "key"; key: "Enter" | "Tab" | "Escape"; element: NativeElement | null }
+  // Android: a drag. `direction` is the finger's, as the swipe step reads it;
+  // `distance` its travel as a fraction of the screen along that axis.
+  | { event: "swipe"; direction: "up" | "down" | "left" | "right"; distance: number }
   | { event: "elevated"; window: string }
   | { event: "error"; message: string };

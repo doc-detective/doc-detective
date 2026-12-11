@@ -95,6 +95,10 @@ export function createEventConverter({ find, tree = () => [], surface, keys = tr
       }
       return { type: "input", locator, value, before };
     }
+    if (event.event === "swipe") {
+      const tag = surface?.();
+      return { type: "swipe", direction: event.direction, distance: event.distance, ...(tag ? { surface: tag } : {}), at: now() };
+    }
     if (event.event === "key") {
       if (!keys) return null;
       const at = now();
