@@ -156,6 +156,7 @@ export {
   phaseOf,
   parseShard,
   selectShard,
+  shardRunKey,
   shouldFailRun,
   runExitCode,
   summarizeSchemaErrors,
@@ -1465,12 +1466,28 @@ function selectShard(
       compare(source(a.spec), source(b.spec)) ||
       a.position - b.position
   );
-  const mine = new Set(main.filter((_, i) => i % shard.total === shard.index - 1).map(({ spec }) => spec));
+  const dealt = main.filter((_, i) => i % shard.total === shard.index - 1);
+  const mine = new Set(dealt.map(({ spec }) => spec));
+  // A spec's key is the same on every machine: its source relative to the
+  // working directory, or its download's name, then `#` and its specId.
+  const key = (spec: any) => {
+    const local = source(spec);
+    const rel = path.isAbsolute(local) ? path.relative(process.cwd(), local).split(path.sep).join("/") : local;
+    return `${rel}#${spec?.specId ?? ""}`;
+  };
   return {
     specs: specs.filter((spec) => phaseOf(spec) !== "main" || mine.has(spec)),
     mainCount: mine.size,
     runSpecs: main.length,
+    specKeys: dealt.map(({ spec }) => key(spec)),
+    runKey: shardRunKey(main.map(({ spec }) => key(spec))),
   };
+}
+
+// A sharded run's identity (ADR 01275): the hex SHA-256 of the JSON array of
+// its main specs' keys, sorted. Every shard of one run computes the same value.
+function shardRunKey(keys: string[]): string {
+  return crypto.createHash("sha256").update(JSON.stringify([...keys].sort())).digest("hex");
 }
 
 // The exitOnFail gate. Keys on summary.specs.fail — the roll-up equivalent of

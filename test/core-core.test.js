@@ -5,6 +5,7 @@ import { loadHeavyDep } from "../dist/runtime/loader.js";
 import assert from "node:assert/strict";
 import path from "node:path";
 import os from "node:os";
+import crypto from "node:crypto";
 import { freezeAllowanceMs } from "./freeze-allowance.js";
 
 const artifactPath = path.resolve("./test/core-artifacts");
@@ -3903,6 +3904,9 @@ describe("Sharding a run", function () {
   };
   const shell = (specId) => ({ specId, tests: [{ testId: `${specId}-test`, steps: [{ runShell: "echo ok" }] }] });
   const mainIds = (result) => result.specs.map((s) => s.specId).filter((id) => !["setup", "teardown"].includes(id));
+  // The counts; `specKeys` and `runKey` are checked on their own.
+  const counts = ({ specKeys, runKey, ...rest }) => rest;
+  const hashOf = (keys) => crypto.createHash("sha256").update(JSON.stringify([...keys].sort())).digest("hex");
 
   beforeEach(function () {
     dir = fs.mkdtempSync(path.join(os.tmpdir(), "dd-shard-"));
@@ -3916,21 +3920,29 @@ describe("Sharding a run", function () {
     const beforeAll = [write("setup.json", shell("setup"))];
     const afterAll = [write("teardown.json", shell("teardown"))];
     const seen = [];
+    const keys = [];
+    const runKeys = new Set();
     for (const shard of ["1/2", "2/2"]) {
       const result = await runTests({ ...quiet, input, beforeAll, afterAll, shard });
+      keys.push(...result.shard.specKeys);
+      runKeys.add(result.shard.runKey);
       const ids = result.specs.map((s) => s.specId);
       assert.equal(ids[0], "setup");
       assert.equal(ids[ids.length - 1], "teardown");
-      assert.deepEqual(result.shard, { index: Number(shard[0]), total: 2, specs: mainIds(result).length, runSpecs: 5 });
+      assert.deepEqual(counts(result.shard), { index: Number(shard[0]), total: 2, specs: mainIds(result).length, runSpecs: 5 });
       seen.push(...mainIds(result));
     }
     assert.deepEqual(seen.sort(), ["a", "b", "c", "d", "e"]);
+    // Each main spec's key once, and one run identity: the hash of them all.
+    const rel = (id) => `${path.relative(process.cwd(), path.join(dir, `${id}.spec.json`)).split(path.sep).join("/")}#${id}`;
+    assert.deepEqual(keys.sort(), ["a", "b", "c", "d", "e"].map(rel).sort());
+    assert.deepEqual([...runKeys], [hashOf(keys)]);
   });
 
   it("applies spec filters before sharding", async function () {
     const input = ["api-1", "api-2", "api-3", "ui-1"].map((id) => write(`${id}.spec.json`, shell(id)));
     const result = await runTests({ ...quiet, input, specFilter: ["^api"], shard: "3/3" });
-    assert.deepEqual(result.shard, { index: 3, total: 3, specs: 1, runSpecs: 3 });
+    assert.deepEqual(counts(result.shard), { index: 3, total: 3, specs: 1, runSpecs: 3 });
     assert.deepEqual(mainIds(result), ["api-3"]);
   });
 
@@ -3950,7 +3962,10 @@ describe("Sharding a run", function () {
       process.stderr.write = original;
     }
     assert.deepEqual(result.specs, []);
-    assert.deepEqual(result.shard, { index: 2, total: 2, specs: 0, runSpecs: 1 });
+    assert.deepEqual(counts(result.shard), { index: 2, total: 2, specs: 0, runSpecs: 1 });
+    assert.deepEqual(result.shard.specKeys, []);
+    const full = await runTests({ ...quiet, input, beforeAll, shard: "1/2" });
+    assert.equal(result.shard.runKey, full.shard.runKey);
     assert.ok(
       lines.join("").includes("Skipped: shard `2/2` got no specs, because the run has 1 spec for 2 shards."),
       lines.join("")
@@ -3965,7 +3980,9 @@ describe("Sharding a run", function () {
     const { runExitCode } = await import("../dist/core/utils.js");
     assert.equal(runExitCode(result, {}), 2);
     // Sharded results always carry `shard`, even when filters left nothing.
-    assert.deepEqual(result.shard, { index: 1, total: 2, specs: 0, runSpecs: 0 });
+    assert.deepEqual(counts(result.shard), { index: 1, total: 2, specs: 0, runSpecs: 0 });
+    assert.deepEqual(result.shard.specKeys, []);
+    assert.equal(result.shard.runKey, hashOf([]));
   });
 
   it("leaves `shard` out of an unsharded run", async function () {
@@ -3977,7 +3994,7 @@ describe("Sharding a run", function () {
   it("reports the shard in a dry run's plan", async function () {
     const input = ["a", "b", "c"].map((id) => write(`${id}.spec.json`, shell(id)));
     const plan = await runTests({ ...quiet, input, shard: "1/2", dryRun: true });
-    assert.deepEqual(plan.shard, { index: 1, total: 2, specs: 2, runSpecs: 3 });
+    assert.deepEqual(counts(plan.shard), { index: 1, total: 2, specs: 2, runSpecs: 3 });
     assert.deepEqual(plan.specs.map((s) => s.specId), ["a", "c"]);
   });
 
@@ -4006,7 +4023,7 @@ describe("Sharding a run", function () {
     const input = [write("b.spec.json", browserSpec("b"))];
     const installs = [];
     const result = await runTests({ ...quiet, input, shard: "2/2" }, { installRuntime: async (packages) => installs.push(packages) });
-    assert.deepEqual(result.shard, { index: 2, total: 2, specs: 0, runSpecs: 1 });
+    assert.deepEqual(counts(result.shard), { index: 2, total: 2, specs: 0, runSpecs: 1 });
     assert.deepEqual(installs, []);
   });
 
@@ -4014,7 +4031,7 @@ describe("Sharding a run", function () {
     const input = [write("a.spec.json", shell("a"))];
     const beforeAll = [write("setup.json", shell("setup"))];
     const plan = await runTests({ ...quiet, input, beforeAll, specFilter: ["^setup$"], shard: "1/2", dryRun: true });
-    assert.deepEqual(plan.shard, { index: 1, total: 2, specs: 0, runSpecs: 0 });
+    assert.deepEqual(counts(plan.shard), { index: 1, total: 2, specs: 0, runSpecs: 0 });
     assert.deepEqual(plan.specs.map((s) => s.specId), ["setup"]);
   });
 

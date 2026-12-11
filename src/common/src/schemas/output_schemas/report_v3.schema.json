@@ -148791,7 +148791,9 @@
         "index",
         "total",
         "specs",
-        "runSpecs"
+        "runSpecs",
+        "specKeys",
+        "runKey"
       ],
       "properties": {
         "index": {
@@ -148813,6 +148815,18 @@
           "type": "integer",
           "minimum": 0,
           "description": "Main-phase specs in the whole filtered run, across all shards. `beforeAll` and `afterAll` specs aren't counted."
+        },
+        "specKeys": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "One key per main-phase spec this shard ran, the same on every machine: `<source>#<specId>`. `<source>` is a local spec's path relative to the working directory, with `/` separators, or a downloaded spec's download file name. It's empty for a spec with no file."
+        },
+        "runKey": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$",
+          "description": "The whole filtered run's identity: the hex SHA-256 of the JSON array of every shard's `specKeys`, sorted. Every shard of one run reports the same value. A different checkout, config, or filter gives a different one."
         }
       }
     },

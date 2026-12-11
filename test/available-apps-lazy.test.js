@@ -211,7 +211,9 @@ describe("lazy available-apps detection", function () {
       });
       const probed = chdir.getCalls().length;
       sinon.restore();
-      assert.deepEqual(results.shard, { index: 2, total: 2, specs: 0, runSpecs: 1 });
+      const { specKeys, runKey, ...counts } = results.shard;
+      assert.deepEqual(counts, { index: 2, total: 2, specs: 0, runSpecs: 1 });
+      assert.deepEqual(specKeys, []);
       assert.equal(probed, 0, "browser detection ran for an empty shard");
     } finally {
       if (saved !== undefined) process.env.DOC_DETECTIVE_API = saved;

@@ -42,6 +42,7 @@ import {
   phaseOf,
   parseShard,
   selectShard,
+  shardRunKey,
   findFreePort,
   runConcurrent,
   runResourceAware,
@@ -1543,7 +1544,7 @@ function emptyReport(runStart = Date.now()) {
 function filteredOutShard(config: any, presharded?: Sharded) {
   if (presharded?.shard) return { shard: presharded.shard };
   if (!config?.shard) return {};
-  return { shard: { ...parseShard(config.shard), specs: 0, runSpecs: 0 } };
+  return { shard: { ...parseShard(config.shard), specs: 0, runSpecs: 0, specKeys: [], runKey: shardRunKey([]) } };
 }
 
 // This shard's slice of already-filtered specs (ADR 01275). Unsharded, the
@@ -1553,7 +1554,14 @@ function shardSpecs(specs: any[], config: any): { specs: any[]; shard?: any; emp
   if (!config?.shard) return { specs };
   const { index, total } = parseShard(config.shard);
   const selected = selectShard(specs, { index, total }, config._remoteFiles);
-  const shard = { index, total, specs: selected.mainCount, runSpecs: selected.runSpecs };
+  const shard = {
+    index,
+    total,
+    specs: selected.mainCount,
+    runSpecs: selected.runSpecs,
+    specKeys: selected.specKeys,
+    runKey: selected.runKey,
+  };
   const n = (count: number) => `${count} spec${count === 1 ? "" : "s"}`;
   if (shard.specs === 0 && shard.runSpecs > 0) {
     if (config.logLevel !== "silent") {
