@@ -134,7 +134,10 @@ export function passwordVariables(spec: any): string[] {
   const names: string[] = [];
   for (const test of spec?.tests || [])
     for (const step of test?.steps || [])
-      for (const key of [].concat(step?.type?.keys ?? [])) {
+      // `type` may be its keys alone: a string or an array.
+      for (const key of [].concat(
+        (step?.type && typeof step.type === "object" && !Array.isArray(step.type) ? step.type.keys : step?.type) ?? []
+      )) {
         const m = typeof key === "string" ? /^\$([A-Z0-9_]*PASSWORD[A-Z0-9_]*)$/.exec(key) : null;
         if (m && !names.includes(m[1])) names.push(m[1]);
       }

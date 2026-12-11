@@ -29,7 +29,7 @@ function fakeAppSession({ element, name = "charmap" } = {}) {
     name,
     appId: "C:\\Windows\\System32\\charmap.exe",
     driver: {
-      $: async () => element ?? { async waitForExist() {} },
+      $: async () => element ?? { async waitForExist() {}, async isExisting() { return true; } },
       async saveScreenshot(p) {
         fs.writeFileSync(p, PNG_1X1);
       },
@@ -45,6 +45,9 @@ describe("findElement app-surface branch", function () {
     let clicked = 0;
     const element = {
       async waitForExist() {},
+      async isExisting() {
+        return true;
+      },
       async getText() {
         return "Select";
       },
@@ -240,6 +243,9 @@ describe("windows app left-clicks use the UIA Invoke pattern (ADR 01036)", funct
     const element = {
       elementId: "el-1",
       async waitForExist() {},
+      async isExisting() {
+        return true;
+      },
       async getText() {
         return "Open Dialog";
       },
@@ -317,6 +323,9 @@ describe("app window selectors: find/type wiring (ADR 01036)", function () {
   it("windows: find resolves a window by title and acts in it (sticky root)", async function () {
     const okElement = {
       async waitForExist() {},
+      async isExisting() {
+        return true;
+      },
       async getText() {
         return "OK";
       },
@@ -372,6 +381,9 @@ describe("app window selectors: find/type wiring (ADR 01036)", function () {
   it("mac: find scopes the locator under the selected window element", async function () {
     const bodyElement = {
       async waitForExist() {},
+      async isExisting() {
+        return true;
+      },
       async getText() {
         return "Body";
       },
@@ -442,6 +454,9 @@ describe("app window selectors: find/type wiring (ADR 01036)", function () {
     const typed = [];
     const inputElement = {
       async waitForExist() {},
+      async isExisting() {
+        return true;
+      },
       async click() {},
       async addValue(text) {
         typed.push(text);
@@ -516,6 +531,9 @@ describe("app-surface platform column selection (A2)", function () {
           selectors.push(sel);
           return {
             async waitForExist() {},
+            async isExisting() {
+              return true;
+            },
             async click() {},
             async addValue() {},
           };
@@ -564,6 +582,9 @@ describe("typeKeys app-surface branch", function () {
     const typed = [];
     const element = {
       async waitForExist() {},
+      async isExisting() {
+        return true;
+      },
       async click() {},
       async addValue(v) {
         typed.push(v);
