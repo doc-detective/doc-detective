@@ -246,7 +246,7 @@ describe("appGestures: key maps", function () {
 describe("appGestures: android", function () {
   const android = APP_GESTURES.android;
 
-  // ADR 01276: centered on the surface, like iOS. swipeGesture started a
+  // ADR 01280: centered on the surface, like iOS. swipeGesture started a
   // downward swipe at the area's top edge, in Chrome's toolbar, which opened
   // the tab switcher instead of scrolling the page.
   it("directional swipe is a touch drag centered on the surface", async function () {
@@ -336,7 +336,7 @@ describe("appGestures: android", function () {
     assert.ok(call.args.percent > 0 && call.args.percent <= 1);
   });
 
-  // ADR 01276: Chrome's web content scrolls while scrollGesture reports false.
+  // ADR 01280: Chrome's web content scrolls while scrollGesture reports false.
   const sourceDriver = (sources) => {
     const driver = makeFakeDriver({
       executeResults: { "mobile: scrollGesture": false },
@@ -355,7 +355,7 @@ describe("appGestures: android", function () {
     assert.equal(more, false);
   });
 
-  // ADR 01276: a gesture over the window lands on an open on-screen keyboard,
+  // ADR 01280: a gesture over the window lands on an open on-screen keyboard,
   // which swallows it, so the page under it never moves.
   const keyboardDriver = (shown) => {
     const driver = makeFakeDriver({ executeResults: { "mobile: scrollGesture": true } });

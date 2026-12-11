@@ -1,5 +1,5 @@
 // Opens a URL in Chrome on every running emulator, past Chrome's first-run
-// screens, for apps-android/android-chrome-webview.spec.json (ADR 01276).
+// screens, for apps-android/android-chrome-webview.spec.json (ADR 01280).
 //
 //   node test/core-artifacts/apps-android/open-in-chrome.cjs <url>
 //

@@ -1,4 +1,4 @@
-// Browser-side capture for the recorder (ADR 01269).
+// Browser-side capture for the recorder (ADR 01278).
 //
 // Runs in the page: the `record` CLI command injects it over WebDriver
 // (`execute`), and the browser extension's content script is generated from
@@ -87,7 +87,7 @@ export function installRecorder(emit?: (event: any) => void, checked = false): v
   // Every locator that finds the element, with how many elements the page
   // itself finds by it when the event happens (0: the page can't tell), in the
   // recorder's order of preference (ADR 01270). The CLI recounts them with the
-  // runner's find, skipping any that matched more than one here (ADR 01269).
+  // runner's find, skipping any that matched more than one here (ADR 01278).
   const candidates = (el: Element) => {
     const found: { kind: string; locator: Record<string, any>; matches: number }[] = [];
     const tag = el.tagName.toLowerCase();

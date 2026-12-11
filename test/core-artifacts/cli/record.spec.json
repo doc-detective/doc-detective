@@ -1,6 +1,6 @@
 {
   "specId": "cli-record",
-  "description": "`doc-detective record <url>` (ADR 01269). Each test runs one case of cli/record.cjs, which runs the real CLI in .tmp/rec/<case>/ against the 8092 test server and stops the recording right after the page opens. Recording opens headed Chrome, and falls back to headless where no display is available.",
+  "description": "`doc-detective record <url>` (ADR 01278). Each test runs one case of cli/record.cjs, which runs the real CLI in .tmp/rec/<case>/ against the 8092 test server and stops the recording right after the page opens. Recording opens headed Chrome, and falls back to headless where no display is available.",
   "tests": [
     {
       "testId": "record-save",

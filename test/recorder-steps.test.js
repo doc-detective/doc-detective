@@ -1,4 +1,4 @@
-// eventsToSteps: raw recorder events -> v3 steps (ADR 01269).
+// eventsToSteps: raw recorder events -> v3 steps (ADR 01278).
 import assert from "node:assert/strict";
 
 let eventsToSteps;

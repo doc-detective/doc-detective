@@ -39,7 +39,7 @@ import {
   APP_DRIVER_PLATFORMS,
 } from "../dist/core/tests/appSurface.js";
 
-describe("android buildCapabilities appWaitActivity (ADR 01276)", function () {
+describe("android buildCapabilities appWaitActivity (ADR 01280)", function () {
   const build = (descriptor) =>
     APP_DRIVER_PLATFORMS.android.buildCapabilities(descriptor, descriptor.app, {});
 
@@ -118,7 +118,7 @@ describe("classifyNativeSelector", function () {
     );
   });
 
-  it("classifies absolute positional XPaths (the recorder's /*/… form) as XPath (ADR 01276)", function () {
+  it("classifies absolute positional XPaths (the recorder's /*/… form) as XPath (ADR 01280)", function () {
     assert.equal(classifyNativeSelector("/*/*[1]/*[2]"), "xpath");
     assert.equal(classifyNativeSelector("/hierarchy/android.widget.FrameLayout"), "xpath");
   });
@@ -292,7 +292,7 @@ describe("buildUiAutomator2Locator", function () {
     });
   });
 
-  it("maps a lone bare elementId to a resource-id XPath matching it exactly or as a package-scoped short name (ADR 01276)", function () {
+  it("maps a lone bare elementId to a resource-id XPath matching it exactly or as a package-scoped short name (ADR 01280)", function () {
     // The `id` strategy auto-prefixes the app package, so a WebView element's
     // bare resource-id (`username-input`) never matched. The XPath matches the
     // bare id and still matches the short form of a native `pkg:id/name`.
@@ -1905,7 +1905,7 @@ describe("findAppElement / closeAppSurface / teardownAppSession", function () {
     assert.match(broken.error, /invalid session id/);
   });
 
-  // ADR 01275: regex and normalized text resolve against the page source.
+  // ADR 01279: regex and normalized text resolve against the page source.
   // A driver whose elements exist when `exists(selector)` says so. Records
   // every selector and page-source read.
   function sourceDriver(xml, exists) {

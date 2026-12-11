@@ -142,7 +142,7 @@ function xpathLiteral(value: string): string {
   return `concat(${parts})`;
 }
 
-// A field value as the locator builders take it: one value, or (ADR 01275)
+// A field value as the locator builders take it: one value, or (ADR 01279)
 // every raw value a page-source pass resolved it to.
 type FieldValue = string | string[];
 
@@ -404,7 +404,7 @@ function buildUiAutomator2Locator(criteria: {
 
   // A lone resource-id: a `pkg:id/name` uses the `id` strategy as-is. A bare
   // one can't: `id` prefixes the app package, which never matches a WebView
-  // element's bare id (ADR 01276). Match it exactly, or as a native id's
+  // element's bare id (ADR 01280). Match it exactly, or as a native id's
   // short name (what the prefix used to match).
   if (typeof resourceId === "string" && predicates.length === 1 && !tag) {
     if (resourceId.includes(":id/")) return { strategy: "id", value: resourceId };
@@ -475,7 +475,7 @@ interface AppDriverPlatform {
   // where @text and @content-desc are distinct attributes that can co-occur.
   nameFieldsCollide: boolean;
   // The page-source attributes `buildLocator` compares each field kind
-  // against (ADR 01275): text is elementText, name is elementAria's name, id
+  // against (ADR 01279): text is elementText, name is elementAria's name, id
   // is elementId/elementTestId.
   sourceAttributes: { text: string[]; name: string[]; id: string[] };
   // Descriptor fields this platform's driver cannot honor — FAIL with the
@@ -619,7 +619,7 @@ export const APP_DRIVER_PLATFORMS: Record<string, AppDriverPlatform> = {
         capabilities["appium:appActivity"] = descriptor.activity;
       } else {
         // The launcher activity may hand off to another (Chrome's first run),
-        // so any activity counts as started (ADR 01276).
+        // so any activity counts as started (ADR 01280).
         capabilities["appium:appWaitActivity"] = "*";
       }
       return capabilities;
@@ -1215,7 +1215,7 @@ async function findAppElement({
       return driverError(error);
     }
   }
-  // Text and patterns (ADR 01275): the compiled locator first, then the raw
+  // Text and patterns (ADR 01279): the compiled locator first, then the raw
   // values in the page source that match. `sourced` keeps the last read for
   // the miss message.
   let sourced: Record<string, string>[] | null = null;
@@ -1281,7 +1281,7 @@ async function findAppElement({
       if (!canScrollMore) break;
     }
     // Scrolling stopped early, but the element may still arrive (Chrome's URL
-    // bar mid-animation): wait out the rest of the timeout (ADR 01276).
+    // bar mid-animation): wait out the rest of the timeout (ADR 01280).
     const remaining = timeout - (Date.now() - start);
     if (remaining > 0) {
       try {
@@ -1303,7 +1303,7 @@ async function findAppElement({
 
 // Every element on an app surface that matches the criteria, found the way
 // findAppElement finds one, with no wait. The inspector counts with it, so
-// its counts agree with `find` (ADR 01271, ADR 01275).
+// its counts agree with `find` (ADR 01271, ADR 01279).
 async function findAppElements({
   driver,
   criteria,
@@ -1334,7 +1334,7 @@ async function findAppElements({
   return { elements: await driver.$$(appSelector(row.buildLocator(resolved)!)) };
 }
 
-// --- Text and pattern resolution (ADR 01275) -------------------------------
+// --- Text and pattern resolution (ADR 01279) -------------------------------
 
 // A `/pattern/` value, as web find reads one (findStrategies' isRegexPattern).
 function isPattern(value: unknown): value is string {

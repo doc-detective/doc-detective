@@ -1,4 +1,4 @@
-// The browser extension runs the same recorder code as the CLI (ADR 01269).
+// The browser extension runs the same recorder code as the CLI (ADR 01278).
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import vm from "node:vm";

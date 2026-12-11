@@ -1,5 +1,5 @@
 // `doc-detective record [url]`: record clicks and typing in headed Chrome and
-// save them as a spec (ADR 01269), reviewed in the Recorder window (ADR 01270).
+// save them as a spec (ADR 01278), reviewed in the Recorder window (ADR 01270).
 // With `--app`, record a Windows app or an Android emulator app (ADR 01272).
 import fs from "node:fs";
 import path from "node:path";

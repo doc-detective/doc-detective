@@ -148,7 +148,7 @@ and is recorded here.
 - Good: uses the tree the tap is already hit-tested against. No extra driver call.
 - Good: holds however long the next page source takes.
 - Bad: when that tree is itself stale, from before the previous tap, the field's starting text
-  can be older than the field's real one. Replay then clears too much or too little, as ADR 01269's
+  can be older than the field's real one. Replay then clears too much or too little, as ADR 01278's
   clear keys would for any wrong starting text.
 
 ### B. A sooner refresh

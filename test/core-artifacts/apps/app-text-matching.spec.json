@@ -1,6 +1,6 @@
 {
   "specId": "app-text-matching",
-  "description": "ADR 01275: element text on a Windows app surface matches like web text. A `/pattern/` in elementText, elementId, or elementAria is a regex, resolved against the page source; plain text ignores invisible Unicode format characters and collapses whitespace. Character Map is on every Windows edition, including Server CI runners. Calculator is a Store app that Server images don't have, so its test needs Calculator's package folder and lands SKIPPED without it.",
+  "description": "ADR 01279: element text on a Windows app surface matches like web text. A `/pattern/` in elementText, elementId, or elementAria is a regex, resolved against the page source; plain text ignores invisible Unicode format characters and collapses whitespace. Character Map is on every Windows edition, including Server CI runners. Calculator is a Store app that Server images don't have, so its test needs Calculator's package folder and lands SKIPPED without it.",
   "tests": [
     {
       "testId": "app-text-regex-charmap",
