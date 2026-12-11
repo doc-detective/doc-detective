@@ -36,6 +36,10 @@ const PAGES = {
     <p hidden>Delete</p><button>Delete</button>
     <button style="text-transform:uppercase">save</button>
     <button aria-label="Close"><svg width="10" height="10"></svg></button><button>Close</button>`,
+  // Clicking Act removes its test-ID twin, so the test ID only looks unique afterward.
+  "/twin.html": `<!doctype html><title>Twin</title>
+    <button data-testid="act" onclick="document.getElementById('other').remove()">Act</button>
+    <button data-testid="act" id="other">Other</button>`,
 };
 
 describe("recorder end to end", function () {
@@ -281,5 +285,20 @@ describe("recorder end to end", function () {
     }
     const click = events.find((e) => e.type === "click").locator;
     assert.ok(!("elementAria" in click), JSON.stringify(click));
+  });
+
+  it("doesn't promote a locator that matched two elements when clicked", async function () {
+    const { runner, cleanup } = await getRunner({ headless: true });
+    const events = [];
+    try {
+      await runner.url(`${base}/twin.html`);
+      events.push(...(await drainPage(runner)));
+      await (await runner.$("button=Act")).click();
+      events.push(...(await drainPage(runner)));
+    } finally {
+      await cleanup();
+    }
+    const click = events.find((e) => e.type === "click").locator;
+    assert.deepEqual(click, { elementText: "Act" });
   });
 });

@@ -84,14 +84,18 @@ export function installRecorder(emit?: (event: any) => void, checked = false): v
     }
     return parts.join(" > ");
   };
-  // Every locator for the element, in order of preference, with whether the
-  // page itself finds only this element by it. The CLI re-checks the list with
-  // the runner's find (ADR 01269); the extension keeps the page's answer.
+  // Every locator for the element, in order of preference, with how many
+  // elements the page itself finds by it now (0: the page can't tell) and
+  // whether that's only this one. The CLI re-checks the list with the runner's
+  // find (ADR 01269), skipping any that matched more than one element here;
+  // the extension keeps the page's answer.
   const candidates = (el: Element) => {
-    const found: { locator: Record<string, string>; unique: boolean }[] = [];
+    const found: { locator: Record<string, string>; unique: boolean; count: number }[] = [];
+    const add = (locator: Record<string, string>, n: number, unique = n === 1) =>
+      found.push({ locator, unique, count: n });
     const testId = el.getAttribute("data-testid");
-    if (testId) found.push({ locator: { elementTestId: testId }, unique: count(`[data-testid=${quote(testId)}]`) === 1 });
-    if (el.id) found.push({ locator: { elementId: el.id }, unique: count(`#${CSS.escape(el.id)}`) === 1 });
+    if (testId) add({ elementTestId: testId }, count(`[data-testid=${quote(testId)}]`));
+    if (el.id) add({ elementId: el.id }, count(`#${CSS.escape(el.id)}`));
     const tag = el.tagName.toLowerCase();
     // Text locates controls only, not decorative wrappers such as role="presentation".
     if (
@@ -102,21 +106,19 @@ export function installRecorder(emit?: (event: any) => void, checked = false): v
     ) {
       const text = normalize((el as HTMLElement).innerText || "");
       if (text && text.length <= 60) {
-        const matches = textMatches(text);
-        found.push({
-          locator: { elementText: text },
-          unique: matches.length === 1 && (matches[0] === el || el.contains(matches[0])),
-        });
+        // Hidden twins don't count: the runner reads rendered text.
+        const matches = textMatches(text).filter((m: any) => !m.checkVisibility || m.checkVisibility());
+        add({ elementText: text }, matches.length, matches.length === 1 && (matches[0] === el || el.contains(matches[0])));
       }
     }
     const aria = el.getAttribute("aria-label");
-    if (aria) found.push({ locator: { elementAria: aria }, unique: count(`[aria-label=${quote(aria)}]`) === 1 });
+    if (aria) add({ elementAria: aria }, count(`[aria-label=${quote(aria)}]`));
     const name = el.getAttribute("name");
     if (name) {
       const selector = `${tag}[name=${quote(name)}]`;
-      found.push({ locator: { selector }, unique: count(selector) === 1 });
+      add({ selector }, count(selector));
     }
-    found.push({ locator: { selector: cssPath(el) }, unique: true });
+    add({ selector: cssPath(el) }, 1);
     return found;
   };
   // The page's choice, plus what the CLI needs to check it: the candidates and
@@ -131,7 +133,7 @@ export function installRecorder(emit?: (event: any) => void, checked = false): v
     if (!checked && emit) return { locator };
     const ref = `${page}:${refs++}`;
     targets.set(ref, el);
-    return { locator, ref, candidates: all.map((c) => c.locator) };
+    return { locator, ref, candidates: all.map((c) => c.locator), counts: all.map((c) => c.count) };
   };
   const NON_TEXT = /^(checkbox|radio|button|submit|reset|file|image|color|range|hidden)$/;
   const isTextField = (el: any) =>
