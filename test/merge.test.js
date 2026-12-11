@@ -193,6 +193,26 @@ describe("mergeShardResults", function () {
       assert.equal(warnings.length, 1);
     });
 
+    it("isn't fixed where another shard failed it, as compareRuns rules within one run", function () {
+      const comparison = (fixed) => ({ previous: { runId: "old", path: "/old" }, summary: { new: 0, existing: 0, fixed } });
+      const reports = [
+        shard(1, 2, ["a"], { runSpecs: 2, setup: ["setup"], comparison: comparison(2) }),
+        shard(2, 2, ["b"], { runSpecs: 2, setup: ["setup"], fail: ["setup"], comparison: comparison(0) }),
+      ];
+      const context = (result, failureStatus) => ({ contextId: "c", result, ...(failureStatus && { failureStatus }) });
+      reports[0].specs[0].tests[0].contexts = [context("PASS", "fixed")];
+      reports[0].specs[1].tests[0].contexts = [context("PASS", "fixed")];
+      reports[1].specs[0].tests[0].contexts = [context("FAIL", "existing")];
+      reports[1].shard.runKey = reports[0].shard.runKey;
+      reports[1].comparison.summary.existing = 1;
+      const merged = mergeShardResults(reports);
+      const statuses = merged.specs.map((spec) => [spec.specId, spec.shardIndex, spec.tests[0].contexts[0]?.failureStatus]);
+      assert.deepEqual(statuses, [["setup", 1, undefined], ["a", 1, "fixed"], ["setup", 2, "existing"], ["b", 2, undefined]]);
+      assert.deepEqual(merged.comparison.summary, { new: 0, existing: 1, fixed: 1 });
+      // The inputs are unchanged.
+      assert.equal(reports[0].specs[0].tests[0].contexts[0].failureStatus, "fixed");
+    });
+
     it("has no comparison and no warning when no shard compared", function () {
       const warnings = [];
       const merged = mergeShardResults(set(), { warn: (message) => warnings.push(message) });
@@ -239,6 +259,33 @@ describe("mergeShardResults", function () {
       assert.equal(calls.length, 1);
       const spec = merged.specs.find((s) => s.shardIndex === 2);
       assert.equal(spec.tests[0].contexts[0].steps[0].autoScreenshotPath, "../two/shot.png");
+    });
+
+    it("refuses a report with fewer specs than its keys name", function () {
+      const reports = set();
+      reports[0].specs = reports[0].specs.slice(1);
+      throwsMessage(
+        () => mergeShardResults(reports, { paths }),
+        "Couldn't merge results: `/r/two.json` holds 1 spec, but its `shard.specKeys` names 2."
+      );
+    });
+
+    it("refuses a `shard.specs` that isn't its key count", function () {
+      const reports = set();
+      reports[0].shard.specs = 3;
+      throwsMessage(
+        () => mergeShardResults(reports, { paths }),
+        "Couldn't merge results: `/r/two.json` reports `shard.specs` of 3, but its `shard.specKeys` has 2."
+      );
+    });
+
+    it("refuses a `shard.runSpecs` that isn't the shards' key count", function () {
+      const reports = set();
+      reports[1].shard.runSpecs = 6;
+      throwsMessage(
+        () => mergeShardResults(reports, { paths }),
+        "Couldn't merge results: `/r/one.json` reports `shard.runSpecs` of 6, but the shards' `shard.specKeys` add up to 5."
+      );
     });
 
     it("refuses results from runs with different totals", function () {
