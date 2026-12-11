@@ -130,7 +130,11 @@ async function runTestsAndReport(config: any, options: any) {
     // adds — see the follow-up task spawned for that bug), so it isn't
     // exercised here. Left un-ignored since most of this line IS covered;
     // the residual branch is a known, tracked gap, not annotated dead code.
+    const remoteFiles = resolvedTests.config?._remoteFiles;
     config = deepMerge(resolvedTests.config || {}, config || {});
+    // deepMerge copies enumerable keys only. Tests resolved in this process
+    // keep their download map, which sharding's tie-break reads (ADR 01275).
+    if (remoteFiles) Object.defineProperty(config, "_remoteFiles", { value: remoteFiles, configurable: true, writable: true });
     // Pre-resolved tests skip setConfig, so apply its CI default here too.
     applyCiAutoRecordDefault(config);
     resolvedTests.config = config;
@@ -209,7 +213,8 @@ async function runTestsAndReport(config: any, options: any) {
     resolvedTests.specs = sharded.specs;
   }
 
-  if (!options.resolvedTests) {
+  // An empty shard runs and sends nothing, so it skips detection too.
+  if (!options.resolvedTests && !sharded?.empty) {
     // Browser detection, deferred from setConfig so a run whose contexts
     // can't use it skips it (ADR 01133). Any run that can still gets the same
     // environment.apps, as do API-dispatched runs, which send the resolved
