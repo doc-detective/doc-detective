@@ -38,7 +38,7 @@ chrome.runtime.onMessage.addListener((message, sender, reply) => {
       case "dd-start": {
         // Set first, so the page's first event (its navigate) is kept.
         let previous = [];
-        await update((s) => ((previous = s.events), { tabId: message.tabId, events: [], pick: null }));
+        await update((s) => ((previous = s.events || []), { tabId: message.tabId, events: [], pick: null }));
         // A tab opened before the extension loaded has no content script.
         const ok = await chrome.tabs
           .sendMessage(message.tabId, { type: "dd-start" })
@@ -49,6 +49,8 @@ chrome.runtime.onMessage.addListener((message, sender, reply) => {
         return { error: "Couldn't start recording on this page. Reload the page, then click Start recording again." };
       }
       case "dd-stop": {
+        // After pending writes, so a Start still being saved is stopped too.
+        await queue;
         const state = await get();
         if (state.tabId !== null)
           await chrome.tabs.sendMessage(state.tabId, { type: "dd-stop" }).catch(() => {});
@@ -57,6 +59,7 @@ chrome.runtime.onMessage.addListener((message, sender, reply) => {
       }
       case "dd-pick": {
         // Pick in the tab being recorded, or else the panel's active tab.
+        await queue;
         const state = await get();
         await chrome.tabs.sendMessage(state.tabId ?? message.tabId, { type: "dd-pick" }).catch(() => {});
         return;
