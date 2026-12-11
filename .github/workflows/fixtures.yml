@@ -741,6 +741,13 @@ jobs:
       # (version: '') resolves THIS build instead of the published one.
       - run: npm link --no-audit --no-fund
 
+      # android-chrome-webview opens the test page from inside the emulator via
+      # the 10.0.2.2 host-loopback alias, so the server must be up first.
+      - name: Start test servers
+        run: |
+          node test/server/start.js &
+          node test/server/wait-ready.js
+
       # The action enables KVM (android: auto detects the android specs) and runs
       # the linked local build — no manual KVM step, no `install android`. Doc
       # Detective downloads the toolchain and boots the emulator itself.
