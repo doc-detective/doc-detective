@@ -198,7 +198,9 @@ async function recordPage(args: RecordArgv & { url: string }, output: string, de
     // Events a preloaded page sends over BiDi as they happen; the page's own
     // buffer is the fallback for pages the preload missed.
     const sent: any[] = [];
-    const channel = await preloadRecorder(runner, (event) => sent.push(event));
+    // Only the page's window records: the Recorder window opens in the same session.
+    const pageContext: string | undefined = await runner.getWindowHandle?.().catch(() => undefined);
+    const channel = await preloadRecorder(runner, (event) => sent.push(event), pageContext);
     const take = (batch: any[]) => {
       events.push(...batch);
       editor?.addEvents(batch);

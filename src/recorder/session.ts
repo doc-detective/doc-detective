@@ -17,8 +17,16 @@ const CHANNEL = "doc-detective-recorder";
  * the page over a BiDi channel as it happens, so a form posted to another
  * origin between polls isn't lost with the first origin's sessionStorage.
  * Returns whether that channel is open.
+ *
+ * `context` is the recorded page's window: the capture runs only there, and
+ * only its events count, so clicks in the Recorder window (ADR 01270, same
+ * Chrome session) never become steps.
  */
-export async function preloadRecorder(runner: any, onEvent?: (event: RecorderEvent) => void): Promise<boolean> {
+export async function preloadRecorder(
+  runner: any,
+  onEvent?: (event: RecorderEvent) => void,
+  context?: string
+): Promise<boolean> {
   let channel = false;
   try {
     if (!runner.scriptAddPreloadScript) return false;
@@ -26,6 +34,7 @@ export async function preloadRecorder(runner: any, onEvent?: (event: RecorderEve
       try {
         await runner.sessionSubscribe({ events: ["script.message"] });
         runner.on("script.message", (message: any) => {
+          if (context && message?.source?.context && message.source.context !== context) return;
           if (message?.channel === CHANNEL && message.data?.type === "string") onEvent(JSON.parse(message.data.value));
         });
         channel = true;
@@ -35,6 +44,7 @@ export async function preloadRecorder(runner: any, onEvent?: (event: RecorderEve
     }
     await runner.scriptAddPreloadScript({
       functionDeclaration: PRELOAD,
+      ...(context ? { contexts: [context] } : {}),
       ...(channel ? { arguments: [{ type: "channel", value: { channel: CHANNEL } }] } : {}),
     });
     return channel;

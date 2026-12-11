@@ -728,6 +728,42 @@ describe("record command", function () {
     assert.match(order[0][1], /__ddRecorder/);
   });
 
+  // Issue: clicks in the Recorder window (same Chrome session) were recorded as steps.
+  it("installs the capture only in the recorded page's window", async function () {
+    const runner = fakeRunner([EVENTS]);
+    runner.getWindowHandle = async () => "page-ctx";
+    let params;
+    runner.scriptAddPreloadScript = async (p) => (params = p);
+    await runRecording({ url: "http://a/", output: path.join(dir, "o.json") }, deps(runner));
+    assert.deepEqual(params.contexts, ["page-ctx"]);
+  });
+
+  it("ignores channel events from any window but the recorded page's", async function () {
+    const runner = fakeRunner([]);
+    runner.getWindowHandle = async () => "page-ctx";
+    let handler;
+    runner.scriptAddPreloadScript = async () => {};
+    runner.sessionSubscribe = async () => {};
+    runner.on = (_name, fn) => (handler = fn);
+    const send = (context, event) =>
+      handler({ channel: "doc-detective-recorder", source: { context }, data: { type: "string", value: JSON.stringify(event) } });
+    const output = path.join(dir, "o.json");
+    const d = deps(runner, {
+      waitForStop: () =>
+        new Promise((r) => {
+          send("page-ctx", EVENTS[0]);
+          send("recorder-window", { type: "click", locator: { elementText: "Remove step" } });
+          send("page-ctx", EVENTS[1]);
+          setTimeout(r, 30);
+        }),
+    });
+    assert.equal(await runRecording({ url: "http://a/", output }, d), 0);
+    assert.deepEqual(JSON.parse(fs.readFileSync(output, "utf8")).tests[0].steps, [
+      { goTo: "http://a/" },
+      { click: { elementText: "Go" } },
+    ]);
+  });
+
   it("records events the page sends over the BiDi channel", async function () {
     const runner = fakeRunner([]);
     let handler;
