@@ -177,6 +177,10 @@ driver, NovaWindows, already runs on PowerShell and UI Automation, so nothing ne
     while the keyboard stays in the field. GitHub's Windows runner does it for a notification's
     web content, and dropping the field there lost its typing. A key reports only when a surface
     window was in front as it went down.
+  - When the focus change brings another app to the front, the user left. The field's text up to
+    then counts. Later changes to it aren't typing: an app can update the field in the
+    background. They count again once the user is back: a click or key in the surface, or a
+    change while a surface window is in front.
   - Stop queues behind the helper's pending events. The helper is killed only after 15 s with no
     output, so a backlogged helper drains instead of losing the typing that Enter reads.
   - A `type` step on a Windows app surface presses `$DELETE$` and `$BACKSPACE$`: NovaWindows
