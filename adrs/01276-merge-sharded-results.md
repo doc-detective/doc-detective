@@ -45,11 +45,11 @@ and a network path between CI jobs.
 1. **Inputs.** Each argument is a results file, or a folder whose `*.json` files (not recursive) are
    all read. Arguments combine. Order doesn't matter: shards are ordered by `shard.index`.
 2. **Checks, all before writing anything.** They use the run-set identity in each shard's results
-   (ADR 01275): `shard.specKeys`, `shard.specDigests`, and `shard.runKey`. Any failure is exit `2`
-   with nothing written.
+   (ADR 01275): `shard.specKeys`, `shard.specDigests`, and `shard.runKey`, plus `shard.configKey`
+   (below). Any failure is exit `2` with nothing written.
    * Every file is a sharded result. Its `shard` has whole-number `index`, `total`, `specs`, and
      `runSpecs`. It has `specKeys` and `specDigests` arrays of strings, of the same length, and a
-     string `runKey`. Its `specs` is an array, which can be empty. A file without one of these isn't a
+     string `runKey` and `configKey`. Its `specs` is an array, which can be empty. A file without one of these isn't a
      sharded result.
    * Each file's `index` is from 1 to its `total`, and `total` is at least 1. An empty shard
      (`specs: 0`) is valid.
@@ -68,8 +68,16 @@ and a network path between CI jobs.
    * Every file's `shard.runSpecs` equals the shards' combined key count, which the merged
      `runSpecs` reports.
 
-   `merge` doesn't compare configurations: no part of `runKey` comes from the config. Run every
-   shard with the same config.
+   * All files agree on `configKey`, so every shard ran with the same config.
+
+   **`shard.configKey`.** A sharded run's `shard` object also carries `configKey`: the hex SHA-256 of
+   the run's settled config, as JSON with its keys sorted. It leaves out the keys that differ from
+   shard to shard or machine to machine without changing what a spec does: `shard`, `output`,
+   `outputDir`, `reporters`, `compareTo`, `failOn`, `exitOnFail`, `dryRun`, `logLevel`, `debug`,
+   `telemetry`, `hints`, `autoUpdate`, `cacheDir`, `concurrentRunners`, `configId`, `configPath`,
+   and `environment`. A path at or under the working directory is written relative to it, with `/`,
+   so checkouts at different paths agree. Any other difference, such as `retries`, `runOn`, an
+   `origin`, or a `beforeAll` spec, changes the key.
 3. **Combining.**
    * `specs`: each shard's specs in index order. Each spec gains `shardIndex`. `beforeAll` and
      `afterAll` specs stay once per shard, because they ran once per shard, and count toward the
@@ -142,6 +150,7 @@ does for ``Couldn't start the run``.
 | An index repeats | stderr | ``Couldn't merge results: shard `2/4` appears twice, in `<abs a>` and `<abs b>`.`` | `2` |
 | An index is missing | stderr | ``Couldn't merge results: shard `3/4` is missing.`` | `2` |
 | `runKey` differs | stderr | ``Couldn't merge results: `<abs a>` and `<abs b>` come from different runs (different specs or checkout).`` | `2` |
+| `configKey` differs | stderr | ``Couldn't merge results: `<abs a>` and `<abs b>` ran with different configs. Run every shard with the same config.`` | `2` |
 | A spec in two shards | stderr | ``Couldn't merge results: spec `<source>#<specId>` ran in shards 1 and 3.`` The key names the spec's `specId` and its file. | `2` |
 | Specs don't add up to the run | stderr | ``Couldn't merge results: the shards' specs don't add up to their run. Merge every shard's results from the same run.`` | `2` |
 | A file holds fewer specs than its keys | stderr | ``Couldn't merge results: `<abs path>` holds 1 spec, but its `shard.specKeys` names 2.`` | `2` |
@@ -215,6 +224,8 @@ reading, `runId` and `runDir` stay in the command.
 * Bad: `beforeAll`/`afterAll` appear once per shard in the merged report. That's accurate, but
   readers may expect one.
 * Neutral: `warm` is per machine and isn't merged.
+* Bad: a key added to the config later is part of `configKey` unless it's added to the left-out list,
+  so a per-machine key can refuse a merge until it is. That errs toward refusing a mixed set.
 
 ### Confirmation
 
@@ -224,6 +235,9 @@ reading, `runId` and `runDir` stay in the command.
   * A main spec in every shard caught by its key, and same-`specId` specs from different files kept
     apart.
   * A changed spec's digest caught by the `runKey` check.
+  * A shard run with a different config caught by the `configKey` check.
+* Unit, `test/utils.test.js`: `configKey` ignores the per-shard keys and the checkout's path, and
+  changes with any other key.
   * Capture paths rebased onto the merged `runDir`.
 * CLI contract, `test/cli-contract.test.js`:
   * Each usage error's stderr and exit `2`, and exit `0` and `1` from merged results.
