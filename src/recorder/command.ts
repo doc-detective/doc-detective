@@ -34,6 +34,7 @@ export function buildRecordCommand(): Command {
     .option("-y, --yes", "Save every recorded step without the review checklist.", false)
     .option("--replay", "Run the saved spec right after recording.", false)
     .option("--no-editor", "Review the steps in the terminal checklist instead of the Recorder window.")
+    .addHelpText("after", "\nAgents: `record` needs a person at the keyboard. Use\n`doc-detective inspect --stdio` instead.")
     /* c8 ignore start - thin lazy-load; runRecording is covered in test/recorder-command.test.js */
     .action(async (url: string | undefined, _options, command: Command) => {
       const { runRecording } = await import("./record.js");

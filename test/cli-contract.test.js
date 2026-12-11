@@ -865,6 +865,22 @@ describe("CLI contract", function () {
       }
     });
 
+    it("teaches an agent every `inspect --stdio` op, within 80 columns", async function () {
+      // The ops come from the session's own refusal, so the help can't drift from them.
+      const { createInspectSession } = await import("../dist/recorder/inspect/session.js");
+      const { message } = await createInspectSession({ engine: {}, output: "x" }).handle({ op: "nope" });
+      const ops = [...message.split("Use ")[1].matchAll(/`(\w+)`/g)].map((m) => m[1]);
+      expect(ops).to.include.members(["start", "do", "close"]);
+      const help = run(["inspect", "--help"]).stdout;
+      expect(help).to.include("Agent protocol (--stdio):");
+      for (const op of ops) expect(help, op).to.include(`{"op":"${op}"`);
+      for (const line of help.split("\n")) expect(line.length, line).to.be.at.most(80);
+    });
+
+    it("points agents from `record` to `inspect --stdio`", function () {
+      expect(run(["record", "--help"]).stdout).to.include("inspect --stdio");
+    });
+
     it("lists the support path in top-level help", function () {
       expect(run(["--help"]).stdout).to.include("github.com/doc-detective/doc-detective/issues");
     });
