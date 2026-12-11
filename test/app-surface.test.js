@@ -36,7 +36,26 @@ import {
   invalidateStaleAppiumManifest,
   listTopLevelWindows,
   probeRunningMacApp,
+  APP_DRIVER_PLATFORMS,
 } from "../dist/core/tests/appSurface.js";
+
+describe("android buildCapabilities appWaitActivity (ADR 01276)", function () {
+  const build = (descriptor) =>
+    APP_DRIVER_PLATFORMS.android.buildCapabilities(descriptor, descriptor.app, {});
+
+  it("waits for any of the app's activities when no activity is given", function () {
+    // Chrome opens a first-run activity, not its launcher activity; the
+    // session must still count as started.
+    const caps = build({ app: "com.android.chrome" });
+    assert.equal(caps["appium:appWaitActivity"], "*");
+  });
+
+  it("leaves appWaitActivity to the driver when an activity is given", function () {
+    const caps = build({ app: "com.example", activity: ".Main" });
+    assert.equal(caps["appium:appActivity"], ".Main");
+    assert.equal(caps["appium:appWaitActivity"], undefined);
+  });
+});
 
 describe("classifyAppIdentifier", function () {
   it("classifies absolute and relative paths", function () {
@@ -97,6 +116,11 @@ describe("classifyNativeSelector", function () {
       classifyNativeSelector('(//Button)[last()]'),
       "xpath"
     );
+  });
+
+  it("classifies absolute positional XPaths (the recorder's /*/… form) as XPath (ADR 01276)", function () {
+    assert.equal(classifyNativeSelector("/*/*[1]/*[2]"), "xpath");
+    assert.equal(classifyNativeSelector("/hierarchy/android.widget.FrameLayout"), "xpath");
   });
 
   it("classifies ~ prefixed selectors as accessibility ids", function () {
@@ -254,18 +278,31 @@ describe("buildAxLocator", function () {
 });
 
 describe("buildUiAutomator2Locator", function () {
-  it("maps a lone elementId to the `id` strategy (resource-id, NOT accessibility id)", function () {
+  it("maps a lone fully-qualified elementId to the `id` strategy (resource-id, NOT accessibility id)", function () {
     // Critical A3b correction: on UiAutomator2 the WebDriver "accessibility id"
     // strategy is content-desc, so a lone resource-id must use the `id`
-    // strategy (which auto-prefixes the current appPackage).
-    assert.deepEqual(buildUiAutomator2Locator({ elementId: "save_button" }), {
+    // strategy. A `pkg:id/name` value is matched as-is (no auto-prefix).
+    assert.deepEqual(buildUiAutomator2Locator({ elementId: "com.app:id/save_button" }), {
       strategy: "id",
-      value: "save_button",
+      value: "com.app:id/save_button",
     });
-    assert.deepEqual(buildUiAutomator2Locator({ elementTestId: "save_button" }), {
+    assert.deepEqual(buildUiAutomator2Locator({ elementTestId: "com.app:id/save_button" }), {
       strategy: "id",
-      value: "save_button",
+      value: "com.app:id/save_button",
     });
+  });
+
+  it("maps a lone bare elementId to a resource-id XPath matching it exactly or as a package-scoped short name (ADR 01276)", function () {
+    // The `id` strategy auto-prefixes the app package, so a WebView element's
+    // bare resource-id (`username-input`) never matched. The XPath matches the
+    // bare id and still matches the short form of a native `pkg:id/name`.
+    const expected = {
+      strategy: "xpath",
+      value:
+        '//*[@resource-id="save_button" or substring(@resource-id, string-length(@resource-id) - 14)=":id/save_button"]',
+    };
+    assert.deepEqual(buildUiAutomator2Locator({ elementId: "save_button" }), expected);
+    assert.deepEqual(buildUiAutomator2Locator({ elementTestId: "save_button" }), expected);
   });
 
   it("maps elementText to an XPath @text match", function () {
@@ -490,9 +527,9 @@ describe("buildAppLocator", function () {
       strategy: "xpath",
       value: '//*[@text="Save"]',
     });
-    assert.deepEqual(buildAppLocator({ elementId: "save_button" }, "android"), {
+    assert.deepEqual(buildAppLocator({ elementId: "com.app:id/save_button" }, "android"), {
       strategy: "id",
-      value: "save_button",
+      value: "com.app:id/save_button",
     });
   });
 

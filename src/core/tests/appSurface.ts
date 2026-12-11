@@ -119,11 +119,13 @@ function defaultAppSurfaceName(app: string): string {
 type NativeSelectorKind = "xpath" | "accessibilityId" | "css";
 
 // The `selector` escape hatch on app surfaces accepts platform-native
-// locators, detected by syntax: `//…`/`(…` is XPath (every native driver
-// speaks it), `~…` is an accessibility id. Anything else is CSS — browser-only,
-// so callers reject it on app surfaces with a pointer to these forms.
+// locators, detected by syntax: `/…`/`(…` is XPath (every native driver
+// speaks it; `/` also covers the recorder's absolute `/*/…` paths, and no CSS
+// selector starts with `/`), `~…` is an accessibility id. Anything else is
+// CSS — browser-only, so callers reject it on app surfaces with a pointer to
+// these forms.
 function classifyNativeSelector(selector: string): NativeSelectorKind {
-  if (selector.startsWith("//") || selector.startsWith("(")) return "xpath";
+  if (selector.startsWith("/") || selector.startsWith("(")) return "xpath";
   if (selector.startsWith("~")) return "accessibilityId";
   return "css";
 }
@@ -396,9 +398,17 @@ function buildUiAutomator2Locator(criteria: {
 
   if (!tag && predicates.length === 0) return null;
 
-  // Fast path: a lone resource-id uses the `id` strategy.
+  // A lone resource-id: a `pkg:id/name` uses the `id` strategy as-is. A bare
+  // one can't: `id` prefixes the app package, which never matches a WebView
+  // element's bare id (ADR 01276). Match it exactly, or as a native id's
+  // short name (what the prefix used to match).
   if (typeof resourceId === "string" && predicates.length === 1 && !tag) {
-    return { strategy: "id", value: resourceId };
+    if (resourceId.includes(":id/")) return { strategy: "id", value: resourceId };
+    const suffix = `:id/${resourceId}`;
+    return {
+      strategy: "xpath",
+      value: `//*[${attrEquals(["resource-id"], resourceId)} or substring(@resource-id, string-length(@resource-id) - ${suffix.length - 1})=${xpathLiteral(suffix)}]`,
+    };
   }
 
   const predicate = predicates.length ? `[${predicates.join(" and ")}]` : "";
@@ -600,6 +610,10 @@ export const APP_DRIVER_PLATFORMS: Record<string, AppDriverPlatform> = {
       }
       if (descriptor.activity) {
         capabilities["appium:appActivity"] = descriptor.activity;
+      } else {
+        // The launcher activity may hand off to another (Chrome's first run),
+        // so any activity counts as started (ADR 01276).
+        capabilities["appium:appWaitActivity"] = "*";
       }
       return capabilities;
     },
@@ -1263,6 +1277,21 @@ async function findAppElement({
         break;
       }
       if (!canScrollMore) break;
+    }
+    // Scrolling stopped early, but the element may still arrive (Chrome's URL
+    // bar mid-animation): wait out the rest of the timeout (ADR 01276).
+    const remaining = timeout - (Date.now() - start);
+    if (remaining > 0) {
+      try {
+        if (!fields.length) {
+          await element.waitForExist({ timeout: remaining });
+          return { element };
+        }
+        const found = await pollFor(check, remaining);
+        if (found) return { element: found };
+      } catch {
+        // still missing: the error below
+      }
     }
   }
   return {

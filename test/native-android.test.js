@@ -376,15 +376,58 @@ describe("Android emulator capture", function () {
       await capture.stop();
     });
 
-    it("ignores a swipe", async function () {
+    it("turns a drag into a swipe in the finger's direction, as a fraction of the screen", async function () {
       const fake = fakeEmulator();
       const { capture, events } = await start(fake);
+      // (428, 1465) up to (428, 705): 760 of 2400 pixels.
       fake.write(touch([[12985, 20000], [12985, 15000], [12985, 9625]]));
+      // (659, 705) left to (165, 705): 494 of 1080 pixels.
+      fake.write(touch([[20000, 9625], [5000, 9625]]));
+      fake.write(TAP_428_705);
+      await until(() => events.length === 4);
+      assert.deepEqual(events.slice(1, 3), [
+        { event: "swipe", direction: "up", distance: 0.32 },
+        { event: "swipe", direction: "left", distance: 0.46 },
+      ]);
+      assert.equal(events[3].event, "click");
+      await capture.stop();
+    });
+
+    it("ignores a swipe that starts on the on-screen keyboard", async function () {
+      const fake = fakeEmulator({ ime: IME_SHOWN });
+      const { capture, events } = await start(fake);
+      fake.write(touch([[16383, 27305], [5000, 27305]])); // from (540, 2000), on the keyboard
       fake.write(TAP_428_705);
       await until(() => events.length === 2);
       assert.equal(events[1].event, "click");
+      await sleep(20);
       assert.equal(events.length, 2);
       await capture.stop();
+    });
+
+    it("reports typing that lands before the tapped field's first refresh", async function () {
+      // A login page: the field is empty when tapped, and already holds the
+      // typing by the time the page source after the tap comes back.
+      const login = (text, focused) => `<?xml version='1.0' encoding='UTF-8' standalone='yes' ?>
+<hierarchy index="0" class="hierarchy" rotation="0" width="1080" height="2400">
+  <android.widget.FrameLayout class="android.widget.FrameLayout" text="" focused="false" password="false" bounds="[0,0][1080,2400]" showing-hint="false">
+    <android.widget.EditText class="android.widget.EditText" text="${text}" resource-id="username-input" focusable="true" focused="${focused}" password="false" bounds="[100,500][980,600]" showing-hint="false" input-type="1" />
+  </android.widget.FrameLayout>
+</hierarchy>`;
+      const fake = fakeEmulator({ source: login("", false) });
+      const { capture, events } = await start(fake, { pollMs: 10_000 });
+      fake.source = login("kittens", true);
+      fake.write(touch([[16384, 7510]])); // (540, 550): the field
+      await until(() => events.length === 2);
+      await sleep(20); // the refresh after the tap
+      await capture.stop();
+      assert.deepEqual(
+        events.slice(1).map((e) => [e.event, e.element.id, e.value, e.before]),
+        [
+          ["click", "username-input", undefined, undefined],
+          ["input", "username-input", "kittens", 0],
+        ]
+      );
     });
 
     it("ignores taps on the on-screen keyboard", async function () {
