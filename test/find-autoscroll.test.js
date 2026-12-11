@@ -76,9 +76,11 @@ describe("findAppElement auto-scroll (mobile)", function () {
 
   it("gives up after MAX_FIND_SCROLLS attempts", async function () {
     const driver = makeScrollingDriver({});
+    // An id waits through the mock's instant waitForExist; text polls its
+    // initial wait out in real time, which would leave 250 ms no scrolls.
     const found = await findAppElement({
       driver,
-      criteria,
+      criteria: { elementId: "bottom_entry" },
       timeout: 250,
       platform: "android",
     });

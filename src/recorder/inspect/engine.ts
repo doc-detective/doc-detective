@@ -264,11 +264,11 @@ export async function createEngine(
       const app = appSession?.surfaces.get(surface);
       let elements: any[];
       if (app) {
-        // The locator a `find` step on this platform compiles, every match.
-        const { buildAppLocator, appSelector } = await import("../../core/tests/appSurface.js");
-        const locator = buildAppLocator(criteria, app.platform ?? platform);
-        if ("error" in locator) throw new Error(`Couldn't find elements: ${locator.error.replace(/\.?$/, ".")}`);
-        elements = await driver.$$(appSelector(locator));
+        // Every element a `find` step on this platform matches (ADR 01275).
+        const { findAppElements } = await import("../../core/tests/appSurface.js");
+        const found = await findAppElements({ driver, criteria, platform: app.platform ?? platform });
+        if (found.error) throw new Error(`Couldn't find elements: ${found.error.replace(/\.?$/, ".")}`);
+        elements = found.elements ?? [];
       } else {
         const { findElementByCriteria } = await import("../../core/tests/findStrategies.js");
         elements = (await findElementByCriteria({ ...criteria, driver, timeout: 0, all: true })).elements ?? [];
