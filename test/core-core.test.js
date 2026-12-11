@@ -3904,8 +3904,8 @@ describe("Sharding a run", function () {
   };
   const shell = (specId) => ({ specId, tests: [{ testId: `${specId}-test`, steps: [{ runShell: "echo ok" }] }] });
   const mainIds = (result) => result.specs.map((s) => s.specId).filter((id) => !["setup", "teardown"].includes(id));
-  // The counts; `specKeys`, `specDigests`, and `runKey` are checked on their own.
-  const counts = ({ specKeys, specDigests, runKey, ...rest }) => rest;
+  // The counts; `specKeys`, `specDigests`, `runKey`, and `configKey` are checked on their own.
+  const counts = ({ specKeys, specDigests, runKey, configKey, ...rest }) => rest;
   // `runKey`: the SHA-256 of the sorted `[key, digest]` pairs.
   const hashOf = (keys, digests = []) =>
     crypto
@@ -3928,11 +3928,13 @@ describe("Sharding a run", function () {
     const keys = [];
     const digests = [];
     const runKeys = new Set();
+    const configKeys = new Set();
     for (const shard of ["1/2", "2/2"]) {
       const result = await runTests({ ...quiet, input, beforeAll, afterAll, shard });
       keys.push(...result.shard.specKeys);
       digests.push(...result.shard.specDigests);
       runKeys.add(result.shard.runKey);
+      configKeys.add(result.shard.configKey);
       const ids = result.specs.map((s) => s.specId);
       assert.equal(ids[0], "setup");
       assert.equal(ids[ids.length - 1], "teardown");
@@ -3940,6 +3942,8 @@ describe("Sharding a run", function () {
       seen.push(...mainIds(result));
     }
     assert.deepEqual(seen.sort(), ["a", "b", "c", "d", "e"]);
+    // Both shards ran one config, so they share one `configKey` (ADR 01276).
+    assert.equal(configKeys.size, 1);
     // Each main spec's key once, and one run identity: the hash of them all.
     const rel = (id) => `${path.relative(process.cwd(), path.join(dir, `${id}.spec.json`)).split(path.sep).join("/")}#${id}`;
     assert.deepEqual([...keys].sort(), ["a", "b", "c", "d", "e"].map(rel).sort());

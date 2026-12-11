@@ -157,6 +157,7 @@ export {
   parseShard,
   selectShard,
   shardRunKey,
+  shardConfigKey,
   specFileDigest,
   shouldFailRun,
   runExitCode,
@@ -1501,6 +1502,8 @@ export type ShardInfo = {
   specKeys: string[];
   specDigests: string[];
   runKey: string;
+  // The run's config identity (ADR 01276).
+  configKey: string;
 };
 
 // shardSpecs' result: this shard's specs, its `shard` object when sharded, and
@@ -1518,6 +1521,33 @@ function shardRunKey(keys: string[], digests: string[] = []): string {
   const pairs = keys.map((key, i) => [key, digests[i] ?? ""]);
   const compare = (a: string[], b: string[]) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : a[1] < b[1] ? -1 : a[1] > b[1] ? 1 : 0);
   return crypto.createHash("sha256").update(JSON.stringify(pairs.sort(compare))).digest("hex");
+}
+
+// Config keys that differ by shard or machine without changing what a spec
+// does, so `shardConfigKey` leaves them out (ADR 01276).
+const SHARD_CONFIG_IGNORED = new Set([
+  "shard", "output", "outputDir", "reporters", "compareTo", "failOn", "exitOnFail", "dryRun",
+  "logLevel", "debug", "telemetry", "hints", "autoUpdate", "cacheDir", "concurrentRunners",
+  "configId", "configPath", "environment",
+]);
+
+// The hex SHA-256 of a run's settled config, keys sorted, without the
+// per-shard keys. Paths at or under `cwd` are written relative to it, with
+// `/`, so checkouts at different paths agree (ADR 01276).
+function shardConfigKey(config: any, cwd: string = process.cwd()): string {
+  const settle = (value: any): any => {
+    if (Array.isArray(value)) return value.map(settle);
+    if (value && typeof value === "object") {
+      return Object.fromEntries(Object.keys(value).sort().map((key) => [key, settle(value[key])]));
+    }
+    if (typeof value === "string" && path.isAbsolute(value)) {
+      const relative = path.relative(cwd, value);
+      if (!relative.startsWith("..") && !path.isAbsolute(relative)) return relative.split(path.sep).join("/") || ".";
+    }
+    return value;
+  };
+  const kept = Object.fromEntries(Object.entries(config ?? {}).filter(([key]) => !SHARD_CONFIG_IGNORED.has(key) && !key.startsWith("_")));
+  return crypto.createHash("sha256").update(JSON.stringify(settle(kept))).digest("hex");
 }
 
 // A spec file's content digest: the hex SHA-256 of its bytes, with a leading

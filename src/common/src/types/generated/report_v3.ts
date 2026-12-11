@@ -17284,9 +17284,13 @@ export interface Report {
      */
     specDigests: string[];
     /**
-     * The whole filtered run's identity: the hex SHA-256 of the JSON array of `[key, digest]` pairs, from every shard's `specKeys` and `specDigests`, sorted. It covers which main-phase specs the run has, by source and `specId`, and each spec file's content. Every shard of one run reports the same value. It doesn't cover the config, so shards run with different configs can share it.
+     * The whole filtered run's identity: the hex SHA-256 of the JSON array of `[key, digest]` pairs, from every shard's `specKeys` and `specDigests`, sorted. It covers which main-phase specs the run has, by source and `specId`, and each spec file's content. Every shard of one run reports the same value. It doesn't cover the config: `configKey` does.
      */
     runKey: string;
+    /**
+     * The run's config identity: the hex SHA-256 of its settled config, keys sorted, leaving out the keys that differ by shard or machine without changing what a spec does (`shard`, `output`, `outputDir`, `reporters`, `compareTo`, `failOn`, `exitOnFail`, `dryRun`, `logLevel`, `debug`, `telemetry`, `hints`, `autoUpdate`, `cacheDir`, `concurrentRunners`, `configId`, `configPath`, `environment`, and internal keys). Paths under the working directory count relative to it. Every shard of one run reports the same value; `doc-detective merge` refuses shards that don't.
+     */
+    configKey: string;
   };
   /**
    * The shard set that `doc-detective merge` combined into this report. Absent from a single run. System-populated.

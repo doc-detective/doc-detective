@@ -921,7 +921,7 @@ import { schemas } from "../dist/index.js";
       it("should validate a report_v3 shard object and reject a malformed one", function () {
         const counts = { pass: 0, fail: 0, warning: 0, skipped: 0 };
         const summary = { specs: counts, tests: counts, contexts: counts, steps: counts };
-        const good = { index: 2, total: 4, specs: 7, runSpecs: 27, specKeys: [], specDigests: [], runKey: "a".repeat(64) };
+        const good = { index: 2, total: 4, specs: 7, runSpecs: 27, specKeys: [], specDigests: [], runKey: "a".repeat(64), configKey: "b".repeat(64) };
         const ok = validate({
           schemaKey: "report_v3",
           object: { shard: { ...good, specKeys: ["docs/a.md#a"], specDigests: ["b".repeat(64)] }, summary, specs: [] },
@@ -934,6 +934,7 @@ import { schemas } from "../dist/index.js";
           "2/4",
           { index: 2, total: 4, specs: 7, runSpecs: 27 },
           { ...good, runKey: "abc" },
+          { ...good, configKey: "abc" },
           { ...good, specKeys: "docs/a.md#a" },
           (({ specDigests, ...rest }) => rest)(good),
         ]) {

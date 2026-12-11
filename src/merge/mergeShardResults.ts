@@ -16,7 +16,8 @@ const isShard = (shard: any) =>
     (list: any) => Array.isArray(list) && list.every((item: any) => typeof item === "string")
   ) &&
   shard.specDigests.length === shard.specKeys.length &&
-  typeof shard.runKey === "string";
+  typeof shard.runKey === "string" &&
+  typeof shard.configKey === "string";
 
 function fail(message: string): never {
   throw new Error(`${PREFIX} ${message}`);
@@ -142,6 +143,11 @@ export function mergeShardResults(reports: any[], { paths, warn, runDir }: Merge
   const other = reports.findIndex((report) => report.shard.runKey !== reports[0].shard.runKey);
   if (other !== -1) {
     fail(`${name(0)} and ${name(other)} come from different runs (different specs or checkout).`);
+  }
+  // ...and the same `configKey` (ADR 01276).
+  const config = reports.findIndex((report) => report.shard.configKey !== reports[0].shard.configKey);
+  if (config !== -1) {
+    fail(`${name(0)} and ${name(config)} ran with different configs. Run every shard with the same config.`);
   }
 
   const byIndex = new Map<number, number>();

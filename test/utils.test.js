@@ -9,6 +9,7 @@ import {
   selectSpecsForRun,
   parseShard,
   selectShard,
+  shardConfigKey,
   specFileDigest,
   phaseOf,
   serializeBrowserResult,
@@ -1735,6 +1736,35 @@ describe("parseShard (ADR 01275)", function () {
   it("throws a Couldn't message for a malformed value", function () {
     for (const value of ["2-4", "0/4", "/4", "", 2]) {
       expect(() => parseShard(value), JSON.stringify(value)).to.throw(/^Couldn't start the run: `shard` must be `<index>\/<total>`/);
+    }
+  });
+});
+
+describe("shardConfigKey (ADR 01276)", function () {
+  const base = (root) => ({
+    input: path.join(root, "docs"),
+    beforeAll: [path.join(root, "setup.spec.json")],
+    retries: 1,
+    origin: "https://example.com",
+  });
+
+  it("ignores per-shard and per-machine keys and the checkout's path", function () {
+    const a = shardConfigKey({ ...base("/work/a"), shard: "1/3", output: "one.json", outputDir: "/work/a/out", reporters: ["terminal"], configId: "x", configPath: "/work/a/config.json", logLevel: "info", concurrentRunners: 1, environment: { platform: "linux" } }, "/work/a");
+    const b = shardConfigKey({ ...base("/elsewhere/b"), shard: "2/3", output: "two.json", outputDir: "/tmp/out", reporters: ["json"], configId: "y", configPath: "/x/config.json", logLevel: "debug", concurrentRunners: 4, environment: { platform: "win32" } }, "/elsewhere/b");
+    expect(a).to.match(/^[0-9a-f]{64}$/);
+    expect(a).to.equal(b);
+  });
+
+  it("ignores key order", function () {
+    const config = base("/w");
+    const reversed = Object.fromEntries(Object.entries(config).reverse());
+    expect(shardConfigKey(config, "/w")).to.equal(shardConfigKey(reversed, "/w"));
+  });
+
+  it("changes with any key that changes what a spec does", function () {
+    const key = shardConfigKey(base("/w"), "/w");
+    for (const change of [{ retries: 2 }, { origin: "https://other.example" }, { beforeAll: ["/w/other.spec.json"] }, { runOn: [{ platforms: ["linux"] }] }]) {
+      expect(shardConfigKey({ ...base("/w"), ...change }, "/w"), JSON.stringify(change)).to.not.equal(key);
     }
   });
 });

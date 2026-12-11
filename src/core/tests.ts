@@ -43,6 +43,7 @@ import {
   parseShard,
   selectShard,
   shardRunKey,
+  shardConfigKey,
   type ShardResult,
   findFreePort,
   runConcurrent,
@@ -1545,7 +1546,7 @@ function emptyReport(runStart = Date.now()) {
 function filteredOutShard(config: any, presharded?: ShardResult) {
   if (presharded?.shard) return { shard: presharded.shard };
   if (!config?.shard) return {};
-  return { shard: { ...parseShard(config.shard), specs: 0, runSpecs: 0, specKeys: [], specDigests: [], runKey: shardRunKey([]) } };
+  return { shard: { ...parseShard(config.shard), specs: 0, runSpecs: 0, specKeys: [], specDigests: [], runKey: shardRunKey([]), configKey: shardConfigKey(config) } };
 }
 
 // This shard's slice of already-filtered specs (ADR 01275). Unsharded, the
@@ -1563,6 +1564,7 @@ function shardSpecs(specs: any[], config: any): ShardResult {
     specKeys: selected.specKeys,
     specDigests: selected.specDigests,
     runKey: selected.runKey,
+    configKey: shardConfigKey(config),
   };
   const n = (count: number) => `${count} spec${count === 1 ? "" : "s"}`;
   if (shard.specs === 0 && shard.runSpecs > 0) {
