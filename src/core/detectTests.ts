@@ -92,14 +92,29 @@ function generateSpecId(filePath: string) {
   // in reports and shard keys.
   if (/^https?:\/\//i.test(filePath)) {
     let source: string;
+    // The URL without credentials, query and fragment kept.
+    let full: string;
+    let tail: boolean;
     try {
       const url = new URL(filePath);
       source = `${url.protocol}//${url.host}${url.pathname}`;
+      tail = Boolean(url.search || url.hash);
+      url.username = "";
+      url.password = "";
+      full = url.href;
     } catch {
-      const cut = filePath.search(/[?#]/);
-      source = (cut === -1 ? filePath : filePath.slice(0, cut)).replace(/^(https?:\/\/)[^/@]*@/i, "$1");
+      full = filePath.replace(/^(https?:\/\/)[^/@]*@/i, "$1");
+      const cut = full.search(/[?#]/);
+      tail = cut !== -1;
+      source = tail ? full.slice(0, cut) : full;
     }
-    return source.replace(/[^a-zA-Z0-9._\-\/]/g, "_");
+    const id = source.replace(/[^a-zA-Z0-9._\-\/]/g, "_");
+    // Two URLs that differ only in their query or fragment are different specs,
+    // so they get `~` and 12 hex characters of the SHA-256 of `full`. The query
+    // can hold a token, so it never appears as text. A truncated hash of it
+    // can't be reversed in practice, and credentials never reach the hash.
+    if (!tail) return id;
+    return `${id}~${crypto.createHash("sha256").update(full).digest("hex").slice(0, 12)}`;
   }
   const absolutePath = path.resolve(filePath);
   const cwd = process.cwd();
@@ -763,9 +778,9 @@ async function mergeBeforeAfter(config: any, file: string, content: any): Promis
 // The spec's own file and its content digest, for sharding's keys and run
 // identity (ADR 01275). `contentPath` can name a page instead, so it can't
 // stand in for the file. Internal: reports and plans drop `_` keys.
-function stampSpecFile(spec: any, file: string, config: any): void {
+function stampSpecFile(spec: any, file: string, config: any, text?: string): void {
   spec._specFile = path.resolve(file);
-  spec._specDigest = specFileDigest(file, config);
+  spec._specDigest = specFileDigest(file, config, text);
 }
 
 async function parseTests({ config, files }: { config: any; files: string[] }) {
@@ -841,6 +856,8 @@ async function parseTests({ config, files }: { config: any; files: string[] }) {
     } else {
       content = await readFile({ fileURLOrPath: file });
     }
+    // The text this parse used, for the spec's content digest.
+    const parsedText: string | undefined = rawContent ?? (typeof content === "string" ? content : undefined);
 
     // A file that reads as null is not a spec: `readFile` returns null on a read
     // failure, and a JSON file containing the literal `null` parses to null.
@@ -951,7 +968,7 @@ async function parseTests({ config, files }: { config: any; files: string[] }) {
       // Re-stamp the phase: neither `content = validation.object` nor
       // resolvePaths is guaranteed to preserve unknown keys.
       content._phase = specPhase;
-      stampSpecFile(content, file, config);
+      stampSpecFile(content, file, config, parsedText);
 
       // Apply step locations after all validation/transformation (v2→v3 safe).
       // Compute offset from surviving before-steps (tagged with _fromBefore).
@@ -1041,7 +1058,7 @@ async function parseTests({ config, files }: { config: any; files: string[] }) {
           // Re-stamp the phase: resolvePaths isn't guaranteed to preserve
           // unknown keys. Mirrors the JSON/YAML and text branches.
           spec._phase = config._phaseByFile?.get(path.resolve(file)) ?? "main";
-          stampSpecFile(spec, file, config);
+          stampSpecFile(spec, file, config, parsedText);
           return spec;
         }
         // runShell file whose spec didn't validate — no spec emitted.
@@ -1122,7 +1139,7 @@ async function parseTests({ config, files }: { config: any; files: string[] }) {
         // keys, so a text/markdown file referenced by beforeAll/afterAll would
         // otherwise silently fall back to "main". Mirrors the JSON/YAML branch.
         spec._phase = config._phaseByFile?.get(path.resolve(file)) ?? "main";
-        stampSpecFile(spec, file, config);
+        stampSpecFile(spec, file, config, parsedText);
         return (await includeSteps(spec)) ? spec : null;
       }
     }
