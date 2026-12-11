@@ -97,7 +97,7 @@ export function mergeShardResults(reports: any[], { paths, warn, runDir }: Merge
   // Every shard of one run reports the same `runKey` (ADR 01275).
   const other = reports.findIndex((report) => report.shard.runKey !== reports[0].shard.runKey);
   if (other !== -1) {
-    fail(`${name(0)} and ${name(other)} come from different runs (different specs, checkout, or config).`);
+    fail(`${name(0)} and ${name(other)} come from different runs (different specs or checkout).`);
   }
 
   const byIndex = new Map<number, number>();
