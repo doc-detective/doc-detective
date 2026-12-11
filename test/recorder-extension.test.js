@@ -199,7 +199,7 @@ describe("recorder extension build", function () {
   });
 
   // panel.js in a VM: `sendMessage` answers chrome.runtime.sendMessage.
-  function loadPanel(sendMessage, { steps = [], confirm = () => true } = {}) {
+  function loadPanel(sendMessage, { steps = [], confirm = () => true, timer = setTimeout } = {}) {
     const els = {};
     const el = (id) => (els[id] ??= { id, style: {}, textContent: "", classList: { add() {} }, click() {} });
     const buttons = [];
@@ -213,7 +213,7 @@ describe("recorder extension build", function () {
       fs.readFileSync("extension/panel.js", "utf8"),
       vm.createContext({
         window,
-        setTimeout,
+        setTimeout: timer,
         Blob,
         URL: { createObjectURL: () => "blob:1", revokeObjectURL: (u) => revoked.push(u) },
         document: {
@@ -253,10 +253,14 @@ describe("recorder extension build", function () {
   });
 
   it("side panel revokes a saved file's URL only after the download starts", async function () {
-    const panel = loadPanel(async () => ({}));
+    // A slow device can take seconds to start the download, so the wait is generous.
+    const scheduled = [];
+    const panel = loadPanel(async () => ({}), { timer: (fn, ms) => scheduled.push({ fn, ms }) });
     await panel.api("/api/save", { tests: [] });
     assert.deepEqual(panel.revoked, []);
-    await new Promise((r) => setTimeout(r, 150));
+    assert.equal(scheduled.length, 1);
+    assert.ok(scheduled[0].ms >= 60_000, `revoked after ${scheduled[0].ms} ms`);
+    scheduled[0].fn();
     assert.deepEqual(panel.revoked, ["blob:1"]);
   });
 
@@ -336,12 +340,16 @@ describe("recorder extension build", function () {
     const html = fs.readFileSync("extension/generated/panel.html", "utf8");
     // Extension pages allow only external scripts, loaded relative to the page:
     // the transport shim, then the recorder globals, then the host module.
-    const scripts = [...html.matchAll(/<script([^>]*)>([\s\S]*?)<\/script\s*>/gi)];
-    assert.deepEqual(
-      scripts.map((m) => m[1].match(/src="([^"]+)"/)?.[1]),
-      ["../panel.js", "recorder.js", "host.js"]
-    );
-    for (const m of scripts) assert.equal(m[2].trim(), "", "no inline script");
+    // Walk the opening tags rather than match whole elements, so no end-tag
+    // spelling can hide inline code: anything after `>` up to the next tag is the body.
+    const lower = html.toLowerCase();
+    const srcs = [];
+    for (let i = lower.indexOf("<script"); i !== -1; i = lower.indexOf("<script", i + 1)) {
+      const end = html.indexOf(">", i) + 1;
+      srcs.push(html.slice(i, end).match(/src="([^"]+)"/)?.[1]);
+      assert.equal(html.slice(end, html.indexOf("<", end)).trim(), "", "no inline script");
+    }
+    assert.deepEqual(srcs, ["../panel.js", "recorder.js", "host.js"]);
     assert.match(html, /<dd-test-editor/);
   });
 
