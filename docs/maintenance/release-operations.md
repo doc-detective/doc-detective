@@ -11,8 +11,8 @@ realities around them.
 - `main` has no classic branch protection. The gate is a repository **ruleset** ("main"), so
   `gh api repos/:owner/:repo/branches/main/protection` answers "Branch not protected" and tells you
   nothing. Read `gh api repos/:owner/:repo/rulesets/13338220` instead. Its blockers are
-  `code_quality` (CodeQL at severity=errors), a `pull_request` rule requiring 1 approving review,
-  and a `required_status_checks` rule naming six contexts: `lint`,
+  `code_quality` (CodeQL at severity=errors) and a `pull_request` rule requiring 1 approving
+  review. A `required_status_checks` rule names six contexts: `lint`,
   `test / Test (ubuntu-latest, node 24, shard 1)` through `shard 4` (a pull request runs four
   Ubuntu shards), and `test / Coverage ratchet (src/common)`.
   `test / Coverage ratchet (root, cross-platform)` runs in the release gate only and isn't
