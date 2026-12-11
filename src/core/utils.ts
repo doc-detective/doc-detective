@@ -1475,6 +1475,7 @@ function selectShard(
   const mine = new Set(dealt.map(({ spec }) => spec));
   // A spec's key is the same on every machine: its source relative to the
   // working directory, or its download's name, then `#` and its specId.
+  // A specId can hold `#`, so a key isn't split back apart: it's only compared whole.
   const key = (spec: any) => {
     const local = source(spec);
     const rel = path.isAbsolute(local) ? path.relative(process.cwd(), local).split(path.sep).join("/") : local;

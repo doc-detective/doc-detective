@@ -3910,7 +3910,7 @@ describe("Sharding a run", function () {
   const hashOf = (keys, digests = []) =>
     crypto
       .createHash("sha256")
-      .update(JSON.stringify(keys.map((key, i) => [key, digests[i] ?? ""]).sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0))))
+      .update(JSON.stringify(keys.map((key, i) => [key, digests[i] ?? ""]).sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : a[1] < b[1] ? -1 : a[1] > b[1] ? 1 : 0))))
       .digest("hex");
 
   beforeEach(function () {
