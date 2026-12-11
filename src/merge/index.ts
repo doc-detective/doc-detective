@@ -1,0 +1,66 @@
+// `doc-detective merge` (ADR 01276): read every shard's results, merge them,
+// and finish the merged result the way a run finishes its own.
+import fs from "node:fs";
+import path from "node:path";
+import { mergeShardResults } from "./mergeShardResults.js";
+import { getRunOutputDir } from "../core/utils.js";
+import { setConfig, discoverConfigPath, loadProjectEnv, log, logLevelEnabled } from "../utils.js";
+import { diag } from "../cliOutput.js";
+import { finishRun, publishResults } from "../finishRun.js";
+
+// Each argument is a results file or a folder of them (not recursive).
+function resultFiles(paths: string[]): string[] {
+  return paths.flatMap((given) => {
+    const file = path.resolve(given);
+    if (!fs.existsSync(file)) throw new Error(`Couldn't read \`${file}\`: it doesn't exist.`);
+    if (!fs.statSync(file).isDirectory()) return [file];
+    const found = fs
+      .readdirSync(file)
+      .filter((name) => name.toLowerCase().endsWith(".json"))
+      .sort()
+      .map((name) => path.join(file, name));
+    if (found.length === 0) throw new Error(`Couldn't merge results: \`${file}\` has no \`.json\` files.`);
+    return found;
+  });
+}
+
+function readResults(file: string): any {
+  try {
+    return JSON.parse(fs.readFileSync(file, "utf8"));
+  } catch {
+    throw new Error(`Couldn't read \`${file}\`: it isn't valid JSON.`);
+  }
+}
+
+function countLine(summary: any): string {
+  const s = summary?.specs ?? {};
+  const total = (s.pass ?? 0) + (s.fail ?? 0) + (s.warning ?? 0) + (s.skipped ?? 0);
+  const parts = [
+    s.pass && `${s.pass} passed`,
+    s.fail && `${s.fail} failed`,
+    s.warning && `${s.warning} with warnings`,
+    s.skipped && `${s.skipped} skipped`,
+  ].filter(Boolean);
+  return [`${total} spec${total === 1 ? "" : "s"}`, ...parts].join(", ");
+}
+
+export async function mergeHandler(paths: string[], argv: Record<string, any>) {
+  // `merge` takes no `--input`; the global `--no-input` would otherwise leave
+  // `input: true` for setConfig to read as a path list.
+  const args: any = { ...argv, input: undefined };
+  await loadProjectEnv(args);
+  const config: any = await setConfig({ configPath: discoverConfigPath(args), args });
+  // A failed check throws, so nothing is written; the CLI prints it and exits 2.
+  const files = resultFiles(paths);
+  const merged = mergeShardResults(files.map(readResults), {
+    paths: files,
+    warn: (message) => logLevelEnabled("warning", config) && diag(message),
+  });
+  const runDir = getRunOutputDir(config, { create: false });
+  const results = { runId: path.basename(runDir), runDir, ...merged };
+  const { total } = results.shards;
+  log(`Merged ${total} of ${total} shards: ${countLine(results.summary)}.`, "info", config);
+
+  await publishResults(config, results, "merge");
+  finishRun(config, results);
+}
