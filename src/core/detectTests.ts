@@ -763,9 +763,9 @@ async function mergeBeforeAfter(config: any, file: string, content: any): Promis
 // The spec's own file and its content digest, for sharding's keys and run
 // identity (ADR 01275). `contentPath` can name a page instead, so it can't
 // stand in for the file. Internal: reports and plans drop `_` keys.
-function stampSpecFile(spec: any, file: string): void {
+function stampSpecFile(spec: any, file: string, config: any): void {
   spec._specFile = path.resolve(file);
-  spec._specDigest = specFileDigest(file);
+  spec._specDigest = specFileDigest(file, config);
 }
 
 async function parseTests({ config, files }: { config: any; files: string[] }) {
@@ -951,7 +951,7 @@ async function parseTests({ config, files }: { config: any; files: string[] }) {
       // Re-stamp the phase: neither `content = validation.object` nor
       // resolvePaths is guaranteed to preserve unknown keys.
       content._phase = specPhase;
-      stampSpecFile(content, file);
+      stampSpecFile(content, file, config);
 
       // Apply step locations after all validation/transformation (v2→v3 safe).
       // Compute offset from surviving before-steps (tagged with _fromBefore).
@@ -1041,7 +1041,7 @@ async function parseTests({ config, files }: { config: any; files: string[] }) {
           // Re-stamp the phase: resolvePaths isn't guaranteed to preserve
           // unknown keys. Mirrors the JSON/YAML and text branches.
           spec._phase = config._phaseByFile?.get(path.resolve(file)) ?? "main";
-          stampSpecFile(spec, file);
+          stampSpecFile(spec, file, config);
           return spec;
         }
         // runShell file whose spec didn't validate — no spec emitted.
@@ -1122,7 +1122,7 @@ async function parseTests({ config, files }: { config: any; files: string[] }) {
         // keys, so a text/markdown file referenced by beforeAll/afterAll would
         // otherwise silently fall back to "main". Mirrors the JSON/YAML branch.
         spec._phase = config._phaseByFile?.get(path.resolve(file)) ?? "main";
-        stampSpecFile(spec, file);
+        stampSpecFile(spec, file, config);
         return (await includeSteps(spec)) ? spec : null;
       }
     }

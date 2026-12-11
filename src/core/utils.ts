@@ -1492,6 +1492,21 @@ function selectShard(
   };
 }
 
+// A sharded run's `shard` object in its results (ADR 01275).
+export type ShardInfo = {
+  index: number;
+  total: number;
+  specs: number;
+  runSpecs: number;
+  specKeys: string[];
+  specDigests: string[];
+  runKey: string;
+};
+
+// shardSpecs' result: this shard's specs, its `shard` object when sharded, and
+// whether the slice is empty while the run isn't.
+export type ShardResult = { specs: any[]; shard?: ShardInfo; empty?: boolean };
+
 // A spec's content digest, stamped at detection from its file's bytes. A spec
 // with no file has none.
 const digest = (spec: any): string => (typeof spec?._specDigest === "string" ? spec._specDigest : "");
@@ -1508,11 +1523,23 @@ function shardRunKey(keys: string[], digests: string[] = []): string {
 // A spec file's content digest: the hex SHA-256 of its bytes, with a leading
 // BOM dropped and CRLF read as LF, so Windows and Linux checkouts of one file
 // agree. A file that can't be read has none.
-function specFileDigest(file: string): string {
+// An empty digest still leaves the file in its key, so `runKey` differs from a
+// readable copy's. With `config`, the failure is logged at debug level.
+function specFileDigest(file: string, config?: any): string {
   try {
     const text = fs.readFileSync(file, "utf8").replace(/^\uFEFF/, "").replace(/\r\n/g, "\n");
     return crypto.createHash("sha256").update(text).digest("hex");
-  } catch {
+  } catch (error: any) {
+    if (config) {
+      const causes: Record<string, string> = {
+        ENOENT: "it doesn't exist",
+        EISDIR: "it's a folder, not a file",
+        EACCES: "permission was denied",
+        EPERM: "permission was denied",
+      };
+      const cause = causes[error?.code] ?? "the file system refused to read it";
+      log(config, "debug", `Couldn't read \`${path.resolve(file)}\` for its content digest, so its digest is empty: ${cause}.`);
+    }
     return "";
   }
 }

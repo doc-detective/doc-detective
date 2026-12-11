@@ -9,6 +9,7 @@ import {
   selectSpecsForRun,
   parseShard,
   selectShard,
+  specFileDigest,
   phaseOf,
   serializeBrowserResult,
   matchesExpectedOutput,
@@ -1673,6 +1674,34 @@ describe("runViaApi filter short-circuit", function () {
       expect(error?.message).to.equal("Couldn't run tests through the Doc Detective API: its report isn't valid JSON.");
     });
 
+    // runTests already filtered and sharded the slice (ADR 01275).
+    it("sends a presharded slice as is, without filtering it again", async function () {
+      await serve((req, res) => {
+        res.writeHead(401, { "Content-Type": "application/json" });
+        res.end(JSON.stringify({ error: "bad key" }));
+      });
+      const specs = [{ specId: "s1", tests: [{ testId: "t1" }] }];
+      const sliced = { config: { specFilter: ["^elsewhere$"] }, specs };
+      const shard = { index: 1, total: 2, specs: 1, runSpecs: 2, specKeys: ["s1.json#s1"], specDigests: [""], runKey: "a".repeat(64) };
+      const lines = [];
+      const original = process.stderr.write;
+      process.stderr.write = (chunk) => {
+        lines.push(String(chunk));
+        return true;
+      };
+      let error;
+      try {
+        await runViaApi({ resolvedTests: sliced, apiKey: "fake-key", sharded: { specs, shard } }).catch((e) => (error = e));
+      } finally {
+        process.stderr.write = original;
+      }
+      // It reached the API, and said nothing about filters.
+      expect(error?.message).to.equal(
+        "Couldn't run tests through the Doc Detective API: creating the run returned HTTP 401 (bad key)."
+      );
+      expect(lines.join("")).to.not.include("matched the configured filters");
+    });
+
     it("throws when the API can't be reached", async function () {
       await serve((req, res) => res.end());
       await new Promise((resolve) => server.close(resolve));
@@ -1813,6 +1842,25 @@ describe("selectShard (ADR 01275)", function () {
     expect(one.runKey).to.equal(sha([["a.spec.json#a", "d1"]]));
     expect(selectShard(spec("d2"), { index: 1, total: 1 }).runKey).to.not.equal(one.runKey);
     expect(selectShard([{ specId: "x" }], { index: 1, total: 1 }).specDigests).to.deep.equal([""]);
+  });
+
+  it("digests an unreadable spec file as empty, and says why at debug level", function () {
+    const missing = path.resolve("no-such-dir", "missing.spec.json");
+    const lines = [];
+    const original = process.stderr.write;
+    process.stderr.write = (chunk) => {
+      lines.push(String(chunk));
+      return true;
+    };
+    let digest;
+    try {
+      expect(specFileDigest(missing)).to.equal("");
+      digest = specFileDigest(missing, { logLevel: "debug" });
+    } finally {
+      process.stderr.write = original;
+    }
+    expect(digest).to.equal("");
+    expect(lines.join("")).to.include(`Couldn't read \`${missing}\` for its content digest, so its digest is empty: it doesn't exist.`);
   });
 
   it("keys a remote spec by its download's name", function () {
