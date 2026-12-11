@@ -17256,6 +17256,27 @@ export interface Report {
    */
   specs: Specification[];
   /**
+   * The slice of the run this report covers, when `shard` was set. Absent from an unsharded run. System-populated.
+   */
+  shard?: {
+    /**
+     * This shard's 1-based index, from `shard`.
+     */
+    index: number;
+    /**
+     * The number of shards in the set, from `shard`.
+     */
+    total: number;
+    /**
+     * Main-phase specs this shard ran. `beforeAll` and `afterAll` specs aren't counted.
+     */
+    specs: number;
+    /**
+     * Main-phase specs in the whole filtered run, across all shards.
+     */
+    runSpecs: number;
+  };
+  /**
    * Results of the run's inline warm phase — the always-on, best-effort provisioning pass (dependency installs, device boots, session probes) performed between test resolution and test execution. A failed task never gates the run; the per-context paths retry or skip with their normal semantics. Absent when the run ended before the phase (for example, when no specs matched). System-populated.
    */
   warm?: {

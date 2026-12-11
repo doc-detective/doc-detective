@@ -8519,6 +8519,35 @@
             ]
           }
         },
+        "shard": {
+          "type": "object",
+          "readOnly": true,
+          "additionalProperties": false,
+          "required": [
+            "index",
+            "total",
+            "specs",
+            "runSpecs"
+          ],
+          "properties": {
+            "index": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "total": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "specs": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "runSpecs": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        },
         "warm": {
           "type": "object",
           "readOnly": true,
@@ -8699,6 +8728,10 @@
             "minLength": 1,
             "pattern": "\\S"
           }
+        },
+        "shard": {
+          "type": "string",
+          "pattern": "^[1-9][0-9]*/[1-9][0-9]*$"
         },
         "testFilter": {
           "type": "array",
@@ -18026,6 +18059,35 @@
             ]
           }
         },
+        "shard": {
+          "type": "object",
+          "readOnly": true,
+          "additionalProperties": false,
+          "required": [
+            "index",
+            "total",
+            "specs",
+            "runSpecs"
+          ],
+          "properties": {
+            "index": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "total": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "specs": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "runSpecs": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        },
         "warm": {
           "type": "object",
           "readOnly": true,
@@ -18197,6 +18259,10 @@
             "minLength": 1,
             "pattern": "\\S"
           }
+        },
+        "shard": {
+          "type": "string",
+          "pattern": "^[1-9][0-9]*/[1-9][0-9]*$"
         },
         "testFilter": {
           "type": "array",

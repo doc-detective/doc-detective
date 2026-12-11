@@ -13147,6 +13147,11 @@
           "pattern": "\\S"
         }
       },
+      "shard": {
+        "description": "Runs one slice of the specs, as `<index>/<total>`, for splitting a run across machines. Specs are sorted by `specId` and dealt out in turn, so each shard runs a different slice and all shards together run every spec once. `beforeAll` and `afterAll` run on every shard.",
+        "type": "string",
+        "pattern": "^[1-9][0-9]*/[1-9][0-9]*$"
+      },
       "testFilter": {
         "description": "Regex patterns (case-insensitive) applied to each test's `testId`. If set, only tests whose `testId` matches at least one pattern are run. Equivalent to `--test` on the CLI. Each entry must contain at least one non-whitespace character.",
         "type": "array",
@@ -19898,6 +19903,10 @@
           "json",
           "html"
         ]
+      },
+      {
+        "input": "docs",
+        "shard": "2/4"
       },
       {
         "origin": "https://my-app.com",
@@ -37503,6 +37512,11 @@
               "pattern": "\\S"
             }
           },
+          "shard": {
+            "description": "Runs one slice of the specs, as `<index>/<total>`, for splitting a run across machines. Specs are sorted by `specId` and dealt out in turn, so each shard runs a different slice and all shards together run every spec once. `beforeAll` and `afterAll` run on every shard.",
+            "type": "string",
+            "pattern": "^[1-9][0-9]*/[1-9][0-9]*$"
+          },
           "testFilter": {
             "description": "Regex patterns (case-insensitive) applied to each test's `testId`. If set, only tests whose `testId` matches at least one pattern are run. Equivalent to `--test` on the CLI. Each entry must contain at least one non-whitespace character.",
             "type": "array",
@@ -44254,6 +44268,10 @@
               "json",
               "html"
             ]
+          },
+          {
+            "input": "docs",
+            "shard": "2/4"
           },
           {
             "origin": "https://my-app.com",
@@ -341870,6 +341888,40 @@
               ]
             }
           ]
+        }
+      },
+      "shard": {
+        "type": "object",
+        "description": "The slice of the run this report covers, when `shard` was set. Absent from an unsharded run. System-populated.",
+        "readOnly": true,
+        "additionalProperties": false,
+        "required": [
+          "index",
+          "total",
+          "specs",
+          "runSpecs"
+        ],
+        "properties": {
+          "index": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "This shard's 1-based index, from `shard`."
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "The number of shards in the set, from `shard`."
+          },
+          "specs": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Main-phase specs this shard ran. `beforeAll` and `afterAll` specs aren't counted."
+          },
+          "runSpecs": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Main-phase specs in the whole filtered run, across all shards."
+          }
         }
       },
       "warm": {
