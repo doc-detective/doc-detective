@@ -184,11 +184,33 @@ describe("recorder extension build", function () {
     assert.equal(els.status.textContent, "Not recording.");
   });
 
-  it("starts with one write, so no later write can leave a half-started recording", async function () {
-    // Only the first write succeeds.
-    const bg = loadBackground({ store: { tabId: null, events: [], draft: "edited" }, failWriteAt: 2 });
-    assert.deepEqual(await bg.send({ type: "dd-start", tabId: 7 }), {});
-    assert.deepEqual(JSON.parse(JSON.stringify(bg.store())), { tabId: 7, events: [], draft: null });
+  it("undoes Start, capture included, when clearing the draft fails", async function () {
+    const toTab = [];
+    // The first write (start) succeeds; the second (clearing the draft) fails.
+    const bg = loadBackground({
+      store: { tabId: null, events: [{ type: "click", n: 1 }], draft: "edited" },
+      failWriteAt: 2,
+      tabMessage: async (_tab, m) => (toTab.push(m.type), { ok: true }),
+    });
+    assert.deepEqual(await bg.send({ type: "dd-start", tabId: 7 }), { error: STORAGE_ERROR });
+    assert.deepEqual(toTab, ["dd-start", "dd-stop"]);
+    assert.deepEqual(JSON.parse(JSON.stringify(bg.store())), {
+      tabId: null,
+      events: [{ type: "click", n: 1 }],
+      draft: "edited",
+    });
+  });
+
+  it("keeps the draft when Start fails and its rollback write fails too", async function () {
+    const bg = loadBackground({
+      store: { tabId: null, events: [], draft: "edited" },
+      failWriteAt: 2,
+      tabMessage: async () => {
+        throw new Error("Receiving end does not exist.");
+      },
+    });
+    assert.ok((await bg.send({ type: "dd-start", tabId: 7 })).error);
+    assert.equal(bg.store().draft, "edited");
   });
 
   it("popup keeps the unsaved-edit warning next to a later Start error", async function () {
