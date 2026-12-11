@@ -47,6 +47,10 @@ const cases = {
   // Every shard of 3 runs setup; together they run each main spec once.
   partition() {
     const dir = setup("partition");
+    // Digest each file as written, before any shard runs: runKey hashes each
+    // key with the SHA-256 of its file's text.
+    const sha = (text) => require("crypto").createHash("sha256").update(text).digest("hex");
+    const pairs = MAIN.map((id) => [`docs/${id}.spec.json#${id}`, sha(fs.readFileSync(path.join(dir, "docs", `${id}.spec.json`), "utf8"))]);
     const ran = [];
     const keys = [];
     const runKeys = new Set();
@@ -72,11 +76,9 @@ const cases = {
     // Keys name each spec by its cwd-relative file; every shard shares one runKey.
     const expected = MAIN.map((id) => `docs/${id}.spec.json#${id}`);
     check(JSON.stringify([...keys].sort()) === JSON.stringify(expected), `shards keyed ${keys}, not ${expected}`);
-    // runKey hashes each key with its file's digest, the SHA-256 of its bytes.
-    const sha = (text) => require("crypto").createHash("sha256").update(text).digest("hex");
-    const pairs = MAIN.map((id) => [`docs/${id}.spec.json#${id}`, sha(fs.readFileSync(path.join(dir, "docs", `${id}.spec.json`), "utf8"))]);
-    // Sorted by key, as `shardRunKey` sorts them before hashing.
-    pairs.sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0));
+    // Sorted by key, then digest, as `shardRunKey` sorts them before hashing.
+    const cmp = (x, y) => (x < y ? -1 : x > y ? 1 : 0);
+    pairs.sort((a, b) => cmp(a[0], b[0]) || cmp(a[1], b[1]));
     const hash = sha(JSON.stringify(pairs));
     check(runKeys.size === 1 && runKeys.has(hash), `shards reported runKeys ${[...runKeys]}, not ${hash}`);
   },
