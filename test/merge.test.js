@@ -213,6 +213,19 @@ describe("mergeShardResults", function () {
       assert.equal(reports[0].specs[0].tests[0].contexts[0].failureStatus, "fixed");
     });
 
+    it("never takes `fixed` below 0 when a shard under-reports it", function () {
+      const comparison = { previous: { runId: "old", path: "/old" }, summary: { new: 0, existing: 0 } };
+      const reports = [
+        shard(1, 2, ["a"], { runSpecs: 2, setup: ["setup"], comparison: structuredClone(comparison) }),
+        shard(2, 2, ["b"], { runSpecs: 2, setup: ["setup"], fail: ["setup"], comparison: structuredClone(comparison) }),
+      ];
+      reports[0].specs[0].tests[0].contexts = [{ contextId: "c", result: "PASS", failureStatus: "fixed" }];
+      reports[1].specs[0].tests[0].contexts = [{ contextId: "c", result: "FAIL", failureStatus: "existing" }];
+      reports[1].shard.runKey = reports[0].shard.runKey;
+      const merged = mergeShardResults(reports);
+      assert.equal(merged.comparison.summary.fixed, 0);
+    });
+
     it("has no comparison and no warning when no shard compared", function () {
       const warnings = [];
       const merged = mergeShardResults(set(), { warn: (message) => warnings.push(message) });

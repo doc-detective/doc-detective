@@ -86,7 +86,8 @@ function unfixFailed(specs: any[], summary: { fixed: number }): any[] {
               ...test,
               contexts: test.contexts.map((context: any) => {
                 if (!stale(spec, test, context)) return context;
-                summary.fixed--;
+                // A shard can under-report `fixed`; never go below 0.
+                summary.fixed = Math.max(0, summary.fixed - 1);
                 const { failureStatus, ...rest } = context;
                 return rest;
               }),
