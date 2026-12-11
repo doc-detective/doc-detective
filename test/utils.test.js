@@ -1795,6 +1795,26 @@ describe("selectShard (ADR 01275)", function () {
     expect(selectShard(specs, { index: 2, total: 2 }).specKeys).to.deep.equal(["docs/b.md#b"]);
   });
 
+  it("keys a spec by its own file, not the page its `contentPath` names", function () {
+    const page = path.resolve("docs", "page.md");
+    const specs = [
+      { specId: "same", contentPath: page, _specFile: path.resolve("specs", "one.spec.json") },
+      { specId: "same", contentPath: page, _specFile: path.resolve("specs", "two.spec.json") },
+    ];
+    const keys = [1, 2].flatMap((index) => selectShard(specs, { index, total: 2 }).specKeys);
+    expect(keys.sort()).to.deep.equal(["specs/one.spec.json#same", "specs/two.spec.json#same"]);
+  });
+
+  it("reports each spec's digest beside its key, and folds it into `runKey`", function () {
+    const spec = (digest) => [{ specId: "a", _specFile: path.resolve("a.spec.json"), _specDigest: digest }];
+    const one = selectShard(spec("d1"), { index: 1, total: 1 });
+    expect(one.specDigests).to.deep.equal(["d1"]);
+    const sha = (value) => require("node:crypto").createHash("sha256").update(JSON.stringify(value)).digest("hex");
+    expect(one.runKey).to.equal(sha([["a.spec.json#a", "d1"]]));
+    expect(selectShard(spec("d2"), { index: 1, total: 1 }).runKey).to.not.equal(one.runKey);
+    expect(selectShard([{ specId: "x" }], { index: 1, total: 1 }).specDigests).to.deep.equal([""]);
+  });
+
   it("keys a remote spec by its download's name", function () {
     const copy = path.resolve("/tmp/x1/a.md");
     const remoteFiles = new Map([[copy, path.resolve("/dl/1111_a.md")]]);
@@ -1803,10 +1823,11 @@ describe("selectShard (ADR 01275)", function () {
     ]);
   });
 
-  it("gives every shard the same `runKey`: the SHA-256 of the run's sorted keys", function () {
+  it("gives every shard the same `runKey`: the SHA-256 of the run's sorted keys and digests", function () {
     const specs = main(5).map((spec) => ({ ...spec, contentPath: path.resolve(spec.contentPath.slice(1)) }));
     const all = specs.map((spec) => `${spec.contentPath.slice(process.cwd().length + 1).split(path.sep).join("/")}#${spec.specId}`).sort();
-    const expected = require("node:crypto").createHash("sha256").update(JSON.stringify(all)).digest("hex");
+    // Specs without a file have an empty digest.
+    const expected = require("node:crypto").createHash("sha256").update(JSON.stringify(all.map((key) => [key, ""]))).digest("hex");
     for (let index = 1; index <= 3; index++) {
       expect(selectShard(specs, { index, total: 3 }).runKey).to.equal(expected);
     }

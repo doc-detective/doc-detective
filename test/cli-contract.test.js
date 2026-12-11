@@ -350,7 +350,7 @@ describe("CLI contract", function () {
       expect(r.stderr).to.include("Skipped: shard `2/2` got no specs, because the run has 1 spec for 2 shards.\n");
       const plan = run(["-i", "pass.spec.json", "--shard", "2/2", "--dry-run"]);
       expect(plan.status, plan.stdout + plan.stderr).to.equal(0);
-      const { specKeys, runKey, ...counts } = JSON.parse(plan.stdout).shard;
+      const { specKeys, specDigests, runKey, ...counts } = JSON.parse(plan.stdout).shard;
       expect(counts).to.deep.equal({ index: 2, total: 2, specs: 0, runSpecs: 1 });
       expect(specKeys).to.deep.equal([]);
       expect(runKey).to.match(/^[0-9a-f]{64}$/);

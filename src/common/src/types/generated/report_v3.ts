@@ -17276,11 +17276,15 @@ export interface Report {
      */
     runSpecs: number;
     /**
-     * One key per main-phase spec this shard ran, the same on every machine: `<source>#<specId>`. `<source>` is a local spec's path relative to the working directory, with `/` separators, or a downloaded spec's download file name. It's empty for a spec with no file.
+     * One key per main-phase spec this shard ran, the same on every machine: `<source>#<specId>`. `<source>` is the spec file's path relative to the working directory, with `/` separators, or a downloaded spec's download file name. It's the file the spec came from, even when the spec's `contentPath` names another page. It's empty for a spec with no file.
      */
     specKeys: string[];
     /**
-     * The whole filtered run's identity: the hex SHA-256 of the JSON array of every shard's `specKeys`, sorted. Every shard of one run reports the same value. A different checkout, config, or filter gives a different one.
+     * The content digest of each spec in `specKeys`, in the same order: the hex SHA-256 of the spec file's text, with a leading byte-order mark dropped and CRLF line endings read as LF, so every machine's checkout of one file gives the same digest. It's empty for a spec with no file.
+     */
+    specDigests: string[];
+    /**
+     * The whole filtered run's identity: the hex SHA-256 of the JSON array of `[key, digest]` pairs, from every shard's `specKeys` and `specDigests`, sorted. It covers which main-phase specs the run has, by source and `specId`, and each spec file's content. Every shard of one run reports the same value. It doesn't cover the config, so shards run with different configs can share it.
      */
     runKey: string;
   };
