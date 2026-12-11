@@ -62,8 +62,10 @@ and can be layered on later without changing the interface. E is what this decis
    with no `specId` gets one generated from its URL, not its download path, which holds the
    machine's temp folder. Only the URL's origin and path appear in that ID. A URL with a query or
    fragment adds `~` and the first 12 hex characters of the SHA-256 of the URL without its
-   credentials. So `?variant=a` and `?variant=b` stay apart, while credentials and query values
-   never appear in the ID. Spec *i*
+   credentials. So `?variant=a` and `?variant=b` stay apart when their content differs, while
+   credentials and query values never appear in the ID. Two URLs that return identical content
+   download to one file, named by its content hash, and the run keeps only the first, as it did
+   before sharding. Every shard drops the same one, so the partition still agrees. Spec *i*
    (0-based) in that order goes to shard `(i mod total) + 1`. `specId` defaults to a
    value derived from the file path ([detectTests.ts](../src/core/detectTests.ts)), so the order
    doesn't depend on directory-listing order, which differs by OS.
