@@ -1,6 +1,6 @@
 {
   "name": "doc-detective-common",
-  "version": "5.14.0-recorder.1",
+  "version": "5.14.0-recorder-editor.1",
   "description": "Shared components for Doc Detective projects.",
   "type": "module",
   "files": [
@@ -21,13 +21,14 @@
         "types": "./dist/index.d.cts",
         "default": "./dist/index.cjs"
       }
-    }
+    },
+    "./editor": "./dist/editor/index.js"
   },
   "scripts": {
     "generate:types": "node scripts/generateTypes.cjs",
     "dereferenceSchemas": "node ./src/schemas/dereferenceSchemas.cjs",
     "clean": "node -e \"require('fs').rmSync('dist', {recursive: true, force: true})\"",
-    "compile": "npm run clean && tsc && node scripts/generateValidators.js && node scripts/createCjsWrapper.js",
+    "compile": "npm run clean && tsc && node scripts/generateValidators.js && node scripts/createCjsWrapper.js && node scripts/buildEditor.js",
     "build": "npm run dereferenceSchemas && npm run generate:types && npm run compile",
     "build:ci": "npm run dereferenceSchemas && npm run compile",
     "test": "mocha",

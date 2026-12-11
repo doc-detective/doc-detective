@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Doc Detective Recorder</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root { color-scheme: light dark; --line: color-mix(in srgb, currentColor 18%, transparent); --muted: color-mix(in srgb, currentColor 62%, transparent); --accent: #2f6fdf; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 14px/1.45 system-ui, sans-serif; display: flex; flex-direction: column; height: 100vh; }
+  header { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-bottom: 1px solid var(--line); }
+  header h1 { font-size: 15px; margin: 0 auto 0 0; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: #d33; display: inline-block; margin-right: 6px; }
+  nav { display: flex; border-bottom: 1px solid var(--line); }
+  nav button { flex: 1; border: 0; background: none; padding: 8px; font: inherit; cursor: pointer; border-bottom: 2px solid transparent; color: inherit; }
+  nav button[aria-selected="true"] { border-bottom-color: var(--accent); font-weight: 600; }
+  main { flex: 1; overflow: auto; padding: 12px; }
+  [hidden] { display: none !important; }
+  button.primary { background: var(--accent); color: white; border: 0; border-radius: 6px; padding: 6px 12px; font: inherit; cursor: pointer; }
+  button.plain { background: none; border: 1px solid var(--line); border-radius: 6px; padding: 5px 10px; font: inherit; cursor: pointer; color: inherit; }
+  button:disabled { opacity: .5; cursor: default; }
+  #status { padding: 6px 12px; border-top: 1px solid var(--line); color: var(--muted); font-size: 13px; min-height: 30px; }
+  #status.error { color: #c33; }
+  .card { border: 1px solid var(--line); border-radius: 8px; padding: 10px; margin-bottom: 12px; }
+  .muted { color: var(--muted); }
+  h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); margin: 16px 0 6px; }
+  .loc { display: grid; grid-template-columns: auto 1fr auto; gap: 2px 8px; align-items: start; padding: 6px; border-radius: 6px; cursor: pointer; }
+  .loc:hover { background: color-mix(in srgb, var(--accent) 8%, transparent); }
+  .loc code { word-break: break-all; }
+  .loc .note { grid-column: 2 / 4; font-size: 12px; }
+  .badge { font-size: 11px; border-radius: 10px; padding: 1px 7px; border: 1px solid var(--line); white-space: nowrap; }
+  .badge.Recommended { background: #1d7a3a; color: white; border-color: transparent; }
+  .badge.Good { background: color-mix(in srgb, #1d7a3a 18%, transparent); }
+  .badge.Readable { background: color-mix(in srgb, #b7791f 20%, transparent); }
+  .badge.Fragile { background: color-mix(in srgb, #c33 18%, transparent); }
+  .action { display: block; width: 100%; text-align: left; background: none; border: 1px solid transparent; border-radius: 6px; padding: 5px 8px; font: inherit; color: inherit; cursor: pointer; }
+  .action:hover:not(:disabled) { border-color: var(--line); }
+  .action[aria-pressed="true"] { border-color: var(--accent); }
+  .action .why { display: block; font-size: 12px; color: var(--muted); }
+  .action .star { color: var(--accent); }
+  #surfaces { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+  #surfaces button[aria-pressed="true"] { border-color: var(--accent); }
+  .split { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+  #shot { max-width: 100%; flex: 1 1 320px; align-self: start; border: 1px solid var(--line); cursor: crosshair; }
+  .treeBox { flex: 1 1 220px; min-width: 0; }
+  #tree { list-style: none; margin: 4px 0 0; padding: 0; max-height: 360px; overflow: auto; }
+  .node { display: block; width: 100%; text-align: left; background: none; border: 0; padding: 2px 4px; font: inherit; font-size: 13px; color: inherit; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .node:hover { background: color-mix(in srgb, var(--accent) 8%, transparent); }
+  #search, #find { width: 100%; padding: 6px 8px; font: inherit; border: 1px solid var(--line); border-radius: 6px; background: none; color: inherit; }
+  pre { background: color-mix(in srgb, currentColor 6%, transparent); padding: 8px; border-radius: 6px; overflow: auto; font-size: 12px; }
+</style>
+</head>
+<body>
+<header>
+  <h1><span class="dot" id="recDot" title="Recording"></span>Recorder</h1>
+  <span class="muted" id="vars" role="note"></span>
+  <button class="primary" id="save">Save</button>
+</header>
+<nav role="tablist">
+  <button role="tab" id="tabSteps" aria-selected="true" aria-controls="steps">Steps</button>
+  <button role="tab" id="tabInspect" aria-selected="false" aria-controls="inspect">Inspect</button>
+</nav>
+<main>
+  <section id="steps" role="tabpanel">
+    <dd-test-editor pick></dd-test-editor>
+  </section>
+  <section id="inspect" role="tabpanel" hidden>
+    <div id="surfaceBox" hidden>
+      <div id="surfaces" aria-label="Surfaces"></div>
+      <div class="split">
+        <img id="shot" alt="The surface. Click an element to pick it.">
+        <div class="treeBox">
+          <input id="find" type="search" placeholder="Find by text, name, role, or id" aria-label="Find an element">
+          <ul id="tree"></ul>
+        </div>
+      </div>
+    </div>
+    <div class="card">
+      <button class="primary" id="pick">Pick an element</button>
+      <span class="muted" id="pickHint">Then click it on the page. Escape cancels.</span>
+      <div id="element"></div>
+    </div>
+    <div id="ways"></div>
+    <h2>Actions</h2>
+    <input id="search" type="search" placeholder="Search actions" aria-label="Search actions">
+    <div id="actions"></div>
+    <div id="chosen"></div>
+  </section>
+</main>
+<div id="status" role="status"></div>
+<script src="/recorder.js"></script>
+<script type="module" src="/host.js"></script>
+</body>
+</html>

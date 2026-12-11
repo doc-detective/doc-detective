@@ -1,9 +1,9 @@
 ---
 title: Record a test
-description: Click through a procedure in Chrome and save it as a Doc Detective test you can edit and run.
+description: Click through a procedure in Chrome, a Windows app, or an Android emulator app, and save it as a Doc Detective test you can edit and run.
 ---
 
-Instead of writing each step by hand, you can click through a procedure in Chrome and let Doc Detective write the test. Record from the command line with `doc-detective record`, or from the browser with the Doc Detective Recorder extension. Both produce the same steps for the same clicks and typing.
+Instead of writing each step by hand, you can click through a procedure in Chrome and let Doc Detective write the test. Record from the command line with `doc-detective record`, or from the browser with the Doc Detective Recorder extension. Both produce the same steps for the same clicks and typing. The command line also records apps on Windows and on Android emulators.
 
 ## Record from the command line
 
@@ -13,13 +13,15 @@ Instead of writing each step by hand, you can click through a procedure in Chrom
    npx doc-detective record https://example.com --output sign-in.spec.json
    ```
 
-   Chrome opens on that page. If Chrome isn't installed yet, Doc Detective installs it first.
+   Chrome opens on that page, with the **Recorder** window beside it. If Chrome isn't installed yet, Doc Detective installs it first.
 
-1. In Chrome, follow your procedure: click links and buttons, and type in fields.
-1. Return to the terminal and press Enter. Closing the browser also stops the recording.
-1. Review the checklist of recorded steps. Clear any step you don't want, then press Enter to save.
+1. In the page window, follow your procedure: click links and buttons, and type in fields. Each step appears in the Recorder window's **Steps** tab as you go.
+1. Edit the steps in the Recorder window if you need to. Click a step to open its fields, or move and delete steps.
+1. Click **Save** in the Recorder window. Pressing Enter in the terminal also saves the steps, edits included. Closing the page window stops the recording too.
 
-To save every step without the checklist, add `--yes`. To run the test as soon as it's saved, add `--replay`. For every flag, see the [`record` reference](/reference/reference/cli#record).
+The Recorder window checks every field against Doc Detective's schemas as you edit, and marks a problem on the field it belongs to. **Save** won't write a test with a problem in it.
+
+To review the steps in the terminal instead, add `--no-editor`. You then get a checklist of recorded steps when you stop. To save every step without any review, add `--yes`. To run the test as soon as it's saved, add `--replay`. For every flag, see the [`record` reference](/reference/reference/cli#record).
 
 `record` won't overwrite a file. If the output file already exists, it stops before opening Chrome. Choose another file with `--output`.
 
@@ -28,6 +30,51 @@ If you stop while a page is still loading, Doc Detective tries a few times to co
 Doc Detective normally gets each click from Chrome as it happens. If it warns `Couldn't open the event channel to Chrome, so a form that submits to another site may lose its last click.`, it still records, but it collects steps from the page a few times a second. A click that submits a form to another site right away can then go missing. The same warning about the last steps can appear when you close Chrome to stop. Check the saved test for those clicks.
 
 If the page keeps sending events as you stop, Doc Detective saves the last ones without checking how they find their elements. It then warns `Couldn't check the locators of the last <n> steps: the page kept sending events. Check them before you run the test.` Make sure each of those steps finds the element you meant.
+
+## Add steps with the inspector
+
+Recording keeps clicks and typing. For anything else, such as a check, a screenshot, or drag and drop, use the Recorder window's **Inspect** tab:
+
+1. Click **Pick an element**, then click the element in the page window. The click selects the element without acting on it. Press Escape to cancel.
+1. Under **Ways to find it**, choose a locator. Each one has a rating and a note. The inspector selects the most stable locator that matches only this element. A test ID is best, because it exists for testing. Visible text reads well in a docs test, but breaks when the wording changes.
+1. Choose an action. Recommended actions have a star. Actions that don't fit the element stay listed with the reason, such as "Text fields only."
+1. Check the step's JSON, then click **Add this step**. For drag and drop, click **Pick the drop target** first.
+
+The **Beyond the browser** group adds steps like [`runShell`](/docs/actions/runshell) and [`httpRequest`](/docs/actions/httprequest), for tests that mix the page with commands, APIs, or apps.
+
+In any step's fields, **Pick on the page** fills a locator the same way.
+
+For desktop apps, or to run each step as you add it, see [Find elements and build a test with the inspector](/docs/get-started/build-a-test-with-the-inspector).
+
+## Record an app
+
+`record --app` starts an app and records what you do in it, the same way it records a page. The steps use the locators the [inspector](/docs/get-started/build-a-test-with-the-inspector) recommends, such as an app's automation IDs.
+
+- On Windows, give the app's path or AUMID.
+
+  ```bash
+  npx doc-detective record --app "C:\Windows\System32\charmap.exe" --output charmap.spec.json
+  ```
+
+- On an Android emulator, give the app's package with `--platform android`. Add `--device` to pick an emulator by name. Doc Detective boots one if none is running, and shuts down only the emulators it booted.
+
+  ```bash
+  npx doc-detective record --app com.android.settings --platform android --device Pixel_8 --output settings.spec.json
+  ```
+
+The app opens with the Recorder window. Use the app as a reader would, then click **Save**, or press Enter in the terminal. With `--no-editor` or `--yes`, closing a Windows app also stops the recording.
+
+The saved test starts with a [`startSurface`](/docs/actions/startsurface) step that opens the app. A test recorded on Android also gets `"runOn": [{ "platforms": "android" }]`, so `run` starts it on an emulator. Give a URL too, as in `record https://example.com --app ...`, to record the page and the app in one test. Each step then names its surface.
+
+The Recorder window's **Inspect** tab works during a recording. **Run and add** runs a step on the app, and the recording leaves that step's input out, so it isn't recorded twice.
+
+Recording an app has these limits:
+
+- It works on Windows, and on Android emulators from any host. It doesn't record physical Android devices, iOS, or macOS apps.
+- On Windows, it needs the interactive desktop. It can't read an app that runs as administrator unless the terminal runs as administrator too.
+- On Windows, Enter, Tab, and Escape aren't recorded, because a `type` step on a Windows app can't press them. Add a step for the key's effect, such as a `click` on the button it would press.
+- On Android, Enter, Tab, and Escape fold into a `type` step only when the emulator has a hardware keyboard. The on-screen keyboard's Enter isn't recorded.
+- On Android, Doc Detective may match a fast tap against the screen as it was before the tap. Its step then has the description "Checked against the screen before this tap." Check that step's locator.
 
 ## Record from the browser
 
@@ -42,10 +89,10 @@ The Doc Detective Recorder extension lives in the `extension/` folder of the [Do
    ```
 
 1. Open `chrome://extensions`, turn on **Developer mode**, and click **Load unpacked**. Select the `extension` folder.
-1. Go to the page where your procedure begins, click the Doc Detective Recorder icon, and click **Start recording**. If the extension says it couldn't start recording on this page, the tab was open before you loaded the extension. Reload the page, then click **Start recording** again.
-1. Follow your procedure. The extension keeps recording when a click opens another page in the same tab.
-1. Click the icon again, then click **Stop**. The recorded test appears in the text box. You can edit the text box only after you stop recording.
-1. Edit the test in the text box if you need to, then click **Download** or **Copy**.
+1. Go to the page where your procedure begins, and click the Doc Detective Recorder icon. The Recorder opens in the browser's side panel.
+1. Click **Start recording**, then follow your procedure. Steps appear in the side panel as you go. The extension keeps recording when a click opens another page in the same tab. If the side panel says it couldn't start recording on this page, the tab was open before you loaded the extension. Reload the page, then click **Start recording** again.
+1. Click **Stop**. Edit the steps, or add more from the **Inspect** tab, the same way as in the [Recorder window](#add-steps-with-the-inspector). **Pick an element** works whether or not you're recording.
+1. Click **Save** to download `recording.spec.json`.
 
 ## What gets recorded
 
@@ -62,7 +109,22 @@ The Doc Detective Recorder extension lives in the `extension/` folder of the [Do
 
 Each step finds its element the most stable way it can. In order, it uses `data-testid`, a unique `id`, the visible text of a link or button, or the `aria-label`. Otherwise it uses a CSS selector. See [`click`](/docs/actions/click) for how each one matches.
 
-Doc Detective never records what you type in a password field. It records `$PASSWORD` instead, so the test types the value of the `PASSWORD` environment variable when it runs.
+## Password fields
+
+Doc Detective never records what you type in a password field, on a page or in an app. The step types an environment variable instead:
+
+- The first password field types `$PASSWORD`.
+- Each later password field gets its own variable, named from the field's ID or name. For example, a field with the ID `confirmPassword` types `$CONFIRM_PASSWORD`. The same field always types the same variable.
+
+When you save, `record` names the variables to set, even with `--quiet`. With `--json`, its output lists them in `variables`. The Recorder window shows them beside **Save**.
+
+When the test runs, Doc Detective replaces each variable with its environment variable's value, and masks it in output. Set the variables before you run the test:
+
+- In your shell, such as `export PASSWORD=...`.
+- In the project's `.env` file, which fills variables your shell doesn't set.
+- In CI, as secrets passed to the job's environment.
+
+If a variable isn't set, the step types its name literally, and the test fails.
 
 Recordings don't include hovering, dragging, choices in drop-down lists, or anything inside an iframe. Add those steps by hand.
 

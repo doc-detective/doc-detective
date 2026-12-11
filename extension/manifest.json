@@ -4,10 +4,16 @@
   "description": "Record clicks and typing on a page as a Doc Detective test.",
   "version": "2.0.0",
   "homepage_url": "https://doc-detective.com",
-  "permissions": ["storage", "tabs"],
-  "background": { "service_worker": "background.js" },
+  "permissions": ["storage", "tabs", "sidePanel"],
+  "background": { "service_worker": "background.js", "scripts": ["background.js"] },
   "action": {
-    "default_popup": "popup.html",
+    "default_title": "Open the Doc Detective Recorder",
+    "default_icon": { "16": "icons/16x16.png", "32": "icons/32x32.png" }
+  },
+  "side_panel": { "default_path": "generated/panel.html" },
+  "sidebar_action": {
+    "default_panel": "generated/panel.html",
+    "default_title": "Doc Detective Recorder",
     "default_icon": { "16": "icons/16x16.png", "32": "icons/32x32.png" }
   },
   "icons": { "128": "icons/128x128.png" },

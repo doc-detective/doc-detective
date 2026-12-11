@@ -37,3 +37,14 @@ describe("published per-schema files", function () {
     });
   }
 });
+
+describe("doc-detective-common/editor", function () {
+  it("exports the browser bundle that defines <dd-test-editor>", function () {
+    const root = path.join(distSchemas, "..", "..");
+    const pkg = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8"));
+    expect(pkg.exports["./editor"]).to.equal("./dist/editor/index.js");
+    const bundle = fs.readFileSync(path.join(root, pkg.exports["./editor"]), "utf8");
+    expect(bundle).to.include('"dd-test-editor"');
+    expect(bundle).to.match(/export\s*\{[^}]*as describeStep/);
+  });
+});

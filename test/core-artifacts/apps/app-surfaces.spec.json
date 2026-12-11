@@ -110,6 +110,79 @@
       ]
     },
     {
+      "testId": "app-charmap-clear-keys",
+      "description": "A Windows app surface presses `$DELETE$` and `$BACKSPACE$`, in order with the text (ADR 01272: the recorder clears a field that held text with them). Select puts its character in the field; one of each, typed from the field's end after the click, empties it, so the field then holds only the typed text.",
+      "runOn": [
+        {
+          "platforms": [
+            "windows"
+          ],
+          "requires": {
+            "files": [
+              "C:\\Windows\\System32\\charmap.exe"
+            ]
+          }
+        }
+      ],
+      "steps": [
+        {
+          "startSurface": {
+            "app": "C:\\Windows\\System32\\charmap.exe",
+            "timeout": 120000,
+            "waitUntil": {
+              "find": {
+                "elementText": "Select"
+              }
+            }
+          }
+        },
+        {
+          "click": {
+            "elementId": "103",
+            "surface": {
+              "app": "charmap"
+            }
+          }
+        },
+        {
+          "type": {
+            "keys": [
+              "$DELETE$",
+              "$BACKSPACE$",
+              "xy"
+            ],
+            "elementId": "104",
+            "surface": {
+              "app": "charmap"
+            },
+            "timeout": 30000
+          }
+        },
+        {
+          "find": {
+            "elementId": "104",
+            "surface": {
+              "app": "charmap"
+            },
+            "timeout": 15000
+          },
+          "variables": {
+            "CLEARED_FIELD": "$$element.text"
+          }
+        },
+        {
+          "runShell": {
+            "command": "node -e \"const v=String(process.env.CLEARED_FIELD).replace(/[\\r\\n]+$/,'');if(v!=='xy'){console.error('field holds '+JSON.stringify(v));process.exit(1)}console.log('field holds xy')\""
+          }
+        },
+        {
+          "closeSurface": {
+            "app": "charmap"
+          }
+        }
+      ]
+    },
+    {
       "testId": "app-preflight-skip",
       "description": "On hosts with no native app driver (Linux, until phase A8) the app preflight SKIPs the context with an actionable reason — this permutation asserts the skip path itself. macOS left this list in phase A2: it is a supported platform now, covered by app-surfaces-macos.spec.json.",
       "runOn": [

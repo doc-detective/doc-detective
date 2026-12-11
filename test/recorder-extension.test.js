@@ -48,6 +48,7 @@ describe("recorder extension build", function () {
       },
       runtime: { onMessage: { addListener: (fn) => (listener = fn) } },
       tabs: { sendMessage: async () => {} },
+      sidePanel: { setPanelBehavior: async () => {} },
     };
     const ctx = vm.createContext({ chrome, console: { error() {} } });
     vm.runInContext(fs.readFileSync("extension/background.js", "utf8"), ctx);
@@ -78,6 +79,7 @@ describe("recorder extension build", function () {
       },
       runtime: { onMessage: { addListener: (fn) => (listener = fn) } },
       tabs: { sendMessage: tabMessage },
+      sidePanel: { setPanelBehavior: async () => {} },
     };
     vm.runInContext(fs.readFileSync("extension/background.js", "utf8"), vm.createContext({ chrome, console: { error() {} } }));
     const send = (message, tabId = 7) =>
@@ -110,46 +112,18 @@ describe("recorder extension build", function () {
     assert.deepEqual(await bg.send({ type: "dd-event", event: { type: "click" } }), { error: STORAGE_ERROR });
     assert.deepEqual(await bg.send({ type: "dd-stop" }), { error: STORAGE_ERROR });
     assert.deepEqual(await bg.send({ type: "dd-stop" }), null);
-    assert.deepEqual(await bg.send({ type: "dd-get" }), { tabId: null, events: [], draft: null });
+    assert.deepEqual(await bg.send({ type: "dd-get" }), { tabId: null, events: [], pick: null });
   });
 
-  it("keeps an edited test until the next Start", async function () {
-    const bg = loadBackground();
-    await bg.send({ type: "dd-draft", draft: "edited" });
-    assert.equal((await bg.send({ type: "dd-get" })).draft, "edited");
-    await bg.send({ type: "dd-start", tabId: 7 });
-    assert.equal((await bg.send({ type: "dd-get" })).draft, null);
-  });
-
-  it("popup saves edits and shows them when reopened", async function () {
-    const sent = [];
-    const open = async (state) => {
-      const els = {};
-      const document = { getElementById: (id) => (els[id] ??= { id, textContent: "", value: "" }) };
-      const chrome = { runtime: { sendMessage: async (m) => (sent.push(m), m.type === "dd-get" ? state : {}) } };
-      vm.runInContext(
-        fs.readFileSync("extension/popup.js", "utf8"),
-        vm.createContext({ chrome, document, window: {}, eventsToSteps: () => [], JSON })
-      );
-      await new Promise((r) => setTimeout(r, 10));
-      return els;
-    };
-    const els = await open({ tabId: null, events: [], draft: null });
-    els.spec.value = "edited";
-    await els.spec.oninput();
-    assert.deepEqual(JSON.parse(JSON.stringify(sent.at(-1))), { type: "dd-draft", draft: "edited" });
-    assert.equal((await open({ tabId: null, events: [], draft: "edited" })).spec.value, "edited");
-  });
-
-  it("keeps the saved draft when Start fails", async function () {
+  it("keeps the last recording when Start fails", async function () {
     const bg = loadBackground({
-      store: { tabId: null, events: [], draft: "edited" },
+      store: { tabId: null, events: [{ type: "click" }] },
       tabMessage: async () => {
         throw new Error("Receiving end does not exist.");
       },
     });
     assert.ok((await bg.send({ type: "dd-start", tabId: 7 })).error);
-    assert.equal((await bg.send({ type: "dd-get" })).draft, "edited");
+    assert.deepEqual((await bg.send({ type: "dd-get" })).events, [{ type: "click" }]);
   });
 
   it("answers dd-status after pending writes, so a page loading during Stop doesn't restart capture", async function () {
@@ -165,115 +139,11 @@ describe("recorder extension build", function () {
     assert.deepEqual(await status, { recordingThisTab: false });
   });
 
-  it("popup says when an edit couldn't be saved, and clears it on the next save", async function () {
-    const els = {};
-    const document = { getElementById: (id) => (els[id] ??= { id, textContent: "", value: "" }) };
-    let draftReply = { error: STORAGE_ERROR };
-    const chrome = {
-      runtime: { sendMessage: async (m) => (m.type === "dd-get" ? { tabId: null, events: [], draft: null } : draftReply) },
-    };
-    vm.runInContext(
-      fs.readFileSync("extension/popup.js", "utf8"),
-      vm.createContext({ chrome, document, window: {}, eventsToSteps: () => [], JSON })
-    );
-    await new Promise((r) => setTimeout(r, 10));
-    await els.spec.oninput();
-    assert.equal(els.status.textContent, "Couldn't save your edit. Copy or download the test before closing.");
-    draftReply = {};
-    await els.spec.oninput();
-    assert.equal(els.status.textContent, "Not recording.");
-  });
-
-  it("undoes Start, capture included, when clearing the draft fails", async function () {
-    const toTab = [];
-    // The first write (start) succeeds; the second (clearing the draft) fails.
-    const bg = loadBackground({
-      store: { tabId: null, events: [{ type: "click", n: 1 }], draft: "edited" },
-      failWriteAt: 2,
-      tabMessage: async (_tab, m) => (toTab.push(m.type), { ok: true }),
-    });
-    assert.deepEqual(await bg.send({ type: "dd-start", tabId: 7 }), { error: STORAGE_ERROR });
-    assert.deepEqual(toTab, ["dd-start", "dd-stop"]);
-    assert.deepEqual(JSON.parse(JSON.stringify(bg.store())), {
-      tabId: null,
-      events: [{ type: "click", n: 1 }],
-      draft: "edited",
-    });
-  });
-
-  it("keeps the draft when Start fails and its rollback write fails too", async function () {
-    const bg = loadBackground({
-      store: { tabId: null, events: [], draft: "edited" },
-      failWriteAt: 2,
-      tabMessage: async () => {
-        throw new Error("Receiving end does not exist.");
-      },
-    });
-    assert.ok((await bg.send({ type: "dd-start", tabId: 7 })).error);
-    assert.equal(bg.store().draft, "edited");
-  });
-
-  it("popup keeps the unsaved-edit warning next to a later Start error", async function () {
-    const els = {};
-    const document = { getElementById: (id) => (els[id] ??= { id, textContent: "", value: "" }) };
-    const START = "Couldn't start recording on this page. Reload the page, then click Start recording again.";
-    const chrome = {
-      runtime: {
-        sendMessage: async (m) =>
-          m.type === "dd-get" ? { tabId: null, events: [], draft: null } : { error: m.type === "dd-start" ? START : STORAGE_ERROR },
-      },
-      tabs: { query: async () => [{ id: 7 }] },
-    };
-    vm.runInContext(
-      fs.readFileSync("extension/popup.js", "utf8"),
-      vm.createContext({ chrome, document, window: { close() {} }, eventsToSteps: () => [], JSON })
-    );
-    await new Promise((r) => setTimeout(r, 10));
-    await els.spec.oninput();
-    await els.start.onclick();
-    assert.equal(els.status.textContent, `${START} Couldn't save your edit. Copy or download the test before closing.`);
-  });
-
-  it("popup reports a worker that rejects Start or Stop, and a denied copy", async function () {
-    const els = {};
-    const document = { getElementById: (id) => (els[id] ??= { id, textContent: "", value: "" }) };
-    const chrome = {
-      runtime: {
-        sendMessage: async (m) => {
-          if (m.type === "dd-get") return { tabId: null, events: [], draft: null };
-          throw new Error("Could not establish connection.");
-        },
-      },
-      tabs: { query: async () => [{ id: 7 }] },
-    };
-    const navigator = { clipboard: { writeText: async () => Promise.reject(new Error("denied")) } };
-    vm.runInContext(
-      fs.readFileSync("extension/popup.js", "utf8"),
-      vm.createContext({ chrome, document, navigator, window: { close() {} }, eventsToSteps: () => [], JSON })
-    );
-    await new Promise((r) => setTimeout(r, 10));
-    const REACH = "Couldn't reach the recorder. Close this window and open it again.";
-    await els.start.onclick();
-    assert.equal(els.status.textContent, REACH);
-    els.status.textContent = "";
-    await els.stop.onclick();
-    assert.equal(els.status.textContent, REACH);
-    await els.copy.onclick();
-    assert.equal(els.status.textContent, "Couldn't copy the test. Use Download instead.");
-  });
-
-  it("popup shows a Stop error", async function () {
-    const els = {};
-    const document = { getElementById: (id) => (els[id] ??= { id, textContent: "" }) };
-    const replies = { "dd-get": { tabId: 7, events: [] }, "dd-stop": { error: STORAGE_ERROR } };
-    const chrome = { runtime: { sendMessage: async (m) => replies[m.type] } };
-    vm.runInContext(
-      fs.readFileSync("extension/popup.js", "utf8"),
-      vm.createContext({ chrome, document, window: {}, eventsToSteps: () => [], JSON })
-    );
-    await new Promise((r) => setTimeout(r, 10));
-    await els.stop.onclick();
-    assert.equal(els.status.textContent, STORAGE_ERROR);
+  it("starts with one write, so no later write can leave a half-started recording", async function () {
+    // Only the first write succeeds.
+    const bg = loadBackground({ store: { tabId: null, events: [], pick: null }, failWriteAt: 2 });
+    assert.deepEqual(await bg.send({ type: "dd-start", tabId: 7 }), {});
+    assert.deepEqual(JSON.parse(JSON.stringify(bg.store())), { tabId: 7, events: [], pick: null });
   });
 
   it("starts recording when the page's recorder answers", async function () {
@@ -328,45 +198,167 @@ describe("recorder extension build", function () {
     assert.deepEqual(JSON.parse(JSON.stringify(reply)), { ok: true });
   });
 
-  it("popup makes the test read-only while recording and shows a start error", async function () {
+  // panel.js in a VM: `sendMessage` answers chrome.runtime.sendMessage.
+  function loadPanel(sendMessage, { steps = [], confirm = () => true } = {}) {
     const els = {};
-    const document = { getElementById: (id) => (els[id] ??= { id, disabled: false, readOnly: false, textContent: "", value: "" }) };
-    const replies = { "dd-get": { tabId: 7, events: [] }, "dd-start": { error: "Couldn't start recording on this page. Reload the page, then click Start recording again." } };
-    let closed = false;
-    const chrome = {
-      runtime: { sendMessage: async (m) => replies[m.type] },
-      tabs: { query: async () => [{ id: 7 }] },
-    };
-    const ctx = vm.createContext({ chrome, document, window: { close: () => (closed = true) }, eventsToSteps: () => [], JSON });
-    vm.runInContext(fs.readFileSync("extension/popup.js", "utf8"), ctx);
-    await new Promise((r) => setTimeout(r, 10));
-    assert.equal(els.spec.readOnly, true);
-    replies["dd-get"] = { tabId: null, events: [] };
-    await els.start.onclick();
-    assert.equal(closed, false);
-    assert.equal(els.status.textContent, replies["dd-start"].error);
+    const el = (id) => (els[id] ??= { id, style: {}, textContent: "", classList: { add() {} }, click() {} });
+    const buttons = [];
+    const header = { insertBefore: (b) => buttons.push(b) };
+    const editor = { spec: { tests: [{ steps }] } };
+    let reloaded = false;
+    const asked = [];
+    const window = {};
+    vm.runInContext(
+      fs.readFileSync("extension/panel.js", "utf8"),
+      vm.createContext({
+        window,
+        document: {
+          querySelector: (s) => (s === "dd-test-editor" ? editor : header),
+          getElementById: el,
+          createElement: () => ({ style: {} }),
+        },
+        location: { reload: () => (reloaded = true) },
+        confirm: (q) => (asked.push(q), confirm(q)),
+        chrome: { runtime: { sendMessage }, tabs: { query: async () => [{ id: 7 }] } },
+      })
+    );
+    return { api: window.ddRecorderApi, start: buttons[0], stop: buttons[1], els, asked, reloaded: () => reloaded };
+  }
+
+  it("side panel asks before Start recording clears steps in the editor", async function () {
+    const sent = [];
+    const reply = async (m) => (sent.push(m.type), {});
+    const question = "Start a new recording? The steps in the editor will be cleared.";
+
+    let panel = loadPanel(reply, { steps: [{ goTo: "https://example.com" }], confirm: () => false });
+    await panel.start.onclick();
+    assert.deepEqual(panel.asked, [question]);
+    assert.deepEqual(sent, []);
+    assert.equal(panel.reloaded(), false);
+
+    panel = loadPanel(reply, { steps: [{ goTo: "https://example.com" }], confirm: () => true });
+    await panel.start.onclick();
+    assert.deepEqual(sent, ["dd-start"]);
+    assert.equal(panel.reloaded(), true);
+
+    sent.length = 0;
+    panel = loadPanel(reply);
+    await panel.start.onclick();
+    assert.deepEqual(panel.asked, []);
+    assert.deepEqual(sent, ["dd-start"]);
   });
 
-  it("popup says so when the worker can't be reached", async function () {
-    const els = {};
-    const document = { getElementById: (id) => (els[id] ??= { id, textContent: "" }) };
-    const chrome = {
-      runtime: {
-        sendMessage: async () => {
-          throw new Error("Could not establish connection. Receiving end does not exist.");
-        },
-      },
-    };
-    vm.runInContext(fs.readFileSync("extension/popup.js", "utf8"), vm.createContext({ chrome, document, window: {} }));
-    await new Promise((r) => setTimeout(r, 10));
-    assert.equal(els.status.textContent, "Couldn't reach the recorder. Close this window and open it again.");
+  it("side panel shows a start or stop error and keeps the current test", async function () {
+    const error = "Couldn't start recording on this page. Reload the page, then click Start recording again.";
+    const panel = loadPanel(async (m) => (m.type === "dd-get" ? { tabId: null, events: [] } : { error }));
+    await panel.start.onclick();
+    assert.equal(panel.reloaded(), false);
+    assert.equal(panel.els.status.textContent, error);
+    panel.els.status.textContent = "";
+    await panel.stop.onclick();
+    assert.equal(panel.els.status.textContent, error);
+  });
+
+  it("side panel says so when the worker can't be reached", async function () {
+    const panel = loadPanel(async () => {
+      throw new Error("Could not establish connection. Receiving end does not exist.");
+    });
+    await assert.rejects(panel.api("/api/state"), {
+      message: "Couldn't reach the recorder. Close the side panel and open it again.",
+    });
+    await assert.rejects(panel.api("/api/pick", {}), /Couldn't reach the recorder/);
+  });
+
+  it("side panel reports the worker's error reply", async function () {
+    const panel = loadPanel(async () => ({ error: "Couldn't read or save the recording." }));
+    await assert.rejects(panel.api("/api/state"), { message: "Couldn't read or save the recording." });
   });
 
   it("has a valid MV3 manifest that loads the recorder before the content script", function () {
     const manifest = JSON.parse(fs.readFileSync("extension/manifest.json", "utf8"));
     assert.equal(manifest.manifest_version, 3);
     assert.deepEqual(manifest.content_scripts[0].js, ["generated/recorder.js", "content.js"]);
-    for (const file of ["background.js", "content.js", "popup.html", "popup.js"])
+    // Cross-browser MV3 background (MDN): Chrome 121+ runs `service_worker` and
+    // ignores `scripts`; Firefox and Safari run `scripts` as an event page.
+    assert.deepEqual(manifest.background, { service_worker: "background.js", scripts: ["background.js"] });
+    for (const file of ["background.js", "content.js", "panel.js"])
       assert.ok(fs.existsSync(`extension/${file}`), file);
+  });
+
+  // ADR 01270: the toolbar button opens the side panel with the recorder page.
+  it("opens the recorder page in the side panel instead of a popup", function () {
+    const manifest = JSON.parse(fs.readFileSync("extension/manifest.json", "utf8"));
+    assert.equal(manifest.side_panel.default_path, "generated/panel.html");
+    assert.ok(manifest.permissions.includes("sidePanel"));
+    assert.equal(manifest.sidebar_action.default_panel, "generated/panel.html");
+    assert.equal(manifest.action.default_popup, undefined);
+    assert.ok(!fs.existsSync("extension/popup.html"));
+    assert.match(fs.readFileSync("extension/background.js", "utf8"), /setPanelBehavior\(\{ openPanelOnActionClick: true \}\)/);
+  });
+
+  it("ships the recorder page, the editor module, and the host script", function () {
+    for (const file of ["host.js", "editor.js"])
+      assert.equal(
+        fs.readFileSync(`extension/generated/${file}`, "utf8"),
+        fs.readFileSync(`dist/recorder/page/${file}`, "utf8"),
+        file
+      );
+    const html = fs.readFileSync("extension/generated/panel.html", "utf8");
+    // Extension pages allow only external scripts, loaded relative to the page:
+    // the transport shim, then the recorder globals, then the host module.
+    const scripts = [...html.matchAll(/<script([^>]*)>([\s\S]*?)<\/script>/g)];
+    assert.deepEqual(
+      scripts.map((m) => m[1].match(/src="([^"]+)"/)?.[1]),
+      ["../panel.js", "recorder.js", "host.js"]
+    );
+    for (const m of scripts) assert.equal(m[2].trim(), "", "no inline script");
+    assert.match(html, /<dd-test-editor/);
+  });
+
+  it("exposes the inspector helpers the recorder page uses", async function () {
+    const { suggestUses, actionsFor } = await import("../dist/recorder/suggest.js");
+    const ctx = vm.createContext({});
+    vm.runInContext(fs.readFileSync(out, "utf8"), ctx);
+    assert.equal(ctx.suggestUses.toString(), suggestUses.toString());
+    assert.equal(ctx.actionsFor.toString(), actionsFor.toString());
+  });
+
+  it("gives the recorder page an API over extension messaging", async function () {
+    const sent = [];
+    const state = { tabId: 7, events: [{ type: "navigate", url: "http://a/" }], pick: null };
+    const header = { children: [], insertBefore(el) { this.children.push(el); } };
+    const el = () => ({ style: {}, click() {} });
+    const window = {};
+    const ctx = vm.createContext({
+      window,
+      document: {
+        readyState: "complete",
+        addEventListener() {},
+        querySelector: () => header,
+        getElementById: () => el(),
+        createElement: el,
+      },
+      chrome: {
+        runtime: { sendMessage: async (m) => (sent.push(m), m.type === "dd-get" ? state : undefined) },
+        tabs: { query: async () => [{ id: 7 }] },
+      },
+      URL: { createObjectURL: () => "blob:x", revokeObjectURL() {} },
+      Blob: class {},
+    });
+    vm.runInContext(fs.readFileSync("extension/panel.js", "utf8"), ctx);
+    assert.equal(typeof window.ddRecorderApi, "function");
+    assert.deepEqual(JSON.parse(JSON.stringify(await window.ddRecorderApi("/api/state"))), {
+      events: state.events,
+      pick: null,
+      output: "recording.spec.json",
+      recording: true,
+      total: state.events.length,
+    });
+    assert.deepEqual(JSON.parse(JSON.stringify(await window.ddRecorderApi(`/api/state?since=${state.events.length}`))).events, []);
+    await window.ddRecorderApi("/api/pick", {});
+    assert.deepEqual(JSON.parse(JSON.stringify(sent.at(-1))), { type: "dd-pick", tabId: 7 });
+    assert.deepEqual(JSON.parse(JSON.stringify(await window.ddRecorderApi("/api/save", { tests: [] }))), {
+      output: "recording.spec.json",
+    });
   });
 });

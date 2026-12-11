@@ -14,6 +14,9 @@ const PAGES = {
   "/two.html": `<!doctype html><title>Two</title>
     <p id="out"></p><a href="/one.html">Back home</a>
     <script>out.textContent='Hi '+new URLSearchParams(location.search).get('n')</script>`,
+  "/three.html": `<!doctype html><title>Three</title>
+    <form><button type="button" class="btn primary" data-testid="save" onclick="document.title='clicked'">Save draft</button>
+    <button type="button" class="btn">Cancel</button><a href="https://example.com/docs">Docs</a></form>`,
   "/roles.html": `<!doctype html><title>Roles</title>
     <div role="presentation"><span>Decorative wrapper</span></div>
     <div role="button">Pressable</div>`,
@@ -40,6 +43,10 @@ const PAGES = {
   "/twin.html": `<!doctype html><title>Twin</title>
     <button data-testid="act" onclick="document.getElementById('other').remove()">Act</button>
     <button data-testid="act" id="other">Other</button>`,
+  // The link turns picking on and sets off a click the page cancels, as a
+  // pick click lands while the link's navigation is still pending.
+  "/pickrace.html": `<!doctype html><title>Pick race</title><p id="spot" onclick="event.preventDefault()">Spot</p>
+    <a href="/two.html?n=R" onclick="__ddRecorder.pick(); spot.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }))">Go</a>`,
 };
 
 describe("recorder end to end", function () {
@@ -86,6 +93,8 @@ describe("recorder end to end", function () {
     }
 
     assert.ok(!JSON.stringify(events).includes("s3cret"), "password value leaked");
+    // A password field's id and name name its variable (ADR 01272).
+    assert.deepEqual(events.find((e) => e.password).field, { id: null, name: "pw" });
     const spec = buildSpec(events, `${base}/one.html`);
     assert.deepEqual(spec.tests[0].steps, [
       { goTo: `${base}/one.html` },
@@ -107,6 +116,45 @@ describe("recorder end to end", function () {
     const result = await runTests({ input: file, logLevel: "error", output: dir });
     assert.equal(result.summary.specs.fail, 0, JSON.stringify(result.specs, null, 2));
     assert.equal(result.summary.specs.pass, 1);
+  });
+
+  it("picks an element for the inspector without clicking it", async function () {
+    const { suggestUses } = await import("../dist/recorder/suggest.js");
+    const { runner, cleanup } = await getRunner({ headless: true });
+    let events = [];
+    try {
+      await runner.url(`${base}/three.html`);
+      events.push(...(await drainPage(runner)));
+      await runner.execute("window.__ddRecorder.pick()");
+      await (await runner.$("[data-testid=save]")).click();
+      assert.equal(await runner.getTitle(), "Three", "the pick click reached the page");
+      events.push(...(await drainPage(runner)));
+      // After a pick, clicks record again.
+      await (await runner.$("[data-testid=save]")).click();
+      assert.equal(await runner.getTitle(), "clicked");
+      events.push(...(await drainPage(runner)));
+    } finally {
+      await cleanup();
+    }
+    assert.deepEqual(
+      events.map((e) => e.type),
+      ["navigate", "pick", "click"]
+    );
+    const picked = events[1].element;
+    assert.equal(picked.tag, "button");
+    assert.equal(picked.text, "Save draft");
+    assert.equal(picked.field, false);
+    assert.deepEqual(
+      picked.locators.map((l) => [l.kind, l.matches]),
+      [
+        ["testId", 1],
+        ["text", 1],
+        ["class", 1],
+        ["css", 1],
+      ]
+    );
+    assert.deepEqual(picked.locators[2].locator, { elementClass: ["btn", "primary"] });
+    assert.deepEqual(suggestUses(picked).locator, { elementTestId: "save" });
   });
 
   it("replaces a field's text, keeps keyboard focus, keeps address-bar visits, and records from document start", async function () {
@@ -152,6 +200,22 @@ describe("recorder end to end", function () {
     const result = await runTests({ input: file, logLevel: "error", output: dir });
     assert.equal(result.summary.specs.fail, 0, JSON.stringify(result.specs, null, 2));
     assert.equal(result.summary.specs.pass, 1);
+  });
+
+  it("doesn't let a click during a pick cancel a pending navigating click", async function () {
+    const { runner, cleanup } = await getRunner({ headless: true });
+    let events;
+    try {
+      await preloadRecorder(runner);
+      await runner.url(`${base}/pickrace.html`);
+      await (await runner.$("a")).click();
+      await runner.waitUntil(async () => (await runner.getUrl()).includes("n=R"));
+      events = await drainPage(runner);
+    } finally {
+      await cleanup();
+    }
+    const click = events.find((e) => e.type === "click");
+    assert.equal(click.navigates, true, JSON.stringify(click));
   });
 
   it("keeps the goTo of a redirect after a link click or submit the page canceled", async function () {
@@ -268,6 +332,27 @@ describe("recorder end to end", function () {
     // The other button's accessible name is also "Close", so elementAria would find two.
     assert.ok(!("elementAria" in clicks[2]), JSON.stringify(clicks[2]));
     assert.ok(!events.some((e) => "ref" in e || "candidates" in e), "internal fields leaked");
+  });
+
+  // ADR 01270: a pick's match counts are what the runner's find counts.
+  it("counts a pick's matches with the runner's find", async function () {
+    const { runner, cleanup } = await getRunner({ headless: true });
+    const picks = [];
+    try {
+      await runner.url(`${base}/finder.html`);
+      await drainPage(runner);
+      for (const n of [1, 3]) {
+        await runner.execute("window.__ddRecorder.pick()");
+        await (await runner.$(`button:nth-of-type(${n})`)).click();
+        picks.push(...(await drainPage(runner)).filter((e) => e.type === "pick"));
+      }
+    } finally {
+      await cleanup();
+    }
+    const count = (pick, kind) => pick.element.locators.find((l) => l.kind === kind).matches;
+    assert.equal(count(picks[0], "text"), 1, "the hidden twin counted");
+    assert.equal(count(picks[1], "aria"), 2, "the other accessible name didn't count");
+    assert.ok(!picks.some((e) => "ref" in e), "internal fields leaked");
   });
 
   it("checks locators of events sent over the BiDi channel too", async function () {

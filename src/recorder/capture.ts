@@ -84,56 +84,70 @@ export function installRecorder(emit?: (event: any) => void, checked = false): v
     }
     return parts.join(" > ");
   };
-  // Every locator for the element, in order of preference, with how many
-  // elements the page itself finds by it now (0: the page can't tell) and
-  // whether that's only this one. The CLI re-checks the list with the runner's
-  // find (ADR 01269), skipping any that matched more than one element here;
-  // the extension keeps the page's answer.
+  // Every locator that finds the element, with how many elements the page
+  // itself finds by it when the event happens (0: the page can't tell), in the
+  // recorder's order of preference (ADR 01270). The CLI recounts them with the
+  // runner's find, skipping any that matched more than one here (ADR 01269).
   const candidates = (el: Element) => {
-    const found: { locator: Record<string, string>; unique: boolean; count: number }[] = [];
-    const add = (locator: Record<string, string>, n: number, unique = n === 1) =>
-      found.push({ locator, unique, count: n });
-    const testId = el.getAttribute("data-testid");
-    if (testId) add({ elementTestId: testId }, count(`[data-testid=${quote(testId)}]`));
-    if (el.id) add({ elementId: el.id }, count(`#${CSS.escape(el.id)}`));
+    const found: { kind: string; locator: Record<string, any>; matches: number }[] = [];
     const tag = el.tagName.toLowerCase();
-    // Text locates controls only, not decorative wrappers such as role="presentation".
-    if (
-      /^(a|button|summary|label|option)$/.test(tag) ||
-      /^(button|link|menuitem|menuitemcheckbox|menuitemradio|option|tab|checkbox|radio|switch|combobox|listbox|slider|spinbutton|textbox|searchbox|gridcell|columnheader|rowheader|treeitem)$/.test(
-        el.getAttribute("role") || ""
-      )
-    ) {
-      const text = normalize((el as HTMLElement).innerText || "");
-      if (text && text.length <= 60) {
-        // Hidden twins don't count: the runner reads rendered text.
-        const matches = textMatches(text).filter((m: any) => !m.checkVisibility || m.checkVisibility());
-        add({ elementText: text }, matches.length, matches.length === 1 && (matches[0] === el || el.contains(matches[0])));
-      }
+    const testId = el.getAttribute("data-testid");
+    if (testId)
+      found.push({ kind: "testId", locator: { elementTestId: testId }, matches: count(`[data-testid=${quote(testId)}]`) });
+    if (el.id) found.push({ kind: "id", locator: { elementId: el.id }, matches: count(`#${CSS.escape(el.id)}`) });
+    const text = normalize((el as HTMLElement).innerText || "");
+    if (text && text.length <= 60) {
+      const matches = textMatches(text);
+      // Text the page can't match by source (CSS `text-transform`) is left to
+      // the runner's find, which reads rendered text. Hidden twins don't count.
+      if (matches.some((m) => m === el || el.contains(m)))
+        found.push({
+          kind: "text",
+          locator: { elementText: text },
+          matches: matches.filter((m: any) => !m.checkVisibility || m.checkVisibility()).length,
+        });
+      else if (checked || !emit) found.push({ kind: "text", locator: { elementText: text }, matches: 0 });
     }
     const aria = el.getAttribute("aria-label");
-    if (aria) add({ elementAria: aria }, count(`[aria-label=${quote(aria)}]`));
+    if (aria) found.push({ kind: "aria", locator: { elementAria: aria }, matches: count(`[aria-label=${quote(aria)}]`) });
     const name = el.getAttribute("name");
     if (name) {
       const selector = `${tag}[name=${quote(name)}]`;
-      add({ selector }, count(selector));
+      found.push({ kind: "name", locator: { selector }, matches: count(selector) });
     }
-    add({ selector: cssPath(el) }, 1);
+    const classes = Array.from(el.classList)
+      .filter((c) => /^[A-Za-z_-][\w-]*$/.test(c))
+      .slice(0, 3);
+    if (classes.length)
+      found.push({ kind: "class", locator: { elementClass: classes }, matches: count(`.${classes.join(".")}`) });
+    const path = cssPath(el);
+    found.push({ kind: "css", locator: { selector: path }, matches: count(path) });
     return found;
   };
-  // The page's choice, plus what the CLI needs to check it: the candidates and
-  // a reference to the element that `take()` hands back while this page lives.
+  // A reference to an element that `take()` hands back while this page lives,
+  // so the CLI can check locators against it.
   const page = Math.random().toString(36).slice(2);
   let refs = 0;
   const targets = new Map<string, Element>();
-  const locate = (el: Element) => {
-    const all = candidates(el);
-    const locator = all.find((c) => c.unique)!.locator;
-    // In the extension (`emit` without `checked`) nothing checks it, so hold no element.
-    if (!checked && emit) return { locator };
+  const hold = (el: Element) => {
     const ref = `${page}:${refs++}`;
     targets.set(ref, el);
-    return { locator, ref, candidates: all.map((c) => c.locator), counts: all.map((c) => c.count) };
+    return ref;
+  };
+  // The page's choice, plus the candidates and target the CLI checks it with.
+  const locate = (el: Element) => {
+    // Text locates controls only, not decorative wrappers such as role="presentation";
+    // never a styling class.
+    const named =
+      /^(a|button|summary|label|option)$/i.test(el.tagName) ||
+      /^(button|link|menuitem|menuitemcheckbox|menuitemradio|option|tab|checkbox|radio|switch|combobox|listbox|slider|spinbutton|textbox|searchbox|gridcell|columnheader|rowheader|treeitem)$/.test(
+        el.getAttribute("role") || ""
+      );
+    const all = candidates(el).filter((c) => c.kind !== "class" && (c.kind !== "text" || named));
+    const locator = (all.find((c) => c.matches === 1) || all[all.length - 1]).locator;
+    // In the extension (`emit` without `checked`) nothing checks it, so hold no element.
+    if (!checked && emit) return { locator };
+    return { locator, ref: hold(el), candidates: all.map((c) => c.locator), counts: all.map((c) => c.matches) };
   };
   const NON_TEXT = /^(checkbox|radio|button|submit|reset|file|image|color|range|hidden)$/;
   const isTextField = (el: any) =>
@@ -149,6 +163,53 @@ export function installRecorder(emit?: (event: any) => void, checked = false): v
   // both would toggle or submit twice, so drop those follow-ups.
   let lastActivation = 0;
   let labelControl: Element | null = null;
+
+  // Inspector picking (ADR 01270): while on, the page doesn't see pointer
+  // events; the next click selects an element and emits a `pick` event.
+  let picking = false;
+  let overlay: HTMLElement | null = null;
+  const describe = (el: Element) => {
+    const field = isTextField(el);
+    const password = el.tagName === "INPUT" && (el as HTMLInputElement).type === "password";
+    const attributes: Record<string, string> = {};
+    for (const name of ["id", "name", "class", "data-testid", "aria-label", "role", "placeholder", "title", "alt", "href"]) {
+      const value = el.getAttribute(name);
+      if (value) attributes[name] = value;
+    }
+    return {
+      tag: el.tagName.toLowerCase(),
+      text: normalize((el as HTMLElement).innerText || "").slice(0, 80),
+      ...((el as HTMLInputElement).type && el.tagName === "INPUT" ? { type: (el as HTMLInputElement).type } : {}),
+      ...((el as HTMLAnchorElement).href && el.tagName === "A" ? { href: (el as HTMLAnchorElement).href } : {}),
+      ...(field && !password ? { value: (el as any).isContentEditable ? (el as HTMLElement).innerText : (el as any).value } : {}),
+      field,
+      attributes,
+      locators: candidates(el),
+    };
+  };
+  const endPick = () => {
+    picking = false;
+    overlay?.remove();
+    overlay = null;
+  };
+  const onMove = (e: MouseEvent) => {
+    if (!picking || !(e.target instanceof Element)) return;
+    if (!overlay) {
+      overlay = document.createElement("div");
+      overlay.style.cssText =
+        "position:fixed;pointer-events:none;z-index:2147483647;outline:2px solid #e8590c;background:rgba(232,89,12,.15)";
+      document.documentElement.appendChild(overlay);
+    }
+    const r = (e.target.closest(ACTIONABLE) || e.target).getBoundingClientRect();
+    Object.assign(overlay.style, { left: `${r.left}px`, top: `${r.top}px`, width: `${r.width}px`, height: `${r.height}px` });
+  };
+  const block = (e: Event) => {
+    if (!picking) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+  };
+  const POINTER = ["pointerdown", "pointerup", "mousedown", "mouseup", "dblclick", "auxclick"];
+
   // Whether activating `target` navigates by itself: a real link, or a submit
   // control in a form. A script's own navigation doesn't count.
   const navigates = (target: Element): boolean => {
@@ -195,9 +256,16 @@ export function installRecorder(emit?: (event: any) => void, checked = false): v
   };
   const onSubmit = (e: Event) => followers?.push(e);
   const onClick = (e: MouseEvent) => {
-    followers?.push(e);
+    // A pick click is blocked, so it mustn't cancel a pending navigation.
+    if (!picking) followers?.push(e);
     if (!e.isTrusted || !(e.target instanceof Element)) return;
     const el = e.target.closest(ACTIONABLE) || e.target;
+    if (picking) {
+      block(e);
+      endPick();
+      push({ type: "pick", element: describe(el), ...(!checked && emit ? {} : { ref: hold(el) }) });
+      return;
+    }
     const recent = Date.now() - lastActivation < 100;
     if (recent && (e.detail === 0 || el === labelControl)) return;
     lastActivation = Date.now();
@@ -227,11 +295,18 @@ export function installRecorder(emit?: (event: any) => void, checked = false): v
       // Never store a password, not even in the page's sessionStorage.
       value: password ? "" : textOf(el),
       before,
-      ...(password ? { password: true } : {}),
+      // A password field's id and name, which name its variable (ADR 01272).
+      ...(password
+        ? { password: true, field: { id: el.id || null, name: el.name || el.getAttribute("aria-label") || null } }
+        : {}),
     });
   };
   const onKey = (e: KeyboardEvent) => {
     if (!e.isTrusted || !/^(Enter|Tab|Escape)$/.test(e.key)) return;
+    if (picking && e.key === "Escape") {
+      block(e);
+      return endPick();
+    }
     if (e.key === "Enter") lastActivation = Date.now();
     // Outside a text field, replay presses the key wherever focus is: a
     // located `type` step would click the element first.
@@ -248,11 +323,16 @@ export function installRecorder(emit?: (event: any) => void, checked = false): v
   document.addEventListener("beforeinput", onBeforeInput, true);
   document.addEventListener("input", onInput, true);
   document.addEventListener("keydown", onKey, true);
+  document.addEventListener("mousemove", onMove, true);
+  for (const type of POINTER) document.addEventListener(type, block, true);
   document.addEventListener("submit", onSubmit, true);
   // Leaving the page: record what's still waiting on its handlers.
   const onPageHide = () => pending.forEach((flush) => flush());
   window.addEventListener("pagehide", onPageHide);
   w.__ddRecorder = {
+    pick() {
+      picking = true;
+    },
     // The element an event's `ref` names, once; null after this page is gone.
     take(ref: string): Element | null {
       const el = targets.get(ref) || null;
@@ -274,6 +354,9 @@ export function installRecorder(emit?: (event: any) => void, checked = false): v
       document.removeEventListener("beforeinput", onBeforeInput, true);
       document.removeEventListener("input", onInput, true);
       document.removeEventListener("keydown", onKey, true);
+      document.removeEventListener("mousemove", onMove, true);
+      for (const type of POINTER) document.removeEventListener(type, block, true);
+      endPick();
       document.removeEventListener("submit", onSubmit, true);
       window.removeEventListener("pagehide", onPageHide);
       delete w.__ddRecorder;
