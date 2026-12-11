@@ -345,9 +345,9 @@ export function requiredBrowserAssets(name: string | undefined): BrowserAssetNam
  * channel's current build.
  */
 export const BROWSER_CHANNELS = {
-  chrome: "stable",
+  chrome: "beta",
   firefox: "latest",
-  chromedriver: "stable",
+  chromedriver: "beta",
   geckodriver: "latest",
 } as const;
 
