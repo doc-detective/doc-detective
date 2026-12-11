@@ -598,7 +598,9 @@ describe("findStrategies coverage (phase 13)", function () {
 
     // A Chrome BiDi session as getRunner/runSpecs open it, with the CDP
     // endpoint Appium and chromedriver serve stubbed through `fetch`.
-    function chromeDriver({ names, $$, order }) {
+    // `layout` places each element by id: `{ pos, shadow }`. The page script
+    // runs against those nodes, so its root filter and order are what's tested.
+    function chromeDriver({ names, $$, layout = {} }) {
       const requests = [];
       sinon.stub(globalThis, "fetch").callsFake(async (url, init) => {
         requests.push([url, JSON.parse(init.body)]);
@@ -612,7 +614,25 @@ describe("findStrategies coverage (phase 13)", function () {
         isChromium: true,
         sessionId: "s1",
         options: { protocol: "http", hostname: "127.0.0.1", port: 4723, path: "/" },
-        execute: async (_fn, els) => order ?? els.map((_, i) => i),
+        execute: async (fn, els) => {
+          const document = {};
+          const shadowRoot = {};
+          const nodes = els.map((el, i) => {
+            const { pos = i, shadow = false } = layout[el.elementId] ?? {};
+            return {
+              pos,
+              getRootNode: () => (shadow ? shadowRoot : document),
+              // Node.DOCUMENT_POSITION_FOLLOWING is 4.
+              compareDocumentPosition: (other) => (other.pos > pos ? 4 : 2),
+            };
+          });
+          globalThis.document = document;
+          try {
+            return fn(nodes);
+          } finally {
+            delete globalThis.document;
+          }
+        },
       });
       return { driver, queries, requests };
     }
@@ -624,7 +644,7 @@ describe("findStrategies coverage (phase 13)", function () {
         names: ["About", "Search with DuckDuckGo", "", "Search with Bing", "Search with DuckDuckGo"],
         $$: (q) => (q === "aria/Search with DuckDuckGo" ? [ddg] : q === "aria/Search with Bing" ? [bing] : [makeElement()]),
         // The page puts Bing first.
-        order: [1, 0],
+        layout: { a: { pos: 2 }, b: { pos: 1 } },
       });
       const res = await findElementByCriteria({ elementAria: "/Search with/", timeout: 0, all: true, driver });
       assert.deepEqual(requests, [
@@ -643,7 +663,7 @@ describe("findStrategies coverage (phase 13)", function () {
         names: ["Search"],
         $$: () => [stale, shadow, ok],
         // The page script drops elements outside the document, as `//*` never finds them.
-        order: [2, 0],
+        layout: { a: { pos: 1 }, b: { pos: 2, shadow: true }, c: { pos: 0 } },
       });
       const res = await findElementByCriteria({ elementAria: "/Search/", timeout: 0, all: true, driver });
       assert.deepEqual(res.elements, [ok]);
