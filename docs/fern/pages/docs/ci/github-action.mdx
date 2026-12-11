@@ -350,7 +350,7 @@ Every shard job can pass while a shard is missing, for example when a job crashe
           pattern: doc-detective-shard-*
           path: results/
           merge-multiple: true
-      - run: npx doc-detective merge results --output results.json
+      - run: npx doc-detective@latest merge results --output results.json
 ```
 
 `merge` checks that the files come from one run and that every shard ran exactly once. A missing or repeated shard, or shards from different checkouts, exit `2` with a message that names the problem. The merged result has the same shape as a single run's. It goes through the same reporters, `--output`, verdict, and exit codes as a run, so it exits `0` when nothing failed and `1` when a spec failed. Gate the workflow on this job to get one verdict for the whole run. `--reporters`, `--output-dir`, and `--fail-on` work as they do in a run.
