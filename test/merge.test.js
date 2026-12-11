@@ -255,7 +255,7 @@ describe("mergeShardResults", function () {
       reports[2] = shard(3, 3, ["c"], { run: ["a", "b", "c", "d", "x"] });
       throwsMessage(
         () => mergeShardResults(reports, { paths }),
-        "Couldn't merge results: `/r/two.json` and `/r/three.json` come from different runs (different specs, checkout, or config)."
+        "Couldn't merge results: `/r/two.json` and `/r/three.json` come from different runs (different specs or checkout)."
       );
     });
 

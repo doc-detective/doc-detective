@@ -595,7 +595,7 @@ describe("CLI contract", function () {
       writeShard("s2.json", 2, 2, ["b"], ["a", "b", "c"]);
       refuses(
         ["s1.json", "s2.json"],
-        `Couldn't merge results: \`${abs("s1.json")}\` and \`${abs("s2.json")}\` come from different runs (different specs, checkout, or config).`
+        `Couldn't merge results: \`${abs("s1.json")}\` and \`${abs("s2.json")}\` come from different runs (different specs or checkout).`
       );
     });
 

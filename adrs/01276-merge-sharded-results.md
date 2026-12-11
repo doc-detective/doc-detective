@@ -134,7 +134,7 @@ does for ``Couldn't start the run``.
 | Totals differ | stderr | ``Couldn't merge results: `<abs path>` is from a 3-shard run, but the others are from a 4-shard run.`` | `2` |
 | An index repeats | stderr | ``Couldn't merge results: shard `2/4` appears twice, in `<abs a>` and `<abs b>`.`` | `2` |
 | An index is missing | stderr | ``Couldn't merge results: shard `3/4` is missing.`` | `2` |
-| `runKey` differs | stderr | ``Couldn't merge results: `<abs a>` and `<abs b>` come from different runs (different specs, checkout, or config).`` | `2` |
+| `runKey` differs | stderr | ``Couldn't merge results: `<abs a>` and `<abs b>` come from different runs (different specs or checkout).`` | `2` |
 | A spec in two shards | stderr | ``Couldn't merge results: spec `<source>#<specId>` ran in shards 1 and 3.`` The key names the spec's `specId` and its file. | `2` |
 | Specs don't add up to the run | stderr | ``Couldn't merge results: the shards' specs don't add up to their run. Merge every shard's results from the same run.`` | `2` |
 | Comparisons differ, or some shards didn't compare | stderr | ``Warning: the shards' comparisons can't be combined, because they compared against different earlier runs or none, so the merged results have no comparison.`` Shown at `-l error` too, because under `--fail-on new` it explains the gate. | per results |
