@@ -679,7 +679,7 @@ jobs:
 `fail-fast: false` keeps the other shards running when one fails, and `if: always()` runs the merge even when a shard's tests fail. Keep these in mind when you write your own:
 
 - **Use the same inputs.** Give the merge job the same `version`, `config`, `input`, `working_directory`, `compare_to`, and `fail_on` as its shards, on the same OS. The shards compare their results with the earlier run, and the merge job reports that comparison. The next run's shards then find the merged results to compare with.
-- **Hooks run per shard.** `beforeAll` and `afterAll` in your config run once in each shard, not once per run.
+- **Hooks run per shard.** `beforeAll` and `afterAll` in your config run once in each shard that gets test specs, not once per run. A shard that gets no test specs, such as when you have more shards than specs, runs neither hook, and Doc Detective exits `0`.
 - **A missing shard fails the merge.** If a shard job fails before it uploads its results, the merge job fails and names the missing shards.
 - **No pull request for changed files.** Shard and merge jobs skip `create_pr_on_change`, so screenshots and other files a sharded run updates don't reach a pull request. To keep that pull request, run `create_pr_on_change` in a job that doesn't shard.
 
