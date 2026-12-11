@@ -1538,6 +1538,14 @@ function emptyReport(runStart = Date.now()) {
   };
 }
 
+// A sharded run's results always carry `shard` (ADR 01275), even when the
+// filters left no specs to deal out. Both counts are then 0, so it exits 2.
+function filteredOutShard(config: any, presharded?: Sharded) {
+  if (presharded?.shard) return { shard: presharded.shard };
+  if (!config?.shard) return {};
+  return { shard: { ...parseShard(config.shard), specs: 0, runSpecs: 0 } };
+}
+
 // This shard's slice of already-filtered specs (ADR 01275). Unsharded, the
 // specs pass through and `shard` is undefined. An empty slice of a non-empty
 // run prints its skip line here, so it survives -q like a verdict.
@@ -1580,7 +1588,7 @@ async function runViaApi({ resolvedTests, apiKey, config = {}, sharded: preshard
         "warning",
         "No specs or tests matched the configured filters. Nothing was sent to the Doc Detective API."
       );
-      return emptyReport();
+      return { ...emptyReport(), ...filteredOutShard(runConfig, presharded) };
     }
     resolvedTests = { ...resolvedTests, specs: filteredSpecs };
   }
@@ -1718,7 +1726,7 @@ async function runSpecs({ resolvedTests, sharded: presharded }: { resolvedTests:
     // getAvailableApps and friends — wasted work, plus an avoidable error
     // path if discovery fails on the host. Mirrors the runViaApi early
     // return so both run paths behave the same way.
-    return emptyReport(runStart);
+    return { ...emptyReport(runStart), ...filteredOutShard(config, presharded) };
   }
   // Shard after filtering (ADR 01275), before anything sizes the run, so the
   // worker pool, warm-up, and Appium pool see only this shard's slice.
