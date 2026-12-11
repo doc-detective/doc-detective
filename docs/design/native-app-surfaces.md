@@ -388,7 +388,7 @@ Principles:
   on app surfaces with a pointer to the escape-hatch syntax. This gives power
   users full driver reach, since predicate strings and class chains ride XPath
   and `driverOptions`, without bifurcating the authoring model.
-- **Android nuance (A3b, ADR 01025, amended by ADR 01276):** a lone `elementId`
+- **Android nuance (A3b, ADR 01025, amended by ADR 01280):** a lone `elementId`
   or `elementTestId` of the form `pkg:id/name` compiles to UiAutomator2's
   **`id`** strategy. A bare one compiles to a `@resource-id` XPath matching it
   exactly (WebView ids) or as a native id's short name. It is *not*

@@ -10,6 +10,71 @@
 * **recorder:** pick an element and suggest how to use it in a test ([97d8fd3](https://github.com/doc-detective/doc-detective/commit/97d8fd3b39f3e8c51e6674f5424a8fdaaa967e4c))
 * **recorder:** record browser interactions into a test from the CLI and a browser extension ([92e5c85](https://github.com/doc-detective/doc-detective/commit/92e5c8596082221c58382f3239731df3328670df))
 * **recorder:** serve the Recorder page from a token-guarded local server ([b82bd59](https://github.com/doc-detective/doc-detective/commit/b82bd593d46c6fe58443c1e63b10b86b139df0eb))
+## [5.14.0](https://github.com/doc-detective/doc-detective/compare/v5.13.2...v5.14.0) (2026-12-11)
+
+### Features
+
+* **cli:** add --shard <index/total> ([3a96cba](https://github.com/doc-detective/doc-detective/commit/3a96cba8c37df09f220000a945b05cbe2efda8f7))
+* **cli:** add `doc-detective merge` to combine a shard set's results ([dc553c8](https://github.com/doc-detective/doc-detective/commit/dc553c831919cda6285d7db339bd18a044360310))
+* **cli:** prefix a shard's verdict with `Shard <index>/<total>:` ([5ea188d](https://github.com/doc-detective/doc-detective/commit/5ea188d65c759d663bc4b9e4361bfb2eb5e2ba87))
+* **common:** add `shard` to config_v3 and report_v3 ([853261a](https://github.com/doc-detective/doc-detective/commit/853261aaa044198dc8735a3dfbeef19ba1255a38))
+* **common:** add `shards` and per-spec `shardIndex` to results ([9e2f180](https://github.com/doc-detective/doc-detective/commit/9e2f1809c77aeb3a3c6880af561e2fef2a77afbd))
+* **core:** add mergeShardResults to combine a shard set's results ([028a500](https://github.com/doc-detective/doc-detective/commit/028a500760cf6d09b2711a9b3af7771eddd8197c))
+* **core:** add shard partition helpers ([510e485](https://github.com/doc-detective/doc-detective/commit/510e485a4614ece2e4c0880a63daaada14235c9a))
+* **core:** run only this shard's slice with `shard` ([4ecc33d](https://github.com/doc-detective/doc-detective/commit/4ecc33d719e3d176ebe543596c6f645b70f38b96))
+* **merge:** refuse shards that ran with different configs ([ff16feb](https://github.com/doc-detective/doc-detective/commit/ff16febb830a466b6ee3a37e34569d2b63962187))
+* **shard:** report `specKeys` and `runKey` in a shard's results ([7a35956](https://github.com/doc-detective/doc-detective/commit/7a3595642ff33eebabe39cabe7ba831742a90624))
+
+### Bug Fixes
+
+* **deps:** bump proxy-agent to 8.0.3 and refresh vulnerable lockfile entries ([#1191](https://github.com/doc-detective/doc-detective/issues/1191)) ([689d1aa](https://github.com/doc-detective/doc-detective/commit/689d1aac83160f7b65a0ef11ee6b3b4bd3268eae))
+* **merge:** check each spec's content digest, and widen the comparison warning ([c8d42ca](https://github.com/doc-detective/doc-detective/commit/c8d42ca8ebe8596755e7a8c6f64c92de18c7e2cf))
+* **merge:** check shard counts against keys, and don't keep a failed key fixed ([9e154c0](https://github.com/doc-detective/doc-detective/commit/9e154c099f44d8a79f40016b763128737e98717c))
+* **merge:** check shards by run identity and keep captures reachable ([4f1916e](https://github.com/doc-detective/doc-detective/commit/4f1916ebe809172062b63839e677afb262e727f8))
+* **merge:** don't name config in the different-runs message ([c719337](https://github.com/doc-detective/doc-detective/commit/c719337fbce79a03f9de7b8b6e54eee5db9d803c))
+* **merge:** don't rebase capture paths from a run folder that isn't absolute here ([ce3c5af](https://github.com/doc-detective/doc-detective/commit/ce3c5afae7935590c7bb957c0366c812a25a8fda))
+* **merge:** name read errors in words, and keep the comparison warning at error ([63022cd](https://github.com/doc-detective/doc-detective/commit/63022cd3e011e922e1b9cfe892c9dbc25716d6a3))
+* **merge:** name the cause when a results path can't be listed ([7b29a57](https://github.com/doc-detective/doc-detective/commit/7b29a572e940dc7283b07239ca8f5e519058ac1d))
+* **merge:** never take the merged `fixed` count below 0 ([d59a066](https://github.com/doc-detective/doc-detective/commit/d59a06605265cad52b7f5a3f92604d31df88c3c0))
+* **merge:** reserve the run folder exclusively, and tighten two checks ([9b13fd3](https://github.com/doc-detective/doc-detective/commit/9b13fd3808a54bdae094c7f55fe08b0c2dd18cc2))
+* **shard:** break a remote spec's tie on its download name ([c795273](https://github.com/doc-detective/doc-detective/commit/c7952737433a9b49323c95a3545254519c67b22b))
+* **shard:** cut a URL's query without a backtracking regex ([0f01f4a](https://github.com/doc-detective/doc-detective/commit/0f01f4a4b5ad60248fb835caafc8a3b3cf1e7bc2))
+* **shard:** generate a remote spec's ID from its URL, not its temp path ([cf1ce9c](https://github.com/doc-detective/doc-detective/commit/cf1ce9c53b62107ad59418be26a523ec003d7d80))
+* **shard:** keep `shard` in results when filters leave no specs ([079fa54](https://github.com/doc-detective/doc-detective/commit/079fa545cc85fa5922c84378e6ac145d56c535af))
+* **shard:** keep a setup-only dry-run plan's specs ([afa381d](https://github.com/doc-detective/doc-detective/commit/afa381d76432f59f163920cbeae8427ff604d530))
+* **shard:** keep the download map through a pre-resolved merge ([7c25925](https://github.com/doc-detective/doc-detective/commit/7c259258e01e00fbcc05a7e26f669242ab207b1c))
+* **shard:** keep URL credentials and query out of remote spec IDs ([0d8236e](https://github.com/doc-detective/doc-detective/commit/0d8236e4b18afeb25870e5086538baded77e1d65))
+* **shard:** key specs by their own file and fold content into `runKey` ([f5fc1fd](https://github.com/doc-detective/doc-detective/commit/f5fc1fd08f4f8a8ff6a0fa36c61e8185e4804585))
+* **shard:** log an unreadable spec's empty digest, and trust a presharded slice ([dd896cd](https://github.com/doc-detective/doc-detective/commit/dd896cd7f6f771e65a3b00a8aa6338c29496a9f2))
+* **shard:** refuse a --shard index with leading zeros at the flag ([5645754](https://github.com/doc-detective/doc-detective/commit/56457544615286dab63186db8c145814bad57c65))
+* **shard:** regenerate references and address review ([04fd761](https://github.com/doc-detective/doc-detective/commit/04fd761b34674dc1a8ac646bf81104452872ed66))
+* **shard:** reject shard numbers past the safe-integer range ([04caca5](https://github.com/doc-detective/doc-detective/commit/04caca5c669120c55c5dfea4557be9a7cf539b8e))
+* **shard:** shard before the runtime preflight ([a596bdd](https://github.com/doc-detective/doc-detective/commit/a596bdd7ccb31d42abd9e79cbc589717a37b6679))
+* **shard:** skip browser detection for an empty API shard ([1441f96](https://github.com/doc-detective/doc-detective/commit/1441f96bb7dbf3f703ebfe4c17e5e883b420b0af))
+* **shard:** skip the running line when the run has no main specs ([b7422a6](https://github.com/doc-detective/doc-detective/commit/b7422a61bf60dc14e94b58af503afa72c240d67b))
+* **shard:** tell remote specs apart by query, and digest the parsed text ([fd17332](https://github.com/doc-detective/doc-detective/commit/fd17332c4bec9f75385ad7787f4e04bb19a36d77))
+
+## [5.13.2](https://github.com/doc-detective/doc-detective/compare/v5.13.1...v5.13.2) (2026-12-11)
+
+### Bug Fixes
+
+* **apps:** never close or restart an app the run didn't launch ([423bbd4](https://github.com/doc-detective/doc-detective/commit/423bbd4e8808881eb4471df7fb67bbeb483fad5a))
+* **container:** keep Windows build errors intact, and test bash offline ([76d31ef](https://github.com/doc-detective/doc-detective/commit/76d31ef34759b0a09cbf36ccc6477ccfac9ac6fe))
+* **container:** keep Windows build errors intact, and test bash offline ([1875f8c](https://github.com/doc-detective/doc-detective/commit/1875f8c5028b6fddb8cb17d15f94398da4598772))
+* **container:** keep Windows build errors intact, and test bash offline ([82a3eb4](https://github.com/doc-detective/doc-detective/commit/82a3eb40e2a4a94dc94434bef6f6918610f8a45b))
+* **container:** keep Windows build errors intact, and test bash offline ([50d4465](https://github.com/doc-detective/doc-detective/commit/50d4465130ebefc5bff38fef0d6d232d77653978))
+* **container:** keep Windows build errors intact, and test bash offline ([50d605c](https://github.com/doc-detective/doc-detective/commit/50d605c2f9586f9fb97410e03a3cea42c8331434))
+* **container:** keep Windows build errors intact, and test bash offline ([5aa2d62](https://github.com/doc-detective/doc-detective/commit/5aa2d6216947f47453db4d51758489e3e7cbcc43))
+* **routing:** bind guard variables as data, not expression source ([8d1557c](https://github.com/doc-detective/doc-detective/commit/8d1557cf97baa9f56d453055787bfc6ff7852db5))
+* **routing:** substitute environment variables in guard conditions ([2552d5e](https://github.com/doc-detective/doc-detective/commit/2552d5e9e7d382d0aa96373d26d2c46e1b5d4065))
+* **surfaces:** keep attach caps when driverOptions nest them in appium:options ([0922a3a](https://github.com/doc-detective/doc-detective/commit/0922a3af57b47c39ea4e2bb6d5ab9fb66d010eac))
+* **surfaces:** keep the macOS attach caps when driverOptions override them ([4ba0c2f](https://github.com/doc-detective/doc-detective/commit/4ba0c2f60ac5a217cfbb7291f45fd15380db9fba))
+* **surfaces:** keep the Windows idle timeout off when driverOptions set one ([1e9308c](https://github.com/doc-detective/doc-detective/commit/1e9308cffb9ed94b091ccca7835ed7aac2ce518c))
+* **surfaces:** stop Appium's idle timeout from closing an attached window ([0b4a087](https://github.com/doc-detective/doc-detective/commit/0b4a08755bcd8c918992d0c310c0eb41f8f44db6))
+
+### Reverts
+
+* keep [#1185](https://github.com/doc-detective/doc-detective/issues/1185) out of main until the recorder branch lands ([dffe22b](https://github.com/doc-detective/doc-detective/commit/dffe22b01d309e9da16b415e4294ee6bbe26665f))
 
 ## [5.13.1](https://github.com/doc-detective/doc-detective/compare/v5.13.0...v5.13.1) (2026-12-10)
 

@@ -8,7 +8,7 @@ decision-makers: hawkeyexl
 
 ## Context and Problem Statement
 
-ADR 01269 records a web page by injecting a capture script. ADR 01271 added app surfaces to the
+ADR 01278 records a web page by injecting a capture script. ADR 01271 added app surfaces to the
 inspector, but only as "inspect and do": the user picks an element, and the inspector runs the
 step. The user never acts in the app by hand.
 
@@ -177,6 +177,10 @@ driver, NovaWindows, already runs on PowerShell and UI Automation, so nothing ne
     while the keyboard stays in the field. GitHub's Windows runner does it for a notification's
     web content, and dropping the field there lost its typing. A key reports only when a surface
     window was in front as it went down.
+  - When the focus change brings another app to the front, the user left. The field's text up to
+    then counts. Later changes to it aren't typing: an app can update the field in the
+    background. They count again once the user is back: a click or key in the surface, or a
+    change while a surface window is in front.
   - Stop queues behind the helper's pending events. The helper is killed only after 15 s with no
     output, so a backlogged helper drains instead of losing the typing that Enter reads.
   - A `type` step on a Windows app surface presses `$DELETE$` and `$BACKSPACE$`: NovaWindows
@@ -211,7 +215,7 @@ getevent`, and the element tree from the UiAutomator2 session the surface alread
   lands before the refresh finishes uses the previous tree. Its step gets the `description`
   "Checked against the screen before this tap.", which the Recorder window shows.
 - Typing comes from the page source: the focused field's `text` after typing pauses. The field's
-  text when it first took focus gives the clear keys of ADR 01269, so replay empties a filled
+  text when it first took focus gives the clear keys of ADR 01278, so replay empties a filled
   field first.
 - Taps on the on-screen keyboard hit-test to the app's root element, not to a key. So the recorder
   drops every tap inside the keyboard's touchable region, read from `dumpsys window InputMethod`.
@@ -323,7 +327,7 @@ Simulator only.
 
 ### Password fields, on web pages and in apps
 
-Today the web recorder writes `"keys": "$PASSWORD"` for every password field (ADR 01269).
+Today the web recorder writes `"keys": "$PASSWORD"` for every password field (ADR 01278).
 `capture.ts` never stores the value, and `steps.ts` writes the placeholder. Two password fields
 then share one variable, and nothing tells the user to set it.
 
@@ -391,7 +395,7 @@ the flags can't say.
 
 For `record`, `[url]` and `--app` combine into one test with two surfaces. One of them is
 required. Every other flag (`-o`, `-y`, `--replay`, `--no-editor`, `--quiet`, `--json`) works as in
-ADRs 01269 and 01270.
+ADRs 01278 and 01270.
 
 The saved spec is an ordinary v3 spec. The first step starts the app:
 
@@ -442,7 +446,7 @@ Stderr unless noted. Exit codes follow ADR 01146: `2` when the CLI couldn't proc
 | The surface can't start | the `startSurface` step's own failure message | 2 |
 | Saved with one password field (also with `--quiet`) | ``Set `PASSWORD` before you run the test. The recording kept no password, so its step types that variable. Set it in your shell or in the project's `.env` file.`` | 0 |
 | Saved with several password fields (also with `--quiet`) | ``Set `PASSWORD` and `CONFIRM_PASSWORD` before you run the test. The recording kept no passwords, so their steps type those variables. Set them in your shell or in the project's `.env` file.`` Three or more join as `` `A`, `B`, and `C` ``. | 0 |
-| Saved, nothing to save, `--output` exists | as in ADRs 01269 and 01270 | 0, 1, 2 |
+| Saved, nothing to save, `--output` exists | as in ADRs 01278 and 01270 | 0, 1, 2 |
 
 The current `error: missing required argument 'url'` for a bare `record` becomes the "give a URL
 or `--app`" message above. The exit code stays 2.

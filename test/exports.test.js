@@ -3,7 +3,7 @@ import fs from "node:fs";
 import { createRequire } from "node:module";
 
 // ADR 01152: the public API is exactly these. Adding one is a commitment.
-const PUBLIC_API = ["getRunner", "runTests"];
+const PUBLIC_API = ["getRunner", "mergeShardResults", "runTests"];
 const require = createRequire(import.meta.url);
 
 describe("doc-detective exports", function () {

@@ -28,6 +28,10 @@ on:
         description: Fixture bundle name (see BUNDLES in scripts/select-fixture-bundles.cjs)
         type: string
         default: apps-ios
+      split:
+        description: Debug a pull request's split legs, general or general-2 (ADR 01269). Off picks the release gate's whole general.
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -50,8 +54,11 @@ jobs:
           # Free-form input: routed through env, never interpolated into the script.
           BUNDLE: ${{ inputs.bundle }}
           OS: ${{ inputs.os }}
+          SPLIT: ${{ inputs.split }}
         run: |
-          leg=$( { printf '' | node scripts/select-fixture-bundles.cjs --legs-ios; printf '' | node scripts/select-fixture-bundles.cjs --legs-rest; } | node -e "
+          scope=()
+          [ "$SPLIT" = "true" ] && scope+=(--split)
+          leg=$( { printf '' | node scripts/select-fixture-bundles.cjs --legs-ios "${scope[@]}"; printf '' | node scripts/select-fixture-bundles.cjs --legs-rest "${scope[@]}"; } | node -e "
             let s = '';
             process.stdin.on('data', (d) => (s += d)).on('end', () => {
               const legs = s.trim().split(/\r?\n/).flatMap((l) => JSON.parse(l).include);

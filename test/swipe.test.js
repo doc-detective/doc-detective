@@ -116,7 +116,7 @@ describe("swipe step: app surfaces", function () {
       appSession,
     });
     assert.equal(result.status, "PASS");
-    // A centered touch drag (ADR 01276): half the surface, finger moving up.
+    // A centered touch drag (ADR 01280): half the surface, finger moving up.
     const moves = driver.actions[0].steps.filter((s) => s.kind === "move");
     const [from, to] = [moves[0].args, moves.at(-1).args];
     const { height } = await driver.getWindowRect();

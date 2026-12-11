@@ -1,5 +1,5 @@
 // Opens a URL in Chrome on every running emulator, past Chrome's first-run
-// screens, for apps-android/android-chrome-webview.spec.json (ADR 01276).
+// screens, for apps-android/android-chrome-webview.spec.json (ADR 01280).
 //
 //   node test/core-artifacts/apps-android/open-in-chrome.cjs <url>
 //
@@ -10,6 +10,17 @@ const { spawnSync } = require("child_process");
 
 async function main() {
   const url = process.argv[2];
+  // 10.0.2.2 is the host from inside the emulator. Fail here, not as a later
+  // find miss, when the job didn't start the test server.
+  const hostUrl = url.replace("//10.0.2.2", "//localhost");
+  await fetch(hostUrl).then(
+    (response) => {
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    },
+    (error) => {
+      throw new Error(`${hostUrl} isn't reachable (${error.cause?.code ?? error.message}); start the test server (node test/server/start.js).`);
+    }
+  );
   const { detectAndroidSdk } = await import("../../../dist/runtime/androidSdk.js");
   const adbPath = detectAndroidSdk()?.adb || "adb";
   const adb = (...args) => {
@@ -26,8 +37,12 @@ async function main() {
   for (const serial of serials) {
     const shell = (command) => adb("-s", serial, "shell", command);
     shell("am set-debug-app --persistent com.android.chrome");
+    // --disable-features=Vulkan: on the API 34 image under SwiftShader (CI's
+    // `-gpu swiftshader_indirect`), Chrome 113's GPU process segfaults on
+    // Vulkan, and the repeated crashes raise a "Chrome keeps stopping" dialog
+    // that takes focus from the page, so finds miss.
     shell(
-      "echo '_ --disable-fre --no-default-browser-check --no-first-run' > /data/local/tmp/chrome-command-line"
+      "echo '_ --disable-fre --no-default-browser-check --no-first-run --disable-features=Vulkan' > /data/local/tmp/chrome-command-line"
     );
     // Android 13+ asks for notifications on first launch; older images have
     // no such permission, so a refusal here is fine.

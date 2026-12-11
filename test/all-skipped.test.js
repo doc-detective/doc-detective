@@ -129,3 +129,18 @@ describe("all-skipped runs through the CLI", function () {
     assert.match(r.stderr, /First reason: this system can't run a `/);
   });
 });
+
+// ADR 01275: a shard that got no specs, in a run that has some, exits 0.
+describe("runExitCode for shards", function () {
+  const shardResults = (shard, specs = {}) => ({ ...results(specs), shard });
+  for (const [name, res, expected] of [
+    ["an empty shard of a non-empty run", shardResults({ index: 4, total: 4, specs: 0, runSpecs: 3 }), 0],
+    ["a shard of an empty run", shardResults({ index: 1, total: 4, specs: 0, runSpecs: 0 }), 2],
+    ["a shard whose specs all skipped", shardResults({ index: 1, total: 2, specs: 1, runSpecs: 2 }, { skipped: 1 }), 2],
+    ["a shard with a failure", shardResults({ index: 1, total: 2, specs: 1, runSpecs: 2 }, { fail: 1 }), 1],
+  ]) {
+    it(`${name} exits ${expected}`, function () {
+      assert.equal(runExitCode(res, {}), expected);
+    });
+  }
+});

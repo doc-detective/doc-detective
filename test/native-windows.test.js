@@ -238,19 +238,36 @@ describe("native Windows capture (ADR 01272)", function () {
       const setup = await ps("start", charmap);
       pids.push(setup.pidA, setup.pidB);
       if (!setup.ok) this.skip(); // another window covers the test windows
+      // The driver types only once the helper has handled the focus: its trace for the command
+      // creates `ack`.
+      const dir = fs.mkdtempSync(path.join(os.tmpdir(), "dd-focus-ack-"));
+      const ack = path.join(dir, "ack");
       const events = [];
       let helper;
-      const spawnKeep = (cmd, args, opts) => (helper = nodeSpawn(cmd, args, opts));
+      let timer;
+      const spawnKeep = (cmd, args, opts) =>
+        (helper = nodeSpawn(cmd, args, { ...opts, env: { ...process.env, DOC_DETECTIVE_RECORDER_TRACE: "1" } }));
       const onEvent = (e) => {
+        if (e.event === "trace") {
+          if (e.kind === "cmd" && e.cmd && e.cmd.command === "focus") fs.writeFileSync(ack, "");
+          return;
+        }
         events.push(e);
         if (e.event === "click" && e.element && e.element.id === "104")
-          setTimeout(() => helper.stdin.write(JSON.stringify({ command: "focus", handle: setup.hwndB }) + "\n"), 500);
+          timer = setTimeout(() => helper.stdin.write(JSON.stringify({ command: "focus", handle: setup.hwndB }) + "\n"), 500);
       };
       const cap = startWindowsCapture({ handles: [setup.hwndA], onEvent, spawn: spawnKeep });
-      await cap.ready;
-      const acts = await ps("act", JSON.stringify(setup));
-      await new Promise((r) => setTimeout(r, 1500));
-      await cap.stop();
+      let acts;
+      try {
+        await cap.ready;
+        acts = await ps("act", JSON.stringify({ ...setup, ack }));
+        await new Promise((r) => setTimeout(r, 1500));
+      } finally {
+        clearTimeout(timer);
+        await cap.stop();
+        fs.rmSync(dir, { recursive: true, force: true });
+      }
+      assert.ok(acts.acked, `the helper should handle the focus before typing: ${JSON.stringify(acts)}`);
       assert.ok(acts.foreground, "Character Map should be in front before typing");
       const inputs = events.filter((e) => e.event === "input" && e.element && e.element.id === "104");
       assert.ok(inputs.length, `no input in the field: ${JSON.stringify({ acts, events })}`);
@@ -267,9 +284,14 @@ describe("native Windows capture (ADR 01272)", function () {
       if (!setup.ok) this.skip(); // another window covers the test windows
 
       const events = [];
-      const cap = startWindowsCapture({ handles: [setup.hwndA], onEvent: (e) => events.push({ ...e, at: Date.now() }), spawn: nodeSpawn });
+      let helper;
+      const spawnKeep = (cmd, args, opts) => (helper = nodeSpawn(cmd, args, opts));
+      const cap = startWindowsCapture({ handles: [setup.hwndA], onEvent: (e) => events.push({ ...e, at: Date.now() }), spawn: spawnKeep });
       await cap.ready;
-      const acts = await ps("act", JSON.stringify(setup));
+      const acts = await ps("act", JSON.stringify({ ...setup, bg: "zzz" }));
+      // The other window is in front and the field changed: a focus event there makes the helper
+      // look at the field again.
+      helper.stdin.write(JSON.stringify({ command: "focus", handle: setup.hwndB }) + "\n");
       await new Promise((r) => setTimeout(r, 1500));
       await cap.stop();
 
@@ -299,6 +321,9 @@ describe("native Windows capture (ADR 01272)", function () {
       const outside = clicks.filter((e) => e.x === setup.outside.x && e.y === setup.outside.y);
       assert.deepEqual(outside, [], "a click in another window is dropped");
       assert.ok(acts.outsideClicked, "the click outside Character Map was sent");
+      // The field changed after the other window came to the front: that isn't typing.
+      if (acts.bgForeground)
+        assert.deepEqual(inputs.filter((e) => /zzz/.test(e.value || "")), [], JSON.stringify(inputs));
     });
   });
 });

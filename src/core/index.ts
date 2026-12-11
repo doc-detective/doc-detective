@@ -1,11 +1,22 @@
 import { setConfig, applyCiAutoRecordDefault, getAvailableApps } from "./config.js";
 import { detectTests } from "./detectTests.js";
 import { resolveTests } from "./resolveTests.js";
-import { log, cleanTemp, applyVerifiedMarkers, applyBadgeAnchoredTests, deepMerge, replaceEnvs } from "./utils.js";
+import {
+  log,
+  cleanTemp,
+  applyVerifiedMarkers,
+  applyBadgeAnchoredTests,
+  deepMerge,
+  replaceEnvs,
+  parseShard,
+  selectSpecsForRun,
+  type ShardResult,
+} from "./utils.js";
 import { beginRunMasking, looksSecret, maskDeep, maskedVariableNames, registerEnvValue, setPublicVariables } from "./masking.js";
 import {
   runSpecs,
   runViaApi,
+  shardSpecs,
   emptyReport,
   getRunner,
   runNeedsAvailableApps,
@@ -120,7 +131,11 @@ async function runTestsAndReport(config: any, options: any) {
     // adds — see the follow-up task spawned for that bug), so it isn't
     // exercised here. Left un-ignored since most of this line IS covered;
     // the residual branch is a known, tracked gap, not annotated dead code.
+    const remoteFiles = resolvedTests.config?._remoteFiles;
     config = deepMerge(resolvedTests.config || {}, config || {});
+    // deepMerge copies enumerable keys only. Tests resolved in this process
+    // keep their download map, which sharding's tie-break reads (ADR 01275).
+    if (remoteFiles) Object.defineProperty(config, "_remoteFiles", { value: remoteFiles, configurable: true, writable: true });
     // Pre-resolved tests skip setConfig, so apply its CI default here too.
     applyCiAutoRecordDefault(config);
     resolvedTests.config = config;
@@ -163,11 +178,17 @@ async function runTestsAndReport(config: any, options: any) {
     Boolean(!process.env.DOC_DETECTIVE_API && c?.integrations?.docDetectiveApi?.apiKey);
   let willRunViaApi = false;
 
+  // The schema checks `shard`'s shape; index ≤ total is checked here, before
+  // detection, so a bad value fails fast (ADR 01275).
   if (resolvedTests) {
+    // Fails fast only; shardSpecs parses the value again when it deals.
+    if (effectiveConfig.shard) parseShard(effectiveConfig.shard);
     startTelemetry(effectiveConfig);
     willRunViaApi = runsViaApi(effectiveConfig);
   } else {
     effectiveConfig = await setConfig({ config, detectApps: false });
+    // Fails fast, before detection; shardSpecs parses the value again later.
+    if (effectiveConfig.shard) parseShard(effectiveConfig.shard);
     startTelemetry(effectiveConfig);
     willRunViaApi = runsViaApi(effectiveConfig);
     resolvedTests = await detectAndResolveFromConfig(effectiveConfig, {
@@ -180,6 +201,21 @@ async function runTestsAndReport(config: any, options: any) {
       log(config, "warning", "Couldn't resolve any tests.");
       return null;
     }
+  }
+
+  // Shard once, after the filters and before anything provisions the run, so
+  // browser detection, the plan, and the runtime preflight see only this
+  // shard's slice (ADR 01275). The runners reuse this result. The copy keeps
+  // non-enumerable bookkeeping such as `_qualifiedFiles`.
+  let sharded: ShardResult | undefined;
+  if (resolvedTests.config?.shard) {
+    sharded = shardSpecs(selectSpecsForRun(resolvedTests.specs, resolvedTests.config), resolvedTests.config);
+    resolvedTests = Object.defineProperties({}, Object.getOwnPropertyDescriptors(resolvedTests));
+    resolvedTests.specs = sharded.specs;
+  }
+
+  // An empty shard runs and sends nothing, so it skips detection too.
+  if (!options.resolvedTests && !sharded?.empty) {
     // Browser detection, deferred from setConfig so a run whose contexts
     // can't use it skips it (ADR 01133). Any run that can still gets the same
     // environment.apps, as do API-dispatched runs, which send the resolved
@@ -217,10 +253,13 @@ async function runTestsAndReport(config: any, options: any) {
     // `_`-prefixed bookkeeping on the config and specs stays out of it. Users
     // can't write such keys there: both objects reject unknown keys.
     const publicKeys = (node: any) => Object.fromEntries(Object.entries(node ?? {}).filter(([key]) => !key.startsWith("_")));
+    // A sharded plan holds this shard's slice of the filtered specs, as the
+    // run would (ADR 01275). An unsharded plan is unchanged.
     return maskDeep({
       ...resolvedTests,
       config: publicKeys(resolvedTests.config),
       specs: resolvedTests.specs.map(publicKeys),
+      ...(sharded?.shard && { shard: sharded.shard }),
     });
   }
 
@@ -451,10 +490,11 @@ async function runTestsAndReport(config: any, options: any) {
     results = await runViaApi({
       resolvedTests,
       apiKey: effectiveConfig.integrations.docDetectiveApi.apiKey,
+      sharded,
     });
   } else {
     // Run test specs locally
-    results = await runSpecs({ resolvedTests });
+    results = await runSpecs({ resolvedTests, sharded });
   }
   // Compare with an earlier run before any reporter reads the results (ADR
   // 01244). A run that matched nothing has no runId and nothing to compare.

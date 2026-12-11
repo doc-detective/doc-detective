@@ -1,4 +1,4 @@
-// The browser extension runs the same recorder code as the CLI (ADR 01269).
+// The browser extension runs the same recorder code as the CLI (ADR 01278).
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import vm from "node:vm";
@@ -207,36 +207,40 @@ describe("recorder extension build", function () {
     const editor = { spec: { tests: [{ steps }] } };
     let reloaded = false;
     const asked = [];
+    const revoked = [];
     const window = {};
     vm.runInContext(
       fs.readFileSync("extension/panel.js", "utf8"),
       vm.createContext({
         window,
+        setTimeout,
+        Blob,
+        URL: { createObjectURL: () => "blob:1", revokeObjectURL: (u) => revoked.push(u) },
         document: {
           querySelector: (s) => (s === "dd-test-editor" ? editor : header),
           getElementById: el,
-          createElement: () => ({ style: {} }),
+          createElement: () => ({ style: {}, click() {} }),
         },
         location: { reload: () => (reloaded = true) },
         confirm: (q) => (asked.push(q), confirm(q)),
         chrome: { runtime: { sendMessage }, tabs: { query: async () => [{ id: 7 }] } },
       })
     );
-    return { api: window.ddRecorderApi, start: buttons[0], stop: buttons[1], els, asked, reloaded: () => reloaded };
+    return { api: window.ddRecorderApi, start: buttons[0], stop: buttons[1], els, asked, revoked, reloaded: () => reloaded };
   }
 
-  it("side panel asks before Start recording clears steps in the editor", async function () {
+  // MV3 side panels don't show confirm(), so the panel asks in its own status
+  // line: the first click warns, a second click clears and starts.
+  it("side panel asks before Start recording clears steps in the editor, without confirm()", async function () {
     const sent = [];
     const reply = async (m) => (sent.push(m.type), {});
-    const question = "Start a new recording? The steps in the editor will be cleared.";
 
-    let panel = loadPanel(reply, { steps: [{ goTo: "https://example.com" }], confirm: () => false });
+    let panel = loadPanel(reply, { steps: [{ goTo: "https://example.com" }] });
     await panel.start.onclick();
-    assert.deepEqual(panel.asked, [question]);
+    assert.deepEqual(panel.asked, []);
     assert.deepEqual(sent, []);
     assert.equal(panel.reloaded(), false);
-
-    panel = loadPanel(reply, { steps: [{ goTo: "https://example.com" }], confirm: () => true });
+    assert.equal(panel.els.status.textContent, "Click Start recording again to clear the steps in the editor.");
     await panel.start.onclick();
     assert.deepEqual(sent, ["dd-start"]);
     assert.equal(panel.reloaded(), true);
@@ -246,6 +250,32 @@ describe("recorder extension build", function () {
     await panel.start.onclick();
     assert.deepEqual(panel.asked, []);
     assert.deepEqual(sent, ["dd-start"]);
+  });
+
+  it("side panel revokes a saved file's URL only after the download starts", async function () {
+    const panel = loadPanel(async () => ({}));
+    await panel.api("/api/save", { tests: [] });
+    assert.deepEqual(panel.revoked, []);
+    await new Promise((r) => setTimeout(r, 150));
+    assert.deepEqual(panel.revoked, ["blob:1"]);
+  });
+
+  it("drains pending writes before Stop and Pick read which tab is recording", async function () {
+    for (const type of ["dd-stop", "dd-pick"]) {
+      let release;
+      const gate = new Promise((r) => (release = r));
+      const tabs = [];
+      const bg = loadBackground({
+        writeGate: gate,
+        tabMessage: async (tabId, m) => (tabs.push([tabId, m.type]), { ok: true }),
+      });
+      const start = bg.send({ type: "dd-start", tabId: 7 }, 7);
+      await new Promise((r) => setTimeout(r, 5));
+      const next = bg.send({ type, tabId: 9 }, 9);
+      setTimeout(release, 20);
+      await Promise.all([start, next]);
+      assert.deepEqual(tabs, [[7, "dd-start"], [7, type]], type);
+    }
   });
 
   it("side panel shows a start or stop error and keeps the current test", async function () {
@@ -306,7 +336,7 @@ describe("recorder extension build", function () {
     const html = fs.readFileSync("extension/generated/panel.html", "utf8");
     // Extension pages allow only external scripts, loaded relative to the page:
     // the transport shim, then the recorder globals, then the host module.
-    const scripts = [...html.matchAll(/<script([^>]*)>([\s\S]*?)<\/script>/g)];
+    const scripts = [...html.matchAll(/<script([^>]*)>([\s\S]*?)<\/script\s*>/gi)];
     assert.deepEqual(
       scripts.map((m) => m[1].match(/src="([^"]+)"/)?.[1]),
       ["../panel.js", "recorder.js", "host.js"]
@@ -344,6 +374,7 @@ describe("recorder extension build", function () {
       },
       URL: { createObjectURL: () => "blob:x", revokeObjectURL() {} },
       Blob: class {},
+      setTimeout,
     });
     vm.runInContext(fs.readFileSync("extension/panel.js", "utf8"), ctx);
     assert.equal(typeof window.ddRecorderApi, "function");

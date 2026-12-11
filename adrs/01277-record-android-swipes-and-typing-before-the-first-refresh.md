@@ -31,6 +31,12 @@ emulator showed five gaps:
 5. **The Inspect tab's tree went stale.** In `record --app`, the Inspect tab read the surface's
    tree and screenshot once, at start, and again only after **Run and add**. Recorded taps change
    the screen, but the tab kept showing the notification dialog from session start.
+6. **A field a tap moved focus to recorded delete keys.** Tapping Chrome's search box opens the
+   URL bar, a field the touch-down page source doesn't have. The page source after the tap can take
+   over a second, and typing already sat in the URL bar when it came back. That partial text became
+   the field's starting text, so the recorded step deleted it before typing the whole URL:
+   `["$DELETE$", …, "$BACKSPACE$", …, "10.0.2.2:8092/enhanced-elements.html"]`. Replay deletes
+   nothing from the empty URL bar, so the test passes, but the step reads wrong.
 
 ## Decision Drivers
 
@@ -71,6 +77,19 @@ and is recorded here.
   that page source becomes the field's starting text. Typing that lands before the next page
   source then still counts as a change. A field already seen keeps its earlier starting text. A
   password field's starting point is its length, as before, and a hint counts as empty.
+- **A field a tap moved focus to (6).** Such a field is first seen in a page source after the tap.
+  The recorder already sees taps on the on-screen keyboard, and drops them as steps. When the
+  keyboard was tapped since the last tap that wasn't on it, the field's text in that first page
+  source is typing that landed first, so its starting text is empty (a password's, zero).
+  Otherwise its text there is its starting text, so a field that opens prefilled keeps it. A typed
+  URL then records as one plain `type` step.
+  - Limit: typing that doesn't tap the keyboard, such as `adb shell input text`, gives no signal,
+    and its step keeps the delete keys. So does a prefilled field the user appended to before its
+    first page source came back: its step types the whole text, without clearing the prefill.
+  - Rejected: reading the focused element straight from the driver right after each tap. Each
+    UiAutomator2 request waits for the screen to go idle, which Chrome's blinking caret delays, and
+    the server serves one request at a time. On the emulator the reads queued the recorder's page
+    sources and locator checks by tens of seconds, and the URL's `type` step was lost.
 - **Swipes.** A touch that moves beyond the tap slop (24 px) between down and up becomes a
   `swipe` event. The direction is the finger's dominant axis: a drag from the bottom of the screen
   to the top is `up`, which scrolls the content down to reveal what's below. `distance` is the
@@ -111,6 +130,8 @@ and is recorded here.
 - `test/native-android.test.js`: a drag up and a drag left become `swipe` events with direction and
   distance. A drag from the keyboard is dropped. Typing that's already in the field in the first
   page source after the tap still reports, with `before: 0`.
+- `test/native-android.test.js`: a field a tap moved focus to, first seen with text in it, starts
+  empty when the keyboard was tapped in between, and keeps that text as its start when it wasn't.
 - `test/recorder-steps.test.js` and `test/recorder-native-events.test.js`: a swipe event becomes a
   directional swipe step, with the surface when asked, and ends the open `type` step.
 - `test/recorder-page-e2e.test.js`: the held-back click shows as `In progress: Click “Sign in”` and
@@ -127,7 +148,7 @@ and is recorded here.
 - Good: uses the tree the tap is already hit-tested against. No extra driver call.
 - Good: holds however long the next page source takes.
 - Bad: when that tree is itself stale, from before the previous tap, the field's starting text
-  can be older than the field's real one. Replay then clears too much or too little, as ADR 01269's
+  can be older than the field's real one. Replay then clears too much or too little, as ADR 01278's
   clear keys would for any wrong starting text.
 
 ### B. A sooner refresh
