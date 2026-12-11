@@ -164,6 +164,11 @@ On a host that can't run an Android emulator, the test skips with a reason rathe
 - **Cause:** The control you want isn't in the visible viewport yet.
 - **Solution:** Nothing extra: mobile `find` auto-scrolls toward an off-screen element (up to five steps within the step's timeout) before giving up.
 
+**A web page in Chrome stops scrolling before its target**
+
+- **Cause:** On a slow, CPU-starved emulator, older Chrome builds (seen with Chrome 113 on the API 34 image) can drop the page's web content from the accessibility tree after a swipe, for 20 seconds or more. Doc Detective then sees nothing to find and reads the unchanged screen as the end of the page.
+- **Solution:** Give the emulator more CPU, use a smaller screen profile, or use a newer system image with a newer Chrome.
+
 **Pressing a hardware key**
 
 - **Cause:** Android hardware keys (Back, Home, and so on) aren't on-screen elements.
