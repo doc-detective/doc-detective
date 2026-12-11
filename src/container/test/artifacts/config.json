@@ -3,7 +3,7 @@
   "input": ".",
   "output": ".",
   "recursive": true,
-  "logLevel": "info",
+  "logLevel": "debug",
   "relativePathBase": "file",
   "runTests": {
     "input": ".",

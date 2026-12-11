@@ -117,6 +117,7 @@ jobs:
   # with buildx and pushes by digest. The companion `merge-linux` job
   # stitches the two digests into manifest-list tags.
   build-linux:
+    if: false
     needs: [detect-base-change]
     # Skip when this workflow was triggered by a push that only touched
     # the windows-base files, or when the operator explicitly asked for
@@ -485,6 +486,14 @@ jobs:
         env:
           VERSION: ${{ env.IMAGE_VERSION }}
         run: npm run container:test
+
+      - name: DIAG upload runs
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: diag-runs
+          include-hidden-files: true
+          path: src/container/test/artifacts/.doc-detective/runs
 
       - name: Login to Docker Hub
         if: github.event_name != 'pull_request' && (env.IMAGE_VERSION != 'latest' || inputs.publish_latest_tags)
