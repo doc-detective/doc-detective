@@ -26,8 +26,12 @@ async function main() {
   for (const serial of serials) {
     const shell = (command) => adb("-s", serial, "shell", command);
     shell("am set-debug-app --persistent com.android.chrome");
+    // --disable-features=Vulkan: on the API 34 image under SwiftShader (CI's
+    // `-gpu swiftshader_indirect`), Chrome 113's GPU process segfaults on
+    // Vulkan, and the repeated crashes raise a "Chrome keeps stopping" dialog
+    // that takes focus from the page, so finds miss.
     shell(
-      "echo '_ --disable-fre --no-default-browser-check --no-first-run' > /data/local/tmp/chrome-command-line"
+      "echo '_ --disable-fre --no-default-browser-check --no-first-run --disable-features=Vulkan' > /data/local/tmp/chrome-command-line"
     );
     // Android 13+ asks for notifications on first launch; older images have
     // no such permission, so a refusal here is fine.
