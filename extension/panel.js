@@ -40,7 +40,9 @@ const header = document.querySelector("header");
 header.insertBefore(startButton, document.getElementById("save"));
 header.insertBefore(stopButton, document.getElementById("save"));
 
-window.ddRecorderApi = async (path, body) => {
+window.ddRecorderApi = async (route, body) => {
+  // Same shape as the CLI's server: `?since=<n>` returns only the newer events.
+  const [path] = route.split("?");
   switch (path) {
     case "/api/state": {
       const { tabId, events, pick } = await send({ type: "dd-get" });
@@ -48,7 +50,8 @@ window.ddRecorderApi = async (path, body) => {
       startButton.disabled = recording;
       startButton.textContent = recording ? "Recording…" : "Start recording";
       stopButton.disabled = !recording;
-      return { events, pick, output: OUTPUT, recording };
+      const since = Number(/[?&]since=(\d+)/.exec(route)?.[1]) || 0;
+      return { events: events.slice(since), total: events.length, pick, output: OUTPUT, recording };
     }
     case "/api/pick":
       await send({ type: "dd-pick", tabId: await activeTab() });
