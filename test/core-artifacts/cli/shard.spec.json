@@ -1,0 +1,42 @@
+{
+  "specId": "cli-shard",
+  "description": "`--shard <index>/<total>` splits a run across machines (ADR 01275), through the real CLI. Each test runs one case of shard.cjs, which writes five specs and a beforeAll spec under .tmp/fixture-shard/, runs doc-detective there, and checks exit codes, stderr, and the results JSON. No browser or network.",
+  "tests": [
+    {
+      "testId": "partition",
+      "description": "Shards 1/3, 2/3, and 3/3 each run setup, and together run each main spec once.",
+      "steps": [
+        {
+          "runShell": {
+            "command": "node test/core-artifacts/cli/shard.cjs partition",
+            "workingDirectory": "../../.."
+          }
+        }
+      ]
+    },
+    {
+      "testId": "empty",
+      "description": "A shard with no specs from a non-empty run prints a skip line and exits 0.",
+      "steps": [
+        {
+          "runShell": {
+            "command": "node test/core-artifacts/cli/shard.cjs empty",
+            "workingDirectory": "../../.."
+          }
+        }
+      ]
+    },
+    {
+      "testId": "out-of-range",
+      "description": "An index above its total exits 2 with its usage line.",
+      "steps": [
+        {
+          "runShell": {
+            "command": "node test/core-artifacts/cli/shard.cjs out-of-range",
+            "workingDirectory": "../../.."
+          }
+        }
+      ]
+    }
+  ]
+}
