@@ -1,0 +1,123 @@
+// `doc-detective record --app` through the real CLI (ADR 01272), run by
+// cli/record-app.spec.json.
+//
+//   node test/core-artifacts/cli/record-app.cjs <case>
+//
+// Writes under .tmp/rec-app/<case>/, outside test/core-artifacts/ so the saved
+// spec never runs as a fixture itself. Exits 1 on any mismatch.
+const fs = require("fs");
+const path = require("path");
+const { spawn, spawnSync } = require("child_process");
+
+const root = path.resolve(__dirname, "../../..");
+const bin = path.join(root, "bin", "doc-detective.js");
+const name = process.argv[2];
+const dir = path.join(root, ".tmp", "rec-app", name || "none");
+const output = path.join(dir, "recording.spec.json");
+fs.rmSync(dir, { recursive: true, force: true });
+fs.mkdirSync(dir, { recursive: true });
+
+let failed = false;
+const check = (ok, what) => {
+  console.log(`${ok ? "ok" : "FAIL"}: ${what}`);
+  if (!ok) failed = true;
+};
+const cli = (args) => {
+  const run = spawnSync(process.execPath, [bin, ...args], { encoding: "utf8", timeout: 300000, cwd: dir });
+  console.log(run.stdout, run.stderr);
+  return run;
+};
+const UNSUPPORTED = "Couldn't start recording: recording an app works on Windows and on Android emulators.";
+
+const cases = {
+  // Windows: record Character Map while a script clicks and types in it, then replay.
+  async windows() {
+    const charmap = path.join(process.env.SystemRoot || "C:\\Windows", "System32", "charmap.exe");
+    const since = Date.now();
+    // The recorder's trace (see record.ts), printed at exit.
+    const traceFile = path.join(dir, "trace.jsonl");
+    const child = spawn(process.execPath, [bin, "record", "--app", charmap, "--yes", "-o", output], {
+      cwd: dir,
+      env: { ...process.env, DOC_DETECTIVE_RECORDER_TRACE: traceFile },
+    });
+    process.on("exit", () => {
+      if (fs.existsSync(traceFile)) console.log(`Recorder trace:\n${fs.readFileSync(traceFile, "utf8")}`);
+    });
+    let stderr = "";
+    let stdout = "";
+    child.stdout.on("data", (c) => (stdout += c));
+    const recording = new Promise((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error("no Recording line in 300 s")), 300000);
+      child.stderr.on("data", (c) => {
+        stderr += c;
+        if (/^Recording\./m.test(stderr)) clearTimeout(timer), resolve();
+      });
+      child.on("exit", () => reject(new Error(`record exited early: ${stderr}`)));
+    });
+    const exited = new Promise((resolve) => child.on("exit", (code) => resolve(code)));
+    try {
+      await recording;
+    } catch (error) {
+      check(false, error.message);
+      child.kill();
+      return;
+    }
+    check(/^Recording\. Use the app, then press Enter here or close the app to stop\.$/m.test(stderr), "the --yes prompt");
+    const act = spawnSync("powershell.exe", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", path.join(__dirname, "record-app.ps1"), "act", String(since)], {
+      encoding: "utf8",
+      timeout: 120000,
+    });
+    console.log(act.stdout, act.stderr);
+    let acted = {};
+    try {
+      acted = JSON.parse(act.stdout.trim().split(/\r?\n/).pop());
+    } catch {}
+    check(acted.ok === true, `clicked and typed in the recorded Character Map (${act.stdout.trim()})`);
+    // The field's value settles before the recording stops.
+    await new Promise((r) => setTimeout(r, 1500));
+    child.stdin.write("\n");
+    const code = await exited;
+    console.log(stdout, stderr);
+    check(code === 0, `exit code 0 (got ${code})`);
+    if (!fs.existsSync(output)) return check(false, "spec saved");
+    const spec = JSON.parse(fs.readFileSync(output, "utf8"));
+    const steps = spec.tests[0].steps;
+    console.log(JSON.stringify(spec, null, 2));
+    check(steps[0]?.startSurface?.app === charmap, "first step starts Character Map");
+    check(steps.some((s) => s.click?.elementId === "103"), "the Select click uses its AutomationId");
+    const typed = steps.find((s) => s.type?.elementId === "104");
+    check(!!typed && [].concat(typed.type.keys).some((k) => /abc$/.test(k)), "the field's typing is one type step ending in abc");
+    // Select put "!" in the field before the typing, so the step clears that one character first.
+    const keys = [].concat(typed?.type?.keys);
+    check(keys[0] === "$DELETE$" && keys[1] === "$BACKSPACE$" && /^!abc$/.test(keys[2]), `the type step clears the field's "!" first (${JSON.stringify(keys)})`);
+    check(!/\r/.test(JSON.stringify(steps)), "no trailing CR in typed text");
+    const replay = cli(["run", output]);
+    check(replay.status === 0, `the saved spec replays and passes (exit ${replay.status})`);
+  },
+  // Other hosts: --app without --platform android is a usage error.
+  unsupported() {
+    const run = cli(["record", "--app", "com.example.notes", "-o", output, "--yes"]);
+    check(run.status === 2, `exit code 2 (got ${run.status})`);
+    check(run.stderr.trim() === UNSUPPORTED, "says which hosts record apps");
+    check(!fs.existsSync(output), "nothing saved");
+  },
+  // Every host: the usage errors.
+  usage() {
+    const bare = cli(["record"]);
+    check(bare.status === 2 && bare.stderr.trim() === "Couldn't start recording: give a URL or `--app`.", "bare record");
+    const device = cli(["record", "http://localhost:8092/", "--device", "Pixel_8"]);
+    check(device.status === 2 && device.stderr.trim() === "Couldn't start recording: `--device` and `--platform` need `--app`.", "--device without --app");
+    const ios = cli(["record", "--app", "com.example.notes", "--platform", "ios"]);
+    check(ios.status === 2 && ios.stderr.trim() === UNSUPPORTED, "--platform ios");
+    const web = cli(["record", "--app", "x", "--platform", "web"]);
+    check(web.status === 2 && /argument 'web' is invalid\. Allowed choices are android, ios\./.test(web.stderr), "--platform web");
+    const inspect = cli(["inspect", "--device", "Pixel_8", "--stdio"]);
+    check(inspect.status === 2 && inspect.stderr.trim() === "Couldn't start inspecting: `--device` and `--platform` need `--app`.", "inspect --device without --app");
+  },
+};
+
+if (!cases[name]) {
+  console.error(`Unknown case '${name}'. Cases: ${Object.keys(cases).join(", ")}`);
+  process.exit(1);
+}
+Promise.resolve(cases[name]()).then(() => process.exit(failed ? 1 : 0));

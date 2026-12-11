@@ -5,7 +5,7 @@ import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
 import { fileURLToPath } from "node:url";
-import { eventsToSteps } from "./steps.js";
+import { eventsToSteps, passwordVariables, variablesNotice } from "./steps.js";
 import { suggestUses, actionsFor } from "./suggest.js";
 import { flatten, hitTest, LOCATOR_KEYS } from "./inspect/tree.js";
 import { validate } from "../common/src/validate.js";
@@ -21,6 +21,8 @@ const STATIC: Record<string, [string, string]> = {
 // The page's copy of the recorder helpers, as classic-script globals.
 const RECORDER_JS =
   `var eventsToSteps = ${eventsToSteps.toString()};\n` +
+  `var passwordVariables = ${passwordVariables.toString()};\n` +
+  `var variablesNotice = ${variablesNotice.toString()};\n` +
   `var suggestUses = ${suggestUses.toString()};\n` +
   `var actionsFor = ${actionsFor.toString()};\n` +
   `var flatten = ${flatten.toString()};\n` +
@@ -51,10 +53,13 @@ export function saveProblem(spec: any): string | null {
 export async function startEditorServer({
   output,
   inspect,
+  recording,
 }: {
   output: string;
   // `doc-detective inspect`'s session (ADR 01271), answering `/api/inspect`.
   inspect?: { handle(request: any): Promise<any>; surfaces(): any[] };
+  // `record --app` (ADR 01272): the inspect session, plus recorded events.
+  recording?: boolean;
 }): Promise<EditorServer> {
   const token = crypto.randomBytes(24).toString("hex");
   const tokenBuf = Buffer.from(token);
@@ -63,7 +68,7 @@ export async function startEditorServer({
   let picks = 0;
   let pickRequested = false;
   let draft: any = null;
-  let recording = true;
+  let live = true; // Until the record loop stops.
   let resolveSaved!: (spec: any) => void;
   const saved = new Promise<any>((r) => (resolveSaved = r));
   // Each page file is read once per server, without blocking (editor.js is large).
@@ -133,8 +138,8 @@ export async function startEditorServer({
           res,
           200,
           inspect
-            ? { mode: "inspect", ...since, pick, output, recording: false, surfaces: inspect.surfaces() }
-            : { mode: "record", ...since, pick, output, recording }
+            ? { mode: "inspect", ...since, pick, output, recording: !!recording && live, surfaces: inspect.surfaces() }
+            : { mode: "record", ...since, pick, output, recording: live }
         );
       }
       case "/api/screenshot": {
@@ -184,7 +189,7 @@ export async function startEditorServer({
       return was;
     },
     stop() {
-      recording = false;
+      live = false;
     },
     draft: () => draft,
     saved,

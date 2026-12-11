@@ -93,6 +93,8 @@ describe("recorder end to end", function () {
     }
 
     assert.ok(!JSON.stringify(events).includes("s3cret"), "password value leaked");
+    // A password field's id and name name its variable (ADR 01272).
+    assert.deepEqual(events.find((e) => e.password).field, { id: null, name: "pw" });
     const spec = buildSpec(events, `${base}/one.html`);
     assert.deepEqual(spec.tests[0].steps, [
       { goTo: `${base}/one.html` },

@@ -62,6 +62,7 @@ export {
   ensureAppForeground,
   startAppSurface,
   findAppElement,
+  appSelector,
   buildAppLocator,
   closeAppSurface,
   teardownAppSession,
@@ -1104,6 +1105,14 @@ function buildAppLocator(
 // and so fixtures can reason about worst-case scroll depth.
 export const MAX_FIND_SCROLLS = 5;
 
+// A compiled locator as the string `driver.$()` takes. WebdriverIO reads a
+// bare string as CSS, so the `id` strategy needs its `id=` prefix.
+function appSelector(locator: { strategy: string; value: string }): string {
+  if (locator.strategy === "accessibility id") return `~${locator.value}`;
+  if (locator.strategy === "id") return `id=${locator.value}`;
+  return locator.value;
+}
+
 async function findAppElement({
   driver,
   criteria,
@@ -1122,10 +1131,7 @@ async function findAppElement({
 }): Promise<{ element?: any; error?: string }> {
   const locator = buildAppLocator(criteria, platform);
   if ("error" in locator) return { error: locator.error };
-  let selector =
-    locator.strategy === "accessibility id"
-      ? `~${locator.value}`
-      : locator.value;
+  let selector = appSelector(locator);
   if (root) selector = rewriteXPathForScopedFind(selector);
   // Locate and wait in separate try blocks: driver.$() normally returns a
   // lazy handle without touching the session, so a throw there means the

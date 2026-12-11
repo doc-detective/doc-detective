@@ -478,14 +478,18 @@ async function typeKeys({
     }
     const platform = appRef.entry!.platform ?? "windows";
     const isMobile = platform === "android" || platform === "ios";
+    // Windows presses these two through NovaWindows, which takes WebDriver key
+    // code points in typed text. The recorder clears a field with them (ADR 01272).
+    const windowsKeys: Record<string, string> =
+      platform === "windows" ? { $DELETE$: "\uE017", $BACKSPACE$: "\uE003" } : {};
     const specialTokens = (step.type.keys as any[]).filter(
       // Digits included so F-key/numpad tokens ($F11$, $NUMPAD_0$) are
       // recognized and rejected on desktop app surfaces like the rest.
-      (key) => typeof key === "string" && /^\$[A-Z0-9_]+\$$/.test(key)
+      (key) => typeof key === "string" && /^\$[A-Z0-9_]+\$$/.test(key) && !windowsKeys[key]
     );
     if (specialTokens.length && !isMobile) {
       result.status = "FAIL";
-      result.description = `Special key tokens (${specialTokens.join(", ")}) aren't supported on Windows/macOS app surfaces yet — the device key vocabulary is mobile-only in this phase.`;
+      result.description = `Special key tokens (${specialTokens.join(", ")}) aren't supported on Windows/macOS app surfaces yet — the device key vocabulary is mobile-only in this phase, except \`$DELETE$\` and \`$BACKSPACE$\` on Windows.`;
       return result;
     }
     // Phase A6: mobile surfaces split keys into text/token runs; desktop
@@ -494,7 +498,7 @@ async function typeKeys({
       { kind: "text"; text: string } | { kind: "token"; token: string }
     > = isMobile
       ? splitKeyRuns(step.type.keys, platform as "android" | "ios")
-      : [{ kind: "text", text: step.type.keys.join("") }];
+      : [{ kind: "text", text: step.type.keys.map((key: string) => windowsKeys[key] ?? key).join("") }];
     const textRuns = runs.filter((run) => run.kind === "text");
     const hasAppElementCriteria =
       step.type.selector ||

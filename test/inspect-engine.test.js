@@ -201,4 +201,95 @@ describe("inspect engine", function () {
     assert.deepEqual(calls.tornDown, ["ours"]);
     assert.equal(calls.leftOpen, true);
   });
+
+  describe("Android emulators (ADR 01272)", function () {
+    // runStep registers the app on the device the runner acquired, as startAppSurface does.
+    const android = (overrides = {}) => {
+      const core = fakeCore(overrides);
+      core.calls.androidPreflight = [];
+      core.calls.devicesTornDown = [];
+      core.deps.androidPreflight = async ({ context }) => {
+        core.calls.androidPreflight.push(context);
+        return { ok: true, appiumEntry: "appium.js", appiumHome: "/home", sdkRoot: "/sdk", deviceDeps: { kind: "deps" }, warnings: [] };
+      };
+      core.deps.teardownDevices = async (registry) => core.calls.devicesTornDown.push(registry);
+      const runStep = core.deps.runStep;
+      core.deps.runStep = async (args) => {
+        const { step, appSession, context } = args;
+        if (step.startSurface?.device?.platform === "android") {
+          core.calls.runStep.push(args);
+          const name = "settings";
+          appSession.deviceSessions = new Map([["dd-phone", { udid: "emulator-5554" }]]);
+          appSession.surfaces.set(name, { name, platform: context.platform, deviceName: "dd-phone", driver: core.appDriver });
+          appSession.tracker.mru.unshift({ kind: "app", name });
+          return { status: "PASS", description: "", outputs: { name } };
+        }
+        return runStep(args);
+      };
+      return core;
+    };
+    const SETTINGS = { app: "com.android.settings", device: { platform: "android" } };
+
+    it("starts an Android app after the runner's Android preflight, in an android context", async function () {
+      const { deps, calls } = android();
+      const engine = await createEngine({ headless: true }, deps);
+      const result = await engine.start(SETTINGS);
+      assert.equal(result.status, "PASS");
+      assert.equal(calls.preflight, 0, "no desktop preflight");
+      assert.equal(calls.androidPreflight[0].platform, "android");
+      assert.deepEqual(calls.androidPreflight[0].steps, [{ startSurface: SETTINGS }]);
+      const { appSession, context } = calls.runStep[0];
+      assert.equal(context.platform, "android");
+      assert.equal(appSession.androidSdkRoot, "/sdk");
+      assert.deepEqual(appSession.androidDeviceDeps, { kind: "deps" });
+      assert.ok(appSession.androidDeviceRegistry instanceof Map);
+      assert.deepEqual(engine.surfaces(), [{ name: "settings", kind: "app", platform: "android" }]);
+      assert.deepEqual(await engine.appTarget("settings"), { platform: "android", serial: "emulator-5554", device: "dd-phone" });
+    });
+
+    it("refuses an Android target whose device session isn't registered, naming the cause", async function () {
+      const { deps, calls } = android();
+      const engine = await createEngine({ headless: true }, deps);
+      await engine.start(SETTINGS);
+      calls.runStep[0].appSession.deviceSessions.clear();
+      await assert.rejects(engine.appTarget("settings"), {
+        message: "Couldn't find the emulator for `settings`: its device session isn't registered.",
+      });
+    });
+
+    it("fails the start with the preflight's reason", async function () {
+      const { deps, calls } = android();
+      deps.androidPreflight = async () => ({ ok: false, reason: "Skipped: no hardware acceleration for the Android emulator." });
+      const engine = await createEngine({ headless: true }, deps);
+      const result = await engine.start(SETTINGS);
+      assert.deepEqual(result, { status: "FAIL", description: "Couldn't start the app: no hardware acceleration for the Android emulator." });
+      assert.equal(calls.runStep.length, 0);
+    });
+
+    it("refuses iOS apps", async function () {
+      const { deps, calls } = android();
+      const engine = await createEngine({ headless: true }, deps);
+      const result = await engine.start({ app: "com.apple.Preferences", device: { platform: "ios" } });
+      assert.deepEqual(result, { status: "FAIL", description: "Couldn't start the app: the inspector starts desktop apps and Android apps, not iOS apps." });
+      assert.equal(calls.runStep.length, 0);
+    });
+
+    it("shuts down the emulators it booted on close", async function () {
+      const { deps, calls } = android();
+      const engine = await createEngine({ headless: true }, deps);
+      await engine.start(SETTINGS);
+      await engine.close();
+      assert.equal(calls.teardown, 1);
+      assert.equal(calls.devicesTornDown.length, 1);
+      assert.equal(calls.devicesTornDown[0], calls.runStep[0].appSession.androidDeviceRegistry);
+    });
+  });
+
+  it("gives a Windows app's top-level window handles as numbers", async function () {
+    const { deps } = fakeCore({ appWindows: async () => ["0x1A2B", "0x10"] });
+    const engine = await createEngine({ headless: true }, deps);
+    await engine.start({ app: "charmap.exe", name: "charmap" });
+    assert.deepEqual(await engine.appTarget("charmap"), { platform: HOST, handles: [0x1a2b, 0x10] });
+    await assert.rejects(engine.appTarget("nope"), { message: "Couldn't find surface `nope`." });
+  });
 });

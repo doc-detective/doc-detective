@@ -175,6 +175,7 @@ function syncSurfaceTags(kept) {
 }
 
 async function runAndAdd(action) {
+  flushPending(); // A recorded step that came first stays first.
   $("add").disabled = true;
   status(`Running: ${action.title}.`);
   try {
@@ -215,6 +216,13 @@ editor.addEventListener("change", () => {
   draftTimer = setTimeout(() => saved || api("/api/draft", fullSpec()).catch(() => {}), 300);
 });
 
+// The password variables the test types (ADR 01272), beside Save.
+let recording = false;
+function showVariables() {
+  $("vars").textContent = variablesNotice(passwordVariables(fullSpec())).replace(/\. .*$/, ".");
+}
+editor.addEventListener("change", showVariables);
+
 // Set once the save lands: the server closes, so polling and saving stop.
 let saved = false;
 const events = [];
@@ -250,6 +258,8 @@ async function poll() {
       onPick(state.pick.element);
     }
     $("recDot").hidden = !state.recording;
+    recording = state.recording;
+    showVariables();
   } catch (err) {
     if (err.stopped && !saved) {
       $("recDot").hidden = true;
@@ -370,7 +380,14 @@ $("save").onclick = async () => {
   if (!valid) return status("Couldn't save: fix the steps marked in red first.", true);
   try {
     if (mode === "inspect") {
-      const { output, steps } = await inspect({ op: "save", spec: editor.spec });
+      // `record --app` saves through the recording, as `record <url>` does.
+      if (recording) {
+        const { output } = await api("/api/save", fullSpec());
+        saved = true;
+        $("save").disabled = true;
+        return status(`Saved to ${output}. You can close this window.`);
+      }
+      const { output, steps } = await inspect({ op: "save", spec: fullSpec() });
       return status(`Saved ${steps} step${steps === 1 ? "" : "s"} to \`${output}\`. You can close this window.`);
     }
     const { output } = await api("/api/save", fullSpec());

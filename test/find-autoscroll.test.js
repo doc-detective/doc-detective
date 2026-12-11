@@ -132,3 +132,15 @@ describe("findAppElement auto-scroll (mobile)", function () {
     assert.doesNotMatch(found.error, /scrolled/);
   });
 });
+
+describe("findAppElement selector strategies", function () {
+  // Android's lone resource-id compiles to the `id` strategy. A bare value
+  // would reach the driver as a CSS selector, which UiAutomator2 rejects.
+  it("finds an Android element by resource-id through the id strategy", async function () {
+    const seen = [];
+    const driver = { $: async (selector) => (seen.push(selector), { waitForExist: async () => true }) };
+    const found = await findAppElement({ driver, criteria: { elementId: "com.android.settings:id/title" }, platform: "android" });
+    assert.ok(found.element, found.error);
+    assert.deepEqual(seen, ["id=com.android.settings:id/title"]);
+  });
+});

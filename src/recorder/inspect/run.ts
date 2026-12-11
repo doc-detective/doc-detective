@@ -14,6 +14,8 @@ import { diag } from "../../cliOutput.js";
 export interface InspectArgv {
   url?: string;
   app?: string;
+  device?: string;
+  platform?: string;
   output: string;
   stdio?: boolean;
   quiet?: boolean;
@@ -61,8 +63,18 @@ const defaultDeps = (): InspectDeps => ({
 });
 /* c8 ignore stop */
 
+// `--app` with `--platform` and `--device`, as a `startSurface` value (ADR 01272).
+function appSurface({ app, platform, device }: InspectArgv): any {
+  if (platform) return { app, device: { platform, ...(device ? { name: device } : {}) } };
+  return device ? { app, device } : { app };
+}
+
 export async function runInspect(args: InspectArgv, deps: InspectDeps = defaultDeps()): Promise<number> {
   const output = path.resolve(args.output);
+  if (!args.app && (args.device !== undefined || args.platform !== undefined)) {
+    deps.diag("Couldn't start inspecting: `--device` and `--platform` need `--app`.");
+    return 2;
+  }
   if (!args.url && !args.app && !args.stdio) {
     deps.diag("Couldn't start inspecting: give a URL or `--app`, or use `--stdio`.");
     return 2;
@@ -101,7 +113,7 @@ async function inspect(args: InspectArgv, deps: InspectDeps, output: string, pro
   try {
     const opening = [
       ...(args.url ? [() => session.open(args.url!)] : []),
-      ...(args.app ? [() => session.handle({ op: "start", surface: { app: args.app } })] : []),
+      ...(args.app ? [() => session.handle({ op: "start", surface: appSurface(args) })] : []),
     ];
     for (const open of opening) {
       const response = await open();

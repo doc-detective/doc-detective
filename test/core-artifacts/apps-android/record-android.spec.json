@@ -1,0 +1,24 @@
+{
+  "specId": "record-android",
+  "description": "`doc-detective record --app com.android.settings --platform android` (ADR 01272). apps-android/record-android.cjs records Settings on the emulator while it taps a row through the emulator console (`adb -s <emulator> emu event mouse`), checks the saved spec, and replays it under `run`. Runs on the Android KVM legs; elsewhere the android preflight lands it SKIPPED, as it does every apps-android spec.",
+  "tests": [
+    {
+      "testId": "record-android-row",
+      "description": "A tap on a Settings row records as a `click` step, the test gains `runOn` android, and the saved spec passes under `run`.",
+      "runOn": [
+        {
+          "platforms": "android"
+        }
+      ],
+      "steps": [
+        {
+          "runShell": {
+            "command": "node test/core-artifacts/apps-android/record-android.cjs",
+            "workingDirectory": "../../..",
+            "timeout": 1800000
+          }
+        }
+      ]
+    }
+  ]
+}

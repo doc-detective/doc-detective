@@ -77,6 +77,32 @@ describe("inspect command", function () {
     assert.equal(cmd.options.find((o) => o.long === "--output").defaultValue, "inspection.spec.json");
   });
 
+  it("declares --device and --platform with the record command's choices (ADR 01272)", function () {
+    const cmd = buildInspectCommand();
+    assert.ok(cmd.options.find((o) => o.long === "--device"));
+    assert.deepEqual(cmd.options.find((o) => o.long === "--platform").argChoices, ["android", "ios"]);
+  });
+
+  for (const flags of [{ device: "Pixel_8" }, { platform: "android" }])
+    it(`refuses ${Object.keys(flags)[0]} without --app, and exits 2`, async function () {
+      const engine = fakeEngine();
+      const d = deps(engine);
+      assert.equal(await runInspect({ stdio: true, output: path.join(dir, "o.json"), ...flags }, d), 2);
+      assert.equal(d.state.err, "Couldn't start inspecting: `--device` and `--platform` need `--app`.\n");
+      assert.equal(d.state.engineOptions, null);
+    });
+
+  it("starts --app on the --platform device", async function () {
+    const engine = fakeEngine();
+    const stdin = new PassThrough();
+    stdin.end();
+    const d = deps(engine, { stdin });
+    await runInspect({ app: "com.example.notes", platform: "android", device: "Pixel_8", stdio: true, output: path.join(dir, "o.json") }, d);
+    assert.deepEqual(engine.calls.started.map(({ timeout, ...s }) => s), [
+      { app: "com.example.notes", device: { platform: "android", name: "Pixel_8" } },
+    ]);
+  });
+
   it("needs a URL or --app without --stdio, and exits 2", async function () {
     const d = deps(fakeEngine());
     assert.equal(await runInspect({ output: path.join(dir, "a.json") }, d), 2);

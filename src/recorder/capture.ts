@@ -295,7 +295,10 @@ export function installRecorder(emit?: (event: any) => void, checked = false): v
       // Never store a password, not even in the page's sessionStorage.
       value: password ? "" : textOf(el),
       before,
-      ...(password ? { password: true } : {}),
+      // A password field's id and name, which name its variable (ADR 01272).
+      ...(password
+        ? { password: true, field: { id: el.id || null, name: el.name || el.getAttribute("aria-label") || null } }
+        : {}),
     });
   };
   const onKey = (e: KeyboardEvent) => {
