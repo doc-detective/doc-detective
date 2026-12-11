@@ -650,7 +650,7 @@ Use a test's `before` and `after` fields to run setup and cleanup steps around a
 - **`before`**: Steps that run before the test. The setup steps are prepended to the test and run under the test's own identifiers. The report therefore shows a single logical test that starts with those steps.
 - **`after`**: Steps that run after the test. Cleanup steps always run, even when an earlier step fails, so your environment is always restored. A failing cleanup step doesn't skip the remaining cleanup steps, and cleanup results still count toward the test's result.
 
-With a path, Doc Detective uses only the `steps` from the first test in that spec. If a `before` or `after` file doesn't exist, the spec is invalid. An invalid step, from a file or inline, is dropped with a warning, and the rest of the test still runs. To keep short setup or cleanup beside the test, see [Write setup and cleanup steps inline](/reference/docs-as-tests/structure#write-setup-and-cleanup-steps-inline).
+With a path, Doc Detective uses only the `steps` from the first test in that spec. If a `before` or `after` file doesn't exist, the spec is invalid. So is a spec with an invalid `before` or `after` step, from a file or inline. By default, an invalid spec makes the run [exit `2`](/reference/reference/cli#exit-codes) before any test runs. With `exitOnFail: false`, Doc Detective drops the invalid step with a warning and runs the rest of the test. To find invalid steps without running tests, use [`validate`](/reference/reference/cli#validate). To keep short setup or cleanup beside the test, see [Write setup and cleanup steps inline](/reference/docs-as-tests/structure#write-setup-and-cleanup-steps-inline).
 
 ```json
 {
