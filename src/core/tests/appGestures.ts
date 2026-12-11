@@ -263,12 +263,23 @@ export const APP_GESTURES: Record<string, AppGestureAdapter> = {
       // scrollGesture's direction is the CONTENT direction: scrolling "down"
       // views content further down (the finger moves up). Returns true while
       // the container can still scroll that way.
+      const source = async () => {
+        try {
+          return String(await driver.getPageSource());
+        } catch {
+          return null;
+        }
+      };
+      const before = await source();
       const canScrollMore = await driver.execute("mobile: scrollGesture", {
         ...area,
         direction: "down",
         percent: 0.7,
       });
-      return canScrollMore !== false;
+      if (canScrollMore !== false) return true;
+      // Web content (Chrome, WebViews) scrolls while the gesture reports
+      // false, so the end is where a swipe changes nothing (ADR 01276).
+      return before !== null && (await source()) !== before;
     },
   },
 

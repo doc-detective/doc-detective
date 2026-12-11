@@ -336,6 +336,25 @@ describe("appGestures: android", function () {
     assert.equal(call.args.direction, "down");
     assert.ok(call.args.percent > 0 && call.args.percent <= 1);
   });
+
+  // ADR 01276: Chrome's web content scrolls while scrollGesture reports false.
+  const sourceDriver = (sources) => {
+    const driver = makeFakeDriver({
+      executeResults: { "mobile: scrollGesture": false },
+    });
+    driver.getPageSource = async () => sources.shift();
+    return driver;
+  };
+
+  it("scrollStep reports more content when scrollGesture says no but the page source changed", async function () {
+    const more = await android.scrollStep(sourceDriver(["<a/>", "<b/>"]));
+    assert.equal(more, true);
+  });
+
+  it("scrollStep reports the end when scrollGesture says no and the page source is unchanged", async function () {
+    const more = await android.scrollStep(sourceDriver(["<a/>", "<a/>"]));
+    assert.equal(more, false);
+  });
 });
 
 describe("appGestures: clickButton per platform", function () {
