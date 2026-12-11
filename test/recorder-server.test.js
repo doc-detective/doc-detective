@@ -73,6 +73,19 @@ describe("recorder editor server", function () {
     assert.equal(state.recording, true);
   });
 
+  it("returns only the events after `since`, with the total", async function () {
+    editor.addEvents([{ type: "navigate", url: "http://a/" }, { type: "click", n: 1 }]);
+    let state = await (await api("/api/state?since=0")).json();
+    assert.equal(state.events.length, 2);
+    assert.equal(state.total, 2);
+    editor.addEvents([{ type: "click", n: 2 }]);
+    state = await (await api("/api/state?since=2")).json();
+    assert.deepEqual(state.events, [{ type: "click", n: 2 }]);
+    assert.equal(state.total, 3);
+    state = await (await api("/api/state?since=3")).json();
+    assert.deepEqual(state.events, []);
+  });
+
   it("reports recording: false after stop()", async function () {
     editor.stop();
     assert.equal((await (await api("/api/state")).json()).recording, false);

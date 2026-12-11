@@ -9,18 +9,13 @@ import { eventsToSteps } from "./steps.js";
 import { suggestUses, actionsFor } from "./suggest.js";
 import { validate } from "../common/src/validate.js";
 import { toEditorErrors } from "../common/src/editor/model.js";
+import { diag } from "../cliOutput.js";
 
 const PAGE_DIR = fileURLToPath(new URL("./page/", import.meta.url));
 const STATIC: Record<string, [string, string]> = {
   "/": ["index.html", "text/html; charset=utf-8"],
   "/host.js": ["host.js", "text/javascript; charset=utf-8"],
   "/editor.js": ["editor.js", "text/javascript; charset=utf-8"],
-};
-// Each page file is read once, without blocking (editor.js is large).
-const pages = new Map<string, Promise<Buffer>>();
-const readPage = (name: string) => {
-  if (!pages.has(name)) pages.set(name, fs.promises.readFile(path.join(PAGE_DIR, name)));
-  return pages.get(name)!;
 };
 // The page's copy of the recorder helpers, as classic-script globals.
 const RECORDER_JS =
@@ -60,6 +55,12 @@ export async function startEditorServer({ output }: { output: string }): Promise
   let recording = true;
   let resolveSaved!: (spec: any) => void;
   const saved = new Promise<any>((r) => (resolveSaved = r));
+  // Each page file is read once per server, without blocking (editor.js is large).
+  const pages = new Map<string, Promise<Buffer>>();
+  const readPage = (name: string) => {
+    if (!pages.has(name)) pages.set(name, fs.promises.readFile(path.join(PAGE_DIR, name)));
+    return pages.get(name)!;
+  };
 
   const send = (res: http.ServerResponse, status: number, body: any, type = "application/json") => {
     res.writeHead(status, { "content-type": type, "cache-control": "no-store" });
@@ -87,13 +88,15 @@ export async function startEditorServer({ output }: { output: string }): Promise
     });
 
   const server = http.createServer((req, res) =>
-    handle(req, res).catch(() => {
+    handle(req, res).catch((error) => {
+      // Unexpected, so say what went wrong where a bug report can quote it.
+      diag(`Couldn't handle a recorder request: ${error?.message || "an unknown error"}.`);
       if (res.headersSent) return res.destroy();
       send(res, 500, { message: "Couldn't handle the request: the recorder server hit an unexpected error." });
     })
   );
   const handle = async (req: http.IncomingMessage, res: http.ServerResponse) => {
-    const { pathname } = new URL(req.url || "/", "http://x");
+    const { pathname, searchParams } = new URL(req.url || "/", "http://x");
     if (!pathname.startsWith("/api/")) {
       if (pathname === "/recorder.js") return send(res, 200, RECORDER_JS, "text/javascript; charset=utf-8");
       const file = STATIC[pathname];
@@ -113,7 +116,14 @@ export async function startEditorServer({ output }: { output: string }): Promise
     }
     switch (pathname) {
       case "/api/state":
-        return send(res, 200, { events, pick, output, recording });
+        // The page sends how many events it has, and gets only the rest.
+        return send(res, 200, {
+          events: events.slice(Number(searchParams.get("since")) || 0),
+          total: events.length,
+          pick,
+          output,
+          recording,
+        });
       case "/api/pick":
         pickRequested = true;
         return send(res, 200, {});
