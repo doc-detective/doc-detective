@@ -9,13 +9,13 @@ import {
   deepMerge,
   replaceEnvs,
   parseShard,
-  selectShard,
   selectSpecsForRun,
 } from "./utils.js";
 import { beginRunMasking, looksSecret, maskDeep, maskedVariableNames, registerEnvValue, setPublicVariables } from "./masking.js";
 import {
   runSpecs,
   runViaApi,
+  shardSpecs,
   emptyReport,
   getRunner,
   runNeedsAvailableApps,
@@ -194,6 +194,20 @@ async function runTestsAndReport(config: any, options: any) {
       log(config, "warning", "Couldn't resolve any tests.");
       return null;
     }
+  }
+
+  // Shard once, after the filters and before anything provisions the run, so
+  // browser detection, the plan, and the runtime preflight see only this
+  // shard's slice (ADR 01275). The runners reuse this result. The copy keeps
+  // non-enumerable bookkeeping such as `_qualifiedFiles`.
+  let sharded: { specs: any[]; shard?: any; empty?: boolean } | undefined;
+  if (resolvedTests.config?.shard) {
+    sharded = shardSpecs(selectSpecsForRun(resolvedTests.specs, resolvedTests.config), resolvedTests.config);
+    resolvedTests = Object.defineProperties({}, Object.getOwnPropertyDescriptors(resolvedTests));
+    resolvedTests.specs = sharded.specs;
+  }
+
+  if (!options.resolvedTests) {
     // Browser detection, deferred from setConfig so a run whose contexts
     // can't use it skips it (ADR 01133). Any run that can still gets the same
     // environment.apps, as do API-dispatched runs, which send the resolved
@@ -233,19 +247,11 @@ async function runTestsAndReport(config: any, options: any) {
     const publicKeys = (node: any) => Object.fromEntries(Object.entries(node ?? {}).filter(([key]) => !key.startsWith("_")));
     // A sharded plan holds this shard's slice of the filtered specs, as the
     // run would (ADR 01275). An unsharded plan is unchanged.
-    let planSpecs = resolvedTests.specs;
-    let shard: any;
-    if (resolvedTests.config?.shard) {
-      const { index, total } = parseShard(resolvedTests.config.shard);
-      const selected = selectShard(selectSpecsForRun(planSpecs, resolvedTests.config), { index, total }, resolvedTests.config._remoteFiles);
-      planSpecs = selected.mainCount === 0 && selected.runSpecs > 0 ? []: selected.specs;
-      shard = { index, total, specs: selected.mainCount, runSpecs: selected.runSpecs };
-    }
     return maskDeep({
       ...resolvedTests,
       config: publicKeys(resolvedTests.config),
-      specs: planSpecs.map(publicKeys),
-      ...(shard && { shard }),
+      specs: resolvedTests.specs.map(publicKeys),
+      ...(sharded?.shard && { shard: sharded.shard }),
     });
   }
 
@@ -476,10 +482,11 @@ async function runTestsAndReport(config: any, options: any) {
     results = await runViaApi({
       resolvedTests,
       apiKey: effectiveConfig.integrations.docDetectiveApi.apiKey,
+      sharded,
     });
   } else {
     // Run test specs locally
-    results = await runSpecs({ resolvedTests });
+    results = await runSpecs({ resolvedTests, sharded });
   }
   // Compare with an earlier run before any reporter reads the results (ADR
   // 01244). A run that matched nothing has no runId and nothing to compare.
