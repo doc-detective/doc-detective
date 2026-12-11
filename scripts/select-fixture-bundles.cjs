@@ -166,19 +166,51 @@ function selectMatrix(changedFiles) {
 // The runner OSes every bundle runs on.
 const OSES = ["ubuntu-latest", "windows-latest", "macos-latest"];
 
+// On a pull request `general`, the slowest leg, runs as two (ADR 01269). Its
+// dirs are packed into halves by fixture file count, a proxy for run time;
+// refresh from leg timings if the halves drift apart.
+function splitGeneral(entry) {
+  const bundle = BUNDLES.find((b) => b.name === "general");
+  const size = (d) => {
+    const dir = path.join(__dirname, "..", "test", "core-artifacts", d);
+    return fs.existsSync(dir) ? fs.readdirSync(dir, { recursive: true }).length : 1;
+  };
+  const halves = [{ dirs: [], weight: 0 }, { dirs: [], weight: 0 }];
+  const order = [...bundle.dirs].sort((a, b) => size(b) - size(a) || a.localeCompare(b));
+  for (const d of order) {
+    const light = halves[0].weight <= halves[1].weight ? halves[0] : halves[1];
+    light.dirs.push(d);
+    light.weight += size(d);
+  }
+  return halves.map((h, i) => ({
+    ...entry,
+    name: `general-${i + 1}`,
+    input: bundle.dirs.filter((d) => h.dirs.includes(d)).map((d) => `test/core-artifacts/${d}`).join(","),
+  }));
+}
+
 /**
  * The OS x bundle legs for a change set, split in two (ADR 01109). `ios` holds
  * the macOS legs of the prebootIos bundles, the gate's critical path. fixtures.yml
  * queues them before `rest` so they aren't waiting on macOS slots held by
  * shorter legs.
+ *
+ * Options (ADR 01269), all off by default so the release gate keeps the grid:
+ * `oses` limits the OSes (empty or unknown → every OS), `ios: false` drops the
+ * macOS legs of the prebootIos bundles, and `split` runs `general` as two legs.
  * @param {string[]} changedFiles
+ * @param {{oses?: string[], ios?: boolean, split?: boolean}} [options]
  * @returns {{ios: {os: string, bundle: object}[], rest: {os: string, bundle: object}[]}}
  */
-function selectLegs(changedFiles) {
-  const matrix = selectMatrix(changedFiles);
-  const legs = OSES.flatMap((os) => matrix.map((bundle) => ({ os, bundle })));
+function selectLegs(changedFiles, options = {}) {
+  let matrix = selectMatrix(changedFiles);
+  if (options.split) matrix = matrix.flatMap((b) => (b.name === "general" ? splitGeneral(b) : [b]));
+  const wanted = (options.oses || []).filter((os) => OSES.includes(os));
+  const oses = wanted.length > 0 ? OSES.filter((os) => wanted.includes(os)) : OSES;
+  const legs = oses.flatMap((os) => matrix.map((bundle) => ({ os, bundle })));
   const first = (l) => l.os === "macos-latest" && l.bundle.prebootIos === true;
-  return { ios: legs.filter(first), rest: legs.filter((l) => !first(l)) };
+  const ios = options.ios === false ? [] : legs.filter(first);
+  return { ios, rest: legs.filter((l) => !first(l)) };
 }
 
 // Returns the selected bundle names in matrix order, or null meaning "not
@@ -239,6 +271,12 @@ function main() {
     : process.argv.includes("--android-legs")
     ? "android"
     : "names";
+  const at = process.argv.indexOf("--oses");
+  const options = {
+    oses: at > 0 ? String(process.argv[at + 1] || "").split(",").map((s) => s.trim()) : [],
+    ios: !process.argv.includes("--no-ios"),
+    split: process.argv.includes("--split"),
+  };
   let input = "";
   process.stdin.setEncoding("utf8");
   process.stdin.on("data", (d) => (input += d));
@@ -252,7 +290,7 @@ function main() {
     // Default: comma names, for humans and any name-only consumer.
     const out =
       mode === "legs-ios" || mode === "legs-rest"
-        ? JSON.stringify({ include: selectLegs(files)[mode === "legs-ios" ? "ios" : "rest"] })
+        ? JSON.stringify({ include: selectLegs(files, options)[mode === "legs-ios" ? "ios" : "rest"] })
         : mode === "android"
         ? String(androidLegsRelevant(files))
         : selectBundles(files);
