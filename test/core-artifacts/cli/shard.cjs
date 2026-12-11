@@ -88,6 +88,8 @@ const cases = {
     // runKey hashes each key with its file's digest, the SHA-256 of its bytes.
     const sha = (text) => require("crypto").createHash("sha256").update(text).digest("hex");
     const pairs = MAIN.map((id) => [`docs/${id}.spec.json#${id}`, sha(fs.readFileSync(path.join(dir, "docs", `${id}.spec.json`), "utf8"))]);
+    // Sorted by key, as `shardRunKey` sorts them before hashing.
+    pairs.sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0));
     const hash = sha(JSON.stringify(pairs));
     check(runKeys.size === 1 && runKeys.has(hash), `shards reported runKeys ${[...runKeys]}, not ${hash}`);
   },
