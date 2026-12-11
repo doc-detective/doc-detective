@@ -10,6 +10,7 @@
 * **recorder:** pick an element and suggest how to use it in a test ([97d8fd3](https://github.com/doc-detective/doc-detective/commit/97d8fd3b39f3e8c51e6674f5424a8fdaaa967e4c))
 * **recorder:** record browser interactions into a test from the CLI and a browser extension ([92e5c85](https://github.com/doc-detective/doc-detective/commit/92e5c8596082221c58382f3239731df3328670df))
 * **recorder:** serve the Recorder page from a token-guarded local server ([b82bd59](https://github.com/doc-detective/doc-detective/commit/b82bd593d46c6fe58443c1e63b10b86b139df0eb))
+
 ## [5.14.0](https://github.com/doc-detective/doc-detective/compare/v5.13.2...v5.14.0) (2026-12-11)
 
 ### Features
