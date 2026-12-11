@@ -190,8 +190,8 @@ local server of ADR 01270, at `POST /api/inspect`, with the same token.
 
 Amendment, 2026-12-10. A `type` step keeps a password out of the test, as `record` does (ADR
 01272). The step runs with the keys the agent sent. The step the test keeps types a variable
-instead, named by `record`'s rules: the first password field types `$PASSWORD`, later ones a name
-from the field's `id` or name, and the same field on the same page keeps its variable.
+instead, named by `record`'s rules. The first password field types `$PASSWORD`, and later ones a
+name from the field's `id` or name. The same field on the same page keeps its variable.
 
 A field is a password field when the step's target is:
 
