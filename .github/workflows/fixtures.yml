@@ -130,8 +130,12 @@ jobs:
           # androidLegs must be exactly false to skip the legs; anything else
           # (crash, empty, unexpected) coerces to true so the legs stay on.
           [ "$androidLegs" = "false" ] || androidLegs=true
-          # A pull request runs the Android legs only when it opts in (ADR 01269).
-          [ "$ANDROID" = "false" ] && androidLegs=false
+          # The caller's decision wins (ADR 01269). A pull request runs the
+          # Android legs only when it opts in, and an opt-in (ci:android,
+          # ci:all-os, an Android path) runs them even where the path pruning
+          # above would not. Without a PR the input defaults to true, the full
+          # matrix, as before.
+          [ "$ANDROID" = "false" ] && androidLegs=false || androidLegs=true
           echo "iOS legs: $iosLegs"
           echo "other legs: $restLegs"
           echo "android KVM legs: $androidLegs"

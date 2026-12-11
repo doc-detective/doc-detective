@@ -14,10 +14,13 @@ const matrixPath = path.join(repoRoot, ".github", "workflows", "test.yml");
 // blocks a PR forever, which is exactly what happened to a docs-only PR: the
 // matrix was path-filtered away, so these never appeared. See ADR 01103. The
 // root coverage ratchet left this list when it moved to the release gate
-// (ADR 01269).
+// (ADR 01269), and Ubuntu shards 3 and 4 joined it when a PR began running 4.
 const REQUIRED_CONTEXTS = [
   "Test (ubuntu-latest, node 24, shard 1)",
   "Test (ubuntu-latest, node 24, shard 2)",
+  // A PR runs 4 Ubuntu node 24 shards (ADR 01269), and every one of them gates.
+  "Test (ubuntu-latest, node 24, shard 3)",
+  "Test (ubuntu-latest, node 24, shard 4)",
   "Coverage ratchet (src/common)",
 ];
 const ALL_OSES = '["ubuntu-latest","windows-latest","macos-latest"]';

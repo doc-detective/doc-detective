@@ -52,11 +52,21 @@ describe("fixture legs per platform (ADR 01269)", function () {
     const general = () => selectMatrix(["src/a.ts"]).find((b) => b.name === "general");
     const halves = () =>
       selectLegs(["src/a.ts"], { oses: ["ubuntu-latest"], split: true }).rest
-        .filter((l) => l.bundle.name.startsWith("general"))
+        .filter((l) => l.bundle.name === "general" || l.bundle.name === "general-2")
         .map((l) => l.bundle);
 
-    it("runs general as two legs per OS", function () {
-      assert.deepEqual(halves().map((b) => b.name), ["general-1", "general-2"]);
+    it("runs general as two legs per OS, the first keeping the name general", function () {
+      assert.deepEqual(halves().map((b) => b.name), ["general", "general-2"]);
+    });
+
+    it("keeps the runCode dirs in the half named general, where fixtures.yml sets up their toolchains", function () {
+      // fixtures.yml keys the runCode toolchain setup and the required runCode
+      // PASS list on bundle.name == 'general'.
+      const [first, second] = halves().map((b) => b.input.split(","));
+      for (const dir of ["test/core-artifacts/process", "test/core-artifacts/cli"]) {
+        assert.ok(first.includes(dir), dir);
+        assert.ok(!second.includes(dir), dir);
+      }
     });
 
     it("covers exactly general's inputs, with nothing doubled", function () {
@@ -74,7 +84,7 @@ describe("fixture legs per platform (ADR 01269)", function () {
     it("leaves general whole without the option", function () {
       const names = selectLegs(["src/a.ts"], { oses: ["ubuntu-latest"] }).rest.map((l) => l.bundle.name);
       assert.ok(names.includes("general"));
-      assert.ok(!names.includes("general-1"));
+      assert.ok(!names.includes("general-2"));
     });
   });
 
@@ -86,6 +96,7 @@ describe("fixture legs per platform (ADR 01269)", function () {
     const rest = run("--legs-rest", "--oses", "ubuntu-latest,macos-latest", "--no-ios", "--split");
     assert.ok(rest.every((l) => ["ubuntu-latest", "macos-latest"].includes(l.os)));
     assert.ok(rest.some((l) => l.bundle.name === "general-2"));
+    assert.ok(rest.some((l) => l.bundle.name === "general"));
     assert.deepEqual(run("--legs-ios", "--oses", "ubuntu-latest,macos-latest", "--no-ios"), []);
     assert.equal(run("--legs-ios").length, 2, "no flags keeps today's iOS legs");
   });
@@ -113,7 +124,9 @@ describe("fixtures.yml platform inputs (ADR 01269)", function () {
     assert.match(step.env.IOS, /inputs\.ios/);
     assert.match(step.env.ANDROID, /inputs\.android/);
     assert.match(step.env.SPLIT, /inputs\.split/);
-    assert.match(step.run, /\$ANDROID" = "false"/);
+    // The input decides outright: an explicit opt-in (ci:android, ci:all-os,
+    // an Android path) must not be pruned away by androidLegsRelevant.
+    assert.match(step.run, /\[ "\$ANDROID" = "false" \] && androidLegs=false \|\| androidLegs=true/);
   });
 
   it("waits only when iOS legs are queued", function () {

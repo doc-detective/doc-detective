@@ -169,14 +169,27 @@ const OSES = ["ubuntu-latest", "windows-latest", "macos-latest"];
 // On a pull request `general`, the slowest leg, runs as two (ADR 01269). Its
 // dirs are packed into halves by fixture file count, a proxy for run time;
 // refresh from leg timings if the halves drift apart.
+//
+// The first half keeps the name `general`, and always holds the dirs whose
+// specs use runCode. fixtures.yml keys the runCode toolchain setup and the
+// required runCode PASS list on `bundle.name == 'general'`, so those guards
+// keep applying to exactly the specs that need them. The other half is
+// `general-2`.
+const GENERAL_PINNED = ["process", "cli"];
 function splitGeneral(entry) {
   const bundle = BUNDLES.find((b) => b.name === "general");
   const size = (d) => {
     const dir = path.join(__dirname, "..", "test", "core-artifacts", d);
     return fs.existsSync(dir) ? fs.readdirSync(dir, { recursive: true }).length : 1;
   };
-  const halves = [{ dirs: [], weight: 0 }, { dirs: [], weight: 0 }];
-  const order = [...bundle.dirs].sort((a, b) => size(b) - size(a) || a.localeCompare(b));
+  const pinned = bundle.dirs.filter((d) => GENERAL_PINNED.includes(d));
+  const halves = [
+    { dirs: [...pinned], weight: pinned.reduce((sum, d) => sum + size(d), 0) },
+    { dirs: [], weight: 0 },
+  ];
+  const order = bundle.dirs
+    .filter((d) => !GENERAL_PINNED.includes(d))
+    .sort((a, b) => size(b) - size(a) || a.localeCompare(b));
   for (const d of order) {
     const light = halves[0].weight <= halves[1].weight ? halves[0] : halves[1];
     light.dirs.push(d);
@@ -184,7 +197,7 @@ function splitGeneral(entry) {
   }
   return halves.map((h, i) => ({
     ...entry,
-    name: `general-${i + 1}`,
+    name: i === 0 ? "general" : "general-2",
     input: bundle.dirs.filter((d) => h.dirs.includes(d)).map((d) => `test/core-artifacts/${d}`).join(","),
   }));
 }

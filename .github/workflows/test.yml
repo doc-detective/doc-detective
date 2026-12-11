@@ -337,7 +337,7 @@ jobs:
           retention-days: 7
 
   # ---------------------------------------------------------------------------
-  # Placeholders. These exist for ONE reason: the `main` ruleset requires three
+  # Placeholders. These exist for ONE reason: the `main` ruleset requires five
   # of this workflow's checks by name, and a required check that never reports
   # blocks a pull request forever with nothing failing. When there is no code to
   # exercise, the real jobs above are skipped and these report the same four
@@ -358,8 +358,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # Only the two cells the ruleset requires. The rest of the real grid has
-        # nothing to report to, so spinning runners for it would be waste.
+        # Only the cells the ruleset requires: the four Ubuntu node 24 shards a
+        # pull request runs (ADR 01269). The rest of the real grid has nothing
+        # to report to, so spinning runners for it would be waste.
         include:
           - os: ubuntu-latest
             node: 24
@@ -367,6 +368,12 @@ jobs:
           - os: ubuntu-latest
             node: 24
             shard: 2
+          - os: ubuntu-latest
+            node: 24
+            shard: 3
+          - os: ubuntu-latest
+            node: 24
+            shard: 4
     steps:
       - name: Nothing to exercise
         run: |

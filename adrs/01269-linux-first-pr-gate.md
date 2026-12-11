@@ -96,8 +96,10 @@ suite, every fixture leg, and both ratchets before `release`.
   branch until fixed. `test/AGENTS.md` says how to find and fix it.
 * Bad, because import-graph selection misses edges a regex can't see (a computed specifier, a file
   read by path). The fallbacks and the release run's full suite bound the cost.
-* Neutral, because the ruleset loses one required context. Ruleset 13338220 now requires `lint`,
-  the two Ubuntu node 24 shard contexts, and `Coverage ratchet (src/common)`.
+* Neutral, because the ruleset changes. It loses the root ratchet and gains Ubuntu shards 3 and 4,
+  so every shard of a PR gates the merge. Ruleset 13338220 requires `lint`, the four Ubuntu node
+  24 shard contexts, and `Coverage ratchet (src/common)`. Placeholders report all four shards on a
+  PR with no code to exercise.
 
 ### Confirmation
 
