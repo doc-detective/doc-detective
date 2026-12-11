@@ -43,6 +43,7 @@ import {
   parseShard,
   selectShard,
   shardRunKey,
+  type ShardResult,
   findFreePort,
   runConcurrent,
   runResourceAware,
@@ -1541,7 +1542,7 @@ function emptyReport(runStart = Date.now()) {
 
 // A sharded run's results always carry `shard` (ADR 01275), even when the
 // filters left no specs to deal out. Both counts are then 0, so it exits 2.
-function filteredOutShard(config: any, presharded?: Sharded) {
+function filteredOutShard(config: any, presharded?: ShardResult) {
   if (presharded?.shard) return { shard: presharded.shard };
   if (!config?.shard) return {};
   return { shard: { ...parseShard(config.shard), specs: 0, runSpecs: 0, specKeys: [], specDigests: [], runKey: shardRunKey([]) } };
@@ -1550,7 +1551,7 @@ function filteredOutShard(config: any, presharded?: Sharded) {
 // This shard's slice of already-filtered specs (ADR 01275). Unsharded, the
 // specs pass through and `shard` is undefined. An empty slice of a non-empty
 // run prints its skip line here, so it survives -q like a verdict.
-function shardSpecs(specs: any[], config: any): { specs: any[]; shard?: any; empty?: boolean } {
+function shardSpecs(specs: any[], config: any): ShardResult {
   if (!config?.shard) return { specs };
   const { index, total } = parseShard(config.shard);
   const selected = selectShard(specs, { index, total }, config._remoteFiles);
@@ -1576,11 +1577,9 @@ function shardSpecs(specs: any[], config: any): { specs: any[]; shard?: any; emp
   return { specs: selected.specs, shard };
 }
 
-type Sharded = { specs: any[]; shard?: any; empty?: boolean };
-
 // Run specifications via API. `sharded` is runTests' shardSpecs result, so the
 // slice isn't computed, or announced, twice.
-async function runViaApi({ resolvedTests, apiKey, config = {}, sharded: presharded }: { resolvedTests: any; apiKey: any; config?: any; sharded?: Sharded }): Promise<any> {
+async function runViaApi({ resolvedTests, apiKey, config = {}, sharded: presharded }: { resolvedTests: any; apiKey: any; config?: any; sharded?: ShardResult }): Promise<any> {
   const axios = await loadAxios();
   // Apply specFilter / testFilter before sending. Without this the API run
   // path silently ignores --test / --spec, since the orchestration server
@@ -1591,7 +1590,9 @@ async function runViaApi({ resolvedTests, apiKey, config = {}, sharded: preshard
     (Array.isArray(runConfig?.testFilter) && runConfig.testFilter.length > 0);
   if (presharded?.empty) return { ...emptyReport(), shard: presharded.shard };
   if (filtersActive) {
-    const filteredSpecs = selectSpecsForRun(resolvedTests?.specs ?? [], runConfig);
+    // A presharded slice is already filtered; filtering it again could only
+    // mislead. It's empty here only when the filters matched nothing.
+    const filteredSpecs = presharded ? presharded.specs : selectSpecsForRun(resolvedTests?.specs ?? [], runConfig);
     if (filteredSpecs.length === 0) {
       log(
         runConfig,
@@ -1707,7 +1708,7 @@ async function runViaApi({ resolvedTests, apiKey, config = {}, sharded: preshard
  *    specs: [ { specId, description, contentPath, result, tests: [ { testId, description, contentPath, result, contexts: [ { platform, browser, result, steps: [...] } ] } ] } ]
  *  }
  */
-async function runSpecs({ resolvedTests, sharded: presharded }: { resolvedTests: any; sharded?: Sharded }) {
+async function runSpecs({ resolvedTests, sharded: presharded }: { resolvedTests: any; sharded?: ShardResult }) {
   const config: any = resolvedTests.config;
   // Run-level wall clock, scoped to the EXECUTION phase — detection,
   // resolution, and JIT dependency installs happen in runTests before this
@@ -1723,7 +1724,8 @@ async function runSpecs({ resolvedTests, sharded: presharded }: { resolvedTests:
   const filtersActive =
     (Array.isArray(config?.specFilter) && config.specFilter.length > 0) ||
     (Array.isArray(config?.testFilter) && config.testFilter.length > 0);
-  const filtered = selectSpecsForRun(resolvedTests.specs, config);
+  // runTests' presharded slice is already filtered.
+  const filtered = presharded ? presharded.specs : selectSpecsForRun(resolvedTests.specs, config);
   if (presharded?.empty) return { ...emptyReport(runStart), shard: presharded.shard };
   if (filtersActive && filtered.length === 0) {
     log(
