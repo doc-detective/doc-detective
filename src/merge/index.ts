@@ -8,22 +8,6 @@ import { setConfig, discoverConfigPath, loadProjectEnv, log, logLevelEnabled } f
 import { diag } from "../cliOutput.js";
 import { finishRun, publishResults } from "../finishRun.js";
 
-// Each argument is a results file or a folder of them (not recursive).
-function resultFiles(paths: string[]): string[] {
-  return paths.flatMap((given) => {
-    const file = path.resolve(given);
-    if (!fs.existsSync(file)) throw new Error(`Couldn't read \`${file}\`: it doesn't exist.`);
-    if (!fs.statSync(file).isDirectory()) return [file];
-    const found = fs
-      .readdirSync(file)
-      .filter((name) => name.toLowerCase().endsWith(".json"))
-      .sort()
-      .map((name) => path.join(file, name));
-    if (found.length === 0) throw new Error(`Couldn't merge results: \`${file}\` has no \`.json\` files.`);
-    return found;
-  });
-}
-
 // A file system error's cause, in words.
 const READ_CAUSES: Record<string, string> = {
   EISDIR: "it's a folder, not a file",
@@ -33,13 +17,37 @@ const READ_CAUSES: Record<string, string> = {
   EMFILE: "too many files are open",
 };
 
+function readError(file: string, error: any): Error {
+  const cause = READ_CAUSES[error?.code] ?? "the file system refused to read it";
+  return new Error(`Couldn't read \`${file}\`: ${cause}.`);
+}
+
+// Each argument is a results file or a folder of them (not recursive).
+function resultFiles(paths: string[]): string[] {
+  return paths.flatMap((given) => {
+    const file = path.resolve(given);
+    let names: string[];
+    try {
+      if (!fs.statSync(file).isDirectory()) return [file];
+      names = fs.readdirSync(file);
+    } catch (error: any) {
+      throw readError(file, error);
+    }
+    const found = names
+      .filter((name) => name.toLowerCase().endsWith(".json"))
+      .sort()
+      .map((name) => path.join(file, name));
+    if (found.length === 0) throw new Error(`Couldn't merge results: \`${file}\` has no \`.json\` files.`);
+    return found;
+  });
+}
+
 function readResults(file: string): any {
   let text: string;
   try {
     text = fs.readFileSync(file, "utf8");
   } catch (error: any) {
-    const cause = READ_CAUSES[error?.code] ?? "the file system refused to read it";
-    throw new Error(`Couldn't read \`${file}\`: ${cause}.`);
+    throw readError(file, error);
   }
   try {
     return JSON.parse(text);

@@ -40,6 +40,8 @@ export interface MergeOptions {
 function rebaseCaptures(spec: any, from: unknown, to?: string): any {
   if (!to || typeof from !== "string" || !Array.isArray(spec?.tests)) return spec;
   const rebase = (p: any) =>
+    // On Linux, `path.isAbsolute` misses a Windows path such as `C:/…` from a
+    // Windows shard, so the drive-letter check keeps it from being rebased.
     typeof p === "string" && p.length > 0 && !path.isAbsolute(p) && !/^[A-Za-z]:/.test(p)
       ? path.relative(to, path.resolve(from, p)).split(path.sep).join("/")
       : p;
@@ -140,6 +142,8 @@ export function mergeShardResults(reports: any[], { paths, warn, runDir }: Merge
   let comparison: any;
   if (ran.some((report) => report.comparison)) {
     // Two comparisons match only on a shared, non-empty `runId`.
+    // Anchor on the first shard that ran. If it didn't compare, nothing combines:
+    // a merged comparison must cover every shard that ran.
     const previous = ran[0].comparison?.previous;
     const runId = previous?.runId;
     const same =
