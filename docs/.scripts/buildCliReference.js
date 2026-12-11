@@ -487,7 +487,7 @@ function buildPage(data) {
     "",
     "Each argument is a results file from a `--shard` run, or a folder whose `.json` files are all read. A folder works on Windows, where the shell doesn't expand `results/*.json`. Before writing anything, `merge` checks that the files come from one run and that every shard from `1` to the total appears exactly once. Any problem exits `2` and names the file or shard.",
     "",
-    "The merged result has the same shape as an unsharded run's, with `shards` in place of `shard` and a `shardIndex` on each spec. It goes through the same reporters, `--output`, verdict line, and exit codes as a run. `merge` takes `--config`, `--output`, `--output-dir`, `--reporters`, `--fail-on`, `--no-exit-on-fail`, and the global flags, which work as they do in a run.",
+    "The merged result has the same shape as a single run's, with `shards` in place of `shard` and a `shardIndex` on each spec. It goes through the same reporters, `--output`, verdict line, and exit codes as a run. `merge` takes `--config`, `--output`, `--output-dir`, `--reporters`, `--fail-on`, `--no-exit-on-fail`, and the global flags, which work as they do in a run.",
     "",
     "```bash",
     "npx doc-detective merge results --output results.json",
