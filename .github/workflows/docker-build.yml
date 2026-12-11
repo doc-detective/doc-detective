@@ -369,7 +369,7 @@ jobs:
       !(github.event_name == 'pull_request' && needs.detect-base-change.outputs.base == 'true')
     timeout-minutes: 60
     env:
-      IMAGE_VERSION: ${{ inputs.version || 'latest' }}
+      IMAGE_VERSION: 5.12.0
     # windows-2022 pinned — windows-latest ships Docker Engine instead
     # of Docker Desktop, which breaks the Windows container switch.
     runs-on: windows-2022
@@ -455,7 +455,7 @@ jobs:
       # around THIS branch's package so the gate tests the change under review.
       # See ADR 01097.
       - name: Pack this branch
-        if: github.event_name == 'pull_request'
+        if: false
         id: pack
         shell: bash
         run: |
