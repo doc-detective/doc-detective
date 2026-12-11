@@ -17,6 +17,8 @@ export interface FoundElement {
   width: number;
   height: number;
   role: string;
+  // Only on a password field: its id and name, which name its variable (ADR 01272).
+  password?: { id: string | null; name: string | null };
 }
 
 export interface StepResult {
@@ -276,13 +278,35 @@ export async function createEngine(
         try {
           if (app) {
             const [rect, role] = await Promise.all([driver.getElementRect(el.elementId), el.getTagName()]);
-            found.push({ ...rect, role });
+            // A password field as record's helpers tell one (ADR 01272); none on macOS and iOS.
+            const kind = app.platform ?? platform;
+            const attr = (name: string) => el.getAttribute(name).catch(() => null);
+            const secret =
+              kind === "android" ? (await attr("password")) === "true" : kind === "windows" ? /^true$/i.test(String(await attr("IsPassword"))) : false;
+            const password = secret
+              ? kind === "android"
+                ? { id: (await attr("resource-id")) || null, name: (await attr("content-desc")) || null }
+                : { id: (await attr("AutomationId")) || null, name: (await attr("Name")) || null }
+              : undefined;
+            found.push({ ...rect, role, ...(password ? { password } : {}) });
           } else {
             found.push(
               await driver.execute((e: Element) => {
                 const r = e.getBoundingClientRect();
                 const round = Math.round;
-                return { x: round(r.x), y: round(r.y), width: round(r.width), height: round(r.height), role: e.getAttribute("role") || e.tagName.toLowerCase() };
+                const input = e as HTMLInputElement;
+                const password =
+                  e.tagName === "INPUT" && input.type === "password"
+                    ? { id: input.id || null, name: input.name || e.getAttribute("aria-label") || null }
+                    : undefined;
+                return {
+                  x: round(r.x),
+                  y: round(r.y),
+                  width: round(r.width),
+                  height: round(r.height),
+                  role: e.getAttribute("role") || e.tagName.toLowerCase(),
+                  ...(password ? { password } : {}),
+                };
               }, el)
             );
           }
