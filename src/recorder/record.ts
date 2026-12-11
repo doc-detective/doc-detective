@@ -1,17 +1,25 @@
-// `doc-detective record <url>`: record clicks and typing in headed Chrome and
+// `doc-detective record [url]`: record clicks and typing in headed Chrome and
 // save them as a spec (ADR 01269), reviewed in the Recorder window (ADR 01270).
+// With `--app`, record a Windows app or an Android emulator app (ADR 01272).
 import fs from "node:fs";
 import path from "node:path";
 import readline from "node:readline";
 import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { drainPage, buildSpec, preloadRecorder, checkLocators } from "./session.js";
+import { eventsToSteps, passwordVariables, variablesNotice, type RecorderEvent } from "./steps.js";
 import type { EditorServer } from "./server.js";
+import type { InspectEngine } from "./inspect/engine.js";
+import type { HelperEvent } from "./native/events.js";
+import { NO_DESKTOP } from "./native/windows.js";
 import { diag, isInteractive } from "../cliOutput.js";
 import { maskString } from "../core/masking.js";
 
 export interface RecordArgv {
-  url: string;
+  url?: string;
+  app?: string;
+  device?: string;
+  platform?: string;
   output: string;
   yes?: boolean;
   replay?: boolean;
@@ -20,18 +28,53 @@ export interface RecordArgv {
   json?: boolean;
 }
 
+export type AppTarget = Awaited<ReturnType<InspectEngine["appTarget"]>>;
+
+/** A running native capture: the Windows helper or the Android getevent stream. */
+export interface NativeCapture {
+  pause(): void;
+  resume(): void;
+  stop(): Promise<void>;
+  setWindows?(handles: number[]): void;
+}
+
 interface RecordDeps {
   getRunner: (options: any) => Promise<{ runner: any; cleanup: () => Promise<void> }>;
   waitForStop: (signal: AbortSignal) => Promise<void>;
   interactive: boolean;
   select?: (steps: any[]) => Promise<any[]>;
   replay?: (file: string, options: { json: boolean }) => Promise<number>;
-  startEditor?: (options: { output: string }) => Promise<EditorServer>;
+  startEditor?: (options: { output: string; inspect?: any; recording?: boolean }) => Promise<EditorServer>;
   // Result on stdout; progress and errors on stderr.
   log: (message: string) => void;
   diag: (message: string) => void;
   pollMs?: number;
+  // App recording (ADR 01272).
+  createEngine?: (options: { headless: boolean; config?: any }) => Promise<InspectEngine>;
+  // Resolves once the capture is ready; a capture that fails first sends an `error` event or throws.
+  startCapture?: (
+    target: AppTarget,
+    options: { onEvent: (event: HelperEvent) => void; pageSource: () => Promise<string> }
+  ) => Promise<NativeCapture>;
+  // Opens the Recorder window at this URL; resolves to a function that closes it.
+  openWindow?: (url: string) => Promise<() => Promise<void>>;
+  hostPlatform?: string;
+  // How often a Windows app's windows are checked: new ones, or all closed.
+  windowsPollMs?: number;
 }
+
+// Debugging aid, not a feature: with DOC_DETECTIVE_RECORDER_TRACE=<file>, `record --app` appends
+// each raw helper event, conversion result, window-handle update, and pause or resume to that
+// file as JSON lines. The Windows helper adds a `trace` event per queue item.
+const trace = (entry: object) => {
+  const file = process.env.DOC_DETECTIVE_RECORDER_TRACE;
+  if (!file) return;
+  try {
+    fs.appendFileSync(file, JSON.stringify({ at: Date.now(), ...entry }) + "\n");
+  } catch {}
+};
+
+const UNSUPPORTED = "Couldn't start recording: recording an app works on Windows and on Android emulators.";
 
 /**
  * Resolve on Enter, Ctrl+C, SIGTERM, or abort. Handling the signals keeps the
@@ -42,6 +85,8 @@ export function waitForStop(signal: AbortSignal): Promise<void> {
     const rl = readline.createInterface({ input: process.stdin });
     const done = () => {
       rl.close();
+      // A piped stdin that stays open would otherwise keep the process alive.
+      (process.stdin as any).unref?.();
       process.off("SIGINT", done);
       process.off("SIGTERM", done);
       resolve();
@@ -53,8 +98,9 @@ export function waitForStop(signal: AbortSignal): Promise<void> {
   });
 }
 
-/* c8 ignore start - real Chrome, stdin, prompts, and a child run; exercised out of
-   process by the cli/record.spec.json fixture. Unit tests inject fakes. */
+/* c8 ignore start - real Chrome, Appium, helpers, stdin, prompts, and a child
+   run; exercised out of process by the cli/record.spec.json and
+   cli/record-app.spec.json fixtures. Unit tests inject fakes. */
 const defaultDeps = (): RecordDeps => ({
   getRunner: async (options) => (await import("../core/index.js")).getRunner(options),
   waitForStop,
@@ -78,6 +124,23 @@ const defaultDeps = (): RecordDeps => ({
   startEditor: async (options) => (await import("./server.js")).startEditorServer(options),
   log: (message) => console.log(maskString(message)),
   diag,
+  createEngine: async (options) => (await import("./inspect/engine.js")).createEngine(options),
+  startCapture: async (target, { onEvent, pageSource }) => {
+    if (target.platform === "android") {
+      const { startAndroidCapture } = await import("./native/android.js");
+      return startAndroidCapture({ serial: target.serial ?? "", device: target.device, pageSource, onEvent });
+    }
+    const { startWindowsCapture } = await import("./native/windows.js");
+    const capture = startWindowsCapture({ handles: target.handles ?? [], onEvent });
+    await capture.ready;
+    return capture;
+  },
+  openWindow: async (url) => {
+    const { runner, cleanup } = await (await import("../core/index.js")).getRunner({ headless: false });
+    await runner.url(url);
+    return cleanup;
+  },
+  hostPlatform: process.platform,
 });
 /* c8 ignore stop */
 
@@ -118,14 +181,13 @@ async function openRecorderWindow(runner: any, url: string): Promise<string> {
   return page;
 }
 
-export async function runRecording(args: RecordArgv, deps: RecordDeps = defaultDeps()): Promise<number> {
-  const output = path.resolve(args.output);
-  const exists = () => {
-    deps.diag(`Couldn't save the recording: \`${output}\` already exists. Choose another file with \`--output\`.`);
-    return 2;
-  };
-  if (fs.existsSync(output)) return exists();
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const NO_WINDOW = "Couldn't open the Recorder window, so review the steps here when you stop.";
 
+// A recorded spec, and whether the user already reviewed it in the Recorder window.
+type Recorded = { spec: any; reviewed: boolean };
+
+async function recordPage(args: RecordArgv & { url: string }, output: string, deps: RecordDeps): Promise<Recorded> {
   const { runner, cleanup } = await deps.getRunner({ headless: false });
   const events: any[] = [];
   const stopReader = new AbortController();
@@ -159,7 +221,7 @@ export async function runRecording(args: RecordArgv, deps: RecordDeps = defaultD
       } catch {
         await editor?.close();
         editor = null;
-        deps.diag("Couldn't open the Recorder window, so review the steps here when you stop.");
+        deps.diag(NO_WINDOW);
       }
     }
     if (!args.quiet)
@@ -188,7 +250,7 @@ export async function runRecording(args: RecordArgv, deps: RecordDeps = defaultD
         // closed page window ends the recording.
         if ((closed = await browserClosed(runner, page))) break;
       }
-      await new Promise((r) => setTimeout(r, deps.pollMs ?? 250));
+      await sleep(deps.pollMs ?? 250);
     }
     editor?.stop();
     // Without the channel, a closed page's buffer is gone with it.
@@ -201,7 +263,7 @@ export async function runRecording(args: RecordArgv, deps: RecordDeps = defaultD
           await collect();
           collected = true;
         } catch {
-          await new Promise((r) => setTimeout(r, deps.pollMs ?? 250));
+          await sleep(deps.pollMs ?? 250);
         }
       }
       if (!collected)
@@ -230,9 +292,232 @@ export async function runRecording(args: RecordArgv, deps: RecordDeps = defaultD
 
   // ponytail: Enter saves the editor's last draft, so steps recorded in the
   // page's last poll (500 ms) before Enter can be missing from it.
-  const spec = editorSpec || editor?.draft() || buildSpec(events, args.url);
+  return { spec: editorSpec || editor?.draft() || buildSpec(events, args.url), reviewed: !!editor };
+}
+
+async function recordApp(args: RecordArgv & { app: string }, output: string, deps: RecordDeps): Promise<Recorded | number> {
+  const [{ createInspectSession }, { parsePageSource }, { createEventConverter }] = await Promise.all([
+    import("./inspect/session.js"),
+    import("./inspect/tree.js"),
+    import("./native/convert.js"),
+  ]);
+  const engine = await deps.createEngine!({ headless: false, ...(args.quiet ? { config: { logLevel: "error" } } : {}) });
+  const session = createInspectSession({ engine, output });
+  const events: RecorderEvent[] = [];
+  let capture: NativeCapture | null = null;
+  // Run and add's step would otherwise be recorded a second time.
+  let busy = 0;
+  const inspect = {
+    surfaces: () => session.surfaces(),
+    handle: async (request: any) => {
+      if (request?.op !== "do" && request?.op !== "start") return session.handle(request);
+      busy++;
+      trace({ pause: request.op });
+      capture?.pause();
+      try {
+        return await session.handle(request);
+      } finally {
+        if (!--busy) trace({ resume: true }), capture?.resume();
+      }
+    },
+  };
+  const stopReader = new AbortController();
+  let editor: EditorServer | null = null;
+  let closeWindow: (() => Promise<void>) | undefined;
+  let editorSpec: any = null;
+  try {
+    if (args.url) {
+      const opened = await session.open(args.url);
+      if (!opened.ok) return deps.diag(opened.message), 2;
+    }
+    const surface: any = { app: args.app };
+    if (args.platform) surface.device = { platform: args.platform, ...(args.device ? { name: args.device } : {}) };
+    else if (args.device) surface.device = args.device;
+    const started = await session.handle({ op: "start", surface });
+    if (!started.ok) return deps.diag(started.message), 2;
+    const name: string = started.result.name;
+    const target = await engine.appTarget(name).catch((error: Error) => error);
+    if (target instanceof Error) return deps.diag(target.message), 2;
+    const android = target.platform === "android";
+
+    // A capture that reads the page source (Android's does; Windows' helper
+    // reports elements itself) gives elements their XPath from its tree.
+    // Locators are checked with the runner's find either way.
+    let nodes: any[] = [];
+    const readTree = async () => {
+      const xml = await engine.pageSource(name);
+      nodes = parsePageSource(xml, android ? "android" : "windows");
+      return xml;
+    };
+    const many = () => engine.surfaces().length > 1;
+    const convert = createEventConverter({
+      find: (locator) => engine.find(locator, name),
+      tree: () => nodes,
+      surface: () => (many() ? { app: name } : undefined),
+      // `type` on a Windows app surface can't press $ENTER$, $TAB$, or $ESCAPE$.
+      keys: android,
+    });
+    // Conversion awaits the driver, so events queue to keep their order.
+    let converting = Promise.resolve();
+    const take = (event: RecorderEvent) => {
+      events.push(event);
+      editor?.addEvents([event]);
+    };
+
+    if (args.editor !== false && deps.interactive && !args.yes && deps.startEditor && deps.openWindow) {
+      try {
+        editor = await deps.startEditor({ output, inspect, recording: true });
+        closeWindow = await deps.openWindow(editor.url);
+      } catch {
+        await editor?.close();
+        editor = null;
+        deps.diag(NO_WINDOW);
+      }
+    }
+
+    let ready = false;
+    let failure = "";
+    let helperStopped = false;
+    const onEvent = (event: HelperEvent) => {
+      trace({ helper: event });
+      if (event.event === "ready") return void (ready = true);
+      if (event.event === "error") return void (ready ? (helperStopped = true) : (failure ||= event.message));
+      if (event.event === "elevated")
+        return deps.diag(
+          `Couldn't record clicks in \`${event.window}\`: it runs as administrator and Doc Detective doesn't. Run the terminal as administrator to record it.`
+        );
+      converting = converting.then(async () => {
+        const converted = await convert(event).catch((error) => (trace({ convertError: String(error?.stack ?? error) }), null));
+        trace({ converted });
+        if (converted) take(converted);
+      });
+    };
+    try {
+      capture = await deps.startCapture!(target, { onEvent, pageSource: readTree });
+    } catch (error: any) {
+      failure ||= String(error?.message ?? error);
+    }
+    if (!ready) {
+      // On Windows, the helper's own error, unless it found no interactive desktop.
+      const START = "Couldn't start the app recorder";
+      const windowsFailure =
+        failure === NO_DESKTOP
+          ? `Couldn't record \`${args.app}\`: recording an app needs a display, and none is available.`
+          : failure.startsWith(START)
+            ? failure
+            : failure
+              ? `${START}: ${failure}`
+              : `${START}.`;
+      deps.diag(android ? failure || UNSUPPORTED : windowsFailure);
+      return 2;
+    }
+    if (!args.quiet)
+      deps.diag(
+        editor
+          ? "Recording. Use the app, and edit the test in the Recorder window. Save there, or press Enter here, to finish."
+          : "Recording. Use the app, then press Enter here or close the app to stop."
+      );
+
+    let stopped = false;
+    deps.waitForStop(stopReader.signal).then(() => (stopped = true));
+    editor?.saved.then((spec) => {
+      editorSpec = spec;
+      stopped = true;
+    });
+    // With a URL too, Chrome's page records as it does without `--app`. Its
+    // first page load is the session's own goTo.
+    let firstPage = true;
+    const takePage = async () => {
+      for (const event of await drainPage({ execute: (script: string) => engine.execute(script, "chrome") })) {
+        if (event.type === "navigate" && firstPage) {
+          firstPage = false;
+          continue;
+        }
+        if ("locator" in event && event.locator && many()) event.locator = { ...event.locator, surface: "chrome" };
+        take(event);
+      }
+    };
+    let handles = JSON.stringify(target.handles ?? []);
+    trace({ target });
+    let checked = Date.now();
+    let unreadable = 0; // window checks failed in a row
+    let windowsLost = false;
+    while (!stopped && !helperStopped) {
+      if (args.url && !busy) await takePage().catch(() => {});
+      if (!android && !busy && Date.now() - checked >= (deps.windowsPollMs ?? 2000)) {
+        checked = Date.now();
+        // A failed check is retried at the next poll; only an app with no windows has closed.
+        const now = await engine.appTarget(name).then((t) => t.handles ?? [], () => null);
+        unreadable = now ? 0 : unreadable + 1;
+        if (unreadable >= 5) {
+          windowsLost = true;
+          break;
+        }
+        if (now && !now.length) break; // The app closed.
+        if (now && JSON.stringify(now) !== handles) {
+          handles = JSON.stringify(now);
+          trace({ setWindows: now });
+          capture?.setWindows?.(now);
+        }
+      }
+      await sleep(deps.pollMs ?? 250);
+    }
+    trace({ stopped, helperStopped, windowsLost });
+    if (windowsLost) deps.diag(`Couldn't keep recording \`${args.app}\`: its windows couldn't be read. The steps so far are kept.`);
+    if (helperStopped) deps.diag(`Couldn't keep recording \`${args.app}\`: the recorder stopped. The steps so far are kept.`);
+    editor?.stop();
+    await capture?.stop();
+    capture = null;
+    await converting;
+    trace({ events });
+
+    const kept = await session.handle({ op: "steps" });
+    const spec = editorSpec ||
+      editor?.draft() || { tests: [{ steps: [...(kept.ok ? kept.result.tests[0].steps : []), ...eventsToSteps(events)] }] };
+    const test = spec.tests[0];
+    spec.tests[0] = {
+      description: `Recorded from \`${name}\``,
+      ...(android ? { runOn: [{ platforms: "android" }] } : {}),
+      ...test,
+    };
+    return { spec, reviewed: !!editor };
+  } finally {
+    stopReader.abort();
+    await capture?.stop();
+    await editor?.close();
+    await closeWindow?.();
+    await session.handle({ op: "close" });
+  }
+}
+
+export async function runRecording(args: RecordArgv, deps: RecordDeps = defaultDeps()): Promise<number> {
+  if (!args.url && !args.app) {
+    deps.diag("Couldn't start recording: give a URL or `--app`.");
+    return 2;
+  }
+  if (!args.app && (args.device !== undefined || args.platform !== undefined)) {
+    deps.diag("Couldn't start recording: `--device` and `--platform` need `--app`.");
+    return 2;
+  }
+  if (args.app && (args.platform === "ios" || (!args.platform && (deps.hostPlatform ?? process.platform) !== "win32"))) {
+    deps.diag(UNSUPPORTED);
+    return 2;
+  }
+  const output = path.resolve(args.output);
+  const exists = () => {
+    deps.diag(`Couldn't save the recording: \`${output}\` already exists. Choose another file with \`--output\`.`);
+    return 2;
+  };
+  if (fs.existsSync(output)) return exists();
+
+  const recorded = args.app
+    ? await recordApp(args as RecordArgv & { app: string }, output, deps)
+    : await recordPage(args as RecordArgv & { url: string }, output, deps);
+  if (typeof recorded === "number") return recorded;
+  const { spec, reviewed } = recorded;
+
   let steps: any[] = spec.tests.flatMap((t: any) => t.steps || []);
-  if (!editor && deps.interactive && !args.yes && deps.select && steps.length) {
+  if (!reviewed && deps.interactive && !args.yes && deps.select && steps.length) {
     steps = await deps.select(steps);
     spec.tests[0].steps = steps;
   }
@@ -248,11 +533,15 @@ export async function runRecording(args: RecordArgv, deps: RecordDeps = defaultD
     if (error.code === "EEXIST") return exists();
     throw error;
   }
+  const variables = passwordVariables(spec);
   deps.log(
     args.json
-      ? JSON.stringify({ output, steps: steps.length })
+      ? JSON.stringify({ output, steps: steps.length, variables })
       : `Saved ${steps.length} step${steps.length === 1 ? "" : "s"} to \`${output}\`. Run them with \`npx doc-detective run ${output}\`.`
   );
+  // Even with --quiet: the test can't pass until these are set.
+  const notice = variablesNotice(variables);
+  if (notice) deps.diag(notice);
   if (args.replay && deps.replay) return deps.replay(output, { json: Boolean(args.json) });
   return 0;
 }

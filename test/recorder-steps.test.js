@@ -187,6 +187,63 @@ describe("recorder eventsToSteps", function () {
     );
   });
 
+  describe("password variables (ADR 01272)", function () {
+    const pw = (locator, field) => ({ type: "input", locator, value: "", password: true, field });
+    const keysOf = (steps) => steps.filter((s) => s.type).map((s) => s.type.keys);
+
+    it("types `$PASSWORD` for the first password field", function () {
+      assert.deepEqual(keysOf(eventsToSteps([pw({ elementId: "pw" }, { id: "pw" })])), ["$PASSWORD"]);
+    });
+
+    for (const [field, expected] of [
+      [{ id: "confirmPassword" }, "CONFIRM_PASSWORD"],
+      [{ name: "pin" }, "PIN_PASSWORD"],
+      [{ id: "com.android.settings:id/password_entry" }, "PASSWORD_ENTRY"],
+      [{ id: "104", name: "Admin key" }, "ADMIN_KEY_PASSWORD"],
+      [{ id: "2fa-code" }, "FIELD_2FA_CODE_PASSWORD"],
+      [{ name: "  ::  " }, "PASSWORD_2"],
+      [{}, "PASSWORD_2"],
+    ]) {
+      it(`names a later field ${JSON.stringify(field)} \`${expected}\``, function () {
+        const steps = eventsToSteps([pw({ elementId: "first" }, { id: "first" }), pw({ elementId: "second" }, field)]);
+        assert.deepEqual(keysOf(steps), ["$PASSWORD", `$${expected}`]);
+      });
+    }
+
+    it("gives the same locator on a later page its own variable", function () {
+      const steps = eventsToSteps([
+        nav("http://a/"),
+        pw({ elementId: "password" }, { id: "password" }),
+        { ...nav("http://b/"), direct: true },
+        pw({ elementId: "password" }, { id: "password" }),
+      ]);
+      assert.deepEqual(keysOf(steps), ["$PASSWORD", "$PASSWORD_2"]);
+    });
+
+    it("reuses a field's variable and numbers collisions", function () {
+      const steps = eventsToSteps([
+        pw({ elementId: "a" }, { id: "a" }),
+        pw({ elementId: "b" }, { id: "pinPassword" }),
+        click({ elementText: "Back" }),
+        pw({ elementId: "a" }, { id: "a" }),
+        pw({ elementId: "c" }, { name: "pin password" }),
+      ]);
+      assert.deepEqual(keysOf(steps), ["$PASSWORD", "$PIN_PASSWORD", "$PASSWORD", "$PIN_PASSWORD_2"]);
+    });
+
+    it("gives web and app password events the same steps", function () {
+      const web = eventsToSteps([pw({ elementId: "pw" }, { id: "pw" }), pw({ elementId: "confirmPassword" }, { id: "confirmPassword" })]);
+      const app = eventsToSteps([pw({ elementId: "pw" }, { id: "pw" }), pw({ elementId: "confirmPassword" }, { id: "confirmPassword", name: "Confirm" })]);
+      assert.deepEqual(web, app);
+    });
+  });
+
+  it("puts a click's `note` in its step's description", function () {
+    assert.deepEqual(eventsToSteps([{ ...click({ elementText: "Wi-Fi" }), note: "Checked against the screen before this tap." }]), [
+      { description: "Checked against the screen before this tap.", click: { elementText: "Wi-Fi" } },
+    ]);
+  });
+
   it("is self-contained so the extension build can serialize it", function () {
     const revived = new Function(`return (${eventsToSteps.toString()})`)();
     assert.deepEqual(revived([nav("http://a/")]), [{ goTo: "http://a/" }]);

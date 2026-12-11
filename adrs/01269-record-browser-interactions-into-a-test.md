@@ -79,7 +79,8 @@ Chosen option: **A**.
     the key wherever focus is. A located step would click the element first, activating a button
     that was only focused.
   - Password fields record `$PASSWORD` instead of the value, so replay reads the `PASSWORD`
-    environment variable.
+    environment variable. ADR 01272 amends this: the first password field types `$PASSWORD`, and
+    each later one gets its own variable, named from the field.
   - Typed text that holds a `$` becomes separate `keys` entries, with each `$` alone. So typing
     `$HOME$` replays the text, not the Home key, and `$PATH` isn't replaced by the variable.
 - The CLI command `doc-detective record <url>` opens headed Chrome through `getRunner()` and

@@ -134,11 +134,58 @@ describe("recorder inspector suggestions", function () {
         assert.equal(typeof a.action, "string", a.id);
       }
     }
-    for (const el of [button, field, link]) assert.ok(suggestUses(el).locators.every((l) => /\.$/.test(l.note)));
+    for (const el of [button, field, link, appButton]) assert.ok(suggestUses(el).locators.every((l) => /\.$/.test(l.note)));
+  });
+
+  const appButton = {
+    role: "Button",
+    text: "Save",
+    locators: [
+      { kind: "xpath", locator: { selector: "/*/Button[1]" }, matches: 1 },
+      { kind: "accessibilityId", locator: { selector: "~saveButton" }, matches: 1 },
+      { kind: "elementText", locator: { elementText: "Save" }, matches: 2 },
+      { kind: "elementAria", locator: { elementAria: "Save" }, matches: 2 },
+      { kind: "elementId", locator: { elementId: "saveButton" }, matches: 1 },
+    ],
+  };
+
+  it("rates app locators", function () {
+    const s = suggestUses(appButton);
+    assert.deepEqual(
+      s.locators.map((l) => [l.kind, l.rating]),
+      [
+        ["elementId", "Recommended"],
+        ["elementAria", "Good"],
+        ["elementText", "Readable"],
+        ["accessibilityId", "Good"],
+        ["xpath", "Fragile"],
+      ]
+    );
+    assert.equal(s.locators[0].note, "Automation IDs exist for testing and rarely change.");
+    assert.equal(s.locators[4].note, "Breaks when the window's layout changes.");
+    assert.deepEqual(s.locator, { elementId: "saveButton" });
+  });
+
+  it("disables browser-only actions on app surfaces", function () {
+    const a = byId(actionsFor(appButton, { elementId: "saveButton" }, { surface: "app", url: "https://a/" }));
+    for (const id of ["goTo", "checkLink", "runBrowserScript", "saveCookie", "loadCookie", "mockRequest", "saveState", "loadState", "upload", "dragAndDrop"]) {
+      assert.equal(a[id].unavailable, "Browser pages only.", id);
+      assert.equal(a[id].step, null, id);
+    }
+    assert.deepEqual(a.click.step, { click: { elementId: "saveButton" } });
+    assert.equal(byId(actionsFor(appButton, { elementId: "saveButton" }, { surface: "browser", url: "https://a/" })).goTo.unavailable, undefined);
+  });
+
+  it("treats app text fields as fields", function () {
+    const rec = (el) => actionsFor(el, { elementId: "q" }, { surface: "app" }).flatMap((g) => g.actions).filter((a) => a.recommended).map((a) => a.id);
+    for (const role of ["Edit", "XCUIElementTypeTextField", "android.widget.EditText", "textbox"]) {
+      assert.deepEqual(rec({ role, text: "cats", locators: [] }), ["find", "type", "screenshot"], role);
+    }
+    assert.deepEqual(rec({ role: "Button", locators: [] }), ["find", "click", "screenshot"]);
   });
 
   it("suggests only steps that validate", function () {
-    for (const el of [button, field, link, null]) {
+    for (const el of [button, field, link, appButton, null]) {
       const loc = el && suggestUses(el).locator;
       const steps = actionsFor(el, loc, { url: "https://app.test/", target: { elementId: "trash" } })
         .flatMap((g) => g.actions)

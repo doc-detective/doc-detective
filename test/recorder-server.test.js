@@ -1,5 +1,8 @@
 // The editor's local server (ADR 01270).
 import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 
 let startEditorServer;
 
@@ -121,6 +124,113 @@ describe("recorder editor server", function () {
     assert.deepEqual(await res.json(), { message: "Couldn't read the request: it isn't JSON." });
     res = await api("/api/nothing");
     assert.equal(res.status, 404);
+  });
+
+  it("forwards `/api/inspect` requests to the inspect session, with the token", async function () {
+    const requests = [];
+    const inspect = { handle: async (r) => (requests.push(r), { ok: true, result: { op: r.op } }) };
+    const server = await startEditorServer({ output: "/work/inspection.spec.json", inspect });
+    try {
+      const call = (token) =>
+        fetch(new URL("/api/inspect", server.url), {
+          method: "POST",
+          headers: { "x-dd-token": token, "content-type": "application/json" },
+          body: JSON.stringify({ op: "tree" }),
+        });
+      assert.equal((await call("wrong")).status, 403);
+      const res = await call(server.token);
+      assert.equal(res.status, 200);
+      assert.deepEqual(await res.json(), { ok: true, result: { op: "tree" } });
+      assert.deepEqual(requests, [{ op: "tree" }]);
+    } finally {
+      await server.close();
+    }
+    // Without a session, there's no inspect API.
+    assert.equal((await api("/api/inspect", { body: { op: "tree" } })).status, 404);
+  });
+
+  it("reports record mode without an inspect session", async function () {
+    const state = await (await api("/api/state")).json();
+    assert.equal(state.mode, "record");
+    assert.equal(state.surfaces, undefined);
+  });
+
+  describe("with an inspect session", function () {
+    let server, requests, shot;
+    beforeEach(async () => {
+      requests = [];
+      shot = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "dd-server-shot-")), "s.png");
+      fs.writeFileSync(shot, Buffer.from([0x89, 0x50, 0x4e, 0x47]));
+      const inspect = {
+        surfaces: () => [{ name: "charmap", kind: "app", platform: "windows" }],
+        handle: async (r) => {
+          requests.push(r);
+          if (r.op === "screenshot") return r.surface === "gone" ? { ok: false, message: "Couldn't find surface `gone`." } : { ok: true, result: { path: shot } };
+          if (r.op === "save") return r.spec ? { ok: true, result: { output: "/work/i.spec.json", steps: 1 } } : { ok: false, message: "Couldn't save: the test has no steps." };
+          return { ok: true, result: {} };
+        },
+      };
+      server = await startEditorServer({ output: "/work/inspection.spec.json", inspect });
+    });
+    afterEach(async () => {
+      await server.close();
+      fs.rmSync(path.dirname(shot), { recursive: true, force: true });
+    });
+    const call = (p, { token = server.token, body } = {}) =>
+      fetch(new URL(p, server.url), {
+        method: body === undefined ? "GET" : "POST",
+        headers: { "x-dd-token": token, "content-type": "application/json" },
+        body: body === undefined ? undefined : JSON.stringify(body),
+      });
+
+    it("reports inspect mode and the session's surfaces", async function () {
+      const state = await (await call("/api/state")).json();
+      assert.equal(state.mode, "inspect");
+      assert.deepEqual(state.surfaces, [{ name: "charmap", kind: "app", platform: "windows" }]);
+    });
+
+    it("serves a surface's screenshot as a PNG, with the token", async function () {
+      assert.equal((await call("/api/screenshot?surface=charmap", { token: "wrong" })).status, 403);
+      const res = await call("/api/screenshot?surface=charmap");
+      assert.equal(res.status, 200);
+      assert.equal(res.headers.get("content-type"), "image/png");
+      assert.deepEqual([...new Uint8Array(await res.arrayBuffer())], [0x89, 0x50, 0x4e, 0x47]);
+      assert.deepEqual(requests.at(-1), { op: "screenshot", surface: "charmap" });
+      const bad = await call("/api/screenshot?surface=gone");
+      assert.equal(bad.status, 400);
+      assert.deepEqual(await bad.json(), { message: "Couldn't find surface `gone`." });
+    });
+
+    it("resolves `saved` when the page saves through the session", async function () {
+      const spec = { tests: [{ steps: [{ find: { elementText: "Select" } }] }] };
+      assert.equal((await (await call("/api/inspect", { body: { op: "save" } })).json()).ok, false);
+      const res = await (await call("/api/inspect", { body: { op: "save", spec } })).json();
+      assert.equal(res.ok, true);
+      assert.deepEqual(await server.saved, spec);
+    });
+  });
+
+  it("serves the hit test for the page", async function () {
+    const recorder = await (await fetch(new URL("/recorder.js", editor.url))).text();
+    for (const fn of ["flatten", "hitTest", "passwordVariables", "variablesNotice"]) assert.match(recorder, new RegExp(`var ${fn} =`));
+  });
+
+  it("reports an app recording as inspect mode that's recording (ADR 01272)", async function () {
+    const inspect = { surfaces: () => [], handle: async () => ({ ok: true, result: {} }) };
+    const server = await startEditorServer({ output: "/work/recording.spec.json", inspect, recording: true });
+    try {
+      const state = await (await fetch(new URL("/api/state", server.url), { headers: { "x-dd-token": server.token } })).json();
+      assert.equal(state.mode, "inspect");
+      assert.equal(state.recording, true);
+    } finally {
+      await server.close();
+    }
+  });
+
+  it("gives the page the session's locator keys", async function () {
+    const { LOCATOR_KEYS } = await import("../dist/recorder/inspect/tree.js");
+    const recorder = await (await fetch(new URL("/recorder.js", editor.url))).text();
+    assert.ok(recorder.includes(`var LOCATOR_KEYS = ${JSON.stringify(LOCATOR_KEYS)};`));
   });
 
   it("refuses an empty or invalid spec with a message", async function () {

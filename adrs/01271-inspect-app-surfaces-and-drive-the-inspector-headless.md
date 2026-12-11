@@ -1,5 +1,5 @@
 ---
-status: proposed
+status: accepted
 date: 2026-12-09
 decision-makers: hawkeyexl
 ---
@@ -81,12 +81,12 @@ Every platform maps onto one shape:
 
 | Field | Windows (UIA) | macOS | Android | iOS | Browser |
 |---|---|---|---|---|---|
-| `role` | `ControlType` | `elementType` | `class` | `type` | ARIA role or tag |
+| `role` | element name (the ControlType) | element name (`XCUIElementType…`) | `class` | `type` | ARIA role or tag |
 | `name` | `Name` | `title` | `content-desc` | `label` | accessible name |
-| `text` | `Name` or `Value.Value` | `value` | `text` | `value` | text content |
+| `text` | `Value`, or else `Name` | `value` | `text` | `value` | text content |
 | `id` | `AutomationId` | `identifier` | `resource-id` | `name` | `id` |
 | `testId` | none | none | none | none | `data-testid` |
-| `bounds` | `BoundingRectangle` | `x`, `y`, `width`, `height` | `bounds` | `rect` | client rect |
+| `bounds` | `x`, `y`, `width`, `height` | `x`, `y`, `width`, `height` | `bounds` | `x`, `y`, `width`, `height` | client rect |
 
 A `ref` names an element until the next step runs or the next `tree`. After that it's stale.
 
@@ -101,24 +101,45 @@ locators `appSurface.ts` already maps:
 | `elementId` | AutomationId, `identifier`, `resource-id`, or accessibility id | Recommended |
 | `elementAria` | role and name | Good |
 | `elementText` | text | Readable |
-| `selector` with `~id` | accessibility id | Good |
+| `selector` with `~id` | accessibility id (`content-desc` on Android, `name` on iOS, `AutomationId` on Windows) | Good |
 | `selector` with `//xpath` | XPath built from the tree | Fragile |
+
+#### Match counts come from the runner's find
+
+Maintainer decision: element finding in the inspector uses the same strategies as the runner.
+`query` and `suggest` don't filter or count the parsed tree themselves. They run the runner's
+own find on the live surface:
+
+- A browser runs `findElementByCriteria` with `all: true` and `timeout: 0`, the function a `find`
+  step runs. It matches on the driver's rendered text, the computed accessible name, all
+  listed classes, and `/regex/` values, as a step does.
+- An app compiles the criteria with `buildAppLocator`, the mapping a `find` step on that
+  platform uses, and asks the app driver for every element it matches.
+
+Each element found maps back to its tree node by its bounds and role. An element that isn't a
+tree node, such as a bare wrapper, adds to `matches` but returns no row. So a `query` row's
+`matches` and a `suggest` locator's count are how many elements a `find` step with that locator
+finds right now. User-visible effect: text that only a hidden element repeats no longer counts
+twice. An `aria-label` counts every element with that accessible name, not only that attribute.
+A browser query by more than three classes finds elements. On an app, `elementClass` and a CSS
+`selector` answer with the runner's own refusal. An XPath of any shape finds elements, not
+only the one `suggest` built.
 
 On an app surface, the browser-only actions (`goTo`, `checkLink`, `runBrowserScript`,
 `saveCookie`, `loadCookie`, `mockRequest`, `saveState`, `loadState`, `upload`, `dragAndDrop`)
-stay listed, disabled, with "Browser pages only.". Every step gets the surface's name when the
-test has more than one surface.
+stay listed, disabled, with "Browser pages only.". When the test has more than one surface,
+every step that targets an element gets the surface's name. Other steps stay as written.
 
 ### The Recorder window
 
-The Inspect tab gains a surface list: the recorded page, plus each surface a `startSurface` step
-started. For an app it shows the screenshot, refreshed after each step, and the tree beside it.
-Clicking the screenshot picks the smallest element whose bounds hold the point. Searching the
-tree picks by text, name, role, or id.
+Under `inspect`, the Inspect tab gains a surface list: each surface the session started. For an
+app it shows the screenshot, refreshed after each step, and the tree beside it. Clicking the
+screenshot picks the smallest element whose bounds hold the point. Searching the tree picks by
+text, name, role, or id.
 
-An app action's button is **Run and add**. A browser action's button stays **Add this step**
-under `record`, because the user acts on the page. Adding a `startSurface` step runs it, so the
-surface appears in the list.
+Under `inspect`, every action's button is **Run and add**. Adding a `startSurface` step runs it,
+so the surface appears in the list. Under `record`, the inspector keeps ADR 01270's behavior:
+the recorded page only, and **Add this step**, because the user acts on the page.
 
 ### `doc-detective inspect`
 
@@ -153,8 +174,8 @@ open.
 | Op | Request fields | Result |
 |---|---|---|
 | `start` | `surface`: a `startSurface` value | `{ "name" }`. The step joins the test. |
-| `tree` | `surface` (optional), `depth` (optional) | The element tree. |
-| `query` | `surface` (optional), any of `find`'s locator fields: `elementText`, `elementId`, `elementTestId`, `elementAria`, `elementClass`, `selector` | `[{ ref, matches, element }]` |
+| `tree` | `surface` (optional), `depth` (optional) | The element tree. `depth` counts levels from the top: `1` is the top-level nodes without children. |
+| `query` | `surface` (optional), at least one of `find`'s locator fields: `elementText`, `elementId`, `elementTestId`, `elementAria`, `elementClass`, `selector` | `[{ ref, matches, element }]`. `matches` is how many elements the locator finds, as a `find` step would. It's the same on every row. |
 | `screenshot` | `surface` (optional) | `{ "path" }`, an absolute path to a PNG. |
 | `suggest` | `ref` | `{ locator, locators, groups }`, as in ADR 01270. |
 | `do` | `step`, `add` (default `true`) | `{ "status": "PASS", "index" }`. With `add: false` the step runs but isn't kept. |
@@ -162,7 +183,7 @@ open.
 | `save` | `spec` (optional) | `{ "output", "steps" }`. Saves the given spec, or the one built so far. |
 | `close` | none | `{}`. Closes every surface and exits 0. |
 
-End of stdin closes the session the same way. The Recorder window sends the same requests to the
+End of stdin closes the session the same way, with no response line. The Recorder window sends the same requests to the
 local server of ADR 01270, at `POST /api/inspect`, with the same token.
 
 #### Messages
@@ -177,6 +198,9 @@ Messages on stdout are protocol responses. Messages on stderr are the CLI's.
 | A line isn't JSON | `Couldn't read the request: it isn't JSON.` | response, `id` null | none |
 | Unknown `op` | ``Couldn't run `<op>`: it isn't an operation. Use `start`, `tree`, `query`, `screenshot`, `suggest`, `do`, `steps`, `save`, or `close`.`` | response | none |
 | Stale `ref` | ``Couldn't find element `<ref>`: the screen changed. Call `tree` again.`` | response | none |
+| A `query` with no locator field | ``Couldn't run `query`: give at least one of `elementText`, `elementId`, `elementTestId`, `elementAria`, `elementClass`, or `selector`.`` | response | none |
+| A `query` `/pattern/` isn't a valid regular expression | ``Couldn't read `<pattern>` as a regular expression.`` | response | none |
+| A `query` the app's locator mapping refuses, such as `elementClass` | ``Couldn't find elements: <the mapping's reason>`` | response | none |
 | Invalid step | `Couldn't run the step: it isn't valid. <first schema error>.` | response | none |
 | Step fails | `Couldn't run the step.` then the step result's description | response | none |
 | Nothing to save | `Couldn't save: the test has no steps.` | response, or stderr | 1 without `--stdio` |
@@ -245,7 +269,8 @@ Couldn't start inspecting: give a URL or `--app`, or use `--stdio`.     # exit 2
 - `test/inspect-command.test.js`: flags, the usage errors and exit codes, and the existing
   `--output` guard.
 - Fixtures in `test/core-artifacts/cli/inspect.spec.json` drive `inspect --stdio` with `runShell`
-  against the local test server (headless, every OS), and against Notepad (`runOn` Windows).
+  against the local test server (headless, every OS), and against Character Map (`runOn` Windows). Not Notepad: on Windows 11 it hands off to
+  the Store app's single process, which may hold the user's own windows.
 
 ### Documentation impact
 

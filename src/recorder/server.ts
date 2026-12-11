@@ -5,8 +5,9 @@ import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
 import { fileURLToPath } from "node:url";
-import { eventsToSteps } from "./steps.js";
+import { eventsToSteps, passwordVariables, variablesNotice } from "./steps.js";
 import { suggestUses, actionsFor } from "./suggest.js";
+import { flatten, hitTest, LOCATOR_KEYS } from "./inspect/tree.js";
 import { validate } from "../common/src/validate.js";
 import { toEditorErrors } from "../common/src/editor/model.js";
 import { diag } from "../cliOutput.js";
@@ -20,8 +21,13 @@ const STATIC: Record<string, [string, string]> = {
 // The page's copy of the recorder helpers, as classic-script globals.
 const RECORDER_JS =
   `var eventsToSteps = ${eventsToSteps.toString()};\n` +
+  `var passwordVariables = ${passwordVariables.toString()};\n` +
+  `var variablesNotice = ${variablesNotice.toString()};\n` +
   `var suggestUses = ${suggestUses.toString()};\n` +
-  `var actionsFor = ${actionsFor.toString()};\n`;
+  `var actionsFor = ${actionsFor.toString()};\n` +
+  `var flatten = ${flatten.toString()};\n` +
+  `var hitTest = ${hitTest.toString()};\n` +
+  `var LOCATOR_KEYS = ${JSON.stringify(LOCATOR_KEYS)};\n`;
 
 export interface EditorServer {
   url: string;
@@ -44,7 +50,17 @@ export function saveProblem(spec: any): string | null {
   return `Couldn't save: the test isn't valid. ${first ? first.message : "It doesn't match the spec schema."}`;
 }
 
-export async function startEditorServer({ output }: { output: string }): Promise<EditorServer> {
+export async function startEditorServer({
+  output,
+  inspect,
+  recording,
+}: {
+  output: string;
+  // `doc-detective inspect`'s session (ADR 01271), answering `/api/inspect`.
+  inspect?: { handle(request: any): Promise<any>; surfaces(): any[] };
+  // `record --app` (ADR 01272): the inspect session, plus recorded events.
+  recording?: boolean;
+}): Promise<EditorServer> {
   const token = crypto.randomBytes(24).toString("hex");
   const tokenBuf = Buffer.from(token);
   const events: any[] = [];
@@ -52,7 +68,7 @@ export async function startEditorServer({ output }: { output: string }): Promise
   let picks = 0;
   let pickRequested = false;
   let draft: any = null;
-  let recording = true;
+  let live = true; // Until the record loop stops.
   let resolveSaved!: (spec: any) => void;
   const saved = new Promise<any>((r) => (resolveSaved = r));
   // Each page file is read once per server, without blocking (editor.js is large).
@@ -115,15 +131,23 @@ export async function startEditorServer({ output }: { output: string }): Promise
       return send(res, 400, { message: "Couldn't read the request: it isn't JSON." });
     }
     switch (pathname) {
-      case "/api/state":
+      case "/api/state": {
         // The page sends how many events it has, and gets only the rest.
-        return send(res, 200, {
-          events: events.slice(Number(searchParams.get("since")) || 0),
-          total: events.length,
-          pick,
-          output,
-          recording,
-        });
+        const since = { events: events.slice(Number(searchParams.get("since")) || 0), total: events.length };
+        return send(
+          res,
+          200,
+          inspect
+            ? { mode: "inspect", ...since, pick, output, recording: !!recording && live, surfaces: inspect.surfaces() }
+            : { mode: "record", ...since, pick, output, recording: live }
+        );
+      }
+      case "/api/screenshot": {
+        if (!inspect) break;
+        const shot = await inspect.handle({ op: "screenshot", surface: searchParams.get("surface") ?? undefined });
+        if (!shot.ok) return send(res, 400, { message: shot.message });
+        return send(res, 200, await fs.promises.readFile(shot.result.path), "image/png");
+      }
       case "/api/pick":
         pickRequested = true;
         return send(res, 200, {});
@@ -137,9 +161,15 @@ export async function startEditorServer({ output }: { output: string }): Promise
         resolveSaved(body);
         return send(res, 200, { output });
       }
-      default:
-        return send(res, 404, { message: "Couldn't find that API." });
+      case "/api/inspect": {
+        if (!inspect || req.method !== "POST") break;
+        const response = await inspect.handle(body);
+        // The window's Save ends the `inspect` run, like `/api/save` ends `record`.
+        if (body?.op === "save" && response.ok) resolveSaved(body.spec ?? null);
+        return send(res, 200, response);
+      }
     }
+    return send(res, 404, { message: "Couldn't find that API." });
   };
   await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
   const { port } = server.address() as import("node:net").AddressInfo;
@@ -159,7 +189,7 @@ export async function startEditorServer({ output }: { output: string }): Promise
       return was;
     },
     stop() {
-      recording = false;
+      live = false;
     },
     draft: () => draft,
     saved,

@@ -134,7 +134,8 @@ author; the rest are existing pages being moved or retitled.
 | Installation | W1 | ★ | Install + runtime/browser setup. |
 | Core concepts | All | ★ | spec → test → step → action → context. |
 | Create your first test | W1 | ★ | Inline or standalone first test, run, read results. |
-| Record a test (`get-started/record-a-test`) | W1, A1 | | Record clicks and typing with `doc-detective record` or the Recorder extension, then edit and run the spec (ADR 01269). Edit steps in the Recorder window and add more with its inspector (ADR 01270). |
+| Record a test (`get-started/record-a-test`) | W1, A1 | | Record clicks and typing with `doc-detective record` or the Recorder extension, then edit and run the spec (ADR 01269). Edit steps in the Recorder window and add more with its inspector (ADR 01270). Record Windows apps and Android emulator apps with `--app`, and set the password variables a recording types (ADR 01272). |
+| Find elements and build a test with the inspector (`get-started/build-a-test-with-the-inspector`) | W1, W3, A1 | | `doc-detective inspect` on a page, a desktop app, or an Android emulator app (ADR 01272). Pick elements in the Recorder window's screenshot and tree, **Run and add** steps that pass (W1, W3). Agents drive the same inspector over the `--stdio` JSON-lines protocol (A1) (ADR 01271). |
 | How testing works | W1 | ★ | Standalone vs. inline vs. detected, the three test sources. |
 | Sample tests | W1 | | Worked examples. |
 | Cucumber and Doc Detective (`get-started/cucumber-comparison`) | D1, W1 | | **Unlisted** (`hidden: true` in `docs.yml`): reachable by URL, not in the sidebar. Compares the two for docs, screenshot, and recording work, and links to the Gherkin format, the Cucumber recipe, and the `cucumber` reporter. |

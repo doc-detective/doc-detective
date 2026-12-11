@@ -5,7 +5,10 @@
 // imports, no references to module-level helpers.
 
 export interface PickedElement {
-  tag: string;
+  /** Browser elements. */
+  tag?: string;
+  /** App elements (ADR 01271): the driver's role, such as `Button` or `android.widget.EditText`. */
+  role?: string | null;
   text?: string;
   type?: string;
   value?: string;
@@ -24,6 +27,12 @@ export function suggestUses(element: PickedElement) {
     name: ["Good", "Form field names rarely change."],
     class: ["Fragile", "Styling classes change often."],
     css: ["Fragile", "Breaks when the page structure changes."],
+    // App surfaces (ADR 01271).
+    elementId: ["Recommended", "Automation IDs exist for testing and rarely change."],
+    elementAria: ["Good", "The accessible name screen readers announce."],
+    elementText: ["Readable", "Breaks when the wording changes. A docs test often wants that."],
+    accessibilityId: ["Good", "The accessibility ID the driver finds directly."],
+    xpath: ["Fragile", "Breaks when the window's layout changes."],
   };
   const order = Object.keys(RANK);
   const locators = (element.locators || [])
@@ -59,9 +68,17 @@ export interface InspectorAction {
 export function actionsFor(
   element: PickedElement | null,
   locator: Record<string, any> | null,
-  extras: { url?: string; target?: Record<string, any> } = {}
+  extras: { url?: string; target?: Record<string, any>; surface?: "app" | "browser" } = {}
 ): { name: string; actions: InspectorAction[] }[] {
   const L = { ...(locator || {}) };
+  const app = extras.surface === "app";
+  // App elements carry a role instead of `field`.
+  const field = !!(
+    element &&
+    (element.field ||
+      /^(edit|textbox|searchbox)$|textfield|textview|edittext|searchfield/i.test(element.role || ""))
+  );
+  const BROWSER_ONLY = /^(goTo|checkLink|runBrowserScript|saveCookie|loadCookie|mockRequest|saveState|loadState|upload|dragAndDrop)$/;
   const text = ((element && element.text) || "").trim();
   const slug =
     (text || (element && element.tag) || "element")
@@ -89,13 +106,13 @@ export function actionsFor(
     [
       "Act on it",
       [
-        ["click", "click", "Click it", "Does what a reader does.", { click: L }, { el: true, rec: !(element && element.field) }],
+        ["click", "click", "Click it", "Does what a reader does.", { click: L }, { el: true, rec: !field }],
         ["rightClick", "click", "Right-click it", "Opens the element's context menu.", { click: { ...L, button: "right" } }, { el: true }],
         ["hold", "click", "Press and hold", "Holds the mouse button down for one second.", { click: { ...L, duration: 1000 } }, { el: true }],
         ["dragAndDrop", "dragAndDrop", "Drag it to another element", "Drags it and drops it on a second element you pick.", extras.target ? { dragAndDrop: { source: L, target: { ...extras.target } } } : null, { el: true, needs: extras.target ? undefined : "target" }],
         ["scrollTo", "find", "Scroll to it", "Brings it into view and moves the cursor there.", { find: { ...L, moveTo: true } }, { el: true }],
         ["swipe", "swipe", "Swipe the page", "Scrolls like a finger on a touch screen.", { swipe: "up" }],
-        ["type", "type", "Type into it", "Types the field's current value. Change `keys` to what the docs tell readers to type.", element && element.field ? { type: { keys: element.value || "text", ...L } } : "Text fields only.", { el: true, rec: !!(element && element.field) }],
+        ["type", "type", "Type into it", "Types the field's current value. Change `keys` to what the docs tell readers to type.", field ? { type: { keys: element!.value || (app && element!.text) || "text", ...L } } : "Text fields only.", { el: true, rec: field }],
         ["upload", "upload", "Upload a file", "Sets the file input's files without opening the file dialog.", isFile ? { upload: { ...L, path: "file.pdf" } } : "File inputs only.", { el: true }],
       ],
     ],
@@ -144,7 +161,8 @@ export function actionsFor(
     name,
     actions: rows.map(([id, action, title, why, built, flags = {}]) => {
       const out: InspectorAction = { id, action, title, why, step: null };
-      if (flags.el && !element) out.unavailable = "Pick an element first.";
+      if (app && BROWSER_ONLY.test(id)) out.unavailable = "Browser pages only.";
+      else if (flags.el && !element) out.unavailable = "Pick an element first.";
       else if (typeof built === "string") out.unavailable = built;
       else {
         out.step = built;
