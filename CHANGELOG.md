@@ -1,3 +1,25 @@
+## [5.13.2](https://github.com/doc-detective/doc-detective/compare/v5.13.1...v5.13.2) (2026-12-11)
+
+### Bug Fixes
+
+* **apps:** never close or restart an app the run didn't launch ([423bbd4](https://github.com/doc-detective/doc-detective/commit/423bbd4e8808881eb4471df7fb67bbeb483fad5a))
+* **container:** keep Windows build errors intact, and test bash offline ([76d31ef](https://github.com/doc-detective/doc-detective/commit/76d31ef34759b0a09cbf36ccc6477ccfac9ac6fe))
+* **container:** keep Windows build errors intact, and test bash offline ([1875f8c](https://github.com/doc-detective/doc-detective/commit/1875f8c5028b6fddb8cb17d15f94398da4598772))
+* **container:** keep Windows build errors intact, and test bash offline ([82a3eb4](https://github.com/doc-detective/doc-detective/commit/82a3eb40e2a4a94dc94434bef6f6918610f8a45b))
+* **container:** keep Windows build errors intact, and test bash offline ([50d4465](https://github.com/doc-detective/doc-detective/commit/50d4465130ebefc5bff38fef0d6d232d77653978))
+* **container:** keep Windows build errors intact, and test bash offline ([50d605c](https://github.com/doc-detective/doc-detective/commit/50d605c2f9586f9fb97410e03a3cea42c8331434))
+* **container:** keep Windows build errors intact, and test bash offline ([5aa2d62](https://github.com/doc-detective/doc-detective/commit/5aa2d6216947f47453db4d51758489e3e7cbcc43))
+* **routing:** bind guard variables as data, not expression source ([8d1557c](https://github.com/doc-detective/doc-detective/commit/8d1557cf97baa9f56d453055787bfc6ff7852db5))
+* **routing:** substitute environment variables in guard conditions ([2552d5e](https://github.com/doc-detective/doc-detective/commit/2552d5e9e7d382d0aa96373d26d2c46e1b5d4065))
+* **surfaces:** keep attach caps when driverOptions nest them in appium:options ([0922a3a](https://github.com/doc-detective/doc-detective/commit/0922a3af57b47c39ea4e2bb6d5ab9fb66d010eac))
+* **surfaces:** keep the macOS attach caps when driverOptions override them ([4ba0c2f](https://github.com/doc-detective/doc-detective/commit/4ba0c2f60ac5a217cfbb7291f45fd15380db9fba))
+* **surfaces:** keep the Windows idle timeout off when driverOptions set one ([1e9308c](https://github.com/doc-detective/doc-detective/commit/1e9308cffb9ed94b091ccca7835ed7aac2ce518c))
+* **surfaces:** stop Appium's idle timeout from closing an attached window ([0b4a087](https://github.com/doc-detective/doc-detective/commit/0b4a08755bcd8c918992d0c310c0eb41f8f44db6))
+
+### Reverts
+
+* keep [#1185](https://github.com/doc-detective/doc-detective/issues/1185) out of main until the recorder branch lands ([dffe22b](https://github.com/doc-detective/doc-detective/commit/dffe22b01d309e9da16b415e4294ee6bbe26665f))
+
 ## [5.13.1](https://github.com/doc-detective/doc-detective/compare/v5.13.0...v5.13.1) (2026-12-10)
 
 ### Bug Fixes

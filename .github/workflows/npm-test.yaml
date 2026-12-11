@@ -12,6 +12,10 @@ on:
       - opened
       - reopened
       - synchronize
+      # A ci:* label adds platforms to the gate (ADR 01269), so a label change
+      # re-runs it. Other labels are ignored below.
+      - labeled
+      - unlabeled
     # NO `paths:` filter, deliberately. Four of this workflow's checks are
     # REQUIRED by the `main` ruleset, and a path-filtered workflow never reports
     # them at all — so a docs-only PR sat at "blocked" with nothing failing and
@@ -19,8 +23,11 @@ on:
     # which decides whether there is anything to exercise. See ADR 01103.
   workflow_dispatch:
 
+# A label event for a label that isn't ci:* can't change what runs. It gets a
+# concurrency group of its own, so it doesn't cancel the run in progress, and
+# its `changes` job skips, so it reports nothing (ADR 01269).
 concurrency:
-  group: test-${{ github.head_ref || github.ref }}
+  group: test-${{ github.head_ref || github.ref }}${{ (github.event.action == 'labeled' || github.event.action == 'unlabeled') && !startsWith(github.event.label.name, 'ci:') && format('-ignored-{0}', github.run_id) || '' }}
   cancel-in-progress: true
 
 permissions:
@@ -38,12 +45,21 @@ jobs:
   # Fails safe exactly like the fixture selector: no PR context, a `gh api`
   # blip, or an unreadable list all mean RUN the matrix. Under-running is a
   # correctness risk; over-running only costs time.
+  #
+  # It also picks the platforms (ADR 01269): Ubuntu, plus what the PR's ci:*
+  # labels and platform-named paths opt in to, and hands the test matrix the
+  # file list it selects tests from.
   changes:
     name: Detect code changes
+    if: ${{ !((github.event.action == 'labeled' || github.event.action == 'unlabeled') && !startsWith(github.event.label.name, 'ci:')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
       code: ${{ steps.decide.outputs.code }}
+      oses: ${{ steps.decide.outputs.oses }}
+      ios: ${{ steps.decide.outputs.ios }}
+      android: ${{ steps.decide.outputs.android }}
+      files: ${{ steps.decide.outputs.files }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -54,8 +70,15 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           PR: ${{ github.event.pull_request.number }}
+          LABELS: ${{ join(github.event.pull_request.labels.*.name, ',') }}
         run: |
           code=true
+          # Fail-safe platform scope: every OS and both mobile leg sets, and no
+          # file list, which runs every test.
+          oses='["ubuntu-latest","windows-latest","macos-latest"]'
+          ios=true
+          android=true
+          selectable=''
           # One LINE PER API RECORD, tab-separating the new path from the old one
           # (`@tsv`, with an empty second field when there was no rename). The
           # record count and the path list are different things and both matter:
@@ -88,7 +111,13 @@ jobs:
               if [ "${got:-0}" -lt "$expected" ]; then
                 echo "list looks truncated; running the matrix"
               else
-                code=$(printf '%s\n' "$files" | node scripts/select-test-matrix.cjs || echo true)
+                if decision=$(printf '%s\n' "$files" | node scripts/select-test-matrix.cjs --json); then
+                  code=$(printf '%s' "$decision" | jq -r '.code')
+                  oses=$(printf '%s' "$decision" | jq -c '.oses')
+                  ios=$(printf '%s' "$decision" | jq -r '.ios')
+                  android=$(printf '%s' "$decision" | jq -r '.android')
+                  selectable=$files
+                fi
               fi
             else
               echo "could not read changed_files; running the matrix"
@@ -99,6 +128,20 @@ jobs:
           [ "$code" = "false" ] || code=true
           echo "code paths changed: $code"
           echo "code=$code" >> "$GITHUB_OUTPUT"
+          # Anything unexpected keeps every platform on.
+          printf '%s' "$oses" | jq -e 'type == "array" and length > 0' > /dev/null 2>&1 \
+            || oses='["ubuntu-latest","windows-latest","macos-latest"]'
+          [ "$ios" = "false" ] || ios=true
+          [ "$android" = "false" ] || android=true
+          echo "platforms: $oses ios=$ios android=$android"
+          echo "oses=$oses" >> "$GITHUB_OUTPUT"
+          echo "ios=$ios" >> "$GITHUB_OUTPUT"
+          echo "android=$android" >> "$GITHUB_OUTPUT"
+          # The file list for per-file test selection, only when it was read
+          # completely and is short enough to pass along. Empty runs every test.
+          count=$(printf '%s\n' "$selectable" | grep -c '[^[:space:]]' || true)
+          [ "${count:-0}" -le 300 ] || selectable=''
+          { echo 'files<<EOF_CHANGED_FILES'; printf '%s\n' "$selectable"; echo 'EOF_CHANGED_FILES'; } >> "$GITHUB_OUTPUT"
 
   # Smoke + unit/integration matrix (mocha) and the coverage ratchets. The bulk
   # of the *.spec.json fixtures no longer run here — see the `fixtures` job.
@@ -112,12 +155,19 @@ jobs:
   # runs at all. That is the same permanent block ADR 01103 exists to fix, so the
   # fix must not reintroduce it through its own new dependency. When `changes`
   # did not succeed we cannot know what the PR touched, so the matrix runs.
+  #
+  # `needs.changes.result != 'skipped'`: an ignored label event skips
+  # `changes` on purpose (see concurrency), and must not run anything.
   test:
     needs: changes
-    if: ${{ !cancelled() }}
+    if: ${{ !cancelled() && needs.changes.result != 'skipped' }}
     uses: ./.github/workflows/test.yml
     with:
       run-matrix: ${{ needs.changes.result != 'success' || needs.changes.outputs.code == 'true' }}
+      # Ubuntu plus the opted-in OSes on a PR; every OS if `changes` failed.
+      oses: ${{ needs.changes.outputs.oses || '["ubuntu-latest","windows-latest","macos-latest"]' }}
+      full-suite: ${{ github.event_name != 'pull_request' }}
+      changed-files: ${{ needs.changes.outputs.files }}
     secrets:
       # Only forward HERETTO_* on trusted contexts (manual dispatch). PR
       # runs — especially from forks — receive empty strings, so the
@@ -137,5 +187,10 @@ jobs:
   # without it a docs typo would fan out every bundle, Android and iOS included.
   fixtures:
     needs: changes
-    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.code == 'true') }}
+    if: ${{ !cancelled() && needs.changes.result != 'skipped' && (needs.changes.result != 'success' || needs.changes.outputs.code == 'true') }}
     uses: ./.github/workflows/fixtures.yml
+    with:
+      oses: ${{ needs.changes.outputs.oses || '["ubuntu-latest","windows-latest","macos-latest"]' }}
+      ios: ${{ needs.changes.outputs.ios != 'false' }}
+      android: ${{ needs.changes.outputs.android != 'false' }}
+      split: ${{ github.event_name == 'pull_request' }}

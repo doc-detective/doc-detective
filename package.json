@@ -1,6 +1,6 @@
 {
   "name": "doc-detective",
-  "version": "5.13.1",
+  "version": "5.13.2",
   "description": "Treat doc content as testable assertions to validate doc accuracy and product UX.",
   "workspaces": [
     "src/common"
@@ -126,7 +126,7 @@
     "geckodriver": "8.0.0",
     "pixelmatch": "8.0.0",
     "pngjs": "7.0.0",
-    "proxy-agent": "8.0.2",
+    "proxy-agent": "8.0.3",
     "sharp": "0.35.5",
     "webdriverio": "10.2.0"
   },
