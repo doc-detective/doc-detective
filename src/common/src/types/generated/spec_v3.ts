@@ -17226,6 +17226,10 @@ export interface Specification {
    */
   resultDescription?: string;
   /**
+   * The shard that ran this spec, in results that `doc-detective merge` combined. Absent from a single run. System-populated.
+   */
+  shardIndex?: number;
+  /**
    * Total time this specification's tests took, in milliseconds: the sum of the per-test durations. A sum rather than a wall-clock span, because this spec's contexts share a concurrent pool with every other spec's. Present only in test results. System-populated.
    */
   durationMs?: number;

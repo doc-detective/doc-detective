@@ -128,6 +128,30 @@
         }
       }
     },
+    "shards": {
+      "type": "object",
+      "description": "The shard set that `doc-detective merge` combined into this report. Absent from a single run. System-populated.",
+      "readOnly": true,
+      "additionalProperties": false,
+      "required": ["total", "merged", "runSpecs"],
+      "properties": {
+        "total": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "The number of shards in the set."
+        },
+        "merged": {
+          "type": "array",
+          "description": "The indexes of the merged shards, in order.",
+          "items": { "type": "integer", "minimum": 1 }
+        },
+        "runSpecs": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Main-phase specs in the whole run, across all shards."
+        }
+      }
+    },
     "warm": {
       "type": "object",
       "description": "Results of the run's inline warm phase — the always-on, best-effort provisioning pass (dependency installs, device boots, session probes) performed between test resolution and test execution. A failed task never gates the run; the per-context paths retry or skip with their normal semantics. Absent when the run ended before the phase (for example, when no specs matched). System-populated.",

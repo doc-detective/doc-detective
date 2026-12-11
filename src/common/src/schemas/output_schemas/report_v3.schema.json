@@ -2212,6 +2212,12 @@
                 "description": "Why this spec had its outcome. Doc Detective populates it. You never set it yourself.",
                 "readOnly": true
               },
+              "shardIndex": {
+                "type": "integer",
+                "minimum": 1,
+                "description": "The shard that ran this spec, in results that `doc-detective merge` combined. Absent from a single run. System-populated.",
+                "readOnly": true
+              },
               "durationMs": {
                 "type": "integer",
                 "minimum": 0,
@@ -148813,6 +148819,37 @@
           "type": "integer",
           "minimum": 0,
           "description": "Main-phase specs in the whole filtered run, across all shards."
+        }
+      }
+    },
+    "shards": {
+      "type": "object",
+      "description": "The shard set that `doc-detective merge` combined into this report. Absent from a single run. System-populated.",
+      "readOnly": true,
+      "additionalProperties": false,
+      "required": [
+        "total",
+        "merged",
+        "runSpecs"
+      ],
+      "properties": {
+        "total": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "The number of shards in the set."
+        },
+        "merged": {
+          "type": "array",
+          "description": "The indexes of the merged shards, in order.",
+          "items": {
+            "type": "integer",
+            "minimum": 1
+          }
+        },
+        "runSpecs": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Main-phase specs in the whole run, across all shards."
         }
       }
     },

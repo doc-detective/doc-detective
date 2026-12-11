@@ -8375,6 +8375,11 @@
           "type": "string",
           "readOnly": true
         },
+        "shardIndex": {
+          "type": "integer",
+          "minimum": 1,
+          "readOnly": true
+        },
         "durationMs": {
           "type": "integer",
           "minimum": 0,
@@ -8541,6 +8546,33 @@
             "specs": {
               "type": "integer",
               "minimum": 0
+            },
+            "runSpecs": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        },
+        "shards": {
+          "type": "object",
+          "readOnly": true,
+          "additionalProperties": false,
+          "required": [
+            "total",
+            "merged",
+            "runSpecs"
+          ],
+          "properties": {
+            "total": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "merged": {
+              "type": "array",
+              "items": {
+                "type": "integer",
+                "minimum": 1
+              }
             },
             "runSpecs": {
               "type": "integer",
@@ -17918,6 +17950,11 @@
           "type": "string",
           "readOnly": true
         },
+        "shardIndex": {
+          "type": "integer",
+          "minimum": 1,
+          "readOnly": true
+        },
         "durationMs": {
           "type": "integer",
           "minimum": 0,
@@ -18081,6 +18118,33 @@
             "specs": {
               "type": "integer",
               "minimum": 0
+            },
+            "runSpecs": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        },
+        "shards": {
+          "type": "object",
+          "readOnly": true,
+          "additionalProperties": false,
+          "required": [
+            "total",
+            "merged",
+            "runSpecs"
+          ],
+          "properties": {
+            "total": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "merged": {
+              "type": "array",
+              "items": {
+                "type": "integer",
+                "minimum": 1
+              }
             },
             "runSpecs": {
               "type": "integer",

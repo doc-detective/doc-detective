@@ -936,6 +936,28 @@ import { schemas } from "../dist/index.js";
         }
       });
 
+      it("should validate a merged report_v3 with `shards` and per-spec `shardIndex`, and reject malformed ones", function () {
+        const counts = { pass: 1, fail: 0, warning: 0, skipped: 0 };
+        const summary = { specs: counts, tests: counts, contexts: counts, steps: counts };
+        const spec = (shardIndex) => ({
+          specId: "a",
+          shardIndex,
+          tests: [{ testId: "t", steps: [{ runShell: "echo ok" }] }],
+        });
+        const ok = validate({
+          schemaKey: "report_v3",
+          object: { shards: { total: 2, merged: [1, 2], runSpecs: 2 }, summary, specs: [spec(1)] },
+        });
+        expect(ok.valid, ok.errors).to.be.true;
+
+        for (const shards of [{ total: 2, merged: ["x"], runSpecs: 2 }, { total: 2 }, { total: 0, merged: [], runSpecs: 0 }]) {
+          const bad = validate({ schemaKey: "report_v3", object: { shards, summary, specs: [] } });
+          expect(bad.valid, `shards: ${JSON.stringify(shards)}`).to.be.false;
+        }
+        const badIndex = validate({ schemaKey: "report_v3", object: { summary, specs: [spec(0)] } });
+        expect(badIndex.valid, "shardIndex: 0").to.be.false;
+      });
+
       it("should validate a config_v3 object with dryRun set", function () {
         const result = validate({
           schemaKey: "config_v3",

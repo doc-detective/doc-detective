@@ -17277,6 +17277,23 @@ export interface Report {
     runSpecs: number;
   };
   /**
+   * The shard set that `doc-detective merge` combined into this report. Absent from a single run. System-populated.
+   */
+  shards?: {
+    /**
+     * The number of shards in the set.
+     */
+    total: number;
+    /**
+     * The indexes of the merged shards, in order.
+     */
+    merged: number[];
+    /**
+     * Main-phase specs in the whole run, across all shards.
+     */
+    runSpecs: number;
+  };
+  /**
    * Results of the run's inline warm phase — the always-on, best-effort provisioning pass (dependency installs, device boots, session probes) performed between test resolution and test execution. A failed task never gates the run; the per-context paths retry or skip with their normal semantics. Absent when the run ended before the phase (for example, when no specs matched). System-populated.
    */
   warm?: {
@@ -17424,6 +17441,10 @@ export interface Specification {
    * Why this spec had its outcome. Doc Detective populates it. You never set it yourself.
    */
   resultDescription?: string;
+  /**
+   * The shard that ran this spec, in results that `doc-detective merge` combined. Absent from a single run. System-populated.
+   */
+  shardIndex?: number;
   /**
    * Total time this specification's tests took, in milliseconds: the sum of the per-test durations. A sum rather than a wall-clock span, because this spec's contexts share a concurrent pool with every other spec's. Present only in test results. System-populated.
    */
