@@ -21,7 +21,11 @@ export interface WindowsCapture {
   setWindows(handles: number[]): void;
   pause(): void;
   resume(): void;
-  /** Asks the helper to exit, kills it after `stopTimeoutMs`, and resolves once it's gone. */
+  /**
+   * Asks the helper to exit, kills it once it has written nothing for `stopTimeoutMs`, and
+   * resolves once it's gone. Stop queues behind the helper's pending events, so a helper still
+   * writing them is draining, not hung.
+   */
   stop(): Promise<void>;
 }
 
@@ -34,7 +38,7 @@ export function startWindowsCapture({
   handles,
   onEvent,
   spawn = nodeSpawn as any,
-  stopTimeoutMs = 5000,
+  stopTimeoutMs = 15000,
 }: {
   handles: number[];
   onEvent: (event: HelperEvent) => void;
@@ -72,7 +76,13 @@ export function startWindowsCapture({
   };
 
   child.stdin?.on("error", () => {}); // EPIPE after a crash; the exit reports it
+  let killTimer: NodeJS.Timeout | undefined;
+  const armKill = () => {
+    clearTimeout(killTimer);
+    killTimer = setTimeout(() => child.kill(), stopTimeoutMs);
+  };
   readline.createInterface({ input: child.stdout! }).on("line", (line) => {
+    if (stopping && !gone) armKill();
     let event: any;
     try {
       event = JSON.parse(line);
@@ -109,9 +119,9 @@ export function startWindowsCapture({
       stopping = true;
       send({ command: "stop" });
       child.stdin?.end();
-      const timer = setTimeout(() => child.kill(), stopTimeoutMs);
+      armKill();
       await exited;
-      clearTimeout(timer);
+      clearTimeout(killTimer);
     },
   };
 }

@@ -85,6 +85,23 @@ describe("native Windows capture (ADR 01272)", function () {
     assert.deepEqual(events, [], "a requested stop isn't an error");
   });
 
+  // A busy runner leaves the helper seconds behind (slow click lookups); the stop command queues
+  // after those events, so a helper still writing them is draining, not hung.
+  it("lets a helper that is still writing queued events finish before it stops", async function () {
+    const f = fakeSpawn();
+    const events = [];
+    const cap = startWindowsCapture({ handles: [1], onEvent: (e) => events.push(e), spawn: f.spawn, stopTimeoutMs: 150 });
+    const stopped = cap.stop();
+    for (let i = 0; i < 6; i++) {
+      await new Promise((r) => setTimeout(r, 40));
+      f.child.line({ event: "click", x: i, y: 0, element: EL });
+    }
+    f.child.exit(0);
+    await stopped;
+    assert.equal(f.child.killed, false);
+    assert.equal(events.length, 6);
+  });
+
   it("kills a helper that ignores stop", async function () {
     const f = fakeSpawn();
     const cap = startWindowsCapture({ handles: [1], onEvent: () => {}, spawn: f.spawn, stopTimeoutMs: 30 });
