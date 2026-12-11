@@ -91,12 +91,13 @@ function generateSpecId(filePath: string) {
   // ID: credentials, query, and fragment can hold secrets, and the ID shows up
   // in reports and shard keys.
   if (/^https?:\/\//i.test(filePath)) {
-    let source = filePath;
+    let source: string;
     try {
       const url = new URL(filePath);
       source = `${url.protocol}//${url.host}${url.pathname}`;
     } catch {
-      source = filePath.replace(/[?#].*$/, "").replace(/^(https?:\/\/)[^/@]*@/i, "$1");
+      const cut = filePath.search(/[?#]/);
+      source = (cut === -1 ? filePath : filePath.slice(0, cut)).replace(/^(https?:\/\/)[^/@]*@/i, "$1");
     }
     return source.replace(/[^a-zA-Z0-9._\-\/]/g, "_");
   }
