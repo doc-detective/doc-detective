@@ -78,14 +78,14 @@ and is recorded here.
   source then still counts as a change. A field already seen keeps its earlier starting text. A
   password field's starting point is its length, as before, and a hint counts as empty.
 - **A field a tap moved focus to (6).** Such a field is first seen in a page source after the tap.
-  The recorder already sees taps on the on-screen keyboard, and drops them as steps. When the
-  keyboard was tapped since the last tap that wasn't on it, the field's text in that first page
-  source is typing that landed first, so its starting text is empty (a password's, zero).
+  The recorder already sees taps on the on-screen keyboard, and drops them as steps. Say the
+  keyboard was tapped since the last tap that wasn't on it. Then the field's text in that first
+  page source is typing that landed first. So its starting text is empty (a password's, zero).
   Otherwise its text there is its starting text, so a field that opens prefilled keeps it. A typed
   URL then records as one plain `type` step.
-  - Limit: typing that doesn't tap the keyboard, such as `adb shell input text`, gives no signal,
-    and its step keeps the delete keys. So does a prefilled field the user appended to before its
-    first page source came back: its step types the whole text, without clearing the prefill.
+  - Limit: typing that doesn't tap the keyboard, such as `adb shell input text`, gives no signal.
+    Its step keeps the delete keys. So does a prefilled field the user appended to before its
+    first page source came back. Its step types the whole text, without clearing the prefill.
   - Rejected: reading the focused element straight from the driver right after each tap. Each
     UiAutomator2 request waits for the screen to go idle, which Chrome's blinking caret delays, and
     the server serves one request at a time. On the emulator the reads queued the recorder's page
@@ -130,8 +130,8 @@ and is recorded here.
 - `test/native-android.test.js`: a drag up and a drag left become `swipe` events with direction and
   distance. A drag from the keyboard is dropped. Typing that's already in the field in the first
   page source after the tap still reports, with `before: 0`.
-- `test/native-android.test.js`: a field a tap moved focus to, first seen with text in it, starts
-  empty when the keyboard was tapped in between, and keeps that text as its start when it wasn't.
+- `test/native-android.test.js`: a field a tap moved focus to is first seen with text in it. It
+  starts empty when the keyboard was tapped in between. When it wasn't, that text is its start.
 - `test/recorder-steps.test.js` and `test/recorder-native-events.test.js`: a swipe event becomes a
   directional swipe step, with the surface when asked, and ends the open `type` step.
 - `test/recorder-page-e2e.test.js`: the held-back click shows as `In progress: Click “Sign in”` and
