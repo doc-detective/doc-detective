@@ -97,6 +97,20 @@ describe("describePage end to end", function () {
     }
   });
 
+  // Appium logs every command. Unread, its output fills the pipe and Appium
+  // stops answering, a hundred or so commands in.
+  it("keeps answering after hundreds of WebDriver commands", async function () {
+    this.timeout(120000);
+    this.retries(0);
+    const { runner, cleanup } = await getRunner({ headless: true });
+    try {
+      await runner.url(`data:text/html,${encodeURIComponent("<title>t</title><p>x</p>")}`);
+      for (let i = 0; i < 400; i++) assert.equal(await runner.getTitle(), "t");
+    } finally {
+      await cleanup();
+    }
+  });
+
   // ADR 01271's password amendment: the step types the real keys; the test keeps record's variable.
   it("types into a password field but keeps a variable in the test", async function () {
     const { createEngine } = await import("../dist/recorder/inspect/engine.js");
