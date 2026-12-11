@@ -1915,6 +1915,12 @@
       "description": "Why this spec had its outcome. Doc Detective populates it. You never set it yourself.",
       "readOnly": true
     },
+    "shardIndex": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "The shard that ran this spec, in results that `doc-detective merge` combined. Absent from a single run. System-populated.",
+      "readOnly": true
+    },
     "durationMs": {
       "type": "integer",
       "minimum": 0,
