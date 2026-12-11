@@ -1715,7 +1715,7 @@ describe("selectShard (ADR 01275)", function () {
         const slices = [];
         for (let index = 1; index <= total; index++) {
           const result = selectShard(specs, { index, total });
-          expect(result.slice).to.equal(result.specs.length);
+          expect(result.mainCount).to.equal(result.specs.length);
           expect(result.runSpecs).to.equal(n);
           slices.push(ids(result.specs));
         }
@@ -1761,12 +1761,12 @@ describe("selectShard (ADR 01275)", function () {
       { specId: "teardown", _phase: "afterAll" },
     ];
     for (let index = 1; index <= 5; index++) {
-      const { specs: out, slice, runSpecs } = selectShard(specs, { index, total: 5 });
+      const { specs: out, mainCount, runSpecs } = selectShard(specs, { index, total: 5 });
       expect(out.map((s) => s.specId)).to.include.members(["setup", "legacy", "teardown"]);
       expect(out[0].specId).to.equal("setup");
       expect(out[out.length - 1].specId).to.equal("teardown");
       expect(runSpecs).to.equal(3);
-      expect(slice).to.equal(index <= 3 ? 1 : 0);
+      expect(mainCount).to.equal(index <= 3 ? 1 : 0);
     }
   });
 });

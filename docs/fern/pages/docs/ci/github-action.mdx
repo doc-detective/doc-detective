@@ -314,7 +314,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24
-      - run: npx doc-detective --shard ${{ matrix.shard }}/4 --output results/shard-${{ matrix.shard }}.json
+      - run: npx doc-detective@latest --shard ${{ matrix.shard }}/4 --output results/shard-${{ matrix.shard }}.json
       - uses: actions/upload-artifact@v4
         if: always()
         with:
