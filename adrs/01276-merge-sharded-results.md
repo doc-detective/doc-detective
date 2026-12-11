@@ -55,6 +55,8 @@ and a network path between CI jobs.
      (`specs: 0`) is valid.
    * Every `summary` count, and every `comparison.summary` count, is a whole number of 0 or more. A
      missing or `null` count is 0.
+   * Each file's `specs` holds at least as many specs as its `shard.specKeys` names. Setup and
+     teardown specs can make it longer, never shorter. Its `shard.specs` equals that key count.
    * All files agree on `total`, and on `runKey`, so they come from one run. `runKey` covers the
      run's main specs, by source and `specId`, and each spec file's content.
    * Each index 1 to `total` appears exactly once.
@@ -63,6 +65,8 @@ and a network path between CI jobs.
      different specs.
    * The hash of all the shards' `[key, digest]` pairs, sorted, equals `runKey`. So together the
      shards ran exactly the run's main specs, with the same content.
+   * Every file's `shard.runSpecs` equals the shards' combined key count, which the merged
+     `runSpecs` reports.
 
    `merge` doesn't compare configurations: no part of `runKey` comes from the config. Run every
    shard with the same config.
@@ -85,8 +89,11 @@ and a network path between CI jobs.
      and `runSpecs` counts the run's main specs.
    * `comparison`: when every shard compared against the same earlier run, the summaries are summed
      and `previous` kept. "Same" means one non-empty `comparison.previous.runId` that every shard
-     shares. Otherwise it's left out, with a warning. Comparing per shard is already correct, because a comparison only looks at
-     the contexts the current report holds.
+     shares. Otherwise it's left out, with a warning. Comparing per shard is mostly correct, because a
+     comparison only looks at the contexts the current report holds. The exception is a key that
+     runs on every shard, such as a setup spec's: one shard can count it `fixed` while another
+     fails it. As `compareRuns` does within one run, a key that failed anywhere isn't fixed. Its
+     `failureStatus` is cleared, and the merged `fixed` count drops by one for each.
    * `warm` is left out. It describes each machine's provisioning, not the run.
 4. **Output and exit.** The merged report goes through the same steps as a finished run: the
    configured reporters, `--output`, the verdict line, and `runExitCode`. Reporters name its files
@@ -137,6 +144,9 @@ does for ``Couldn't start the run``.
 | `runKey` differs | stderr | ``Couldn't merge results: `<abs a>` and `<abs b>` come from different runs (different specs or checkout).`` | `2` |
 | A spec in two shards | stderr | ``Couldn't merge results: spec `<source>#<specId>` ran in shards 1 and 3.`` The key names the spec's `specId` and its file. | `2` |
 | Specs don't add up to the run | stderr | ``Couldn't merge results: the shards' specs don't add up to their run. Merge every shard's results from the same run.`` | `2` |
+| A file holds fewer specs than its keys | stderr | ``Couldn't merge results: `<abs path>` holds 1 spec, but its `shard.specKeys` names 2.`` | `2` |
+| `shard.specs` isn't the key count | stderr | ``Couldn't merge results: `<abs path>` reports `shard.specs` of 3, but its `shard.specKeys` has 2.`` | `2` |
+| `shard.runSpecs` isn't the run's key count | stderr | ``Couldn't merge results: `<abs path>` reports `shard.runSpecs` of 6, but the shards' `shard.specKeys` add up to 5.`` | `2` |
 | Comparisons differ, or some shards didn't compare | stderr | ``Warning: the shards' comparisons can't be combined, because they compared against different earlier runs or none, so the merged results have no comparison.`` Shown at `-l error` too, because under `--fail-on new` it explains the gate. | per results |
 
 #### Output
