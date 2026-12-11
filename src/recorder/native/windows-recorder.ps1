@@ -125,17 +125,34 @@ public static class DocDetectiveWindowsRecorder {
   static void Loop() {
     foreach (var it in queue.GetConsumingEnumerable()) {
       if (it.Kind == "stop") return;
-      if (it.Kind == "cmd") { if (Command(it.Cmd)) return; continue; }
+      if (it.Kind == "cmd") { var stop = Command(it.Cmd); Trace(it, null); if (stop) return; continue; }
+      string error = null;
       try {
         if (it.Kind == "click") OnClick(it.X, it.Y);
         else if (it.Kind == "key") OnKey(it.Key);
         else if (it.Kind == "focus") OnFocus(it.El, it.Value);
         else if (it.Kind == "change") OnChange(it.El);
-      } catch (ElementNotAvailableException) {
-      } catch (COMException) {
-      } catch (InvalidOperationException) {
+      } catch (ElementNotAvailableException e) { error = e.GetType().Name;
+      } catch (COMException e) { error = e.GetType().Name;
+      } catch (InvalidOperationException e) { error = e.GetType().Name;
       }
+      Trace(it, error);
     }
+  }
+
+  // Debugging aid, not a feature: with DOC_DETECTIVE_RECORDER_TRACE set, each queue item and the
+  // state after it go out as a `trace` event, which `record --app` appends to that file.
+  static readonly bool tracing = !string.IsNullOrEmpty(Environment.GetEnvironmentVariable("DOC_DETECTIVE_RECORDER_TRACE"));
+  static void Trace(Item it, string error) {
+    if (!tracing) return;
+    var d = Obj("event", "trace", "kind", it.Kind, "x", it.X, "y", it.Y, "key", it.Key, "eventValue", it.Value,
+      "cmd", it.Cmd, "error", error, "paused", paused, "windows", new List<long>(windows), "focused", focused != null,
+      "lastValue", lastValue, "focusLength", focusLength);
+    try {
+      if (it.El != null) { d["element"] = Describe(it.El); d["inSurface"] = InSurface(it.El); }
+      if (focused != null) d["focusedElement"] = Describe(focused);
+    } catch (Exception e) { d["traceError"] = e.GetType().Name; }
+    Emit(d);
   }
 
   // Returns true on stop.

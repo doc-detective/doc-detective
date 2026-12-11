@@ -34,7 +34,15 @@ const cases = {
   async windows() {
     const charmap = path.join(process.env.SystemRoot || "C:\\Windows", "System32", "charmap.exe");
     const since = Date.now();
-    const child = spawn(process.execPath, [bin, "record", "--app", charmap, "--yes", "-o", output], { cwd: dir });
+    // The recorder's trace (see record.ts), printed below when a check fails.
+    const traceFile = path.join(dir, "trace.jsonl");
+    const child = spawn(process.execPath, [bin, "record", "--app", charmap, "--yes", "-o", output], {
+      cwd: dir,
+      env: { ...process.env, DOC_DETECTIVE_RECORDER_TRACE: traceFile },
+    });
+    process.on("exit", () => {
+      if (failed && fs.existsSync(traceFile)) console.log(`Recorder trace:\n${fs.readFileSync(traceFile, "utf8")}`);
+    });
     let stderr = "";
     let stdout = "";
     child.stdout.on("data", (c) => (stdout += c));

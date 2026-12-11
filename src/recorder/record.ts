@@ -62,6 +62,17 @@ interface RecordDeps {
   windowsPollMs?: number;
 }
 
+// Debugging aid, not a feature: with DOC_DETECTIVE_RECORDER_TRACE=<file>, `record --app` appends
+// each raw helper event, conversion result, window-handle update, and pause or resume to that
+// file as JSON lines. The Windows helper adds a `trace` event per queue item.
+const trace = (entry: object) => {
+  const file = process.env.DOC_DETECTIVE_RECORDER_TRACE;
+  if (!file) return;
+  try {
+    fs.appendFileSync(file, JSON.stringify({ at: Date.now(), ...entry }) + "\n");
+  } catch {}
+};
+
 const UNSUPPORTED = "Couldn't start recording: recording an app works on Windows and on Android emulators.";
 
 /**
@@ -286,11 +297,12 @@ async function recordApp(args: RecordArgv & { app: string }, output: string, dep
     handle: async (request: any) => {
       if (request?.op !== "do" && request?.op !== "start") return session.handle(request);
       busy++;
+      trace({ pause: request.op });
       capture?.pause();
       try {
         return await session.handle(request);
       } finally {
-        if (!--busy) capture?.resume();
+        if (!--busy) trace({ resume: true }), capture?.resume();
       }
     },
   };
@@ -352,6 +364,7 @@ async function recordApp(args: RecordArgv & { app: string }, output: string, dep
     let failure = "";
     let helperStopped = false;
     const onEvent = (event: HelperEvent) => {
+      trace({ helper: event });
       if (event.event === "ready") return void (ready = true);
       if (event.event === "error") return void (ready ? (helperStopped = true) : (failure ||= event.message));
       if (event.event === "elevated")
@@ -359,7 +372,8 @@ async function recordApp(args: RecordArgv & { app: string }, output: string, dep
           `Couldn't record clicks in \`${event.window}\`: it runs as administrator and Doc Detective doesn't. Run the terminal as administrator to record it.`
         );
       converting = converting.then(async () => {
-        const converted = await convert(event).catch(() => null);
+        const converted = await convert(event).catch((error) => (trace({ convertError: String(error?.stack ?? error) }), null));
+        trace({ converted });
         if (converted) take(converted);
       });
     };
@@ -402,6 +416,7 @@ async function recordApp(args: RecordArgv & { app: string }, output: string, dep
       }
     };
     let handles = JSON.stringify(target.handles ?? []);
+    trace({ target });
     let checked = Date.now();
     let unreadable = 0; // window checks failed in a row
     let windowsLost = false;
@@ -419,17 +434,20 @@ async function recordApp(args: RecordArgv & { app: string }, output: string, dep
         if (now && !now.length) break; // The app closed.
         if (now && JSON.stringify(now) !== handles) {
           handles = JSON.stringify(now);
+          trace({ setWindows: now });
           capture?.setWindows?.(now);
         }
       }
       await sleep(deps.pollMs ?? 250);
     }
+    trace({ stopped, helperStopped, windowsLost });
     if (windowsLost) deps.diag(`Couldn't keep recording \`${args.app}\`: its windows couldn't be read. The steps so far are kept.`);
     if (helperStopped) deps.diag(`Couldn't keep recording \`${args.app}\`: the recorder stopped. The steps so far are kept.`);
     editor?.stop();
     await capture?.stop();
     capture = null;
     await converting;
+    trace({ events });
 
     const kept = await session.handle({ op: "steps" });
     const spec = editorSpec ||
