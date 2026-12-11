@@ -24,6 +24,31 @@ name: Fixture Matrix
 
 on:
   workflow_call:
+    # Platform scope (ADR 01269). The defaults are the full grid, so
+    # release.yml, which passes no inputs, keeps every leg before publish.
+    # npm-test.yaml narrows a pull request to Ubuntu plus what its labels and
+    # paths opt in to.
+    inputs:
+      oses:
+        description: JSON array of runner OSes to run legs on.
+        type: string
+        required: false
+        default: '["ubuntu-latest","windows-latest","macos-latest"]'
+      ios:
+        description: Run the macOS iOS legs.
+        type: boolean
+        required: false
+        default: true
+      android:
+        description: Run the Android KVM legs (still narrowed by ADR 01056).
+        type: boolean
+        required: false
+        default: true
+      split:
+        description: Run the general bundle as two legs per OS.
+        type: boolean
+        required: false
+        default: false
 
 permissions:
   contents: read
@@ -66,18 +91,29 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           PR: ${{ github.event.pull_request.number }}
+          OSES: ${{ inputs.oses }}
+          IOS: ${{ inputs.ios }}
+          ANDROID: ${{ inputs.android }}
+          SPLIT: ${{ inputs.split }}
         run: |
           iosLegs=''
           restLegs=''
           androidLegs=true
+          # Platform scope (ADR 01269). jq turns the JSON array into the
+          # selector's comma list; a bad value falls back to every OS.
+          oses=$(printf '%s' "$OSES" | jq -r 'join(",")' 2>/dev/null || echo '')
+          scope=(--oses "$oses")
+          [ "$IOS" = "false" ] && scope+=(--no-ios)
+          [ "$SPLIT" = "true" ] && scope+=(--split)
+          echo "platform scope: ${scope[*]}"
           # Only a PR context can narrow. `if files=$(...)` tolerates a non-zero
           # gh api (transient 5xx / rate limit) without tripping `set -e`, and
           # `timeout 120` makes a HANG fail-safe too (exit 124 → the full
           # matrix + legs on) instead of silently eating the job's 5-min budget.
           if [ -n "$PR" ] && files=$(timeout 120 gh api "repos/${{ github.repository }}/pulls/$PR/files?per_page=100" --paginate --jq '.[].filename'); then
             printf 'changed files:\n%s\n' "$files"
-            iosLegs=$(printf '%s\n' "$files" | node scripts/select-fixture-bundles.cjs --legs-ios || echo '')
-            restLegs=$(printf '%s\n' "$files" | node scripts/select-fixture-bundles.cjs --legs-rest || echo '')
+            iosLegs=$(printf '%s\n' "$files" | node scripts/select-fixture-bundles.cjs --legs-ios "${scope[@]}" || echo '')
+            restLegs=$(printf '%s\n' "$files" | node scripts/select-fixture-bundles.cjs --legs-rest "${scope[@]}" || echo '')
             androidLegs=$(printf '%s\n' "$files" | node scripts/select-fixture-bundles.cjs --android-legs || echo true)
           fi
           # Fail-safe: no PR, API/selector failure, or an empty/degenerate rest
@@ -88,12 +124,18 @@ jobs:
           # narrowing drops the iOS bundles; the fixtures-ios job skips itself.
           if [ -z "$iosLegs" ] || [ -z "$restLegs" ] || [ "$restLegs" = '{"include":[]}' ]; then
             echo "defaulting to the full fixture matrix"
-            iosLegs=$(printf '' | node scripts/select-fixture-bundles.cjs --legs-ios)
-            restLegs=$(printf '' | node scripts/select-fixture-bundles.cjs --legs-rest)
+            iosLegs=$(printf '' | node scripts/select-fixture-bundles.cjs --legs-ios "${scope[@]}")
+            restLegs=$(printf '' | node scripts/select-fixture-bundles.cjs --legs-rest "${scope[@]}")
           fi
           # androidLegs must be exactly false to skip the legs; anything else
           # (crash, empty, unexpected) coerces to true so the legs stay on.
           [ "$androidLegs" = "false" ] || androidLegs=true
+          # The caller's decision wins (ADR 01269). A pull request runs the
+          # Android legs only when it opts in, and an opt-in (ci:android,
+          # ci:all-os, an Android path) runs them even where the path pruning
+          # above would not. Without a PR the input defaults to true, the full
+          # matrix, as before.
+          [ "$ANDROID" = "false" ] && androidLegs=false || androidLegs=true
           echo "iOS legs: $iosLegs"
           echo "other legs: $restLegs"
           echo "android KVM legs: $androidLegs"
@@ -116,7 +158,11 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - run: sleep 60
+      # Nothing to get ahead of when no iOS legs are queued (ADR 01269).
+      - env:
+          IOS_LEGS: ${{ needs.select.outputs.iosLegs }}
+        run: |
+          if [ "$IOS_LEGS" = '{"include":[]}' ]; then echo 'no iOS legs; not waiting'; else sleep 60; fi
 
   fixtures:
     needs: [select, stagger]
