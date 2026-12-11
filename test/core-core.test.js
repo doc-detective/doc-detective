@@ -3964,6 +3964,8 @@ describe("Sharding a run", function () {
     const result = await runTests({ ...quiet, input, specFilter: ["nothing-matches"], shard: "1/2" });
     const { runExitCode } = await import("../dist/core/utils.js");
     assert.equal(runExitCode(result, {}), 2);
+    // Sharded results always carry `shard`, even when filters left nothing.
+    assert.deepEqual(result.shard, { index: 1, total: 2, specs: 0, runSpecs: 0 });
   });
 
   it("leaves `shard` out of an unsharded run", async function () {
