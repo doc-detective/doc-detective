@@ -135,7 +135,7 @@ describe("inspect command", function () {
     assert.equal(engine.calls.closed, 1);
     assert.deepEqual(d.state.stdio.trim().split("\n").map((l) => JSON.parse(l)), [
       { event: "ready" },
-      { id: 1, ok: true, result: { output, steps: 2 } },
+      { id: 1, ok: true, result: { output, steps: 2, variables: [] } },
       { id: 2, ok: true, result: {} },
     ]);
     assert.deepEqual(JSON.parse(fs.readFileSync(output, "utf8")).tests[0].steps, [
@@ -249,6 +249,18 @@ describe("inspect command", function () {
     const d = deps(fakeEngine(), { waitForEnter: () => Promise.resolve() });
     const output = path.join(dir, "out.json");
     assert.equal(await runInspect({ url: "http://a/", output, json: true }, d), 0);
-    assert.deepEqual(JSON.parse(d.state.out), { output, steps: 1 });
+    assert.deepEqual(JSON.parse(d.state.out), { output, steps: 1, variables: [] });
+  });
+
+  it("names the password variables the saved test types, even with --quiet (ADR 01272)", async function () {
+    const spec = { tests: [{ steps: [{ goTo: "http://a/" }, { type: { keys: "$PASSWORD", elementId: "pw" } }] }] };
+    const d = deps(fakeEngine(), { saved: Promise.resolve(spec) });
+    const output = path.join(dir, "out.json");
+    assert.equal(await runInspect({ url: "http://a/", output, quiet: true, json: true }, d), 0);
+    assert.deepEqual(JSON.parse(d.state.out), { output, steps: 2, variables: ["PASSWORD"] });
+    assert.equal(
+      d.state.err,
+      "Set `PASSWORD` before you run the test. The recording kept no password, so its step types that variable. Set it in your shell or in the project's `.env` file.\n"
+    );
   });
 });

@@ -48,6 +48,11 @@ const FOUND = {
   '{"selector":"/*/Button[1]"}': [ONE],
   '{"elementId":"num1Button"}': [ONE],
   '{"elementId":"display"}': [DISPLAY],
+  // Password fields: the find reports the field's id and name (ADR 01272).
+  '{"elementTestId":"password-field"}': [{ ...SAVE, role: "input", password: { id: "password", name: "password" } }],
+  '{"elementId":"confirmPassword"}': [{ ...SAVE, role: "input", password: { id: "confirmPassword", name: "confirm" } }],
+  '{"elementId":"pin1"}': [{ ...DISPLAY, password: { id: "pin1", name: "PIN" } }],
+  '{"elementId":"pin2"}': [{ ...DISPLAY, password: { id: "104", name: "Admin key" } }],
 };
 
 function fakeEngine() {
@@ -79,8 +84,11 @@ function fakeEngine() {
       if (criteria.elementClass && surface === "calc") throw new Error("Couldn't find elements: elementClass is not supported on app surfaces.");
       return FOUND[JSON.stringify(criteria)] || [];
     },
-    execute: async (script, surface) => {
+    // The focused field's id and name when it's a password field, else null.
+    focused: null,
+    async execute(script, surface) {
       calls.execute.push([script, surface]);
+      if (script.includes("activeElement")) return this.focused;
       if (script.includes("document.title")) return ["http://a/next", "Next"];
       if (script.includes("location.href")) return "http://a/";
       return PAGE_NODES();
@@ -297,6 +305,52 @@ describe("inspect session", function () {
     assert.deepEqual((await ok({ op: "steps" })).tests[0].steps, [{ goTo: "http://a/" }, { click: { elementText: "Save" } }]);
   });
 
+  it("types a password with its keys but keeps record's variable in the test (ADR 01272)", async function () {
+    await session.open("http://a/");
+    // First password field: $PASSWORD. Special keys stay; the runner gets the real keys.
+    assert.deepEqual(
+      await ok({ op: "do", step: { type: { keys: ["hunter2", "$ENTER$"], elementTestId: "password-field" } } }),
+      { status: "PASS", index: 1, url: "http://a/next", title: "Next", variables: ["PASSWORD"] }
+    );
+    assert.deepEqual(engine.calls.run[0].type.keys, ["hunter2", "$ENTER$"]);
+    // The same field again keeps its variable; a second field is named from its id.
+    assert.equal((await ok({ op: "do", step: { type: { keys: "again", elementTestId: "password-field" } } })).variables[0], "PASSWORD");
+    assert.deepEqual((await ok({ op: "do", step: { type: { keys: "s3cret", elementId: "confirmPassword" } } })).variables, [
+      "CONFIRM_PASSWORD",
+    ]);
+    // No locator: the focused element decides.
+    engine.focused = { id: null, name: "pin" };
+    assert.deepEqual((await ok({ op: "do", step: { type: "1234" } })).variables, ["PIN_PASSWORD"]);
+    engine.focused = null;
+    // Not a password field, only variables or special keys, or not kept: as sent, no `variables`.
+    assert.deepEqual(await ok({ op: "do", step: { type: { keys: "kittens", elementText: "Save" } } }), {
+      status: "PASS", index: 5, url: "http://a/next", title: "Next",
+    });
+    assert.equal((await ok({ op: "do", step: { type: { keys: ["$PASSWORD", "$TAB$"], elementTestId: "password-field" } } })).variables, undefined);
+    assert.equal((await ok({ op: "do", step: { type: { keys: "x", elementTestId: "password-field" } }, add: false })).variables, undefined);
+    const steps = (await ok({ op: "steps" })).tests[0].steps;
+    assert.deepEqual(steps.slice(1), [
+      { type: { keys: ["$PASSWORD", "$ENTER$"], elementTestId: "password-field" } },
+      { type: { keys: "$PASSWORD", elementTestId: "password-field" } },
+      { type: { keys: "$CONFIRM_PASSWORD", elementId: "confirmPassword" } },
+      { type: "$PIN_PASSWORD" },
+      { type: { keys: "kittens", elementText: "Save" } },
+      { type: { keys: ["$PASSWORD", "$TAB$"], elementTestId: "password-field" } },
+    ]);
+    assert.doesNotMatch(JSON.stringify(steps), /hunter2|again|s3cret|1234/);
+    assert.deepEqual(await ok({ op: "save" }), { output, steps: 7, variables: ["PASSWORD", "CONFIRM_PASSWORD", "PIN_PASSWORD"] });
+  });
+
+  it("names an app password field's variable the way record does", async function () {
+    await ok({ op: "start", surface: { app: "calc.exe" } });
+    await ok({ op: "do", step: { type: { keys: "one", elementId: "pin1" } } });
+    assert.deepEqual((await ok({ op: "do", step: { type: { keys: "two", elementId: "pin2" } } })).variables, ["ADMIN_KEY_PASSWORD"]);
+    assert.deepEqual((await ok({ op: "steps" })).tests[0].steps.slice(1), [
+      { type: { keys: "$PASSWORD", elementId: "pin1" } },
+      { type: { keys: "$ADMIN_KEY_PASSWORD", elementId: "pin2" } },
+    ]);
+  });
+
   it("leaves `url` and `title` out of a step's result on an app surface", async function () {
     await ok({ op: "start", surface: { app: "calc.exe" } });
     assert.deepEqual(await ok({ op: "do", step: { click: { elementId: "num1Button" } } }), { status: "PASS", index: 1 });
@@ -322,10 +376,10 @@ describe("inspect session", function () {
   it("saves the built spec, or a given one, and refuses an empty test", async function () {
     assert.equal(await fail({ op: "save" }), "Couldn't save: the test has no steps.");
     await session.open("http://a/");
-    assert.deepEqual(await ok({ op: "save" }), { output, steps: 1 });
+    assert.deepEqual(await ok({ op: "save" }), { output, steps: 1, variables: [] });
     assert.deepEqual(JSON.parse(fs.readFileSync(output, "utf8")).tests[0].steps, [{ goTo: "http://a/" }]);
     const spec = { tests: [{ steps: [{ goTo: "http://b/" }, { wait: 5 }] }] };
-    assert.deepEqual(await ok({ op: "save", spec }), { output, steps: 2 });
+    assert.deepEqual(await ok({ op: "save", spec }), { output, steps: 2, variables: [] });
     assert.deepEqual(JSON.parse(fs.readFileSync(output, "utf8")), spec);
     assert.match(await fail({ op: "save", spec: { tests: [{ steps: [{ goTo: 5 }] }] } }), /^Couldn't save: the test isn't valid\. /);
   });
@@ -339,8 +393,8 @@ describe("inspect session", function () {
     );
     assert.equal(fs.readFileSync(output, "utf8"), "theirs");
     fs.rmSync(output);
-    assert.deepEqual(await ok({ op: "save" }), { output, steps: 1 });
-    assert.deepEqual(await ok({ op: "save" }), { output, steps: 1 });
+    assert.deepEqual(await ok({ op: "save" }), { output, steps: 1, variables: [] });
+    assert.deepEqual(await ok({ op: "save" }), { output, steps: 1, variables: [] });
   });
 
   it("saves and cleans up without synchronous file calls", async function () {
@@ -352,7 +406,7 @@ describe("inspect session", function () {
     };
     Object.assign(fs, { mkdirSync: banned, writeFileSync: banned, rmSync: banned });
     try {
-      assert.deepEqual(await ok({ op: "save" }), { output, steps: 1 });
+      assert.deepEqual(await ok({ op: "save" }), { output, steps: 1, variables: [] });
       assert.deepEqual(await ok({ op: "close" }), {});
     } finally {
       Object.assign(fs, sync);
