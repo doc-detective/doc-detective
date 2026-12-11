@@ -56,9 +56,8 @@ unchanged.
 
 ### Behavior
 
-- **Regex.** A `/pattern/` in `elementText`, `elementId`, `elementTestId`, or `elementAria` (the
-  string form or the object form's `name`) is a JavaScript regular expression on every app
-  platform. The runner reads the page source. It collects the attribute values that field maps to
+- **Regex.** A `/pattern/` in `elementText`, `elementId`, `elementTestId`, or `elementAria` is a
+  JavaScript regular expression on every app platform. The runner reads the page source. It collects the attribute values that field maps to
   on that platform and keeps those the pattern matches. Then it compiles the usual locator with
   those raw values as alternatives, such as `//*[@AutomationId="CalculatorResults" and (@Name="a"
   or @Name="b")]`. A pattern tests the value with invisible format characters removed. Whitespace
