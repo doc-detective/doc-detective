@@ -117,7 +117,6 @@ jobs:
   # with buildx and pushes by digest. The companion `merge-linux` job
   # stitches the two digests into manifest-list tags.
   build-linux:
-    if: false
     needs: [detect-base-change]
     # Skip when this workflow was triggered by a push that only touched
     # the windows-base files, or when the operator explicitly asked for
@@ -135,9 +134,7 @@ jobs:
     # path filter) and set on a chained workflow_call. Use a falsy check
     # (`!inputs.version`) rather than `== ''` to avoid depending on the
     # null-to-string coercion GitHub Actions applies to that comparison.
-    if: >-
-      !(github.event_name == 'push' && !inputs.version) &&
-      !(github.event_name == 'workflow_dispatch' && inputs.build_base)
+    if: false
     timeout-minutes: 60
     env:
       IMAGE_VERSION: ${{ inputs.version || 'latest' }}
