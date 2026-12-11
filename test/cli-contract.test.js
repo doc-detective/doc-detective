@@ -49,7 +49,9 @@ describe("CLI contract", function () {
   }
 
   beforeEach(function () {
-    cwd = fs.mkdtempSync(path.join(os.tmpdir(), "dd-cli-contract-"));
+    // The real path: on macOS the temp dir is a `/var` symlink to
+    // `/private/var`, and the CLI reports paths as the process sees them.
+    cwd = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "dd-cli-contract-")));
     writeSpec("pass.spec.json", { runShell: "echo hi" });
     writeSpec("fail.spec.json", { runShell: "exit 3" });
   });
