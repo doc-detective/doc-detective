@@ -71,6 +71,9 @@ export {
   reapConsoleOrphans,
   listWindowsDescendantPids,
   queryWindowsProcessTable,
+  // Exported as test seams: the real ADR 01273 probes must work on their host.
+  listTopLevelWindows,
+  probeRunningMacApp,
   // Exported as a test seam: the manifest-staleness rules are load-bearing
   // (a stale manifest makes the lazily-installed driver invisible to Appium).
   invalidateStaleAppiumManifest,
@@ -480,7 +483,7 @@ export const APP_DRIVER_PLATFORMS: Record<string, AppDriverPlatform> = {
         platformName: "Windows",
         "appium:automationName": "NovaWindows",
         "appium:app": appId,
-        "appium:newCommandTimeout": 600,
+        "appium:newCommandTimeout": 0, // re-applied after driverOptions (ADR 01273)
         "wdio:enforceWebDriverClassic": true,
       };
       if (Array.isArray(descriptor.args) && descriptor.args.length) {
@@ -1218,6 +1221,10 @@ async function startAppSurface({
     // iOS only: locate managed prebuilt WDA products. Injected by tests for
     // hermeticity; the default reads the cache under config.cacheDir.
     locateWda?: () => ManagedWdaHit | null;
+    // ADR 01273 probes, injected by tests. Windows: the desktop's top-level
+    // window handles. macOS: the bundle id of the app if it's running, else null.
+    listTopLevelWindows?: () => Promise<Set<number>>;
+    probeRunningMacApp?: (app: string) => Promise<string | null>;
   };
 }): Promise<any> {
   const result: any = { status: "PASS", description: "", outputs: {} };
@@ -1282,6 +1289,9 @@ async function startAppSurface({
 
   let driver: any;
   let deviceName: string | undefined;
+  // Set when the driver attached to an app that was already running (ADR
+  // 01273): the run must leave it open.
+  let attached = false;
 
   if (isMobileTargetPlatform(platform)) {
     // Mobile (Android emulator / iOS simulator): multiple app surfaces on one
@@ -1375,12 +1385,61 @@ async function startAppSurface({
   } else {
     // Desktop (Windows/macOS): one driver session per app.
     const capabilities = platformDriver.buildCapabilities(descriptor, appId);
+    // Before the attach caps below, so driverOptions can't undo them.
     Object.assign(capabilities, descriptor.driverOptions ?? {});
+    // Set a cap the run relies on, and drop any `appium:options` copy, which
+    // Appium would otherwise prefer over the flat one.
+    const enforce = (key: string, value: unknown) => {
+      const nested = capabilities["appium:options"];
+      if (nested && typeof nested === "object") {
+        capabilities["appium:options"] = { ...nested };
+        delete capabilities["appium:options"][key];
+      }
+      if (value === undefined) delete capabilities[`appium:${key}`];
+      else capabilities[`appium:${key}`] = value;
+    };
+    // No idle expiry on Windows: Appium ends an idle session with
+    // deleteSession, and NovaWindows then closes the window, even one the run
+    // attached to. The run ends every session itself.
+    if (platform === "windows") enforce("newCommandTimeout", 0);
+    // ADR 01273: notice an app that's already running, so the run never
+    // closes or restarts it. Only a positive match counts; a failed probe
+    // keeps the old behavior.
+    let windowsBefore: Set<number> | null = null;
+    if (platform === "windows") {
+      const list =
+        serverDeps.listTopLevelWindows ??
+        (process.platform === "win32" ? listTopLevelWindows : undefined);
+      windowsBefore = list ? await list().catch(() => null) : null;
+    } else if (platform === "mac") {
+      const probe =
+        serverDeps.probeRunningMacApp ??
+        (process.platform === "darwin" ? probeRunningMacApp : undefined);
+      const bundleId = probe ? await probe(appId).catch(() => null) : null;
+      if (bundleId) {
+        // Mac2 relaunches the app at session start unless noReset, and
+        // terminates it at session end unless skipAppKill (bundle id only).
+        attached = true;
+        enforce("appPath", undefined);
+        enforce("bundleId", bundleId);
+        enforce("noReset", true);
+        enforce("skipAppKill", true);
+      }
+    }
     try {
       driver = await serverDeps.startDriver(
         capabilities,
         appSession.server.port
       );
+      if (windowsBefore) {
+        // NovaWindows closes the window it attached to; if that window was
+        // already open, it isn't ours.
+        try {
+          attached = windowsBefore.has(Number(await driver.getWindowHandle()));
+        } catch {
+          // Unreadable handle: treat the app as launched by the run.
+        }
+      }
     } catch (error: any) {
       const message = `${error?.message ?? error}`;
       result.status = "FAIL";
@@ -1415,7 +1474,9 @@ async function startAppSurface({
       // device's apps — deleting it would kill sibling surfaces — so leave it;
       // the run-end device sweep handles the emulator/simulator, and no surface
       // was registered for this failed app.
-      if (!isMobileTargetPlatform(platform)) {
+      // An attached Windows window must stay open (ADR 01273); its session
+      // ends with the server.
+      if (!isMobileTargetPlatform(platform) && !(attached && platform === "windows")) {
         try {
           await driver.deleteSession();
         } catch {
@@ -1432,7 +1493,7 @@ async function startAppSurface({
     name,
     appId,
     driver,
-    launchedByUs: true,
+    launchedByUs: !attached,
     platform,
     deviceName,
   });
@@ -1519,6 +1580,14 @@ async function startAppSurface({
 
   log(config, "debug", `Opened app surface "${name}" (${appId}).`);
   result.description = `Opened app surface "${name}" (${appId}).`;
+  if (attached) {
+    let warning = `App "${appId}" was already running, so the test attached to it. Doc Detective will leave it open.`;
+    if (platform === "mac" && (descriptor.args?.length || Object.keys(descriptor.env ?? {}).length)) {
+      warning += " The app didn't relaunch, so its args and env were ignored.";
+    }
+    log(config, "warning", warning);
+    result.description += ` ${warning}`;
+  }
   result.outputs = { name, app: appId };
   return result;
 }
@@ -1600,6 +1669,12 @@ async function closeAppSurface({
     if (session?.foregroundApp === entry.appId) session.foregroundApp = undefined;
     return true;
   }
+  // ADR 01273: NovaWindows' deleteSession closes the attached window, so an
+  // app the run didn't launch keeps its session until the server stops. (A
+  // macOS attach is protected by skipAppKill, so its session ends normally.)
+  if (entry.launchedByUs === false && (entry.platform ?? "windows") === "windows") {
+    return false;
+  }
   try {
     await entry.driver.deleteSession();
     return true;
@@ -1664,6 +1739,51 @@ function queryWindowsProcessTable(): Promise<
           if (m) rows.push({ pid: Number(m[1]), ppid: Number(m[2]) });
         }
         resolve(rows);
+      }
+    );
+  });
+}
+
+// ADR 01273: the desktop's top-level window handles, read through UI Automation
+// the way NovaWindows enumerates windows (about 270 ms). Rejects on failure.
+function listTopLevelWindows(): Promise<Set<number>> {
+  return new Promise((resolve, reject) => {
+    const script =
+      "Add-Type -AssemblyName UIAutomationClient; [System.Windows.Automation.AutomationElement]::RootElement.FindAll([System.Windows.Automation.TreeScope]::Children, [System.Windows.Automation.Condition]::TrueCondition) | ForEach-Object { $_.Current.NativeWindowHandle }";
+    execFile(
+      "powershell.exe",
+      ["-NoProfile", "-NonInteractive", "-Command", script],
+      { windowsHide: true, timeout: 10000 },
+      (error, stdout) => {
+        if (error) return reject(error);
+        const handles = String(stdout)
+          .split(/\r?\n/)
+          .map((line) => Number(line.trim()))
+          .filter((h) => Number.isInteger(h) && h > 0);
+        resolve(new Set(handles));
+      }
+    );
+  });
+}
+
+// ADR 01273: the bundle id of a macOS app (bundle id, name, or .app path) if
+// it's running, else null. JXA's running() doesn't launch the app. Rejects when
+// the app can't be resolved; the launch then reports that as before.
+function probeRunningMacApp(app: string): Promise<string | null> {
+  return new Promise((resolve, reject) => {
+    execFile(
+      "osascript",
+      [
+        "-l",
+        "JavaScript",
+        "-e",
+        'function run(argv) { var a = Application(argv[0]); return a.running() ? a.id() : ""; }',
+        app,
+      ],
+      { timeout: 10000 },
+      (error, stdout) => {
+        if (error) return reject(error);
+        resolve(String(stdout).trim() || null);
       }
     );
   });
