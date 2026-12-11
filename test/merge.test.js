@@ -4,7 +4,11 @@ import assert from "node:assert/strict";
 import { mergeShardResults } from "../dist/index.js";
 import { validate } from "../dist/common/src/index.js";
 import crypto from "node:crypto";
+import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
+import sinon from "sinon";
+import { mergeHandler } from "../dist/merge/index.js";
 
 const counts = (pass = 0, fail = 0) => ({ pass, fail, warning: 0, skipped: 0 });
 
@@ -178,6 +182,17 @@ describe("mergeShardResults", function () {
       assert.deepEqual(merged.comparison.summary, { new: 1, existing: 0, fixed: 1 });
     });
 
+    it("leaves the comparison out, with a warning, when the shards' comparisons have no `runId`", function () {
+      const warnings = [];
+      const anonymous = (n) => ({ previous: { path: "/old/x.json" }, summary: { new: n, existing: 0, fixed: 0 } });
+      const merged = mergeShardResults(
+        [shard(1, 2, ["a"], { runSpecs: 2, comparison: anonymous(1) }), shard(2, 2, ["b"], { runSpecs: 2, comparison: anonymous(0) })],
+        { warn: (message) => warnings.push(message) }
+      );
+      assert.equal(merged.comparison, undefined);
+      assert.equal(warnings.length, 1);
+    });
+
     it("has no comparison and no warning when no shard compared", function () {
       const warnings = [];
       const merged = mergeShardResults(set(), { warn: (message) => warnings.push(message) });
@@ -194,6 +209,36 @@ describe("mergeShardResults", function () {
         () => mergeShardResults(reports, { paths }),
         "Couldn't merge results: `/r/one.json` isn't a sharded results file. Run with `--shard` to make one."
       );
+    });
+
+    it("refuses a report whose `specs` isn't an array, and keeps an empty one", function () {
+      for (const specs of [undefined, null, {}, "a"]) {
+        const reports = set();
+        reports[1].specs = specs;
+        throwsMessage(
+          () => mergeShardResults(reports, { paths }),
+          "Couldn't merge results: `/r/one.json` isn't a sharded results file. Run with `--shard` to make one."
+        );
+      }
+      const empty = { ...shard(3, 3, [], { runSpecs: 2 }), specs: [] };
+      assert.equal(mergeShardResults([shard(1, 3, ["a"], { runSpecs: 2 }), shard(2, 3, ["b"], { runSpecs: 2 }), empty]).specs.length, 2);
+    });
+
+    it("asks for the run folder only after every check passes, and rebases onto it", function () {
+      const calls = [];
+      const runDir = () => {
+        calls.push(1);
+        return path.resolve("/out/runs/reserved");
+      };
+      assert.throws(() => mergeShardResults(set().slice(0, 2), { runDir }));
+      assert.equal(calls.length, 0);
+      const reports = set();
+      reports[0].runDir = path.resolve("/out/runs/two");
+      reports[0].specs[0].tests[0].contexts = [{ steps: [{ autoScreenshotPath: "shot.png" }] }];
+      const merged = mergeShardResults(reports, { runDir });
+      assert.equal(calls.length, 1);
+      const spec = merged.specs.find((s) => s.shardIndex === 2);
+      assert.equal(spec.tests[0].contexts[0].steps[0].autoScreenshotPath, "../two/shot.png");
     });
 
     it("refuses results from runs with different totals", function () {
@@ -324,5 +369,44 @@ describe("mergeShardResults", function () {
     it("refuses an empty list", function () {
       throwsMessage(() => mergeShardResults([]), "Couldn't merge results: there are no results to merge.");
     });
+  });
+});
+
+// `doc-detective merge` reserves its run folder the way a run does (ADR 01276).
+describe("merge command", function () {
+  let dir;
+  beforeEach(function () {
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), "dd-merge-"));
+  });
+  afterEach(function () {
+    sinon.restore();
+    process.exitCode = undefined;
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+
+  it("takes the next free run folder when another merge holds the first", async function () {
+    const files = [shard(1, 2, ["a"], { runSpecs: 2 }), shard(2, 2, ["b"], { runSpecs: 2 })].map((report, i) => {
+      const file = path.join(dir, `s${i + 1}.json`);
+      fs.writeFileSync(file, JSON.stringify(report));
+      return file;
+    });
+    const config = path.join(dir, "config.json");
+    fs.writeFileSync(config, JSON.stringify({ telemetry: { send: false } }));
+    sinon.useFakeTimers({ now: Date.parse("2026-12-11T10:00:00.000Z"), toFake: ["Date"] });
+    const taken = path.join(dir, ".doc-detective", "runs", "2026-12-11T10-00-00-000Z");
+    fs.mkdirSync(taken, { recursive: true });
+    fs.writeFileSync(path.join(taken, "testResults.json"), "first");
+    await mergeHandler(files, {
+      config,
+      outputDir: dir,
+      output: path.join(dir, "merged.json"),
+      reporters: "runFolder",
+      logLevel: "silent",
+    });
+    const merged = JSON.parse(fs.readFileSync(path.join(dir, "merged.json"), "utf8"));
+    assert.equal(merged.runDir, `${taken}-2`);
+    assert.equal(merged.runId, "2026-12-11T10-00-00-000Z-2");
+    assert.ok(fs.existsSync(path.join(`${taken}-2`, "testResults.json")));
+    assert.equal(fs.readFileSync(path.join(taken, "testResults.json"), "utf8"), "first");
   });
 });
