@@ -311,13 +311,12 @@ describe("runtime/toolchains", function () {
     });
   }
 
-  it("gives up moving the install into place after about 2 seconds", async function () {
+  it("gives up moving the install into place after 6 tries (about 2 seconds)", async function () {
     const { rename, tries } = lockedFor(Infinity);
     const { deps } = makeDeps({ rename });
-    const started = Date.now();
+    // No wall-clock check: a Windows CI runner freeze would fail it (ADR 01105).
     await assert.rejects(resolveToolchain("go", opts(deps)), { code: "EPERM", message: /^EPERM: operation not permitted, rename/ });
-    assert.ok(tries.count > 1 && tries.count < 10, `tried ${tries.count} times`);
-    assert.ok(Date.now() - started < 5000);
+    assert.equal(tries.count, 6);
     // Nothing is left behind: no side folder, no half-moved install.
     assert.deepEqual(fs.readdirSync(path.join(cacheDir, "tools", "go")), []);
   });
