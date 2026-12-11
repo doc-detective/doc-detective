@@ -1,3 +1,34 @@
+## [5.14.0-recorder.1](https://github.com/doc-detective/doc-detective/compare/v5.13.1...v5.14.0-recorder.1) (2026-12-11)
+
+### Features
+
+* **recorder:** choose recorded locators with the runner's find ([f0872a3](https://github.com/doc-detective/doc-detective/commit/f0872a3f4fb566c2f7a23de515510fc284b0ebe8))
+* **recorder:** record browser interactions into a test from the CLI and a browser extension ([92e5c85](https://github.com/doc-detective/doc-detective/commit/92e5c8596082221c58382f3239731df3328670df))
+
+### Bug Fixes
+
+* **extension:** answer a failed storage write with an error ([1b1a986](https://github.com/doc-detective/doc-detective/commit/1b1a986ca7f4d93eba70e44bb90e3915871fbeaa))
+* **extension:** keep the draft on a failed start, and report unsaved edits ([7598456](https://github.com/doc-detective/doc-detective/commit/759845628b99d8d9d5f9a616ed64b6725df96548))
+* **extension:** keep the popup's edited test across reopening ([8741562](https://github.com/doc-detective/doc-detective/commit/87415624406032894448ebf0ecba6de08b59edd5))
+* **extension:** report a rejected start, stop, or copy in the popup ([58e3550](https://github.com/doc-detective/doc-detective/commit/58e3550016904db4a4bc3cd30133909a3181e39b))
+* **extension:** report start and storage failures, and lock edits while recording ([aafe60b](https://github.com/doc-detective/doc-detective/commit/aafe60b739a8439ec3c9c7128308c3b45aec836d))
+* **extension:** start in one write, and keep the unsaved-edit warning beside errors ([78d8209](https://github.com/doc-detective/doc-detective/commit/78d8209ea3b629dee8215fccb12e8ab172611c24))
+* **find:** quote an id or test id that holds a double quote ([aed3f2c](https://github.com/doc-detective/doc-detective/commit/aed3f2c85713bd9a3f88d7c72fc51d4e0cc848fa))
+* **recorder:** check locators of channel events, and honor a disabled fieldset ([4c21a55](https://github.com/doc-detective/doc-detective/commit/4c21a556e3ca3b910f1b8346c21725887f102c23))
+* **recorder:** clean up on sigterm and report an unreachable extension worker ([0995e67](https://github.com/doc-detective/doc-detective/commit/0995e6745a2ab122d91dbc808cf03a5e245417f9))
+* **recorder:** drop a navigation only after a click or enter that navigates by itself ([278aa5a](https://github.com/doc-detective/doc-detective/commit/278aa5a2a9fb0abede524722dcf122ee0b6e1d93))
+* **recorder:** drop a navigation only right after the click or enter that caused it ([b59d483](https://github.com/doc-detective/doc-detective/commit/b59d48328da2b5ab92476d003588c7eb7531c59a))
+* **recorder:** find a form's default button among image inputs too ([50c38f8](https://github.com/doc-detective/doc-detective/commit/50c38f8b0f48936ef21f65a7d3dd479dd2d6e83a))
+* **recorder:** honor global flags, json output, and the no-overwrite promise ([6f33aca](https://github.com/doc-detective/doc-detective/commit/6f33acacec6b9b4dd3606dde2994d9582946ff57))
+* **recorder:** keep sent events through a failed drain, and warn when steps may be lost ([990dfac](https://github.com/doc-detective/doc-detective/commit/990dfac7abebc5301d1c2cb71ce4bb41be96e454))
+* **recorder:** keep the extension's event queue going after a failed storage write ([64575bb](https://github.com/doc-detective/doc-detective/commit/64575bb805d8a1b93ff686a57fc32f3bcf105e27))
+* **recorder:** locate by text only for interactive roles ([30627c0](https://github.com/doc-detective/doc-detective/commit/30627c0646d7b298ae39ca3bb38a6b4e7d295957))
+* **recorder:** mask environment values in the record result line ([960ae85](https://github.com/doc-detective/doc-detective/commit/960ae85d73bdb7a8a42b64a58c2a9773ee1ae682))
+* **recorder:** replay field edits, keyboard focus, and address-bar visits faithfully ([620c4f0](https://github.com/doc-detective/doc-detective/commit/620c4f024307c37322e420cd5287413a5d61425a))
+* **recorder:** send events over bidi, follow implicit submission, and retry the last drain ([f155950](https://github.com/doc-detective/doc-detective/commit/f1559500646fe06582bb133bf1e1e9cd0cc0fd3f))
+* **recorder:** set a click or enter's navigates flag after the page's handlers run ([29937aa](https://github.com/doc-detective/doc-detective/commit/29937aa6c564524745826d4f0e6b188de22647fa))
+* **recorder:** type a recorded `$` as text, not a key token or variable ([d65c7fa](https://github.com/doc-detective/doc-detective/commit/d65c7fa558f9d0c3f5176d8b7cba78f0f377191d))
+
 ## [5.13.1](https://github.com/doc-detective/doc-detective/compare/v5.13.0...v5.13.1) (2026-12-10)
 
 ### Bug Fixes
