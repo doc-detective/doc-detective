@@ -144,12 +144,12 @@ publishes: every OS, every test file, every fixture leg, and both coverage ratch
   your change affects a platform and the path doesn't say so, add the label. Otherwise the
   regression surfaces in the release run after merge and blocks the publish.
 - **Test files.** [scripts/select-tests.cjs](../scripts/select-tests.cjs) runs the `test/*.test.js`
-  files that import a changed `src/**/*.ts` (followed through `dist/`), plus every test that spawns
-  the CLI or names a `dist` file. A change anywhere else (helpers, servers, fixtures, `src/common`,
-  JSON, scripts, workflows, package files) runs every test. So does a change that reaches
-  `test/hooks.js`, which most core files do. A new test that reaches product code through a path
-  string, not an import, is invisible to it: give the string a `dist/…` path, or accept that the
-  release run catches it.
+  files that import a changed `src/**/*.ts`, followed through `dist/`. It adds every test that
+  spawns the CLI or names a `dist` file. A change anywhere else (helpers, servers, fixtures,
+  `src/common`, JSON, scripts, workflows, package files) runs every test. So does a change that
+  reaches `test/hooks.js`, which most core files do. A new test that reaches product code through a
+  path string, not an import, is invisible to it. Give the string a `dist/…` path, or accept that
+  the release run catches it.
 - **Shards and legs.** Ubuntu node 24 runs 4 mocha shards on a PR (2 at release). The `general`
   fixture bundle runs as two legs on a PR.
 - **A full run on demand.** Run the `Test` workflow by `workflow_dispatch` on your branch.
@@ -158,9 +158,9 @@ publishes: every OS, every test file, every fixture leg, and both coverage ratch
 
 - **The root ratchet runs in the release gate only** ([ADR 01269](../adrs/01269-linux-first-pr-gate.md)).
   A PR runs Linux-only, selected tests without coverage, so it can't produce the union. A coverage
-  drop therefore fails the release run after merge, and blocks every release on that branch until
-  it's fixed. Read the `root-coverage` artifact of the failed release run, add tests for the
-  uncovered lines (or re-baseline per the rules below), and land the fix as a new PR.
+  drop therefore fails the release run after merge. It blocks every release on that branch until
+  it's fixed. To fix it, read the `root-coverage` artifact of the failed release run. Add
+  tests for the uncovered lines, or re-baseline per the rules below, and land the fix as a new PR.
 - **Root coverage gates on the cross-platform union** of the full matrix, not a single OS. That matrix
   is 3 OS on node 24, plus ubuntu on node 26. Each matrix cell uploads pruned raw V8 coverage; a `coverage-merge` job merges and
   reports (see `.github/workflows/test.yml`, `scripts/prune-coverage.cjs`,
