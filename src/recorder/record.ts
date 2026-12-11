@@ -521,7 +521,9 @@ export async function runRecording(args: RecordArgv, deps: RecordDeps = defaultD
   let steps: any[] = spec.tests.flatMap((t: any) => t.steps || []);
   if (!reviewed && deps.interactive && !args.yes && deps.select && steps.length) {
     steps = await deps.select(steps);
-    spec.tests[0].steps = steps;
+    // The checklist covers every test's steps, so keep each test's own kept steps.
+    const kept = new Set(steps);
+    for (const test of spec.tests) test.steps = (test.steps || []).filter((s: any) => kept.has(s));
   }
   if (!steps.length) {
     deps.diag("Couldn't save the recording: no steps were recorded.");
