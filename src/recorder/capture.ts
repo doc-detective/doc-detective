@@ -256,7 +256,8 @@ export function installRecorder(emit?: (event: any) => void, checked = false): v
   };
   const onSubmit = (e: Event) => followers?.push(e);
   const onClick = (e: MouseEvent) => {
-    followers?.push(e);
+    // A pick click is blocked, so it mustn't cancel a pending navigation.
+    if (!picking) followers?.push(e);
     if (!e.isTrusted || !(e.target instanceof Element)) return;
     const el = e.target.closest(ACTIONABLE) || e.target;
     if (picking) {
