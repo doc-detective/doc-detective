@@ -1525,10 +1525,13 @@ function shardRunKey(keys: string[], digests: string[] = []): string {
 // agree. A file that can't be read has none.
 // An empty digest still leaves the file in its key, so `runKey` differs from a
 // readable copy's. With `config`, the failure is logged at debug level.
-function specFileDigest(file: string, config?: any): string {
+// `text` is the file's text as the run parsed it, when the caller has it, so
+// the digest can't describe a later edit; the file is read only without it.
+function specFileDigest(file: string, config?: any, text?: string): string {
   try {
-    const text = fs.readFileSync(file, "utf8").replace(/^\uFEFF/, "").replace(/\r\n/g, "\n");
-    return crypto.createHash("sha256").update(text).digest("hex");
+    const raw = typeof text === "string" ? text : fs.readFileSync(file, "utf8");
+    const normalized = raw.replace(/^\uFEFF/, "").replace(/\r\n/g, "\n");
+    return crypto.createHash("sha256").update(normalized).digest("hex");
   } catch (error: any) {
     if (config) {
       const causes: Record<string, string> = {
