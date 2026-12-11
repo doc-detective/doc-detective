@@ -46,6 +46,22 @@ feat!: remove deprecated --legacy flag
 BREAKING CHANGE: The --legacy flag is no longer supported.
 ```
 
+## Tests on pull requests
+
+To give quick feedback, a pull request runs its tests on Ubuntu only. It runs only the test files that import the code you changed. A change to shared code, such as a test helper, a schema, or most of the test runner, runs every test file. Every merge to `main` runs the full set before it releases anything: every test on Ubuntu, Windows, and macOS, and the iOS and Android fixtures. A failure there blocks the release.
+
+If your change could behave differently on another platform, ask a maintainer in a comment on your pull request to add one of these labels. Adding or removing one re-runs the tests.
+
+| Label | Adds |
+|---|---|
+| `ci:windows` | Windows |
+| `ci:macos` | macOS |
+| `ci:ios` | macOS and the iOS fixtures |
+| `ci:android` | The Android fixtures |
+| `ci:all-os` | All of these |
+
+A changed file whose path names a platform adds that platform without a label. For example, a change to `appWindows.ts` or to a `.ps1` file adds Windows.
+
 ## Release channels
 
 Doc Detective uses semantic-release with multiple npm dist-tags:
