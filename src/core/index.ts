@@ -207,7 +207,15 @@ async function runTestsAndReport(config: any, options: any) {
   let sharded:
     | {
         specs: any[];
-        shard?: { index: number; total: number; specs: number; runSpecs: number; specKeys: string[]; runKey: string };
+        shard?: {
+          index: number;
+          total: number;
+          specs: number;
+          runSpecs: number;
+          specKeys: string[];
+          specDigests: string[];
+          runKey: string;
+        };
         empty?: boolean;
       }
     | undefined;

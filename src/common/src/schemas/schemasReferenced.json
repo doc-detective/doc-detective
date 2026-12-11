@@ -8529,6 +8529,7 @@
             "specs",
             "runSpecs",
             "specKeys",
+            "specDigests",
             "runKey"
           ],
           "properties": {
@@ -8549,6 +8550,12 @@
               "minimum": 0
             },
             "specKeys": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "specDigests": {
               "type": "array",
               "items": {
                 "type": "string"
@@ -18081,6 +18088,7 @@
             "specs",
             "runSpecs",
             "specKeys",
+            "specDigests",
             "runKey"
           ],
           "properties": {
@@ -18101,6 +18109,12 @@
               "minimum": 0
             },
             "specKeys": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "specDigests": {
               "type": "array",
               "items": {
                 "type": "string"

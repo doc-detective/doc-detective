@@ -11,7 +11,7 @@ import crypto from "node:crypto";
 import { validate } from "../common/src/validate.js";
 import { contentHash } from "../common/src/textUtils.js";
 import { readFile, resolvePaths } from "./files.js";
-import { log, fetchFile, makeRunTempDir, spawnCommand, runConcurrent, summarizeSchemaErrors, shortJson } from "./utils.js";
+import { log, fetchFile, makeRunTempDir, spawnCommand, runConcurrent, summarizeSchemaErrors, shortJson, specFileDigest } from "./utils.js";
 import { diag } from "../cliOutput.js";
 import { loadHerettoContent, createApiClient, createRestApiClient, findScenario, getResourceDependencies, DEFAULT_SCENARIO_NAME } from "./integrations/heretto.js";
 import { requireYaml } from "./lazyYaml.js";
@@ -736,6 +736,14 @@ async function mergeBeforeAfter(config: any, file: string, content: any): Promis
   }
 }
 
+// The spec's own file and its content digest, for sharding's keys and run
+// identity (ADR 01275). `contentPath` can name a page instead, so it can't
+// stand in for the file. Internal: reports and plans drop `_` keys.
+function stampSpecFile(spec: any, file: string): void {
+  spec._specFile = path.resolve(file);
+  spec._specDigest = specFileDigest(file);
+}
+
 async function parseTests({ config, files }: { config: any; files: string[] }) {
   // Which tests this run's includeSteps steps name (ADR 01267).
   config._includedTests?.clear();
@@ -919,6 +927,7 @@ async function parseTests({ config, files }: { config: any; files: string[] }) {
       // Re-stamp the phase: neither `content = validation.object` nor
       // resolvePaths is guaranteed to preserve unknown keys.
       content._phase = specPhase;
+      stampSpecFile(content, file);
 
       // Apply step locations after all validation/transformation (v2→v3 safe).
       // Compute offset from surviving before-steps (tagged with _fromBefore).
@@ -1008,6 +1017,7 @@ async function parseTests({ config, files }: { config: any; files: string[] }) {
           // Re-stamp the phase: resolvePaths isn't guaranteed to preserve
           // unknown keys. Mirrors the JSON/YAML and text branches.
           spec._phase = config._phaseByFile?.get(path.resolve(file)) ?? "main";
+          stampSpecFile(spec, file);
           return spec;
         }
         // runShell file whose spec didn't validate — no spec emitted.
@@ -1088,6 +1098,7 @@ async function parseTests({ config, files }: { config: any; files: string[] }) {
         // keys, so a text/markdown file referenced by beforeAll/afterAll would
         // otherwise silently fall back to "main". Mirrors the JSON/YAML branch.
         spec._phase = config._phaseByFile?.get(path.resolve(file)) ?? "main";
+        stampSpecFile(spec, file);
         return (await includeSteps(spec)) ? spec : null;
       }
     }

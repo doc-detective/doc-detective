@@ -58,7 +58,7 @@ const cases = {
       const ids = results.specs.map((s) => s.specId);
       check(ids.includes("setup"), `shard ${index}/3 didn't run setup: ${ids}`);
       const main = ids.filter((id) => id !== "setup");
-      const { specKeys, runKey, ...counts } = results.shard;
+      const { specKeys, specDigests, runKey, ...counts } = results.shard;
       check(
         JSON.stringify(counts) === JSON.stringify({ index, total: 3, specs: main.length, runSpecs: 5 }),
         `shard ${index}/3 reported ${JSON.stringify(results.shard)}`
@@ -72,7 +72,10 @@ const cases = {
     // Keys name each spec by its cwd-relative file; every shard shares one runKey.
     const expected = MAIN.map((id) => `docs/${id}.spec.json#${id}`);
     check(JSON.stringify([...keys].sort()) === JSON.stringify(expected), `shards keyed ${keys}, not ${expected}`);
-    const hash = require("crypto").createHash("sha256").update(JSON.stringify(expected)).digest("hex");
+    // runKey hashes each key with its file's digest, the SHA-256 of its bytes.
+    const sha = (text) => require("crypto").createHash("sha256").update(text).digest("hex");
+    const pairs = MAIN.map((id) => [`docs/${id}.spec.json#${id}`, sha(fs.readFileSync(path.join(dir, "docs", `${id}.spec.json`), "utf8"))]);
+    const hash = sha(JSON.stringify(pairs));
     check(runKeys.size === 1 && runKeys.has(hash), `shards reported runKeys ${[...runKeys]}, not ${hash}`);
   },
   // More shards than specs: the extra shard runs nothing and exits 0.
