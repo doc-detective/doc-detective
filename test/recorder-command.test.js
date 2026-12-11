@@ -289,9 +289,16 @@ describe("record command", function () {
       assert.equal(d.state.err, message + "\n");
     });
 
-    it("exits 2 when the Windows recorder can't start: no display", async function () {
+    it("exits 2 with the Windows recorder's own error text when it can't start", async function () {
       const { engine } = fakeEngine();
       const d = appDeps(engine, fakeCapture([], { failBeforeReady: "Couldn't install the mouse hook." }));
+      assert.equal(await runRecording({ app: CHARMAP, output: path.join(dir, "o.json") }, d), 2);
+      assert.equal(d.state.err, "Couldn't start the app recorder: Couldn't install the mouse hook.\n");
+    });
+
+    it("exits 2 with the display message only when the Windows recorder finds no interactive desktop", async function () {
+      const { engine } = fakeEngine();
+      const d = appDeps(engine, fakeCapture([], { failBeforeReady: "Couldn't find an interactive desktop." }));
       assert.equal(await runRecording({ app: CHARMAP, output: path.join(dir, "o.json") }, d), 2);
       assert.equal(d.state.err, `Couldn't record \`${CHARMAP}\`: recording an app needs a display, and none is available.\n`);
     });

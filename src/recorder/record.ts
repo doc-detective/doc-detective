@@ -11,6 +11,7 @@ import { eventsToSteps, passwordVariables, variablesNotice, type RecorderEvent }
 import type { EditorServer } from "./server.js";
 import type { InspectEngine } from "./inspect/engine.js";
 import type { HelperEvent } from "./native/events.js";
+import { NO_DESKTOP } from "./native/windows.js";
 import { diag, isInteractive } from "../cliOutput.js";
 import { maskString } from "../core/masking.js";
 
@@ -383,10 +384,17 @@ async function recordApp(args: RecordArgv & { app: string }, output: string, dep
       failure ||= String(error?.message ?? error);
     }
     if (!ready) {
-      // ponytail: on Windows, a helper that can't start is taken as a
-      // missing desktop, its usual cause. A PowerShell that didn't run says so.
-      const noDisplay = `Couldn't record \`${args.app}\`: recording an app needs a display, and none is available.`;
-      deps.diag(android ? failure || UNSUPPORTED : /^Couldn't start the app recorder/.test(failure) ? failure : noDisplay);
+      // On Windows, the helper's own error, unless it found no interactive desktop.
+      const START = "Couldn't start the app recorder";
+      const windowsFailure =
+        failure === NO_DESKTOP
+          ? `Couldn't record \`${args.app}\`: recording an app needs a display, and none is available.`
+          : failure.startsWith(START)
+            ? failure
+            : failure
+              ? `${START}: ${failure}`
+              : `${START}.`;
+      deps.diag(android ? failure || UNSUPPORTED : windowsFailure);
       return 2;
     }
     if (!args.quiet)

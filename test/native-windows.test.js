@@ -8,7 +8,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
-let startWindowsCapture, WINDOWS_HELPER;
+let startWindowsCapture, WINDOWS_HELPER, NO_DESKTOP;
 
 function fakeSpawn() {
   const calls = [];
@@ -31,7 +31,11 @@ const EL = { role: "Pane", name: "Select", text: "Select", id: "103", bounds: { 
 
 describe("native Windows capture (ADR 01272)", function () {
   before(async function () {
-    ({ startWindowsCapture, WINDOWS_HELPER } = await import("../dist/recorder/native/windows.js"));
+    ({ startWindowsCapture, WINDOWS_HELPER, NO_DESKTOP } = await import("../dist/recorder/native/windows.js"));
+  });
+
+  it("writes the exact no-desktop error that record maps to the display message", function () {
+    assert.ok(fs.readFileSync(WINDOWS_HELPER, "utf8").includes(`"${NO_DESKTOP}"`));
   });
 
   it("spawns the shipped helper with PowerShell and sends the window handles first", function () {
@@ -97,7 +101,7 @@ describe("native Windows capture (ADR 01272)", function () {
     await tick();
     assert.equal(events.length, 1);
     assert.equal(events[0].event, "error");
-    assert.match(events[0].message, /^Couldn't .*\.$/);
+    assert.equal(events[0].message, "Couldn't start the app recorder: it exited with code 3.");
     await cap.stop(); // safe after a crash
   });
 

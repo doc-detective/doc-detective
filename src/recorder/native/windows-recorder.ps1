@@ -72,6 +72,8 @@ public static class DocDetectiveWindowsRecorder {
   [DllImport("user32.dll")] static extern IntPtr GetAncestor(IntPtr h, uint flags);
   [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
   [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr h, StringBuilder s, int n);
+  [DllImport("user32.dll")] static extern IntPtr OpenInputDesktop(uint flags, bool inherit, uint access);
+  [DllImport("user32.dll")] static extern bool CloseDesktop(IntPtr h);
   [DllImport("kernel32.dll")] static extern uint GetCurrentThreadId();
   [DllImport("kernel32.dll")] static extern uint GetCurrentProcessId();
   [DllImport("kernel32.dll")] static extern IntPtr GetModuleHandle(string n);
@@ -100,6 +102,11 @@ public static class DocDetectiveWindowsRecorder {
     stdout.AutoFlush = true;
     stdout.NewLine = "\n";
     try {
+      // No input desktop (a service session, or a locked screen): nothing to record. record.ts
+      // matches this exact text (NO_DESKTOP in windows.ts).
+      IntPtr desk = OpenInputDesktop(0, false, 0x0001 /* DESKTOP_READOBJECTS */);
+      if (desk == IntPtr.Zero) { Emit(Obj("event", "error", "message", "Couldn't find an interactive desktop.")); return 1; }
+      CloseDesktop(desk);
       selfElevated = IsElevated(GetCurrentProcessId()) == true;
       StartStdin();
       StartHooks();

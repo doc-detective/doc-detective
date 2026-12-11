@@ -11,6 +11,9 @@ export type HelperElement = NativeElement;
 
 export const WINDOWS_HELPER = fileURLToPath(new URL("./windows-recorder.ps1", import.meta.url));
 
+/** The helper's error when the session has no interactive desktop; it writes this exact text. */
+export const NO_DESKTOP = "Couldn't find an interactive desktop.";
+
 export interface WindowsCapture {
   /** Resolves on the helper's `ready`; rejects if it fails first. */
   ready: Promise<void>;
@@ -46,6 +49,7 @@ export function startWindowsCapture({
   let stopping = false;
   let gone = false;
   let failed = false;
+  let isReady = false;
   let resolveReady!: () => void;
   let rejectReady!: (e: Error) => void;
   const ready = new Promise<void>((res, rej) => ((resolveReady = res), (rejectReady = rej)));
@@ -77,7 +81,7 @@ export function startWindowsCapture({
     }
     if (!event || typeof event.event !== "string") return;
     if (event.event === "error") return fail(String(event.message));
-    if (event.event === "ready") resolveReady();
+    if (event.event === "ready") (isReady = true), resolveReady();
     onEvent(event);
   });
   child.on("error", () => {
@@ -85,7 +89,12 @@ export function startWindowsCapture({
     end();
   });
   child.on("close", (code: number | null) => {
-    if (!stopping) fail(`Couldn't keep recording: the recorder exited with code ${code}.`);
+    if (!stopping)
+      fail(
+        isReady
+          ? `Couldn't keep recording: the recorder exited with code ${code}.`
+          : `Couldn't start the app recorder: it exited with code ${code}.`
+      );
     end();
   });
 

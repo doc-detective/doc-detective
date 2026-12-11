@@ -179,8 +179,9 @@ driver, NovaWindows, already runs on PowerShell and UI Automation, so nothing ne
 - An app running as administrator can't be read from a normal process. The helper reports that
   once, and records nothing from it.
 - A Group Policy that forces `AllSigned` blocks the script. NovaWindows has the same limit.
-- Recording needs the interactive desktop. Without one, `record --app` fails with the "needs a
-  display" message.
+- Recording needs the interactive desktop. The helper checks for one first, and without one,
+  `record --app` fails with the "needs a display" message. Any other failure to start shows the
+  helper's own error text.
 
 A .NET single-file helper was the alternative. It needs a signed binary, a download, and
 SmartScreen trust, and gains nothing the spike needed.
@@ -427,7 +428,8 @@ Stderr unless noted. Exit codes follow ADR 01146: `2` when the CLI couldn't proc
 | `--device` or `--platform` without `--app` | ``Couldn't start recording: `--device` and `--platform` need `--app`.`` (`inspect`: ``Couldn't start inspecting: `--device` and `--platform` need `--app`.``) | 2 |
 | `--platform` isn't `android` or `ios` | ``error: option '--platform <platform>' argument '<value>' is invalid. Allowed choices are android, ios.``, from commander, for both commands | 2 |
 | `--app` on a host other than Windows with no `--platform`, `--platform ios`, or an Android device that isn't an emulator | ``Couldn't start recording: recording an app works on Windows and on Android emulators.`` | 2 |
-| Windows with no interactive desktop | ``Couldn't record `<app>`: recording an app needs a display, and none is available.`` | 2 |
+| Windows with no interactive desktop (the helper reports it) | ``Couldn't record `<app>`: recording an app needs a display, and none is available.`` | 2 |
+| The Windows helper can't start for any other reason | ``Couldn't start the app recorder: <the helper's error>`` (for example ``Couldn't start the app recorder: Couldn't install the mouse hook.``), or ``Couldn't start the app recorder: `powershell.exe` didn't run.`` or ``Couldn't start the app recorder: it exited with code <code>.`` | 2 |
 | Android touch input can't be read | ``Couldn't record on `<device>`: Doc Detective couldn't read the emulator's touchscreen.`` | 2 |
 | The helper stops mid-recording | ``Couldn't keep recording `<app>`: the recorder stopped. The steps so far are kept.`` Then the save flow. | per the save |
 | A click lands in an app running as administrator (Windows, once per window) | ``Couldn't record clicks in `<window>`: it runs as administrator and Doc Detective doesn't. Run the terminal as administrator to record it.`` | none |
