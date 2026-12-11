@@ -729,6 +729,12 @@ async function findElementByCriteria({
         candidates = Array.isArray(rawCandidates)
           ? rawCandidates
           : Array.from(rawCandidates || []);
+      } else if (elementAria && !isRegexPattern(elementAria) && driver.isBidi) {
+        // An exact accessible name: the browser looks it up (wdio's `aria/`
+        // runs BiDi locateNodes), and the label check below confirms each
+        // hit. The XPath fallback would scan every element's computed label,
+        // one round trip each: minutes on a real page.
+        candidates = Array.from((await driver.$$(`aria/${normalizeText(elementAria)}`)) || []);
       } else {
         // Build XPath with all applicable conditions combined
         const xpathConditions: string[] = [];
@@ -750,6 +756,11 @@ async function findElementByCriteria({
         // Add class condition (check for existence, specific matches checked later)
         if (elementClass) {
           xpathConditions.push(`@class`);
+          // Exact class names narrow the candidates; regex ones are checked later.
+          for (const c of [elementClass].flat()) {
+            if (!isRegexPattern(c))
+              xpathConditions.push(`contains(concat(" ", normalize-space(@class), " "), ${xpathLiteral(` ${c} `)})`);
+          }
         }
 
         // Add attribute conditions
