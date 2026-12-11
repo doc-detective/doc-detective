@@ -130,6 +130,12 @@ It keeps the first candidate that finds exactly one element, where that element 
 inside it. The runner's find reads the driver's rendered text and the browser's computed
 accessible name, which no in-page script can reproduce.
 
+The page may have changed between the event and the drain. A click handler can remove a twin
+that shared the target's test ID, for example. So the capture also records how many elements
+each candidate matched in the page when the event happened, counting visible elements for text.
+The CLI skips a candidate that matched more than one. A count of 0 means the page couldn't
+tell, such as text that CSS `text-transform` changes, so that candidate stays eligible.
+
 Considered alternative: move the runner's text, aria, and class matching into one
 self-contained function that the capture also injects. Rejected: the runner matches on
 WebDriver's Get Element Text and Get Computed Label, which aren't page APIs. An in-page copy

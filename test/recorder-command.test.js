@@ -56,7 +56,7 @@ describe("record command", function () {
     assert.equal(cmd.name(), "record");
     assert.deepEqual(cmd.registeredArguments.map((a) => a.name()), ["url"]);
     const longs = cmd.options.map((o) => o.long);
-    for (const flag of ["--output", "--replay", "--yes"]) assert.ok(longs.includes(flag), flag);
+    for (const flag of ["--output", "--replay", "--yes", "--no-editor"]) assert.ok(longs.includes(flag), flag);
     // Like every other command, it takes the global flags.
     for (const flag of ["--quiet", "--json", "--no-input"]) assert.ok(longs.includes(flag), flag);
     assert.equal(cmd.options.find((o) => o.long === "--output").defaultValue, "recording.spec.json");
@@ -484,6 +484,46 @@ describe("record command", function () {
     const d = deps(runner);
     await runRecording({ url: "http://a/", output: path.join(dir, "o.json") }, d);
     assert.ok(!d.state.err.includes(NO_CHANNEL), d.state.err);
+  });
+
+  it("checks the locators of events that arrive during the last collection", async function () {
+    const runner = channelRunner();
+    let stopped = false;
+    const taken = [];
+    runner.execute = async (script, arg) => {
+      if (typeof script === "function") return taken.push(arg), null; // take(ref)
+      // An event arrives while the last drain runs.
+      if (stopped && script.startsWith("return window.__ddRecorder ?"))
+        runner.send({ type: "click", locator: { elementText: "Late" }, ref: "p:9", candidates: [{ elementText: "Late" }] });
+      return [];
+    };
+    runner.url = async () => runner.send(EVENTS[0]);
+    const d = deps(runner, { waitForStop: () => new Promise((r) => setTimeout(() => ((stopped = true), r()), 30)) });
+    await runRecording({ url: "http://a/", output: path.join(dir, "o.json"), quiet: true }, d);
+    assert.deepEqual(taken, ["p:9"]);
+  });
+
+  it("keeps an event that arrives while the last events' locators are checked", async function () {
+    const runner = channelRunner();
+    let stopped = false;
+    runner.execute = async (script, arg) => {
+      if (typeof script === "function") {
+        // take(ref) for the late event: another event arrives meanwhile.
+        if (arg === "p:9") runner.send({ type: "click", locator: { elementText: "Later" } });
+        return null;
+      }
+      if (stopped && script.startsWith("return window.__ddRecorder ?"))
+        runner.send({ type: "click", locator: { elementText: "Late" }, ref: "p:9", candidates: [{ elementText: "Late" }] });
+      return [];
+    };
+    runner.url = async () => runner.send(EVENTS[0]);
+    const output = path.join(dir, "o.json");
+    const d = deps(runner, { waitForStop: () => new Promise((r) => setTimeout(() => ((stopped = true), r()), 30)) });
+    await runRecording({ url: "http://a/", output, quiet: true }, d);
+    assert.deepEqual(JSON.parse(fs.readFileSync(output, "utf8")).tests[0].steps.slice(-2), [
+      { click: { elementText: "Late" } },
+      { click: { elementText: "Later" } },
+    ]);
   });
 
   it("warns that the last steps may be missing when Chrome closes", async function () {
