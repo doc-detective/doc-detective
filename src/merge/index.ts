@@ -95,6 +95,8 @@ export async function mergeHandler(paths: string[], argv: Record<string, any>) {
 
   // Named as a run names its results, so the run folder holds
   // `testResults.json`, which `--compare-to` and `previous` read.
+  // "runTests" names the files as a run's (`testResults.json`), which
+  // `--compare-to` reads (ADR 01276).
   await publishResults(config, results, "runTests");
   finishRun(config, results);
 }

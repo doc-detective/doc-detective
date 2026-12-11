@@ -145,9 +145,9 @@ export function mergeShardResults(reports: any[], { paths, warn, runDir }: Merge
     fail(`${name(0)} and ${name(other)} come from different runs (different specs or checkout).`);
   }
   // ...and the same `configKey` (ADR 01276).
-  const config = reports.findIndex((report) => report.shard.configKey !== reports[0].shard.configKey);
-  if (config !== -1) {
-    fail(`${name(0)} and ${name(config)} ran with different configs. Run every shard with the same config.`);
+  const configOdd = reports.findIndex((report) => report.shard.configKey !== reports[0].shard.configKey);
+  if (configOdd !== -1) {
+    fail(`${name(0)} and ${name(configOdd)} ran with different configs. Run every shard with the same config.`);
   }
 
   const byIndex = new Map<number, number>();
