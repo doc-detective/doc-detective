@@ -138,6 +138,15 @@ describe("mergeShardResults", function () {
     assert.equal(reports[0].specs[0].tests[0].contexts[0].steps[0].autoScreenshotPath, "specs/s/shot.png");
   });
 
+  it("leaves capture paths alone when a shard's run folder isn't absolute here, such as `C:/…` on Linux", function () {
+    const reports = [shard(1, 2, ["a"], { runSpecs: 2 }), shard(2, 2, ["b"], { runSpecs: 2 })];
+    // Relative on every platform, as a Windows drive path is on Linux.
+    reports[0].runDir = process.platform === "win32" ? "runs/one" : "C:/runs/one";
+    reports[0].specs[0].tests[0].contexts = [{ steps: [{ autoScreenshotPath: "specs/s/shot.png" }] }];
+    const merged = mergeShardResults(reports, { runDir: path.resolve("/out/runs/merged") });
+    assert.equal(merged.specs[0].tests[0].contexts[0].steps[0].autoScreenshotPath, "specs/s/shot.png");
+  });
+
   describe("comparison", function () {
     const comparison = (runId, n, e, f) => ({
       previous: { runId, path: `/old/${runId}.json` },

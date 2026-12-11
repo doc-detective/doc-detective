@@ -92,7 +92,8 @@ and a network path between CI jobs.
    * Capture paths: a step's `autoScreenshotPath` and a context's `autoRecording.recordingPath` are
      relative to their shard's `runDir`. Each is rewritten relative to the merged `runDir`, from
      that shard's `runDir`, with `/` separators, so the HTML reporter finds the files. An absent
-     or absolute path is left alone. These are the report's only `runDir`-relative fields.
+     or absolute path is left alone. So is every path from a shard whose `runDir` isn't absolute on
+     the merging machine, such as a Windows shard's `C:/…` merged on Linux. These are the report's only `runDir`-relative fields.
    * `shard` is replaced by `shards: { total, merged, runSpecs }`, where `merged` lists the indexes
      and `runSpecs` counts the run's main specs.
    * `comparison`: when every shard compared against the same earlier run, the summaries are summed
