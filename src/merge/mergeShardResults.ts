@@ -39,7 +39,9 @@ export interface MergeOptions {
 // are relative to their run's `runDir`. Rewrite them relative to `to`, leaving
 // absent or absolute paths alone. Returns copies; the input isn't changed.
 function rebaseCaptures(spec: any, from: unknown, to?: string): any {
-  if (!to || typeof from !== "string" || !Array.isArray(spec?.tests)) return spec;
+  // A run folder that isn't absolute here, such as a Windows shard's `C:/…`
+  // on Linux, can't be resolved, so its paths stay as they are.
+  if (!to || typeof from !== "string" || !path.isAbsolute(from) || !Array.isArray(spec?.tests)) return spec;
   const rebase = (p: any) =>
     // On Linux, `path.isAbsolute` misses a Windows path such as `C:/…` from a
     // Windows shard, so the drive-letter check keeps it from being rebased.
@@ -184,7 +186,7 @@ export function mergeShardResults(reports: any[], { paths, warn, runDir }: Merge
       );
     }
   });
-  const ran = ordered.filter((report) => report.specs?.length > 0);
+  const ran = ordered.filter((report) => report.specs.length > 0);
 
   const summary: any = {};
   for (const level of LEVELS) {
