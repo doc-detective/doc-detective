@@ -1,6 +1,6 @@
 {
   "specId": "android-chrome-webview",
-  "description": "Chrome as an Android app surface (ADR 01276): web content inside a native app. startSurface launches Chrome with no `activity`, so the session starts on whichever activity Chrome opens first, including its first-run screen. open-in-chrome.cjs then skips first run and opens the test page (the job's server on the host, 10.0.2.2 from the emulator). A bare elementId matches the web element's bare resource-id, a native selector starting with `/` is XPath, and find auto-scroll keeps scrolling Chrome's page to an element below the fold. Runs on the Android KVM legs; elsewhere the android preflight lands it SKIPPED.",
+  "description": "Chrome as an Android app surface (ADR 01280): web content inside a native app. startSurface launches Chrome with no `activity`, so the session starts on whichever activity Chrome opens first, including its first-run screen. open-in-chrome.cjs then skips first run and opens the test page (the job's server on the host, 10.0.2.2 from the emulator). A bare elementId matches the web element's bare resource-id, a native selector starting with `/` is XPath, and find auto-scroll keeps scrolling Chrome's page to an element below the fold. Runs on the Android KVM legs; elsewhere the android preflight lands it SKIPPED.",
   "tests": [
     {
       "testId": "android-chrome-webview-find",

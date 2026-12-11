@@ -48,6 +48,10 @@ public static class DocDetectiveWindowsRecorder {
   static AutomationElement focused;   // the surface element that last had focus, null before any did
   static string lastValue;
   static int? focusLength;   // the field's length when it took focus, sent once as `before`
+  // Focus went to another app that came to the front. The field stays watched, but what changes
+  // in it now isn't typing: it becomes the field's baseline until the user is back.
+  static bool departed;
+  static long Front() { return GetAncestor(GetForegroundWindow(), GA_ROOT).ToInt64(); }
   static AutomationPropertyChangedEventHandler valueHandler;
   static AutomationEventHandler textHandler;
   static AutomationFocusChangedEventHandler focusHandler;
@@ -113,8 +117,8 @@ public static class DocDetectiveWindowsRecorder {
       StartHooks();
       hooksReady.WaitOne();
       if (hookError != null) { Emit(Obj("event", "error", "message", hookError)); return 1; }
-      valueHandler = (s, e) => queue.Add(new Item { Kind = "change", El = s as AutomationElement });
-      textHandler = (s, e) => queue.Add(new Item { Kind = "change", El = s as AutomationElement });
+      valueHandler = (s, e) => queue.Add(new Item { Kind = "change", El = s as AutomationElement, Fg = Front() });
+      textHandler = (s, e) => queue.Add(new Item { Kind = "change", El = s as AutomationElement, Fg = Front() });
       focusHandler = (s, e) => queue.Add(Focus(s as AutomationElement));
       Automation.AddAutomationFocusChangedEventHandler(focusHandler);
       try { queue.Add(Focus(AutomationElement.FocusedElement)); } catch (Exception) { }
@@ -138,8 +142,8 @@ public static class DocDetectiveWindowsRecorder {
       try {
         if (it.Kind == "click") OnClick(it.X, it.Y);
         else if (it.Kind == "key") OnKey(it.Key, it.Fg);
-        else if (it.Kind == "focus") OnFocus(it.El, it.Value);
-        else if (it.Kind == "change") OnChange(it.El);
+        else if (it.Kind == "focus") OnFocus(it.El, it.Value, it.Fg);
+        else if (it.Kind == "change") OnChange(it.El, it.Fg);
       } catch (ElementNotAvailableException e) { error = e.GetType().Name;
       } catch (COMException e) { error = e.GetType().Name;
       } catch (InvalidOperationException e) { error = e.GetType().Name;
@@ -182,7 +186,7 @@ public static class DocDetectiveWindowsRecorder {
         if (cmd.TryGetValue("handle", out target)) {
           try {
             var it = Focus(AutomationElement.FromHandle(new IntPtr(Convert.ToInt64(target))));
-            OnFocus(it.El, it.Value);
+            OnFocus(it.El, it.Value, it.Fg);
           } catch (Exception) { }
         }
         return false;
@@ -199,6 +203,7 @@ public static class DocDetectiveWindowsRecorder {
     var root = GetAncestor(WindowFromPoint(p), GA_ROOT);
     // Outside the surface: dropped before any UIA call, so other apps are never read.
     if (!windows.Contains(root.ToInt64())) return;
+    BackInSurface();
     if (!selfElevated) {
       uint pid;
       GetWindowThreadProcessId(root, out pid);
@@ -220,6 +225,7 @@ public static class DocDetectiveWindowsRecorder {
     // A key that went to another app: dropped. `foreground` is the root window in front when the
     // key went down.
     if (!windows.Contains(foreground)) return;
+    BackInSurface();
     // Queue order puts every earlier focus change before this key, so `focused` is the surface
     // element that last had focus when the key went down. Null before any did.
     if (focused == null) return;
@@ -234,23 +240,36 @@ public static class DocDetectiveWindowsRecorder {
   static Item Focus(AutomationElement el) {
     string value = null;
     try { if (el != null && InSurface(el) && !el.Current.IsPassword) value = ReadValue(el); } catch (Exception) { }
-    return new Item { Kind = "focus", El = el, Value = value };
+    return new Item { Kind = "focus", El = el, Value = value, Fg = Front() };
   }
 
-  static void OnFocus(AutomationElement el, string value) {
+  // The user is back in the surface: what changed in the field while they were away is its
+  // baseline, not typing.
+  static void BackInSurface() {
+    if (!departed) return;
+    departed = false;
+    try { if (focused != null && !focused.Current.IsPassword) lastValue = ReadValue(focused) ?? lastValue; } catch (Exception) { }
+  }
+
+  // `foreground` is the root window in front when focus changed.
+  static void OnFocus(AutomationElement el, string value, long foreground) {
     // Windows can raise focus twice for one change. A repeat keeps the field's baseline, so
     // text typed since the first one still counts as typed.
     if (el != null && focused != null && Automation.Compare(el, focused)) return;
     // Focus outside the surface keeps the field watched. Other windows raise focus events while
     // the keyboard stays in the field (a notification's web content on GitHub's Windows runner),
     // and dropping the field there lost its typing. Keys outside the surface are dropped by the
-    // foreground check in OnKey, and the field's own value is all that's read.
+    // foreground check in OnKey, and the field's own value is all that's read. When the other
+    // app came to the front, the user left: the field's text so far counts, and later changes
+    // don't (an app updating the field in the background).
     bool inSurface = false;
     try { inSurface = el != null && InSurface(el); } catch (Exception) { }
     if (!inSurface) {
       try { CatchUp(); } catch (Exception) { }
+      if (!windows.Contains(foreground)) departed = true;
       return;
     }
+    if (windows.Contains(foreground)) BackInSurface();
     if (focused != null) {
       try { CatchUp(); } catch (Exception) { }   // the field's text before focus moves on
       try {
@@ -274,19 +293,22 @@ public static class DocDetectiveWindowsRecorder {
   // without them: before Enter, Tab, or Escape, and when focus leaves. Not for a password
   // field, whose value is never read, so there's nothing to compare.
   static void CatchUp() {
-    if (focused != null && !focused.Current.IsPassword) OnChange(focused);
+    if (focused != null && !focused.Current.IsPassword) OnChange(focused, 0);
   }
 
-  static void OnChange(AutomationElement el) {
+  // `foreground` is the root window in front when the field changed; 0 when unknown.
+  static void OnChange(AutomationElement el, long foreground) {
     if (el == null || focused == null || !Automation.Compare(el, focused)) return;
+    // A change while the surface is in front: the user is back (typing after Alt+Tab).
+    if (foreground != 0 && windows.Contains(foreground)) departed = false;
     if (el.Current.IsPassword) {
-      if (!paused) Emit(Obj("event", "input", "password", true, "element", Describe(el)));
+      if (!paused && !departed) Emit(Obj("event", "input", "password", true, "element", Describe(el)));
       return;
     }
     var value = ReadValue(el);
     if (value == null || value == lastValue) return;   // value-changed and text-changed both fire
     lastValue = value;
-    if (paused) return;
+    if (paused || departed) return;
     // The first input since focus carries the focus-time length, so replay clears a field
     // that held text; later ones leave it to the recorder, which knows the last value.
     var e = Obj("event", "input", "value", value, "element", Describe(el));

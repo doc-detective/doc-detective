@@ -215,7 +215,7 @@ function macScrollDeltas(
 
 // A gesture over the window that lands on an open on-screen keyboard is
 // swallowed by it, so the page never moves: hide the keyboard first, as a
-// user would scroll the page rather than the keyboard (ADR 01276).
+// user would scroll the page rather than the keyboard (ADR 01280).
 async function hideAndroidKeyboard(driver: any): Promise<void> {
   try {
     if (typeof driver.isKeyboardShown === "function" && (await driver.isKeyboardShown())) await driver.hideKeyboard();
@@ -241,7 +241,7 @@ export const APP_GESTURES: Record<string, AppGestureAdapter> = {
       }
       // Centered on the surface, like iOS: swipeGesture starts at its area's
       // edge, where a downward swipe hits app chrome such as Chrome's toolbar
-      // (ADR 01276).
+      // (ADR 01280).
       const rect = await driver.getWindowRect();
       const points = directionToPoints(
         gesture.direction as SwipeDirection,
@@ -301,7 +301,7 @@ export const APP_GESTURES: Record<string, AppGestureAdapter> = {
       });
       if (canScrollMore !== false) return true;
       // Web content (Chrome, WebViews) scrolls while the gesture reports
-      // false, so the end is where a swipe changes nothing (ADR 01276).
+      // false, so the end is where a swipe changes nothing (ADR 01280).
       return before !== null && (await source()) !== before;
     },
   },

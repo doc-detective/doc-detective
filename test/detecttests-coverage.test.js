@@ -2,6 +2,8 @@ import fs from "node:fs";
 import path from "node:path";
 import os from "node:os";
 import assert from "node:assert/strict";
+import crypto from "node:crypto";
+import sinon from "sinon";
 import {
   detectTests,
   parseTests,
@@ -97,6 +99,26 @@ describe("detectTests coverage", function () {
       const config = await makeConfig({ input: [tmpDir] });
       const specs = await detectTests({ config });
       assert.equal(specs.length, 2);
+    });
+
+    // The digest describes the text the run parsed, even if the file changes
+    // after qualification read it (ADR 01275).
+    it("digests the text it parsed, not a later read of the file", async function () {
+      const file = write("digest.json", specJSON("https://a.com"));
+      const parsed = fs.readFileSync(file, "utf8");
+      const resolved = path.resolve(file);
+      const realRead = fs.readFileSync;
+      const stub = sinon.stub(fs, "readFileSync").callsFake((target, ...rest) =>
+        path.resolve(String(target)) === resolved ? '{"changed":true}' : realRead.call(fs, target, ...rest)
+      );
+      let specs;
+      try {
+        specs = await detectTests({ config: await makeConfig({ input: [file] }) });
+      } finally {
+        stub.restore();
+      }
+      assert.equal(specs.length, 1);
+      assert.equal(specs[0]._specDigest, crypto.createHash("sha256").update(parsed.replace(/\r\n/g, "\n")).digest("hex"));
     });
 
     it("skips node_modules entries during directory recursion", async function () {
@@ -495,6 +517,43 @@ describe("detectTests coverage", function () {
   });
 
   describe("generateSpecId", function () {
+    // The query and fragment are kept apart by a hash of the URL without its
+    // credentials: `~` plus 12 hex characters.
+    const tag = (url) => `~${crypto.createHash("sha256").update(url).digest("hex").slice(0, 12)}`;
+
+    it("keeps a URL's credentials, query, and fragment out of the ID", function () {
+      const id = generateSpecId("https://user:s3cret@example.com:8443/docs/spec.md?token=abc123&x=1#frag");
+      assert.equal(id, `https_//example.com_8443/docs/spec.md${tag("https://example.com:8443/docs/spec.md?token=abc123&x=1#frag")}`);
+      for (const secret of ["user", "s3cret", "token", "x=1", "frag"]) {
+        assert.ok(!id.includes(secret), `id ${id} holds ${secret}`);
+      }
+    });
+
+    it("tells URLs that differ only in their query or fragment apart", function () {
+      const a = generateSpecId("https://example.com/spec.json?variant=a");
+      const b = generateSpecId("https://example.com/spec.json?variant=b");
+      const frag = generateSpecId("https://example.com/spec.json#part");
+      const plain = generateSpecId("https://example.com/spec.json");
+      assert.equal(plain, "https_//example.com/spec.json");
+      assert.equal(new Set([a, b, frag, plain]).size, 4);
+      assert.equal(generateSpecId("https://example.com/spec.json?variant=a"), a);
+      for (const id of [a, b]) assert.ok(!id.includes("variant"), `id ${id} holds the query`);
+    });
+
+    it("gives a URL the same ID whatever credentials it carries", function () {
+      const plain = generateSpecId("https://example.com/spec.json?variant=a");
+      for (const url of ["https://user:s3cret@example.com/spec.json?variant=a", "https://other@example.com/spec.json?variant=a"]) {
+        assert.equal(generateSpecId(url), plain);
+      }
+    });
+
+    it("keeps secrets out of the ID for a URL that doesn't parse", function () {
+      const id = generateSpecId("https://user:s3cret@bad host/spec.md?token=abc123");
+      for (const secret of ["s3cret", "abc123"]) {
+        assert.ok(!id.includes(secret), `id ${id} holds ${secret}`);
+      }
+    });
+
     it("relativizes a path inside cwd", function () {
       const inside = path.join(process.cwd(), "sub", "spec.json");
       const id = generateSpecId(inside);

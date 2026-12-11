@@ -895,6 +895,79 @@ import { schemas } from "../dist/index.js";
         }
       });
 
+      it("should validate config_v3 shard as `<index>/<total>`", function () {
+        // ADR 01275: the schema checks the shape; index ≤ total is checked at run start.
+        for (const shard of ["1/1", "2/4", "10/12"]) {
+          const result = validate({
+            schemaKey: "config_v3",
+            object: { input: ".", shard },
+          });
+
+          expect(result.valid, `shard: ${shard}`).to.be.true;
+        }
+      });
+
+      it("should reject config_v3 shard values that aren't `<index>/<total>`", function () {
+        for (const shard of ["0/4", "2-4", "/4", "2/0", 2, ""]) {
+          const result = validate({
+            schemaKey: "config_v3",
+            object: { input: ".", shard },
+          });
+
+          expect(result.valid, `shard: ${JSON.stringify(shard)}`).to.be.false;
+        }
+      });
+
+      it("should validate a report_v3 shard object and reject a malformed one", function () {
+        const counts = { pass: 0, fail: 0, warning: 0, skipped: 0 };
+        const summary = { specs: counts, tests: counts, contexts: counts, steps: counts };
+        const good = { index: 2, total: 4, specs: 7, runSpecs: 27, specKeys: [], specDigests: [], runKey: "a".repeat(64), configKey: "b".repeat(64) };
+        const ok = validate({
+          schemaKey: "report_v3",
+          object: { shard: { ...good, specKeys: ["docs/a.md#a"], specDigests: ["b".repeat(64)] }, summary, specs: [] },
+        });
+        expect(ok.valid, ok.errors).to.be.true;
+
+        for (const shard of [
+          { ...good, index: 0 },
+          { index: 1 },
+          "2/4",
+          { index: 2, total: 4, specs: 7, runSpecs: 27 },
+          { ...good, runKey: "abc" },
+          { ...good, configKey: "abc" },
+          { ...good, specKeys: "docs/a.md#a" },
+          (({ specDigests, ...rest }) => rest)(good),
+        ]) {
+          const bad = validate({
+            schemaKey: "report_v3",
+            object: { shard, summary, specs: [] },
+          });
+          expect(bad.valid, `shard: ${JSON.stringify(shard)}`).to.be.false;
+        }
+      });
+
+      it("should validate a merged report_v3 with `shards` and per-spec `shardIndex`, and reject malformed ones", function () {
+        const counts = { pass: 1, fail: 0, warning: 0, skipped: 0 };
+        const summary = { specs: counts, tests: counts, contexts: counts, steps: counts };
+        const spec = (shardIndex) => ({
+          specId: "a",
+          shardIndex,
+          tests: [{ testId: "t", steps: [{ runShell: "echo ok" }] }],
+        });
+        const ok = validate({
+          schemaKey: "report_v3",
+          object: { shards: { total: 2, merged: [1, 2], runSpecs: 2 }, summary, specs: [spec(1)] },
+        });
+        expect(ok.valid, ok.errors).to.be.true;
+
+        for (const shards of [{ total: 2, merged: ["x"], runSpecs: 2 }, { total: 2 }, { total: 0, merged: [], runSpecs: 0 }]) {
+          const bad = validate({ schemaKey: "report_v3", object: { shards, summary, specs: [] } });
+          expect(bad.valid, `shards: ${JSON.stringify(shards)}`).to.be.false;
+        }
+        const badIndex = validate({ schemaKey: "report_v3", object: { summary, specs: [spec(0)] } });
+        expect(badIndex.valid, "shardIndex: 0").to.be.false;
+      });
+
       it("should validate a config_v3 object with dryRun set", function () {
         const result = validate({
           schemaKey: "config_v3",

@@ -142,7 +142,7 @@ function xpathLiteral(value: string): string {
   return `concat(${parts})`;
 }
 
-// A field value as the locator builders take it: one value, or (ADR 01275)
+// A field value as the locator builders take it: one value, or (ADR 01279)
 // every raw value a page-source pass resolved it to.
 type FieldValue = string | string[];
 
@@ -272,13 +272,17 @@ function xcuiElementType(role: string): string {
 // names deviate from the pure-AXTitle column on purpose: macOS controls split
 // their name across the Mac2 view's `title` and `label` attributes (buttons
 // carry title, static text carries label), so name predicates match either.
-function buildAxLocator(criteria: {
-  elementText?: FieldValue;
-  elementId?: FieldValue;
-  elementTestId?: FieldValue;
-  elementAria?: { role?: string; name?: FieldValue } | string;
-  [key: string]: any;
-}): { strategy: string; value: string } | null {
+function buildAxLocator(
+  criteria: {
+    elementText?: FieldValue;
+    elementId?: FieldValue;
+    elementTestId?: FieldValue;
+    elementAria?: { role?: string; name?: FieldValue } | string;
+    [key: string]: any;
+  },
+  // The attribute the page source writes the accessibility identifier to.
+  idAttribute = "identifier"
+): { strategy: string; value: string } | null {
   const identifier = criteria.elementId ?? criteria.elementTestId;
   const aria =
     typeof criteria.elementAria === "string"
@@ -296,7 +300,7 @@ function buildAxLocator(criteria: {
 
   const predicates: string[] = [];
   if (identifier !== undefined)
-    predicates.push(attrEquals(["identifier"], identifier));
+    predicates.push(attrEquals([idAttribute], identifier));
   if (criteria.elementText !== undefined)
     predicates.push(textPredicate(criteria.elementText));
   // elementText and elementAria's name both map to the accessible name on
@@ -400,7 +404,7 @@ function buildUiAutomator2Locator(criteria: {
 
   // A lone resource-id: a `pkg:id/name` uses the `id` strategy as-is. A bare
   // one can't: `id` prefixes the app package, which never matches a WebView
-  // element's bare id (ADR 01276). Match it exactly, or as a native id's
+  // element's bare id (ADR 01280). Match it exactly, or as a native id's
   // short name (what the prefix used to match).
   if (typeof resourceId === "string" && predicates.length === 1 && !tag) {
     if (resourceId.includes(":id/")) return { strategy: "id", value: resourceId };
@@ -418,6 +422,7 @@ function buildUiAutomator2Locator(criteria: {
 // Build an iOS (XCUITest) locator from the shared semantic element fields.
 // XCUITest shares the XCUI role taxonomy with Mac2, so this column reuses the
 // AX/XCUI mapping semantics for role/name/text while running against iOS.
+// XCUITest writes the accessibility identifier as `name`, not `identifier`.
 function buildXCUITestLocator(criteria: {
   elementText?: FieldValue;
   elementId?: FieldValue;
@@ -425,7 +430,7 @@ function buildXCUITestLocator(criteria: {
   elementAria?: { role?: string; name?: FieldValue } | string;
   [key: string]: any;
 }): { strategy: string; value: string } | null {
-  return buildAxLocator(criteria);
+  return buildAxLocator(criteria, "name");
 }
 
 // ---------------------------------------------------------------------------
@@ -470,7 +475,7 @@ interface AppDriverPlatform {
   // where @text and @content-desc are distinct attributes that can co-occur.
   nameFieldsCollide: boolean;
   // The page-source attributes `buildLocator` compares each field kind
-  // against (ADR 01275): text is elementText, name is elementAria's name, id
+  // against (ADR 01279): text is elementText, name is elementAria's name, id
   // is elementId/elementTestId.
   sourceAttributes: { text: string[]; name: string[]; id: string[] };
   // Descriptor fields this platform's driver cannot honor — FAIL with the
@@ -502,6 +507,8 @@ const AX_SOURCE_ATTRIBUTES = {
   name: ["title", "label"],
   id: ["identifier"],
 };
+// iOS reads the identifier from `name`, as buildXCUITestLocator does.
+const IOS_SOURCE_ATTRIBUTES = { ...AX_SOURCE_ATTRIBUTES, id: ["name"] };
 
 // Exported for the warm-phase planner (buildWarmPlanDeps in tests.ts): the
 // platform → driver-package mapping is this table's single source of truth.
@@ -612,7 +619,7 @@ export const APP_DRIVER_PLATFORMS: Record<string, AppDriverPlatform> = {
         capabilities["appium:appActivity"] = descriptor.activity;
       } else {
         // The launcher activity may hand off to another (Chrome's first run),
-        // so any activity counts as started (ADR 01276).
+        // so any activity counts as started (ADR 01280).
         capabilities["appium:appWaitActivity"] = "*";
       }
       return capabilities;
@@ -640,7 +647,7 @@ export const APP_DRIVER_PLATFORMS: Record<string, AppDriverPlatform> = {
     buildLocator: (criteria) => buildXCUITestLocator(criteria),
     // iOS maps text/name through the same XCUI naming surface as macOS.
     nameFieldsCollide: true,
-    sourceAttributes: AX_SOURCE_ATTRIBUTES,
+    sourceAttributes: IOS_SOURCE_ATTRIBUTES,
     buildCapabilities(descriptor, appId, extras) {
       const capabilities: Record<string, any> = {
         platformName: "iOS",
@@ -1208,7 +1215,7 @@ async function findAppElement({
       return driverError(error);
     }
   }
-  // Text and patterns (ADR 01275): the compiled locator first, then the raw
+  // Text and patterns (ADR 01279): the compiled locator first, then the raw
   // values in the page source that match. `sourced` keeps the last read for
   // the miss message.
   let sourced: Record<string, string>[] | null = null;
@@ -1218,13 +1225,8 @@ async function findAppElement({
       const found = await at.$(plain);
       if (await found.isExisting()) return found;
     }
-    let xml: string;
-    try {
-      xml = String(await driver.getPageSource());
-    } catch {
-      return null;
-    }
-    sourced = sourceElements(xml);
+    // A failed read is a driver error, not a miss: pollFor passes it on.
+    sourced = sourceElements(String(await driver.getPageSource()));
     const resolved = resolveCriteria(criteria, row, fields, sourced);
     if (!resolved) return null;
     const next = scope(appSelector(row.buildLocator(resolved)!));
@@ -1279,7 +1281,7 @@ async function findAppElement({
       if (!canScrollMore) break;
     }
     // Scrolling stopped early, but the element may still arrive (Chrome's URL
-    // bar mid-animation): wait out the rest of the timeout (ADR 01276).
+    // bar mid-animation): wait out the rest of the timeout (ADR 01280).
     const remaining = timeout - (Date.now() - start);
     if (remaining > 0) {
       try {
@@ -1301,7 +1303,7 @@ async function findAppElement({
 
 // Every element on an app surface that matches the criteria, found the way
 // findAppElement finds one, with no wait. The inspector counts with it, so
-// its counts agree with `find` (ADR 01271, ADR 01275).
+// its counts agree with `find` (ADR 01271, ADR 01279).
 async function findAppElements({
   driver,
   criteria,
@@ -1315,7 +1317,13 @@ async function findAppElements({
   if ("error" in prepared) return { error: prepared.error };
   const { locator, row, fields } = prepared;
   if (!fields.length) return { elements: await driver.$$(appSelector(locator)) };
-  // The resolved values include a raw match, so one query covers both.
+  // The exact locator first, as findAppElement queries it; normalized and
+  // pattern matches only when nothing matches exactly. A pattern never
+  // matches as a literal, so it skips the exact query.
+  if (!fields.some((f) => isPattern(f.value))) {
+    const exact = await driver.$$(appSelector(locator));
+    if (exact.length) return { elements: exact };
+  }
   const resolved = resolveCriteria(
     criteria,
     row,
@@ -1326,7 +1334,7 @@ async function findAppElements({
   return { elements: await driver.$$(appSelector(row.buildLocator(resolved)!)) };
 }
 
-// --- Text and pattern resolution (ADR 01275) -------------------------------
+// --- Text and pattern resolution (ADR 01279) -------------------------------
 
 // A `/pattern/` value, as web find reads one (findStrategies' isRegexPattern).
 function isPattern(value: unknown): value is string {

@@ -15,7 +15,7 @@ export const platformOption = () =>
   ]);
 
 // `doc-detective record [url]` records browser interactions into a spec (ADR
-// 01269), or a Windows or Android emulator app's with `--app` (ADR 01272).
+// 01278), or a Windows or Android emulator app's with `--app` (ADR 01272).
 export function buildRecordCommand(): Command {
   return addGlobalOptions(new Command("record"))
     .argument("[url]", "Page to start recording on.")

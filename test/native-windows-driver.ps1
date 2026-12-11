@@ -5,7 +5,9 @@
 #   act <json>           Clicks Select and the field in the first, raises the field's focus event
 #                        again (Windows can send it twice), types "abc", presses Enter, then
 #                        clicks the second. Each click is checked with WindowFromPoint first,
-#                        so input never lands in another app.
+#                        so input never lands in another app. Optional fields in <json>:
+#                        `ack`, a file to wait for (up to 10 s) before typing, and `bg`, text
+#                        to set in the first's field after the second is in front.
 param([string]$Mode, [string]$Arg)
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
@@ -82,6 +84,10 @@ if ($Mode -eq 'act') {
   # EVENT_OBJECT_FOCUS on the field again: Windows can raise it twice for one focus change.
   [Drv]::NotifyWinEvent(0x8005, [IntPtr](Find $s.hwndA '104').Current.NativeWindowHandle, -4, 0)
   Start-Sleep -Milliseconds 300
+  if ($s.ack) {
+    for ($i = 0; $i -lt 100 -and -not (Test-Path $s.ack); $i++) { Start-Sleep -Milliseconds 100 }
+    $out.acked = Test-Path $s.ack
+  }
   # Select put the chosen character in the field, so it holds text before the typing.
   $out.prefill = (Find $s.hwndA '104').GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).Current.Value
   # Type only while Character Map is in front, so keys can't reach another window.
@@ -97,6 +103,13 @@ if ($Mode -eq 'act') {
   $field = Find $s.hwndA '104'
   $out.value = $field.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).Current.Value
   $out.outsideClicked = Click $s.outside $s.hwndB 'outsideAt'
+  if ($s.bg) {
+    # The field changes while another window is in front: not typing.
+    $out.bgForeground = [Drv]::GetAncestor([Drv]::GetForegroundWindow(), 2).ToInt64() -eq $s.hwndB
+    $out.bgAt = Now
+    $field.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue($s.bg)
+    Start-Sleep -Milliseconds 500
+  }
   $out | ConvertTo-Json -Compress
   exit 0
 }

@@ -1,4 +1,4 @@
-// Turn raw recorder events into Doc Detective v3 steps (ADR 01269).
+// Turn raw recorder events into Doc Detective v3 steps (ADR 01278).
 //
 // Shared by the `record` CLI command and the browser extension. The extension
 // build serializes this function with `.toString()`, so it must stay
@@ -130,7 +130,7 @@ export function eventsToSteps(events: RecorderEvent[]): any[] {
     }
   }
   // Input into an empty field that ended empty has nothing to replay.
-  return steps.filter((s) => !(s.type && s.type.keys.length === 0));
+  return steps.filter((s) => !(s.type && s.type.keys?.length === 0));
 }
 
 /**

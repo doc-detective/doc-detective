@@ -87,6 +87,9 @@ describe("recorder editor server", function () {
     assert.equal(state.total, 3);
     state = await (await api("/api/state?since=3")).json();
     assert.deepEqual(state.events, []);
+    // A negative `since` counts from the start, not from the end.
+    state = await (await api("/api/state?since=-1")).json();
+    assert.equal(state.events.length, 3);
   });
 
   it("reports recording: false after stop()", async function () {

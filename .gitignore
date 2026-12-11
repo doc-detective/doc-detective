@@ -164,5 +164,5 @@ src/common/node_modules/
 # (src/container/scripts/localPackage.cjs). The directory itself is tracked.
 src/container/.local-package/*.tgz
 
-# Recorder extension output, built by `npm run build:extension` (ADR 01269)
+# Recorder extension output, built by `npm run build:extension` (ADR 01278)
 extension/generated/

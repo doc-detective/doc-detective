@@ -8,7 +8,7 @@ decision-makers: hawkeyexl
 
 ## Context and Problem Statement
 
-ADR 01269 records clicks and typing into a spec. Users review the result in a terminal
+ADR 01278 records clicks and typing into a spec. Users review the result in a terminal
 checklist (CLI) or a raw JSON text box (extension). Neither lets them reorder or fix a step.
 Doc Detective Online edits specs as raw JSON too. Nobody can edit one step's fields with the
 schema's help, defaults, and validation.
@@ -80,7 +80,7 @@ on its field. `anyOf` noise is trimmed as Doc Detective Online trims it. Where a
 
 ### The inspector, in the recorder
 
-- `installRecorder()` (ADR 01269) gains `pick()`. The next click on the page selects an element
+- `installRecorder()` (ADR 01278) gains `pick()`. The next click on the page selects an element
   instead of acting on it, and emits a `pick` event. The event describes the element: tag, text,
   input type, `href`, safe attributes, and every locator that finds it with its match count.
   Escape cancels. `eventsToSteps()` ignores `pick` events.
@@ -100,7 +100,7 @@ on its field. `anyOf` noise is trimmed as Doc Detective Online trims it. Where a
   A locator that matches more than one element adds "Matches N elements, so Doc Detective uses
   the first." In the CLI, each match count comes from the runner's `findElementByCriteria`. It
   counts the elements that locator finds on the live page when the pick drains, as for recorded
-  locators (ADR 01269). So "matches 1" means a `find` step finds that element alone. A
+  locators (ADR 01278). So "matches 1" means a `find` step finds that element alone. A
   hidden twin doesn't count, and an `aria-label` counts every element with that accessible name.
   The extension has no WebDriver session, so it shows the page's own count.
 - The recorder page has two tabs: **Steps** hosts `<dd-test-editor pick>`, and **Inspect** is
@@ -129,7 +129,7 @@ on its field. `anyOf` noise is trimmed as Doc Detective Online trims it. Where a
 |---|---|---|---|
 | `--no-editor` | boolean | editor on | Review in the terminal checklist instead of the Recorder window. |
 
-The terminal flow of ADR 01269 runs instead with `--no-editor`, `--yes`, `--no-input` (or
+The terminal flow of ADR 01278 runs instead with `--no-editor`, `--yes`, `--no-input` (or
 `DOC_DETECTIVE_NO_INPUT`), or when stdout isn't a TTY.
 
 With the Recorder window:
@@ -155,9 +155,9 @@ Messages (stderr unless noted):
 |---|---|---|
 | Recording starts with the editor (not with `--quiet`) | `Recording. Click and type in Chrome, and edit the test in the Recorder window. Save there, or press Enter here, to finish.` | none |
 | The Recorder window can't open | `Couldn't open the Recorder window, so review the steps here when you stop.` Then the terminal flow. | none |
-| Saved | stdout, as in ADR 01269 | 0 |
-| Nothing to save | as in ADR 01269 | 1 |
-| `--output` exists | as in ADR 01269 | 2 |
+| Saved | stdout, as in ADR 01278 | 0 |
+| Nothing to save | as in ADR 01278 | 1 |
+| `--output` exists | as in ADR 01278 | 2 |
 
 Invocation ladder:
 
@@ -199,7 +199,7 @@ reach the recorder. Close the side panel and open it again."
   it only where they edit.
 - Neutral: the CLI runs a short-lived local HTTP server during `record`.
 - Bad: the Recorder window shares the page's Chrome session, so the page window must stay the
-  session's current window. A page that opens a new tab isn't followed, as in ADR 01269.
+  session's current window. A page that opens a new tab isn't followed, as in ADR 01278.
 
 ### Confirmation
 

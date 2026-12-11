@@ -1,5 +1,5 @@
 import { Command, Option } from "commander";
-import { addGlobalOptions } from "../../cliOptions.js";
+import { addGlobalOptions, cliArgv } from "../../cliOptions.js";
 import { platformOption } from "../command.js";
 
 // What an agent needs to drive `--stdio` from `--help` alone, true to session.ts and stdio.ts.
@@ -54,6 +54,10 @@ Examples (lines starting with < are requests):
   doc-detective inspect --stdio
   < {"id":1,"op":"start","surface":{"browser":"chrome"}}
   < {"id":2,"op":"do","step":{"goTo":"https://example.com"}}`;
+// The command's flags with the global ones written before `inspect` (`--json`, `--quiet`).
+export function inspectArgv(url: string | undefined, command: Command): any {
+  return { ...cliArgv(command), url };
+}
 
 // `doc-detective inspect [url]` finds elements on a page or app and builds a test from steps that pass (ADR 01271).
 export function buildInspectCommand(): Command {
@@ -73,9 +77,9 @@ export function buildInspectCommand(): Command {
     )
     .addHelpText("after", AGENT_PROTOCOL)
     /* c8 ignore start - thin lazy-load; runInspect is covered in test/inspect-command.test.js */
-    .action(async (url: string | undefined, options: { app?: string; device?: string; platform?: string; output: string; stdio: boolean; quiet?: boolean; json?: boolean }) => {
+    .action(async (url: string | undefined, _options: unknown, command: Command) => {
       const { runInspect } = await import("./run.js");
-      process.exitCode = await runInspect({ url, ...options });
+      process.exitCode = await runInspect(inspectArgv(url, command));
     });
   /* c8 ignore stop */
 }
