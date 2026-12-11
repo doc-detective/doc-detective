@@ -57,7 +57,9 @@ function parseConcurrentRunners(value: string): string {
 
 // `<index>/<total>`, 1-based, index ≤ total (ADR 01275).
 function parseShardArg(value: string): string {
-  const match = /^(\d+)\/([1-9]\d*)$/.exec(value);
+  // No leading zeros, as in `parseShard`. A bare `0` index still parses, so it
+  // gets the range message below.
+  const match = /^(0|[1-9]\d*)\/([1-9]\d*)$/.exec(value);
   if (!match) throw new InvalidArgumentError("Expected `<index>/<total>`, like `2/4`.");
   const index = Number(match[1]);
   const total = Number(match[2]);
