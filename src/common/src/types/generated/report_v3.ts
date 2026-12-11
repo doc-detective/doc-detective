@@ -17280,7 +17280,7 @@ export interface Report {
      */
     specKeys: string[];
     /**
-     * The content digest of each spec in `specKeys`, in the same order: the hex SHA-256 of the spec file's text, with a leading byte-order mark dropped and CRLF line endings read as LF, so every machine's checkout of one file gives the same digest. It's empty for a spec with no file.
+     * The content digest of each spec in `specKeys`, in the same order: the hex SHA-256 of the spec file's text, with a leading byte-order mark dropped and CRLF line endings read as LF, so every machine's checkout of one file gives the same digest. It's empty for a spec with no file, or one whose file couldn't be read. Its key still names that file, so `runKey` still differs from a readable copy's.
      */
     specDigests: string[];
     /**

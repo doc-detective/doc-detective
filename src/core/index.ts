@@ -10,6 +10,7 @@ import {
   replaceEnvs,
   parseShard,
   selectSpecsForRun,
+  type ShardResult,
 } from "./utils.js";
 import { beginRunMasking, looksSecret, maskDeep, maskedVariableNames, registerEnvValue, setPublicVariables } from "./masking.js";
 import {
@@ -180,11 +181,13 @@ async function runTestsAndReport(config: any, options: any) {
   // The schema checks `shard`'s shape; index ≤ total is checked here, before
   // detection, so a bad value fails fast (ADR 01275).
   if (resolvedTests) {
+    // Fails fast only; shardSpecs parses the value again when it deals.
     if (effectiveConfig.shard) parseShard(effectiveConfig.shard);
     startTelemetry(effectiveConfig);
     willRunViaApi = runsViaApi(effectiveConfig);
   } else {
     effectiveConfig = await setConfig({ config, detectApps: false });
+    // Fails fast, before detection; shardSpecs parses the value again later.
     if (effectiveConfig.shard) parseShard(effectiveConfig.shard);
     startTelemetry(effectiveConfig);
     willRunViaApi = runsViaApi(effectiveConfig);
@@ -204,21 +207,7 @@ async function runTestsAndReport(config: any, options: any) {
   // browser detection, the plan, and the runtime preflight see only this
   // shard's slice (ADR 01275). The runners reuse this result. The copy keeps
   // non-enumerable bookkeeping such as `_qualifiedFiles`.
-  let sharded:
-    | {
-        specs: any[];
-        shard?: {
-          index: number;
-          total: number;
-          specs: number;
-          runSpecs: number;
-          specKeys: string[];
-          specDigests: string[];
-          runKey: string;
-        };
-        empty?: boolean;
-      }
-    | undefined;
+  let sharded: ShardResult | undefined;
   if (resolvedTests.config?.shard) {
     sharded = shardSpecs(selectSpecsForRun(resolvedTests.specs, resolvedTests.config), resolvedTests.config);
     resolvedTests = Object.defineProperties({}, Object.getOwnPropertyDescriptors(resolvedTests));
