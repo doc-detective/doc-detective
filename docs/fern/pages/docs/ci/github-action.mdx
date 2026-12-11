@@ -299,7 +299,7 @@ GitHub discards the checkout when the job ends. To keep the reports, upload them
 
 ## Split a run across machines
 
-[`concurrentRunners`](/reference/schemas/config) runs tests side by side on one machine. When one machine isn't enough, split the run into shards: each job in a matrix runs one slice of the specs with `--shard <index>/<total>`, and together the jobs run every spec once.
+[`concurrentRunners`](/reference/schemas/config) runs tests side by side on one machine. When one machine isn't enough, split the run into shards. Each job in a matrix runs one slice of the specs with `--shard <index>/<total>`, and together the jobs run every spec once.
 
 ```yaml title=".github/workflows/doc-detective.yml"
 jobs:
