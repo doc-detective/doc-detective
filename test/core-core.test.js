@@ -4027,6 +4027,25 @@ describe("Sharding a run", function () {
     assert.deepEqual(installs, []);
   });
 
+  it("prints no running line when filters leave only a setup spec", async function () {
+    const input = [write("a.spec.json", shell("a"))];
+    const beforeAll = [write("setup.json", shell("setup"))];
+    const lines = [];
+    const original = process.stderr.write;
+    process.stderr.write = (chunk, ...rest) => {
+      lines.push(String(chunk));
+      return true;
+    };
+    let result;
+    try {
+      result = await runTests({ ...quiet, logLevel: "info", input, beforeAll, specFilter: ["^setup$"], shard: "1/2" });
+    } finally {
+      process.stderr.write = original;
+    }
+    assert.equal(result.shard.runSpecs, 0);
+    assert.ok(!lines.join("").includes("Shard `1/2`: running"), lines.join(""));
+  });
+
   it("keeps a setup-only plan's specs in a dry run, as the run would", async function () {
     const input = [write("a.spec.json", shell("a"))];
     const beforeAll = [write("setup.json", shell("setup"))];

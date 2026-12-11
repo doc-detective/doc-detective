@@ -127,7 +127,7 @@ repos.
 
 | When | Stream | Text | Exit |
 |---|---|---|---|
-| Sharding is on and the slice has specs | stderr | ``Shard `2/4`: running 7 of 27 specs.`` | per results |
+| Sharding is on and the run has main specs | stderr | ``Shard `2/4`: running 7 of 27 specs.`` | per results |
 | The slice is empty but the run isn't | stderr | ``Skipped: shard `4/4` got no specs, because the run has 3 specs for 4 shards.`` | `0` |
 | `--shard` isn't `<index>/<total>` | stderr | ``error: option '--shard <index/total>' argument '2-4' is invalid. Expected `<index>/<total>`, like `2/4`.`` | `2` |
 | `--shard` index is 0 or above total | stderr | ``error: option '--shard <index/total>' argument '5/4' is invalid. Expected an index from 1 to 4.`` | `2` |
