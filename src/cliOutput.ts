@@ -206,5 +206,7 @@ export function verdictLine(results: any, stream: NodeJS.WriteStream = process.s
   const colors = palette(stream);
   const { status, text } = verdict(results?.summary);
   const color = status === "fail" ? colors.red : status === "pass" || status === "warning" ? colors.green : colors.yellow;
-  return `${color}${text}${colors.reset}`;
+  // A shard's verdict covers only its slice (ADR 01275).
+  const shard = results?.shard ? `Shard ${results.shard.index}/${results.shard.total}: ` : "";
+  return `${color}${shard}${text}${colors.reset}`;
 }
