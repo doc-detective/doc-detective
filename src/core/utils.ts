@@ -1434,7 +1434,7 @@ function parseShard(value: unknown): { index: number; total: number } {
 // This shard's slice (ADR 01275). Main-phase specs are sorted by specId, then
 // absolute source path, then input position, and dealt out round-robin: spec i
 // goes to shard (i mod total) + 1. Setup and teardown specs run on every
-// shard. The result keeps input order. `slice` counts this shard's main specs;
+// shard. The result keeps input order. `mainCount` counts this shard's main specs;
 // `runSpecs` counts the whole run's.
 function selectShard(specs: any[], shard: { index: number; total: number }) {
   const main = specs
@@ -1451,7 +1451,7 @@ function selectShard(specs: any[], shard: { index: number; total: number }) {
   const mine = new Set(main.filter((_, i) => i % shard.total === shard.index - 1).map(({ spec }) => spec));
   return {
     specs: specs.filter((spec) => phaseOf(spec) !== "main" || mine.has(spec)),
-    slice: mine.size,
+    mainCount: mine.size,
     runSpecs: main.length,
   };
 }

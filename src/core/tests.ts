@@ -1544,7 +1544,7 @@ function shardSpecs(specs: any[], config: any): { specs: any[]; shard?: any; emp
   if (!config?.shard) return { specs };
   const { index, total } = parseShard(config.shard);
   const selected = selectShard(specs, { index, total });
-  const shard = { index, total, specs: selected.slice, runSpecs: selected.runSpecs };
+  const shard = { index, total, specs: selected.mainCount, runSpecs: selected.runSpecs };
   const n = (count: number) => `${count} spec${count === 1 ? "" : "s"}`;
   if (shard.specs === 0 && shard.runSpecs > 0) {
     if (config.logLevel !== "silent") {
