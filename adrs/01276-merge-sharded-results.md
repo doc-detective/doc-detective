@@ -44,12 +44,22 @@ and a network path between CI jobs.
 
 1. **Inputs.** Each argument is a results file, or a folder whose `*.json` files (not recursive) are
    all read. Arguments combine. Order doesn't matter: shards are ordered by `shard.index`.
-2. **Checks, all before writing anything.** Every file is a sharded result, and all files agree on
-   `total` and `runSpecs`. Each index 1 to `total` appears exactly once. No main-phase `specId`
-   appears in two shards. The shards' `shard.specs` add up to `runSpecs`. Any failure is exit `2`
-   with nothing written. Results don't record a spec's phase, so a `specId` present in every shard
-   that ran specs is taken to be `beforeAll` or `afterAll`. A main spec duplicated into every such
-   shard therefore isn't caught by the overlap check.
+2. **Checks, all before writing anything.** They use the run-set identity in each shard's results
+   (ADR 01275): `shard.specKeys` and `shard.runKey`. Any failure is exit `2` with nothing written.
+   * Every file is a sharded result: its `shard` has whole-number `index`, `total`, `specs`, and
+     `runSpecs`, a `specKeys` array of strings, and a string `runKey`. A file without `specKeys` or
+     `runKey` isn't a sharded result.
+   * Each file's `index` is from 1 to its `total`, and `total` is at least 1. An empty shard
+     (`specs: 0`) is valid.
+   * Every `summary` count, and every `comparison.summary` count, is a whole number of 0 or more. A
+     missing or `null` count is 0.
+   * All files agree on `total`, and on `runKey`, so they come from one run.
+   * Each index 1 to `total` appears exactly once.
+   * No `specKeys` entry appears in two shards. Setup and teardown specs have no keys, so they're
+     never taken for an overlap, and two specs that share a `specId` but come from different files
+     are different specs.
+   * The SHA-256 of all the shards' keys, sorted, equals `runKey`: together the shards ran exactly
+     the run's main specs.
 3. **Combining.**
    * `specs`: each shard's specs in index order. Each spec gains `shardIndex`. `beforeAll` and
      `afterAll` specs stay once per shard, because they ran once per shard, and count toward the
@@ -57,15 +67,23 @@ and a network path between CI jobs.
    * `summary`: every count summed.
    * `startedAt`: the earliest shard's. `durationMs`: the longest shard's, since shards run side by
      side.
-   * `environment`: shard 1's. `runId` and `runDir`: new, for the merged run.
-   * `shard` is replaced by `shards: { total, merged, runSpecs }`, where `merged` lists the indexes.
+   * `environment`: shard 1's. `runId` and `runDir`: new, for the merged run. The run folder is
+     created once the checks pass.
+   * Capture paths: a step's `autoScreenshotPath` and a context's `autoRecording.recordingPath` are
+     relative to their shard's `runDir`. Each is rewritten relative to the merged `runDir`, from
+     that shard's `runDir`, with `/` separators, so the HTML reporter finds the files. An absent
+     or absolute path is left alone. These are the report's only `runDir`-relative fields.
+   * `shard` is replaced by `shards: { total, merged, runSpecs }`, where `merged` lists the indexes
+     and `runSpecs` counts the run's main specs.
    * `comparison`: when every shard compared against the same earlier run (same
      `comparison.previous.runId`), the summaries are summed and `previous` kept. Otherwise it's left
      out, with a warning. Comparing per shard is already correct, because a comparison only looks at
      the contexts the current report holds.
    * `warm` is left out. It describes each machine's provisioning, not the run.
 4. **Output and exit.** The merged report goes through the same steps as a finished run: the
-   configured reporters, `--output`, the verdict line, and `runExitCode`. So `0` when nothing failed
+   configured reporters, `--output`, the verdict line, and `runExitCode`. Reporters name its files
+   as a run's, so the run folder holds `testResults.json`, which `--compare-to <folder>` and
+   `--compare-to previous` read. So `0` when nothing failed
    and something ran, `1` when something failed, `2` when nothing was tested. `--fail-on new` and
    `--no-exit-on-fail` behave as in a run.
 
@@ -102,12 +120,14 @@ does for ``Couldn't start the run``.
 | A path doesn't exist or isn't JSON | stderr | ``Couldn't read `<abs path>`: it doesn't exist.`` / ``…: it isn't valid JSON.`` | `2` |
 | A folder holds no `.json` files | stderr | ``Couldn't merge results: `<abs dir>` has no `.json` files.`` | `2` |
 | A file isn't sharded results | stderr | ``Couldn't merge results: `<abs path>` isn't a sharded results file. Run with `--shard` to make one.`` | `2` |
+| An index or total is out of range | stderr | ``Couldn't merge results: `<abs path>` reports shard `5/4`, but a shard's index runs from 1 to its total, and the total is at least 1.`` | `2` |
+| A count isn't a whole number | stderr | ``Couldn't merge results: `<abs path>` has a `summary.specs.pass` of `"1"`, not a whole number.`` | `2` |
 | Totals differ | stderr | ``Couldn't merge results: `<abs path>` is from a 3-shard run, but the others are from a 4-shard run.`` | `2` |
 | An index repeats | stderr | ``Couldn't merge results: shard `2/4` appears twice, in `<abs a>` and `<abs b>`.`` | `2` |
 | An index is missing | stderr | ``Couldn't merge results: shard `3/4` is missing.`` | `2` |
-| `runSpecs` differ | stderr | ``Couldn't merge results: the shards report 27 and 25 specs for the whole run, so they ran on different checkouts or configs.`` | `2` |
-| A spec in two shards | stderr | ``Couldn't merge results: spec `<specId>` ran in shards 1 and 3.`` | `2` |
-| Spec counts don't add up | stderr | ``Couldn't merge results: the shards ran 26 specs, but the run has 27.`` | `2` |
+| `runKey` differs | stderr | ``Couldn't merge results: `<abs a>` and `<abs b>` come from different runs (different specs, checkout, or config).`` | `2` |
+| A spec in two shards | stderr | ``Couldn't merge results: spec `<source>#<specId>` ran in shards 1 and 3.`` The key names the spec's `specId` and its file. | `2` |
+| Specs don't add up to the run | stderr | ``Couldn't merge results: the shards' specs don't add up to their run. Merge every shard's results from the same run.`` | `2` |
 | Comparisons disagree | stderr | ``Warning: the shards compared against different earlier runs, so the merged results have no comparison.`` | per results |
 
 #### Output
@@ -180,9 +200,12 @@ reading, `runId` and `runDir` stay in the command.
 ### Confirmation
 
 * Unit, `test/merge.test.js`: each check's message, summing, ordering by index, `shardIndex`
-  labeling, comparison summing and the mismatch warning.
+  labeling, comparison summing and the mismatch warning, a main spec in every shard caught by its
+  key, same-`specId` specs from different files kept apart, and capture paths rebased onto the
+  merged `runDir`.
 * CLI contract, `test/cli-contract.test.js`: each usage error's stderr and exit `2`; exit `0` and `1`
-  from merged results.
+  from merged results; the merged run folder holds `testResults.json`, and a later run's
+  `--compare-to` that folder compares against it.
 * Startup, `test/startup-modules.test.js`: `merge` loads its implementation lazily.
 * Fixture: `test/core-artifacts/cli/shard.spec.json` merges its shard set, then checks a missing shard
   exits `2` and a failing spec makes the merge exit `1`.
