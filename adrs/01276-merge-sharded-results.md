@@ -71,13 +71,13 @@ and a network path between CI jobs.
    * All files agree on `configKey`, so every shard ran with the same config.
 
    **`shard.configKey`.** A sharded run's `shard` object also carries `configKey`: the hex SHA-256 of
-   the run's settled config, as JSON with its keys sorted. It leaves out the keys that differ from
-   shard to shard or machine to machine without changing what a spec does: `shard`, `output`,
-   `outputDir`, `reporters`, `compareTo`, `failOn`, `exitOnFail`, `dryRun`, `logLevel`, `debug`,
-   `telemetry`, `hints`, `autoUpdate`, `cacheDir`, `concurrentRunners`, `configId`, `configPath`,
-   `environment`, and internal keys that start with `_`. A path at or under the working directory is
-   written relative to it, with `/`, so checkouts at different paths agree. Any other difference, such as `retries`, `runOn`, an
-   `origin`, or a `beforeAll` spec, changes the key.
+   the run's settled config, as JSON with its keys sorted. Some keys differ by shard or machine
+   without changing what a spec does, so it leaves them out. They're `shard`, `output`, `outputDir`,
+   `reporters`, `compareTo`, `failOn`, `exitOnFail`, `dryRun`, `logLevel`, `debug`, `telemetry`,
+   `hints`, `autoUpdate`, `cacheDir`, `concurrentRunners`, `configId`, `configPath`, `environment`,
+   and internal keys that start with `_`. A path at or under the working directory is written
+   relative to it, with `/`, so checkouts at different paths agree. Any other difference changes the
+   key, such as `retries`, `runOn`, an `origin`, or a `beforeAll` spec.
 3. **Combining.**
    * `specs`: each shard's specs in index order. Each spec gains `shardIndex`. `beforeAll` and
      `afterAll` specs stay once per shard, because they ran once per shard, and count toward the
@@ -224,8 +224,8 @@ reading, `runId` and `runDir` stay in the command.
 * Bad: `beforeAll`/`afterAll` appear once per shard in the merged report. That's accurate, but
   readers may expect one.
 * Neutral: `warm` is per machine and isn't merged.
-* Bad: a key added to the config later is part of `configKey` unless it's added to the left-out list,
-  so a per-machine key can refuse a merge until it is. That errs toward refusing a mixed set.
+* Bad: a key added to the config later is part of `configKey` unless it joins the left-out list. A
+  new per-machine key can refuse a merge until it does. That errs toward refusing a mixed set.
 
 ### Confirmation
 
