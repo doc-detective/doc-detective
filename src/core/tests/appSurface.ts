@@ -1278,6 +1278,21 @@ async function findAppElement({
       }
       if (!canScrollMore) break;
     }
+    // Scrolling stopped early, but the element may still arrive (Chrome's URL
+    // bar mid-animation): wait out the rest of the timeout (ADR 01276).
+    const remaining = timeout - (Date.now() - start);
+    if (remaining > 0) {
+      try {
+        if (!fields.length) {
+          await element.waitForExist({ timeout: remaining });
+          return { element };
+        }
+        const found = await pollFor(check, remaining);
+        if (found) return { element: found };
+      } catch {
+        // still missing: the error below
+      }
+    }
   }
   return {
     error: `Couldn't find an element matching \`${JSON.stringify(criteria)}\` on the app surface within ${timeout} ms (locator: \`${selector}\`${scrolls ? `; scrolled ${scrolls} time(s) looking for it` : ""}).${nearMiss(criteria, row, fields, sourced)}`,
