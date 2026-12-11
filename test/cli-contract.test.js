@@ -331,6 +331,24 @@ describe("CLI contract", function () {
       });
     }
 
+    it("refuses a config `shard` index above its total with exit 2", function () {
+      writeConfig({ shard: "5/4" });
+      const r = run(["-i", "pass.spec.json"]);
+      expect(r.status, r.stdout + r.stderr).to.equal(2);
+      expect(r.stderr).to.include(
+        "Couldn't start the run: `shard` index 5 is above its total, 4. Set `shard` to a value from `1/4` to `4/4`."
+      );
+    });
+
+    it("exits 0 for an empty shard, and prints its plan on a dry run", function () {
+      const r = run(["-i", "pass.spec.json", "--shard", "2/2"]);
+      expect(r.status, r.stdout + r.stderr).to.equal(0);
+      expect(r.stderr).to.include("Skipped: shard `2/2` got no specs, because the run has 1 spec for 2 shards.\n");
+      const plan = run(["-i", "pass.spec.json", "--shard", "2/2", "--dry-run"]);
+      expect(plan.status, plan.stdout + plan.stderr).to.equal(0);
+      expect(JSON.parse(plan.stdout).shard).to.deep.equal({ index: 2, total: 2, specs: 0, runSpecs: 1 });
+    });
+
     it("refuses --fail-on bogus with exit 2", function () {
       const r = run(["-i", "pass.spec.json", "--fail-on", "bogus"]);
       expect(r.status, r.stdout + r.stderr).to.equal(2);

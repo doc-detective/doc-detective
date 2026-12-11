@@ -1783,7 +1783,8 @@ function runExitCode(results: any, config: any = {}): number {
   if (config.exitOnFail === false) return 0;
   const specs = results?.summary?.specs;
   const tested = specs ? (specs.pass || 0) + (specs.fail || 0) + (specs.warning || 0) : 0;
-  if (tested === 0) return 2;
+  // A shard that got no specs from a non-empty run did its part (ADR 01275).
+  if (tested === 0) return results?.shard?.specs === 0 && results.shard.runSpecs > 0 ? 0 : 2;
   if (!shouldFailRun(results)) return 0;
   const compared = results.comparison?.summary;
   if (config.failOn === "new" && compared) return compared.new > 0 ? 1 : 0;

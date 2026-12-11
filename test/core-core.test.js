@@ -3890,3 +3890,99 @@ describe("Screenshots hide secret values", function () {
     assert.ok(differing(0, a.height - 100, a.width, a.height) < 0.01, "pixels outside the box changed");
   });
 });
+
+// ADR 01275: --shard runs one slice of the filtered main specs.
+describe("Sharding a run", function () {
+  this.timeout(120000);
+  let dir;
+  const quiet = { logLevel: "error", telemetry: { send: false }, ...NO_AUTO_CAPTURE };
+  const write = (name, spec) => {
+    const p = path.join(dir, name);
+    fs.writeFileSync(p, JSON.stringify(spec));
+    return p;
+  };
+  const shell = (specId) => ({ specId, tests: [{ testId: `${specId}-test`, steps: [{ runShell: "echo ok" }] }] });
+  const mainIds = (result) => result.specs.map((s) => s.specId).filter((id) => !["setup", "teardown"].includes(id));
+
+  beforeEach(function () {
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), "dd-shard-"));
+  });
+  afterEach(function () {
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+
+  it("runs beforeAll and afterAll on every shard, and each main spec once", async function () {
+    const input = ["a", "b", "c", "d", "e"].map((id) => write(`${id}.spec.json`, shell(id)));
+    const beforeAll = [write("setup.json", shell("setup"))];
+    const afterAll = [write("teardown.json", shell("teardown"))];
+    const seen = [];
+    for (const shard of ["1/2", "2/2"]) {
+      const result = await runTests({ ...quiet, input, beforeAll, afterAll, shard });
+      const ids = result.specs.map((s) => s.specId);
+      assert.equal(ids[0], "setup");
+      assert.equal(ids[ids.length - 1], "teardown");
+      assert.deepEqual(result.shard, { index: Number(shard[0]), total: 2, specs: mainIds(result).length, runSpecs: 5 });
+      seen.push(...mainIds(result));
+    }
+    assert.deepEqual(seen.sort(), ["a", "b", "c", "d", "e"]);
+  });
+
+  it("applies spec filters before sharding", async function () {
+    const input = ["api-1", "api-2", "api-3", "ui-1"].map((id) => write(`${id}.spec.json`, shell(id)));
+    const result = await runTests({ ...quiet, input, specFilter: ["^api"], shard: "3/3" });
+    assert.deepEqual(result.shard, { index: 3, total: 3, specs: 1, runSpecs: 3 });
+    assert.deepEqual(mainIds(result), ["api-3"]);
+  });
+
+  it("runs nothing on an empty shard, prints the skip line, and exits 0", async function () {
+    const input = [write("a.spec.json", shell("a"))];
+    const beforeAll = [write("setup.json", shell("setup"))];
+    const lines = [];
+    const original = process.stderr.write;
+    process.stderr.write = (chunk, ...rest) => {
+      lines.push(String(chunk));
+      return true;
+    };
+    let result;
+    try {
+      result = await runTests({ ...quiet, input, beforeAll, shard: "2/2" });
+    } finally {
+      process.stderr.write = original;
+    }
+    assert.deepEqual(result.specs, []);
+    assert.deepEqual(result.shard, { index: 2, total: 2, specs: 0, runSpecs: 1 });
+    assert.ok(
+      lines.join("").includes("Skipped: shard `2/2` got no specs, because the run has 1 spec for 2 shards."),
+      lines.join("")
+    );
+    const { runExitCode } = await import("../dist/core/utils.js");
+    assert.equal(runExitCode(result, {}), 0);
+  });
+
+  it("still exits 2 when the run is empty before sharding", async function () {
+    const input = [write("a.spec.json", shell("a"))];
+    const result = await runTests({ ...quiet, input, specFilter: ["nothing-matches"], shard: "1/2" });
+    const { runExitCode } = await import("../dist/core/utils.js");
+    assert.equal(runExitCode(result, {}), 2);
+  });
+
+  it("leaves `shard` out of an unsharded run", async function () {
+    const input = [write("a.spec.json", shell("a"))];
+    const result = await runTests({ ...quiet, input });
+    assert.equal("shard" in result, false);
+  });
+
+  it("reports the shard in a dry run's plan", async function () {
+    const input = ["a", "b", "c"].map((id) => write(`${id}.spec.json`, shell(id)));
+    const plan = await runTests({ ...quiet, input, shard: "1/2", dryRun: true });
+    assert.deepEqual(plan.shard, { index: 1, total: 2, specs: 2, runSpecs: 3 });
+    assert.deepEqual(plan.specs.map((s) => s.specId), ["a", "c"]);
+  });
+
+  it("refuses a `shard` index above its total", async function () {
+    const input = [write("a.spec.json", shell("a"))];
+    await assert.rejects(runTests({ ...quiet, input, shard: "5/4" }), {
+      message: "Couldn't start the run: `shard` index 5 is above its total, 4. Set `shard` to a value from `1/4` to `4/4`.",
+    });
+  });
+});

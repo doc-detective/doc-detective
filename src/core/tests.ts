@@ -2,6 +2,7 @@ import kill from "tree-kill";
 import { noteContextDone } from "./progress.js";
 import { maskDeep, registerExport } from "./masking.js";
 import { envFlag } from "../envFlag.js";
+import { diag } from "../cliOutput.js";
 import { createInterruptHandler } from "./signals.js";
 import fs from "node:fs";
 // webdriverio is loaded lazily via loadHeavyDep at the driverStart() call
@@ -39,6 +40,8 @@ import {
   replaceEnvs,
   selectSpecsForRun,
   phaseOf,
+  parseShard,
+  selectShard,
   findFreePort,
   runConcurrent,
   runResourceAware,
@@ -1534,6 +1537,25 @@ function emptyReport(runStart = Date.now()) {
   };
 }
 
+// This shard's slice of already-filtered specs (ADR 01275). Unsharded, the
+// specs pass through and `shard` is undefined. An empty slice of a non-empty
+// run prints its skip line here, so it survives -q like a verdict.
+function shardSpecs(specs: any[], config: any): { specs: any[]; shard?: any; empty?: boolean } {
+  if (!config?.shard) return { specs };
+  const { index, total } = parseShard(config.shard);
+  const selected = selectShard(specs, { index, total });
+  const shard = { index, total, specs: selected.slice, runSpecs: selected.runSpecs };
+  const n = (count: number) => `${count} spec${count === 1 ? "" : "s"}`;
+  if (shard.specs === 0 && shard.runSpecs > 0) {
+    if (config.logLevel !== "silent") {
+      diag(`Skipped: shard \`${index}/${total}\` got no specs, because the run has ${n(shard.runSpecs)} for ${total} shards.`);
+    }
+    return { specs: [], shard, empty: true };
+  }
+  log(config, "info", `Shard \`${index}/${total}\`: running ${shard.specs} of ${n(shard.runSpecs)}.`);
+  return { specs: selected.specs, shard };
+}
+
 // Run specifications via API.
 async function runViaApi({ resolvedTests, apiKey, config = {} }: { resolvedTests: any; apiKey: any; config?: any }): Promise<any> {
   const axios = await loadAxios();
@@ -1556,6 +1578,9 @@ async function runViaApi({ resolvedTests, apiKey, config = {} }: { resolvedTests
     }
     resolvedTests = { ...resolvedTests, specs: filteredSpecs };
   }
+  const sharded = shardSpecs(resolvedTests?.specs ?? [], runConfig);
+  if (sharded.empty) return { ...emptyReport(), shard: sharded.shard };
+  if (sharded.shard) resolvedTests = { ...resolvedTests, specs: sharded.specs };
 
   const baseUrl =
     process.env.DOC_DETECTIVE_API_URL || "https://api.doc-detective.com";
@@ -1630,11 +1655,14 @@ async function runViaApi({ resolvedTests, apiKey, config = {} }: { resolvedTests
 
   // TODO: Handle file downloads/placement, if any
 
+  let report: any;
   try {
-    return JSON.parse(response.data.report);
+    report = JSON.parse(response.data.report);
   } catch {
     throw apiError("its report isn't valid JSON");
   }
+  if (sharded.shard && report && typeof report === "object") report.shard = sharded.shard;
+  return report;
 }
 
 /**
@@ -1671,8 +1699,8 @@ async function runSpecs({ resolvedTests }: { resolvedTests: any }) {
   const filtersActive =
     (Array.isArray(config?.specFilter) && config.specFilter.length > 0) ||
     (Array.isArray(config?.testFilter) && config.testFilter.length > 0);
-  const specs = selectSpecsForRun(resolvedTests.specs, config);
-  if (filtersActive && specs.length === 0) {
+  const filtered = selectSpecsForRun(resolvedTests.specs, config);
+  if (filtersActive && filtered.length === 0) {
     log(
       config,
       "warning",
@@ -1685,6 +1713,11 @@ async function runSpecs({ resolvedTests }: { resolvedTests: any }) {
     // return so both run paths behave the same way.
     return emptyReport(runStart);
   }
+  // Shard after filtering (ADR 01275), before anything sizes the run, so the
+  // worker pool, warm-up, and Appium pool see only this shard's slice.
+  const sharded = shardSpecs(filtered, config);
+  if (sharded.empty) return { ...emptyReport(runStart), shard: sharded.shard };
+  const specs = sharded.specs;
 
   // Get runner details. Browser detection is skipped when no context can use
   // its result (ADR 01133); APPIUM_HOME is still set, as detection would have.
@@ -1739,6 +1772,8 @@ async function runSpecs({ resolvedTests }: { resolvedTests: any }) {
     // it, so a consumer can tell product drift from environment drift.
     startedAt: new Date(runStart).toISOString(),
     environment: runnerDetails.environment,
+    // Only a sharded run carries it (ADR 01275).
+    ...(sharded.shard && { shard: sharded.shard }),
     summary: {
       specs: {
         pass: 0,
