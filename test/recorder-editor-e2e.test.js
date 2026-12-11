@@ -102,6 +102,16 @@ describe("test editor end to end", function () {
       });
       assert.deepEqual(added, { count: 3, open: "true", summary: "Click “Save”" });
 
+      // With `open: false`, the step arrives collapsed and the open step stays open.
+      const collapsed = await inEditor((el, root) => {
+        el.addStep({ find: "Done" }, 0, { open: false });
+        const rows = root.querySelectorAll(".summary");
+        return { count: rows.length, expanded: [...rows].map((r) => r.getAttribute("aria-expanded")), bodies: root.querySelectorAll(".body").length };
+      });
+      assert.deepEqual(collapsed, { count: 4, expanded: ["false", "false", "true", "false"], bodies: 1 });
+      await inEditor((el) => { const spec = el.spec; spec.tests[0].steps.pop(); el.spec = spec; });
+      await inEditor((el, root) => root.querySelectorAll(".summary")[2].click());
+
       // Pick on the page fills the locator and keeps the other keys.
       await inEditor((el, root) => root.querySelector("button.pick[data-for='/click']").click());
       await runner.waitUntil(() => inEditor((el) => !!el.spec.tests[0].steps[2].click.elementTestId));

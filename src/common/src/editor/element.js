@@ -161,13 +161,16 @@ class TestEditor extends HTMLElement {
     this.#render();
   }
 
-  addStep(step, test = 0) {
+  /** Appends a step. `open: false` leaves it collapsed, and the open step open. */
+  addStep(step, test = 0, { open = true } = {}) {
     this.#spec.tests ??= [];
     const t = (this.#spec.tests[test] ??= { steps: [] });
     t.steps ??= [];
     t.steps.push(structuredClone(step));
-    this.#open = { t: test, s: t.steps.length - 1 };
-    this.#view = "fields";
+    if (open) {
+      this.#open = { t: test, s: t.steps.length - 1 };
+      this.#view = "fields";
+    }
     this.#render();
     this.#changed();
   }
