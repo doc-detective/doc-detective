@@ -150,10 +150,18 @@ export async function runRecording(args: RecordArgv, deps: RecordDeps = defaultD
     }
     // Events that arrived during the last collection get the same check. More
     // can arrive while it runs, so repeat until none are left.
-    // ponytail: bounded at 5 rounds; a page still sending after that loses the rest.
     for (let round = 0; round < 5 && sent.length; round++) {
       const late = sent.splice(0);
       events.push(...(await checkLocators(runner, late).catch(() => late)));
+    }
+    // A page still sending after that: keep its events, unchecked, and say so.
+    if (sent.length) {
+      const n = sent.length;
+      events.push(...sent.splice(0));
+      if (!args.quiet)
+        deps.diag(
+          `Couldn't check the locators of the last ${n} step${n === 1 ? "" : "s"}: the page kept sending events. Check ${n === 1 ? "it" : "them"} before you run the test.`
+        );
     }
   } finally {
     stopReader.abort();

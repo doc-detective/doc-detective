@@ -361,6 +361,29 @@ describe("record command", function () {
     ]);
   });
 
+  it("saves events still arriving after five rounds of checks, and says they're unchecked", async function () {
+    const runner = channelRunner();
+    let stopped = false;
+    let n = 0;
+    const event = () => ({ type: "click", locator: { elementText: `E${n}` }, ref: `p:${n++}`, candidates: [] });
+    runner.execute = async (script) => {
+      // Every locator check sees one more event arrive.
+      if (typeof script === "function") return runner.send(event()), null;
+      if (stopped && script.startsWith("return window.__ddRecorder ?")) runner.send(event());
+      return [];
+    };
+    runner.url = async () => runner.send(EVENTS[0]);
+    const output = path.join(dir, "o.json");
+    const d = deps(runner, { waitForStop: () => new Promise((r) => setTimeout(() => ((stopped = true), r()), 30)) });
+    await runRecording({ url: "http://a/", output }, d);
+    const steps = JSON.parse(fs.readFileSync(output, "utf8")).tests[0].steps;
+    assert.deepEqual(steps.at(-1), { click: { elementText: `E${n - 1}` } });
+    assert.match(
+      d.state.err,
+      /Couldn't check the locators of the last 1 step: the page kept sending events\. Check it before you run the test\.\n/
+    );
+  });
+
   it("warns that the last steps may be missing when Chrome closes", async function () {
     const runner = fakeRunner([EVENTS]);
     let closed = false;

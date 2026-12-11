@@ -27,6 +27,8 @@ If you stop while a page is still loading, Doc Detective tries a few times to co
 
 Doc Detective normally gets each click from Chrome as it happens. If it warns `Couldn't open the event channel to Chrome, so a form that submits to another site may lose its last click.`, it still records, but it collects steps from the page a few times a second. A click that submits a form to another site right away can then go missing. The same warning about the last steps can appear when you close Chrome to stop. Check the saved test for those clicks.
 
+If the page keeps sending events as you stop, Doc Detective saves the last ones without checking how they find their elements. It then warns `Couldn't check the locators of the last <n> steps: the page kept sending events. Check them before you run the test.` Make sure each of those steps finds the element you meant.
+
 ## Record from the browser
 
 The Doc Detective Recorder extension lives in the `extension/` folder of the [Doc Detective repository](https://github.com/doc-detective/doc-detective/tree/main/extension). To load it in Chrome or Edge:

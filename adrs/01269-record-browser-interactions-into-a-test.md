@@ -101,7 +101,11 @@ Chosen option: **A**.
   gets up to five tries, since a page mid-navigation can't run scripts. If every try fails, the
   CLI still saves and prints "Couldn't collect the last steps: the page didn't answer. The
   saved test may be missing them." on stderr. Closing Chrome prints the same line when there's
-  no channel, since the page's buffer closes with it. The user can deselect
+  no channel, since the page's buffer closes with it. Events that arrive during the last
+  collection get the locator check too, in up to five rounds. Events still arriving after that
+  are saved unchecked, and the CLI prints, unless `--quiet`:
+  `Couldn't check the locators of the last <n> steps: the page kept sending events. Check them before you run the test.`
+  The user can deselect
   steps in an interactive checklist. The spec is written to `--output` with exclusive creation,
   so a file that appeared while recording is never overwritten. `--replay` runs the saved spec
   through `doc-detective run`.
