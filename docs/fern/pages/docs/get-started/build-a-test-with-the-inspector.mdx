@@ -60,7 +60,9 @@ With `--stdio`, no window opens. An agent writes one JSON request per line to st
 npx doc-detective inspect --app "C:\Windows\System32\charmap.exe" --stdio --output charmap.spec.json
 ```
 
-The first line out is `{"event":"ready"}`. After that, each request has an `id` and an `op`, and each response carries the same `id`, in order:
+`npx doc-detective inspect --help` ends with an "Agent protocol (--stdio)" section that summarizes every op, so you or an agent can check the protocol from the CLI. With Doc Detective [agent tools](/ai/ai-agents/overview) installed, the `doc-detective-inspect` skill has your agent find locators over this protocol instead of guessing them.
+
+The first line out is `{"event":"ready"}`. After that, each request has an `op` and an optional `id`. Each request gets one response, in order, carrying the `id` as sent, or `null` when the request had none:
 
 - A success is `{"id": 1, "ok": true, "result": …}`.
 - A failure is `{"id": 1, "ok": false, "message": "Couldn't …."}`. The session stays open.
@@ -101,6 +103,18 @@ Here's a full session with Character Map. Lines starting with `<` are the agent'
 ```
 
 The failed `find` isn't kept, so the saved test holds two steps: the `startSurface` that opened Character Map, and the click.
+
+To send a batch of requests from a file, put one request per line, without the `<`, and end with `save`. A batch can't read a `ref` from an earlier response, so give `do` steps locator fields such as `elementId`. Then pipe the file in:
+
+```bash
+npx doc-detective inspect --app "C:\Windows\System32\charmap.exe" --stdio --output charmap.spec.json < requests.jsonl
+```
+
+Windows PowerShell 5.1 starts piped text with a byte order mark, which `inspect` ignores, so the pipe works there too:
+
+```powershell
+Get-Content requests.jsonl | npx doc-detective inspect --app "C:\Windows\System32\charmap.exe" --stdio --output charmap.spec.json
+```
 
 Closing standard input ends the session the same way `close` does. Only protocol responses go to standard output. Startup problems, such as an existing `--output` file, go to standard error with exit code 2.
 
