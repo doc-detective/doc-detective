@@ -72,10 +72,10 @@ and is recorded here.
   source then still counts as a change. A field already seen keeps its earlier starting text. A
   password field's starting point is its length, as before, and a hint counts as empty.
 - **Swipes.** A touch that moves beyond the tap slop (24 px) between down and up becomes a
-  `swipe` event. The direction is the finger's dominant axis: a drag from the bottom of the screen
+  `swipe` event. The direction is the finger's dominant axis. A drag from the bottom of the screen
   to the top is `up`, which scrolls the content down to reveal what's below. `distance` is the
-  travel along that axis over the screen's size along it, in the page source's rotation, rounded to
-  two decimals and kept within 0.01–1. Pending typing is reported first. A drag that starts on the
+  travel along that axis over the screen's size along it, in the page source's rotation. It's
+  rounded to two decimals and kept within 0.01–1. Pending typing is reported first. A drag that starts on the
   on-screen keyboard is dropped, as taps there are. A drag whose start the stream never reported
   (the first touch, starting where the last touch before recording ended) has no direction and is
   dropped.
@@ -88,7 +88,7 @@ and is recorded here.
   fixtures can't press Enter that way. They submit with a tap instead.
 - **Recorder window.** The held-back step shows below the steps as `In progress: <summary>`, from
   the editor's own `describeStep`. It's still added to the list when the next step arrives, when
-  **Add this step** or **Run and add** runs, and at save, so what's saved doesn't change. In
+  **Add this step** or **Run and add** runs, and at save. What's saved doesn't change. In
   `record --app`, any poll that brings recorded events restarts a one-second timer. When it fires,
   the Inspect tab re-reads the selected surface's tree and screenshot. A **Refresh** button above
   the screenshot re-reads them on demand, in `inspect` too.
@@ -116,9 +116,10 @@ and is recorded here.
 - `test/recorder-page-e2e.test.js`: the held-back click shows as `In progress: Click “Sign in”` and
   hides once added. In `record --app`, a recorded event and the Refresh button each re-read the
   tree.
-- On an emulator: recording the Chrome login flow (tap the username field and type, tap the
-  password field and type, swipe, type, swipe back, tap Submit) saves `type` steps for both fields,
-  with `$PASSWORD` for the password, and `swipe` steps between them.
+- On an emulator: the test records the Chrome login flow. It taps the username field and types,
+  taps the password field and types, swipes, types, swipes back, and taps Submit. The recording
+  saves `type` steps for both fields, with `$PASSWORD` for the password, and `swipe` steps between
+  them.
 
 ## Pros and Cons of the Options
 
@@ -126,8 +127,8 @@ and is recorded here.
 
 - Good: uses the tree the tap is already hit-tested against. No extra driver call.
 - Good: holds however long the next page source takes.
-- Bad: when that tree is itself stale, from before the previous tap, the field's starting text
-  can be older than the field's real one. Replay then clears too much or too little, as ADR 01269's
+- Bad: that tree can itself be stale, from before the previous tap. The field's starting text
+  can then be older than the field's real one. Replay then clears too much or too little, as ADR 01269's
   clear keys would for any wrong starting text.
 
 ### B. A sooner refresh
