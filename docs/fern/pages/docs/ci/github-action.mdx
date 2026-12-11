@@ -328,7 +328,7 @@ How shards split the run:
 - A spec never splits: all its tests run on the same shard.
 - `beforeAll` and `afterAll` specs run on **every** shard that gets specs, because each shard is its own machine. A shard that gets no specs runs neither. Setup that must happen exactly once, such as seeding a shared database, belongs in a job that runs before the matrix.
 - A shard that gets no specs, because the matrix has more shards than the run has specs, prints `Skipped: shard 4/4 got no specs, because the run has 3 specs for 4 shards.` and exits `0`. If the run has no specs at all, every shard exits `2`, so a wrong `--input` path still fails the build.
-- Each shard's results cover its slice only. They carry a `shard` object with the shard's `index` and `total`, `specs` (the number of specs it ran), and `runSpecs` (the number in the whole run). Both counts leave out `beforeAll` and `afterAll` specs. The run passes when every shard job passes.
+- Each shard's results cover its slice only. They carry a `shard` object with the shard's `index` and `total`, `specs` (the number of specs it ran), `runSpecs` (the number in the whole run), `specKeys` (a `<source>#<specId>` key for each spec it ran, where `<source>` is the spec file's path relative to the working directory), and `runKey` (a hash of the whole run's keys, the same on every shard of one run). The counts and keys leave out `beforeAll` and `afterAll` specs. The run passes when every shard job passes.
 
 You can also set the shard in config, as `"shard": "2/4"`. The flag overrides it.
 

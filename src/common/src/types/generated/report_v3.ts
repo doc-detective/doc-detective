@@ -17275,6 +17275,14 @@ export interface Report {
      * Main-phase specs in the whole filtered run, across all shards. `beforeAll` and `afterAll` specs aren't counted.
      */
     runSpecs: number;
+    /**
+     * One key per main-phase spec this shard ran, the same on every machine: `<source>#<specId>`. `<source>` is a local spec's path relative to the working directory, with `/` separators, or a downloaded spec's download file name. It's empty for a spec with no file.
+     */
+    specKeys: string[];
+    /**
+     * The whole filtered run's identity: the hex SHA-256 of the JSON array of every shard's `specKeys`, sorted. Every shard of one run reports the same value. A different checkout, config, or filter gives a different one.
+     */
+    runKey: string;
   };
   /**
    * Results of the run's inline warm phase — the always-on, best-effort provisioning pass (dependency installs, device boots, session probes) performed between test resolution and test execution. A failed task never gates the run; the per-context paths retry or skip with their normal semantics. Absent when the run ended before the phase (for example, when no specs matched). System-populated.
