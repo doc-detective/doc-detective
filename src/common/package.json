@@ -67,5 +67,9 @@
     "mdast-util-mdx": "^3.0.0",
     "micromark-extension-mdxjs": "^3.0.0",
     "yaml": "^2.9.1"
+  },
+  "overrides": {
+    "glob@<14.0.6": "^14.0.9",
+    "minimatch@>=7 <11.0.10": "^11.0.12"
   }
 }
