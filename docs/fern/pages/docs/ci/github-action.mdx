@@ -326,9 +326,9 @@ How shards split the run:
 
 - Doc Detective applies `--spec` and `--test` filters first, then sorts the matching specs by `specId` and deals them out in turn. Every shard computes the same split, so the jobs don't need to talk to each other.
 - A spec never splits: all its tests run on the same shard.
-- `beforeAll` and `afterAll` specs run on **every** shard, because each shard is its own machine. Setup that must happen exactly once, such as seeding a shared database, belongs in a job that runs before the matrix.
+- `beforeAll` and `afterAll` specs run on **every** shard that gets specs, because each shard is its own machine. A shard that gets no specs runs neither. Setup that must happen exactly once, such as seeding a shared database, belongs in a job that runs before the matrix.
 - A shard that gets no specs, because the matrix has more shards than the run has specs, prints `Skipped: shard 4/4 got no specs, because the run has 3 specs for 4 shards.` and exits `0`. If the run has no specs at all, every shard exits `2`, so a wrong `--input` path still fails the build.
-- Each shard's results cover its slice only. They carry a `shard` object with the shard's `index` and `total`, the number of specs it ran, and `runSpecs`, the number in the whole run.
+- Each shard's results cover its slice only. They carry a `shard` object with the shard's `index` and `total`, `specs` (the number of specs it ran), and `runSpecs` (the number in the whole run). Both counts leave out `beforeAll` and `afterAll` specs.
 
 You can also set the shard in config, as `"shard": "2/4"`. The flag overrides it.
 

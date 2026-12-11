@@ -57,16 +57,19 @@ and can be layered on later without changing the interface. E is what this decis
    shard sees the same filtered list.
 2. **Partition.** Only main-phase specs (those from `input`) are sharded. They're sorted by
    `specId`, with ties broken by the spec's absolute source path and then by its position in that
-   file. Spec *i* (0-based) in that order goes to shard `(i mod total) + 1`. `specId` defaults to a
+   file. A spec downloaded from a URL is read from a copy in a random per-run folder, so its tie
+   breaks on its download's file name instead, which every shard computes the same. Spec *i* (0-based) in that order goes to shard `(i mod total) + 1`. `specId` defaults to a
    value derived from the file path ([detectTests.ts](../src/core/detectTests.ts)), so the order
    doesn't depend on directory-listing order, which differs by OS.
 3. **Setup and teardown.** `beforeAll` and `afterAll` specs run on **every** shard, around that
    shard's slice, with the phase barriers of [ADR 01000](01000-gate-advanced-ordering-under-concurrent-runners.md).
    This changes their meaning from "once per run" to "once per shard" when sharding is on. Test-level
    `before` and `after` steps travel with their test, so they're unaffected.
-4. **Concurrency.** Sharding happens before the worker pool is built. `concurrentRunners`, warm-up,
-   recording and native-app serialization, and Appium pool sizing all apply to the shard's slice
-   only. N shards × M runners run at most N × M contexts at once, M per machine.
+4. **Provisioning and concurrency.** Sharding happens once, right after resolution and filtering,
+   before browser detection, the runtime preflight (npm packages and browser installs), and the
+   worker pool. A shard installs only what its own slice needs, and an empty shard installs nothing.
+   `concurrentRunners`, warm-up, recording and native-app serialization, and Appium pool sizing all
+   apply to the shard's slice only. N shards × M runners run at most N × M contexts at once, M per machine.
 5. **Empty shard.** If the filtered run has specs but this shard's slice is empty (more shards than
    specs), the shard runs nothing, not even `beforeAll` or `afterAll`. It prints a skip notice and
    exits `0`. If the filtered run has no specs before sharding, the existing contract holds: exit
@@ -101,7 +104,7 @@ After:
 |---|---|---|---|---|
 | `shard` | string matching `^[1-9][0-9]*/[1-9][0-9]*$` | unset (no sharding) | no | Runs only this shard's slice of the main-phase specs. `"<index>/<total>"`, 1-based. `"1/1"` is a valid no-op. |
 
-Schema description: ``Runs one slice of the specs, as `<index>/<total>`, for splitting a run across machines. Specs are sorted by `specId` and dealt out in turn, so each shard runs a different slice and all shards together run every spec once. `beforeAll` and `afterAll` run on every shard.``
+Schema description: ``Runs one slice of the specs, as `<index>/<total>`, for splitting a run across machines. Specs are sorted by `specId` and dealt out in turn, so each shard runs a different slice and all shards together run every spec once. `beforeAll` and `afterAll` run on every shard that gets specs. A shard that gets none runs neither.``
 
 The schema can't compare index to total, so `index > total` is checked when the run starts (see
 messages).
@@ -127,6 +130,8 @@ repos.
 | The slice is empty but the run isn't | stderr | ``Skipped: shard `4/4` got no specs, because the run has 3 specs for 4 shards.`` | `0` |
 | `--shard` isn't `<index>/<total>` | stderr | ``error: option '--shard <index/total>' argument '2-4' is invalid. Expected `<index>/<total>`, like `2/4`.`` | `2` |
 | `--shard` index is 0 or above total | stderr | ``error: option '--shard <index/total>' argument '5/4' is invalid. Expected an index from 1 to 4.`` | `2` |
+| `--shard` index or total above 9007199254740991 | stderr | ``error: option '--shard <index/total>' argument '1/9007199254740992' is invalid. Expected whole numbers up to 9007199254740991.`` | `2` |
+| Config `shard` index or total above 9007199254740991 | stderr | ``Couldn't start the run: `shard` must use whole numbers up to 9007199254740991, not `1/9007199254740992`.`` | `2` |
 | Config `shard` index above total | stderr | ``Couldn't start the run: `shard` index 5 is above its total, 4. Set `shard` to a value from `1/4` to `4/4`.`` | `2` |
 | Config `shard` malformed | stderr | The existing config-validation error for a `pattern` mismatch on `shard`. | `2` |
 

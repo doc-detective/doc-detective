@@ -1423,6 +1423,12 @@ function parseShard(value: unknown): { index: number; total: number } {
   }
   const index = Number(match[1]);
   const total = Number(match[2]);
+  // Past this, distinct values round to the same number.
+  if (!Number.isSafeInteger(index) || !Number.isSafeInteger(total)) {
+    throw new Error(
+      `Couldn't start the run: \`shard\` must use whole numbers up to ${Number.MAX_SAFE_INTEGER}, not \`${value}\`.`
+    );
+  }
   if (index > total) {
     throw new Error(
       `Couldn't start the run: \`shard\` index ${index} is above its total, ${total}. Set \`shard\` to a value from \`1/${total}\` to \`${total}/${total}\`.`
@@ -1435,12 +1441,23 @@ function parseShard(value: unknown): { index: number; total: number } {
 // absolute source path, then input position, and dealt out round-robin: spec i
 // goes to shard (i mod total) + 1. Setup and teardown specs run on every
 // shard. The result keeps input order. `mainCount` counts this shard's main specs;
-// `runSpecs` counts the whole run's.
-function selectShard(specs: any[], shard: { index: number; total: number }) {
+// `runSpecs` counts the whole run's. `remoteFiles` is detection's map from a
+// downloaded spec's per-run copy to its download. The copy's folder is random,
+// so a remote spec sorts by its download's name, which every machine shares.
+function selectShard(
+  specs: any[],
+  shard: { index: number; total: number },
+  remoteFiles?: Map<string, string>
+) {
   const main = specs
     .map((spec, position) => ({ spec, position }))
     .filter(({ spec }) => phaseOf(spec) === "main");
-  const source = (spec: any) => (typeof spec?.contentPath === "string" ? path.resolve(spec.contentPath) : "");
+  const source = (spec: any) => {
+    if (typeof spec?.contentPath !== "string") return "";
+    const local = path.resolve(spec.contentPath);
+    const download = remoteFiles?.get(local);
+    return download ? path.basename(download) : local;
+  };
   const compare = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
   main.sort(
     (a, b) =>

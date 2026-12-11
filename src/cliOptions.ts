@@ -61,6 +61,9 @@ function parseShardArg(value: string): string {
   if (!match) throw new InvalidArgumentError("Expected `<index>/<total>`, like `2/4`.");
   const index = Number(match[1]);
   const total = Number(match[2]);
+  if (!Number.isSafeInteger(index) || !Number.isSafeInteger(total)) {
+    throw new InvalidArgumentError(`Expected whole numbers up to ${Number.MAX_SAFE_INTEGER}.`);
+  }
   if (index < 1 || index > total) throw new InvalidArgumentError(`Expected an index from 1 to ${total}.`);
   return value;
 }
