@@ -3979,6 +3979,43 @@ describe("Sharding a run", function () {
     assert.deepEqual(plan.specs.map((s) => s.specId), ["a", "c"]);
   });
 
+  // A spec whose runtime needs include the browser packages. Safari has no
+  // downloadable assets, so even a preflight that sees it installs nothing.
+  const browserSpec = (specId) => ({
+    specId,
+    tests: [
+      {
+        testId: `${specId}-test`,
+        runOn: [{ platforms: ["mac"], browsers: ["safari"] }],
+        steps: [{ goTo: "http://localhost:1" }],
+      },
+    ],
+  });
+
+  it("installs runtime packages only for this shard's specs", async function () {
+    const input = [write("a.spec.json", shell("a")), write("b.spec.json", browserSpec("b"))];
+    const installs = [];
+    const result = await runTests({ ...quiet, input, shard: "1/2" }, { installRuntime: async (packages) => installs.push(packages) });
+    assert.deepEqual(mainIds(result), ["a"]);
+    assert.deepEqual(installs, []);
+  });
+
+  it("installs nothing on an empty shard", async function () {
+    const input = [write("b.spec.json", browserSpec("b"))];
+    const installs = [];
+    const result = await runTests({ ...quiet, input, shard: "2/2" }, { installRuntime: async (packages) => installs.push(packages) });
+    assert.deepEqual(result.shard, { index: 2, total: 2, specs: 0, runSpecs: 1 });
+    assert.deepEqual(installs, []);
+  });
+
+  it("keeps a setup-only plan's specs in a dry run, as the run would", async function () {
+    const input = [write("a.spec.json", shell("a"))];
+    const beforeAll = [write("setup.json", shell("setup"))];
+    const plan = await runTests({ ...quiet, input, beforeAll, specFilter: ["^setup$"], shard: "1/2", dryRun: true });
+    assert.deepEqual(plan.shard, { index: 1, total: 2, specs: 0, runSpecs: 0 });
+    assert.deepEqual(plan.specs.map((s) => s.specId), ["setup"]);
+  });
+
   it("refuses a `shard` index above its total", async function () {
     const input = [write("a.spec.json", shell("a"))];
     await assert.rejects(runTests({ ...quiet, input, shard: "5/4" }), {

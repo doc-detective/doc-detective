@@ -17272,7 +17272,7 @@ export interface Report {
      */
     specs: number;
     /**
-     * Main-phase specs in the whole filtered run, across all shards.
+     * Main-phase specs in the whole filtered run, across all shards. `beforeAll` and `afterAll` specs aren't counted.
      */
     runSpecs: number;
   };
