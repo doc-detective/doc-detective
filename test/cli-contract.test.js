@@ -352,10 +352,11 @@ describe("CLI contract", function () {
       expect(r.stderr).to.include("Skipped: shard `2/2` got no specs, because the run has 1 spec for 2 shards.\n");
       const plan = run(["-i", "pass.spec.json", "--shard", "2/2", "--dry-run"]);
       expect(plan.status, plan.stdout + plan.stderr).to.equal(0);
-      const { specKeys, specDigests, runKey, ...counts } = JSON.parse(plan.stdout).shard;
+      const { specKeys, specDigests, runKey, configKey, ...counts } = JSON.parse(plan.stdout).shard;
       expect(counts).to.deep.equal({ index: 2, total: 2, specs: 0, runSpecs: 1 });
       expect(specKeys).to.deep.equal([]);
       expect(runKey).to.match(/^[0-9a-f]{64}$/);
+      expect(configKey).to.match(/^[0-9a-f]{64}$/);
     });
 
     it("refuses --fail-on bogus with exit 2", function () {
@@ -506,7 +507,7 @@ describe("CLI contract", function () {
       fs.writeFileSync(
         path.join(cwd, name),
         JSON.stringify({
-          shard: { index, total, specs: ids.length, runSpecs: run.length, specKeys: ids.map(key), specDigests: ids.map(digest), runKey: runKeyOf(run) },
+          shard: { index, total, specs: ids.length, runSpecs: run.length, specKeys: ids.map(key), specDigests: ids.map(digest), runKey: runKeyOf(run), configKey: "c".repeat(64) },
           summary: { specs: counts(ids.length), tests: counts(ids.length), contexts: counts(), steps: counts() },
           specs: ids.map((specId) => ({ specId, tests: [] })),
         })

@@ -63,6 +63,18 @@
       ]
     },
     {
+      "testId": "merge-config",
+      "description": "Merging shards where one ran with a different config exits 2 and writes nothing.",
+      "steps": [
+        {
+          "runShell": {
+            "command": "node test/core-artifacts/cli/shard.cjs merge-config",
+            "workingDirectory": "../../.."
+          }
+        }
+      ]
+    },
+    {
       "testId": "merge-fail",
       "description": "Merging a shard set with a failing spec exits 1.",
       "steps": [

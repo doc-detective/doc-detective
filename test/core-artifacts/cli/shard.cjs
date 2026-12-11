@@ -33,12 +33,12 @@ function setup(name, { failing = false } = {}) {
   return dir;
 }
 
-function cli(dir, args) {
+function cli(dir, args, env = {}) {
   // Flags after args, so a leading `merge` stays the subcommand.
   const r = spawnSync(process.execPath, [CLI, ...args, "-c", "config.json", "--output-dir", "out"], {
     cwd: dir,
     encoding: "utf8",
-    env: { ...process.env, NO_COLOR: "1" },
+    env: { ...process.env, NO_COLOR: "1", ...env },
   });
   return { status: r.status, stdout: r.stdout, stderr: r.stderr };
 }
@@ -49,10 +49,11 @@ const check = (ok, message) => {
 };
 
 // Every shard of 3, each writing its results into results/.
-function runShards(dir) {
+// `envOf(index)` adds environment variables to one shard's run.
+function runShards(dir, envOf = () => ({})) {
   fs.mkdirSync(path.join(dir, "results"));
   for (let index = 1; index <= 3; index++) {
-    cli(dir, ["--shard", `${index}/3`, "-o", path.join("results", `shard-${index}.json`)]);
+    cli(dir, ["--shard", `${index}/3`, "-o", path.join("results", `shard-${index}.json`)], envOf(index));
   }
 }
 
@@ -75,7 +76,7 @@ const cases = {
       const ids = results.specs.map((s) => s.specId);
       check(ids.includes("setup"), `shard ${index}/3 didn't run setup: ${ids}`);
       const main = ids.filter((id) => id !== "setup");
-      const { specKeys, specDigests, runKey, ...counts } = results.shard;
+      const { specKeys, specDigests, runKey, configKey, ...counts } = results.shard;
       check(
         JSON.stringify(counts) === JSON.stringify({ index, total: 3, specs: main.length, runSpecs: 5 }),
         `shard ${index}/3 reported ${JSON.stringify(results.shard)}`
@@ -132,6 +133,18 @@ const cases = {
     check(r.status === 2, `merge without shard 2 exited ${r.status}`);
     check(r.stderr.includes("Couldn't merge results: shard `2/3` is missing."), `merge stderr: ${r.stderr}`);
     check(!fs.existsSync(path.join(dir, "merged.json")), "merge wrote results without shard 2");
+  },
+  // A shard run with a different config can't merge.
+  "merge-config"() {
+    const dir = setup("merge-config");
+    runShards(dir, (index) => (index === 2 ? { DOC_DETECTIVE_CONFIG: JSON.stringify({ retries: 2 }) } : {}));
+    const r = cli(dir, ["merge", "results", "--output", "merged.json"]);
+    check(r.status === 2, `merge with a mixed config exited ${r.status}`);
+    check(
+      r.stderr.includes("ran with different configs. Run every shard with the same config."),
+      `merge stderr: ${r.stderr}`
+    );
+    check(!fs.existsSync(path.join(dir, "merged.json")), "merge wrote results from a mixed config");
   },
   // A failing spec in any shard makes the merge exit 1.
   "merge-fail"() {

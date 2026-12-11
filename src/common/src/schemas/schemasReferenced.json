@@ -8535,7 +8535,8 @@
             "runSpecs",
             "specKeys",
             "specDigests",
-            "runKey"
+            "runKey",
+            "configKey"
           ],
           "properties": {
             "index": {
@@ -8567,6 +8568,10 @@
               }
             },
             "runKey": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            },
+            "configKey": {
               "type": "string",
               "pattern": "^[0-9a-f]{64}$"
             }
@@ -18126,7 +18131,8 @@
             "runSpecs",
             "specKeys",
             "specDigests",
-            "runKey"
+            "runKey",
+            "configKey"
           ],
           "properties": {
             "index": {
@@ -18158,6 +18164,10 @@
               }
             },
             "runKey": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            },
+            "configKey": {
               "type": "string",
               "pattern": "^[0-9a-f]{64}$"
             }

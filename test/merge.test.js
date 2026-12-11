@@ -26,7 +26,7 @@ function shard(
   index,
   total,
   main,
-  { runSpecs = 5, run = ["a", "b", "c", "d", "e"].slice(0, runSpecs), setup = [], fail = [], startedAt, durationMs = 100, comparison } = {}
+  { runSpecs = 5, run = ["a", "b", "c", "d", "e"].slice(0, runSpecs), setup = [], fail = [], startedAt, durationMs = 100, comparison, configKey = "config-1" } = {}
 ) {
   const spec = (specId) => ({
     specId,
@@ -41,7 +41,7 @@ function shard(
     runDir: `/runs/run-${index}`,
     startedAt: startedAt ?? `2026-12-10T10:00:0${index}.000Z`,
     environment: { platform: "linux", osRelease: `release-${index}` },
-    shard: { index, total, specs: main.length, runSpecs, specKeys: main.map(key), specDigests: main.map(digest), runKey: runKeyOf(run) },
+    shard: { index, total, specs: main.length, runSpecs, specKeys: main.map(key), specDigests: main.map(digest), runKey: runKeyOf(run), configKey },
     summary: { specs: level, tests: level, contexts: counts(), steps: counts(ids.length) },
     specs: ids.map(spec),
     durationMs,
@@ -319,11 +319,21 @@ describe("mergeShardResults", function () {
       );
     });
 
-    it("refuses a shard without `specKeys`, `specDigests`, or `runKey`, or with misaligned lists, as unsharded", function () {
+    it("refuses shards run with different configs", function () {
+      const reports = set();
+      reports[2] = shard(3, 3, ["c"], { configKey: "config-2" });
+      throwsMessage(
+        () => mergeShardResults(reports, { paths }),
+        "Couldn't merge results: `/r/two.json` and `/r/three.json` ran with different configs. Run every shard with the same config."
+      );
+    });
+
+    it("refuses a shard without `specKeys`, `specDigests`, `runKey`, or `configKey`, or with misaligned lists, as unsharded", function () {
       for (const change of [
         (shard) => delete shard.specKeys,
         (shard) => delete shard.specDigests,
         (shard) => delete shard.runKey,
+        (shard) => delete shard.configKey,
         (shard) => shard.specDigests.pop(),
       ]) {
         const reports = set();

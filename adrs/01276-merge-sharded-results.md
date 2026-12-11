@@ -75,8 +75,8 @@ and a network path between CI jobs.
    shard to shard or machine to machine without changing what a spec does: `shard`, `output`,
    `outputDir`, `reporters`, `compareTo`, `failOn`, `exitOnFail`, `dryRun`, `logLevel`, `debug`,
    `telemetry`, `hints`, `autoUpdate`, `cacheDir`, `concurrentRunners`, `configId`, `configPath`,
-   and `environment`. A path at or under the working directory is written relative to it, with `/`,
-   so checkouts at different paths agree. Any other difference, such as `retries`, `runOn`, an
+   `environment`, and internal keys that start with `_`. A path at or under the working directory is
+   written relative to it, with `/`, so checkouts at different paths agree. Any other difference, such as `retries`, `runOn`, an
    `origin`, or a `beforeAll` spec, changes the key.
 3. **Combining.**
    * `specs`: each shard's specs in index order. Each spec gains `shardIndex`. `beforeAll` and
