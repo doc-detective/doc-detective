@@ -322,8 +322,8 @@ describe("runtime/loader", function () {
       const err = [];
       const origOut = process.stdout.write;
       const origErr = process.stderr.write;
-      process.stdout.write = (chunk, ...rest) => (out.push(String(chunk)), true);
-      process.stderr.write = (chunk, ...rest) => (err.push(String(chunk)), true);
+      process.stdout.write = (chunk) => (out.push(String(chunk)), true);
+      process.stderr.write = (chunk) => (err.push(String(chunk)), true);
       try {
         await ensureRuntimeInstalled(["pngjs"], { force: true, deps: { spawn: spawner } }).catch(() => {});
       } finally {
