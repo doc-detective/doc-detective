@@ -11,7 +11,7 @@ import crypto from "node:crypto";
 import { validate } from "../common/src/validate.js";
 import { contentHash } from "../common/src/textUtils.js";
 import { readFile, resolvePaths } from "./files.js";
-import { log, fetchFile, makeRunTempDir, spawnCommand, runConcurrent, summarizeSchemaErrors, shortJson } from "./utils.js";
+import { log, fetchFile, makeRunTempDir, spawnCommand, runConcurrent, summarizeSchemaErrors, shortJson, specFileDigest } from "./utils.js";
 import { diag } from "../cliOutput.js";
 import { loadHerettoContent, createApiClient, createRestApiClient, findScenario, getResourceDependencies, DEFAULT_SCENARIO_NAME } from "./integrations/heretto.js";
 import { requireYaml } from "./lazyYaml.js";
@@ -81,7 +81,41 @@ async function detectTests({ config }: { config: any }) {
  * @param {string} filePath - Absolute or relative file path
  * @returns {string} A safe specId derived from the file path
  */
+// What a generated specId derives from: a downloaded spec's URL, or the file.
+function specIdSource(config: any, file: string): string {
+  return config._remoteUrls?.get(path.resolve(file)) ?? file;
+}
+
 function generateSpecId(filePath: string) {
+  // A URL is the same on every machine. Only its origin and path go into the
+  // ID: credentials, query, and fragment can hold secrets, and the ID shows up
+  // in reports and shard keys.
+  if (/^https?:\/\//i.test(filePath)) {
+    let source: string;
+    // The URL without credentials, query and fragment kept.
+    let full: string;
+    let tail: boolean;
+    try {
+      const url = new URL(filePath);
+      source = `${url.protocol}//${url.host}${url.pathname}`;
+      tail = Boolean(url.search || url.hash);
+      url.username = "";
+      url.password = "";
+      full = url.href;
+    } catch {
+      full = filePath.replace(/^(https?:\/\/)[^/@]*@/i, "$1");
+      const cut = full.search(/[?#]/);
+      tail = cut !== -1;
+      source = tail ? full.slice(0, cut) : full;
+    }
+    const id = source.replace(/[^a-zA-Z0-9._\-\/]/g, "_");
+    // Two URLs that differ only in their query or fragment are different specs,
+    // so they get `~` and 12 hex characters of the SHA-256 of `full`. The query
+    // can hold a token, so it never appears as text. A truncated hash of it
+    // can't be reversed in practice, and credentials never reach the hash.
+    if (!tail) return id;
+    return `${id}~${crypto.createHash("sha256").update(full).digest("hex").slice(0, 12)}`;
+  }
   const absolutePath = path.resolve(filePath);
   const cwd = process.cwd();
 
@@ -356,12 +390,16 @@ async function qualifyFiles({ config }: { config: any }) {
   config._parsedFileCache = parsedFileCache;
   // Specs downloaded from a URL, for parseTests (ADR 01173). Non-enumerable,
   // like `_qualifiedFiles`, so local paths stay out of serialized config.
-  // Maps each run-owned copy to its download path, the stable identity that
-  // generated IDs use (the copy's folder is random).
+  // Maps each run-owned copy to its download path, whose file name sharding
+  // uses (the copy's folder is random).
   const remoteFiles = new Map<string, string>();
+  // Maps each run-owned copy to its URL, which generated IDs use. The download
+  // path holds the temp root, which differs between machines (ADR 01275).
+  const remoteUrls = new Map<string, string>();
   // One run-owned copy per download, so an input listed twice still dedupes.
   const remoteCopies = new Map<string, string>();
   Object.defineProperty(config, "_remoteFiles", { value: remoteFiles, configurable: true, writable: true });
+  Object.defineProperty(config, "_remoteUrls", { value: remoteUrls, configurable: true, writable: true });
 
   const toEntries = (value: any, phase: string) =>
     (value == null ? [] : [].concat(value)).map((source: string) => ({
@@ -480,6 +518,7 @@ async function qualifyFiles({ config }: { config: any }) {
         fs.writeFileSync(copy, fetch.data!);
         remoteCopies.set(fetch.path!, copy);
         remoteFiles.set(copy, fetch.path!);
+        remoteUrls.set(copy, source);
       }
       source = copy;
     }
@@ -736,6 +775,14 @@ async function mergeBeforeAfter(config: any, file: string, content: any): Promis
   }
 }
 
+// The spec's own file and its content digest, for sharding's keys and run
+// identity (ADR 01275). `contentPath` can name a page instead, so it can't
+// stand in for the file. Internal: reports and plans drop `_` keys.
+function stampSpecFile(spec: any, file: string, config: any, text?: string): void {
+  spec._specFile = path.resolve(file);
+  spec._specDigest = specFileDigest(file, config, text);
+}
+
 async function parseTests({ config, files }: { config: any; files: string[] }) {
   // Which tests this run's includeSteps steps name (ADR 01267).
   config._includedTests?.clear();
@@ -809,6 +856,8 @@ async function parseTests({ config, files }: { config: any; files: string[] }) {
     } else {
       content = await readFile({ fileURLOrPath: file });
     }
+    // The text this parse used, for the spec's content digest.
+    const parsedText: string | undefined = rawContent ?? (typeof content === "string" ? content : undefined);
 
     // A file that reads as null is not a spec: `readFile` returns null on a read
     // failure, and a JSON file containing the literal `null` parses to null.
@@ -825,7 +874,7 @@ async function parseTests({ config, files }: { config: any; files: string[] }) {
       //   branch below) instead of getting a fresh UUID at resolution.
       // - testId fallbacks are `<specId>~<contentHash>` so the same test
       //   keeps the same ID across runs and machines.
-      if (!content.specId) content.specId = generateSpecId(config._remoteFiles?.get(path.resolve(file)) ?? file);
+      if (!content.specId) content.specId = generateSpecId(specIdSource(config, file));
       if (!content.contentPath) content.contentPath = file;
       // Internal phase marker (beforeAll / main / afterAll) so runSpecs can gate
       // execution as barriers. Stripped before reporting; never in public schema.
@@ -919,6 +968,7 @@ async function parseTests({ config, files }: { config: any; files: string[] }) {
       // Re-stamp the phase: neither `content = validation.object` nor
       // resolvePaths is guaranteed to preserve unknown keys.
       content._phase = specPhase;
+      stampSpecFile(content, file, config, parsedText);
 
       // Apply step locations after all validation/transformation (v2→v3 safe).
       // Compute offset from surviving before-steps (tagged with _fromBefore).
@@ -948,7 +998,7 @@ async function parseTests({ config, files }: { config: any; files: string[] }) {
       return (await includeSteps(content)) ? content : null;
     } else {
       // Text content - use common's detectTests for parsing
-      let id = generateSpecId(config._remoteFiles?.get(path.resolve(file)) ?? file);
+      let id = generateSpecId(specIdSource(config, file));
       let spec: any = {
         specId: id,
         contentPath: file,
@@ -1008,6 +1058,7 @@ async function parseTests({ config, files }: { config: any; files: string[] }) {
           // Re-stamp the phase: resolvePaths isn't guaranteed to preserve
           // unknown keys. Mirrors the JSON/YAML and text branches.
           spec._phase = config._phaseByFile?.get(path.resolve(file)) ?? "main";
+          stampSpecFile(spec, file, config, parsedText);
           return spec;
         }
         // runShell file whose spec didn't validate — no spec emitted.
@@ -1088,6 +1139,7 @@ async function parseTests({ config, files }: { config: any; files: string[] }) {
         // keys, so a text/markdown file referenced by beforeAll/afterAll would
         // otherwise silently fall back to "main". Mirrors the JSON/YAML branch.
         spec._phase = config._phaseByFile?.get(path.resolve(file)) ?? "main";
+        stampSpecFile(spec, file, config, parsedText);
         return (await includeSteps(spec)) ? spec : null;
       }
     }

@@ -2,6 +2,7 @@ import kill from "tree-kill";
 import { noteContextDone } from "./progress.js";
 import { maskDeep, registerExport } from "./masking.js";
 import { envFlag } from "../envFlag.js";
+import { diag } from "../cliOutput.js";
 import { createInterruptHandler } from "./signals.js";
 import fs from "node:fs";
 // webdriverio is loaded lazily via loadHeavyDep at the driverStart() call
@@ -38,6 +39,12 @@ import {
   logLevelEnabled,
   replaceEnvs,
   selectSpecsForRun,
+  phaseOf,
+  parseShard,
+  selectShard,
+  shardRunKey,
+  shardConfigKey,
+  type ShardResult,
   findFreePort,
   runConcurrent,
   runResourceAware,
@@ -280,6 +287,7 @@ export {
   runSpecs,
   runViaApi,
   androidContextPreflight,
+  shardSpecs,
   emptyReport,
   getRunner,
   useEffectiveStep,
@@ -1534,8 +1542,48 @@ function emptyReport(runStart = Date.now()) {
   };
 }
 
-// Run specifications via API.
-async function runViaApi({ resolvedTests, apiKey, config = {} }: { resolvedTests: any; apiKey: any; config?: any }): Promise<any> {
+// A sharded run's results always carry `shard` (ADR 01275), even when the
+// filters left no specs to deal out. Both counts are then 0, so it exits 2.
+function filteredOutShard(config: any, presharded?: ShardResult) {
+  if (presharded?.shard) return { shard: presharded.shard };
+  if (!config?.shard) return {};
+  return { shard: { ...parseShard(config.shard), specs: 0, runSpecs: 0, specKeys: [], specDigests: [], runKey: shardRunKey([]), configKey: shardConfigKey(config) } };
+}
+
+// This shard's slice of already-filtered specs (ADR 01275). Unsharded, the
+// specs pass through and `shard` is undefined. An empty slice of a non-empty
+// run prints its skip line here, so it survives -q like a verdict.
+function shardSpecs(specs: any[], config: any): ShardResult {
+  if (!config?.shard) return { specs };
+  const { index, total } = parseShard(config.shard);
+  const selected = selectShard(specs, { index, total }, config._remoteFiles);
+  const shard = {
+    index,
+    total,
+    specs: selected.mainCount,
+    runSpecs: selected.runSpecs,
+    specKeys: selected.specKeys,
+    specDigests: selected.specDigests,
+    runKey: selected.runKey,
+    configKey: shardConfigKey(config),
+  };
+  const n = (count: number) => `${count} spec${count === 1 ? "" : "s"}`;
+  if (shard.specs === 0 && shard.runSpecs > 0) {
+    // Not logLevelEnabled: this line survives `-q`, like a verdict.
+    if (config.logLevel !== "silent") {
+      diag(`Skipped: shard \`${index}/${total}\` got no specs, because the run has ${n(shard.runSpecs)} for ${total} shards.`);
+    }
+    return { specs: [], shard, empty: true };
+  }
+  // A run with no main specs, such as one the filters left only setup in,
+  // gets no line: "running 0 of 0" says nothing.
+  if (shard.runSpecs > 0) log(config, "info", `Shard \`${index}/${total}\`: running ${shard.specs} of ${n(shard.runSpecs)}.`);
+  return { specs: selected.specs, shard };
+}
+
+// Run specifications via API. `sharded` is runTests' shardSpecs result, so the
+// slice isn't computed, or announced, twice.
+async function runViaApi({ resolvedTests, apiKey, config = {}, sharded: presharded }: { resolvedTests: any; apiKey: any; config?: any; sharded?: ShardResult }): Promise<any> {
   const axios = await loadAxios();
   // Apply specFilter / testFilter before sending. Without this the API run
   // path silently ignores --test / --spec, since the orchestration server
@@ -1544,18 +1592,24 @@ async function runViaApi({ resolvedTests, apiKey, config = {} }: { resolvedTests
   const filtersActive =
     (Array.isArray(runConfig?.specFilter) && runConfig.specFilter.length > 0) ||
     (Array.isArray(runConfig?.testFilter) && runConfig.testFilter.length > 0);
+  if (presharded?.empty) return { ...emptyReport(), shard: presharded.shard };
   if (filtersActive) {
-    const filteredSpecs = selectSpecsForRun(resolvedTests?.specs ?? [], runConfig);
+    // A presharded slice is already filtered; filtering it again could only
+    // mislead. It's empty here only when the filters matched nothing.
+    const filteredSpecs = presharded ? presharded.specs : selectSpecsForRun(resolvedTests?.specs ?? [], runConfig);
     if (filteredSpecs.length === 0) {
       log(
         runConfig,
         "warning",
         "No specs or tests matched the configured filters. Nothing was sent to the Doc Detective API."
       );
-      return emptyReport();
+      return { ...emptyReport(), ...filteredOutShard(runConfig, presharded) };
     }
     resolvedTests = { ...resolvedTests, specs: filteredSpecs };
   }
+  const sharded = presharded ?? shardSpecs(resolvedTests?.specs ?? [], runConfig);
+  if (sharded.empty) return { ...emptyReport(), shard: sharded.shard };
+  if (sharded.shard) resolvedTests = { ...resolvedTests, specs: sharded.specs };
 
   const baseUrl =
     process.env.DOC_DETECTIVE_API_URL || "https://api.doc-detective.com";
@@ -1630,11 +1684,14 @@ async function runViaApi({ resolvedTests, apiKey, config = {} }: { resolvedTests
 
   // TODO: Handle file downloads/placement, if any
 
+  let report: any;
   try {
-    return JSON.parse(response.data.report);
+    report = JSON.parse(response.data.report);
   } catch {
     throw apiError("its report isn't valid JSON");
   }
+  if (sharded.shard && report && typeof report === "object") report.shard = sharded.shard;
+  return report;
 }
 
 /**
@@ -1655,7 +1712,7 @@ async function runViaApi({ resolvedTests, apiKey, config = {} }: { resolvedTests
  *    specs: [ { specId, description, contentPath, result, tests: [ { testId, description, contentPath, result, contexts: [ { platform, browser, result, steps: [...] } ] } ] } ]
  *  }
  */
-async function runSpecs({ resolvedTests }: { resolvedTests: any }) {
+async function runSpecs({ resolvedTests, sharded: presharded }: { resolvedTests: any; sharded?: ShardResult }) {
   const config: any = resolvedTests.config;
   // Run-level wall clock, scoped to the EXECUTION phase — detection,
   // resolution, and JIT dependency installs happen in runTests before this
@@ -1671,8 +1728,10 @@ async function runSpecs({ resolvedTests }: { resolvedTests: any }) {
   const filtersActive =
     (Array.isArray(config?.specFilter) && config.specFilter.length > 0) ||
     (Array.isArray(config?.testFilter) && config.testFilter.length > 0);
-  const specs = selectSpecsForRun(resolvedTests.specs, config);
-  if (filtersActive && specs.length === 0) {
+  // runTests' presharded slice is already filtered.
+  const filtered = presharded ? presharded.specs : selectSpecsForRun(resolvedTests.specs, config);
+  if (presharded?.empty) return { ...emptyReport(runStart), shard: presharded.shard };
+  if (filtersActive && filtered.length === 0) {
     log(
       config,
       "warning",
@@ -1683,8 +1742,14 @@ async function runSpecs({ resolvedTests }: { resolvedTests: any }) {
     // getAvailableApps and friends — wasted work, plus an avoidable error
     // path if discovery fails on the host. Mirrors the runViaApi early
     // return so both run paths behave the same way.
-    return emptyReport(runStart);
+    return { ...emptyReport(runStart), ...filteredOutShard(config, presharded) };
   }
+  // Shard after filtering (ADR 01275), before anything sizes the run, so the
+  // worker pool, warm-up, and Appium pool see only this shard's slice.
+  // runTests passes the slice it already took for its preflight.
+  const sharded = presharded ?? shardSpecs(filtered, config);
+  if (sharded.empty) return { ...emptyReport(runStart), shard: sharded.shard };
+  const specs = sharded.specs;
 
   // Get runner details. Browser detection is skipped when no context can use
   // its result (ADR 01133); APPIUM_HOME is still set, as detection would have.
@@ -1739,6 +1804,8 @@ async function runSpecs({ resolvedTests }: { resolvedTests: any }) {
     // it, so a consumer can tell product drift from environment drift.
     startedAt: new Date(runStart).toISOString(),
     environment: runnerDetails.environment,
+    // Only a sharded run carries it (ADR 01275).
+    ...(sharded.shard && { shard: sharded.shard }),
     summary: {
       specs: {
         pass: 0,
@@ -2451,16 +2518,9 @@ async function runSpecs({ resolvedTests }: { resolvedTests: any }) {
     };
 
     const PHASES = ["beforeAll", "main", "afterAll"];
-    // Constrain to the known set before indexing: a programmatic caller could
-    // set `_phase` to a prototype key (e.g. "__proto__" / "toString") where
-    // jobsByPhase[phase] is truthy-but-not-an-array and .push would throw. A plan
-    // resolved before ADR 01169 still says "beforeAny", which is "beforeAll".
-    // Matching is exact, since the runtime only writes these names: any other
-    // value, a differently cased "BEFOREANY" included, runs as "main".
-    const phaseOf = (spec: any) => {
-      const phase = spec?._phase === "beforeAny" ? "beforeAll" : spec?._phase;
-      return PHASES.includes(phase) ? phase : "main";
-    };
+    // phaseOf constrains to the known set before indexing: a programmatic caller
+    // could set `_phase` to a prototype key (e.g. "__proto__" / "toString")
+    // where jobsByPhase[phase] is truthy-but-not-an-array and .push would throw.
     const jobsByPhase: { [phase: string]: any[] } = {
       beforeAll: [],
       main: [],

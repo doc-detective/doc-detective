@@ -297,6 +297,68 @@ GitHub discards the checkout when the job ends. To keep the reports, upload them
 
 `if: always()` uploads the files even when a failing test fails the job. `upload-artifact` treats files in a folder whose name starts with `.` as hidden and skips them by default, so set `include-hidden-files: true` to upload the run folder. Upload the run folder with `junit.xml`, because its [attachments](/docs/ci/reporters-and-artifacts#read-the-junit-report) are relative to that file.
 
+## Split a run across machines
+
+[`concurrentRunners`](/reference/schemas/config) runs tests side by side on one machine. When one machine isn't enough, split the run into shards. Each job in a matrix runs one slice of the specs with `--shard <index>/<total>`, and together the jobs run every spec once.
+
+```yaml title=".github/workflows/doc-detective.yml"
+jobs:
+  doc-tests:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false  # Let every shard finish, so you see every failure.
+      matrix:
+        shard: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npx doc-detective@latest --shard ${{ matrix.shard }}/4 --output results/shard-${{ matrix.shard }}.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: doc-detective-shard-${{ matrix.shard }}
+          path: results/
+```
+
+How shards split the run:
+
+- Doc Detective applies `--spec` and `--test` filters first, then sorts the matching specs by `specId` and deals them out in turn. Every shard computes the same split, so the jobs don't need to talk to each other.
+- A spec never splits: all its tests run on the same shard.
+- `beforeAll` and `afterAll` specs run on **every** shard that gets specs, because each shard is its own machine. A shard that gets no specs runs neither. Setup that must happen exactly once, such as seeding a shared database, belongs in a job that runs before the matrix.
+- A shard that gets no specs, because the matrix has more shards than the run has specs, prints `Skipped: shard 4/4 got no specs, because the run has 3 specs for 4 shards.` and exits `0`. If the run has no specs at all, every shard exits `2`, so a wrong `--input` path still fails the build.
+- Each shard's results cover its slice only. They carry a `shard` object. `index` and `total` name the shard, `specs` counts the specs it ran, and `runSpecs` counts the whole run's. `specKeys` has a `<source>#<specId>` key for each spec it ran, where `<source>` is the spec file's path relative to the working directory. `specDigests` has a hash of each spec file's content. `runKey` hashes the whole run's keys and digests, so it's the same on every shard of one run. It doesn't cover your config. The counts, keys, and digests leave out `beforeAll` and `afterAll` specs. The run passes when every shard job passes.
+
+You can also set the shard in config, as `"shard": "2/4"`. The flag overrides it.
+
+### Merge the shards into one result
+
+Every shard job can pass while a shard is missing, for example when a job crashed before it wrote results. Add a final job that downloads every shard's results and runs `doc-detective merge`:
+
+```yaml title=".github/workflows/doc-detective.yml"
+  merge:
+    needs: doc-tests
+    if: always()  # Merge even when a shard failed, so you get one report.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: doc-detective-shard-*
+          path: results/
+          merge-multiple: true
+      - run: npx doc-detective@latest merge results --output results.json
+```
+
+`merge` checks that the files share `shard.total` and `shard.runKey`. `runKey` covers which specs the run has, by file and `specId`, and each spec file's content. `merge` also checks that every shard ran exactly once and that no spec ran in two shards. Together, the shards must have run every spec in the run. A missing or repeated shard exits `2`. So does a changed or different set of specs, or a malformed results file. Each message names the problem. `merge` also checks that every shard ran with the same config, apart from per-shard settings such as `shard`, `output`, and `reporters`. A shard run with different settings, such as another `retries` value, exits `2`. The merged result has the same shape as a single run's. It goes through the same reporters, `--output`, verdict, and exit codes as a run, so it exits `0` when nothing failed and `1` when a spec failed. Gate the workflow on this job to get one verdict for the whole run. `--reporters`, `--output-dir`, and `--fail-on` work as they do in a run.
+
+`--fail-on new` needs a comparison in every shard's results. Each shard job must compare against the same earlier run. Pass `--compare-to <path>`, or rely on the default `previous` when every shard machine has that earlier run folder. `merge` combines the shards' comparisons into one. If the shards compared against different runs, or some didn't compare, the merged result has no comparison. A warning says so.
+
+Pass `merge` a folder rather than `results/*.json`. Windows shells don't expand the glob, and a folder works everywhere. See [`merge`](/reference/cli#merge) in the CLI reference.
+
 ## Tests are code
 
 Running Doc Detective on a repository runs that repository's tests, the same way `npm test` runs its test suite. Tests can run shell commands, run code, and send HTTP requests. That's true of inline tests in your docs and of standalone spec files alike. Anyone who can change your tests can change what your workflow runs.
