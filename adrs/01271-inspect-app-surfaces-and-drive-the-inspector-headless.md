@@ -175,7 +175,7 @@ open.
 |---|---|---|
 | `start` | `surface`: a `startSurface` value | `{ "name" }`. The step joins the test. |
 | `tree` | `surface` (optional), `depth` (optional) | The element tree. `depth` counts levels from the top: `1` is the top-level nodes without children. |
-| `query` | `surface` (optional), at least one of `find`'s locator fields: `elementText`, `elementId`, `elementTestId`, `elementAria`, `elementClass`, `selector` | `[{ ref, matches, element }]` |
+| `query` | `surface` (optional), at least one of `find`'s locator fields: `elementText`, `elementId`, `elementTestId`, `elementAria`, `elementClass`, `selector` | `[{ ref, matches, element }]`. `matches` is how many elements the locator finds, as a `find` step would. It's the same on every row. |
 | `screenshot` | `surface` (optional) | `{ "path" }`, an absolute path to a PNG. |
 | `suggest` | `ref` | `{ locator, locators, groups }`, as in ADR 01270. |
 | `do` | `step`, `add` (default `true`) | `{ "status": "PASS", "index" }`. With `add: false` the step runs but isn't kept. |
@@ -183,7 +183,7 @@ open.
 | `save` | `spec` (optional) | `{ "output", "steps" }`. Saves the given spec, or the one built so far. |
 | `close` | none | `{}`. Closes every surface and exits 0. |
 
-End of stdin closes the session the same way. The Recorder window sends the same requests to the
+End of stdin closes the session the same way, with no response line. The Recorder window sends the same requests to the
 local server of ADR 01270, at `POST /api/inspect`, with the same token.
 
 #### Messages
