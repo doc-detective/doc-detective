@@ -133,7 +133,7 @@ export async function startEditorServer({
     switch (pathname) {
       case "/api/state": {
         // The page sends how many events it has, and gets only the rest.
-        const since = { events: events.slice(Number(searchParams.get("since")) || 0), total: events.length };
+        const since = { events: events.slice(Math.max(Number(searchParams.get("since")) || 0, 0)), total: events.length };
         return send(
           res,
           200,

@@ -130,7 +130,7 @@ export function eventsToSteps(events: RecorderEvent[]): any[] {
     }
   }
   // Input into an empty field that ended empty has nothing to replay.
-  return steps.filter((s) => !(s.type && s.type.keys.length === 0));
+  return steps.filter((s) => !(s.type && s.type.keys?.length === 0));
 }
 
 /**
