@@ -54,6 +54,8 @@ function makeScrollingDriver({
       return undefined;
     },
     $: async () => element,
+    // A source with no matching text: only the exact locator finds it.
+    getPageSource: async () => "<hierarchy />",
   };
   return driver;
 }

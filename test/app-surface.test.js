@@ -1848,6 +1848,7 @@ describe("findAppElement / closeAppSurface / teardownAppSession", function () {
 
     const missing = await findAppElement({
       driver: {
+        getPageSource: async () => "<Window />",
         $: async () => ({
           async waitForExist() {
             throw new Error("nope");
@@ -2081,6 +2082,48 @@ describe("findAppElement / closeAppSurface / teardownAppSession", function () {
     assert.deepEqual(none.elements, []);
     const bad = await findAppElements({ driver, criteria: { selector: "#css" }, platform: "windows" });
     assert.match(bad.error, /CSS selectors/);
+  });
+
+  it("findAppElements takes the exact matches first, as findAppElement does", async function () {
+    // A normalized match before the exact one must not become the first hit:
+    // the inspector reads the first hit to spot password fields.
+    const xml = '<Window><Edit AutomationId="a" Name=" Password " /><Edit AutomationId="b" Name="Password" /></Window>';
+    const driver = sourceDriver(xml, (s) => s.includes('@Name="Password"'));
+    const found = await findAppElements({ driver, criteria: { elementText: "Password" }, platform: "windows" });
+    assert.equal(found.elements.length, 2);
+    assert.deepEqual(driver.selectors, ['//*[@Name="Password"]']);
+    assert.equal(driver.sourceReads, 0);
+  });
+
+  it("findAppElements counts a macOS element whose text and name match only its value", async function () {
+    const xml = '<XCUIElementTypeApplication><XCUIElementTypeStaticText value="Save" /></XCUIElementTypeApplication>';
+    const driver = sourceDriver(xml, (s) => s.includes('@value="Save"'));
+    const found = await findAppElements({ driver, criteria: { elementText: "Save", elementAria: "Save" }, platform: "mac" });
+    assert.equal(found.elements.length, 2);
+  });
+
+  it("reports a page-source read failure as a driver error, not a miss", async function () {
+    const driver = sourceDriver("", () => false);
+    driver.getPageSource = async () => {
+      throw new Error("invalid session id");
+    };
+    const found = await findAppElement({ driver, criteria: { elementText: "/Save/" }, timeout: 0, platform: "windows" });
+    assert.match(found.error, /^App driver error/);
+    assert.match(found.error, /invalid session id/);
+  });
+
+  it("matches an iOS elementId against the accessibility identifier XCUITest writes as `name`", async function () {
+    const xml = '<XCUIElementTypeApplication><XCUIElementTypeTextField name="titleField" label="Title" /></XCUIElementTypeApplication>';
+    const driver = sourceDriver(xml, (s) => s.includes('@name="titleField"'));
+    const found = await findAppElement({ driver, criteria: { elementId: "/^titleField$/" }, timeout: 0, platform: "ios" });
+    assert.ok(found.element, found.error);
+    assert.equal(found.element.selector, '//*[@name="titleField"]');
+    assert.deepEqual(buildAppLocator({ elementId: "titleField", elementText: "Title" }, "ios"), {
+      strategy: "xpath",
+      value: '//*[@name="titleField" and (@title="Title" or @label="Title" or @value="Title")]',
+    });
+    assert.deepEqual(buildAppLocator({ elementId: "titleField", elementText: "Title" }, "mac").value,
+      '//*[@identifier="titleField" and (@title="Title" or @label="Title" or @value="Title")]');
   });
 
   it("closeAppSurface deregisters and ends the session idempotently", async function () {
