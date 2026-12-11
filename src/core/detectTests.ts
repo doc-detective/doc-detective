@@ -87,8 +87,19 @@ function specIdSource(config: any, file: string): string {
 }
 
 function generateSpecId(filePath: string) {
-  // A URL is the same on every machine; normalize it as is.
-  if (/^https?:\/\//i.test(filePath)) return filePath.replace(/[^a-zA-Z0-9._\-\/]/g, "_");
+  // A URL is the same on every machine. Only its origin and path go into the
+  // ID: credentials, query, and fragment can hold secrets, and the ID shows up
+  // in reports and shard keys.
+  if (/^https?:\/\//i.test(filePath)) {
+    let source = filePath;
+    try {
+      const url = new URL(filePath);
+      source = `${url.protocol}//${url.host}${url.pathname}`;
+    } catch {
+      source = filePath.replace(/[?#].*$/, "").replace(/^(https?:\/\/)[^/@]*@/i, "$1");
+    }
+    return source.replace(/[^a-zA-Z0-9._\-\/]/g, "_");
+  }
   const absolutePath = path.resolve(filePath);
   const cwd = process.cwd();
 

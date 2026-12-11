@@ -495,6 +495,21 @@ describe("detectTests coverage", function () {
   });
 
   describe("generateSpecId", function () {
+    it("keeps a URL's credentials, query, and fragment out of the ID", function () {
+      const id = generateSpecId("https://user:s3cret@example.com:8443/docs/spec.md?token=abc123&x=1#frag");
+      assert.equal(id, "https_//example.com_8443/docs/spec.md");
+      for (const secret of ["user", "s3cret", "abc123", "token", "frag"]) {
+        assert.ok(!id.includes(secret), `id ${id} holds ${secret}`);
+      }
+    });
+
+    it("keeps secrets out of the ID for a URL that doesn't parse", function () {
+      const id = generateSpecId("https://user:s3cret@bad host/spec.md?token=abc123");
+      for (const secret of ["s3cret", "abc123"]) {
+        assert.ok(!id.includes(secret), `id ${id} holds ${secret}`);
+      }
+    });
+
     it("relativizes a path inside cwd", function () {
       const inside = path.join(process.cwd(), "sub", "spec.json");
       const id = generateSpecId(inside);
