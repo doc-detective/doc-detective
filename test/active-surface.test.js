@@ -453,7 +453,13 @@ function routedAppSession(tracker, { element, name = "charmap" } = {}) {
     name,
     appId: "C:\\Windows\\System32\\charmap.exe",
     driver: {
-      $: async () => element ?? { async waitForExist() {} },
+      $: async () =>
+        element ?? {
+          async waitForExist() {},
+          async isExisting() {
+            return true;
+          },
+        },
       async saveScreenshot(p) {
         fs.writeFileSync(p, PNG_1X1);
       },
@@ -495,6 +501,9 @@ describe("handler routing — surface-less steps on an active app", function () 
     const tracker = createActiveSurfaceTracker();
     const element = {
       async waitForExist() {},
+      async isExisting() {
+        return true;
+      },
       async getText() {
         return "Select";
       },
@@ -516,6 +525,9 @@ describe("handler routing — surface-less steps on an active app", function () 
     const tracker = createActiveSurfaceTracker();
     const element = {
       async waitForExist() {},
+      async isExisting() {
+        return true;
+      },
       async getText() {
         return "Select";
       },
@@ -537,6 +549,9 @@ describe("handler routing — surface-less steps on an active app", function () 
     const typed = [];
     const element = {
       async waitForExist() {},
+      async isExisting() {
+        return true;
+      },
       async click() {},
       async addValue(text) {
         typed.push(text);
@@ -593,6 +608,9 @@ describe("handler routing — surface-less steps on an active app", function () 
     const tracker = createActiveSurfaceTracker();
     const element = {
       async waitForExist() {},
+      async isExisting() {
+        return true;
+      },
       async getText() {
         return "Select";
       },
@@ -745,6 +763,9 @@ describe("active-surface bookkeeping is non-destructive and honors timeout 0", f
     const element = new Proxy(
       {
         async waitForExist() {},
+      async isExisting() {
+        return true;
+      },
         async getText() {
           return "Ready";
         },

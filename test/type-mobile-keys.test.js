@@ -17,6 +17,9 @@ function makeMobileSession({ platform, element } = {}) {
     typed: [],
     clicked: 0,
     async waitForExist() {},
+    async isExisting() {
+      return true;
+    },
     async click() {
       el.clicked += 1;
     },
