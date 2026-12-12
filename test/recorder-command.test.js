@@ -266,7 +266,10 @@ describe("record command", function () {
     });
 
     for (const [name, args, host, message] of [
-      ["no URL or app", {}, "win32", "Couldn't start recording: give a URL or `--app`."],
+      ["no URL or app", {}, "win32", "Couldn't start recording: give a URL or `--app`, or use `--stdio`."],
+      ["--stdio with --yes", { url: "http://a/", stdio: true, yes: true }, "win32", "Couldn't start recording: `--stdio` can't be used with `--yes`."],
+      ["--stdio with --replay", { stdio: true, replay: true }, "win32", "Couldn't start recording: `--stdio` can't be used with `--replay`."],
+      ["--stdio with --no-editor", { stdio: true, editor: false }, "win32", "Couldn't start recording: `--stdio` can't be used with `--no-editor`."],
       ["--device without --app", { url: "http://a/", device: "Pixel_8" }, "win32", "Couldn't start recording: `--device` and `--platform` need `--app`."],
       ["--platform without --app", { url: "http://a/", platform: "android" }, "win32", "Couldn't start recording: `--device` and `--platform` need `--app`."],
       ["--app on macOS", { app: "com.apple.TextEdit" }, "darwin", "Couldn't start recording: recording an app works on Windows and on Android emulators."],
@@ -275,7 +278,11 @@ describe("record command", function () {
     ])
       it(`refuses ${name} with exit 2, before starting anything`, async function () {
         let created = false;
-        const d = deps(fakeRunner([]), { createEngine: async () => (created = true), hostPlatform: host });
+        const d = deps(fakeRunner([]), {
+          createEngine: async () => (created = true),
+          hostPlatform: host,
+          runStdio: async () => (created = true),
+        });
         assert.equal(await runRecording({ output: path.join(dir, "o.json"), ...args }, d), 2);
         assert.equal(d.state.err, message + "\n");
         assert.equal(created, false);
@@ -650,6 +657,39 @@ describe("record command", function () {
     });
   });
 
+  describe("--stdio (ADR 01281)", function () {
+    for (const [name, args] of [
+      ["with no URL or app", {}],
+      ["with a URL", { url: "http://a/" }],
+      ["with an app it can't record from", { app: "com.apple.TextEdit" }],
+      ["with an iOS app", { app: "com.example.notes", platform: "ios" }],
+    ])
+      it(`hands the session to the --stdio protocol ${name}`, async function () {
+        let handed;
+        const d = deps(fakeRunner([]), { hostPlatform: "darwin", runStdio: async (a) => ((handed = a), 0) });
+        const argv = { output: path.join(dir, "o.json"), stdio: true, ...args };
+        assert.equal(await runRecording(argv, d), 0);
+        assert.deepEqual(handed, argv);
+        assert.equal(d.state.opts, null, "no headed browser");
+        assert.equal(d.state.err, undefined);
+      });
+
+    it("declares --stdio, off by default", function () {
+      const option = buildRecordCommand().options.find((o) => o.long === "--stdio");
+      assert.ok(option);
+      assert.equal(option.defaultValue, false);
+    });
+
+    it("documents the agent protocol in `record --help`, with `record --stdio` examples", async function () {
+      const { execFileSync } = await import("node:child_process");
+      const out = execFileSync(process.execPath, ["bin/doc-detective.js", "record", "--help"], { encoding: "utf8" });
+      assert.match(out, /Agent protocol \(--stdio\):/);
+      assert.match(out, /doc-detective record https:\/\/example\.com --stdio -o example\.spec\.json/);
+      assert.match(out, /doc-detective record --stdio\r?\n/);
+      assert.doesNotMatch(out, /inspect --stdio|doc-detective inspect/);
+    });
+  });
+
   it("is registered on the CLI", async function () {
     const { execFileSync } = await import("node:child_process");
     const out = execFileSync(process.execPath, ["bin/doc-detective.js", "record", "--help"], { encoding: "utf8" });
@@ -685,11 +725,12 @@ describe("record command", function () {
     const program = buildProgram({ runTests: () => {} });
     let argv;
     program.commands.find((c) => c.name() === "record").action((url, _o, c) => (argv = recordArgv(url, c)));
-    await program.parseAsync(["node", "x", "--json", "--quiet", "record", "http://a/", "-y"]);
+    await program.parseAsync(["node", "x", "--json", "--quiet", "record", "http://a/", "-y", "--stdio"]);
     assert.equal(argv.url, "http://a/");
     assert.equal(argv.json, true);
     assert.equal(argv.quiet, true);
     assert.equal(argv.yes, true);
+    assert.equal(argv.stdio, true);
     assert.equal(argv.output, "recording.spec.json");
   });
 

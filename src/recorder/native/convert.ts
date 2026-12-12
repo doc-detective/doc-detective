@@ -1,5 +1,5 @@
 // Native recorder events to the recorder's own events (ADR 01272): each
-// element gets its locator the way `inspect` picks one. The candidates rank as
+// element gets its locator the way the inspector picks one. The candidates rank as
 // `suggest` ranks them, and the first that the runner's find matches exactly
 // once, on the element itself, wins.
 import { appLocators, flatten, type InspectNode } from "../inspect/tree.js";

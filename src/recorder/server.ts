@@ -56,7 +56,7 @@ export async function startEditorServer({
   recording,
 }: {
   output: string;
-  // `doc-detective inspect`'s session (ADR 01271), answering `/api/inspect`.
+  // The inspector's session (ADR 01271), answering `/api/inspect`.
   inspect?: { handle(request: any): Promise<any>; surfaces(): any[] };
   // `record --app` (ADR 01272): the inspect session, plus recorded events.
   recording?: boolean;
@@ -177,7 +177,7 @@ export async function startEditorServer({
       case "/api/inspect": {
         if (!inspect || req.method !== "POST") break;
         const response = await inspect.handle(body);
-        // The window's Save ends the `inspect` run, like `/api/save` ends `record`.
+        // The window's Save ends the run, like `/api/save` does.
         if (body?.op === "save" && response.ok) resolveSaved(body.spec ?? null);
         return send(res, 200, response);
       }

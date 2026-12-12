@@ -131,9 +131,6 @@ navigation:
           - page: Record a test
             path: pages/docs/get-started/record-a-test.mdx
             slug: record-a-test
-          - page: Build a test with the inspector
-            path: pages/docs/get-started/build-a-test-with-the-inspector.mdx
-            slug: build-a-test-with-the-inspector
           - page: How testing works
             path: pages/docs/tests/overview.mdx
             slug: how-testing-works
@@ -706,6 +703,9 @@ redirects:
     destination: /reference/reference/cli
   - source: /reference/cli/install
     destination: /reference/reference/cli/install
+  # The inspector page folded into Record a test (ADR 01281)
+  - source: /docs/get-started/build-a-test-with-the-inspector
+    destination: /docs/get-started/record-a-test
   # Action slugs are now lowercase, so a :slug pattern can't map these
   - source: /docs/get-started/actions/checkLink
     destination: /docs/actions/checklink
