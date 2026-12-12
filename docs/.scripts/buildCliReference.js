@@ -504,7 +504,7 @@ function buildPage(data) {
     "",
     "| Code | Meaning |",
     "|------|---------|",
-    "| `0` | No spec failed (with `--fail-on new`, no failure is new), and at least one spec ran, or this shard got no specs from a run that has some (`--shard`) |",
+    "| `0` | No spec failed (with `--fail-on new`, no failure is new), and at least one spec ran, or this shard got no specs from a run that has some (`--shard`), or the change affected none of the run's specs (`--changed`, `--related`) |",
     "| `1` | At least one spec failed (with `--fail-on new`, at least one failure is new) |",
     "| `2` | Nothing valid was tested, or the CLI couldn't proceed: a usage error, invalid config, no specs, every spec skipped, an invalid spec, a declined install, or a crash |",
     "| `130`, `143` | Interrupted by `SIGINT` or `SIGTERM` |",

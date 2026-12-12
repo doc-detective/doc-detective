@@ -205,6 +205,25 @@ const cases = {
     check: (stdout) => stdout.includes("To cover a step"),
     expect: false,
   },
+  // ADR 01283: a test that reaches your app from a page with no citation.
+  "citations-json": {
+    files: {
+      "uncited.md": '<!-- test {"testId": "u"} -->\n1. Open the app.\n   <!-- step {"goTo": "http://localhost:3000"} -->\n<!-- test end -->\n',
+      "cited.md": '---\ncitations:\n  - source: { file: src/app.ts }\n---\n<!-- test {"testId": "c"} -->\n1. Open the app.\n   <!-- step {"goTo": "http://localhost:3000"} -->\n<!-- test end -->\n',
+      "external.md": '<!-- test {"testId": "e"} -->\n1. Open the site.\n   <!-- step {"goTo": "https://example.com"} -->\n<!-- test end -->\n',
+    },
+    check: (r) => ({ reaching: r.citations.reaching, uncited: r.citations.uncited.map((u) => [require("path").basename(u.page), u.reaches]) }),
+    expect: { reaching: 2, uncited: [["uncited.md", ["goTo"]]] },
+  },
+  "citations-text": {
+    text: true,
+    files: { "uncited.md": '<!-- test {"testId": "u"} -->\n1. Run it.\n   <!-- step {"runShell": "npm test"} -->\n<!-- test end -->\n' },
+    check: (stdout) =>
+      /Citations {12}1 of 1 spec that reaches your app or run commands cite no source code/.test(stdout) &&
+      stdout.includes("Specs without citations:") &&
+      stdout.includes("manni cite add <page>:<line> --source <file>:<lines>"),
+    expect: true,
+  },
   "state-nested": {
     config: { detectSteps: false },
     files: { "doc.md": '1. Open the settings:\n   1. Find the tab.\n      <!-- step {"find":"Tab"} -->\n2. Save the file.\n' },

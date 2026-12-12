@@ -182,8 +182,13 @@ The guidance checks each template against the file's own file type. A custom fil
 | `coverStep`, `flagFalsePositive`, `markProcedure` | One sentence each on what to write. |
 | `syntaxes` | One entry per syntax in the run. The key is `markdown`, `mdx`, `asciidoc`, `html`, `dita`, or a custom file type's name. Each has `step`, `testStart`, `testEnd`, `ignoreStart`, `ignoreEnd`, and `procedure`. A built-in syntax also has `ignoreCodeBlock`. A custom one has `custom: true` and a `note`. |
 
+### Specs without citations
+
+The report also counts the specs that run commands or open your app's URLs, and lists the ones whose pages cite no source code. `--changed` can't tell when the code behind those specs changes. With `--json`, they're in `citations`: `reaching` counts the specs, and `uncited` lists each one's `specId`, `page`, and `reaches`. To fix one, cite the code it exercises. See [Link tests to the code they cover](/docs/ci/citations).
+
 ## Related
 
 - [CLI reference: `audit`](/reference/reference/cli#audit)
 - [Detected tests](/docs/test-docs/detected)
 - [Last verified on](/docs/test-docs/last-verified-on)
+- [Link tests to the code they cover](/docs/ci/citations)

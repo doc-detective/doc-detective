@@ -1,0 +1,126 @@
+---
+title: Link tests to the code they cover
+sidebar-title: Citations
+description: Cite the source code each documented procedure depends on, so `--changed` runs that procedure's tests when the code changes. Find tests without citations, and require them on new tests.
+---
+
+[`--changed`](/docs/ci/github-action#run-only-the-tests-a-pull-request-affects) runs only the tests a change reaches. It sees the files a test reads on its own: the spec file, the page, a `before` file, a `.env` file. It can't see the code your app runs when a test opens a URL, calls an API, or runs a command. A citation records that link. It pins a page to the source lines it describes, so a change to those lines selects the page's tests.
+
+Citations use the [manni](https://hawkeyexl.github.io/manni/) citation format, so the same pins also drive manni's drift checks.
+
+## What a citation looks like
+
+A page lists its citations in its frontmatter:
+
+```yaml title="docs/signup.md"
+---
+citations:
+  - id: signup-route
+    source:
+      file: src/routes/signup.ts
+      lines: 12-48
+  - source:
+      file: src/config/defaults.ts
+---
+```
+
+- `source.file` is relative to the git root, or to `cite.root` in `manni.config.yaml`.
+- `source.lines` is a line or a range. A change that touches any of those lines selects the page's tests. A change elsewhere in the file doesn't.
+- A citation with no `lines` is a bare pin. Any change to the file selects the page's tests.
+
+manni adds a hash and a commit to each citation when it writes one. `--changed` ignores them. `manni cite check` uses them to report a page whose source changed under it.
+
+## Where citations can live
+
+`--changed` and `audit` read citations wherever manni does:
+
+- In the page's frontmatter, as above.
+- In a sidecar manifest that `manni.config.yaml` declares, keyed by page path:
+
+  ```yaml title="manni.config.yaml"
+  collections:
+    - name: docs
+      paths: ["docs/**/*.md"]
+      externalMetadata:
+        - file: ./citations.yaml
+          keys: [citations]
+  ```
+
+- In one manifest per page, with `{page}` in the file name, such as `file: "{page}.citations.yaml"` beside each page.
+
+Doc Detective can't match a citation with an encrypted source path, so that page's tests always run under `--changed`, with a warning.
+
+## Write citations with manni
+
+Use manni to write the citation, so it records the hash for you:
+
+```bash
+npx @hawkeyexl/manni cite add docs/signup.md:14 --source src/routes/signup.ts:12-48
+```
+
+The first argument is the page and the line of the claim. `--source` is the file and lines the claim rests on. When the cited code moves, `manni cite update` moves the pin with it.
+
+## Find tests without citations
+
+Doc Detective points out tests it can't link to code. A test counts when it runs a command (`runShell`, `runCode`, or `startSurface`), or opens one of your app's URLs with `goTo`, `httpRequest`, or `checkLink`. A URL is your app's when it's relative, on `localhost`, on your config's `origin`, or built from a variable such as `$BASE_URL`. An `httpRequest` that takes its URL from an OpenAPI description counts too. Links to other sites don't count, because there's no code of yours to cite.
+
+- **`--changed` and `--related` warn** when any such test's page cites nothing:
+
+  ```text
+  Warning: 2 specs run commands or reach your app from pages that cite no source code, so `changed` can't tell when that code changes: docs/install.md, docs/signup.md. Cite the code each one exercises, for example with `manni cite add <page>:<line> --source <file>:<lines>`. See https://docs.doc-detective.com/docs/ci/citations.
+  ```
+
+  The results list them in `affected.uncited`, with each one's `page`, the `reaches` step types, and `changed`, which says whether this change touched the test.
+- **`doc-detective audit` lists them** under **Specs without citations**, with a count in its summary. With `--json`, they're in `citations.uncited`.
+
+## Choose what to cite
+
+Cite the code that would make the procedure wrong if it changed:
+
+- **The handler behind each step.** For a sign-up procedure, that's the route, its validation, and the page it renders.
+- **The command's implementation.** For a CLI procedure, cite the command's options and its output.
+- **Defaults and limits the page states.** When a page says the timeout is 30 seconds, cite the constant.
+
+Prefer line ranges to bare pins. A range runs the tests only when the code they describe changes. A bare pin runs them on every change to the file, which costs time on busy files. Keep each range to the lines the claim rests on.
+
+A citation selects every test on its page. On a long page, one changed citation reruns all of the page's tests.
+
+## Roll out `--changed` safely
+
+Citations can't hold every link, so pair the fast check with a full one:
+
+1. **On pull requests, run with `--changed`.** See [Run only the tests a pull request affects](/docs/ci/github-action#run-only-the-tests-a-pull-request-affects).
+2. **Every night, run everything.** A full run catches what a missing citation hides:
+
+   ```yaml title=".github/workflows/doc-tests-nightly.yml"
+   on:
+     schedule:
+       - cron: "17 3 * * *"
+     workflow_dispatch:
+   jobs:
+     doc-tests:
+       runs-on: ubuntu-latest
+       steps:
+         - uses: actions/checkout@v4
+         - uses: actions/setup-node@v4
+           with:
+             node-version: 24
+         - run: npx doc-detective@latest
+   ```
+
+3. **Require citations on new tests.** Fail the pull request when it adds or changes a test that cites nothing. Existing tests only warn, so you can add their citations over time:
+
+   ```yaml title=".github/workflows/doc-tests.yml"
+         - run: npx doc-detective@latest --changed --output results.json
+         - name: Require citations on new and changed tests
+           if: always()
+           run: |
+             missing=$(jq -r '[.affected.uncited[]? | select(.changed) | .page] | unique | .[]' results.json)
+             if [ -n "$missing" ]; then
+               echo "These tests need a citation. See https://docs.doc-detective.com/docs/ci/citations"
+               echo "$missing"
+               exit 1
+             fi
+   ```
+
+4. **Add citations to existing tests.** Run `doc-detective audit` for the full list, and work through it.

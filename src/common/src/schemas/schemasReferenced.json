@@ -8524,6 +8524,92 @@
             ]
           }
         },
+        "affected": {
+          "type": "object",
+          "readOnly": true,
+          "additionalProperties": false,
+          "required": [
+            "base",
+            "mergeBase",
+            "changedFiles",
+            "relatedFiles",
+            "all",
+            "specs",
+            "runSpecs"
+          ],
+          "properties": {
+            "base": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "mergeBase": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "changedFiles": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "relatedFiles": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "all": {
+              "enum": [
+                null,
+                "config",
+                "setup",
+                "no-base"
+              ]
+            },
+            "specs": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "runSpecs": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "uncited": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "specId",
+                  "page",
+                  "reaches",
+                  "changed"
+                ],
+                "properties": {
+                  "specId": {
+                    "type": "string"
+                  },
+                  "page": {
+                    "type": "string"
+                  },
+                  "reaches": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "changed": {
+                    "type": "boolean"
+                  }
+                }
+              }
+            }
+          }
+        },
         "shard": {
           "type": "object",
           "readOnly": true,
@@ -8784,6 +8870,37 @@
             "minLength": 1,
             "pattern": "\\S"
           }
+        },
+        "changed": {
+          "anyOf": [
+            {
+              "enum": [
+                true,
+                false
+              ]
+            },
+            {
+              "type": "string",
+              "minLength": 1,
+              "pattern": "\\S"
+            }
+          ]
+        },
+        "related": {
+          "anyOf": [
+            {
+              "const": true
+            },
+            {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "pattern": "\\S"
+              }
+            }
+          ]
         },
         "shard": {
           "type": "string",
@@ -18120,6 +18237,92 @@
             ]
           }
         },
+        "affected": {
+          "type": "object",
+          "readOnly": true,
+          "additionalProperties": false,
+          "required": [
+            "base",
+            "mergeBase",
+            "changedFiles",
+            "relatedFiles",
+            "all",
+            "specs",
+            "runSpecs"
+          ],
+          "properties": {
+            "base": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "mergeBase": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "changedFiles": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "relatedFiles": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "all": {
+              "enum": [
+                null,
+                "config",
+                "setup",
+                "no-base"
+              ]
+            },
+            "specs": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "runSpecs": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "uncited": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "specId",
+                  "page",
+                  "reaches",
+                  "changed"
+                ],
+                "properties": {
+                  "specId": {
+                    "type": "string"
+                  },
+                  "page": {
+                    "type": "string"
+                  },
+                  "reaches": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "changed": {
+                    "type": "boolean"
+                  }
+                }
+              }
+            }
+          }
+        },
         "shard": {
           "type": "object",
           "readOnly": true,
@@ -18371,6 +18574,37 @@
             "minLength": 1,
             "pattern": "\\S"
           }
+        },
+        "changed": {
+          "anyOf": [
+            {
+              "enum": [
+                true,
+                false
+              ]
+            },
+            {
+              "type": "string",
+              "minLength": 1,
+              "pattern": "\\S"
+            }
+          ]
+        },
+        "related": {
+          "anyOf": [
+            {
+              "const": true
+            },
+            {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "pattern": "\\S"
+              }
+            }
+          ]
         },
         "shard": {
           "type": "string",

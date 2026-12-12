@@ -1,0 +1,314 @@
+// `--changed` / `--related` permutations (ADR 01283), run by affected.spec.json
+// in this directory.
+//
+//   node test/core-artifacts/cli/affected.cjs <case>
+//
+// Each case builds a small git repository under .tmp/fixture-affected/<case>/,
+// outside test/core-artifacts/ so its files never run as fixtures themselves.
+// `main` holds the base; the case changes files on a `work` branch, runs the
+// real CLI there, and checks exit codes, stderr, and the results JSON. Exits 1
+// on any mismatch. No browser or network.
+const fs = require("fs");
+const os = require("os");
+const path = require("path");
+const { spawnSync, execFileSync } = require("child_process");
+
+const ROOT = path.resolve(__dirname, "..", "..", "..");
+const CLI = path.join(ROOT, "bin", "doc-detective.js");
+
+const spec = (specId, extra = {}) => JSON.stringify({ specId, tests: [{ ...extra, steps: [{ runShell: "echo ok" }] }] });
+const page = (frontmatter = "") =>
+  `${frontmatter ? `---\n${frontmatter}\n---\n` : ""}# Page\n\n<!-- test {"testId":"page"} -->\n<!-- step {"runShell":"echo ok"} -->\n<!-- test end -->\n`;
+
+// The base every case starts from, as path → text.
+const BASE = {
+  "docs/plain.spec.json": spec("plain"),
+  "docs/with-before.spec.json": spec("with-before", { before: "../shared/before.spec.json" }),
+  "docs/with-env.spec.json": JSON.stringify({
+    specId: "with-env",
+    tests: [{ steps: [{ loadVariables: "../shared/vars.env" }, { runShell: "echo ok" }] }],
+  }),
+  "docs/cited.md": page("citations:\n  - source: { file: src/limits.ts, lines: 2 }"),
+  "docs/pinned.md": page("citations:\n  - source: { file: src/whole.ts }"),
+  "docs/sidecar.md": page(),
+  "docs/secret.md": page("citations:\n  - source: { file: '~AQx7Vb2SsLJmbEaV0jRmpPdHWl0K6s3XqYyR8nT2u5vB1wC4zD7eF0gH3iJ6kL9mN2oP5qR8sT1uV4wX7yZ0aB3' }"),
+  "shared/before.spec.json": spec("before-steps"),
+  "shared/vars.env": "A=1\n",
+  "shared/setup.spec.json": spec("setup"),
+  "src/limits.ts": "export const a = 1;\nexport const timeout = 30;\nexport const b = 2;\n",
+  "src/whole.ts": "export const w = 1;\n",
+  "src/sidecar.ts": "export const s = 1;\n",
+  "manni.config.yaml": "collections:\n  - name: site\n    paths: [\"docs/**/*.md\"]\n    externalMetadata:\n      - file: ./citations.yaml\n        keys: [citations]\n",
+  "citations.yaml": "docs/sidecar.md:\n  citations:\n    - source: { file: src/sidecar.ts, lines: 1 }\n",
+  "README.md": "readme\n",
+  "config.json": JSON.stringify({ input: "docs", beforeAll: ["shared/setup.spec.json"], telemetry: { send: false }, autoUpdate: false }),
+};
+// Every main spec, by ID.
+const ALL = ["plain", "with-before", "with-env", "docs/cited.md", "docs/pinned.md", "docs/sidecar.md", "docs/secret.md"];
+
+function write(dir, files) {
+  for (const [file, text] of Object.entries(files)) {
+    fs.mkdirSync(path.dirname(path.join(dir, file)), { recursive: true });
+    fs.writeFileSync(path.join(dir, file), text);
+  }
+}
+
+// A repository with BASE committed on `main`, checked out on `work`.
+function setup(name, { parent = path.join(ROOT, ".tmp", "fixture-affected") } = {}) {
+  const dir = path.join(parent, name);
+  fs.rmSync(dir, { recursive: true, force: true });
+  fs.mkdirSync(dir, { recursive: true });
+  const git = (...args) => execFileSync("git", args, { cwd: dir, stdio: "ignore" });
+  write(dir, BASE);
+  git("init", "-q", "-b", "main");
+  git("config", "user.email", "fixture@example.com");
+  git("config", "user.name", "fixture");
+  git("config", "commit.gpgsign", "false");
+  git("add", ".");
+  git("commit", "-q", "-m", "base");
+  git("checkout", "-q", "-b", "work");
+  return dir;
+}
+
+function cli(dir, args, env = {}) {
+  const r = spawnSync(process.execPath, [CLI, ...args, "-c", "config.json", "-o", "results.json"], {
+    cwd: dir,
+    encoding: "utf8",
+    env: { ...process.env, NO_COLOR: "1", GITHUB_BASE_REF: "", CI_MERGE_REQUEST_DIFF_BASE_SHA: "", ...env },
+  });
+  const file = path.join(dir, "results.json");
+  const results = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, "utf8")) : null;
+  return { status: r.status, out: `${r.stdout}${r.stderr}`, results };
+}
+
+const problems = [];
+const check = (ok, message) => {
+  if (!ok) problems.push(message);
+};
+const ids = (results) => (results?.specs ?? []).map((s) => s.specId).filter((id) => id !== "setup").sort();
+const same = (actual, expected) => JSON.stringify(actual) === JSON.stringify([...expected].sort());
+
+// Change `files` on `work`, run `--changed main`, and expect `selected`.
+function expectSelected(name, files, selected) {
+  const dir = setup(name);
+  write(dir, files);
+  const r = cli(dir, ["--changed", "main"]);
+  check(r.status === 0, `${name}: exited ${r.status}: ${r.out}`);
+  check(same(ids(r.results), selected), `${name}: ran ${ids(r.results)}, expected ${selected}`);
+  check(r.results?.affected?.specs === selected.length, `${name}: affected.specs is ${r.results?.affected?.specs}`);
+  check(r.results?.affected?.base === "main", `${name}: affected.base is ${r.results?.affected?.base}`);
+  // The secret page's encrypted source always runs it, and says so once.
+  check(/1 page cites encrypted sources, so its specs always run\./.test(r.out), `${name}: no encrypted-source warning: ${r.out}`);
+  return r;
+}
+
+const cases = {
+  // A spec file changed: that spec runs, with setup, and the encrypted page.
+  "spec-file"() {
+    const r = expectSelected("spec-file", { "docs/plain.spec.json": spec("plain", { description: "edited" }) }, ["plain", "docs/secret.md"]);
+    check(/Affected: running 2 of 7 specs, for 1 changed file since `main`\./.test(r.out), `spec-file: no Affected line: ${r.out}`);
+    check((r.results?.specs ?? []).some((s) => s.specId === "setup"), "spec-file: setup didn't run");
+  },
+  // A tested page changed.
+  page() {
+    expectSelected("page", { "docs/cited.md": `${BASE["docs/cited.md"]}\nMore prose.\n` }, ["docs/cited.md", "docs/secret.md"]);
+  },
+  // A test's `before` file changed.
+  before() {
+    expectSelected("before", { "shared/before.spec.json": spec("before-steps", { description: "edited" }) }, ["with-before", "docs/secret.md"]);
+  },
+  // A `loadVariables` file changed.
+  env() {
+    expectSelected("env", { "shared/vars.env": "A=2\n" }, ["with-env", "docs/secret.md"]);
+  },
+  // A cited source line changed; a line next to it didn't select anything.
+  "cited-lines"() {
+    expectSelected("cited-lines", { "src/limits.ts": "export const a = 1;\nexport const timeout = 60;\nexport const b = 2;\n" }, ["docs/cited.md", "docs/secret.md"]);
+    expectSelected("cited-lines-miss", { "src/limits.ts": "export const a = 9;\nexport const timeout = 30;\nexport const b = 2;\n" }, ["docs/secret.md"]);
+  },
+  // A bare pin (no lines) matches any change to its file.
+  "bare-pin"() {
+    expectSelected("bare-pin", { "src/whole.ts": "export const w = 2;\n" }, ["docs/pinned.md", "docs/secret.md"]);
+  },
+  // A citation kept in a manni sidecar manifest.
+  sidecar() {
+    expectSelected("sidecar", { "src/sidecar.ts": "export const s = 2;\n" }, ["docs/sidecar.md", "docs/secret.md"]);
+  },
+  // The config file changed: every spec runs.
+  config() {
+    const dir = setup("config");
+    write(dir, { "config.json": JSON.stringify({ ...JSON.parse(BASE["config.json"]), logLevel: "info" }) });
+    const r = cli(dir, ["--changed", "main"]);
+    check(r.status === 0, `config: exited ${r.status}: ${r.out}`);
+    check(same(ids(r.results), ALL), `config: ran ${ids(r.results)}`);
+    check(r.results?.affected?.all === "config", `config: affected.all is ${r.results?.affected?.all}`);
+    check(/Affected: running all 7 specs, because `config\.json` changed\./.test(r.out), `config: no run-all line: ${r.out}`);
+  },
+  // A beforeAll spec changed: every spec runs.
+  setup() {
+    const dir = setup("setup");
+    write(dir, { "shared/setup.spec.json": spec("setup", { description: "edited" }) });
+    const r = cli(dir, ["--changed", "main"]);
+    check(r.status === 0, `setup: exited ${r.status}: ${r.out}`);
+    check(same(ids(r.results), ALL), `setup: ran ${ids(r.results)}`);
+    check(r.results?.affected?.all === "setup", `setup: affected.all is ${r.results?.affected?.all}`);
+  },
+  // Nothing a spec reads changed: nothing runs, not even setup, and it exits 0.
+  // The encrypted page is removed so nothing always runs.
+  nothing() {
+    const dir = setup("nothing");
+    fs.rmSync(path.join(dir, "docs", "secret.md"));
+    execFileSync("git", ["commit", "-q", "-am", "drop secret"], { cwd: dir });
+    execFileSync("git", ["branch", "-q", "-f", "main"], { cwd: dir });
+    write(dir, { "README.md": "edited\n" });
+    const r = cli(dir, ["--changed", "main"]);
+    check(r.status === 0, `nothing: exited ${r.status}: ${r.out}`);
+    check((r.results?.specs ?? []).length === 0, `nothing: ran ${ids(r.results)}`);
+    check(/Skipped: no specs are affected by 1 changed file since `main`\./.test(r.out), `nothing: no skip line: ${r.out}`);
+    check(!/No tests found here/.test(r.out), `nothing: blamed the inputs: ${r.out}`);
+  },
+  // `--related` with files: those files, outside any git repository.
+  "related-files"() {
+    const parent = fs.mkdtempSync(path.join(os.tmpdir(), "dd-fixture-affected-"));
+    try {
+      const dir = path.join(parent, "plain");
+      fs.mkdirSync(dir);
+      write(dir, BASE);
+      const r = cli(dir, ["--related", "docs/plain.spec.json,shared/vars.env"]);
+      check(r.status === 0, `related-files: exited ${r.status}: ${r.out}`);
+      check(same(ids(r.results), ["plain", "with-env", "docs/secret.md"]), `related-files: ran ${ids(r.results)}`);
+      check(r.results?.affected?.base === null, `related-files: base is ${r.results?.affected?.base}`);
+      check(/for 2 related files\./.test(r.out), `related-files: no related line: ${r.out}`);
+    } finally {
+      fs.rmSync(parent, { recursive: true, force: true });
+    }
+  },
+  // A changed reference image selects the spec whose screenshot compares to it.
+  // A dry run plans the selection, so no browser is needed.
+  "reference-image"() {
+    const dir = setup("reference-image");
+    const shot = JSON.stringify({ specId: "shot", tests: [{ steps: [{ goTo: "http://localhost:8092" }, { screenshot: { path: "../shared/ref.png" } }] }] });
+    write(dir, { "docs/shot.spec.json": shot, "shared/ref.png": "old" });
+    execFileSync("git", ["add", "."], { cwd: dir });
+    execFileSync("git", ["commit", "-q", "-m", "add shot"], { cwd: dir });
+    execFileSync("git", ["branch", "-q", "-f", "main"], { cwd: dir });
+    write(dir, { "shared/ref.png": "new" });
+    const r = spawnSync(process.execPath, [CLI, "--changed", "main", "--dry-run", "-c", "config.json"], {
+      cwd: dir,
+      encoding: "utf8",
+      env: { ...process.env, NO_COLOR: "1", GITHUB_BASE_REF: "" },
+    });
+    check(r.status === 0, `reference-image: exited ${r.status}: ${r.stderr}`);
+    let plan = null;
+    try {
+      plan = JSON.parse(r.stdout);
+    } catch {
+      check(false, `reference-image: stdout isn't JSON: ${r.stdout}`);
+    }
+    check(same(ids(plan), ["shot", "docs/secret.md"]), `reference-image: planned ${ids(plan)}`);
+  },
+  // Bare `--related` finds the changes as bare `--changed` does: here, with no
+  // pull request and no remote, uncommitted changes against HEAD.
+  "related-bare"() {
+    const dir = setup("related-bare");
+    write(dir, { "docs/plain.spec.json": spec("plain", { description: "edited" }) });
+    const r = cli(dir, ["--related"]);
+    check(r.status === 0, `related-bare: exited ${r.status}: ${r.out}`);
+    check(same(ids(r.results), ["plain", "docs/secret.md"]), `related-bare: ran ${ids(r.results)}`);
+    check(r.results?.affected?.base === "HEAD", `related-bare: base is ${r.results?.affected?.base}`);
+  },
+  // A pull request whose base isn't in the clone: warn and run everything.
+  "no-base"() {
+    const dir = setup("no-base");
+    const r = cli(dir, ["--changed"], { GITHUB_BASE_REF: "release" });
+    check(r.status === 0, `no-base: exited ${r.status}: ${r.out}`);
+    check(same(ids(r.results), ALL), `no-base: ran ${ids(r.results)}`);
+    check(r.results?.affected?.all === "no-base", `no-base: affected.all is ${r.results?.affected?.all}`);
+    check(/Couldn't find `origin\/release` to compare against\./.test(r.out), `no-base: no warning: ${r.out}`);
+  },
+  // Outside any git repository: warn and run everything.
+  "no-git"() {
+    const parent = fs.mkdtempSync(path.join(os.tmpdir(), "dd-fixture-affected-"));
+    try {
+      const dir = path.join(parent, "repo");
+      fs.mkdirSync(dir);
+      write(dir, BASE);
+      const r = cli(dir, ["--changed"]);
+      check(r.status === 0, `no-git: exited ${r.status}: ${r.out}`);
+      check(same(ids(r.results), ALL), `no-git: ran ${ids(r.results)}`);
+      check(/`changed` needs a git repository, and this isn't one\./.test(r.out), `no-git: no warning: ${r.out}`);
+    } finally {
+      fs.rmSync(parent, { recursive: true, force: true });
+    }
+  },
+  // A named ref that doesn't exist is a usage error.
+  "bad-ref"() {
+    const dir = setup("bad-ref");
+    const r = cli(dir, ["--changed", "nosuchref"]);
+    check(r.status === 2, `bad-ref: exited ${r.status}`);
+    check(/`changed` is `nosuchref`, which isn't a commit, branch, or tag in this repository\./.test(r.out), `bad-ref: no error: ${r.out}`);
+  },
+  // Selection happens before sharding: two shards split the affected specs.
+  shard() {
+    const dir = setup("shard");
+    write(dir, { "docs/plain.spec.json": spec("plain", { description: "edited" }) });
+    const seen = [];
+    for (const index of [1, 2]) {
+      const r = cli(dir, ["--changed", "main", "--shard", `${index}/2`]);
+      check(r.status === 0, `shard ${index}/2: exited ${r.status}: ${r.out}`);
+      check(r.results?.shard?.runSpecs === 2, `shard ${index}/2: runSpecs is ${r.results?.shard?.runSpecs}`);
+      seen.push(...ids(r.results));
+    }
+    check(same(seen.sort(), ["plain", "docs/secret.md"]), `shard: shards ran ${seen}`);
+  },
+  // A dry run plans the selection and reports `affected`.
+  "dry-run"() {
+    const dir = setup("dry-run");
+    write(dir, { "docs/plain.spec.json": spec("plain", { description: "edited" }) });
+    const r = spawnSync(process.execPath, [CLI, "--changed", "main", "--dry-run", "-c", "config.json"], {
+      cwd: dir,
+      encoding: "utf8",
+      env: { ...process.env, NO_COLOR: "1", GITHUB_BASE_REF: "" },
+    });
+    check(r.status === 0, `dry-run: exited ${r.status}: ${r.stderr}`);
+    let plan = null;
+    try {
+      plan = JSON.parse(r.stdout);
+    } catch {
+      check(false, `dry-run: stdout isn't JSON: ${r.stdout}`);
+    }
+    check(same(ids(plan), ["plain", "docs/secret.md"]), `dry-run: planned ${ids(plan)}`);
+    check(plan?.affected?.specs === 2 && plan?.affected?.runSpecs === 7, `dry-run: affected is ${JSON.stringify(plan?.affected)}`);
+  },
+  // Specs that run commands from pages with no citation are listed, marked by
+  // whether this change touched them, and named in a warning with the fix.
+  uncited() {
+    const dir = setup("uncited");
+    write(dir, { "docs/plain.spec.json": spec("plain", { description: "edited" }) });
+    const r = cli(dir, ["--changed", "main"]);
+    check(r.status === 0, `uncited: exited ${r.status}: ${r.out}`);
+    const uncited = (r.results?.affected?.uncited ?? []).map((u) => [u.specId, u.page, u.changed]).sort();
+    const expected = [
+      ["plain", "docs/plain.spec.json", true],
+      ["with-before", "docs/with-before.spec.json", false],
+      ["with-env", "docs/with-env.spec.json", false],
+    ];
+    check(JSON.stringify(uncited) === JSON.stringify(expected), `uncited: listed ${JSON.stringify(uncited)}`);
+    check(
+      /3 specs run commands or reach your app from pages that cite no source code, so `changed` can't tell when that code changes: docs\/plain\.spec\.json, docs\/with-before\.spec\.json, docs\/with-env\.spec\.json\. Cite the code each one exercises, for example with `manni cite add <page>:<line> --source <file>:<lines>`\./.test(r.out),
+      `uncited: no warning: ${r.out}`
+    );
+  },
+};
+
+const name = process.argv[2];
+if (!cases[name]) {
+  console.error(`Unknown case ${name}. Cases: ${Object.keys(cases).join(", ")}`);
+  process.exit(1);
+}
+cases[name]();
+if (problems.length > 0) {
+  console.error(problems.join("\n"));
+  process.exit(1);
+}
+console.log(`${name}: ok`);
