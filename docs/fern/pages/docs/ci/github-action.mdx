@@ -399,6 +399,7 @@ jobs:
       contents: read
       pull-requests: write
     strategy:
+      fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest]
     steps:
@@ -412,7 +413,7 @@ jobs:
           merge_shards: true
 ```
 
-`fail-fast: false` keeps the other shards running when one fails, and `if: always()` runs the merge even when a shard's tests fail. Keep these in mind when you write your own:
+`fail-fast: false` keeps the other shards and merges running when one fails, and `if: always()` runs the merge even when a shard's tests fail. Keep these in mind when you write your own:
 
 - **Use the same inputs.** Give the merge job the same `version`, `config`, `input`, `working_directory`, `shard_group`, `compare_to`, and `fail_on` as its shards, on the same OS. The shards compare their results with the earlier run, and the merge job reports that comparison. The next run's shards then find the merged results to compare with.
 - **A missing shard fails the merge.** If a shard job fails before it uploads its results, the merge job fails and names the missing shards.
