@@ -36,6 +36,7 @@ Before human review, automated checks verify your contribution.
 2. **Build verification**: Ensures the site builds successfully.
 3. **Link validation**: Verifies all links work.
 4. **CLA check**: Confirms you've signed the Contributor License Agreement.
+5. **Docs tests**: Runs the Doc Detective tests your change affects, and requires citations on the pages you edit that have tests.
 
 ### Check status indicators
 
@@ -120,6 +121,10 @@ How to fix:
 2. Verify the URL is correct
 3. For internal links, ensure the file exists at that path
 4. For external links, verify the site is accessible
+
+#### Citation check failures
+
+The **Require citations in changed pages** step fails when you edit a page that has tests but cites no source code. Only tests that run a command or open a local URL count. The log names each page. Add a citation to each named page, as [Pages that need citations](/contribute/contribute/testing#pages-that-need-citations) describes.
 
 #### CLA check failure
 

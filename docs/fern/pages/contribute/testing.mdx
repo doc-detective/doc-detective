@@ -463,20 +463,32 @@ Account for common issues:
 
 ## CI/CD integration
 
-Tests run automatically in GitHub Actions:
+The **Test docs** workflow runs the docs tests in GitHub Actions on Linux and on Windows.
 
 ### When tests run
 
-- On every pull request
-- On commits to main branch
-- Can be run manually from Actions tab
+- A pull request that changes the docs site pages or their tests runs only the tests your change affects. Your change affects a test when you edit its page, its spec file, or a file it reads. It also affects a test whose page cites code you changed. A pull request that affects no test runs none and passes.
+- Every night, the workflow runs every test, which catches what a pull request run skips.
+- To run every test yourself, start the workflow from the **Actions** tab.
 
 ### Viewing CI test results
 
 1. Go to your pull request
-2. Check the "Tests" status check
+2. Check the **Test docs** and **Test docs (Windows)** status checks
 3. Click "Details" to see full output
 4. Failed tests show specific error messages
+
+### Pages that need citations
+
+Some pages have tests that run a command or open a local URL. When your pull request edits such a page and the page cites no source code, the **Require citations in changed pages** step fails. This applies to any edit to the page, including a typo fix. The log names each page. A citation links the page to the code it describes, so a later change to that code runs the page's tests.
+
+To fix it, cite the code behind what the page's tests exercise, such as the function that runs an action. From the repository root, run manni with the page and the line of the claim, then the source file and its lines:
+
+```bash
+npx @hawkeyexl/manni cite add docs/fern/pages/docs/actions/checkFile.mdx:6 src/core/tests/checkFile.ts:20-160
+```
+
+For a page under `docs/fern/pages/docs/`, manni writes the citation to a `.citations.yaml` file beside the page, such as `checkFile.citations.yaml`. For any other page, it adds the citation to the page's frontmatter. Commit the result with your change. For what to cite, see [Choose what to cite](/docs/ci/citations#choose-what-to-cite).
 
 ### Failing CI tests
 
