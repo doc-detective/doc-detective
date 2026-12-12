@@ -1,4 +1,4 @@
-// Glob inputs and `ignore` permutations (ADR 01277), run by glob-inputs.spec.json
+// Glob inputs and `ignore` permutations (ADR 01278), run by glob-inputs.spec.json
 // in this directory.
 //
 //   node test/core-artifacts/cli/glob-inputs.cjs <case>

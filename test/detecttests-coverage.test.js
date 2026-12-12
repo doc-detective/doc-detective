@@ -177,7 +177,7 @@ describe("detectTests coverage", function () {
       assert.equal(specs.length, 1);
     });
 
-    it("expands a glob input, deduplicated against a listed file (ADR 01277)", async function () {
+    it("expands a glob input, deduplicated against a listed file (ADR 01278)", async function () {
       write("one.json", specJSON("https://a.com"));
       const real = write("two.json", specJSON("https://b.com"));
       const config = await makeConfig({

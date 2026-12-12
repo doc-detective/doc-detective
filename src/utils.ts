@@ -588,7 +588,7 @@ async function setConfig({
     const list = typeof args[flag] === "string" ? splitList(args[flag]) : [];
     if (list.length > 0) config[key] = list;
   }
-  // Like --input, --ignore patterns resolve against the working directory (ADR 01277).
+  // Like --input, --ignore patterns resolve against the working directory (ADR 01278).
   const ignore = typeof args.ignore === "string" ? splitList(args.ignore) : [];
   if (ignore.length > 0) config.ignore = ignore.map((pattern) => path.resolve(pattern));
   if (typeof args.hints === "boolean") {

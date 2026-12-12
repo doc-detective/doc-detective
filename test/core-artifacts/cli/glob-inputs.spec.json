@@ -1,6 +1,6 @@
 {
   "specId": "cli-glob-inputs",
-  "description": "Glob patterns in `input`, `beforeAll`, and `afterAll`, and the `ignore` key and `--ignore` flag (ADR 01277), through the real CLI. Each test runs one case of glob-inputs.cjs, which writes specs under .tmp/fixture-glob/, runs doc-detective there, and checks the exit code, stderr, and which specs ran. No browser or network.",
+  "description": "Glob patterns in `input`, `beforeAll`, and `afterAll`, and the `ignore` key and `--ignore` flag (ADR 01278), through the real CLI. Each test runs one case of glob-inputs.cjs, which writes specs under .tmp/fixture-glob/, runs doc-detective there, and checks the exit code, stderr, and which specs ran. No browser or network.",
   "tests": [
     {
       "testId": "glob-input",

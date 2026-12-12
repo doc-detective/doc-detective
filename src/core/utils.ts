@@ -1369,7 +1369,7 @@ function isTransientProcessInitError(
   return TRANSIENT_PROCESS_INIT_EXIT_CODES.has(Number(match[1]));
 }
 
-// Glob inputs and `ignore` (ADR 01277). Patterns use `/`; `\` is a separator,
+// Glob inputs and `ignore` (ADR 01278). Patterns use `/`; `\` is a separator,
 // never an escape, so Windows paths work as patterns.
 const GLOB_CHARS = /[*?[{]/;
 function toGlob(p: string): string {

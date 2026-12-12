@@ -546,7 +546,7 @@ async function qualifyFiles({ config }: { config: any }) {
       isFile = stat.isFile();
       isDir = stat.isDirectory();
     } catch {
-      // Not a path, so maybe a pattern (ADR 01277). Its sorted matches take its
+      // Not a path, so maybe a pattern (ADR 01278). Its sorted matches take its
       // place in the sequence, in its phase. The search skips what `ignore`
       // names and the built-in folders.
       if (!isURL && isGlobPattern(source)) {

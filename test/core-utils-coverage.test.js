@@ -132,7 +132,7 @@ describe("core/utils coverage", function () {
     sandbox = undefined;
   });
 
-  // ADR 01277.
+  // ADR 01278.
   describe("glob input helpers", function () {
     const root = path.resolve("/work/docs");
     const at = (...parts) => path.join(root, ...parts);

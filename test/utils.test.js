@@ -222,12 +222,12 @@ describe("Util tests", function () {
     expect(config4.specFilter).to.equal(undefined);
   });
 
-  it("CLI parses --ignore once, as a comma-separated list (ADR 01277)", function () {
+  it("CLI parses --ignore once, as a comma-separated list (ADR 01278)", function () {
     expect(setArgs(["node", "x", "--ignore", "a/**,b"]).ignore).to.equal("a/**,b");
     expect(setArgs(["node", "x", "--input", "."]).ignore).to.equal(undefined);
   });
 
-  it("setConfig stores --ignore on config.ignore, resolved from the working directory (ADR 01277)", async function () {
+  it("setConfig stores --ignore on config.ignore, resolved from the working directory (ADR 01278)", async function () {
     this.timeout(5000);
     const set = (...flags) => setConfig({ configPath: null, args: setArgs(["node", "x", ...flags]) });
     expect((await set("--ignore", "docs/drafts/**, **/*.draft.md ,")).ignore).to.deep.equal([
@@ -237,7 +237,7 @@ describe("Util tests", function () {
     expect((await set("--input", ".")).ignore).to.equal(undefined);
   });
 
-  it("setConfig resolves config-file ignore against the config file's folder (ADR 01277)", async function () {
+  it("setConfig resolves config-file ignore against the config file's folder (ADR 01278)", async function () {
     this.timeout(5000);
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "dd-ignore-"));
     try {

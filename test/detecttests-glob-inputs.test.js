@@ -1,4 +1,4 @@
-// Glob patterns in input/beforeAll/afterAll, and `ignore` (ADR 01277), driven
+// Glob patterns in input/beforeAll/afterAll, and `ignore` (ADR 01278), driven
 // through the public detectTests.
 import fs from "node:fs";
 import path from "node:path";
@@ -8,7 +8,7 @@ import sinon from "sinon";
 import { detectTests } from "../dist/core/detectTests.js";
 import { setConfig } from "../dist/core/config.js";
 
-describe("detectTests glob inputs and ignore (ADR 01277)", function () {
+describe("detectTests glob inputs and ignore (ADR 01278)", function () {
   this.timeout(30000);
   let tmp;
   let errors;
