@@ -15,7 +15,7 @@ For steps that clicks and typing don't make, such as checks and screenshots, pic
    npx doc-detective inspect https://example.com --output sign-in.spec.json
    ```
 
-   Chrome opens on that page, with the **Recorder** window beside it. If Chrome isn't installed yet, Doc Detective installs it first.
+   Chrome opens on that page, with the **Recorder** window beside it. If Chrome isn't installed yet, Doc Detective installs it first. To record on a local HTML file, give its `file://` URL, such as `file:///C:/docs/page.html`.
 1. In the page window, follow your procedure: click links and buttons, and type in fields. Each step appears in the Recorder window as you go. The latest step shows as a dashed row, **Recording. It lands when you take your next action.**, because typing can still change it. It's saved either way.
 1. Edit the steps in the Recorder window if you need to. Click a step to open its fields. A step's **⋯** menu moves, duplicates, and deletes it. **+ Add a step** adds any step by hand.
 1. Click **Save test** in the Recorder window. Pressing Enter in the terminal also saves the steps, edits included. Closing the page window stops the recording too.
