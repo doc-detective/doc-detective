@@ -110,14 +110,14 @@ describe("native recorder events", function () {
     assert.deepEqual(steps[2], { type: { keys: ["$DELETE$", "$DELETE$", "$BACKSPACE$", "$BACKSPACE$", "abc"], elementId: "7" } });
   });
 
-  it("folds Enter into a Windows field's type step, without the line break it typed (ADR 01283)", async function () {
+  it("folds Enter into a Windows field's type step, without the line break it typed (ADR 01285)", async function () {
     const field = el("Edit", "Characters to copy :", "!abc", "104");
     assert.deepEqual(await run([{ event: "input", value: "!abc\r", element: field }, { event: "key", key: "Enter", element: field }]), [
       { type: { keys: ["!abc", "$ENTER$"], elementId: "104" } },
     ]);
   });
 
-  it("ignores the line break Return adds to a macOS text view after the key (ADR 01283)", async function () {
+  it("ignores the line break Return adds to a macOS text view after the key (ADR 01285)", async function () {
     const view = el("XCUIElementTypeTextView", null, "Hello", "First Text View");
     const events = [
       { event: "input", value: "Hello", before: 0, element: view },

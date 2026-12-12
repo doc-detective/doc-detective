@@ -271,7 +271,7 @@ describe("inspect command", function () {
       const HELLO = { event: "input", value: "Hello", before: 0, element: el("XCUIElementTypeTextView", null, "Hello", "First Text View") };
       const ENTER = { event: "key", key: "Enter", element: HELLO.element };
 
-      it("records a macOS app: no runOn, Enter folded into its type step (ADR 01283)", async function () {
+      it("records a macOS app: no runOn, Enter folded into its type step (ADR 01285)", async function () {
         const { engine, calls } = fakeEngine({ target: TEXTEDIT });
         const capture = fakeCapture([BOLD, HELLO, ENTER]);
         const d = appDeps(engine, capture, { hostPlatform: "darwin" });
@@ -441,7 +441,7 @@ describe("inspect command", function () {
     });
 
     for (const [key, token] of [["Enter", "$ENTER$"], ["Tab", "$TAB$"], ["Escape", "$ESCAPE$"]]) {
-      it(`folds ${key} on a Windows app into its type step (ADR 01283)`, async function () {
+      it(`folds ${key} on a Windows app into its type step (ADR 01285)`, async function () {
         const { engine } = fakeEngine();
         const d = appDeps(engine, fakeCapture([SELECT, TYPED, { event: "key", key, element: TYPED.element }]));
         const output = path.join(dir, `${key}.spec.json`);

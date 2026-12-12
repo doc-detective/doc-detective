@@ -614,7 +614,7 @@ describe("typeKeys app-surface branch", function () {
       config: {},
       step: {
         type: {
-          // $ENTER$ presses on desktops now (ADR 01283); $PAGE_UP$ doesn't.
+          // $ENTER$ presses on desktops now (ADR 01285); $PAGE_UP$ doesn't.
           keys: ["$PAGE_UP$"],
           elementText: "x",
           surface: { app: "charmap" },
