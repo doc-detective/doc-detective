@@ -63,7 +63,7 @@ CI runs every file in an example's folder except `prose.*`. Prose is the docs as
 Both folders feed the same Fern pages (`fern/pages/reference/docs-as-tests/examples/<name>/`). After you change an example, run `npm run docs:build-docs-as-tests`, `npm run docs:check-docs-as-tests`, and `npm run docs:coverage-docs-as-tests -- --check`. To run the examples locally:
 
 ```bash
-npx doc-detective -c docs/docs-as-tests/examples/.doc-detective.json --shard 2/12
+npx doc-detective -c docs/docs-as-tests/examples/.doc-detective.json --shard 2/8
 npx doc-detective -c docs/docs-as-tests/config-examples/<name>/doc-detective.json -i <the step's input>
 ```
 

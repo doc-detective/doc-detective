@@ -177,8 +177,9 @@ the shipped feature undogfooded and the halves unchecked.
    them by `os`.
 5. **Own configs, one step each.** A `docs-as-tests-config` job runs one Action step per
    example in `config-examples/`, with `config: <folder>/doc-detective.json`. Its `input`
-   lists the folder's entries but `prose.*` and the config. The steps are dealt round-robin, in folder order, to 4 parts, one leg per
-   part and OS. Step `i` runs when `!cancelled() && matrix.part == (i mod 4) + 1`, so a failing
+   lists the folder's entries but `prose.*` and the config. The steps are dealt round-robin,
+   in folder order, to 2 parts, one leg per part and OS. Step `i` runs when
+   `!cancelled() && matrix.part == (i mod 2) + 1`, so a failing
    step doesn't hide the rest. The 42 own configs that don't set `fileTypes` gain
    `"fileTypes": ["markdown"]`, like the shared one. No shard and no merge: each config is its
    own run. A leg fails when any of its steps fails.
@@ -186,11 +187,15 @@ the shipped feature undogfooded and the halves unchecked.
    build), `compare_to: 'false'` (no results cache per step), and `android: 'false'`. On
    Windows the job keeps `DOC_DETECTIVE_NO_ANDROID_AUTOINSTALL=1` and the `dd-cache` action.
    The workflow token stays read-only, so the Action logs an info line instead of commenting.
-7. **Shard counts.** 12 shards on Ubuntu and 20 on Windows. In this PR's run 48922846185, an
-   Ubuntu shard job took 421–580 s, 6,224 s in all. A Windows one took 427–676 s, 11,042 s in
-   all. Each merge job took about 85 s. All 85 own-config steps in one leg took 2,327 s on
-   Ubuntu, and the Windows leg hit its 45 min timeout. A passing own-config step takes about
-   15 s on Ubuntu, so 4 parts bring each leg near 8 min.
+7. **Shard counts.** 8 shards on Ubuntu and 10 on Windows, and 2 own-config parts per OS.
+   This PR's run 48922846185 still ran prose. In it, 12 Ubuntu shard jobs took 421–580 s,
+   6,224 s in all. 20 Windows ones took 427–676 s, 11,042 s in all. Each merge job took about
+   85 s. Setup takes about 2 min a job on Ubuntu and 4 on Windows. Leaving out prose drops 673
+   of about 2,767 shared-run files, about a quarter of the work. That leaves about 3,600 s of
+   tests on Ubuntu and 4,700 s on Windows. So 8 and 10 shards give legs near 8 min. All 85
+   own-config steps in one leg took 2,327 s on Ubuntu with their prose. The Windows leg hit its
+   45 min timeout. Prose was 430 of their 724 Markdown files, so 2 parts give legs near
+   10 min. A later run's job times can move these counts.
 8. **The script shrinks.** `checkDocsAsTests.js` keeps its dry-run equivalence check, run in
    `test-docs.yml` as today, over both folders. Inline variants must equal the standalone
    spec, detected variants must agree, and prose must have no tests with detection off. Its
@@ -221,7 +226,7 @@ checks aren't required.
 | `fixtures / general (<os>)` in the release gate | unchanged |
 | `Docs as tests (<os>, shard <i>/6)` | `Docs as tests (<os>, shard <i>/<n>)`, `n` per OS |
 | none | `Docs as tests (<os>, merged)` |
-| none | `Docs as tests (<os>, own configs <part>/4)` |
+| none | `Docs as tests (<os>, own configs <part>/2)` |
 
 #### Selector (`scripts/select-fixture-bundles.cjs`)
 
@@ -245,7 +250,7 @@ matrix when `rest` and `shards` are both empty (today: when `rest` is empty).
 Running the examples locally is the user's command:
 
 ```console
-$ npx doc-detective -c docs/docs-as-tests/examples/.doc-detective.json -i docs/docs-as-tests/examples --shard 2/12
+$ npx doc-detective -c docs/docs-as-tests/examples/.doc-detective.json -i docs/docs-as-tests/examples --shard 2/8
 $ npx doc-detective -c docs/docs-as-tests/config-examples/capture-autorecord-config-true/doc-detective.json -i docs/docs-as-tests/config-examples/capture-autorecord-config-true
 ```
 
@@ -290,7 +295,7 @@ workflow run. …``
   every Windows context reads as SKIPPED, not FAIL, the same as for a user.
 * Neutral: prose doesn't run. In a run with prose, 51 example folders failed on prose alone,
   by design.
-* Bad: each own-config step pays the Action's own setup. Each of the 4 legs per OS also pays
+* Bad: each own-config step pays the Action's own setup. Each of the 2 legs per OS also pays
   a job's setup, about 1 min on Ubuntu and 2 on Windows.
 * Bad: `docs-as-tests.yml` lists 85 steps per OS. A unit test keeps that list equal to the
   folders in `config-examples/`.

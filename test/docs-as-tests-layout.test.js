@@ -74,10 +74,10 @@ describe("docs-as-tests workflow", function () {
   it("runs one own-config Action step per config-examples/ folder on each OS", function () {
     const job = workflow.jobs["docs-as-tests-config"];
     assert.deepEqual(job.strategy.matrix.os, ["ubuntu-latest", "windows-latest"]);
-    // One run of all 85 took 39 min on Ubuntu (ADR 01277), so the steps are
+    // All 85 in one leg took 39 min on Ubuntu (ADR 01277), so the steps are
     // dealt round-robin to parts, one leg per part and OS.
     const parts = job.strategy.matrix.part;
-    assert.deepEqual(parts, [1, 2, 3, 4]);
+    assert.deepEqual(parts, [1, 2]);
     const steps = job.steps.filter(isAction);
     const dir = (name) => `docs/docs-as-tests/config-examples/${name}`;
     const names = folders(configExamplesDir);
