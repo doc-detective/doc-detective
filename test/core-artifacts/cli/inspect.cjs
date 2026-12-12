@@ -255,6 +255,23 @@ const cases = {
     replays();
   },
 
+  // A file:// URL opens the page and starts the test with its goTo (ADR 01286).
+  async fileUrl() {
+    const page = path.join(dir, "page.html");
+    fs.copyFileSync(path.join(root, "test", "server", "public", "index.html"), page);
+    const url = require("url").pathToFileURL(page).href;
+    const s = inspect(url, "--stdio", "-o", output);
+    check(same(await s.next(), READY), "the first line is the ready event");
+    const steps = (await s.ask({ op: "steps" }))?.result?.tests?.[0]?.steps;
+    check(same(steps, [{ goTo: url }]), "steps starts with the file URL's goTo");
+    const done = await s.ask({ op: "do", step: { find: { elementText: HEADING } } });
+    check(done?.result?.status === "PASS" && done.result.url === url, "a step runs on the local page");
+    const saved = await s.ask({ op: "save" });
+    check(same(saved?.result, { output, steps: 2, added: 2, variables: [] }), "save writes the goTo and the find");
+    check((await s.end()).status === 0, "exit code 0");
+    replays();
+  },
+
   // `--input` over `--stdio` (ADR 01284): nothing runs on open; run to a step,
   // add one before the next step, step to the end, and save over the file.
   async inputJson() {
