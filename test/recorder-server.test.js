@@ -166,7 +166,7 @@ describe("recorder editor server", function () {
     assert.equal(res.status, 404);
   });
 
-  it("runs a step through the recording's `run`, and says so in state (ADR 01282)", async function () {
+  it("runs a step through the recording's `run`, and says so in state (ADR 01283)", async function () {
     // Without `run`, as in the extension, there's nothing to run steps with.
     assert.equal((await (await api("/api/state")).json()).run, false);
     assert.equal((await api("/api/run", { body: { step: { find: "Go" } } })).status, 404);

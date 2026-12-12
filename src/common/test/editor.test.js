@@ -63,7 +63,7 @@ describe("editor form model", function () {
     expect(fieldFor(schemas, obj.schema.properties.elementImage, obj.file).kind).to.not.equal("json");
   });
 
-  it("draws annotations as forms, each with one type (ADR 01282)", function () {
+  it("draws annotations as forms, each with one type (ADR 01283)", function () {
     const annotate = actionField(schemas, "annotate");
     expect(annotate.kind).to.equal("object");
     const types = ["outline", "arrow", "badge", "callout", "blur", "text"];
@@ -242,7 +242,7 @@ describe("editor element theme", function () {
     for (const p of PROPS) expect(dark).to.include(`var(--dd-editor-${p},`);
   });
 
-  it("uses ADR 01282's palette and Inter where the system has it", function () {
+  it("uses ADR 01283's palette and Inter where the system has it", function () {
     const dark = css.slice(css.indexOf("@media (prefers-color-scheme: dark)"));
     for (const hex of ["#161a21", "#232833", "#4f8cff", "#f06a6a"]) expect(dark).to.include(hex);
     expect(css).to.include("--dd-editor-accent, #4f8cff");
@@ -315,7 +315,7 @@ describe("stepTarget", function () {
 describe("action picker catalog", function () {
   const names = (list) => list.map((a) => `${a.name} (${a.key})`);
 
-  it("groups the actions as ADR 01282 lists them", function () {
+  it("groups the actions as ADR 01283 lists them", function () {
     expect(ACTION_GROUPS.map((g) => [g.name, g.actions.length])).to.deep.equal([
       ["Suggested", 4],
       ["Elements", 6],

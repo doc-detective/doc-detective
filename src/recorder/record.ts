@@ -40,7 +40,7 @@ export interface NativeCapture {
 }
 
 interface RecordDeps {
-  // The real runner also returns the core's runStep, for the Recorder window's Try it (ADR 01282).
+  // The real runner also returns the core's runStep, for the Recorder window's Try it (ADR 01283).
   getRunner: (options: any) => Promise<{ runner: any; cleanup: () => Promise<void>; runStep?: (args: any) => Promise<any> }>;
   waitForStop: (signal: AbortSignal) => Promise<void>;
   interactive: boolean;
@@ -227,7 +227,7 @@ async function recordPage(args: RecordArgv & { url: string }, output: string, de
       take(await checkLocators(runner, batch).catch(() => batch));
       take(await drainPage(runner));
     };
-    // Try it and Run and add (ADR 01282): run one step on the page with the runner's own runStep.
+    // Try it and Run and add (ADR 01283): run one step on the page with the runner's own runStep.
     const run = async (step: any): Promise<{ ok: boolean; message?: string }> => {
       const [{ validate }, { toEditorErrors }, { getEnvironment }] = await Promise.all([
         import("../common/src/validate.js"),

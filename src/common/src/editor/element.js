@@ -16,7 +16,7 @@ const SCALARS = new Set(["string", "number", "boolean", "enum"]);
 const LOCATOR_KEYS = ["selector", "elementText", "elementId", "elementTestId", "elementClass", "elementAttribute", "elementAria", "elementImage"];
 
 const THEME = `
-/* Hosts theme the editor with --dd-editor-* properties; these are the defaults (ADR 01282's palette). */
+/* Hosts theme the editor with --dd-editor-* properties; these are the defaults (ADR 01283's palette). */
 :host {
   --_fg: var(--dd-editor-fg, #1d2433);
   --_bg: var(--dd-editor-bg, #fff);
@@ -424,7 +424,7 @@ class TestEditor extends HTMLElement {
     this.#restructured();
   }
 
-  /** + Add a step: the action picker (ADR 01282), adding the choice to test `ti`. */
+  /** + Add a step: the action picker (ADR 01283), adding the choice to test `ti`. */
   #openPicker(ti) {
     const pickable = (a) => !!a?.pick && this.hasAttribute("pick");
     this.#picker.open({
@@ -775,7 +775,7 @@ class TestEditor extends HTMLElement {
 
 /**
  * <dd-action-picker>: categories of actions, search, and one button for the
- * choice (ADR 01282). `<dd-test-editor>` opens it for + Add a step, and the
+ * choice (ADR 01283). `<dd-test-editor>` opens it for + Add a step, and the
  * Recorder's element panel for More actions.
  */
 class ActionPicker extends HTMLElement {
@@ -896,7 +896,7 @@ class ActionPicker extends HTMLElement {
 
 /**
  * <dd-step-form>: one step's fields, as an open step shows them in
- * <dd-test-editor> (ADR 01282). Set and read `step`; `change` carries
+ * <dd-test-editor> (ADR 01283). Set and read `step`; `change` carries
  * `{ step, valid }`, and `pickrequest` works as in the editor.
  */
 class StepForm extends TestEditor {

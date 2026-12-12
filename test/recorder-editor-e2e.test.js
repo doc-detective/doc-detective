@@ -134,7 +134,7 @@ describe("test editor end to end", function () {
     }
   });
 
-  it("numbers rows, names their locators, and offers a ⋯ menu (ADR 01282)", async function () {
+  it("numbers rows, names their locators, and offers a ⋯ menu (ADR 01283)", async function () {
     const { runner, cleanup } = await getRunner({ headless: true });
     const inEditor = (fn, ...args) =>
       runner.execute(
@@ -218,7 +218,7 @@ describe("test editor end to end", function () {
     }
   });
 
-  it("adds steps from the action picker (ADR 01282)", async function () {
+  it("adds steps from the action picker (ADR 01283)", async function () {
     const { runner, cleanup } = await getRunner({ headless: true });
     const inEditor = (fn, ...args) =>
       runner.execute(
@@ -329,7 +329,7 @@ describe("test editor end to end", function () {
     }
   });
 
-  it("draws an annotate step's annotations as forms with a Type switch (ADR 01282)", async function () {
+  it("draws an annotate step's annotations as forms with a Type switch (ADR 01283)", async function () {
     const { runner, cleanup } = await getRunner({ headless: true });
     const inEditor = (fn, ...args) =>
       runner.execute(
@@ -380,7 +380,7 @@ describe("test editor end to end", function () {
     }
   });
 
-  it("edits one step in <dd-step-form> (ADR 01282)", async function () {
+  it("edits one step in <dd-step-form> (ADR 01283)", async function () {
     const { runner, cleanup } = await getRunner({ headless: true });
     const inForm = (fn, ...args) =>
       runner.execute(

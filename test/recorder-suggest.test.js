@@ -86,7 +86,7 @@ describe("recorder inspector suggestions", function () {
     ]);
   });
 
-  it("offers every annotation type for the element (ADR 01282)", function () {
+  it("offers every annotation type for the element (ADR 01283)", function () {
     const a = byId(actionsFor(button, { elementTestId: "save" }));
     const L = { elementTestId: "save" };
     assert.deepEqual(a.outline.step, { annotate: { add: [{ outline: L }] } });

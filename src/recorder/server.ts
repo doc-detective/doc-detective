@@ -61,7 +61,7 @@ export async function startEditorServer({
   inspect?: { handle(request: any): Promise<any>; surfaces(): any[] };
   // `record --app` (ADR 01272): the inspect session, plus recorded events.
   recording?: boolean;
-  // `record <url>` (ADR 01282): runs one step on the page for Try it and Run and add.
+  // `record <url>` (ADR 01283): runs one step on the page for Try it and Run and add.
   run?: (step: any) => Promise<{ ok: boolean; message?: string }>;
 }): Promise<EditorServer> {
   const token = crypto.randomBytes(24).toString("hex");

@@ -550,7 +550,7 @@ describe("record command", function () {
       assert.match(d.state.err, /^Recording\. Click and type in Chrome, and edit the test in the Recorder window\. Save there, or press Enter here, to finish\.\n/);
     });
 
-    it("runs a step for the Recorder window on the page, without recording what it does (ADR 01282)", async function () {
+    it("runs a step for the Recorder window on the page, without recording what it does (ADR 01283)", async function () {
       const runner = windowRunner([[EVENTS[1]]]);
       // The run's own click shows up in the page's buffer, as a real click would.
       let runClick = null;

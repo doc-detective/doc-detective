@@ -1,4 +1,4 @@
-// The recorder page (ADRs 01270, 01282): one column with <dd-test-editor>, the
+// The recorder page (ADRs 01270, 01283): one column with <dd-test-editor>, the
 // step being recorded, and an element panel that slides up after a pick.
 // Talks to the CLI's local server; the browser extension supplies its own
 // transport as `window.ddRecorderApi(path, body)` before this script runs.
@@ -49,7 +49,7 @@ function showStatus() {
 
 // Recorded steps. The last recorded step can still grow (typing), so it's
 // held back until the next one arrives, and added at save. Meanwhile it
-// shows as the list's last row, recording (ADRs 01277, 01282).
+// shows as the list's last row, recording (ADRs 01277, 01283).
 let added = 0;
 let pending = null;
 let url = "";
@@ -318,7 +318,7 @@ async function poll() {
   if (!saved) setTimeout(poll, 500);
 }
 
-// The element panel (ADR 01282).
+// The element panel (ADR 01283).
 let panelOpen = false;
 let element = null;
 let locator = null;
@@ -408,7 +408,7 @@ function render() {
       locators
         .map((l, i) => {
           const value = Object.values(l.locator)[0];
-          // ADR 01282 words the match count shorter than suggestUses does.
+          // ADR 01283 words the match count shorter than suggestUses does.
           const note = l.note.replace(/ Matches (\d+) elements, so Doc Detective uses the first\.$/, " $1 match; uses the first.");
           return `<label class="loc"><input type="radio" name="loc" value="${i}" ${JSON.stringify(l.locator) === JSON.stringify(locator) ? "checked" : ""}>
             <span class="way"><b>${esc(KINDS[l.kind] || l.kind)}</b> <code>${esc(typeof value === "string" ? value : JSON.stringify(value))}</code></span>

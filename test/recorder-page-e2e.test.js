@@ -17,7 +17,7 @@ describe("Recorder page end to end", function () {
     ({ getRunner } = await import("../dist/core/index.js"));
   });
 
-  it("records in one column, picks into the element panel, runs and adds a step, and saves (ADR 01282)", async function () {
+  it("records in one column, picks into the element panel, runs and adds a step, and saves (ADR 01283)", async function () {
     const ran = [];
     const editor = await startEditorServer({
       output: "/work/recording.spec.json",

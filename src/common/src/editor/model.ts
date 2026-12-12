@@ -321,7 +321,7 @@ const FIND = A("Check it’s on the page", "find", "Fails the test if the docs a
 const CLICK = A("Click", "click", "Clicks like a person would.", { value: {}, path: "/click" });
 const WAIT = A("Wait", "wait", "Pauses for a set time, or until the page settles.");
 
-/** The action picker's categories (ADR 01282). Suggested repeats actions from the others. */
+/** The action picker's categories (ADR 01283). Suggested repeats actions from the others. */
 export const ACTION_GROUPS: { name: string; actions: PickerAction[] }[] = [
   {
     name: "Suggested",
