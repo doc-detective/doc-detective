@@ -286,7 +286,7 @@ function installSummary(subcommands) {
 }
 
 function buildPage(data) {
-  const { runFlags, audit, lsp, debug, merge, record, inspect, installSubcommands, configSchema } = data;
+  const { runFlags, audit, lsp, debug, merge, record, installSubcommands, configSchema } = data;
 
   const negatable = negatableFlags(runFlags);
 
@@ -322,7 +322,7 @@ function buildPage(data) {
     "npx doc-detective [command] [options]",
     "```",
     "",
-    "A bare invocation with no command runs tests; the available commands are `run`, `audit`, `install`, `validate`, `merge`, `record`, `inspect`, `lsp`, `debug`, and `help`. Use `--version` to print the installed version, and `--help` or `-h` to print usage. For one command's usage, add `--help` after it or name it after `help`, including nested commands (for example, `npx doc-detective help install browsers`). The CLI is strict: unknown flags cause an error instead of being ignored.",
+    "A bare invocation with no command runs tests; the available commands are `run`, `audit`, `install`, `validate`, `merge`, `record`, `lsp`, `debug`, and `help`. Use `--version` to print the installed version, and `--help` or `-h` to print usage. For one command's usage, add `--help` after it or name it after `help`, including nested commands (for example, `npx doc-detective help install browsers`). The CLI is strict: unknown flags cause an error instead of being ignored.",
     ""
   );
 
@@ -468,7 +468,7 @@ function buildPage(data) {
       ? escapeMdxBraces(record.describe)
       : "Record clicks and typing on a web page in Chrome, and save them as a test.",
     "",
-    "Opens the page in Chrome. Interactive runs open the Recorder window beside it, where you edit the steps, add more with the inspector, and save. Press Enter in the terminal, or close the page window, to stop and save. With `--no-editor`, interactive runs show a checklist of the recorded steps to keep instead. `--yes` or `--no-input` saves them all with no review. For the full workflow, see [Record a test](/docs/get-started/record-a-test).",
+    "Opens the page in Chrome. Interactive runs open the Recorder window beside it, where you edit the steps, add more in its Inspect tab, and save. Press Enter in the terminal, or close the page window, to stop and save. With `--no-editor`, interactive runs show a checklist of the recorded steps to keep instead. `--yes` or `--no-input` saves them all with no review. With `--stdio`, no window opens and Chrome runs headless: an agent builds the test step by step, sending one JSON request per line on stdin and reading one JSON reply per line on stdout. Only steps that pass join the test, and `--app` then takes any app `startSurface` starts. `record --help` lists the protocol's requests. For the full workflow, see [Record a test](/docs/get-started/record-a-test).",
     ""
   );
   if (record.options.length > 0) {
@@ -477,25 +477,7 @@ function buildPage(data) {
   parts.push(
     "```bash",
     "npx doc-detective record https://example.com --output sign-in.spec.json",
-    "```",
-    ""
-  );
-
-  // inspect.
-  parts.push(
-    "### inspect",
-    "",
-    escapeMdxBraces(inspect.describe),
-    "",
-    "Opens the page in Chrome, the app given with `--app`, or both, as one test with two surfaces. Each step runs as you add it, and only steps that pass join the test. Without `--stdio`, the Recorder window opens and you save there, or press Enter in the terminal to save the steps so far. With `--stdio`, no window opens: an agent sends one JSON request per line on stdin and reads one JSON response per line on stdout. For the full workflow and the protocol, see [Find elements and build a test with the inspector](/docs/get-started/build-a-test-with-the-inspector).",
-    ""
-  );
-  if (inspect.options.length > 0) {
-    parts.push(optionTable(inspect.options), "");
-  }
-  parts.push(
-    "```bash",
-    "npx doc-detective inspect https://example.com --stdio --output example.spec.json",
+    "npx doc-detective record https://example.com --stdio --output example.spec.json",
     "```",
     ""
   );
@@ -709,17 +691,6 @@ async function main() {
     }),
   };
 
-  const inspectCommand = subcommand(program, "inspect");
-  const inspect = {
-    describe: prose(inspectCommand.description()),
-    options: readOptions(inspectCommand, {
-      except: new Set(
-        addGlobalOptions(new Command()).options.map((option) => option.long)
-      ),
-      own: true,
-    }),
-  };
-
   const merge = { describe: prose(subcommand(program, "merge").description()) };
 
   const auditCommand = subcommand(program, "audit");
@@ -739,7 +710,6 @@ async function main() {
       debug,
       merge,
       record,
-      inspect,
       installSubcommands,
       configSchema,
     })

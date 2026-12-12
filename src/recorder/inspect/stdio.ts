@@ -1,4 +1,4 @@
-// `inspect --stdio` (ADR 01271): one JSON request per line in, one response
+// `record --stdio` (ADR 01271, 01281): one JSON request per line in, one response
 // per line out, in order. Nothing else may reach `output`.
 import readline from "node:readline";
 import type { Readable, Writable } from "node:stream";

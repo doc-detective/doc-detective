@@ -21,7 +21,7 @@ const api =
       headers: { "x-dd-token": token, "content-type": "application/json" },
       body: body === undefined ? undefined : JSON.stringify(body),
     }).catch(() => {
-      throw Object.assign(new Error(mode === "inspect" ? "Inspection stopped." : "Recording stopped."), { stopped: true });
+      throw Object.assign(new Error("Recording stopped."), { stopped: true });
     });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(data.message || "Couldn't reach the recorder.");
@@ -70,7 +70,7 @@ const flushPending = () => {
   showPending();
 };
 
-// Inspect mode (ADR 01271): `doc-detective inspect` serves the window. Each
+// Inspect mode (ADR 01271): `record --app` serves the window. Each
 // surface shows a screenshot and its element tree; picks come from those, and
 // every action runs through the session's `do` before it's added.
 let mode = "record";
@@ -202,7 +202,7 @@ async function runAndAdd(action) {
   } catch (err) {
     status(err.message, true);
     if ($("add")) $("add").disabled = false;
-    if (err.stopped) return; // The session is gone: keep "Inspection stopped." showing.
+    if (err.stopped) return; // The session is gone: keep "Recording stopped." showing.
   }
   // The step ran, or tried to, so the screen may have changed.
   await refresh();

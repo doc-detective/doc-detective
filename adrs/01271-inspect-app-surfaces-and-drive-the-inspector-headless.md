@@ -6,6 +6,8 @@ decision-makers: hawkeyexl
 
 # Inspect app surfaces, and drive the inspector headless with `doc-detective inspect`
 
+ADR 01281 supersedes this ADR's command name: `record --stdio` replaces `inspect`, and the protocol and app-surface decisions stand.
+
 ## Context and Problem Statement
 
 ADR 01278 records a web page by injecting a script that listens for clicks and typing. ADR 01270

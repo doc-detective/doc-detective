@@ -24,6 +24,7 @@ export interface RecordArgv {
   yes?: boolean;
   replay?: boolean;
   editor?: boolean;
+  stdio?: boolean;
   quiet?: boolean;
   json?: boolean;
 }
@@ -61,6 +62,8 @@ interface RecordDeps {
   hostPlatform?: string;
   // How often a Windows app's windows are checked: new ones, or all closed.
   windowsPollMs?: number;
+  // `--stdio` (ADR 01281): the agent protocol, on any surface `startSurface` opens.
+  runStdio: (args: RecordArgv) => Promise<number>;
 }
 
 // Debugging aid, not a feature: with DOC_DETECTIVE_RECORDER_TRACE=<file>, `record --app` appends
@@ -143,6 +146,7 @@ const defaultDeps = (): RecordDeps => ({
     return cleanup;
   },
   hostPlatform: process.platform,
+  runStdio: async (args) => (await import("./inspect/run.js")).runInspect(args),
 });
 /* c8 ignore stop */
 
@@ -500,13 +504,21 @@ async function recordApp(args: RecordArgv & { app: string }, output: string, dep
 }
 
 export async function runRecording(args: RecordArgv, deps: RecordDeps = defaultDeps()): Promise<number> {
-  if (!args.url && !args.app) {
-    deps.diag("Couldn't start recording: give a URL or `--app`.");
+  if (!args.url && !args.app && !args.stdio) {
+    deps.diag("Couldn't start recording: give a URL or `--app`, or use `--stdio`.");
     return 2;
   }
   if (!args.app && (args.device !== undefined || args.platform !== undefined)) {
     deps.diag("Couldn't start recording: `--device` and `--platform` need `--app`.");
     return 2;
+  }
+  if (args.stdio) {
+    const flag = args.yes ? "--yes" : args.replay ? "--replay" : args.editor === false ? "--no-editor" : "";
+    if (flag) {
+      deps.diag(`Couldn't start recording: \`--stdio\` can't be used with \`${flag}\`.`);
+      return 2;
+    }
+    return deps.runStdio(args);
   }
   if (args.app && (args.platform === "ios" || (!args.platform && (deps.hostPlatform ?? process.platform) !== "win32"))) {
     deps.diag(UNSUPPORTED);

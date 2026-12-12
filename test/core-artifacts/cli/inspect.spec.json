@@ -1,6 +1,6 @@
 {
   "specId": "cli-inspect",
-  "description": "`doc-detective inspect` (ADR 01271). Each test runs one case of cli/inspect.cjs, which runs the real CLI with `--stdio` in .tmp/inspect/<case>/. The web cases open headless Chrome on the 8092 test server on every OS. The app case drives Character Map, a real Win32 executable on every Windows edition. Never Notepad: on Windows 11 it hands off to the Store app, whose one process may hold the user's own windows.",
+  "description": "`doc-detective record --stdio` (ADR 01271, 01281). Each test runs one case of cli/inspect.cjs, which runs the real CLI with `--stdio` in .tmp/inspect/<case>/. The web cases open headless Chrome on the 8092 test server on every OS. The app case drives Character Map, a real Win32 executable on every Windows edition. Never Notepad: on Windows 11 it hands off to the Store app, whose one process may hold the user's own windows.",
   "tests": [
     {
       "testId": "inspect-web",
@@ -108,7 +108,7 @@
     },
     {
       "testId": "inspect-usage",
-      "description": "Without a URL, `--app`, or `--stdio`, inspect exits 2 with a usage message on stderr.",
+      "description": "Without a URL, `--app`, or `--stdio`, record exits 2 with a usage message on stderr.",
       "steps": [
         {
           "runShell": {
@@ -120,8 +120,34 @@
       ]
     },
     {
+      "testId": "inspect-stdio-conflicts",
+      "description": "`--stdio` with `--yes`, `--replay`, or `--no-editor` exits 2, naming the flag on stderr, before any browser starts.",
+      "steps": [
+        {
+          "runShell": {
+            "command": "node test/core-artifacts/cli/inspect.cjs conflicts",
+            "workingDirectory": "../../..",
+            "timeout": 120000
+          }
+        }
+      ]
+    },
+    {
+      "testId": "inspect-removed",
+      "description": "`doc-detective inspect` is an unknown command: it exits 2, and the hint names `record`.",
+      "steps": [
+        {
+          "runShell": {
+            "command": "node test/core-artifacts/cli/inspect.cjs inspectRemoved",
+            "workingDirectory": "../../..",
+            "timeout": 120000
+          }
+        }
+      ]
+    },
+    {
       "testId": "inspect-exists",
-      "description": "An existing `--output` file is never overwritten: inspect exits 2 before any browser starts.",
+      "description": "An existing `--output` file is never overwritten: record --stdio exits 2 before any browser starts.",
       "steps": [
         {
           "runShell": {
@@ -134,7 +160,7 @@
     },
     {
       "testId": "inspect-app",
-      "description": "With `--app`, inspect starts Character Map, clicks its Select button by AutomationId, saves the steps, and the saved spec passes under `run`.",
+      "description": "With `--app`, record --stdio starts Character Map, clicks its Select button by AutomationId, saves the steps, and the saved spec passes under `run`.",
       "runOn": [
         {
           "platforms": [
