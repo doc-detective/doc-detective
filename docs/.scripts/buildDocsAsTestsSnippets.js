@@ -1,7 +1,8 @@
 // Generates fern/pages/reference/docs-as-tests/examples/<example>/_variants.mdx
 // from the example's files (prose.*, detected.*, inline.*, standalone.spec.*)
-// in docs-as-tests/examples/<example>/. The sources live outside fern/pages so
-// the docs run doesn't pick them up; checkDocsAsTests.js runs them.
+// in docs-as-tests/examples/<example>/ or docs-as-tests/config-examples/<example>/.
+// The sources live outside fern/pages so the docs run doesn't pick them up;
+// docs-as-tests.yml runs them.
 // Pages include it with <Markdown src="examples/<example>/_variants.mdx" />.
 // The snippets are GENERATED — edit the example files, then run
 // `npm run docs:build-docs-as-tests`. `--check` fails if a snippet is stale.
@@ -13,7 +14,7 @@
 const fs = require("fs");
 const path = require("path");
 
-const examplesDir = path.resolve(__dirname, "../docs-as-tests/examples");
+const { exampleDirs } = require("./checkDocsAsTests.js");
 const pagesDir = path.resolve(__dirname, "../fern/pages/reference/docs-as-tests/examples");
 const OUTPUT = "_variants.mdx";
 
@@ -79,16 +80,26 @@ function renderVariants(files) {
   return lines.join("\n").replace(/\$(?=[$&`'])/g, () => "$$");
 }
 
+/** Every example folder, in examples/ then config-examples/, sorted by name in each. */
+function exampleFolders() {
+  return exampleDirs.flatMap((root) =>
+    fs
+      .readdirSync(root, { withFileTypes: true })
+      .filter((d) => d.isDirectory() && !d.name.startsWith("."))
+      .map((d) => path.join(root, d.name))
+      .sort()
+  );
+}
+
 function main() {
   const check = process.argv.includes("--check");
   const stale = [];
-  for (const dir of fs.readdirSync(examplesDir, { withFileTypes: true }).filter((d) => d.isDirectory() && !d.name.startsWith("."))) {
-    const exampleDir = path.join(examplesDir, dir.name);
+  for (const exampleDir of exampleFolders()) {
     const files = fs
       .readdirSync(exampleDir)
       .filter((name) => /^(prose|detected|inline|standalone)\./.test(name))
       .map((name) => ({ name, content: fs.readFileSync(path.join(exampleDir, name), "utf8").replace(/\r\n/g, "\n") }));
-    const outFile = path.join(pagesDir, dir.name, OUTPUT);
+    const outFile = path.join(pagesDir, path.basename(exampleDir), OUTPUT);
     const rendered = renderVariants(files);
     const current = fs.existsSync(outFile) ? fs.readFileSync(outFile, "utf8").replace(/\r\n/g, "\n") : null;
     if (current === rendered) continue;
@@ -106,4 +117,4 @@ function main() {
 
 if (require.main === module) main();
 
-module.exports = { renderVariants };
+module.exports = { renderVariants, exampleFolders };
