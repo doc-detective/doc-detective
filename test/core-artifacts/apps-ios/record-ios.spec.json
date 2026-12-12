@@ -4,7 +4,7 @@
   "tests": [
     {
       "testId": "record-ios-settings",
-      "description": "With --yes, record a tap on Settings' first group, then check the saved test's runOn, startSurface device, and click, and replay it under `run`.",
+      "description": "With --yes, record a tap on Settings' first group, then check the saved test's runOn, startSurface device, and click, and replay it under `run`. Then `--input` with `--app` (ADR 01284): no startSurface step is added, the opened test runs to the end before recording starts, and Enter saves the whole spec back over the file. Both run in one test, one after the other, so two sessions never share the simulator.",
       "runOn": [
         {
           "platforms": [
@@ -21,6 +21,13 @@
         {
           "runShell": {
             "command": "node test/core-artifacts/cli/record-app.cjs ios",
+            "workingDirectory": "../../..",
+            "timeout": 1800000
+          }
+        },
+        {
+          "runShell": {
+            "command": "node test/core-artifacts/cli/record-app.cjs inputIos",
             "workingDirectory": "../../..",
             "timeout": 1800000
           }

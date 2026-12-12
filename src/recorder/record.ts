@@ -12,6 +12,7 @@ import type { EditorServer } from "./server.js";
 import type { InspectEngine } from "./inspect/engine.js";
 import type { OpenedTest } from "./inspect/session.js";
 import { readSpecFile, chooseTest, testChoices, severalTests, writeSpecFile, type TestChoice } from "./specFile.js";
+import { openingSteps } from "./runControl.js";
 import type { HelperEvent } from "./native/events.js";
 import { NO_DESKTOP } from "./native/windows.js";
 import { macosFailureMessage } from "./native/macos.js";
@@ -273,6 +274,7 @@ async function recordPage(args: RecordArgv, output: string, deps: RecordDeps, op
     const channel = await preloadRecorder(runner, (event) => sent.push(event), pageContext);
     // While the Recorder window runs a step, what the step does on the page isn't recorded.
     let muted = false;
+    let windowOpened: Promise<unknown> = Promise.resolve();
     // With `--input`, the URL's own page load isn't a step: the test has its own (ADR 01284).
     let skipNavigate = !!(opened && args.url);
     const take = (batch: any[]) => {
@@ -297,6 +299,9 @@ async function recordPage(args: RecordArgv, output: string, deps: RecordDeps, op
     // Try it, Run and add (ADR 01283), and run control (ADR 01284): run one step on the page with
     // the runner's own runStep. `reason` is why it failed, for messages that name the step.
     const run = async (step: any): Promise<{ ok: boolean; message?: string; reason?: string }> => {
+      // The window's page asks to run `--input`'s opening steps as it loads, which can be
+      // before the runner is back on the page. Run nothing, and read nothing, until it is.
+      await windowOpened;
       const [{ validate }, { toEditorErrors }, { getEnvironment }] = await Promise.all([
         import("../common/src/validate.js"),
         import("../common/src/editor/model.js"),
@@ -334,7 +339,9 @@ async function recordPage(args: RecordArgv, output: string, deps: RecordDeps, op
     if (useEditor) {
       try {
         editor = await deps.startEditor({ output, ...(runStep ? { run } : {}), ...(opened ? { opened } : {}) });
-        page = await openRecorderWindow(runner, editor.url);
+        const opening = openRecorderWindow(runner, editor.url);
+        windowOpened = opening.catch(() => {});
+        page = await opening;
       } catch {
         await editor?.close();
         editor = null;
@@ -496,7 +503,11 @@ async function recordApp(args: RecordArgv & { app: string }, output: string, dep
 
     if (args.editor !== false && deps.interactive && !args.yes && deps.startEditor && deps.openWindow) {
       try {
-        editor = await deps.startEditor({ output, inspect, recording: true, ...(opened ? { opened } : {}) });
+        // The window's opening run counts the test's own startSurface for the app as already run (ADR 01284).
+        const alreadyOpen = opened
+          ? [...new Set((opened.spec.tests || []).flatMap((t: any) => t?.steps || []).filter((s: any) => session.alreadyOpen(s)).map((s: any) => JSON.stringify(s)))]
+          : [];
+        editor = await deps.startEditor({ output, inspect, recording: true, ...(opened ? { opened: { ...opened, alreadyOpen } } : {}) });
         closeWindow = await deps.openWindow(editor.url);
       } catch {
         await editor?.close();
@@ -558,7 +569,10 @@ async function recordApp(args: RecordArgv & { app: string }, output: string, dep
       if (opened.test === null) opened.test = await deps.selectTest!(testChoices(opened.spec));
       // As on a page: the test runs to the end first, with the capture paused, as Try it runs a step.
       const steps = opened.spec.tests[opened.test].steps || [];
+      const opening = openingSteps(steps);
       for (let i = 0; i < steps.length; i++) {
+        // The test's own startSurface for the app `--app` started already happened (ADR 01284).
+        if (i < opening && session.alreadyOpen(steps[i])) continue;
         const result = await inspect.handle({ op: "do", step: steps[i], add: false });
         if (!result.ok) return deps.diag(runFailed(opened, i, String(result.message).replace(/^Couldn't run the step[.:] /, ""))), 1;
       }

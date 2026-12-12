@@ -635,6 +635,19 @@ describe("Recorder page end to end", function () {
       }
     });
 
+    it("counts an opening startSurface for the app `--app` started as already run, and runs the rest", async function () {
+      const start = { startSurface: { app: "charmap.exe" } };
+      const other = { startSurface: { app: "notepad.exe" } };
+      const t = await openPage({ spec: { tests: [{ steps: [start, other, { find: "Select" }] }] }, test: 0, alreadyOpen: [JSON.stringify(start)] });
+      try {
+        await t.until(async () => (await t.status()) === "Opened the test. Paused before step 3.");
+        assert.deepEqual(t.ran, [other], "only the other app's startSurface ran");
+        assert.deepEqual(await t.debug(), { next: 2, running: false, breakpoints: [], results: { 0: "pass", 1: "pass" } });
+      } finally {
+        await t.cleanup();
+      }
+    });
+
     it("asks which test when the spec has several, and switches tests from the Test menu", async function () {
       const spec = { tests: [{ testId: "login", description: "Sign in", steps: [{ goTo: "http://a.test/" }, { find: "Hi" }] }, { steps: [{ find: "Pay" }] }] };
       const t = await openPage({ spec, test: null });

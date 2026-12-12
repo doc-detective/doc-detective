@@ -479,12 +479,12 @@ async function typeKeys({
     const platform = appRef.entry!.platform ?? "windows";
     const isMobile = platform === "android" || platform === "ios";
     // Windows presses these through NovaWindows, which takes WebDriver key code
-    // points in typed text (ADR 01272, ADR 01283).
+    // points in typed text (ADR 01272, ADR 01285).
     const desktopKeys: Record<string, string> =
       platform === "windows"
         ? { $ENTER$: "\uE007", $TAB$: "\uE004", $ESCAPE$: "\uE00C", $DELETE$: "\uE017", $BACKSPACE$: "\uE003" }
         : // Mac2 types through XCTest, which presses XCUIKeyboardKey characters
-          // (Return, Tab, Escape, ForwardDelete, Delete) in typed text (ADR 01282, ADR 01283).
+          // (Return, Tab, Escape, ForwardDelete, Delete) in typed text (ADR 01282, ADR 01285).
           platform === "mac"
           ? { $ENTER$: "\r", $TAB$: "\t", $ESCAPE$: "\u001B", $DELETE$: "\uF728", $BACKSPACE$: "\u007F" }
           : {};

@@ -139,6 +139,15 @@ export function createRunControl({ steps, runStep, onChange }: RunControlOptions
       next = index;
       changed();
     },
+    /** The first `count` steps already happened, such as `--app`'s own startSurface: they're marked passed, and the step after them is next. */
+    ranAlready(count: number) {
+      if (running) throw fail("ranAlready", "a run is already running");
+      check("ranAlready", count - 1);
+      next = count;
+      results = {};
+      for (let i = 0; i < count; i++) results[i] = "pass";
+      changed();
+    },
     setBreakpoints(list: number[]) {
       for (const i of list) check("breakpoints", i);
       breakpoints = [...new Set(list)].sort((a, b) => a - b);

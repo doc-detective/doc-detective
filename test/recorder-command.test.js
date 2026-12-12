@@ -271,7 +271,7 @@ describe("inspect command", function () {
       const HELLO = { event: "input", value: "Hello", before: 0, element: el("XCUIElementTypeTextView", null, "Hello", "First Text View") };
       const ENTER = { event: "key", key: "Enter", element: HELLO.element };
 
-      it("records a macOS app: no runOn, Enter folded into its type step (ADR 01283)", async function () {
+      it("records a macOS app: no runOn, Enter folded into its type step (ADR 01285)", async function () {
         const { engine, calls } = fakeEngine({ target: TEXTEDIT });
         const capture = fakeCapture([BOLD, HELLO, ENTER]);
         const d = appDeps(engine, capture, { hostPlatform: "darwin" });
@@ -441,7 +441,7 @@ describe("inspect command", function () {
     });
 
     for (const [key, token] of [["Enter", "$ENTER$"], ["Tab", "$TAB$"], ["Escape", "$ESCAPE$"]]) {
-      it(`folds ${key} on a Windows app into its type step (ADR 01283)`, async function () {
+      it(`folds ${key} on a Windows app into its type step (ADR 01285)`, async function () {
         const { engine } = fakeEngine();
         const d = appDeps(engine, fakeCapture([SELECT, TYPED, { event: "key", key, element: TYPED.element }]));
         const output = path.join(dir, `${key}.spec.json`);
@@ -521,8 +521,9 @@ describe("inspect command", function () {
         fs.writeFileSync(input, JSON.stringify(SPEC));
         assert.equal(await runRecording({ app: CHARMAP, input, output: input, yes: true }, d), 0);
         assert.equal(calls.start.length, 1);
-        assert.deepEqual(calls.ran.map((s) => Object.keys(s)[0]), ["startSurface", "find"]);
-        assert.deepEqual(capture.calls.log.slice(0, 4), ["pause", "resume", "pause", "resume"], "the capture doesn't record the test's own steps");
+        // The test's own startSurface for the app `--app` started counts as already run.
+        assert.deepEqual(calls.ran.map((s) => Object.keys(s)[0]), ["find"]);
+        assert.deepEqual(capture.calls.log.slice(0, 2), ["pause", "resume"], "the capture doesn't record the test's own steps");
         assert.deepEqual(JSON.parse(fs.readFileSync(input, "utf8")), { tests: [{ ...SPEC.tests[0], steps: [...SPEC.tests[0].steps, { click: { elementId: "103" } }] }] });
         assert.match(d.state.out, /^Saved 3 steps to .*, 1 of them new\./);
       });
@@ -536,6 +537,16 @@ describe("inspect command", function () {
         assert.equal(await runRecording({ app: CHARMAP, input, output: input, yes: true }, d), 1);
         assert.equal(d.state.err, "Couldn't run step 2 of `charmap`. Couldn't find element `Select`. Nothing was saved.\n");
         assert.deepEqual(JSON.parse(fs.readFileSync(input, "utf8")), SPEC);
+      });
+
+      it("runs an opening startSurface for another app", async function () {
+        const { engine, calls } = fakeEngine();
+        const d = appDeps(engine, fakeCapture([]));
+        const input = path.join(dir, "notes.spec.json");
+        const spec = { tests: [{ steps: [{ startSurface: { app: "C:\\Windows\\notepad.exe" } }, { find: "Select" }] }] };
+        fs.writeFileSync(input, JSON.stringify(spec));
+        assert.equal(await runRecording({ app: CHARMAP, input, output: input, yes: true }, d), 0);
+        assert.deepEqual(calls.ran.map((s) => Object.keys(s)[0]), ["startSurface", "find"]);
       });
 
       it("hands the window the opened spec, and saves what the window saves", async function () {
@@ -553,6 +564,8 @@ describe("inspect command", function () {
         fs.writeFileSync(input, JSON.stringify(SPEC));
         assert.equal(await runRecording({ app: CHARMAP, input, output: input }, d), 0);
         assert.deepEqual(options.opened.spec, SPEC);
+        // The window's opening run counts these steps as already run.
+        assert.deepEqual(options.opened.alreadyOpen, [JSON.stringify(SPEC.tests[0].steps[0])]);
         assert.deepEqual(JSON.parse(fs.readFileSync(input, "utf8")), edited, "no description or runOn added to an opened test");
       });
     });
@@ -740,6 +753,43 @@ describe("inspect command", function () {
       assert.match(results[2].message, /^Couldn't run the step: it isn't valid\./);
       // The run's own click isn't recorded; the user's click before it is.
       assert.deepEqual(editor.events, [EVENTS[1]]);
+    });
+
+    it("holds a step the window asks for as it loads until the runner is back on the page (ADR 01284)", async function () {
+      // `--input` runs the test's opening goTo as soon as the window's page loads, which can be
+      // before the runner leaves the Recorder window. Nothing may run or be read there.
+      const runner = windowRunner([]);
+      const drainedIn = [];
+      const ranIn = [];
+      const execute = runner.execute;
+      runner.execute = async (script) => {
+        if (script.startsWith("return window.__ddRecorder ?")) drainedIn.push(await runner.getWindowHandle());
+        return execute(script);
+      };
+      let run;
+      let resolveSaved;
+      const editor = fakeEditor({ saved: new Promise((r) => (resolveSaved = r)) });
+      const url = runner.url;
+      runner.url = async (u) => {
+        await url(u);
+        if (u === editor.url) run({ goTo: "http://a/" }).then(() => resolveSaved(SPEC));
+      };
+      // Placing the windows takes a while, as it does in Chrome.
+      const setWindowRect = runner.setWindowRect;
+      runner.setWindowRect = async (...a) => (await new Promise((r) => setTimeout(r, 300)), setWindowRect(...a));
+      const d = deps(runner, {
+        interactive: true,
+        waitForStop: () => new Promise(() => {}),
+        startEditor: async (o) => ((run = o.run), editor),
+      });
+      const getRunner = d.getRunner;
+      d.getRunner = async (o) => ({
+        ...(await getRunner(o)),
+        runStep: async () => (ranIn.push(await runner.getWindowHandle()), { status: "PASS" }),
+      });
+      await runRecording({ url: "http://a/", output: path.join(dir, "o.json") }, d);
+      assert.deepEqual(ranIn, ["page"]);
+      assert.ok(drainedIn.length > 0 && drainedIn.every((h) => h === "page"), `drained in ${JSON.stringify(drainedIn)}`);
     });
 
     it("opens an --input spec in the window, on a blank page, and saves it back with the new steps counted (ADR 01284)", async function () {

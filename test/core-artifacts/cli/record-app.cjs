@@ -31,9 +31,9 @@ const UNSUPPORTED =
   "Couldn't start recording: recording an app works on Windows, macOS, Android emulators, and iOS simulators.";
 
 // Starts `inspect` with these arguments and resolves once it prints its Recording line.
-function startRecording(args) {
+function startRecording(args, out = output) {
   const traceFile = path.join(dir, "trace.jsonl");
-  const child = spawn(process.execPath, [bin, "inspect", ...args, "--yes", "-o", output], {
+  const child = spawn(process.execPath, [bin, "inspect", ...args, "--yes", "-o", out], {
     cwd: dir,
     env: { ...process.env, DOC_DETECTIVE_RECORDER_TRACE: traceFile },
   });
@@ -66,20 +66,70 @@ function act(...args) {
 }
 
 // Stops a recording with Enter, then checks the exit code and returns the saved spec.
-async function stopRecording({ child, io, exited }) {
+async function stopRecording({ child, io, exited }, out = output) {
   // The field's value settles before the recording stops.
   await new Promise((r) => setTimeout(r, 2000));
   child.stdin.write("\n");
   const code = await exited;
   console.log(io.stdout, io.stderr);
   check(code === 0, `exit code 0 (got ${code})`);
-  if (!fs.existsSync(output)) return check(false, "spec saved"), null;
-  const spec = JSON.parse(fs.readFileSync(output, "utf8"));
+  if (!fs.existsSync(out)) return check(false, "spec saved"), null;
+  const spec = JSON.parse(fs.readFileSync(out, "utf8"));
   console.log(JSON.stringify(spec, null, 2));
   return spec;
 }
 
+// `--input` with `--app` and --yes (ADR 01284): the app starts with no startSurface step added,
+// the opened test runs to the end before the Recording line, and Enter saves the whole spec
+// back over the file: its fields, the other test as read, and the opened test. The opened test
+// starts with its own startSurface for the app, which counts as already run: running it again
+// would fail with "An app surface named ... is already open", and nothing would be saved.
+async function inputApp(appArgs, steps) {
+  const input = path.join(dir, "app.spec.json");
+  const spec = {
+    specId: "opened-app",
+    tests: [
+      { testId: "other", description: "Kept as read", steps: [{ find: "Not run" }] },
+      { testId: "app", steps },
+    ],
+  };
+  fs.writeFileSync(input, JSON.stringify(spec, null, 2));
+  const session = startRecording(["--input", input, "--test", "app", ...appArgs], input);
+  try {
+    await session.recording;
+  } catch (error) {
+    check(false, error.message);
+    session.child.kill();
+    return;
+  }
+  check(true, "the opened test ran to the end, then recording started");
+  const saved = await stopRecording(session, input);
+  if (!saved) return;
+  check(JSON.stringify(saved) === JSON.stringify(spec), "the whole spec is saved back, with no startSurface step added");
+  check(session.io.stdout.includes(`Saved ${steps.length + 1} steps to \`${input}\`, 0 of them new.`), "the save line counts no new steps");
+}
+
 const cases = {
+  // Windows: `--input` with `--app` Character Map.
+  async inputWindows() {
+    const charmap = path.join(process.env.SystemRoot || "C:\\Windows", "System32", "charmap.exe");
+    await inputApp(["--app", charmap], [{ startSurface: { app: charmap } }, { find: { elementId: "103" } }, { find: { elementId: "104" } }]);
+  },
+  // macOS: `--input` with `--app` TextEdit.
+  async inputMacos() {
+    await inputApp(["--app", "com.apple.TextEdit"], [
+      { startSurface: { app: "com.apple.TextEdit" } },
+      { find: { selector: "//XCUIElementTypeWindow", timeout: 30000 } },
+    ]);
+  },
+  // iOS: `--input` with `--app` Settings on a simulator.
+  async inputIos() {
+    const device = process.env.DD_FIXTURES_IOS_DEVICE || "iPhone 16";
+    await inputApp(["--app", "com.apple.Preferences", "--platform", "ios", "--device", device], [
+      { startSurface: { app: "com.apple.Preferences", device: { platform: "ios", name: device } } },
+      { find: { elementText: "General", timeout: 30000 } },
+    ]);
+  },
   // Windows: record Character Map while a script clicks and types in it, then replay.
   async windows() {
     const charmap = path.join(process.env.SystemRoot || "C:\\Windows", "System32", "charmap.exe");
@@ -140,7 +190,7 @@ const cases = {
     // Select put "!" in the field before the typing, so the step clears that one character first.
     const keys = [].concat(typed?.type?.keys);
     check(keys[0] === "$DELETE$" && keys[1] === "$BACKSPACE$" && /^!abc$/.test(keys[2]), `the type step clears the field's "!" first (${JSON.stringify(keys)})`);
-    // ADR 01283: the script's Enter folds into the step, and replay presses it.
+    // ADR 01285: the script's Enter folds into the step, and replay presses it.
     check(keys[3] === "$ENTER$" && keys.length === 4, `the type step ends in the Enter the script pressed (${JSON.stringify(keys)})`);
     check(!/\r/.test(JSON.stringify(steps)), "no trailing CR in typed text");
     const replay = cli(["run", output]);
@@ -165,7 +215,7 @@ const cases = {
     check(test.runOn === undefined, "no runOn, as on Windows");
     const typed = test.steps.find((s) => s.type);
     const keys = [].concat(typed?.type?.keys);
-    // ADR 01283: Return folds into the step as $ENTER$, and replay presses it.
+    // ADR 01285: Return folds into the step as $ENTER$, and replay presses it.
     check(JSON.stringify(keys.slice(-2)) === JSON.stringify(["Hello", "$ENTER$"]), `the typing is one type step ending in Hello and $ENTER$ (${JSON.stringify(keys)})`);
     const replay = cli(["run", output]);
     check(replay.status === 0, `the saved spec replays and passes (exit ${replay.status})`);
