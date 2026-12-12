@@ -277,13 +277,15 @@ async function runTestsAndReport(config: any, options: any) {
     const publicKeys = (node: any) => Object.fromEntries(Object.entries(node ?? {}).filter(([key]) => !key.startsWith("_")));
     // A sharded plan holds this shard's slice of the filtered specs, as the
     // run would (ADR 01275). An unsharded plan is unchanged.
-    return maskDeep({
-      ...resolvedTests,
-      config: publicKeys(resolvedTests.config),
-      specs: resolvedTests.specs.map(publicKeys),
-      ...(sharded?.shard && { shard: sharded.shard }),
-      ...(affected && { affected: affected.affected }),
-    });
+    return withRawShard(
+      maskDeep({
+        ...resolvedTests,
+        config: publicKeys(resolvedTests.config),
+        specs: resolvedTests.specs.map(publicKeys),
+        ...(affected && { affected: affected.affected }),
+      }),
+      sharded?.shard
+    );
   }
 
   // Just-in-time install: inspect the resolved specs to learn which heavy
@@ -582,7 +584,14 @@ async function runTestsAndReport(config: any, options: any) {
   if (telemetryOn) await sendTelemetry(config, "runTests", results);
 
   // Every reporter, `-o`, `--json`, and the JS API return read this (ADR 01178).
-  return maskDeep(results);
+  return withRawShard(maskDeep(results), results?.shard);
+}
+
+// `shard` stays unmasked: `merge` rehashes its keys against `runKey`, so a
+// masked path would fail the check (ADR 01275). It holds only spec paths,
+// specIds, counts, and hashes.
+function withRawShard(masked: any, shard: any) {
+  return shard ? { ...masked, shard } : masked;
 }
 
 // Masking's run-start pass (ADR 01178), once the run's specs are resolved and

@@ -58,7 +58,8 @@ permissions:
 jobs:
   # Compute the fixture matrix for this run (ADR 01055). scripts/
   # select-fixture-bundles.cjs is the SINGLE SOURCE OF TRUTH for the bundle
-  # definitions; `--legs-ios` / `--legs-rest` emit the JSON the matrices below
+  # definitions; `--legs-ios` / `--legs-rest` / `--legs-shards` / `--legs-merges`
+  # emit the JSON the matrices below
   # consume via fromJSON. Narrowing happens ONLY when a PR's change set is confined to
   # fixture group directories; product/script/workflow/shared-infra changes,
   # non-PR triggers (the release gate calls this on push — no PR), and every
@@ -79,6 +80,10 @@ jobs:
       # legs of the iOS bundles, and everything else.
       iosLegs: ${{ steps.pick.outputs.iosLegs }}
       restLegs: ${{ steps.pick.outputs.restLegs }}
+      # Sharded bundles (ADR 01277): one leg per `--shard i/n`, then one
+      # merge leg per bundle and OS.
+      shardLegs: ${{ steps.pick.outputs.shardLegs }}
+      mergeLegs: ${{ steps.pick.outputs.mergeLegs }}
       # "true"/"false": whether the heavy Android KVM legs run (ADR 01056).
       androidLegs: ${{ steps.pick.outputs.androidLegs }}
     steps:
@@ -98,6 +103,8 @@ jobs:
         run: |
           iosLegs=''
           restLegs=''
+          shardLegs=''
+          mergeLegs=''
           androidLegs=true
           # Platform scope (ADR 01269). jq turns the JSON array into the
           # selector's comma list; a bad value falls back to every OS.
@@ -114,18 +121,27 @@ jobs:
             printf 'changed files:\n%s\n' "$files"
             iosLegs=$(printf '%s\n' "$files" | node scripts/select-fixture-bundles.cjs --legs-ios "${scope[@]}" || echo '')
             restLegs=$(printf '%s\n' "$files" | node scripts/select-fixture-bundles.cjs --legs-rest "${scope[@]}" || echo '')
+            shardLegs=$(printf '%s\n' "$files" | node scripts/select-fixture-bundles.cjs --legs-shards "${scope[@]}" || echo '')
+            mergeLegs=$(printf '%s\n' "$files" | node scripts/select-fixture-bundles.cjs --legs-merges "${scope[@]}" || echo '')
             androidLegs=$(printf '%s\n' "$files" | node scripts/select-fixture-bundles.cjs --android-legs || echo true)
           fi
           # Fail-safe: no PR, API/selector failure, or an empty/degenerate rest
           # list → the full grid (never zero fixtures). Empty stdin selects all.
           # An empty string means the selector failed. Every selected bundle
-          # has non-macOS legs, so an empty `rest` list ({"include":[]}) also
-          # means something went wrong. An empty `ios` list is legitimate when
-          # narrowing drops the iOS bundles; the fixtures-ios job skips itself.
-          if [ -z "$iosLegs" ] || [ -z "$restLegs" ] || [ "$restLegs" = '{"include":[]}' ]; then
+          # has non-macOS legs, unsharded or sharded, so empty `rest` and
+          # `shards` lists together ({"include":[]}) also mean something went
+          # wrong. Either alone is legitimate: narrowing to a sharded bundle
+          # empties `rest`, and narrowing it away empties `shards` and
+          # `merges`. An empty `ios` list is legitimate when narrowing drops
+          # the iOS bundles. Each job with an empty matrix skips itself.
+          empty='{"include":[]}'
+          if [ -z "$iosLegs" ] || [ -z "$restLegs" ] || [ -z "$shardLegs" ] || [ -z "$mergeLegs" ] \
+            || { [ "$restLegs" = "$empty" ] && [ "$shardLegs" = "$empty" ]; }; then
             echo "defaulting to the full fixture matrix"
             iosLegs=$(printf '' | node scripts/select-fixture-bundles.cjs --legs-ios "${scope[@]}")
             restLegs=$(printf '' | node scripts/select-fixture-bundles.cjs --legs-rest "${scope[@]}")
+            shardLegs=$(printf '' | node scripts/select-fixture-bundles.cjs --legs-shards "${scope[@]}")
+            mergeLegs=$(printf '' | node scripts/select-fixture-bundles.cjs --legs-merges "${scope[@]}")
           fi
           # androidLegs must be exactly false to skip the legs; anything else
           # (crash, empty, unexpected) coerces to true so the legs stay on.
@@ -138,9 +154,13 @@ jobs:
           [ "$ANDROID" = "false" ] && androidLegs=false || androidLegs=true
           echo "iOS legs: $iosLegs"
           echo "other legs: $restLegs"
+          echo "shard legs: $shardLegs"
+          echo "merge legs: $mergeLegs"
           echo "android KVM legs: $androidLegs"
           echo "iosLegs=$iosLegs" >> "$GITHUB_OUTPUT"
           echo "restLegs=$restLegs" >> "$GITHUB_OUTPUT"
+          echo "shardLegs=$shardLegs" >> "$GITHUB_OUTPUT"
+          echo "mergeLegs=$mergeLegs" >> "$GITHUB_OUTPUT"
           echo "androidLegs=$androidLegs" >> "$GITHUB_OUTPUT"
 
   # Holds the non-iOS legs back ~1 min (ADR 01109). The macOS iOS legs are the
@@ -166,6 +186,7 @@ jobs:
 
   fixtures:
     needs: [select, stagger]
+    if: fromJSON(needs.select.outputs.restLegs).include[0] != null
     name: ${{ matrix.bundle.name }} (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     # Default headroom is 20 min; entries that need more carry their own
@@ -442,8 +463,13 @@ jobs:
       # doc-detective/github-action#70). The action writes its results to
       # $RUNNER_TEMP/doc-detective-output.json. We gate on that file ourselves
       # (rather than exit_on_fail) so an empty / mis-pointed run also fails.
+      # A shard leg (fixtures-sharded) passes its `shard`, so the Action runs
+      # `--shard <i>/<n>` and uploads the slice for fixtures-merge; elsewhere
+      # it's empty and the run is whole (ADR 01277). compare_to 'false':
+      # fixtures assert outcomes, not trends, so no leg saves results to the
+      # Actions cache.
       - name: Run ${{ matrix.bundle.name }} fixtures
-        uses: doc-detective/github-action@55ba39bc460e809c279179421fb26a8c76fc2539 # v2.2.0
+        uses: doc-detective/github-action@ece449ffbad0c7e52f77d8fadbb67e785c1a0ac9 # v2.5.0
         # The general matrix only asserts the SKIP paths. Disable the android
         # lazy-install here so no general leg ever triggers a multi-GB SDK
         # download, and turn OFF the action's KVM setup (`android: false`) — the
@@ -458,6 +484,8 @@ jobs:
           input: ${{ matrix.bundle.input }}
           android: 'false'
           exit_on_fail: false
+          shard: ${{ matrix.shard }}
+          compare_to: 'false'
 
       # Turn any FAILed spec — or a zero-spec (mis-pointed) run — into a failed
       # job. PASS and SKIPPED both pass the gate. Two legs additionally require
@@ -474,11 +502,13 @@ jobs:
       - name: Gate on results
         shell: bash
         env:
-          DD_FIXTURES_REQUIRE_PASS: ${{ ((matrix.bundle.name == 'apps' && matrix.os != 'ubuntu-latest') || ((matrix.bundle.name == 'apps-ios' || matrix.bundle.name == 'mobile-web-ios') && matrix.os == 'macos-latest')) && '1' || '0' }}
+          # A shard holds a slice, so the rules below apply to whole runs only:
+          # unsharded legs here, and the merged results in fixtures-merge.
+          DD_FIXTURES_REQUIRE_PASS: ${{ !matrix.shard && ((matrix.bundle.name == 'apps' && matrix.os != 'ubuntu-latest') || ((matrix.bundle.name == 'apps-ios' || matrix.bundle.name == 'mobile-web-ios') && matrix.os == 'macos-latest')) && '1' || '0' }}
           # The first-use leg (ADR 01214) exists to prove one spec, so that spec
           # must PASS. One PASS elsewhere in the bundle isn't enough. So must
           # every runCode language on every OS (ADR 01259).
-          DD_FIXTURES_REQUIRE_PASS_SPECS: ${{ matrix.bundle.name == 'general' && 'runCode-typescript,runCode-go,runCode-java,runCode-csharp,runCode-ruby,runCode-php,runCode-rust,runCode-powershell,runCode-kotlin,runCode-c,runCode-cpp,runCode-custom,runCode-guards' || (matrix.bundle.name == 'toolchains' && 'toolchains,requires-toolchains' || (matrix.os == 'macos-latest' && matrix.bundle.wdaFirstUse && 'ios-wda-first-use' || '')) }}
+          DD_FIXTURES_REQUIRE_PASS_SPECS: ${{ !matrix.shard && matrix.bundle.name == 'general' && 'runCode-typescript,runCode-go,runCode-java,runCode-csharp,runCode-ruby,runCode-php,runCode-rust,runCode-powershell,runCode-kotlin,runCode-c,runCode-cpp,runCode-custom,runCode-guards' || (matrix.bundle.name == 'toolchains' && 'toolchains,requires-toolchains' || (matrix.os == 'macos-latest' && matrix.bundle.wdaFirstUse && 'ios-wda-first-use' || '')) }}
         run: |
           cp "$RUNNER_TEMP/doc-detective-output.json" "dd-output-${{ matrix.bundle.name }}.json"
           node scripts/check-fixture-results.cjs "dd-output-${{ matrix.bundle.name }}.json"
@@ -488,8 +518,10 @@ jobs:
       # step (real pass/fail), so a transient GitHub ArtifactService outage
       # ("Failed to CreateArtifact … Request timeout") must not fail an
       # otherwise-passing fixture job (ADR 01043). A real fixture FAIL is caught
-      # by the gate above, which runs first.
-      - if: always()
+      # by the gate above, which runs first. A shard leg skips it: the Action
+      # already uploaded its slice, and fixtures-merge uploads the whole run
+      # under this name.
+      - if: always() && !matrix.shard
         continue-on-error: true
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -512,6 +544,80 @@ jobs:
       fail-fast: ${{ github.event_name == 'push' }} # see test.yml (ADR 01250)
       matrix: ${{ fromJSON(needs.select.outputs.iosLegs) }}
     steps: *fixture-steps
+
+  # Sharded bundles (ADR 01277): each leg runs its bundle's whole input with
+  # `--shard <i>/<n>` through the Action, which uploads the slice. Same steps
+  # as `fixtures` (the anchor); a job of its own so fixtures-merge waits only
+  # for these legs, not every fixture leg.
+  fixtures-sharded:
+    needs: [select, stagger]
+    if: fromJSON(needs.select.outputs.shardLegs).include[0] != null
+    name: ${{ matrix.bundle.name }} (${{ matrix.os }}, shard ${{ matrix.shard }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: ${{ matrix.bundle.timeout || 20 }}
+    strategy:
+      fail-fast: ${{ github.event_name == 'push' }} # see test.yml (ADR 01250)
+      matrix: ${{ fromJSON(needs.select.outputs.shardLegs) }}
+    steps: *fixture-steps
+
+  # One verdict per sharded bundle and OS (ADR 01277). The Action downloads the
+  # shards' results, matched by the matrix minus `shard`, and runs
+  # `doc-detective merge`, which refuses a missing, duplicate, or mixed shard
+  # (exit 2). Merging reads JSON only, so every leg runs on Ubuntu whatever its
+  # `os` label; the label still names the OS whose shards it merges.
+  fixtures-merge:
+    needs: [select, fixtures-sharded]
+    if: ${{ !cancelled() && fromJSON(needs.select.outputs.mergeLegs).include[0] != null }}
+    name: ${{ matrix.bundle.name }} (${{ matrix.os }}, merged)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.select.outputs.mergeLegs) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          cache: 'npm'
+          cache-dependency-path: package-lock.json
+      - run: npm ci --no-audit --no-fund
+      - run: npm run build:ci
+      - name: Link local build
+        run: npm link --no-audit --no-fund
+
+      - name: Merge ${{ matrix.bundle.name }} shards
+        uses: doc-detective/github-action@ece449ffbad0c7e52f77d8fadbb67e785c1a0ac9 # v2.5.0
+        with:
+          version: ''
+          working_directory: .
+          config: test/core-artifacts/config.groups.json
+          input: ${{ matrix.bundle.input }}
+          exit_on_fail: false
+          merge_shards: 'true'
+          compare_to: 'false'
+
+      # The fixture gate on the merged results, with the whole-run rules the
+      # shard legs skip.
+      - name: Gate on results
+        shell: bash
+        env:
+          DD_FIXTURES_REQUIRE_PASS: ${{ ((matrix.bundle.name == 'apps' && matrix.os != 'ubuntu-latest') || ((matrix.bundle.name == 'apps-ios' || matrix.bundle.name == 'mobile-web-ios') && matrix.os == 'macos-latest')) && '1' || '0' }}
+          DD_FIXTURES_REQUIRE_PASS_SPECS: ${{ matrix.bundle.name == 'general' && 'runCode-typescript,runCode-go,runCode-java,runCode-csharp,runCode-ruby,runCode-php,runCode-rust,runCode-powershell,runCode-kotlin,runCode-c,runCode-cpp,runCode-custom,runCode-guards' || (matrix.bundle.name == 'toolchains' && 'toolchains,requires-toolchains' || (matrix.os == 'macos-latest' && matrix.bundle.wdaFirstUse && 'ios-wda-first-use' || '')) }}
+        run: |
+          cp "$RUNNER_TEMP/doc-detective-output.json" "dd-output-${{ matrix.bundle.name }}.json"
+          node scripts/check-fixture-results.cjs "dd-output-${{ matrix.bundle.name }}.json"
+
+      - if: always()
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: fixture-output-${{ matrix.bundle.name }}-${{ matrix.os }}
+          path: dd-output-${{ matrix.bundle.name }}.json
+          retention-days: 3
+          if-no-files-found: warn
 
   # Native app surfaces phase A3b: the real Android PASS coverage. The emulator
   # only boots where hardware acceleration exists — a Linux runner with KVM — so

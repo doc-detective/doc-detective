@@ -1,3 +1,10 @@
+## [5.14.1](https://github.com/doc-detective/doc-detective/compare/v5.14.0...v5.14.1) (2026-12-12)
+
+### Bug Fixes
+
+* **common:** keep a spec's specId when validate upgrades its v2 tests ([9d3426f](https://github.com/doc-detective/doc-detective/commit/9d3426fda7182cdabe22d13e1daa4bceb9c95ee1))
+* **detect:** keep a v2 spec's authored id as its specId ([c827d68](https://github.com/doc-detective/doc-detective/commit/c827d68b7b77139d31e848b27bc4dc8a2b800c87))
+
 ## [5.14.0](https://github.com/doc-detective/doc-detective/compare/v5.13.2...v5.14.0) (2026-12-11)
 
 ### Features

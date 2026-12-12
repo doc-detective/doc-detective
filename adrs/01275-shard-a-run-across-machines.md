@@ -179,6 +179,11 @@ When `shard` is set, the results JSON gains a top-level object. Unsharded result
 `specKeys` and `runKey` let a consumer, such as `doc-detective merge`, tell one run's shards from a
 mix of runs. They don't trust `specId` to be unique.
 
+Output masking ([ADR 01178](01178-mask-environment-variable-values-in-every-output-by-default.md)) skips the `shard` object.
+`merge` rehashes `specKeys` against `runKey`, so a variable whose value appears in a spec's path
+would otherwise break every merge of that run. The object holds only paths, specIds, counts, and
+hashes.
+
 Detection stamps each spec with its file's absolute path and digest, as internal `_specFile` and
 `_specDigest` keys beside `_phase`. Reports and plans drop `_` keys, so neither reaches the results.
 A step a spec pulls in from another file with `includeSteps` isn't in the digest.
