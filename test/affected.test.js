@@ -291,6 +291,7 @@ describe("affected: findChanges against a real git repository (ADR 01283)", func
     git("init", "-q", "-b", "main");
     git("config", "user.email", "t@example.com");
     git("config", "user.name", "t");
+    git("config", "commit.gpgsign", "false");
     fs.writeFileSync(path.join(dir, "a.txt"), "1\n2\n3\n");
     fs.writeFileSync(path.join(dir, "b.txt"), "x\n");
     git("add", ".");
@@ -378,6 +379,7 @@ describe("affected: runTests end to end (ADR 01283)", function () {
     git("init", "-q", "-b", "main");
     git("config", "user.email", "t@example.com");
     git("config", "user.name", "t");
+    git("config", "commit.gpgsign", "false");
     write("a.spec.json", waitSpec("a"));
     write("b.spec.json", waitSpec("b"));
     write("src/x.ts", "one\ntwo\nthree\n");
@@ -667,6 +669,7 @@ describe("affected: uncited specs in a run (ADR 01283)", function () {
     git("init", "-q", "-b", "main");
     git("config", "user.email", "t@example.com");
     git("config", "user.name", "t");
+    git("config", "commit.gpgsign", "false");
     fs.writeFileSync(path.join(dir, "old.spec.json"), JSON.stringify({ specId: "old", tests: [{ steps: [{ runShell: "echo old" }] }] }));
     git("add", ".");
     git("commit", "-q", "-m", "base");
@@ -734,6 +737,7 @@ describe("affected: textconv and OpenAPI requests (ADR 01283)", function () {
       git("init", "-q", "-b", "main");
       git("config", "user.email", "t@example.com");
       git("config", "user.name", "t");
+      git("config", "commit.gpgsign", "false");
       // A driver that joins every line into one, so its diff says line 1.
       fs.writeFileSync(path.join(dir, "join.cjs"), "process.stdout.write(require('fs').readFileSync(process.argv[2],'utf8').split('\\n').join(' '))");
       git("config", "diff.joined.textconv", `node "${path.join(dir, "join.cjs").split(path.sep).join("/")}"`);
