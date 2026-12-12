@@ -23,9 +23,9 @@ restructuring their docs into folders that match their code.
 
 Doc Detective tests have no import graph to walk. A test is linked to files in two ways:
 
-* **By reference.** Detection already resolves every file a spec reads: the spec file, the page it
-  tests, `before` and `after` files, `loadVariables` env files, OpenAPI descriptions, screenshot
-  reference images, and `includeSteps` files.
+* **By reference.** Detection already resolves every file a spec reads. That's the spec file and the
+  page it tests, plus `before` and `after` files and `loadVariables` env files. It's also OpenAPI
+  descriptions, screenshot reference images, and `includeSteps` files.
 * **By claim.** A page documents product code that the test exercises through a URL, an API, or a
   shell command. Nothing in the test names that code, so the link can't be inferred.
 
@@ -34,8 +34,8 @@ vocabulary (`manni:citations`, manni proposal 0044) already records it. A citati
 page to a source file and a line range. Doc Detective already reads and writes manni's statement
 format ([ADR 01140](01140-last-verified-on-marker-writeback.md)).
 
-How should a run pick only the specs a change affects, both when docs change and when the code they
-describe changes, without ever silently skipping a spec that should have run?
+How should a run pick only the specs a change affects? It must work both when docs change and when
+the code they describe changes. And it must never silently skip a spec that should have run.
 
 ## Decision Drivers
 
@@ -89,7 +89,7 @@ git, and for CI that already computes its own file list. **E** gives each flag e
 but makes a bare `--related` a usage error that a Jest user hits first.
 
 **G** needs only `git diff` and no dependency on manni. **H** is more precise, because code that only
-moved doesn't trigger a run, but it adds an optional dependency and hashing rules for a saving of
+moved doesn't trigger a run. But it adds an optional dependency and hashing rules to save a few
 minutes. It can replace G later behind the same interface.
 
 ### Behavior
@@ -129,8 +129,8 @@ minutes. It can replace G later behind the same interface.
    reach them run when the spec runs for another reason.
 
 5. **Citations.** A spec is also affected when the page it tests carries a citation whose source is
-   affected. A source is affected when `source.file` is in the changed set, and either `source.lines`
-   overlaps one of that file's changed line ranges, or there's nothing to compare. That covers a bare
+   affected. A source is affected when `source.file` is in the changed set. Its `source.lines` must also
+   overlap one of that file's changed line ranges, unless there's nothing to compare. That covers a bare
    pin with no lines, a file from `related`, or a deleted file.
    * Citations are read where manni reads them: a page's frontmatter `citations` key, and sidecar
      manifests that `manni.config.yaml` declares as owning `citations` (manni proposals 0037 and
@@ -146,9 +146,9 @@ minutes. It can replace G later behind the same interface.
    * the config file the run loaded is in the changed set;
    * a `beforeAll` or `afterAll` spec is affected, since setup reaches every test.
 
-7. **Fail open when the base can't be read.** If the directory isn't a git repository, git isn't
-   installed, or an auto-detected base isn't in the clone (a shallow CI checkout), the run selects
-   every spec and warns. An explicit `changed: "<ref>"` that doesn't resolve is different. The user
+7. **Fail open when the base can't be read.** The directory might not be a git repository, or git
+   might not be installed. Or an auto-detected base might not be in the clone, as in a shallow CI
+   checkout. In each case the run selects every spec and warns. An explicit `changed: "<ref>"` that doesn't resolve is different. The user
    named something that isn't there, so it's a usage error.
 
 8. **Nothing affected.** If the filtered run has specs but none is affected, the run runs nothing,
@@ -216,9 +216,9 @@ Those changes land in their own repos.
 | Config `changed` or `related` malformed | stderr | The existing config-validation error. | `2` |
 
 With `-q` or `-l silent`, the `Affected:` and `Warning:` lines are suppressed like other notices.
-The `Skipped:` lines still print under `-q`, as verdicts do. When nothing ran because nothing was
-affected, the terminal summary's `No tests were run.` line is followed by `This is because the change
-affected none of the specs.` instead of the advice to check the input paths, and the first-run
+The `Skipped:` lines still print under `-q`, as verdicts do. Sometimes nothing ran because nothing was
+affected. Then the terminal summary's `No tests were run.` line is followed by `This is because the
+change affected none of the specs.` instead of the advice to check the input paths. The first-run
 `No tests found here` hint doesn't print.
 
 The ref is checked when the run starts, not when the flag is parsed, because it needs git. One
@@ -350,9 +350,9 @@ gains the optional `affected` object. No new exports.
 * Schema, `src/common/test/validate.test.js`: `changed` accepts `true`, `false`, and a ref, and
   rejects `""` and numbers. `related` accepts `true` and a list, and rejects `false`, `[]`, and whitespace-only items.
 * Integration, `test/affected.test.js`: build a temporary git repository with a base commit and a
-  change, then call `runTests` and the CLI. Assert the selected spec IDs, the `affected` object, the
-  dry-run plan, the `Skipped:` exit `0` and its terminal summary, the config-change run-everything
-  line, and the explicit-ref usage error. `findChanges` is checked against a real repository for
+  change, then call `runTests` and the CLI. Assert the selected spec IDs, the `affected` object, and the
+  dry-run plan. Assert the `Skipped:` exit `0` and its terminal summary, the config-change
+  run-everything line, and the explicit-ref usage error. `findChanges` is checked against a real repository for
   committed, unstaged, and untracked changes, the `.doc-detective/` exclusion, and the no-git and
   no-base fallbacks.
 * Fixtures, [test/core-artifacts/cli/affected.spec.json](../test/core-artifacts/cli/affected.spec.json)
@@ -377,16 +377,15 @@ gains the optional `affected` object. No new exports.
   * `--changed` with `--shard`;
   * `--dry-run`.
 
-  A reference image and an `includeSteps` file are covered by the `specDependencies` unit test, since a
-  fixture for them needs a browser or a second spec file for no extra coverage of the selection.
+  The `specDependencies` unit test covers a reference image and an `includeSteps` file. A fixture for
+  them needs a browser or a second spec file, and adds no coverage of the selection.
 
 ### Docs impact
 
 Yes. This adds two config keys, two flags, an Action input pair, and a results object.
 
-* Persona and journey: Priya, P1 (*Add doc testing to our CI*), as the PR-gate recipe, with a
-  cross-link from W2 (*Stop my procedures and screenshots from rotting*) for citation-driven
-  selection.
+* Persona and journey: Priya, P1 (*Add doc testing to our CI*), as the PR-gate recipe. W2 (*Stop my
+  procedures and screenshots from rotting*) links to it for citation-driven selection.
 * Pages: a P1 section on running only affected tests in pull requests, including the
   `fetch-depth: 0` requirement and the "full runs on the default branch" caveat. Reference rows
   for `changed` and `related` in the config reference, and for both flags in the CLI reference. A
