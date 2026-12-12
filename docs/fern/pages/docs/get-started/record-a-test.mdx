@@ -276,9 +276,9 @@ A URL and `--app` are both optional with `--stdio`. Without them, the agent open
 
 `--stdio` can't be combined with `--yes`, `--replay`, or `--no-editor`. `inspect` stops with exit code 2 and names the flag, such as ``Couldn't start recording: `--stdio` can't be used with `--yes`.``
 
-`npx doc-detective record --help` has an "Agent protocol (--stdio)" section that summarizes every op, so you or an agent can check the protocol from the CLI. With Doc Detective [agent tools](/ai/ai-agents/overview) installed, the `doc-detective-record` skill has your agent find locators over this protocol instead of guessing them.
+`npx doc-detective inspect --help` has an "Agent protocol (--stdio)" section that summarizes every op, so you or an agent can check the protocol from the CLI. With Doc Detective [agent tools](/ai/ai-agents/overview) installed, the `doc-detective-inspect` skill has your agent find locators over this protocol instead of guessing them.
 
-The first line out is `{"event":"ready"}`. After that, each request has an `op` and an optional `id`. Each request gets one response, in order, carrying the `id` as sent, or `null` when the request had none:
+The first line out is the `ready` event. It lists the spec's tests with their step counts. `test` names the test the session works on, by its `testId`, or "Test 1" for a test without one: `{"event":"ready","tests":[{"steps":1}],"test":"Test 1"}`. After that, each request has an `op` and an optional `id`. Each request gets one response, in order, carrying the `id` as sent, or `null` when the request had none:
 
 - A success is `{"id": 1, "ok": true, "result": …}`.
 - A failure is `{"id": 1, "ok": false, "message": "Couldn't …."}`. The session stays open.
@@ -286,24 +286,26 @@ The first line out is `{"event":"ready"}`. After that, each request has an `op` 
 
 | Op | Request fields | Result |
 |---|---|---|
-| `start` | `surface`: a [`startSurface`](/docs/actions/startsurface) value | `{ "name" }`. The step joins the test. |
+| `start` | `surface`: a [`startSurface`](/docs/actions/startsurface) value, and `add` (default `true`) | `{ "name" }`. The step joins the test. With `"add": false`, the surface starts but the step isn't kept. |
 | `tree` | `surface` and `depth`, both optional | The element tree. `depth` counts levels from the top, so `1` returns the top-level elements without their children. |
 | `query` | `surface` (optional), and at least one of [`find`](/docs/actions/find)'s locator fields: `elementText`, `elementId`, `elementTestId`, `elementAria`, `elementClass`, `selector` | `[{ ref, matches, element }]` |
 | `screenshot` | `surface` (optional) | `{ "path" }`, the absolute path to a PNG. |
 | `suggest` | `ref` | `{ locator, locators, groups }`: the recommended locator, every locator with its rating, and the actions with their steps. |
-| `do` | `step`, and `add` (default `true`) | `{ "status": "PASS", "index", "url", "title" }`. `url` and `title` are where the step left the page, so you can tell whether it navigated. A step on an app surface has neither. With `"add": false`, the step runs but isn't kept, and the result has no `index`. A kept `type` step into a password field also returns `variables`. See [Passwords from an agent](#passwords-from-an-agent). |
-| `steps` | none | The spec so far. |
-| `save` | `spec` (optional) | `{ "output", "steps", "variables" }`. Saves the given spec, or the one built so far. `variables` lists the password variables the test types, or `[]`. |
+| `do` | `step`, `add` (default `true`), and `at` (optional) | `{ "status": "PASS", "index", "url", "title" }`. `url` and `title` are where the step left the page, so you can tell whether it navigated. A step on an app surface has neither. A kept step goes at index `at`. Without `at`, it goes before the next step during a run, or at the end. With `"add": false`, the step runs but isn't kept, and the result has no `index`. A kept `type` step into a password field also returns `variables`. See [Passwords from an agent](#passwords-from-an-agent). |
+| `edit` | `index` and `step` | `{ "index" }`. Replaces the step at `index` without running it. |
+| `remove` | `index` | `{ "steps" }`, the number of steps left. Deletes the step at `index`. |
+| `steps` | none | The spec so far, plus `test`, `next`, `breakpoints`, and `results`, which marks each step that ran as `"pass"` or `"fail"`. See [Open and run a test from an agent](#open-and-run-a-test-from-an-agent). |
+| `save` | `spec` (optional) | `{ "output", "steps", "added", "variables" }`. Saves the given spec, or the one built so far, as JSON or YAML by the file's extension. `added` counts the steps this session added. `variables` lists the password variables the test types, or `[]`. |
 | `close` | none | `{}`. Closes every surface and exits 0. |
 
-`surface` names a surface. Without it, a request reads the surface the last step used. Use `start` for app options that `--app` can't set, such as `args`.
+Step indexes start at 0, unlike the step numbers in the Recorder window. `surface` names a surface. Without it, a request reads the surface the last step used. Use `start` for app options that `--app` can't set, such as `args`.
 
 A `ref` such as `e4` names an element from your latest `tree` or `query`. Each `tree` or `query` numbers elements from `e1` again, on any surface, so use refs from the latest one only. After a step runs or a surface starts, a request that uses an old `ref` gets ``Couldn't find element `e4`: the screen changed. Call `tree` again.`` Query again for a fresh `ref`.
 
 Here's a full session with Character Map. Lines starting with `<` are the agent's requests:
 
 ```text
-{"event":"ready"}
+{"event":"ready","tests":[{"steps":1}],"test":"Test 1"}
 < {"id":1,"op":"query","elementText":"Select"}
 {"id":1,"ok":true,"result":[{"ref":"e4","matches":1,"element":{"ref":"e4","role":"Button","name":"Select","text":"Select","id":"103","testId":null,"bounds":{"x":470,"y":496,"width":113,"height":33}}}]}
 < {"id":2,"op":"suggest","ref":"e4"}
@@ -313,7 +315,7 @@ Here's a full session with Character Map. Lines starting with `<` are the agent'
 < {"id":4,"op":"do","step":{"find":{"elementText":"Missing button","timeout":500}}}
 {"id":4,"ok":false,"message":"Couldn't run the step. Couldn't find an element matching `{\"elementText\":\"Missing button\",\"timeout\":500,\"moveTo\":false}` on the app surface within 500 ms (locator: `//*[@Name=\"Missing button\"]`)."}
 < {"id":5,"op":"save"}
-{"id":5,"ok":true,"result":{"output":"C:\\work\\charmap.spec.json","steps":2,"variables":[]}}
+{"id":5,"ok":true,"result":{"output":"C:\\work\\charmap.spec.json","steps":2,"added":2,"variables":[]}}
 < {"id":6,"op":"close"}
 {"id":6,"ok":true,"result":{}}
 ```
@@ -330,16 +332,49 @@ To send a batch of requests from a file, put one request per line, without the `
 A failed request doesn't stop the batch, so check each response's `ok`. Pipe the file in:
 
 ```bash
-npx doc-detective record --app "C:\Windows\System32\charmap.exe" --stdio --output charmap.spec.json < requests.jsonl
+npx doc-detective inspect --app "C:\Windows\System32\charmap.exe" --stdio --output charmap.spec.json < requests.jsonl
 ```
 
-PowerShell has no `<` redirect, so pipe the file with `Get-Content`. `record` ignores the byte order mark that Windows PowerShell 5.1 adds to piped text:
+PowerShell has no `<` redirect, so pipe the file with `Get-Content`. `inspect` ignores the byte order mark that Windows PowerShell 5.1 adds to piped text:
 
 ```powershell
-Get-Content requests.jsonl | npx doc-detective record --app "C:\Windows\System32\charmap.exe" --stdio --output charmap.spec.json
+Get-Content requests.jsonl | npx doc-detective inspect --app "C:\Windows\System32\charmap.exe" --stdio --output charmap.spec.json
 ```
 
 Closing standard input ends the session the same way `close` does. Only protocol responses go to standard output. Startup problems, such as an existing `--output` file, go to standard error with exit code 2.
+
+### Open and run a test from an agent
+
+With `--input`, an agent opens a spec, then runs, steps through, and extends one of its tests. It works the way the window does in [Open, run, and extend a test](#open-run-and-extend-a-test). Nothing runs when the spec opens, not even the test's opening `goTo` or `startSurface` steps, so the agent chooses what to run. A URL or `--app` opens a page or app without adding a step, because the test has its own.
+
+```bash
+npx doc-detective inspect --input checkout.spec.json --stdio
+```
+
+When the spec has several tests and you don't give `--test`, the `ready` event has `"test": null`. Send `use` first. Until then, `run`, `step`, `seek`, `breakpoints`, `edit`, and `remove` fail, and so do a kept `do` or `start`. The message names the op, such as ``Couldn't run `run`: choose a test first with `use`.``
+
+These ops control the run:
+
+| Op | Request fields | Result |
+|---|---|---|
+| `use` | `test`: a `testId`, or "Test 2" for the second test when it has no `testId` | `{ "steps" }`, the test's steps. Runs nothing. |
+| `run` | `to` (optional) | Runs from the next step until a breakpoint, a failure, or the end. With `to`, it pauses before step `to`. Returns `{ "status", "next", "ran" }`. `status` is `"paused"`, `"failed"`, or `"done"`. `next` is the step that runs next, or `null` after the last one. `ran` lists each step that ran, with its `index`, its `status`, and on a failure, the runner's `message`. On a page, the result also has `url` and `title`. |
+| `step` | none | Runs the next step only. Returns the same fields as `run`. |
+| `seek` | `index` | `{ "next" }`. Makes step `index` the next step, without running anything. `"index": null` ends the run, so the next `run` starts at step 0. |
+| `breakpoints` | `set`: a list of step indexes | `{ "breakpoints" }`. A run pauses before each of these steps. `set` replaces the list, and `[]` clears it. |
+
+A step that fails stays the next step. Fix it with `edit` and send `step` to try it again, or `seek` past it. `run` and `step` don't add the steps they run to the test a second time.
+
+For example, this session runs the opened test to step 3, adds a check there, and runs the rest:
+
+```text
+< {"id":1,"op":"run","to":3}
+< {"id":2,"op":"do","step":{"find":"Order summary"}}
+< {"id":3,"op":"run"}
+< {"id":4,"op":"save"}
+```
+
+The first `run` runs steps 0 to 2 and pauses before step 3. The `find` runs and goes in at index 3, before the next step. The second `run` runs the rest of the test. Without `--output`, `save` overwrites `checkout.spec.json` and keeps the spec's other tests and fields, as [Save the test](#save-the-test) describes. Its result has `"added": 1`.
 
 ### Passwords from an agent
 
