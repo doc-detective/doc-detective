@@ -39,9 +39,9 @@ describe("affected: parseDiff (ADR 01283)", function () {
     assert.deepEqual([...parseDiff(diff, root)], [[abs("src/a.ts"), [[3, 6], [12, 12]]]]);
   });
 
-  it("marks the lines either side of a pure deletion", function () {
+  it("marks the lines either side of a pure deletion, and the deleted lines", function () {
     const diff = ["--- a/x.md", "+++ b/x.md", "@@ -5,2 +4,0 @@", "-a", "-b"].join("\n");
-    assert.deepEqual(parseDiff(diff, root).get(abs("x.md")), [[4, 5]]);
+    assert.deepEqual(parseDiff(diff, root).get(abs("x.md")), [[4, 5], [5, 6]]);
   });
 
   it("treats a deleted file, a new file's old side, and a binary file as whole files", function () {
@@ -328,7 +328,7 @@ describe("affected: findChanges against a real git repository (ADR 01283)", func
   it("diffs committed, unstaged, and untracked changes against the base", function () {
     const out = findChanges({ changed: "main" }, { cwd: dir, env: {} });
     assert.equal(out.base, "main");
-    assert.match(out.mergeBase, /^[0-9a-f]{40}$/);
+    assert.equal(out.mergeBase, git("rev-parse", "main").trim());
     assert.deepEqual(out.files.get(path.join(dir, "a.txt")), [[2, 2]]);
     assert.deepEqual(out.files.get(path.join(dir, "b.txt")), [[1, 1]]);
     assert.equal(out.files.get(path.join(dir, "new.txt")), null);
@@ -433,7 +433,7 @@ describe("affected: runTests end to end (ADR 01283)", function () {
   it("CLI: says nothing was affected, exits 0, and doesn't blame the inputs", function () {
     write("README.txt", "changed\n");
     const cli = path.join(cwd, "bin", "doc-detective.js");
-    const out = spawnSync(process.execPath, [cli, "--changed", "main"], { cwd: dir, encoding: "utf8" });
+    const out = spawnSync(process.execPath, [cli, "--changed", "main"], { cwd: dir, encoding: "utf8", env: { ...process.env, DOC_DETECTIVE_SKIP_AUTO_UPDATE: "1" } });
     const text = out.stdout + out.stderr;
     assert.equal(out.status, 0, text);
     assert.match(text, /Skipped: no specs are affected by 1 changed file since `main`\./);
@@ -445,7 +445,7 @@ describe("affected: runTests end to end (ADR 01283)", function () {
   it("CLI: runs everything when the config file changed", function () {
     write(".doc-detective.json", JSON.stringify({ logLevel: "info" }));
     const cli = path.join(cwd, "bin", "doc-detective.js");
-    const out = spawnSync(process.execPath, [cli, "--changed", "main"], { cwd: dir, encoding: "utf8" });
+    const out = spawnSync(process.execPath, [cli, "--changed", "main"], { cwd: dir, encoding: "utf8", env: { ...process.env, DOC_DETECTIVE_SKIP_AUTO_UPDATE: "1" } });
     fs.rmSync(path.join(dir, ".doc-detective.json"));
     const text = out.stdout + out.stderr;
     assert.equal(out.status, 0, text);
@@ -681,7 +681,7 @@ describe("affected: uncited specs in a run (ADR 01283)", function () {
 
   it("reports uncited specs in `affected.uncited` and warns with the fix", function () {
     const cli = path.join(cwd, "bin", "doc-detective.js");
-    const out = spawnSync(process.execPath, [cli, "--changed", "main", "-o", "r.json"], { cwd: dir, encoding: "utf8", env: { ...process.env, NO_COLOR: "1" } });
+    const out = spawnSync(process.execPath, [cli, "--changed", "main", "-o", "r.json"], { cwd: dir, encoding: "utf8", env: { ...process.env, NO_COLOR: "1", DOC_DETECTIVE_SKIP_AUTO_UPDATE: "1" } });
     const text = out.stdout + out.stderr;
     assert.equal(out.status, 0, text);
     const results = JSON.parse(fs.readFileSync(path.join(dir, "r.json"), "utf8"));
@@ -775,6 +775,84 @@ describe("affected: per-page manifests stay per page (ADR 01283)", function () {
       assert.equal(citationsFor(path.join(dir, "docs", "a.md")).length, 1);
       assert.deepEqual(citationsFor(path.join(dir, "docs", "b.md")), []);
     } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("affected: second review round (ADR 01283)", function () {
+  it("parseDiff keeps a filename's trailing space, dropping only git's tab", function () {
+    const diff = ["--- a/trail.ts \t", "+++ b/trail.ts \t", "@@ -1 +1 @@", "-a", "+b"].join("\n");
+    const files = parseDiff(diff, root);
+    assert.deepEqual([...files.keys()], [abs("trail.ts ")]);
+  });
+
+  it("parseDiff keeps a shrinking hunk's deleted lines, so citations to them match", function () {
+    const diff = ["--- a/src/a.ts", "+++ b/src/a.ts", "@@ -40,31 +39,0 @@", ...Array(31).fill("-x")].join("\n");
+    const ranges = parseDiff(diff, root).get(abs("src/a.ts"));
+    assert.ok(ranges.some(([a, b]) => a <= 50 && b >= 60), JSON.stringify(ranges));
+  });
+
+  it("specDependencies includes the files a mockRequest reads", function () {
+    const spec = {
+      tests: [
+        {
+          steps: [
+            { mockRequest: { response: { bodyPath: abs("fx/a.json") } } },
+            { mockRequest: { responses: [{ bodyPath: abs("fx/b.json") }] } },
+            { mockRequest: { harPath: abs("fx/c.har") } },
+          ],
+        },
+      ],
+    };
+    assert.deepEqual(specDependencies(spec).sort(), [abs("fx/a.json"), abs("fx/b.json"), abs("fx/c.har")].sort());
+  });
+
+  it("resolveBase fails open when origin/HEAD points at a missing branch", function () {
+    const git = (args) => {
+      if (args[0] === "symbolic-ref") return "refs/remotes/origin/main";
+      if (args[0] === "rev-parse" && args[3] === "HEAD^{commit}") return "sha";
+      throw new Error("unknown");
+    };
+    assert.deepEqual(resolveBase({ env: {}, git }), { base: "origin/main", missing: true });
+  });
+
+  it("selects related files outside any git repository", async function () {
+    const dir = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), "dd-affected-nogit-")));
+    const cwd = process.cwd();
+    try {
+      const spec = (id) => JSON.stringify({ specId: id, tests: [{ steps: [{ wait: 1 }] }] });
+      fs.writeFileSync(path.join(dir, "a.spec.json"), spec("a"));
+      fs.writeFileSync(path.join(dir, "b.spec.json"), spec("b"));
+      const { runTests } = await import("../dist/core/index.js");
+      process.chdir(dir);
+      const plan = await runTests({ input: dir, related: ["a.spec.json"], dryRun: true, logLevel: "silent", telemetry: { send: false } });
+      assert.deepEqual(plan.specs.map((s) => s.specId), ["a"]);
+      assert.equal(plan.affected.base, null);
+    } finally {
+      process.chdir(cwd);
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("runs everything when the project .env the CLI loaded changed", async function () {
+    const dir = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), "dd-affected-env-")));
+    const cwd = process.cwd();
+    try {
+      fs.writeFileSync(path.join(dir, "a.spec.json"), JSON.stringify({ specId: "a", tests: [{ steps: [{ wait: 1 }] }] }));
+      fs.writeFileSync(path.join(dir, ".env"), "A=1\n");
+      process.chdir(dir);
+      const { setConfig } = await import("../dist/utils.js");
+      const { setArgs } = await import("../dist/cliOptions.js");
+      const config = await setConfig({ configPath: null, args: setArgs(["node", "x", "--related", ".env", "--dry-run", "-l", "silent"]) });
+      assert.equal(config._envFile, path.join(dir, ".env"));
+      const off = await setConfig({ configPath: null, args: setArgs(["node", "x", "--no-env-file"]) });
+      assert.equal(off._envFile, undefined);
+      const { runTests } = await import("../dist/core/index.js");
+      const plan = await runTests(Object.defineProperties({ input: dir, telemetry: { send: false } }, Object.getOwnPropertyDescriptors(config)));
+      assert.equal(plan.affected.all, "config");
+    } finally {
+      process.chdir(cwd);
       fs.rmSync(dir, { recursive: true, force: true });
     }
   });

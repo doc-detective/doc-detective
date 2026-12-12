@@ -384,12 +384,12 @@ A change reaches a spec through any of these:
 
 - The spec file, or the page that holds its inline tests.
 - A file the spec reads, such as a test's `before` or `after` file or a `loadVariables` file.
-- An OpenAPI description, a reference image for a screenshot, or a file the spec pulls steps from with `includeSteps`.
+- An OpenAPI description, a reference image for a screenshot, a file a `mockRequest` step serves, or a file the spec pulls steps from with `includeSteps`.
 - Source code that its page cites, through a [manni citation](https://hawkeyexl.github.io/manni/). When a change touches the cited lines, every spec on the citing page runs. Citations can live in the page's frontmatter or in a sidecar manifest that `manni.config.yaml` declares. A citation with no `lines` matches any change to its file. See [Link tests to the code they cover](/docs/ci/citations) for what to cite, and how to find tests that need a citation.
 
 Some changes run every spec instead, with a line that says why:
 
-- The config file changed.
+- The config file changed, or the project `.env` file the CLI loads.
 - The change reached a `beforeAll` or `afterAll` spec.
 - The base isn't in the clone, such as a shallow checkout without `fetch-depth: 0`, or the folder isn't a git repository. You get a warning that names the fix.
 

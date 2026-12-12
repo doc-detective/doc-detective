@@ -124,11 +124,23 @@
     },
     {
       "testId": "related-files",
-      "description": "`--related` with files selects by those files.",
+      "description": "`--related` with files selects by those files, outside any git repository.",
       "steps": [
         {
           "runShell": {
             "command": "node test/core-artifacts/cli/affected.cjs related-files",
+            "workingDirectory": "../../.."
+          }
+        }
+      ]
+    },
+    {
+      "testId": "reference-image",
+      "description": "A changed reference image selects the spec whose screenshot compares to it, in a dry run.",
+      "steps": [
+        {
+          "runShell": {
+            "command": "node test/core-artifacts/cli/affected.cjs reference-image",
             "workingDirectory": "../../.."
           }
         }

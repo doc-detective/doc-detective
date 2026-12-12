@@ -167,14 +167,45 @@ const cases = {
     check(/Skipped: no specs are affected by 1 changed file since `main`\./.test(r.out), `nothing: no skip line: ${r.out}`);
     check(!/No tests found here/.test(r.out), `nothing: blamed the inputs: ${r.out}`);
   },
-  // `--related` with files: those files, no git needed for them.
+  // `--related` with files: those files, outside any git repository.
   "related-files"() {
-    const dir = setup("related-files");
-    const r = cli(dir, ["--related", "docs/plain.spec.json,shared/vars.env"]);
-    check(r.status === 0, `related-files: exited ${r.status}: ${r.out}`);
-    check(same(ids(r.results), ["plain", "with-env", "docs/secret.md"]), `related-files: ran ${ids(r.results)}`);
-    check(r.results?.affected?.base === null, `related-files: base is ${r.results?.affected?.base}`);
-    check(/for 2 related files\./.test(r.out), `related-files: no related line: ${r.out}`);
+    const parent = fs.mkdtempSync(path.join(os.tmpdir(), "dd-fixture-affected-"));
+    try {
+      const dir = path.join(parent, "plain");
+      fs.mkdirSync(dir);
+      write(dir, BASE);
+      const r = cli(dir, ["--related", "docs/plain.spec.json,shared/vars.env"]);
+      check(r.status === 0, `related-files: exited ${r.status}: ${r.out}`);
+      check(same(ids(r.results), ["plain", "with-env", "docs/secret.md"]), `related-files: ran ${ids(r.results)}`);
+      check(r.results?.affected?.base === null, `related-files: base is ${r.results?.affected?.base}`);
+      check(/for 2 related files\./.test(r.out), `related-files: no related line: ${r.out}`);
+    } finally {
+      fs.rmSync(parent, { recursive: true, force: true });
+    }
+  },
+  // A changed reference image selects the spec whose screenshot compares to it.
+  // A dry run plans the selection, so no browser is needed.
+  "reference-image"() {
+    const dir = setup("reference-image");
+    const shot = JSON.stringify({ specId: "shot", tests: [{ steps: [{ goTo: "http://localhost:8092" }, { screenshot: { path: "../shared/ref.png" } }] }] });
+    write(dir, { "docs/shot.spec.json": shot, "shared/ref.png": "old" });
+    execFileSync("git", ["add", "."], { cwd: dir });
+    execFileSync("git", ["commit", "-q", "-m", "add shot"], { cwd: dir });
+    execFileSync("git", ["branch", "-q", "-f", "main"], { cwd: dir });
+    write(dir, { "shared/ref.png": "new" });
+    const r = spawnSync(process.execPath, [CLI, "--changed", "main", "--dry-run", "-c", "config.json"], {
+      cwd: dir,
+      encoding: "utf8",
+      env: { ...process.env, NO_COLOR: "1", GITHUB_BASE_REF: "" },
+    });
+    check(r.status === 0, `reference-image: exited ${r.status}: ${r.stderr}`);
+    let plan = null;
+    try {
+      plan = JSON.parse(r.stdout);
+    } catch {
+      check(false, `reference-image: stdout isn't JSON: ${r.stdout}`);
+    }
+    check(same(ids(plan), ["shot", "docs/secret.md"]), `reference-image: planned ${ids(plan)}`);
   },
   // Bare `--related` finds the changes as bare `--changed` does: here, with no
   // pull request and no remote, uncommitted changes against HEAD.

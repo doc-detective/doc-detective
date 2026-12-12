@@ -105,7 +105,8 @@ minutes. It can replace G later behind the same interface.
      `git diff --name-status`, so a file with no hunks counts too, such as a pure rename, a mode
      change, or an empty file. Each file then carries its changed line ranges, read from
      `git diff -U0` on the new side. A pure deletion marks the lines on either side of where it
-     was. If git can't return the patch, for example because it's too large, every changed file
+     was. A hunk that removes more lines than it adds also keeps its old-side lines, so a citation
+     still pinned to deleted lines matches. If git can't return the patch, for example because it's too large, every changed file
      matches whole. Files in `.doc-detective/` folders are left out. They hold a run's own output,
      and detection never reads them.
    * **`related`.** The listed files, resolved relative to the working directory. They carry no line
@@ -116,8 +117,9 @@ minutes. It can replace G later behind the same interface.
    of these that applies wins:
    1. GitHub Actions on a pull request (`GITHUB_BASE_REF` is set): `origin/$GITHUB_BASE_REF`.
    2. GitLab merge request pipelines (`CI_MERGE_REQUEST_DIFF_BASE_SHA` is set): that commit.
-   3. Otherwise: the remote's default branch, from `refs/remotes/origin/HEAD`.
-   4. Otherwise, as on a branch-less clone: `HEAD`, so only uncommitted changes count.
+   3. Otherwise: the remote's default branch, from `refs/remotes/origin/HEAD`. If that branch
+      isn't fetched, the base is missing, as for a pull request's base.
+   4. Otherwise, with no default branch to find: `HEAD`, so only uncommitted changes count.
 
    With `changed: "<ref>"`, that ref is the base, and nothing is detected.
 
@@ -126,6 +128,7 @@ minutes. It can replace G later behind the same interface.
    * the `before` and `after` files of any of its tests;
    * its `loadVariables` env files;
    * its OpenAPI `descriptionPath` files;
+   * the `bodyPath` and `harPath` files its `mockRequest` steps serve;
    * reference images that its screenshot steps compare against;
    * every file in its `includeSteps` chain, outer files as well as inner ones.
 
@@ -149,7 +152,7 @@ minutes. It can replace G later behind the same interface.
 
 6. **Run everything instead.** Any of these makes the run select every spec, and say why:
    * the config file the run loaded is in the changed set, or the env file its `loadVariables`
-     names;
+     names, or the project `.env` the CLI loaded;
    * a `beforeAll` or `afterAll` spec is affected, through a file or a citation on its page,
      since setup reaches every test. An encrypted citation on a setup page counts as affected,
      as it does on a main page.
@@ -401,14 +404,14 @@ gains the optional `affected` object. No new exports.
   * the config file;
   * a setup spec;
   * nothing affected;
-  * `--related` with files, and bare;
+  * `--related` with files outside git, and bare;
+  * a changed reference image, in a dry run;
   * a missing pull request base, and no git repository;
   * a named ref that doesn't exist;
   * `--changed` with `--shard`;
   * `--dry-run`.
 
-  The `specDependencies` unit test covers a reference image and an `includeSteps` file. A fixture for
-  them needs a browser or a second spec file, and adds no coverage of the selection.
+  A `runTests` unit test covers a nested `includeSteps` chain through real files.
 
 ### Docs impact
 

@@ -113,6 +113,7 @@ async function runTestsAndReport(config: any, options: any) {
   // The config file the caller loaded, read before any merge drops it: a
   // change to it runs every spec (ADR 01283).
   const configFile: string | undefined = config?._configFile;
+  const envFile: string | undefined = config?._envFile;
   // An earlier run's public list and hint names don't carry over (ADR 01178).
   beginRunMasking();
 
@@ -211,9 +212,10 @@ async function runTestsAndReport(config: any, options: any) {
 
   // Affected selection narrows the filtered specs before sharding, so every
   // shard deals from the same list (ADR 01283). A change to the config file,
-  // or to the env file its `loadVariables` names, runs everything.
+  // to the project `.env` the CLI loaded, or to the env file its
+  // `loadVariables` names, runs everything.
   const runConfig = resolvedTests.config;
-  const configFiles = [configFile, typeof runConfig?.loadVariables === "string" ? path.resolve(runConfig.loadVariables) : undefined];
+  const configFiles = [configFile, envFile, typeof runConfig?.loadVariables === "string" ? path.resolve(runConfig.loadVariables) : undefined];
   const affected: AffectedResult | undefined = affectedSpecs(
     selectSpecsForRun(resolvedTests.specs, runConfig),
     runConfig,

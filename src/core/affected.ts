@@ -21,7 +21,8 @@ const norm = (file: string) => {
 
 // A diff path: unquoted, without its `a/` or `b/` prefix. null for /dev/null.
 function diffPath(raw: string): string | null {
-  let value = raw.trim();
+  // Git ends a name holding a space with a tab. Any other whitespace is the name's.
+  let value = raw.replace(/	$/, "");
   if (value.startsWith('"')) {
     try {
       value = JSON.parse(value);
@@ -70,14 +71,17 @@ export function parseDiff(text: string, root: string): Changes {
       else if (!files.has(path.join(root, current))) files.set(path.join(root, current), []);
     } else if ((match = /^Binary files (.+) and (.+) differ$/.exec(line))) {
       whole(diffPath(match[2]) ?? diffPath(match[1]));
-    } else if ((match = /^@@ -\d+(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/.exec(line))) {
-      oldLeft = match[1] === undefined ? 1 : Number(match[1]);
-      newLeft = match[3] === undefined ? 1 : Number(match[3]);
+    } else if ((match = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/.exec(line))) {
+      oldLeft = match[2] === undefined ? 1 : Number(match[2]);
+      newLeft = match[4] === undefined ? 1 : Number(match[4]);
       const ranges = current ? files.get(path.join(root, current)) : undefined;
       if (!ranges) continue;
-      const start = Number(match[2]);
+      const start = Number(match[3]);
       const count = newLeft;
       ranges.push(count === 0 ? [Math.max(1, start), start + 1] : [start, start + count - 1]);
+      // A hunk that shrinks the file also keeps its old lines, so a citation
+      // still pinned to deleted lines matches. More may run; none is missed.
+      if (oldLeft > count) ranges.push([Number(match[1]), Number(match[1]) + oldLeft - 1]);
     }
   }
   for (const [file, ranges] of files) if (ranges?.length === 0) files.set(file, null);
@@ -93,7 +97,7 @@ export function parseLineRange(lines: unknown): Range | null {
 
 // Keys whose string value is a file a resolved spec reads. Resolution makes
 // them absolute; a URL or a relative value isn't tracked.
-const PATH_KEYS = new Set(["_specFile", "contentPath", "before", "after", "loadVariables", "descriptionPath", "screenshot"]);
+const PATH_KEYS = new Set(["_specFile", "contentPath", "before", "after", "loadVariables", "descriptionPath", "screenshot", "bodyPath", "harPath"]);
 
 // Every file a resolved spec reads (ADR 01283, behavior 4).
 export function specDependencies(spec: any): string[] {
@@ -142,7 +146,8 @@ export function resolveBase({ ref, env, git }: { ref?: string; env: NodeJS.Proce
     } catch {
       candidate = undefined;
     }
-    if (!candidate || !has(candidate)) candidate = "HEAD";
+    // A default branch that was found but isn't fetched fails open, below.
+    if (!candidate) candidate = "HEAD";
   }
   return has(candidate) ? { base: candidate } : { base: candidate, missing: true };
 }
