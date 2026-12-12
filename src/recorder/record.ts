@@ -427,10 +427,11 @@ async function recordApp(args: RecordArgv & { app: string }, output: string, dep
       stopped = true;
     });
     // With a URL too, Chrome's page records as it does without `--app`. Its
-    // first page load is the session's own goTo.
+    // first page load is the session's own goTo. Its locators are re-checked
+    // with Chrome's own driver, as `checkLocators` needs the runner's find.
     let firstPage = true;
     const takePage = async () => {
-      for (const event of await drainPage({ execute: (script: string) => engine.execute(script, "chrome") })) {
+      for (const event of await drainPage(engine.driver("chrome"))) {
         if (event.type === "navigate" && firstPage) {
           firstPage = false;
           continue;
@@ -473,6 +474,10 @@ async function recordApp(args: RecordArgv & { app: string }, output: string, dep
     await converting;
     trace({ events });
 
+    // Steps added with run and add reach the session only through the
+    // Recorder window, whose draft keeps every step in order. Without that
+    // draft, the session holds only its setup (goTo, startSurface), which ran
+    // before recording, so it goes first.
     const kept = await session.handle({ op: "steps" });
     const spec = editorSpec ||
       editor?.draft() || { tests: [{ steps: [...(kept.ok ? kept.result.tests[0].steps : []), ...eventsToSteps(events)] }] };

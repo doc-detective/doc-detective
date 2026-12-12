@@ -126,6 +126,22 @@ describe("recorder extension build", function () {
     assert.deepEqual((await bg.send({ type: "dd-get" })).events, [{ type: "click" }]);
   });
 
+  it("doesn't roll back a later Start on another tab when an earlier Start fails", async function () {
+    const bg = loadBackground({
+      // Tab 7's page answers late, with no recorder; tab 9's answers at once.
+      tabMessage: async (tabId) => {
+        if (tabId !== 7) return { ok: true };
+        await new Promise((r) => setTimeout(r, 20));
+        throw new Error("Receiving end does not exist.");
+      },
+    });
+    const first = bg.send({ type: "dd-start", tabId: 7 });
+    await new Promise((r) => setTimeout(r, 5));
+    assert.deepEqual(await bg.send({ type: "dd-start", tabId: 9 }, 9), {});
+    assert.ok((await first).error);
+    assert.equal(bg.store().tabId, 9);
+  });
+
   it("answers dd-status after pending writes, so a page loading during Stop doesn't restart capture", async function () {
     let release;
     const gate = new Promise((r) => (release = r));
@@ -342,6 +358,7 @@ describe("recorder extension build", function () {
     // the transport shim, then the recorder globals, then the host module.
     // Walk the opening tags rather than match whole elements, so no end-tag
     // spelling can hide inline code: anything after `>` up to the next tag is the body.
+    // The search runs on `html.toLowerCase()`, so `<script` covers every case variant.
     const lower = html.toLowerCase();
     const srcs = [];
     for (let i = lower.indexOf("<script"); i !== -1; i = lower.indexOf("<script", i + 1)) {

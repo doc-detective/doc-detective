@@ -44,8 +44,8 @@ chrome.runtime.onMessage.addListener((message, sender, reply) => {
           .sendMessage(message.tabId, { type: "dd-start" })
           .then((r) => Boolean(r && r.ok), () => false);
         if (ok) return {};
-        // Put the last recording back.
-        await update(() => ({ tabId: null, events: previous }));
+        // Put the last recording back, unless a later Start has taken over.
+        await update((s) => (s.tabId === message.tabId ? { tabId: null, events: previous } : {}));
         return { error: "Couldn't start recording on this page. Reload the page, then click Start recording again." };
       }
       case "dd-stop": {
