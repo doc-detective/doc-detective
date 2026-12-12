@@ -1022,6 +1022,13 @@ describe("inspect command", function () {
         assert.match(d.state.err, /^Recording\. Click and type in Chrome/);
       });
 
+      it("records no goTo for Chrome's blank page", async function () {
+        const input = write("checkout.spec.json", JSON.stringify({ tests: [CHECKOUT.tests[0]] }));
+        const { runner, ran } = afterRuns([{ type: "navigate", url: "about:blank" }, EVENTS[1]], 3);
+        assert.equal(await runRecording({ input, output: input, yes: true }, terminal(runner, ran)), 0);
+        assert.deepEqual(JSON.parse(fs.readFileSync(input, "utf8")).tests[0].steps.slice(3), [{ click: { elementText: "Go" } }]);
+      });
+
       it("navigates to a URL given with --input first, without adding a goTo step, and reports `added` in --json", async function () {
         const input = write("checkout.spec.json", JSON.stringify({ tests: [CHECKOUT.tests[0]] }));
         const { runner, ran } = afterRuns(EVENTS, 3);

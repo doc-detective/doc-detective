@@ -277,6 +277,8 @@ async function recordPage(args: RecordArgv, output: string, deps: RecordDeps, op
     let skipNavigate = !!(opened && args.url);
     const take = (batch: any[]) => {
       if (muted) return;
+      // Chrome's blank page, where `--input` with no URL starts, is no step.
+      batch = batch.filter((e) => !(e?.type === "navigate" && /^about:/.test(e.url)));
       const at = skipNavigate ? batch.findIndex((e) => e?.type === "navigate") : -1;
       if (at >= 0) {
         skipNavigate = false;
