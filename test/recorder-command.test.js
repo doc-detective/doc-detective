@@ -550,6 +550,50 @@ describe("record command", function () {
       assert.match(d.state.err, /^Recording\. Click and type in Chrome, and edit the test in the Recorder window\. Save there, or press Enter here, to finish\.\n/);
     });
 
+    it("runs a step for the Recorder window on the page, without recording what it does (ADR 01282)", async function () {
+      const runner = windowRunner([[EVENTS[1]]]);
+      // The run's own click shows up in the page's buffer, as a real click would.
+      let runClick = null;
+      const execute = runner.execute;
+      runner.execute = async (script) => {
+        if (runClick && script.startsWith("return window.__ddRecorder ?")) return [runClick, (runClick = null)][0];
+        return execute(script);
+      };
+      let resolveSaved;
+      const editor = fakeEditor({ saved: new Promise((r) => (resolveSaved = r)) });
+      const ran = [];
+      let results;
+      const d = deps(runner, {
+        interactive: true,
+        waitForStop: () => new Promise(() => {}),
+        startEditor: async ({ run }) => {
+          setTimeout(async () => {
+            results = [await run({ click: "Run" }), await run({ click: "Fails" }), await run({ click: { button: "sideways" } })];
+            resolveSaved(SPEC);
+          }, 30);
+          return editor;
+        },
+      });
+      const getRunner = d.getRunner;
+      d.getRunner = async (o) => ({
+        ...(await getRunner(o)),
+        runStep: async ({ step, driver }) => {
+          assert.equal(driver, runner);
+          ran.push(step);
+          runClick = [{ type: "click", locator: { elementText: "Run" } }];
+          return step.click === "Run" ? { status: "PASS" } : { status: "FAIL", description: "Couldn't find element `Fails`" };
+        },
+      });
+      await runRecording({ url: "http://a/", output: path.join(dir, "o.json") }, d);
+      assert.deepEqual(ran.map((s) => s.click), ["Run", "Fails"]);
+      assert.deepEqual(results[0], { ok: true });
+      assert.deepEqual(results[1], { ok: false, message: "Couldn't run the step. Couldn't find element `Fails`." });
+      assert.equal(results[2].ok, false);
+      assert.match(results[2].message, /^Couldn't run the step: it isn't valid\./);
+      // The run's own click isn't recorded; the user's click before it is.
+      assert.deepEqual(editor.events, [EVENTS[1]]);
+    });
+
     it("hands recorded events to the editor and forwards its pick requests to the page", async function () {
       const runner = windowRunner();
       const editor = fakeEditor({ draft: SPEC, picks: 1 });

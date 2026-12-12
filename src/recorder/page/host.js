@@ -1,4 +1,5 @@
-// The recorder page (ADR 01270): hosts <dd-test-editor> and the inspector.
+// The recorder page (ADRs 01270, 01282): one column with <dd-test-editor>, the
+// step being recorded, and an element panel that slides up after a pick.
 // Talks to the CLI's local server; the browser extension supplies its own
 // transport as `window.ddRecorderApi(path, body)` before this script runs.
 // `eventsToSteps`, `suggestUses`, and `actionsFor` come from /recorder.js.
@@ -29,25 +30,25 @@ const api =
   });
 
 const editor = document.querySelector("dd-test-editor");
-const status = (text, error = false) => {
-  $("status").textContent = text;
-  $("status").classList.toggle("error", error);
-};
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 
-// Tabs.
-const show = (tab) => {
-  for (const [id, panel] of [["tabSteps", "steps"], ["tabInspect", "inspect"]]) {
-    $(id).setAttribute("aria-selected", String(id === tab));
-    $(panel).hidden = id !== tab;
-  }
+// The footer: a message or error in place of the tip, which says how steps arrive.
+let message = "";
+let messageIsError = false;
+const status = (text, error = false) => {
+  message = text;
+  messageIsError = error;
+  showStatus();
 };
-$("tabSteps").onclick = () => show("tabSteps");
-$("tabInspect").onclick = () => show("tabInspect");
+function showStatus() {
+  const tip = mode === "inspect" ? "Use the app to add steps." : "Click and type in Chrome to add steps.";
+  $("status").textContent = message || tip;
+  $("status").classList.toggle("error", !!message && messageIsError);
+}
 
 // Recorded steps. The last recorded step can still grow (typing), so it's
 // held back until the next one arrives, and added at save. Meanwhile it
-// shows below the steps, marked in progress (ADR 01277).
+// shows as the list's last row, recording (ADRs 01277, 01282).
 let added = 0;
 let pending = null;
 let url = "";
@@ -57,9 +58,11 @@ const fullSpec = () => {
   if (pending) spec.tests[0].steps.push(pending);
   return spec;
 };
+const stepCount = () => (editor.spec.tests || []).reduce((n, t) => n + (t.steps || []).length, 0);
 const showPending = () => {
-  $("pending").hidden = !pending;
-  $("pending").textContent = pending ? `In progress: ${describeStep(pending)}` : "";
+  $("recordingRow").hidden = !pending;
+  $("pending").textContent = pending ? describeStep(pending) : "";
+  $("pendingN").textContent = String(stepCount() + 1);
 };
 const flushPending = () => {
   if (pending) {
@@ -70,10 +73,51 @@ const flushPending = () => {
   showPending();
 };
 
+// Header: a red dot while recording, grey while a step runs, none once stopped.
+let recording = true;
+let busy = 0;
+function showHeader() {
+  $("recDot").hidden = !recording && !busy;
+  $("recDot").classList.toggle("paused", busy > 0);
+  $("mode").textContent = busy ? "Paused" : recording ? "Recording" : "Stopped";
+  let where = surface?.name || "";
+  if (mode !== "inspect" && url) {
+    try {
+      where = new URL(url).host || url;
+    } catch {
+      where = url;
+    }
+  }
+  $("where").textContent = where;
+}
+async function paused(work) {
+  busy++;
+  showHeader();
+  try {
+    return await work();
+  } finally {
+    busy--;
+    showHeader();
+  }
+}
+
+// Footer: the step count and the variables the test uses.
+function showFooter() {
+  const n = stepCount();
+  $("count").textContent = `${n} step${n === 1 ? "" : "s"}`;
+  const spec = fullSpec();
+  const names = [...new Set([...JSON.stringify(spec).matchAll(/\$[A-Z_][A-Z0-9_]*\b(?!\$)/g)].map((m) => m[0]))];
+  $("vars").innerHTML = names.length ? `Variables: ${names.map((v) => `<code>${esc(v)}</code>`).join(", ")}` : "";
+  // The password variables the test types (ADR 01272) say where to set them.
+  $("vars").title = variablesNotice(passwordVariables(spec));
+  showPending();
+}
+
 // Inspect mode (ADR 01271): `record --app` serves the window. Each
 // surface shows a screenshot and its element tree; picks come from those, and
 // every action runs through the session's `do` before it's added.
 let mode = "record";
+let canRun = false; // `record <url>` runs steps on the page; the extension can't.
 let surfaces = [];
 let surface = null; // The selected surface: { name, kind, platform }.
 let nodes = [];
@@ -85,7 +129,7 @@ const inspect = async (body) => {
 
 function renderSurfaces() {
   $("surfaces").innerHTML = surfaces
-    .map((s) => `<button class="plain" data-name="${esc(s.name)}" aria-pressed="${s.name === surface?.name}">${esc(s.name)} <span class="muted">${s.kind === "app" ? "app" : "page"}</span></button>`)
+    .map((s) => `<button class="btn quiet" data-name="${esc(s.name)}" aria-pressed="${s.name === surface?.name}">${esc(s.name)} <span class="muted">${s.kind === "app" ? "app" : "page"}</span></button>`)
     .join("");
   for (const b of $("surfaces").querySelectorAll("button")) b.onclick = () => selectSurface(surfaces.find((s) => s.name === b.dataset.name));
 }
@@ -93,6 +137,7 @@ function renderSurfaces() {
 function selectSurface(s) {
   surface = s;
   renderSurfaces();
+  showHeader();
   refresh();
 }
 
@@ -187,35 +232,21 @@ function syncSurfaceTags(kept) {
   if (changed) editor.spec = spec;
 }
 
-async function runAndAdd(action) {
-  flushPending(); // A recorded step that came first stays first.
-  $("add").disabled = true;
-  status(`Running: ${action.title}.`);
-  try {
-    const { index } = await inspect({ op: "do", step: onSurface(structuredClone(action.step)) });
-    const spec = await inspect({ op: "steps" });
-    editor.addStep(spec.tests[0].steps[index], 0, { open: false });
-    syncSurfaceTags(spec.tests[0].steps);
-    status(`Added: ${action.title}.`);
-    element = locator = target = chosen = null;
-    render();
-  } catch (err) {
-    status(err.message, true);
-    if ($("add")) $("add").disabled = false;
-    if (err.stopped) return; // The session is gone: keep "Recording stopped." showing.
-  }
-  // The step ran, or tried to, so the screen may have changed.
-  await refresh();
-}
-
-// Picks: from the editor's "Pick on the page", or the inspector.
+// Picks: from the editor's "Pick on the page", or Pick element.
 let pickFor = null; // { resolve } while the editor waits for a locator.
+const showPickWaiting = (on) => $("pick").setAttribute("aria-pressed", String(on));
 const requestPick = async () => {
   if (mode === "inspect") {
-    show("tabInspect");
+    openPanel();
     return status("Click an element in the screenshot, or pick one from the list.");
   }
-  await api("/api/pick", {});
+  showPickWaiting(true);
+  try {
+    await api("/api/pick", {});
+  } catch (err) {
+    showPickWaiting(false);
+    throw err;
+  }
   status("Click an element on the page. Escape cancels.");
 };
 editor.addEventListener("pickrequest", (e) => {
@@ -227,14 +258,8 @@ let draftTimer;
 editor.addEventListener("change", () => {
   clearTimeout(draftTimer);
   draftTimer = setTimeout(() => saved || api("/api/draft", fullSpec()).catch(() => {}), 300);
+  showFooter();
 });
-
-// The password variables the test types (ADR 01272), beside Save.
-let recording = false;
-function showVariables() {
-  $("vars").textContent = variablesNotice(passwordVariables(fullSpec())).replace(/\. .*$/, ".");
-}
-editor.addEventListener("change", showVariables);
 
 // Set once the save lands: the server closes, so polling and saving stop.
 let saved = false;
@@ -246,11 +271,11 @@ async function poll() {
     // Fetch only the new events; convert them all, since typing can span polls.
     const state = await api(`/api/state?since=${events.length}`);
     events.push(...state.events);
+    canRun = !!state.run;
     if (state.mode === "inspect" && mode !== "inspect") {
       mode = "inspect";
       $("surfaceBox").hidden = false;
-      $("pick").hidden = $("pickHint").hidden = true;
-      show("tabInspect");
+      openPanel();
       // Start from what the session kept, such as the `--app` surface's `startSurface`.
       editor.spec = await inspect({ op: "steps" });
     }
@@ -267,7 +292,6 @@ async function poll() {
     const steps = eventsToSteps(events);
     while (added < steps.length - 1) editor.addStep(steps[added++], 0, { open: false });
     pending = steps.length > added ? steps[steps.length - 1] : null;
-    showPending();
     // A recorded step means the app's screen changed: once events settle, read it again.
     if (mode === "inspect" && state.events.length) {
       clearTimeout(treeTimer);
@@ -277,12 +301,15 @@ async function poll() {
       lastPick = state.pick.id;
       onPick(state.pick.element);
     }
-    $("recDot").hidden = !state.recording;
     recording = state.recording;
-    showVariables();
+    showHeader();
+    showStatus();
+    showFooter();
+    renderFoot();
   } catch (err) {
     if (err.stopped && !saved) {
-      $("recDot").hidden = true;
+      recording = false;
+      showHeader();
       return status(err.message);
     }
     if (!saved) status(err.message, true);
@@ -290,7 +317,8 @@ async function poll() {
   if (!saved) setTimeout(poll, 500);
 }
 
-// Inspector.
+// The element panel (ADR 01282).
+let panelOpen = false;
 let element = null;
 let locator = null;
 let locators = []; // The picked element's suggestions, best first.
@@ -298,8 +326,43 @@ let target = null;
 let waitingForTarget = false;
 let chosen = null;
 
+// How each locator kind reads, for browser pages and app surfaces.
+const KINDS = {
+  testId: "Test ID", id: "ID", text: "Text", aria: "Label", name: "Field name", class: "Class", css: "CSS",
+  elementId: "ID", elementText: "Text", elementAria: "Label", accessibilityId: "Accessibility ID", xpath: "XPath",
+};
+// The common actions, as chips. Every other action is under More actions.
+const CHIPS = [
+  ["click", "Click"],
+  ["find", "Check it's on the page"],
+  ["findText", "Check its text"],
+  ["screenshot", "Screenshot it"],
+  ["outline", "Highlight"],
+  ["type", "Type"],
+];
+const nameOf = (action) => CHIPS.find(([id]) => id === action.id)?.[1] || action.title;
+
+function openPanel() {
+  panelOpen = true;
+  render();
+}
+function closePanel() {
+  panelOpen = false;
+  element = locator = target = chosen = null;
+  waitingForTarget = false;
+  showPickWaiting(false);
+  $("more").hidden = true;
+  render();
+}
+$("closePanel").onclick = closePanel;
+$("pickAgain").onclick = () => requestPick().catch((err) => status(err.message, true));
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && (panelOpen || $("pick").getAttribute("aria-pressed") === "true")) closePanel();
+});
+
 function onPick(picked) {
   status("");
+  showPickWaiting(false);
   const suggested = suggestUses(picked);
   const best = suggested.locator;
   if (pickFor) {
@@ -316,29 +379,40 @@ function onPick(picked) {
     locator = best;
     locators = suggested.locators;
     target = null;
+    chosen = null;
   }
-  show("tabInspect");
+  panelOpen = true;
   render();
 }
 
 $("pick").onclick = () => requestPick().catch((err) => status(err.message, true));
 $("search").oninput = () => renderActions();
 
+const groupsNow = () => actionsFor(element, locator, { url, target: target || undefined, surface: surface?.kind });
+const actionNamed = (groups, id) => groups.flatMap((g) => g.actions).find((a) => a.id === id);
+
 function render() {
-  if (!element) {
-    $("element").innerHTML = "";
-    $("ways").innerHTML = "";
-  } else {
-    const label = element.text ? ` “${esc(element.text.slice(0, 60))}”` : "";
-    $("element").innerHTML = `<p><code>&lt;${esc(element.tag || element.role)}&gt;</code>${label}</p>`;
+  $("panel").hidden = !panelOpen;
+  document.body.classList.toggle("panel-open", panelOpen);
+  $("element").innerHTML = element
+    ? `${element.text ? `“${esc(element.text.slice(0, 60))}” ` : ""}<code>${esc(element.tag || element.role || "element")}</code>`
+    : "";
+  $("element").parentElement.hidden = !element;
+  $("pickAgain").hidden = !element;
+  $("ways").hidden = !element;
+  if (element) {
     $("ways").innerHTML =
-      `<h2>Ways to find it</h2>` +
+      `<legend class="label">Find it by</legend>` +
       locators
-        .map(
-          (l, i) => `<label class="loc"><input type="radio" name="loc" value="${i}" ${JSON.stringify(l.locator) === JSON.stringify(locator) ? "checked" : ""}>
-            <code>${esc(JSON.stringify(l.locator))}</code><span class="badge ${esc(l.rating)}">${esc(l.rating)}</span>
-            <span class="note muted">${esc(l.note)}</span></label>`
-        )
+        .map((l, i) => {
+          const value = Object.values(l.locator)[0];
+          // ADR 01282 words the match count shorter than suggestUses does.
+          const note = l.note.replace(/ Matches (\d+) elements, so Doc Detective uses the first\.$/, " $1 match; uses the first.");
+          return `<label class="loc"><input type="radio" name="loc" value="${i}" ${JSON.stringify(l.locator) === JSON.stringify(locator) ? "checked" : ""}>
+            <span class="way"><b>${esc(KINDS[l.kind] || l.kind)}</b> <code>${esc(typeof value === "string" ? value : JSON.stringify(value))}</code></span>
+            <span class="rating ${esc(l.rating)}">${esc(l.rating)}</span>
+            <span class="note">${esc(note)}</span></label>`;
+        })
         .join("");
     $("ways").onchange = (e) => {
       locator = locators[Number(e.target.value)].locator;
@@ -349,23 +423,41 @@ function render() {
 }
 
 function renderActions() {
-  const q = $("search").value.trim().toLowerCase();
-  const groups = actionsFor(element, locator, { url, target: target || undefined, surface: surface?.kind });
-  $("actions").innerHTML = groups
-    .map((g) => {
-      const rows = g.actions.filter((a) => !q || `${a.title} ${a.action} ${a.why}`.toLowerCase().includes(q));
-      if (!rows.length) return "";
-      return `<h2>${esc(g.name)}</h2>` + rows
-        .map(
-          (a) => `<button class="action" data-id="${esc(a.id)}" ${a.unavailable ? "disabled" : ""} aria-pressed="${chosen === a.id}">
-            ${a.recommended ? '<span class="star" title="Recommended">★</span> ' : ""}${esc(a.title)} <code class="muted">${esc(a.action)}</code>
-            <span class="why">${esc(a.unavailable || a.why)}</span></button>`
-        )
-        .join("");
-    })
-    .join("");
-  for (const b of $("actions").querySelectorAll(".action")) b.onclick = () => choose(b.dataset.id);
-  renderChosen(groups.flatMap((g) => g.actions).find((a) => a.id === chosen));
+  const groups = groupsNow();
+  if (element && !chosen) {
+    // A text field suggests typing into it; anything else, clicking it.
+    chosen = ["type", "click", "find"].find((id) => actionNamed(groups, id)?.step) || null;
+  }
+  // Chips: the common actions that fit the element.
+  const chips = element ? CHIPS.filter(([id]) => actionNamed(groups, id) && !actionNamed(groups, id).unavailable) : [];
+  $("chips").innerHTML =
+    chips.map(([id, label]) => `<button class="chip" data-id="${id}" aria-pressed="${chosen === id}">${esc(label)}</button>`).join("") +
+    `<button class="chip" id="moreActions" aria-expanded="${!$("more").hidden}">More actions…</button>`;
+  for (const b of $("chips").querySelectorAll(".chip[data-id]")) b.onclick = () => choose(b.dataset.id);
+  $("moreActions").onclick = () => {
+    $("more").hidden = !$("more").hidden;
+    renderActions();
+    if (!$("more").hidden) $("search").focus();
+  };
+  // More actions: every action and variant, unfit ones disabled with their reason.
+  if (!$("more").hidden) {
+    const q = $("search").value.trim().toLowerCase();
+    $("actions").innerHTML = groups
+      .map((g) => {
+        const rows = g.actions.filter((a) => !q || `${a.title} ${a.action}`.toLowerCase().includes(q));
+        if (!rows.length) return "";
+        return `<h3 class="label">${esc(g.name)}</h3>` + rows
+          .map(
+            (a) => `<button class="action" data-id="${esc(a.id)}" ${a.unavailable ? "disabled" : ""} aria-pressed="${chosen === a.id}">
+              ${esc(a.title)} <code>${esc(a.action)}</code>
+              <span class="why">${esc(a.unavailable || a.why)}</span></button>`
+          )
+          .join("");
+      })
+      .join("") || `<p class="muted">No action matches. Try another word, like click, check, or wait.</p>`;
+    for (const b of $("actions").querySelectorAll(".action")) b.onclick = () => choose(b.dataset.id);
+  }
+  renderFoot(groups);
 }
 
 function choose(id) {
@@ -373,25 +465,85 @@ function choose(id) {
   renderActions();
 }
 
-function renderChosen(action) {
-  if (!action || action.unavailable) return ($("chosen").innerHTML = "");
-  const needsTarget = action.needs === "target";
-  $("chosen").innerHTML = `<div class="card"><strong>${esc(action.title)}</strong><p class="muted">${esc(action.why)}</p>
-    <pre>${esc(JSON.stringify(action.step, null, 2))}</pre>
-    ${needsTarget ? '<button class="plain" id="pickTarget">Pick the drop target</button>' : `<button class="primary" id="add">${mode === "inspect" ? "Run and add" : "Add this step"}</button>`}</div>`;
-  if (needsTarget)
-    $("pickTarget").onclick = () => {
+// The step the choice adds, and the buttons that run or add it.
+function renderFoot(groups = groupsNow()) {
+  const action = chosen && actionNamed(groups, chosen);
+  $("foot").hidden = !panelOpen || !action || !!action.unavailable;
+  if ($("foot").hidden) return;
+  const n = stepCount() + (pending ? 1 : 0) + 1;
+  $("adds").textContent = `Adds step ${n}`;
+  const running = mode === "inspect" || canRun;
+  if (action.needs === "target") {
+    $("json").textContent = "Pick the element to drop it on.";
+    $("try").hidden = true;
+    $("add").textContent = "Pick the drop target";
+    $("add").onclick = () => {
       waitingForTarget = true;
       requestPick().catch((err) => status(err.message, true));
     };
-  else if (mode === "inspect") $("add").onclick = () => runAndAdd(action);
-  else
-    $("add").onclick = () => {
+    return;
+  }
+  $("json").textContent = JSON.stringify(action.step);
+  $("try").hidden = !running;
+  $("try").onclick = () => tryIt(action);
+  $("add").textContent = running ? "Run and add" : "Add step";
+  $("add").onclick = () => addIt(action);
+}
+
+// Runs a step: on the page through `/api/run`, or on a surface through the
+// session's `do`. `add: false` runs it without keeping it.
+async function run(action, add) {
+  const step = onSurface(structuredClone(action.step));
+  if (mode === "inspect") return inspect({ op: "do", step, ...(add ? {} : { add: false }) });
+  const result = await api("/api/run", { step });
+  if (!result.ok) throw new Error(result.message);
+  return result;
+}
+
+async function tryIt(action) {
+  $("try").disabled = $("add").disabled = true;
+  status(`Running: ${nameOf(action)}.`);
+  try {
+    await paused(() => run(action, false));
+    status(`Ran: ${nameOf(action)}. It wasn't added.`);
+  } catch (err) {
+    status(err.message, true);
+  } finally {
+    $("try").disabled = $("add").disabled = false;
+  }
+  if (mode === "inspect") await refresh();
+}
+
+async function addIt(action) {
+  const running = mode === "inspect" || canRun;
+  $("try").disabled = $("add").disabled = true;
+  if (running) status(`Running: ${nameOf(action)}.`);
+  try {
+    if (mode === "inspect") {
+      const { index } = await paused(() => run(action, true));
+      flushPending(); // A recorded step that came first stays first.
+      const spec = await inspect({ op: "steps" });
+      editor.addStep(spec.tests[0].steps[index], 0, { open: false });
+      syncSurfaceTags(spec.tests[0].steps);
+    } else {
+      if (running) await paused(() => run(action, true));
       flushPending();
       editor.addStep(structuredClone(action.step), 0, { open: false });
-      show("tabSteps");
-      status(`Added: ${action.title}.`);
-    };
+    }
+    status(`Added: ${nameOf(action)}.`);
+    // On a page the panel closes back to the list; on an app it stays, to pick the next element.
+    if (mode === "inspect") {
+      element = locator = target = chosen = null;
+      render();
+    } else closePanel();
+  } catch (err) {
+    status(err.message, true);
+    if (err.stopped) return; // The session is gone: keep "Recording stopped." showing.
+  } finally {
+    $("try").disabled = $("add").disabled = false;
+  }
+  // The step ran, or tried to, so the screen may have changed.
+  if (mode === "inspect") await refresh();
 }
 
 $("save").onclick = async () => {
@@ -420,4 +572,7 @@ $("save").onclick = async () => {
 };
 
 render();
+showHeader();
+showFooter();
+showStatus();
 poll();
