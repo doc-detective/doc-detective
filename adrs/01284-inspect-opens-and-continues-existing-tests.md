@@ -71,6 +71,11 @@ Chosen option: **2, `inspect`**. It's a verb like the other commands (`run`, `in
 ### What opens
 
 - **A URL, or nothing:** Chrome opens, on the URL or on a blank page, as `record` does today.
+  With `--input`, a URL navigates there first and adds no `goTo` step, because the test has its
+  own. In the window and the terminal, the page's own load isn't recorded either.
+- **A `goTo` that names no surface opens Chrome when no browser is open**, as a URL argument does.
+  An agent that opens a test with `--input` and no URL can `run` it straight away. The step is kept
+  as written.
 - **`--app`:** the app starts, as `record --app` does today. With `--input`, the `startSurface`
   step `--app` would add isn't added, because the test has its own.
 - The window lists the chosen test's steps. The spec's other tests are kept, and saved as they
@@ -110,7 +115,10 @@ the first step after the opening steps.
 | Breakpoint | Click a row's number | Pauses before this step. A red dot marks it. |
 
 - Steps run as **Try it** runs one, in the recording browser or app. Clicks and typing a step
-  causes aren't recorded.
+  causes aren't recorded. In the window, run control lives in the page: it sends each step to the
+  CLI one at a time, through Try it's own request (`/api/run`, or the session's `do` with
+  `"add":false` for an app), so the window needs no other endpoint and the run's state never
+  drifts from the list the person edits.
 - Each row that ran shows ✓ or ✕. The next step's row shows **Next**.
 - A step that fails pauses the run on it, and the footer reads "Couldn't run step 3. <the
   runner's message>". The person can edit the step and **Step** to retry it, or **Run from here**
@@ -131,7 +139,9 @@ Steps from recording, **Run and add**, and **+ Add a step** go to the **insertio
 3. **Otherwise:** at the end.
 
 The "step being recorded" row shows at the insertion point. The footer tip says where steps go:
-"New steps go after step 4." or "New steps go at the end."
+"New steps go after step 4." or "New steps go at the end." ("New steps go before step 1." when
+the next step is the first.) A step that lands while a run is paused clears "Paused before step
+3.", which would then name the wrong step, so the tip shows instead. Errors stay.
 
 ### `<dd-test-editor>`
 
@@ -164,6 +174,7 @@ operations:
 | `{"op":"breakpoints","set":[2,5]}` | Replaces the breakpoints. Returns them. |
 | `{"op":"edit","index":2,"step":{…}}` | Replaces a step. |
 | `{"op":"remove","index":2}` | Deletes a step. |
+| `{"op":"start","surface":{…},"add":false}` | Starts the surface without keeping its `startSurface` step, as `--app` does with `--input`. Without `"add":false`, the step is kept, as today. |
 | `{"op":"do","step":{…},"at":3}` | As today. A kept step goes to `at`, or else to the insertion point (agents have no open step, so during a run it's before the next step, and otherwise at the end). Returns its `index`. |
 | `{"op":"steps"}` | As today, plus `test`, `next`, `breakpoints`, and `results`. |
 | `{"op":"save"}` | As today. Writes the whole spec to `--output`, which defaults to `--input`. |
