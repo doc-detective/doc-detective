@@ -186,7 +186,7 @@ export function addRunOptions(command: Command): Command {
         "Run one slice of the specs, like 2/4, to split a run across machines"
       ).argParser(parseShardArg)
     )
-    // Bare, both find the pull request's changes (ADR 01277).
+    // Bare, both find the pull request's changes (ADR 01283).
     .addOption(
       grouped(
         RUN_GROUP,

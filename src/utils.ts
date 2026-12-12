@@ -630,7 +630,7 @@ async function setConfig({
   }
   // The flag's parser already checked the value (ADR 01275).
   if (typeof args.shard === "string") config.shard = args.shard;
-  // Bare, each is `true` (ADR 01277).
+  // Bare, each is `true` (ADR 01283).
   if (args.changed === true || typeof args.changed === "string") config.changed = args.changed;
   if (args.related === true) config.related = true;
   else if (typeof args.related === "string" && splitList(args.related).length > 0) config.related = splitList(args.related);
@@ -658,7 +658,7 @@ async function setConfig({
   // along unenumerated, out of the runner's validation. Non-enumerable on
   // purpose: the runner's JSON clone drops it, and only outputResults reads it.
   Object.defineProperty(config, "_stdoutReporters", { value: stdoutReporters, configurable: true });
-  // The config file this run loaded: a change to it runs every spec (ADR 01277).
+  // The config file this run loaded: a change to it runs every spec (ADR 01283).
   if (typeof configPath === "string" && !/^https?:\/\//.test(configPath)) {
     Object.defineProperty(config, "_configFile", { value: path.resolve(configPath), configurable: true });
   }
@@ -838,7 +838,7 @@ const reporters: Record<string, (config: any, outputPath: any, results: any, opt
         `\n${colors.yellow}${warningMark}No tests were run.${colors.reset}`
       );
       if (results?.affected?.specs === 0 && results.affected.runSpecs > 0) {
-        // ADR 01277: the selection, not the inputs, emptied the run.
+        // ADR 01283: the selection, not the inputs, emptied the run.
         console.log(`${colors.yellow}This is because the change affected none of the specs.${colors.reset}`);
       } else if (specFilterActive || testFilterActive) {
         console.log(

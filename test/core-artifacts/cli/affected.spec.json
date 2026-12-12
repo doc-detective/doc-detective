@@ -1,6 +1,6 @@
 {
   "specId": "cli-affected",
-  "description": "`--changed` and `--related` run only the specs a change affects (ADR 01277), through the real CLI. Each test runs one case of affected.cjs, which builds a git repository under .tmp/fixture-affected/, changes files on a branch, runs doc-detective there, and checks exit codes, output, and the results JSON. No browser or network.",
+  "description": "`--changed` and `--related` run only the specs a change affects (ADR 01283), through the real CLI. Each test runs one case of affected.cjs, which builds a git repository under .tmp/fixture-affected/, changes files on a branch, runs doc-detective there, and checks exit codes, output, and the results JSON. No browser or network.",
   "tests": [
     {
       "testId": "spec-file",

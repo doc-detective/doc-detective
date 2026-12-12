@@ -1906,7 +1906,7 @@ function runExitCode(results: any, config: any = {}): number {
   const specs = results?.summary?.specs;
   const tested = specs ? (specs.pass || 0) + (specs.fail || 0) + (specs.warning || 0) : 0;
   // A shard that got no specs from a non-empty run did its part (ADR 01275).
-  // So did a run whose change affected none of its specs (ADR 01277).
+  // So did a run whose change affected none of its specs (ADR 01283).
   if (tested === 0) {
     const didItsPart = (slice: any) => slice?.specs === 0 && slice.runSpecs > 0;
     return didItsPart(results?.shard) || didItsPart(results?.affected) ? 0 : 2;

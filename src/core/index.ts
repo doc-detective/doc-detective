@@ -111,7 +111,7 @@ async function runTestsAndReport(config: any, options: any) {
   let resolvedTests: any;
   let results: any;
   // The config file the caller loaded, read before any merge drops it: a
-  // change to it runs every spec (ADR 01277).
+  // change to it runs every spec (ADR 01283).
   const configFile: string | undefined = config?._configFile;
   // An earlier run's public list and hint names don't carry over (ADR 01178).
   beginRunMasking();
@@ -210,7 +210,7 @@ async function runTestsAndReport(config: any, options: any) {
   }
 
   // Affected selection narrows the filtered specs before sharding, so every
-  // shard deals from the same list (ADR 01277). A change to the config file,
+  // shard deals from the same list (ADR 01283). A change to the config file,
   // or to the env file its `loadVariables` names, runs everything.
   const runConfig = resolvedTests.config;
   const configFiles = [configFile, typeof runConfig?.loadVariables === "string" ? path.resolve(runConfig.loadVariables) : undefined];
@@ -511,7 +511,7 @@ async function runTestsAndReport(config: any, options: any) {
 
   // If the effective config carries an API key, run tests via API instead of locally
   if (affected?.empty) {
-    // Nothing affected: the run runs nothing, setup included (ADR 01277).
+    // Nothing affected: the run runs nothing, setup included (ADR 01283).
     results = { ...emptyReport(), ...(sharded?.shard && { shard: sharded.shard }) };
   } else if (willRunViaApi) {
     // Run test specs via API
