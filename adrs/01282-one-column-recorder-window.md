@@ -128,7 +128,9 @@ A pick opens a panel over the steps, in place of the Inspect tab:
 - **Then**: the element's suggested actions as chips. Click, Check it's on the page, Check its
   text, Screenshot it, Highlight, and for a text field Type. Then **More actions…**, which opens
   the action picker titled "More actions". Its categories are ADR 01270's groups, and it lists
-  every action and variant, with search. Actions that don't fit the element stay listed,
+  every action and variant, with search. **Capture for the docs** offers every annotation type
+  on the element: Highlight it (`outline`), Point an arrow at it (`arrow`), Number it (`badge`),
+  Add a callout (`callout`), Label it (`text`), and Blur it (`blur`). Actions that don't fit the element stay listed,
   disabled, with their reason. Its button is **Choose**: the picker closes, and the choice shows
   as a pressed chip before **More actions…**.
 - **Adds step N**, with the step as one line of JSON. Then **Try it**, which runs the step without
