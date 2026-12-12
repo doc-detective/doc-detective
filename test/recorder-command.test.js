@@ -86,7 +86,7 @@ describe("inspect command", function () {
     const d = deps(fakeRunner([EVENTS]));
     const output = path.join(dir, "out.spec.json");
     await runRecording({ url: "http://a/", output, json: true }, d);
-    assert.deepEqual(JSON.parse(d.state.out), { output, steps: 2, variables: [] });
+    assert.deepEqual(JSON.parse(d.state.out), { output, steps: 2, added: 2, variables: [] });
   });
 
   describe("password variables (ADR 01272)", function () {
@@ -100,7 +100,7 @@ describe("inspect command", function () {
       const d = deps(fakeRunner([PW]));
       const output = path.join(dir, "o.json");
       assert.equal(await runRecording({ url: "http://a/", output, quiet: true, json: true }, d), 0);
-      assert.deepEqual(JSON.parse(d.state.out), { output, steps: 3, variables: ["PASSWORD", "CONFIRM_PASSWORD"] });
+      assert.deepEqual(JSON.parse(d.state.out), { output, steps: 3, added: 3, variables: ["PASSWORD", "CONFIRM_PASSWORD"] });
       assert.equal(
         d.state.err,
         "Set `PASSWORD` and `CONFIRM_PASSWORD` before you run the test. The recording kept no passwords, so their steps type those variables. Set them in your shell or in the project's `.env` file.\n"
@@ -676,7 +676,7 @@ describe("inspect command", function () {
       await runRecording({ url: "http://a/", output: path.join(dir, "o.json") }, d);
       assert.deepEqual(ran.map((s) => s.click), ["Run", "Fails"]);
       assert.deepEqual(results[0], { ok: true });
-      assert.deepEqual(results[1], { ok: false, message: "Couldn't run the step. Couldn't find element `Fails`." });
+      assert.deepEqual(results[1], { ok: false, message: "Couldn't run the step. Couldn't find element `Fails`.", reason: "Couldn't find element `Fails`." });
       assert.equal(results[2].ok, false);
       assert.match(results[2].message, /^Couldn't run the step: it isn't valid\./);
       // The run's own click isn't recorded; the user's click before it is.
@@ -871,6 +871,7 @@ describe("inspect command", function () {
       ["a missing --input", { stdio: true, input: "gone.spec.json" }, (d) => `Couldn't open \`${path.join(d, "gone.spec.json")}\`: the file doesn't exist.`, 1],
       ["an --input that isn't JSON", { stdio: true, input: "bad.spec.json", text: "{nope" }, (d) => `Couldn't open \`${path.join(d, "bad.spec.json")}\`: it isn't valid JSON.`, 1],
       ["a --test the spec doesn't have", { url: "http://a/", input: "docs.spec.json", test: "ship" }, (d) => `Couldn't find test \`ship\` in \`${path.join(d, "docs.spec.json")}\`. Its tests are \`login\`, \`cart\`.`, 2],
+      ["several tests with no --test, no TTY, and no window", { input: "docs.spec.json", yes: true }, (d) => `Couldn't choose a test: \`${path.join(d, "docs.spec.json")}\` has 2. Pick one with \`--test\`: \`login\`, \`cart\`.`, 2],
     ])
       it(`refuses ${name}, before starting anything`, async function () {
         let started = false;
@@ -895,6 +896,121 @@ describe("inspect command", function () {
         assert.equal(await runRecording({ output: input, stdio: true, input, ...(test ? { test } : {}) }, d), 0);
         assert.deepEqual(handed.opened, { spec: SPEC, format: "yaml", path: input, test: index });
       }
+    });
+
+    describe("in the terminal", function () {
+      // A spec with fields of its own, and a second test that must be saved as read.
+      const CHECKOUT = {
+        specId: "shop",
+        description: "Shop flows",
+        tests: [
+          { testId: "cart", description: "Add to cart", steps: [{ goTo: "http://a/" }, { click: "Add" }, { find: "Cart (1)" }] },
+          { testId: "pay", steps: [{ find: "Pay" }] },
+        ],
+      };
+      // A page that records `batch` only once every test step has run, as a person acting after the
+      // run would: past the drain that follows the last step, which is muted.
+      function afterRuns(batch, count) {
+        const ran = [];
+        const runner = fakeRunner([]);
+        const execute = runner.execute;
+        let armed = false;
+        runner.execute = async (script) => {
+          if (script.startsWith("return window.__ddRecorder ?") && ran.length >= count && batch) {
+            if (!armed) return (armed = true), [];
+            return [batch, (batch = null)][0];
+          }
+          return execute(script);
+        };
+        return { runner, ran };
+      }
+      const terminal = (runner, ran, extra = {}) => {
+        const d = deps(runner, extra);
+        const getRunner = d.getRunner;
+        d.getRunner = async (o) => ({
+          ...(await getRunner(o)),
+          runStep: async ({ step }) =>
+            (ran.push(step), step.find === "Pay" ? { status: "FAIL", description: "Couldn't find element `Pay`" } : { status: "PASS" }),
+        });
+        return d;
+      };
+
+      it("opens Chrome on a blank page, runs the test to the end, then records new steps at the end", async function () {
+        const input = write("checkout.spec.json", JSON.stringify(CHECKOUT));
+        const { runner, ran } = afterRuns([EVENTS[1]], 3);
+        const d = terminal(runner, ran);
+        assert.equal(await runRecording({ input, output: input, test: "cart", yes: true }, d), 0);
+        assert.equal(d.state.opts.headless, false);
+        assert.deepEqual(runner.calls.url, [], "no URL, so Chrome stays on its blank page");
+        assert.deepEqual(ran.map((s) => Object.keys(s)[0]), ["goTo", "click", "find"]);
+        const saved = JSON.parse(fs.readFileSync(input, "utf8"));
+        assert.deepEqual(saved, {
+          ...CHECKOUT,
+          tests: [{ ...CHECKOUT.tests[0], steps: [...CHECKOUT.tests[0].steps, { click: { elementText: "Go" } }] }, CHECKOUT.tests[1]],
+        });
+        assert.equal(d.state.out, `Saved 5 steps to \`${input}\`, 1 of them new. Run them with \`npx doc-detective run ${input}\`.\n`);
+        assert.match(d.state.err, /^Recording\. Click and type in Chrome/);
+      });
+
+      it("navigates to a URL given with --input first, without adding a goTo step, and reports `added` in --json", async function () {
+        const input = write("checkout.spec.json", JSON.stringify({ tests: [CHECKOUT.tests[0]] }));
+        const { runner, ran } = afterRuns(EVENTS, 3);
+        const d = terminal(runner, ran);
+        assert.equal(await runRecording({ url: "http://a/", input, output: input, yes: true, json: true }, d), 0);
+        assert.deepEqual(runner.calls.url, ["http://a/"]);
+        assert.deepEqual(JSON.parse(fs.readFileSync(input, "utf8")).tests[0].steps.slice(3), [{ click: { elementText: "Go" } }]);
+        assert.deepEqual(JSON.parse(d.state.out), { output: input, steps: 4, added: 1, variables: [] });
+      });
+
+      it("saves YAML back over a YAML --input, and JSON to a new --output", async function () {
+        const yaml = "tests:\n  - testId: cart\n    steps:\n      - goTo: http://a/\n";
+        const input = write("cart.spec.yaml", yaml);
+        let { runner, ran } = afterRuns([EVENTS[1]], 1);
+        assert.equal(await runRecording({ input, output: input, yes: true }, terminal(runner, ran)), 0);
+        const YAML = (await import("yaml")).default;
+        assert.deepEqual(YAML.parse(fs.readFileSync(input, "utf8")), { tests: [{ testId: "cart", steps: [{ goTo: "http://a/" }, { click: { elementText: "Go" } }] }] });
+        const other = path.join(dir, "cart-v2.spec.json");
+        ({ runner, ran } = afterRuns([], 2));
+        const d = terminal(runner, ran);
+        assert.equal(await runRecording({ input, output: other, yes: true }, d), 0);
+        assert.deepEqual(JSON.parse(fs.readFileSync(other, "utf8")).tests[0].steps.length, 2);
+        assert.equal(d.state.out, `Saved 2 steps to \`${other}\`, 0 of them new. Run them with \`npx doc-detective run ${other}\`.\n`);
+      });
+
+      it("ends with exit 1, saving nothing, when a step fails", async function () {
+        const input = write("checkout.spec.json", JSON.stringify(CHECKOUT));
+        const { runner, ran } = afterRuns([EVENTS[1]], 99);
+        const d = terminal(runner, ran);
+        assert.equal(await runRecording({ input, output: input, test: "pay", yes: true }, d), 1);
+        assert.equal(d.state.err, "Couldn't run step 1 of `pay`. Couldn't find element `Pay`. Nothing was saved.\n");
+        assert.equal(d.state.cleaned, true);
+        assert.deepEqual(JSON.parse(fs.readFileSync(input, "utf8")), CHECKOUT);
+      });
+
+      it("asks which test in a TTY, listing each test", async function () {
+        const input = write("checkout.spec.json", JSON.stringify({ ...CHECKOUT, tests: [CHECKOUT.tests[0], { steps: [{ goTo: "http://b/" }] }] }));
+        const { runner, ran } = afterRuns([EVENTS[1]], 1);
+        let offered;
+        const d = terminal(runner, ran, { interactive: true, selectTest: async (choices) => ((offered = choices), 1) });
+        assert.equal(await runRecording({ input, output: input, yes: true }, d), 0);
+        assert.deepEqual(offered, [
+          { index: 0, testId: "cart", label: "cart", description: "Add to cart", steps: 3 },
+          { index: 1, label: "Test 2", steps: 1 },
+        ]);
+        assert.deepEqual(ran.map((s) => s.goTo.url), ["http://b/"]);
+        assert.equal(JSON.parse(fs.readFileSync(input, "utf8")).tests[1].steps.length, 2);
+      });
+
+      it("lists only the new steps in the checklist, and keeps the file's steps", async function () {
+        const input = write("checkout.spec.json", JSON.stringify(CHECKOUT));
+        const { runner, ran } = afterRuns([EVENTS[1]], 3);
+        let listed;
+        const d = terminal(runner, ran, { interactive: true, select: async (steps) => ((listed = steps), []) });
+        assert.equal(await runRecording({ input, output: input, test: "cart", editor: false }, d), 0);
+        assert.deepEqual(listed, [{ click: { elementText: "Go" } }]);
+        assert.deepEqual(JSON.parse(fs.readFileSync(input, "utf8")), CHECKOUT);
+        assert.match(d.state.out, /^Saved 4 steps to .*, 0 of them new\./);
+      });
     });
   });
 
