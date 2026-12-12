@@ -1,3 +1,36 @@
+## [5.15.0-recorder.3](https://github.com/doc-detective/doc-detective/compare/v5.15.0-recorder.2...v5.15.0-recorder.3) (2026-12-12)
+
+### Features
+
+* **record:** record Enter, Tab, and Escape in Windows and macOS apps ([a7b27ae](https://github.com/doc-detective/doc-detective/commit/a7b27ae8bd2fe7105e00b14b8f1702c4356f7024)), closes [#1216](https://github.com/doc-detective/doc-detective/issues/1216)
+* **type:** press Enter, Tab, and Escape on Windows and macOS app surfaces ([28421a9](https://github.com/doc-detective/doc-detective/commit/28421a9343a25b9e333e1aa4bde12468fd90b12c)), closes [#1216](https://github.com/doc-detective/doc-detective/issues/1216)
+
+## [5.15.0-recorder.2](https://github.com/doc-detective/doc-detective/compare/v5.15.0-recorder.1...v5.15.0-recorder.2) (2026-12-12)
+
+### Features
+
+* **editor:** add <dd-step-form> for editing one step ([8fb4848](https://github.com/doc-detective/doc-detective/commit/8fb4848661b5a26f8e2440a5b916ad0e878b1d53))
+* **editor:** draw annotations as forms with a Type switch, and share the action picker ([33341ac](https://github.com/doc-detective/doc-detective/commit/33341ac560bdcb32044bad1c644ad7ced54a61f7))
+* **editor:** export rateLocator, and add step targets and the action catalog ([3b1255a](https://github.com/doc-detective/doc-detective/commit/3b1255a7f299313673cf8db29501a963aec64f35))
+* **editor:** number step rows, add a step menu and an action picker ([0b3a5ac](https://github.com/doc-detective/doc-detective/commit/0b3a5acede4f6406699ea5e8f98c02b0f675ea72))
+* **record:** add --stdio and remove the inspect command ([15fc526](https://github.com/doc-detective/doc-detective/commit/15fc52699d6452bb3fc81f50865f991568bcab9f))
+* **recorder:** add the macOS app recorder helper and build it on first use ([c05b2f7](https://github.com/doc-detective/doc-detective/commit/c05b2f7937dd07c22a8432400082078b0fd831fe))
+* **recorder:** capture taps and typing on iOS simulators ([68b0099](https://github.com/doc-detective/doc-detective/commit/68b0099d5cf849b4ab6f9867a7f6648b80bf4183))
+* **recorder:** edit a picked element's step before trying or adding it ([15f7c38](https://github.com/doc-detective/doc-detective/commit/15f7c380caec9ee7b3706ead53ca60942db86371))
+* **recorder:** offer arrow, badge, and text annotations for a picked element ([4718362](https://github.com/doc-detective/doc-detective/commit/47183628fca4c7e77733605d8e92956a85e70e58))
+* **recorder:** one-column Recorder window with an element panel ([8b446ff](https://github.com/doc-detective/doc-detective/commit/8b446ff54aaa09b138ac5fad9aad9df23b7afa94))
+* **recorder:** open More actions in the shared action picker ([a69b375](https://github.com/doc-detective/doc-detective/commit/a69b375a04754b5a22d88b28b121788762bf5d3f))
+* **recorder:** run a step on the page for the Recorder window ([28fe376](https://github.com/doc-detective/doc-detective/commit/28fe37646ff1be750b0c2875a44bc1bdb80b87a4))
+* **recorder:** run the macOS helper and map its start failures ([058f862](https://github.com/doc-detective/doc-detective/commit/058f86236f84da3d51bd3ddc523c0a4f79a1d370))
+* **recorder:** start iOS simulator apps in the recorder's engine ([f11cf24](https://github.com/doc-detective/doc-detective/commit/f11cf244e7617601c0338d9630b4b9c09fc139da))
+* **record:** record macOS apps and iOS simulator apps with --app ([85897d3](https://github.com/doc-detective/doc-detective/commit/85897d353e1fc2d9552b2005c4c47b691c1362ad))
+* **type:** press $DELETE$ and $BACKSPACE$ on macOS app surfaces ([5d3982a](https://github.com/doc-detective/doc-detective/commit/5d3982adb43fafa35c181a3cf22ff02c098b1eee))
+
+### Bug Fixes
+
+* **recorder:** flush typing when a macOS app quits, and guard its target ([2629ab1](https://github.com/doc-detective/doc-detective/commit/2629ab142368cb9c145c790dbcfb7007ddea8144))
+* **recorder:** trace page drain errors during an app recording ([a0b0db0](https://github.com/doc-detective/doc-detective/commit/a0b0db07cf57795fef3ed336638489f15bbcd101))
+
 ## [5.15.0-recorder-window-redesign.1](https://github.com/doc-detective/doc-detective/compare/v5.14.0...v5.15.0-recorder-window-redesign.1) (2026-12-12)
 
 ### Features

@@ -80,19 +80,23 @@ describe("Recorder page end to end", function () {
       assert.equal(await text("#mode"), "Recording");
       assert.equal(await text("#save"), "Save test");
 
-      // Recorded steps flow in; the last one is the recording row, under the list.
+      // A test built from scratch has run control too (ADR 01284).
+      await until(async () => (await shadow((el, root) => [...root.querySelectorAll(".runbar button")].map((b) => b.textContent).join())) === "Run,Step,Pause,Stop");
+
+      // Recorded steps flow in; the last one is the recording row, at the insertion point.
       editor.addEvents([
         { type: "navigate", url: "http://shop.example.com/" },
         { type: "click", locator: { elementText: "Sign in" } },
       ]);
       await until(async () => (await summaries()).length === 1);
       assert.deepEqual(await summaries(), ["Go to http://shop.example.com/"]);
-      await until(async () => (await text("#pending")) === "Click “Sign in”");
-      assert.match(await text("#recordingRow"), /Recording\. It lands when you take your next action\./);
+      await until(async () => (await shadow((el, root) => root.querySelector("li.pending .what")?.textContent)) === "Click “Sign in”");
+      assert.match(await shadow((el, root) => root.querySelector("li.pending").textContent), /Recording\. It lands when you take your next action\./);
+      assert.equal(await runner.execute(() => document.getElementById("recordingRow")), null);
       assert.equal(await text("#where"), "shop.example.com");
-      // Footer: the count, and the tip.
+      // Footer: the count, and the tip, which says where new steps go.
       assert.equal(await text("#count"), "1 step");
-      assert.equal(await text("#status"), "Click and type in Chrome to add steps.");
+      assert.equal(await text("#status"), "Click and type in Chrome to add steps. New steps go at the end.");
 
       // Pick element stays pressed while the pick waits, then the panel opens with ratings.
       assert.equal(await shown("#panel"), false);
@@ -186,7 +190,7 @@ describe("Recorder page end to end", function () {
       await until(async () => (await summaries()).length === 3);
       assert.deepEqual(ran.at(-1), { screenshot: { path: "cart.png", crop: { elementTestId: "save" } } });
       assert.deepEqual(await summaries(), ["Go to http://shop.example.com/", "Click “Sign in”", "Take a screenshot"]);
-      assert.equal(await shown("#recordingRow"), false);
+      assert.equal(await shadow((el, root) => root.querySelector("li.pending")), null);
       assert.equal(await shown("#panel"), false);
       assert.equal(await text("#count"), "3 steps");
 
@@ -343,7 +347,7 @@ describe("Recorder page end to end", function () {
       assert.match(await (await runner.$("#surfaces")).getText(), /charmap/);
       assert.equal(await (await runner.$("#panel")).isDisplayed(), true);
       assert.equal(await (await runner.$("#where")).getText(), "charmap");
-      assert.equal(await (await runner.$("#status")).getText(), "Use the app to add steps.");
+      assert.equal(await (await runner.$("#status")).getText(), "Use the app to add steps. New steps go at the end.");
       await until(() => runner.execute(() => document.getElementById("shot").naturalWidth === 200));
       await until(async () => (await runner.$$("#tree .node")).length === 3);
       // The editor starts with the steps the session already kept.
@@ -454,6 +458,230 @@ describe("Recorder page end to end", function () {
       await cleanup();
       await editor.close();
     }
+  });
+
+  describe("open, run, and extend a test (ADR 01284)", function () {
+    const CHECKOUT = {
+      specId: "shop",
+      tests: [
+        { testId: "cart", steps: [{ goTo: "http://shop.test/" }, { click: "Add" }, { find: "Cart (1)" }, { click: "Checkout" }, { find: "Total" }] },
+        { testId: "pay", description: "Pay for the order", steps: [{ find: "Pay" }] },
+      ],
+    };
+    const PICKED = { tag: "button", text: "Save draft", locators: [{ kind: "testId", locator: { elementTestId: "save" }, matches: 1 }] };
+
+    // The page on a server with an opened spec, and a fake runner: `fails` maps a step's JSON to
+    // the runner's message, and `hold.until`, while set, holds `hold.step` until it resolves.
+    async function openPage(opened, { fails = {}, hold = {} } = {}) {
+      const ran = [];
+      const editor = await startEditorServer({
+        output: "/work/checkout.spec.json",
+        opened,
+        run: async (step) => {
+          ran.push(step);
+          if (hold.until && JSON.stringify(step) === JSON.stringify(hold.step)) await hold.until;
+          const reason = fails[JSON.stringify(step)];
+          return reason ? { ok: false, message: `Couldn't run the step. ${reason}`, reason } : { ok: true };
+        },
+      });
+      const { runner, cleanup } = await getRunner({ headless: true });
+      const inEditor = (fn, ...args) =>
+        runner.execute(
+          (src, args) => new Function("el", "root", "args", `return (${src})(el, root, args)`)(document.querySelector("dd-test-editor"), document.querySelector("dd-test-editor").shadowRoot, args),
+          fn.toString(),
+          args
+        );
+      const t = {
+        editor,
+        runner,
+        ran,
+        inEditor,
+        cleanup: async () => (await cleanup(), await editor.close()),
+        until: (fn) => runner.waitUntil(fn, { timeout: 30000, timeoutMsg: `Timed out waiting for: ${fn.toString()}` }),
+        text: async (sel) => (await runner.$(sel)).getText(),
+        shown: (sel) => runner.execute((s) => { const el = document.querySelector(s); return !!el && !el.closest("[hidden]") && el.getClientRects().length > 0; }, sel),
+        steps: () => inEditor((el) => el.spec.tests.map((test) => test.steps)),
+        summaries: () => inEditor((el, root) => [...root.querySelectorAll("li.step .summary")].map((s) => s.textContent)),
+        debug: () => inEditor((el) => el.debug),
+        // A run toolbar button, by its label.
+        control: (label) => inEditor((el, root, [label]) => [...root.querySelectorAll(".runbar button")].find((b) => b.textContent === label).click(), label),
+        menu: (n, label) =>
+          inEditor((el, root, [n, label]) => [...root.querySelectorAll(`[role=menu][aria-label='Step ${n} options'] [role=menuitem]`)].find((i) => i.textContent === label).click(), n, label),
+        status: async () => (await runner.$("#status")).getText(),
+      };
+      try {
+        await runner.url(editor.url);
+        await t.until(() => runner.execute(() => !!customElements.get("dd-test-editor")));
+      } catch (error) {
+        await t.cleanup();
+        throw error;
+      }
+      return t;
+    }
+
+    it("runs the opening goTo, then runs to a breakpoint, steps, records before the next step, fails, pauses, stops, and saves the whole spec", async function () {
+      const hold = { step: { click: "Add" } };
+      const t = await openPage({ spec: CHECKOUT, test: 0 }, { fails: { '{"find":"Total"}': "Couldn't find element `Total`." }, hold });
+      try {
+        // Opening the test runs its goTo, and pauses before step 2.
+        await t.until(async () => (await t.status()) === "Opened the test. Paused before step 2.");
+        assert.deepEqual(t.ran, [{ goTo: "http://shop.test/" }]);
+        assert.deepEqual(await t.debug(), { next: 1, running: false, breakpoints: [], results: { 0: "pass" } });
+        assert.equal((await t.summaries()).length, 5, "only the chosen test shows");
+        assert.equal(await t.shown("#testMenu"), true);
+
+        // A breakpoint on step 4, then Continue runs to it.
+        await t.inEditor((el, root) => root.querySelectorAll("button.num")[3].click());
+        await t.until(async () => (await t.debug()).breakpoints.join() === "3");
+        await t.control("Continue");
+        await t.until(async () => (await t.status()) === "Paused before step 4.");
+        assert.equal(t.ran.length, 3);
+
+        // Step runs one step.
+        await t.control("Step");
+        await t.until(async () => (await t.status()) === "Paused before step 5.");
+        assert.deepEqual(t.ran.at(-1), { click: "Checkout" });
+
+        // Recorded while paused: the step lands before the next one, which stays next,
+        // and the step being recorded shows there too.
+        t.editor.addEvents([
+          { type: "click", locator: { elementText: "Coupon" } },
+          { type: "click", locator: { elementText: "Apply" } },
+        ]);
+        await t.until(async () => (await t.steps())[0].length === 6);
+        assert.deepEqual((await t.steps())[0][4], { click: { elementText: "Coupon" } });
+        const run = await t.debug();
+        assert.equal(run.next, 5);
+        assert.equal(run.results[4], "pass");
+        await t.until(() => t.inEditor((el, root) => !!root.querySelector("li.pending")));
+        assert.deepEqual(
+          await t.inEditor((el, root) => [...root.querySelectorAll("ol.steps > li")].map((li) => (li.classList.contains("pending") ? "pending" : li.querySelector(".num").textContent))),
+          ["1", "2", "3", "4", "5", "pending", "6"]
+        );
+        // "Paused before step 5." no longer names the next step, so the tip says where steps go.
+        await t.until(async () => (await t.status()) === "Click and type in Chrome to add steps. New steps go after step 5.");
+
+        // A failing step pauses on it, with the runner's message.
+        await t.control("Continue");
+        await t.until(async () => (await t.status()) === "Couldn't run step 6. Couldn't find element `Total`.");
+        assert.match(await (await t.runner.$("#status")).getAttribute("class"), /error/);
+        assert.deepEqual([(await t.debug()).next, (await t.debug()).results[5]], [5, "fail"]);
+
+        // Run from here makes step 2 next without running it; Pause finishes the running step.
+        const ranBefore = t.ran.length;
+        await t.menu(2, "Run from here");
+        await t.until(async () => (await t.debug()).next === 1);
+        assert.equal(t.ran.length, ranBefore);
+        let release;
+        hold.until = new Promise((r) => (release = r));
+        await t.control("Continue");
+        await t.until(async () => (await t.status()) === "Running step 2 of 6.");
+        await t.control("Pause");
+        release();
+        await t.until(async () => (await t.status()) === "Paused before step 3.");
+        assert.equal(t.ran.length, ranBefore + 1);
+
+        // Stop ends the run; new steps go at the end again.
+        await t.control("Stop");
+        await t.until(async () => (await t.debug()).next === null);
+        await t.until(async () => (await t.status()) === "Click and type in Chrome to add steps. New steps go at the end.");
+
+        // Save writes the whole spec: its fields, the other test as read, and the edited test.
+        await (await t.runner.$("#save")).click();
+        const saved = await t.editor.saved;
+        assert.equal(saved.specId, "shop");
+        assert.deepEqual(saved.tests[1], CHECKOUT.tests[1]);
+        assert.deepEqual(saved.tests[0].steps, [
+          ...CHECKOUT.tests[0].steps.slice(0, 4),
+          { click: { elementText: "Coupon" } },
+          CHECKOUT.tests[0].steps[4],
+          { click: { elementText: "Apply" } },
+        ]);
+      } finally {
+        await t.cleanup();
+      }
+    });
+
+    it("runs nothing on open when the test starts with another step, and Run and add lands before the next step", async function () {
+      const t = await openPage({ spec: { tests: [{ steps: [{ find: "Welcome" }, { click: "Next" }] }] }, test: 0 });
+      try {
+        await t.until(async () => (await t.summaries()).length === 2);
+        await t.until(async () => (await t.status()) === "Click and type in Chrome to add steps. New steps go at the end.");
+        await t.runner.pause(500);
+        assert.deepEqual(t.ran, []);
+        assert.deepEqual(await t.debug(), { next: null, running: false, breakpoints: [], results: {} });
+        assert.equal(await t.shown("#testMenu"), false, "one test, so no Test menu");
+
+        await t.control("Step");
+        await t.until(async () => (await t.status()) === "Paused before step 2.");
+
+        // Run and add while paused: it runs, then goes before the next step.
+        await (await t.runner.$("#pick")).click();
+        await t.until(async () => t.editor.takePickRequest());
+        t.editor.addEvents([{ type: "pick", element: PICKED }]);
+        await t.until(() => t.shown("#panel"));
+        await t.until(async () => (await t.text("#adds")) === "Adds step 2");
+        await (await t.runner.$("#add")).click();
+        await t.until(async () => (await t.steps())[0].length === 3);
+        assert.deepEqual((await t.steps())[0], [{ find: "Welcome" }, { click: { elementTestId: "save" } }, { click: "Next" }]);
+        assert.deepEqual(await t.debug(), { next: 2, running: false, breakpoints: [], results: { 0: "pass", 1: "pass" } });
+
+        await t.control("Continue");
+        await t.until(async () => (await t.status()) === "Ran to the end.");
+        assert.deepEqual(t.ran.map((s) => Object.keys(s)[0] + ":" + JSON.stringify(Object.values(s)[0])), ['find:"Welcome"', 'click:{"elementTestId":"save"}', 'click:"Next"']);
+        assert.equal((await t.debug()).next, null);
+      } finally {
+        await t.cleanup();
+      }
+    });
+
+    it("asks which test when the spec has several, and switches tests from the Test menu", async function () {
+      const spec = { tests: [{ testId: "login", description: "Sign in", steps: [{ goTo: "http://a.test/" }, { find: "Hi" }] }, { steps: [{ find: "Pay" }] }] };
+      const t = await openPage({ spec, test: null });
+      try {
+        await t.until(() => t.shown("#chooser"));
+        assert.equal(await t.text("#chooser h2"), "Which test?");
+        const rows = await t.runner.$$("#chooser li button");
+        assert.equal(rows.length, 2);
+        assert.match(await rows[0].getText(), /^login\s+Sign in\s+2 steps$/);
+        assert.match(await rows[1].getText(), /^Test 2\s+1 step$/);
+        assert.equal(await t.shown("dd-test-editor"), false);
+        assert.equal(await t.shown("#testMenu"), false, "no Test menu until a test is chosen");
+        assert.equal(await t.text("#count"), "2 tests");
+        assert.deepEqual(t.ran, []);
+
+        // Choosing a test opens it: its goTo runs.
+        await rows[0].click();
+        await t.until(async () => (await t.status()) === "Opened the test. Paused before step 2.");
+        assert.equal(await t.shown("#chooser"), false);
+        assert.equal(await t.inEditor((el) => el.test), 0);
+        assert.deepEqual(
+          await t.runner.execute(() => [...document.querySelectorAll("#testMenu option")].map((o) => [o.value, o.textContent])),
+          [["0", "login"], ["1", "Test 2"]]
+        );
+
+        // A recorded step lands in the open test, before its next step.
+        t.editor.addEvents([
+          { type: "click", locator: { elementText: "A" } },
+          { type: "click", locator: { elementText: "B" } },
+        ]);
+        await t.until(async () => (await t.steps())[0].length === 3);
+
+        // The Test menu switches tests; steps already added stay where they were added.
+        await t.runner.execute(() => {
+          const menu = document.getElementById("testMenu");
+          menu.value = "1";
+          menu.dispatchEvent(new Event("change"));
+        });
+        await t.until(async () => (await t.inEditor((el) => el.test)) === 1);
+        assert.deepEqual((await t.steps())[0], [{ goTo: "http://a.test/" }, { click: { elementText: "A" } }, { click: { elementText: "B" } }, { find: "Hi" }]);
+        assert.equal((await t.summaries()).length, 1);
+        assert.deepEqual(await t.debug(), { next: null, running: false, breakpoints: [], results: {} });
+        assert.equal(t.ran.length, 1, "the other test runs nothing on open");
+      } finally {
+        await t.cleanup();
+      }
+    });
   });
 });
 
