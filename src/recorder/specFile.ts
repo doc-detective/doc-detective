@@ -82,8 +82,12 @@ export function severalTests(spec: any, file: string): string {
   return `Couldn't choose a test: \`${file}\` has ${(spec.tests || []).length}. Pick one with \`--test\`: ${named(spec)}.`;
 }
 
-/** Writes the whole spec as JSON or YAML. YAML comments in the original aren't kept. */
-export function writeSpecFile(file: string, spec: any, format: SpecFormat): void {
-  fs.mkdirSync(path.dirname(file), { recursive: true });
-  fs.writeFileSync(file, format === "json" ? JSON.stringify(spec, null, 2) + "\n" : YAML.stringify(spec));
+/**
+ * Writes the whole spec as YAML for a `.yaml` or `.yml` file, else as JSON. YAML comments in the
+ * original aren't kept. Unless `overwrite`, a file that exists is never replaced: it rejects with EEXIST.
+ */
+export async function writeSpecFile(file: string, spec: any, { overwrite = false }: { overwrite?: boolean } = {}): Promise<void> {
+  await fs.promises.mkdir(path.dirname(file), { recursive: true });
+  const text = formatOf(file) === "yaml" ? YAML.stringify(spec) : JSON.stringify(spec, null, 2) + "\n";
+  await fs.promises.writeFile(file, text, { flag: overwrite ? "w" : "wx" });
 }

@@ -10,8 +10,7 @@ import { saveProblem } from "../server.js";
 import { eventsToSteps, passwordVariables, type RecorderEvent } from "../steps.js";
 import { validate } from "../../common/src/validate.js";
 import { toEditorErrors } from "../../common/src/editor/model.js";
-import YAML from "yaml";
-import { testChoices, chooseTest, formatOf, type OpenedSpec } from "../specFile.js";
+import { testChoices, chooseTest, writeSpecFile, type OpenedSpec } from "../specFile.js";
 import { createRunControl, type RunControl } from "../runControl.js";
 
 export const existsMessage = (output: string) =>
@@ -386,13 +385,11 @@ export function createInspectSession({
       spec ??= buildSpec();
       const problem = saveProblem(spec);
       if (problem) refuse(problem);
-      await fs.promises.mkdir(path.dirname(output), { recursive: true });
-      const text = formatOf(output) === "yaml" ? YAML.stringify(spec) : JSON.stringify(spec, null, 2) + "\n";
-      // "wx" until this session has saved once: a file that appeared after the
-      // start is never overwritten, but a later save rewrites its own, and the
-      // opened file is the one to overwrite.
+      // Not overwritten until this session has saved once: a file that appeared
+      // after the start is never overwritten, but a later save rewrites its own,
+      // and the opened file is the one to overwrite.
       try {
-        await fs.promises.writeFile(output, text, { flag: wrote || output === opened?.path ? "w" : "wx" });
+        await writeSpecFile(output, spec, { overwrite: wrote || output === opened?.path });
       } catch (error: any) {
         if (error?.code === "EEXIST") refuse(existsMessage(output));
         throw error;

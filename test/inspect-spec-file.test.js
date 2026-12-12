@@ -78,12 +78,21 @@ describe("inspect spec files", function () {
     );
   });
 
-  it("writes JSON or YAML back", function () {
+  it("writes JSON or YAML by the file's extension", async function () {
     const j = path.join(dir, "out.spec.json");
-    writeSpecFile(j, spec, "json");
+    await writeSpecFile(j, spec);
     assert.equal(fs.readFileSync(j, "utf8"), JSON.stringify(spec, null, 2) + "\n");
-    const y = path.join(dir, "out.spec.yaml");
-    writeSpecFile(y, spec, "yaml");
+    const y = path.join(dir, "deeper", "out.spec.yaml");
+    await writeSpecFile(y, spec);
     assert.deepEqual(readSpecFile(y).spec, spec);
+  });
+
+  it("never overwrites a file unless told to", async function () {
+    const j = path.join(dir, "keep.spec.json");
+    fs.writeFileSync(j, "keep");
+    await assert.rejects(writeSpecFile(j, spec), { code: "EEXIST" });
+    assert.equal(fs.readFileSync(j, "utf8"), "keep");
+    await writeSpecFile(j, spec, { overwrite: true });
+    assert.deepEqual(readSpecFile(j).spec, spec);
   });
 });
