@@ -266,6 +266,16 @@ describe("inspect session", function () {
     assert.equal(actions.find((a) => a.id === "type").recommended, true);
   });
 
+  it("reads refs from the latest `tree` or `query` only, even on another surface", async function () {
+    await session.open("http://a/");
+    await ok({ op: "start", surface: { app: "calc.exe" } });
+    await ok({ op: "tree", surface: "chrome" });
+    assert.deepEqual((await ok({ op: "suggest", ref: "e2" })).locator, { elementTestId: "save" });
+    // A second read numbers its elements from `e1` again, so `e2` now names the app's element.
+    await ok({ op: "tree", surface: "calc" });
+    assert.deepEqual((await ok({ op: "suggest", ref: "e2" })).locator, { elementId: "display" });
+  });
+
   it("makes refs stale after a step runs or a surface starts", async function () {
     const stale = "Couldn't find element `e2`: the screen changed. Call `tree` again.";
     await session.open("http://a/");
@@ -338,7 +348,7 @@ describe("inspect session", function () {
       { type: { keys: ["$PASSWORD", "$TAB$"], elementTestId: "password-field" } },
     ]);
     assert.doesNotMatch(JSON.stringify(steps), /hunter2|again|s3cret|1234/);
-    assert.deepEqual(await ok({ op: "save" }), { output, steps: 7, variables: ["PASSWORD", "CONFIRM_PASSWORD", "PIN_PASSWORD"] });
+    assert.deepEqual(await ok({ op: "save" }), { output, steps: 7, added: 7, variables: ["PASSWORD", "CONFIRM_PASSWORD", "PIN_PASSWORD"] });
   });
 
   it("names an app password field's variable the way record does", async function () {
@@ -376,10 +386,10 @@ describe("inspect session", function () {
   it("saves the built spec, or a given one, and refuses an empty test", async function () {
     assert.equal(await fail({ op: "save" }), "Couldn't save: the test has no steps.");
     await session.open("http://a/");
-    assert.deepEqual(await ok({ op: "save" }), { output, steps: 1, variables: [] });
+    assert.deepEqual(await ok({ op: "save" }), { output, steps: 1, added: 1, variables: [] });
     assert.deepEqual(JSON.parse(fs.readFileSync(output, "utf8")).tests[0].steps, [{ goTo: "http://a/" }]);
     const spec = { tests: [{ steps: [{ goTo: "http://b/" }, { wait: 5 }] }] };
-    assert.deepEqual(await ok({ op: "save", spec }), { output, steps: 2, variables: [] });
+    assert.deepEqual(await ok({ op: "save", spec }), { output, steps: 2, added: 2, variables: [] });
     assert.deepEqual(JSON.parse(fs.readFileSync(output, "utf8")), spec);
     assert.match(await fail({ op: "save", spec: { tests: [{ steps: [{ goTo: 5 }] }] } }), /^Couldn't save: the test isn't valid\. /);
   });
@@ -393,8 +403,8 @@ describe("inspect session", function () {
     );
     assert.equal(fs.readFileSync(output, "utf8"), "theirs");
     fs.rmSync(output);
-    assert.deepEqual(await ok({ op: "save" }), { output, steps: 1, variables: [] });
-    assert.deepEqual(await ok({ op: "save" }), { output, steps: 1, variables: [] });
+    assert.deepEqual(await ok({ op: "save" }), { output, steps: 1, added: 1, variables: [] });
+    assert.deepEqual(await ok({ op: "save" }), { output, steps: 1, added: 1, variables: [] });
   });
 
   it("saves and cleans up without synchronous file calls", async function () {
@@ -406,7 +416,7 @@ describe("inspect session", function () {
     };
     Object.assign(fs, { mkdirSync: banned, writeFileSync: banned, rmSync: banned });
     try {
-      assert.deepEqual(await ok({ op: "save" }), { output, steps: 1, variables: [] });
+      assert.deepEqual(await ok({ op: "save" }), { output, steps: 1, added: 1, variables: [] });
       assert.deepEqual(await ok({ op: "close" }), {});
     } finally {
       Object.assign(fs, sync);
@@ -422,8 +432,223 @@ describe("inspect session", function () {
   it("names the operations when the op is unknown", async function () {
     assert.equal(
       await fail({ op: "dance" }),
-      "Couldn't run `dance`: it isn't an operation. Use `start`, `tree`, `query`, `screenshot`, `suggest`, `do`, `steps`, `save`, or `close`."
+      "Couldn't run `dance`: it isn't an operation. Use `start`, `tree`, `query`, `screenshot`, `suggest`, `do`, `use`, `run`, `step`, `seek`, `breakpoints`, `edit`, `remove`, `steps`, `save`, or `close`."
     );
+  });
+
+  describe("opening a spec and run control (ADR 01284)", function () {
+    let input;
+    const SPEC = () => ({
+      description: "Docs",
+      tests: [
+        { testId: "login", description: "Log in", steps: [{ goTo: "http://a/" }, { find: "Drafts" }] },
+        {
+          testId: "cart",
+          detectSteps: false,
+          steps: [{ goTo: "http://a/" }, { click: { elementText: "Save" } }, { find: "Drafts" }, { wait: 10 }],
+        },
+        { steps: [{ wait: 1 }] },
+      ],
+    });
+    const PAGE = { url: "http://a/next", title: "Next" };
+    const opening = (test = null, { format = "json", out } = {}) => {
+      input = path.join(dir, `docs.spec.${format}`);
+      fs.writeFileSync(input, "theirs");
+      session = createInspectSession({ engine, output: out ?? input, opened: { spec: SPEC(), format, path: input, test } });
+    };
+    const stepsOf = async () => (await ok({ op: "steps" })).tests;
+
+    it("says which tests the spec has, and runs nothing, even when the test opens with `goTo`", async function () {
+      opening(1);
+      assert.deepEqual(session.ready(), {
+        tests: [{ testId: "login", description: "Log in", steps: 2 }, { testId: "cart", steps: 4 }, { steps: 1 }],
+        test: "cart",
+      });
+      opening(null);
+      assert.equal(session.ready().test, null);
+      opening(2);
+      assert.equal(session.ready().test, "Test 3");
+      assert.deepEqual(engine.calls.run, []);
+    });
+
+    it("lists the one test being built when nothing was opened", async function () {
+      assert.deepEqual(session.ready(), { tests: [{ steps: 0 }], test: "Test 1" });
+      await session.open("http://a/");
+      assert.deepEqual(await ok({ op: "use", test: "Test 1" }), { steps: [{ goTo: "http://a/" }] });
+    });
+
+    it("asks for a test before anything that needs one", async function () {
+      opening(null);
+      for (const request of [
+        { op: "run" },
+        { op: "step" },
+        { op: "seek", index: 0 },
+        { op: "breakpoints", set: [] },
+        { op: "edit", index: 0, step: { wait: 1 } },
+        { op: "remove", index: 0 },
+        { op: "do", step: { wait: 1 } },
+        { op: "start", surface: { app: "calc.exe" } },
+      ])
+        assert.equal(await fail(request), `Couldn't run \`${request.op}\`: choose a test first with \`use\`.`);
+      // Trying a step, reading the spec, and saving it don't need one.
+      assert.deepEqual(await ok({ op: "do", step: { wait: 1 }, add: false }), { status: "PASS" });
+      const spec = await ok({ op: "steps" });
+      assert.equal(spec.test, null);
+      assert.equal(spec.next, null);
+      assert.deepEqual(spec.tests, SPEC().tests);
+    });
+
+    it("chooses a test with `use`, by `testId` or label, and names the tests when it can't find one", async function () {
+      opening(null);
+      assert.deepEqual(await ok({ op: "use", test: "login" }), { steps: [{ goTo: "http://a/" }, { find: "Drafts" }] });
+      assert.deepEqual(await ok({ op: "use", test: "Test 3" }), { steps: [{ wait: 1 }] });
+      assert.equal(
+        await fail({ op: "use", test: "ship" }),
+        `Couldn't find test \`ship\` in \`${input}\`. Its tests are \`login\`, \`cart\`, Test 3.`
+      );
+      assert.deepEqual(engine.calls.run, []);
+    });
+
+    it("runs to a step, steps, lands a kept step before the next one, and runs to the end", async function () {
+      opening(1);
+      await session.open("http://a/");
+      assert.deepEqual(await ok({ op: "run", to: 2 }), {
+        status: "paused",
+        next: 2,
+        ran: [{ index: 0, status: "PASS" }, { index: 1, status: "PASS" }],
+        ...PAGE,
+      });
+      assert.deepEqual(await ok({ op: "step" }), { status: "paused", next: 3, ran: [{ index: 2, status: "PASS" }], ...PAGE });
+      assert.deepEqual(await ok({ op: "do", step: { find: "Order" } }), { status: "PASS", index: 3, ...PAGE });
+      const state = await ok({ op: "steps" });
+      assert.equal(state.test, "cart");
+      assert.equal(state.next, 4);
+      assert.deepEqual(state.results, { 0: "pass", 1: "pass", 2: "pass", 3: "pass" });
+      assert.deepEqual(state.tests[1].steps.slice(3), [{ find: "Order" }, { wait: 10 }]);
+      assert.deepEqual(await ok({ op: "run" }), { status: "done", next: null, ran: [{ index: 4, status: "PASS" }], ...PAGE });
+      // Four steps ran and one was tried with `do`; the runner got each with its defaults.
+      assert.equal(engine.calls.run.length, 5);
+      assert.equal(engine.calls.run[0].goTo.url, "http://a/");
+      assert.equal(state.tests[0].steps.length, 2);
+    });
+
+    it("opens Chrome for a `goTo` when no browser is open, as a URL argument does", async function () {
+      opening(1);
+      await ok({ op: "run", to: 1 });
+      await ok({ op: "do", step: { goTo: "http://b/" }, add: false });
+      assert.equal(engine.calls.run[0].goTo.surface, "chrome");
+      // Once Chrome is open, later steps go to it as written.
+      await session.open("http://a/");
+      await ok({ op: "seek", index: 0 });
+      await ok({ op: "step" });
+      assert.equal(engine.calls.run[1].goTo.surface, "chrome");
+      assert.equal(engine.calls.run.at(-1).goTo.surface, undefined);
+      // The test keeps the step as written.
+      assert.deepEqual((await stepsOf())[1].steps[0], { goTo: "http://a/" });
+    });
+
+    it("pauses on a failed step with the runner's message", async function () {
+      opening(1);
+      await session.open("http://a/");
+      await ok({ op: "edit", index: 1, step: { click: { elementText: "Missing" } } });
+      const result = await ok({ op: "run" });
+      assert.deepEqual(result, {
+        status: "failed",
+        next: 1,
+        ran: [{ index: 0, status: "PASS" }, { index: 1, status: "FAIL", message: "Couldn't find element `Missing`." }],
+        ...PAGE,
+      });
+      assert.deepEqual((await ok({ op: "steps" })).results, { 0: "pass", 1: "fail" });
+    });
+
+    it("leaves `url` and `title` out of a run's result on an app surface", async function () {
+      opening(1);
+      await ok({ op: "edit", index: 0, step: { startSurface: { app: "calc.exe" } } });
+      assert.deepEqual(await ok({ op: "run", to: 1 }), { status: "paused", next: 1, ran: [{ index: 0, status: "PASS" }] });
+    });
+
+    it("seeks, stops, and sets breakpoints, with each index checked", async function () {
+      opening(1);
+      assert.deepEqual(await ok({ op: "seek", index: 2 }), { next: 2 });
+      assert.deepEqual((await ok({ op: "step" })).ran, [{ index: 2, status: "PASS" }]);
+      assert.deepEqual(await ok({ op: "seek", index: null }), { next: null });
+      assert.deepEqual(await ok({ op: "breakpoints", set: [3, 1] }), { breakpoints: [1, 3] });
+      assert.deepEqual((await ok({ op: "run" })).next, 1);
+      assert.deepEqual((await ok({ op: "steps" })).breakpoints, [1, 3]);
+      assert.equal(await fail({ op: "seek", index: 9 }), "Couldn't run `seek`: the test has no step 9.");
+      assert.equal(await fail({ op: "breakpoints", set: [9] }), "Couldn't run `breakpoints`: the test has no step 9.");
+      assert.equal(await fail({ op: "run", to: 9 }), "Couldn't run `run`: the test has no step 9.");
+    });
+
+    it("edits and removes steps, and checks the index and the step", async function () {
+      opening(1);
+      assert.deepEqual(await ok({ op: "edit", index: 3, step: { wait: 20 } }), { index: 3 });
+      assert.deepEqual(await ok({ op: "remove", index: 0 }), { steps: 3 });
+      assert.deepEqual((await stepsOf())[1].steps, [{ click: { elementText: "Save" } }, { find: "Drafts" }, { wait: 20 }]);
+      assert.equal(await fail({ op: "edit", index: 9, step: { wait: 1 } }), "Couldn't run `edit`: the test has no step 9.");
+      assert.equal(await fail({ op: "remove", index: 3 }), "Couldn't run `remove`: the test has no step 3.");
+      assert.match(await fail({ op: "edit", index: 0, step: { goTo: 5 } }), /^Couldn't run the step: it isn't valid\. /);
+      assert.deepEqual(engine.calls.run, []);
+    });
+
+    it("puts a kept step at `at`, or at the end when no run is underway", async function () {
+      opening(1);
+      assert.equal((await ok({ op: "do", step: { wait: 1 }, at: 1 })).index, 1);
+      assert.equal((await ok({ op: "do", step: { wait: 2 } })).index, 5);
+      assert.equal(await fail({ op: "do", step: { wait: 3 }, at: 9 }), "Couldn't run `do`: the test has no step 9.");
+      assert.deepEqual((await stepsOf())[1].steps.map((s) => s.wait), [undefined, 1, undefined, undefined, 10, 2]);
+    });
+
+    it("starts an app without keeping the step with \"add\":false", async function () {
+      opening(1);
+      assert.deepEqual(await ok({ op: "start", surface: { app: "calc.exe" }, add: false }), { name: "calc" });
+      assert.equal((await stepsOf())[1].steps.length, 4);
+    });
+
+    it("keeps steps added to one test when another is chosen", async function () {
+      opening(0);
+      await ok({ op: "do", step: { wait: 5 } });
+      assert.deepEqual(await ok({ op: "use", test: "cart" }), { steps: SPEC().tests[1].steps });
+      assert.deepEqual((await stepsOf())[0].steps.at(-1), { wait: 5 });
+    });
+
+    it("saves the whole spec over the opened file, keeping every other test and field, and counts new steps", async function () {
+      opening(1);
+      await ok({ op: "run", to: 2 });
+      await ok({ op: "do", step: { find: "Order" } });
+      await ok({ op: "use", test: "login" });
+      await ok({ op: "do", step: { wait: 5 } });
+      assert.deepEqual(await ok({ op: "save" }), { output: input, steps: 9, added: 2, variables: [] });
+      const saved = JSON.parse(fs.readFileSync(input, "utf8"));
+      const want = SPEC();
+      want.tests[0].steps.push({ wait: 5 });
+      want.tests[1].steps.splice(2, 0, { find: "Order" });
+      assert.deepEqual(saved, want);
+      // Saving again rewrites it.
+      assert.equal((await ok({ op: "save" })).added, 2);
+    });
+
+    it("writes YAML to a .yaml file", async function () {
+      opening(2, { format: "yaml" });
+      await ok({ op: "do", step: { wait: 5 } });
+      assert.deepEqual(await ok({ op: "save" }), { output: input, steps: 8, added: 1, variables: [] });
+      const YAML = (await import("yaml")).default;
+      assert.deepEqual(YAML.parse(fs.readFileSync(input, "utf8")).tests[2].steps, [{ wait: 1 }, { wait: 5 }]);
+    });
+
+    it("won't overwrite another `--output` that exists", async function () {
+      const out = path.join(dir, "other.spec.json");
+      fs.writeFileSync(out, "theirs");
+      opening(1, { out });
+      assert.equal(await fail({ op: "save" }), `Couldn't save the recording: \`${out}\` already exists. Choose another file with \`--output\`.`);
+      assert.equal(fs.readFileSync(out, "utf8"), "theirs");
+    });
+
+    it("counts every step as new without --input", async function () {
+      await session.open("http://a/");
+      await ok({ op: "do", step: { wait: 1 } });
+      assert.deepEqual(await ok({ op: "save" }), { output, steps: 2, added: 2, variables: [] });
+    });
   });
 
   it("passes the engine's message through when there's no surface", async function () {

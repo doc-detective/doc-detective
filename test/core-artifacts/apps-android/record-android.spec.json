@@ -1,6 +1,6 @@
 {
   "specId": "record-android",
-  "description": "`doc-detective record --app com.android.settings --platform android` (ADR 01272). apps-android/record-android.cjs records Settings on the emulator while it taps a row through the emulator console (`adb -s <emulator> emu event mouse`), checks the saved spec, and replays it under `run`. Runs on the Android KVM legs; elsewhere the android preflight lands it SKIPPED, as it does every apps-android spec.",
+  "description": "`doc-detective inspect --app com.android.settings --platform android` (ADR 01272). apps-android/record-android.cjs records Settings on the emulator while it taps a row through the emulator console (`adb -s <emulator> emu event mouse`), checks the saved spec, and replays it under `run`. Runs on the Android KVM legs; elsewhere the android preflight lands it SKIPPED, as it does every apps-android spec.",
   "tests": [
     {
       "testId": "record-android-row",

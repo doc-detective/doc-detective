@@ -1,10 +1,10 @@
-// `doc-detective record <url>` wiring, with a fake browser (ADR 01278).
+// `doc-detective inspect <url>` wiring, with a fake browser (ADR 01278).
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
-let runRecording, buildRecordCommand;
+let runRecording, buildInspectCommand;
 
 // A runner whose page "records" one click, then reports the given events.
 function fakeRunner(batches) {
@@ -20,11 +20,11 @@ function fakeRunner(batches) {
   };
 }
 
-describe("record command", function () {
+describe("inspect command", function () {
   let dir;
   before(async function () {
     ({ runRecording } = await import("../dist/recorder/record.js"));
-    ({ buildRecordCommand } = await import("../dist/recorder/command.js"));
+    ({ buildInspectCommand } = await import("../dist/recorder/command.js"));
   });
   beforeEach(() => (dir = fs.mkdtempSync(path.join(os.tmpdir(), "dd-record-"))));
   afterEach(() => fs.rmSync(dir, { recursive: true, force: true }));
@@ -51,9 +51,9 @@ describe("record command", function () {
     { type: "click", locator: { elementText: "Go" } },
   ];
 
-  it("declares `record <url>` with output, yes, and replay options", function () {
-    const cmd = buildRecordCommand();
-    assert.equal(cmd.name(), "record");
+  it("declares `inspect <url>` with output, yes, and replay options", function () {
+    const cmd = buildInspectCommand();
+    assert.equal(cmd.name(), "inspect");
     assert.deepEqual(cmd.registeredArguments.map((a) => a.name()), ["url"]);
     const longs = cmd.options.map((o) => o.long);
     for (const flag of ["--output", "--replay", "--yes", "--no-editor"]) assert.ok(longs.includes(flag), flag);
@@ -86,7 +86,7 @@ describe("record command", function () {
     const d = deps(fakeRunner([EVENTS]));
     const output = path.join(dir, "out.spec.json");
     await runRecording({ url: "http://a/", output, json: true }, d);
-    assert.deepEqual(JSON.parse(d.state.out), { output, steps: 2, variables: [] });
+    assert.deepEqual(JSON.parse(d.state.out), { output, steps: 2, added: 2, variables: [] });
   });
 
   describe("password variables (ADR 01272)", function () {
@@ -100,7 +100,7 @@ describe("record command", function () {
       const d = deps(fakeRunner([PW]));
       const output = path.join(dir, "o.json");
       assert.equal(await runRecording({ url: "http://a/", output, quiet: true, json: true }, d), 0);
-      assert.deepEqual(JSON.parse(d.state.out), { output, steps: 3, variables: ["PASSWORD", "CONFIRM_PASSWORD"] });
+      assert.deepEqual(JSON.parse(d.state.out), { output, steps: 3, added: 3, variables: ["PASSWORD", "CONFIRM_PASSWORD"] });
       assert.equal(
         d.state.err,
         "Set `PASSWORD` and `CONFIRM_PASSWORD` before you run the test. The recording kept no passwords, so their steps type those variables. Set them in your shell or in the project's `.env` file.\n"
@@ -132,7 +132,7 @@ describe("record command", function () {
         start: async (s) => {
           calls.start.push(s);
           if (startFails) return { status: "FAIL", description: startFails };
-          const name = target.platform === "android" ? "settings" : "charmap";
+          const name = { android: "settings", mac: "textedit", ios: "notes" }[target.platform] ?? "charmap";
           surfaces.push({ name, kind: "app", platform: target.platform });
           return { status: "PASS", description: "", name };
         },
@@ -265,6 +265,95 @@ describe("record command", function () {
       assert.ok(steps.some((s) => s.click?.selector === "#go" && s.click?.surface === "chrome"), JSON.stringify(steps));
     });
 
+    describe("macOS and iOS simulators (ADR 01282)", function () {
+      const TEXTEDIT = { platform: "mac", app: "com.apple.TextEdit" };
+      const BOLD = { event: "click", x: 412, y: 288, element: el("XCUIElementTypeButton", "Bold", null, "boldButton") };
+      const HELLO = { event: "input", value: "Hello", before: 0, element: el("XCUIElementTypeTextView", null, "Hello", "First Text View") };
+      const ENTER = { event: "key", key: "Enter", element: HELLO.element };
+
+      it("records a macOS app: no runOn, Enter folded into its type step (ADR 01283)", async function () {
+        const { engine, calls } = fakeEngine({ target: TEXTEDIT });
+        const capture = fakeCapture([BOLD, HELLO, ENTER]);
+        const d = appDeps(engine, capture, { hostPlatform: "darwin" });
+        const output = path.join(dir, "mac.spec.json");
+        assert.equal(await runRecording({ app: "com.apple.TextEdit", output, yes: true }, d), 0);
+        assert.deepEqual(calls.start.map(({ timeout, ...s }) => s), [{ app: "com.apple.TextEdit" }]);
+        assert.deepEqual(capture.calls.targets, [TEXTEDIT]);
+        assert.deepEqual(JSON.parse(fs.readFileSync(output, "utf8")).tests[0], {
+          description: "Recorded from `textedit`",
+          steps: [
+            { startSurface: { app: "com.apple.TextEdit" } },
+            { click: { elementId: "boldButton" } },
+            { type: { keys: ["Hello", "$ENTER$"], elementId: "First Text View" } },
+          ],
+        });
+        assert.equal(calls.targets, 1, "macOS apps aren't polled for windows");
+      });
+
+      it("stops when the macOS helper reports the app closed", async function () {
+        const { engine } = fakeEngine({ target: TEXTEDIT });
+        const capture = fakeCapture([BOLD, { event: "closed" }]);
+        const d = appDeps(engine, capture, { hostPlatform: "darwin", waitForStop: () => new Promise(() => {}) });
+        const output = path.join(dir, "closed.spec.json");
+        assert.equal(await runRecording({ app: "com.apple.TextEdit", output, yes: true }, d), 0);
+        assert.equal(JSON.parse(fs.readFileSync(output, "utf8")).tests[0].steps.length, 2);
+      });
+
+      it("records an iOS simulator app, folds Enter into its type step, and gates the test to ios", async function () {
+        const { engine, calls } = fakeEngine({ target: { platform: "ios", udid: "SIM-1", device: "iPhone 16" } });
+        const tap = { event: "click", x: 40, y: 120, element: el("XCUIElementTypeTextField", "Title", "", "titleField") };
+        const typed = { event: "input", value: "Groceries", before: 0, element: el("XCUIElementTypeTextField", "Title", "Groceries", "titleField") };
+        const capture = fakeCapture([tap, typed, { event: "key", key: "Enter", element: typed.element }]);
+        const d = appDeps(engine, capture, { hostPlatform: "darwin" });
+        const output = path.join(dir, "ios.spec.json");
+        const code = await runRecording({ app: "com.example.notes", platform: "ios", device: "iPhone 16", output, yes: true }, d);
+        assert.equal(code, 0, d.state.err);
+        const surface = { app: "com.example.notes", device: { platform: "ios", name: "iPhone 16" } };
+        assert.deepEqual(calls.start.map(({ timeout, ...s }) => s), [surface]);
+        assert.equal(capture.calls.targets[0].udid, "SIM-1");
+        assert.deepEqual(JSON.parse(fs.readFileSync(output, "utf8")).tests[0], {
+          description: "Recorded from `notes`",
+          runOn: [{ platforms: "ios" }],
+          steps: [
+            { startSurface: surface },
+            { click: { elementId: "titleField" } },
+            { type: { keys: ["Groceries", "$ENTER$"], elementId: "titleField" } },
+          ],
+        });
+      });
+
+      for (const [name, target, error, message] of [
+        ["Accessibility", TEXTEDIT, { code: "accessibility" }, "Couldn't record `com.apple.TextEdit`: macOS Accessibility permission isn't granted. Open System Settings → Privacy & Security → Accessibility, enable the app that runs Doc Detective, then restart it and rerun."],
+        ["Input Monitoring", TEXTEDIT, { code: "input-monitoring" }, "Couldn't record `com.apple.TextEdit`: macOS Input Monitoring permission isn't granted. Open System Settings → Privacy & Security → Input Monitoring, enable the app that runs Doc Detective, then restart it and rerun."],
+        ["no display", TEXTEDIT, { code: "no-display" }, "Couldn't record `com.apple.TextEdit`: recording an app needs a display, and none is available."],
+        ["no Simulator window", { platform: "ios", udid: "SIM-1", device: "iPhone 16" }, { code: "no-simulator-window" }, "Couldn't record on `iPhone 16`: its Simulator window isn't open. Open it with `open -a Simulator`, then rerun."],
+        ["an uncoded helper error", TEXTEDIT, {}, "Couldn't start the app recorder: Couldn't read the bundle id of `/x.app`."],
+      ])
+        it(`exits 2 naming the cause when the helper can't start: ${name}`, async function () {
+          const { engine, calls } = fakeEngine({ target });
+          const startCapture = async (_t, { onEvent }) => {
+            onEvent({ event: "error", message: "Couldn't read the bundle id of `/x.app`.", ...error });
+            throw new Error("gone");
+          };
+          const d = appDeps(engine, { startCapture }, { hostPlatform: "darwin" });
+          const args = target.platform === "ios" ? { app: "com.example.notes", platform: "ios", device: "iPhone 16" } : { app: "com.apple.TextEdit" };
+          assert.equal(await runRecording({ ...args, output: path.join(dir, "o.json") }, d), 2);
+          assert.equal(d.state.err, message + "\n");
+          assert.equal(calls.closed, 1);
+        });
+
+      for (const message of [
+        "Couldn't build the macOS app recorder: it needs the Xcode command-line tools. Run `xcode-select --install`, then rerun.",
+        "Couldn't record on `Manny's iPhone`: recording works on iOS simulators only.",
+      ])
+        it(`exits 2 with the capture's own message: ${message.slice(0, 40)}…`, async function () {
+          const { engine } = fakeEngine({ target: TEXTEDIT });
+          const d = appDeps(engine, { startCapture: async () => { throw new Error(message); } }, { hostPlatform: "darwin" });
+          assert.equal(await runRecording({ app: "com.apple.TextEdit", output: path.join(dir, "o.json") }, d), 2);
+          assert.equal(d.state.err, message + "\n");
+        });
+    });
+
     for (const [name, args, host, message] of [
       ["no URL or app", {}, "win32", "Couldn't start recording: give a URL or `--app`, or use `--stdio`."],
       ["--stdio with --yes", { url: "http://a/", stdio: true, yes: true }, "win32", "Couldn't start recording: `--stdio` can't be used with `--yes`."],
@@ -272,9 +361,9 @@ describe("record command", function () {
       ["--stdio with --no-editor", { stdio: true, editor: false }, "win32", "Couldn't start recording: `--stdio` can't be used with `--no-editor`."],
       ["--device without --app", { url: "http://a/", device: "Pixel_8" }, "win32", "Couldn't start recording: `--device` and `--platform` need `--app`."],
       ["--platform without --app", { url: "http://a/", platform: "android" }, "win32", "Couldn't start recording: `--device` and `--platform` need `--app`."],
-      ["--app on macOS", { app: "com.apple.TextEdit" }, "darwin", "Couldn't start recording: recording an app works on Windows and on Android emulators."],
-      ["--app on Linux", { app: "gedit" }, "linux", "Couldn't start recording: recording an app works on Windows and on Android emulators."],
-      ["--platform ios", { app: "com.example.notes", platform: "ios", device: "iPhone 16" }, "darwin", "Couldn't start recording: recording an app works on Windows and on Android emulators."],
+      ["--app on Linux", { app: "gedit" }, "linux", "Couldn't start recording: recording an app works on Windows, macOS, Android emulators, and iOS simulators."],
+      ["--platform ios on Windows", { app: "com.example.notes", platform: "ios", device: "iPhone 16" }, "win32", "Couldn't start recording: recording an app works on Windows, macOS, Android emulators, and iOS simulators."],
+      ["--platform ios on Linux", { app: "com.example.notes", platform: "ios" }, "linux", "Couldn't start recording: recording an app works on Windows, macOS, Android emulators, and iOS simulators."],
     ])
       it(`refuses ${name} with exit 2, before starting anything`, async function () {
         let created = false;
@@ -351,6 +440,18 @@ describe("record command", function () {
       assert.equal(JSON.parse(fs.readFileSync(output, "utf8")).tests[0].steps.length, 2);
     });
 
+    for (const [key, token] of [["Enter", "$ENTER$"], ["Tab", "$TAB$"], ["Escape", "$ESCAPE$"]]) {
+      it(`folds ${key} on a Windows app into its type step (ADR 01283)`, async function () {
+        const { engine } = fakeEngine();
+        const d = appDeps(engine, fakeCapture([SELECT, TYPED, { event: "key", key, element: TYPED.element }]));
+        const output = path.join(dir, `${key}.spec.json`);
+        assert.equal(await runRecording({ app: CHARMAP, output, quiet: true }, d), 0);
+        assert.deepEqual(JSON.parse(fs.readFileSync(output, "utf8")).tests[0].steps.at(-1), {
+          type: { keys: ["!abc", token], elementId: "104" },
+        });
+      });
+    }
+
     it("says once when a click lands in an elevated window", async function () {
       const { engine } = fakeEngine();
       const d = appDeps(engine, fakeCapture([{ event: "elevated", window: "Registry Editor" }, SELECT]));
@@ -407,6 +508,53 @@ describe("record command", function () {
       assert.deepEqual(JSON.parse(d.state.out).variables, ["PASSWORD"]);
       assert.match(d.state.err, /^Set `PASSWORD` before you run the test\./);
       assert.deepEqual(JSON.parse(fs.readFileSync(output, "utf8")).tests[0].steps[1], { type: { keys: "$PASSWORD", elementId: "104" } });
+    });
+
+    describe("with --input (ADR 01284)", function () {
+      const SPEC = { tests: [{ testId: "charmap", steps: [{ startSurface: { app: CHARMAP } }, { find: "Select" }] }] };
+
+      it("starts the app without adding a startSurface step, runs the test, then records at the end", async function () {
+        const { engine, calls } = fakeEngine();
+        const capture = fakeCapture([SELECT]);
+        const d = appDeps(engine, capture);
+        const input = path.join(dir, "charmap.spec.json");
+        fs.writeFileSync(input, JSON.stringify(SPEC));
+        assert.equal(await runRecording({ app: CHARMAP, input, output: input, yes: true }, d), 0);
+        assert.equal(calls.start.length, 1);
+        assert.deepEqual(calls.ran.map((s) => Object.keys(s)[0]), ["startSurface", "find"]);
+        assert.deepEqual(capture.calls.log.slice(0, 4), ["pause", "resume", "pause", "resume"], "the capture doesn't record the test's own steps");
+        assert.deepEqual(JSON.parse(fs.readFileSync(input, "utf8")), { tests: [{ ...SPEC.tests[0], steps: [...SPEC.tests[0].steps, { click: { elementId: "103" } }] }] });
+        assert.match(d.state.out, /^Saved 3 steps to .*, 1 of them new\./);
+      });
+
+      it("ends with exit 1, saving nothing, when a step fails", async function () {
+        const { engine } = fakeEngine();
+        engine.run = async (step) => (step.find ? { status: "FAIL", description: "Couldn't find element `Select`" } : { status: "PASS", description: "" });
+        const d = appDeps(engine, fakeCapture([]));
+        const input = path.join(dir, "charmap.spec.json");
+        fs.writeFileSync(input, JSON.stringify(SPEC));
+        assert.equal(await runRecording({ app: CHARMAP, input, output: input, yes: true }, d), 1);
+        assert.equal(d.state.err, "Couldn't run step 2 of `charmap`. Couldn't find element `Select`. Nothing was saved.\n");
+        assert.deepEqual(JSON.parse(fs.readFileSync(input, "utf8")), SPEC);
+      });
+
+      it("hands the window the opened spec, and saves what the window saves", async function () {
+        const { engine } = fakeEngine();
+        const edited = { tests: [{ ...SPEC.tests[0], steps: [...SPEC.tests[0].steps, { find: "Copy" }] }] };
+        const editor = { url: "http://127.0.0.1:1/?token=t", addEvents: () => {}, takePickRequest: () => false, stop: () => {}, draft: () => null, saved: Promise.resolve(edited), close: async () => {} };
+        let options;
+        const d = appDeps(engine, fakeCapture([]), {
+          interactive: true,
+          waitForStop: () => new Promise(() => {}),
+          startEditor: async (o) => ((options = o), editor),
+          openWindow: async () => async () => {},
+        });
+        const input = path.join(dir, "charmap.spec.json");
+        fs.writeFileSync(input, JSON.stringify(SPEC));
+        assert.equal(await runRecording({ app: CHARMAP, input, output: input }, d), 0);
+        assert.deepEqual(options.opened.spec, SPEC);
+        assert.deepEqual(JSON.parse(fs.readFileSync(input, "utf8")), edited, "no description or runOn added to an opened test");
+      });
     });
 
     it("opens the Recorder window, and pauses the capture while Run and add runs a step", async function () {
@@ -550,6 +698,73 @@ describe("record command", function () {
       assert.match(d.state.err, /^Recording\. Click and type in Chrome, and edit the test in the Recorder window\. Save there, or press Enter here, to finish\.\n/);
     });
 
+    it("runs a step for the Recorder window on the page, without recording what it does (ADR 01283)", async function () {
+      const runner = windowRunner([[EVENTS[1]]]);
+      // The run's own click shows up in the page's buffer, as a real click would.
+      let runClick = null;
+      const execute = runner.execute;
+      runner.execute = async (script) => {
+        if (runClick && script.startsWith("return window.__ddRecorder ?")) return [runClick, (runClick = null)][0];
+        return execute(script);
+      };
+      let resolveSaved;
+      const editor = fakeEditor({ saved: new Promise((r) => (resolveSaved = r)) });
+      const ran = [];
+      let results;
+      const d = deps(runner, {
+        interactive: true,
+        waitForStop: () => new Promise(() => {}),
+        startEditor: async ({ run }) => {
+          setTimeout(async () => {
+            results = [await run({ click: "Run" }), await run({ click: "Fails" }), await run({ click: { button: "sideways" } })];
+            resolveSaved(SPEC);
+          }, 30);
+          return editor;
+        },
+      });
+      const getRunner = d.getRunner;
+      d.getRunner = async (o) => ({
+        ...(await getRunner(o)),
+        runStep: async ({ step, driver }) => {
+          assert.equal(driver, runner);
+          ran.push(step);
+          runClick = [{ type: "click", locator: { elementText: "Run" } }];
+          return step.click === "Run" ? { status: "PASS" } : { status: "FAIL", description: "Couldn't find element `Fails`" };
+        },
+      });
+      await runRecording({ url: "http://a/", output: path.join(dir, "o.json") }, d);
+      assert.deepEqual(ran.map((s) => s.click), ["Run", "Fails"]);
+      assert.deepEqual(results[0], { ok: true });
+      assert.deepEqual(results[1], { ok: false, message: "Couldn't run the step. Couldn't find element `Fails`.", reason: "Couldn't find element `Fails`." });
+      assert.equal(results[2].ok, false);
+      assert.match(results[2].message, /^Couldn't run the step: it isn't valid\./);
+      // The run's own click isn't recorded; the user's click before it is.
+      assert.deepEqual(editor.events, [EVENTS[1]]);
+    });
+
+    it("opens an --input spec in the window, on a blank page, and saves it back with the new steps counted (ADR 01284)", async function () {
+      const spec = { specId: "shop", tests: [{ testId: "cart", steps: [{ goTo: "http://a/" }, { find: "Cart" }] }, { testId: "pay", steps: [{ find: "Pay" }] }] };
+      const input = path.join(dir, "shop.spec.yaml");
+      fs.writeFileSync(input, (await import("yaml")).default.stringify(spec));
+      const runner = windowRunner([]);
+      // The window adds one step, and edits nothing else.
+      const edited = structuredClone(spec);
+      edited.tests[0].steps.splice(1, 0, { click: "Add" });
+      const editor = fakeEditor({ saved: Promise.resolve(edited) });
+      let options;
+      const d = deps(runner, {
+        interactive: true,
+        waitForStop: () => new Promise(() => {}),
+        startEditor: async (o) => ((options = o), editor),
+        selectTest: async () => assert.fail("the window asks, not the terminal"),
+      });
+      assert.equal(await runRecording({ input, output: input }, d), 0);
+      assert.deepEqual(runner.calls.url, [["recorder", editor.url]], "no URL, so the page stays blank");
+      assert.deepEqual(options.opened, { spec, format: "yaml", path: input, test: null });
+      assert.deepEqual((await import("yaml")).default.parse(fs.readFileSync(input, "utf8")), edited);
+      assert.equal(d.state.out, `Saved 4 steps to \`${input}\`, 1 of them new. Run them with \`npx doc-detective run ${input}\`.\n`);
+    });
+
     it("hands recorded events to the editor and forwards its pick requests to the page", async function () {
       const runner = windowRunner();
       const editor = fakeEditor({ draft: SPEC, picks: 1 });
@@ -653,7 +868,7 @@ describe("record command", function () {
       });
 
     it("declares --no-editor", function () {
-      assert.ok(buildRecordCommand().options.find((o) => o.long === "--no-editor"));
+      assert.ok(buildInspectCommand().options.find((o) => o.long === "--no-editor"));
     });
   });
 
@@ -675,31 +890,229 @@ describe("record command", function () {
       });
 
     it("declares --stdio, off by default", function () {
-      const option = buildRecordCommand().options.find((o) => o.long === "--stdio");
+      const option = buildInspectCommand().options.find((o) => o.long === "--stdio");
       assert.ok(option);
       assert.equal(option.defaultValue, false);
     });
 
-    it("documents the agent protocol in `record --help`, with `record --stdio` examples", async function () {
+    it("documents the agent protocol in `inspect --help`, with `inspect --stdio` examples", async function () {
       const { execFileSync } = await import("node:child_process");
-      const out = execFileSync(process.execPath, ["bin/doc-detective.js", "record", "--help"], { encoding: "utf8" });
+      const out = execFileSync(process.execPath, ["bin/doc-detective.js", "inspect", "--help"], { encoding: "utf8" });
       assert.match(out, /Agent protocol \(--stdio\):/);
-      assert.match(out, /doc-detective record https:\/\/example\.com --stdio -o example\.spec\.json/);
-      assert.match(out, /doc-detective record --stdio\r?\n/);
-      assert.doesNotMatch(out, /inspect --stdio|doc-detective inspect/);
+      assert.match(out, /doc-detective inspect https:\/\/example\.com --stdio -o example\.spec\.json/);
+      assert.match(out, /doc-detective inspect --stdio\r?\n/);
+      assert.doesNotMatch(out, /record --stdio|doc-detective record/);
+      // ADR 01284: every run-control operation, `ready`'s tests, and an --input example.
+      for (const op of ["use", "run", "step", "seek", "breakpoints", "edit", "remove"]) assert.match(out, new RegExp(`\\{"op":"${op}"`), op);
+      assert.match(out, /\{"op":"run","to":\d+\}/);
+      assert.match(out, /"at":\d+/);
+      assert.match(out, /\{"event":"ready","tests":\[/);
+      assert.match(out, /doc-detective inspect --input checkout\.spec\.json --stdio/);
+      assert.match(out, /-i, --input <file>/);
+      assert.match(out, /-t, --test <testId>/);
+    });
+  });
+
+  describe("--input and --test (ADR 01284)", function () {
+    const SPEC = { tests: [{ testId: "login", steps: [{ goTo: "http://a/" }] }, { testId: "cart", steps: [{ wait: 1 }] }] };
+    const write = (name, text) => {
+      const file = path.join(dir, name);
+      fs.writeFileSync(file, text);
+      return file;
+    };
+
+    it("declares -i, --input and -t, --test", function () {
+      const options = buildInspectCommand().options;
+      assert.equal(options.find((o) => o.long === "--input").short, "-i");
+      assert.equal(options.find((o) => o.long === "--test").short, "-t");
+    });
+
+    it("defaults --output to the --input file, and keeps an explicit --output", async function () {
+      const { buildProgram } = await import("../dist/cliProgram.js");
+      const { recordArgv } = await import("../dist/recorder/command.js");
+      const parse = async (args) => {
+        const program = buildProgram({ runTests: () => {} });
+        let argv;
+        program.commands.find((c) => c.name() === "inspect").action((url, _o, c) => (argv = recordArgv(url, c)));
+        await program.parseAsync(["node", "x", "inspect", ...args]);
+        return argv;
+      };
+      assert.equal((await parse(["--input", "a.spec.yaml", "--stdio"])).output, "a.spec.yaml");
+      assert.equal((await parse(["-i", "a.spec.yaml", "-t", "cart", "-o", "b.json", "--stdio"])).output, "b.json");
+      assert.equal((await parse(["-i", "a.spec.yaml", "-o", "recording.spec.json", "--stdio"])).output, "recording.spec.json");
+      assert.equal((await parse(["--stdio"])).output, "recording.spec.json");
+      const argv = await parse(["-i", "a.spec.yaml", "-t", "cart", "--stdio"]);
+      assert.equal(argv.input, "a.spec.yaml");
+      assert.equal(argv.test, "cart");
+    });
+
+    for (const [name, args, message, code] of [
+      ["--test without --input", { url: "http://a/", test: "cart" }, "Couldn't start recording: `--test` needs `--input`.", 2],
+      ["--test without --input over --stdio", { stdio: true, test: "cart" }, "Couldn't start recording: `--test` needs `--input`.", 2],
+      ["an --input that isn't a spec file", { stdio: true, input: "doc.md" }, (d) => `Couldn't open \`${path.join(d, "doc.md")}\`: \`--input\` takes a spec file (.json, .yaml, or .yml).`, 2],
+      ["a missing --input", { stdio: true, input: "gone.spec.json" }, (d) => `Couldn't open \`${path.join(d, "gone.spec.json")}\`: the file doesn't exist.`, 1],
+      ["an --input that isn't JSON", { stdio: true, input: "bad.spec.json", text: "{nope" }, (d) => `Couldn't open \`${path.join(d, "bad.spec.json")}\`: it isn't valid JSON.`, 1],
+      ["a --test the spec doesn't have", { url: "http://a/", input: "docs.spec.json", test: "ship" }, (d) => `Couldn't find test \`ship\` in \`${path.join(d, "docs.spec.json")}\`. Its tests are \`login\`, \`cart\`.`, 2],
+      ["several tests with no --test, no TTY, and no window", { input: "docs.spec.json", yes: true }, (d) => `Couldn't choose a test: \`${path.join(d, "docs.spec.json")}\` has 2. Pick one with \`--test\`: \`login\`, \`cart\`.`, 2],
+    ])
+      it(`refuses ${name}, before starting anything`, async function () {
+        let started = false;
+        const d = deps(fakeRunner([]), { createEngine: async () => (started = true), runStdio: async () => (started = true) });
+        const { text, ...rest } = args;
+        if (rest.input) {
+          if (text !== undefined) write(rest.input, text);
+          else if (rest.input.endsWith(".spec.json") && rest.input !== "gone.spec.json") write(rest.input, JSON.stringify(SPEC));
+          rest.input = path.join(dir, rest.input);
+        }
+        assert.equal(await runRecording({ output: path.join(dir, "o.json"), ...rest }, d), code);
+        assert.equal(d.state.err, (typeof message === "function" ? message(dir) : message) + "\n");
+        assert.equal(started, false);
+        assert.equal(d.state.opts, null, "no browser");
+      });
+
+    it("hands --stdio the opened spec and the chosen test, with --input allowed", async function () {
+      const input = write("docs.spec.yaml", "tests:\n  - testId: login\n    steps:\n      - goTo: http://a/\n  - testId: cart\n    steps:\n      - wait: 1\n");
+      for (const [test, index] of [["cart", 1], [undefined, null]]) {
+        let handed;
+        const d = deps(fakeRunner([]), { runStdio: async (a) => ((handed = a), 0) });
+        assert.equal(await runRecording({ output: input, stdio: true, input, ...(test ? { test } : {}) }, d), 0);
+        assert.deepEqual(handed.opened, { spec: SPEC, format: "yaml", path: input, test: index });
+      }
+    });
+
+    describe("in the terminal", function () {
+      // A spec with fields of its own, and a second test that must be saved as read.
+      const CHECKOUT = {
+        specId: "shop",
+        description: "Shop flows",
+        tests: [
+          { testId: "cart", description: "Add to cart", steps: [{ goTo: "http://a/" }, { click: "Add" }, { find: "Cart (1)" }] },
+          { testId: "pay", steps: [{ find: "Pay" }] },
+        ],
+      };
+      // A page that records `batch` only once every test step has run, as a person acting after the
+      // run would: past the drain that follows the last step, which is muted.
+      function afterRuns(batch, count) {
+        const ran = [];
+        const runner = fakeRunner([]);
+        const execute = runner.execute;
+        let armed = false;
+        runner.execute = async (script) => {
+          if (script.startsWith("return window.__ddRecorder ?") && ran.length >= count && batch) {
+            if (!armed) return (armed = true), [];
+            return [batch, (batch = null)][0];
+          }
+          return execute(script);
+        };
+        return { runner, ran };
+      }
+      const terminal = (runner, ran, extra = {}) => {
+        const d = deps(runner, extra);
+        const getRunner = d.getRunner;
+        d.getRunner = async (o) => ({
+          ...(await getRunner(o)),
+          runStep: async ({ step }) =>
+            (ran.push(step), step.find === "Pay" ? { status: "FAIL", description: "Couldn't find element `Pay`" } : { status: "PASS" }),
+        });
+        return d;
+      };
+
+      it("opens Chrome on a blank page, runs the test to the end, then records new steps at the end", async function () {
+        const input = write("checkout.spec.json", JSON.stringify(CHECKOUT));
+        const { runner, ran } = afterRuns([EVENTS[1]], 3);
+        const d = terminal(runner, ran);
+        assert.equal(await runRecording({ input, output: input, test: "cart", yes: true }, d), 0);
+        assert.equal(d.state.opts.headless, false);
+        assert.deepEqual(runner.calls.url, [], "no URL, so Chrome stays on its blank page");
+        assert.deepEqual(ran.map((s) => Object.keys(s)[0]), ["goTo", "click", "find"]);
+        const saved = JSON.parse(fs.readFileSync(input, "utf8"));
+        assert.deepEqual(saved, {
+          ...CHECKOUT,
+          tests: [{ ...CHECKOUT.tests[0], steps: [...CHECKOUT.tests[0].steps, { click: { elementText: "Go" } }] }, CHECKOUT.tests[1]],
+        });
+        assert.equal(d.state.out, `Saved 5 steps to \`${input}\`, 1 of them new. Run them with \`npx doc-detective run ${input}\`.\n`);
+        assert.match(d.state.err, /^Recording\. Click and type in Chrome/);
+      });
+
+      it("records no goTo for Chrome's blank page", async function () {
+        const input = write("checkout.spec.json", JSON.stringify({ tests: [CHECKOUT.tests[0]] }));
+        const { runner, ran } = afterRuns([{ type: "navigate", url: "about:blank" }, EVENTS[1]], 3);
+        assert.equal(await runRecording({ input, output: input, yes: true }, terminal(runner, ran)), 0);
+        assert.deepEqual(JSON.parse(fs.readFileSync(input, "utf8")).tests[0].steps.slice(3), [{ click: { elementText: "Go" } }]);
+      });
+
+      it("navigates to a URL given with --input first, without adding a goTo step, and reports `added` in --json", async function () {
+        const input = write("checkout.spec.json", JSON.stringify({ tests: [CHECKOUT.tests[0]] }));
+        const { runner, ran } = afterRuns(EVENTS, 3);
+        const d = terminal(runner, ran);
+        assert.equal(await runRecording({ url: "http://a/", input, output: input, yes: true, json: true }, d), 0);
+        assert.deepEqual(runner.calls.url, ["http://a/"]);
+        assert.deepEqual(JSON.parse(fs.readFileSync(input, "utf8")).tests[0].steps.slice(3), [{ click: { elementText: "Go" } }]);
+        assert.deepEqual(JSON.parse(d.state.out), { output: input, steps: 4, added: 1, variables: [] });
+      });
+
+      it("saves YAML back over a YAML --input, and JSON to a new --output", async function () {
+        const yaml = "tests:\n  - testId: cart\n    steps:\n      - goTo: http://a/\n";
+        const input = write("cart.spec.yaml", yaml);
+        let { runner, ran } = afterRuns([EVENTS[1]], 1);
+        assert.equal(await runRecording({ input, output: input, yes: true }, terminal(runner, ran)), 0);
+        const YAML = (await import("yaml")).default;
+        assert.deepEqual(YAML.parse(fs.readFileSync(input, "utf8")), { tests: [{ testId: "cart", steps: [{ goTo: "http://a/" }, { click: { elementText: "Go" } }] }] });
+        const other = path.join(dir, "cart-v2.spec.json");
+        ({ runner, ran } = afterRuns([], 2));
+        const d = terminal(runner, ran);
+        assert.equal(await runRecording({ input, output: other, yes: true }, d), 0);
+        assert.deepEqual(JSON.parse(fs.readFileSync(other, "utf8")).tests[0].steps.length, 2);
+        assert.equal(d.state.out, `Saved 2 steps to \`${other}\`, 0 of them new. Run them with \`npx doc-detective run ${other}\`.\n`);
+      });
+
+      it("ends with exit 1, saving nothing, when a step fails", async function () {
+        const input = write("checkout.spec.json", JSON.stringify(CHECKOUT));
+        const { runner, ran } = afterRuns([EVENTS[1]], 99);
+        const d = terminal(runner, ran);
+        assert.equal(await runRecording({ input, output: input, test: "pay", yes: true }, d), 1);
+        assert.equal(d.state.err, "Couldn't run step 1 of `pay`. Couldn't find element `Pay`. Nothing was saved.\n");
+        assert.equal(d.state.cleaned, true);
+        assert.deepEqual(JSON.parse(fs.readFileSync(input, "utf8")), CHECKOUT);
+      });
+
+      it("asks which test in a TTY, listing each test", async function () {
+        const input = write("checkout.spec.json", JSON.stringify({ ...CHECKOUT, tests: [CHECKOUT.tests[0], { steps: [{ goTo: "http://b/" }] }] }));
+        const { runner, ran } = afterRuns([EVENTS[1]], 1);
+        let offered;
+        const d = terminal(runner, ran, { interactive: true, selectTest: async (choices) => ((offered = choices), 1) });
+        assert.equal(await runRecording({ input, output: input, yes: true }, d), 0);
+        assert.deepEqual(offered, [
+          { index: 0, testId: "cart", label: "cart", description: "Add to cart", steps: 3 },
+          { index: 1, label: "Test 2", steps: 1 },
+        ]);
+        assert.deepEqual(ran.map((s) => s.goTo.url), ["http://b/"]);
+        assert.equal(JSON.parse(fs.readFileSync(input, "utf8")).tests[1].steps.length, 2);
+      });
+
+      it("lists only the new steps in the checklist, and keeps the file's steps", async function () {
+        const input = write("checkout.spec.json", JSON.stringify(CHECKOUT));
+        const { runner, ran } = afterRuns([EVENTS[1]], 3);
+        let listed;
+        const d = terminal(runner, ran, { interactive: true, select: async (steps) => ((listed = steps), []) });
+        assert.equal(await runRecording({ input, output: input, test: "cart", editor: false }, d), 0);
+        assert.deepEqual(listed, [{ click: { elementText: "Go" } }]);
+        assert.deepEqual(JSON.parse(fs.readFileSync(input, "utf8")), CHECKOUT);
+        assert.match(d.state.out, /^Saved 4 steps to .*, 0 of them new\./);
+      });
     });
   });
 
   it("is registered on the CLI", async function () {
     const { execFileSync } = await import("node:child_process");
-    const out = execFileSync(process.execPath, ["bin/doc-detective.js", "record", "--help"], { encoding: "utf8" });
-    assert.match(out, /doc-detective record \[options\] \[url\]/);
+    const out = execFileSync(process.execPath, ["bin/doc-detective.js", "inspect", "--help"], { encoding: "utf8" });
+    assert.match(out, /doc-detective inspect \[options\] \[url\]/);
     assert.match(out, /--replay/);
     assert.match(out, /--app <app>/);
     assert.match(out, /--device <name>/);
     assert.match(out, /--platform <platform>/);
     const { spawnSync } = await import("node:child_process");
-    const bad = spawnSync(process.execPath, ["bin/doc-detective.js", "record", "--app", "x", "--platform", "web"], { encoding: "utf8" });
+    const bad = spawnSync(process.execPath, ["bin/doc-detective.js", "inspect", "--app", "x", "--platform", "web"], { encoding: "utf8" });
     assert.equal(bad.status, 2);
     assert.match(bad.stderr, /error: option '--platform <platform>' argument 'web' is invalid\. Allowed choices are android, ios\./);
   });
@@ -719,13 +1132,13 @@ describe("record command", function () {
     assert.deepEqual(opts, { json: true });
   });
 
-  it("takes global flags written before `record`", async function () {
+  it("takes global flags written before `inspect`", async function () {
     const { buildProgram } = await import("../dist/cliProgram.js");
     const { recordArgv } = await import("../dist/recorder/command.js");
     const program = buildProgram({ runTests: () => {} });
     let argv;
-    program.commands.find((c) => c.name() === "record").action((url, _o, c) => (argv = recordArgv(url, c)));
-    await program.parseAsync(["node", "x", "--json", "--quiet", "record", "http://a/", "-y", "--stdio"]);
+    program.commands.find((c) => c.name() === "inspect").action((url, _o, c) => (argv = recordArgv(url, c)));
+    await program.parseAsync(["node", "x", "--json", "--quiet", "inspect", "http://a/", "-y", "--stdio"]);
     assert.equal(argv.url, "http://a/");
     assert.equal(argv.json, true);
     assert.equal(argv.quiet, true);

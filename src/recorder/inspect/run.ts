@@ -5,7 +5,7 @@ import fs from "node:fs";
 import path from "node:path";
 import type { Readable, Writable } from "node:stream";
 import type { InspectEngine } from "./engine.js";
-import { createInspectSession, existsMessage } from "./session.js";
+import { createInspectSession, existsMessage, type OpenedTest } from "./session.js";
 import { runStdio } from "./stdio.js";
 import { diag } from "../../cliOutput.js";
 
@@ -16,6 +16,8 @@ export interface InspectArgv {
   platform?: string;
   output: string;
   quiet?: boolean;
+  // The `--input` spec and `--test`'s choice, read by runRecording (ADR 01284).
+  opened?: OpenedTest;
 }
 
 interface InspectDeps {
@@ -45,7 +47,7 @@ function appSurface({ app, platform, device }: InspectArgv): any {
 
 export async function runInspect(args: InspectArgv, deps: InspectDeps = defaultDeps()): Promise<number> {
   const output = path.resolve(args.output);
-  if (fs.existsSync(output)) {
+  if (fs.existsSync(output) && output !== args.opened?.path) {
     deps.diag(existsMessage(output));
     return 2;
   }
@@ -64,7 +66,7 @@ export async function runInspect(args: InspectArgv, deps: InspectDeps = defaultD
       headless: true,
       ...(args.quiet ? { config: { logLevel: "error" } } : {}),
     });
-    const session = createInspectSession({ engine, output });
+    const session = createInspectSession({ engine, output, opened: args.opened });
     try {
       // A surface that can't start is reported, and the agent can still start one.
       if (args.url) {
@@ -72,7 +74,8 @@ export async function runInspect(args: InspectArgv, deps: InspectDeps = defaultD
         if (!response.ok) deps.diag(response.message);
       }
       if (args.app) {
-        const response = await session.handle({ op: "start", surface: appSurface(args) });
+        // An opened test has its own `startSurface`, so the app's isn't added.
+        const response = await session.handle({ op: "start", surface: appSurface(args), add: !args.opened });
         if (!response.ok) deps.diag(response.message);
       }
       await runStdio({ session, input: deps.stdin, output: protocol });

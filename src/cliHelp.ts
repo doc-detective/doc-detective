@@ -270,8 +270,8 @@ export function nearestCommand(word: string, names: string[]): string | undefine
   return best;
 }
 
-// Commands that are gone, and the one that does their job now (ADR 01281).
-const REMOVED: Record<string, string> = { inspect: "record" };
+// Commands that are gone, and the one that does their job now (ADR 01284).
+const REMOVED: Record<string, string> = { record: "inspect" };
 
 // Rewrite the root's "too many arguments" as what it almost always is: a command
 // that doesn't exist, or a path that needs `-i`.

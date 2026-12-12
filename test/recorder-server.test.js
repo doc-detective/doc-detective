@@ -166,6 +166,31 @@ describe("recorder editor server", function () {
     assert.equal(res.status, 404);
   });
 
+  it("runs a step through the recording's `run`, and says so in state (ADR 01283)", async function () {
+    // Without `run`, as in the extension, there's nothing to run steps with.
+    assert.equal((await (await api("/api/state")).json()).run, false);
+    assert.equal((await api("/api/run", { body: { step: { find: "Go" } } })).status, 404);
+    const ran = [];
+    const server = await startEditorServer({
+      output: "/work/recording.spec.json",
+      run: async (step) => (ran.push(step), step.find === "Go" ? { ok: true } : { ok: false, message: "Couldn't run the step. Couldn't find element `Nope`." }),
+    });
+    try {
+      const call = (p, body) =>
+        fetch(new URL(p, server.url), {
+          method: body === undefined ? "GET" : "POST",
+          headers: { "x-dd-token": server.token, "content-type": "application/json" },
+          body: body === undefined ? undefined : JSON.stringify(body),
+        }).then((r) => r.json());
+      assert.equal((await call("/api/state")).run, true);
+      assert.deepEqual(await call("/api/run", { step: { find: "Go" } }), { ok: true });
+      assert.deepEqual(await call("/api/run", { step: { find: "Nope" } }), { ok: false, message: "Couldn't run the step. Couldn't find element `Nope`." });
+      assert.deepEqual(ran, [{ find: "Go" }, { find: "Nope" }]);
+    } finally {
+      await server.close();
+    }
+  });
+
   it("forwards `/api/inspect` requests to the inspect session, with the token", async function () {
     const requests = [];
     const inspect = { handle: async (r) => (requests.push(r), { ok: true, result: { op: r.op } }) };
@@ -271,6 +296,27 @@ describe("recorder editor server", function () {
     const { LOCATOR_KEYS } = await import("../dist/recorder/inspect/tree.js");
     const recorder = await (await fetch(new URL("/recorder.js", editor.url))).text();
     assert.ok(recorder.includes(`var LOCATOR_KEYS = ${JSON.stringify(LOCATOR_KEYS)};`));
+  });
+
+  it("gives the page run control and the opened spec (ADR 01284)", async function () {
+    const recorder = await (await fetch(new URL("/recorder.js", editor.url))).text();
+    for (const fn of ["createRunControl", "openingSteps", "testChoices"]) assert.match(recorder, new RegExp(`var ${fn} =`));
+    // The page's copies run on their own: no module names left unbound.
+    const { createRunControl, openingSteps, testChoices } = new Function(`${recorder}; return { createRunControl, openingSteps, testChoices };`)();
+    const control = createRunControl({ steps: () => [{ goTo: "a" }, { find: "b" }], runStep: async () => ({ status: "PASS" }) });
+    assert.deepEqual(await control.run({ to: openingSteps([{ goTo: "a" }, { find: "b" }]) }), { status: "paused", next: 1, ran: [{ index: 0, status: "PASS" }] });
+    await assert.rejects(control.run({ to: 9 }), /Couldn't run `run`: the test has no step 9\./);
+    assert.equal(testChoices({ tests: [{ steps: [] }] })[0].label, "Test 1");
+
+    assert.equal((await (await api("/api/state")).json()).opened, undefined);
+    const opened = { spec: { tests: [{ testId: "cart", steps: [{ goTo: "http://a/" }] }] }, test: null };
+    const server = await startEditorServer({ output: "/work/cart.spec.json", opened });
+    try {
+      const state = await (await fetch(new URL("/api/state", server.url), { headers: { "x-dd-token": server.token } })).json();
+      assert.deepEqual(state.opened, opened);
+    } finally {
+      await server.close();
+    }
   });
 
   it("refuses an empty or invalid spec with a message", async function () {

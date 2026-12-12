@@ -8,6 +8,8 @@ import { fileURLToPath } from "node:url";
 import { eventsToSteps, passwordVariables, variablesNotice } from "./steps.js";
 import { suggestUses, actionsFor } from "./suggest.js";
 import { flatten, hitTest, LOCATOR_KEYS } from "./inspect/tree.js";
+import { createRunControl, openingSteps } from "./runControl.js";
+import { testChoices } from "./specFile.js";
 import { validate } from "../common/src/validate.js";
 import { toEditorErrors } from "../common/src/editor/model.js";
 import { diag } from "../cliOutput.js";
@@ -27,7 +29,11 @@ const RECORDER_JS =
   `var actionsFor = ${actionsFor.toString()};\n` +
   `var flatten = ${flatten.toString()};\n` +
   `var hitTest = ${hitTest.toString()};\n` +
-  `var LOCATOR_KEYS = ${JSON.stringify(LOCATOR_KEYS)};\n`;
+  `var LOCATOR_KEYS = ${JSON.stringify(LOCATOR_KEYS)};\n` +
+  // Run control runs in the page (ADR 01284), each step through Try it's runner.
+  `var createRunControl = ${createRunControl.toString()};\n` +
+  `var openingSteps = ${openingSteps.toString()};\n` +
+  `var testChoices = ${testChoices.toString()};\n`;
 
 export interface EditorServer {
   url: string;
@@ -54,13 +60,21 @@ export async function startEditorServer({
   output,
   inspect,
   recording,
+  run,
+  opened,
 }: {
   output: string;
+  // `inspect --input` (ADR 01284): the spec, and the chosen test's index, or null to ask.
+  opened?: { spec: any; test: number | null };
   // The inspector's session (ADR 01271), answering `/api/inspect`.
   inspect?: { handle(request: any): Promise<any>; surfaces(): any[] };
   // `record --app` (ADR 01272): the inspect session, plus recorded events.
   recording?: boolean;
+  // `record <url>` (ADR 01283): runs one step on the page for Try it and Run and add.
+  run?: (step: any) => Promise<{ ok: boolean; message?: string; reason?: string }>;
 }): Promise<EditorServer> {
+  // Only what the page uses, not the file's path or format.
+  const page = opened ? { opened: { spec: opened.spec, test: opened.test } } : {};
   const token = crypto.randomBytes(24).toString("hex");
   const tokenBuf = Buffer.from(token);
   const events: any[] = [];
@@ -151,10 +165,13 @@ export async function startEditorServer({
           res,
           200,
           inspect
-            ? { mode: "inspect", ...since, pick, output, recording: !!recording && live, surfaces: inspect.surfaces() }
-            : { mode: "record", ...since, pick, output, recording: live }
+            ? { mode: "inspect", ...since, pick, output, recording: !!recording && live, surfaces: inspect.surfaces(), ...page }
+            : { mode: "record", ...since, pick, output, recording: live, run: !!run, ...page }
         );
       }
+      case "/api/run":
+        if (!run || req.method !== "POST") break;
+        return send(res, 200, await run(body?.step));
       case "/api/screenshot": {
         if (!inspect) break;
         const shot = await inspect.handle({ op: "screenshot", surface: searchParams.get("surface") ?? undefined });
