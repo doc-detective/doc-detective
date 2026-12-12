@@ -10,7 +10,7 @@ decision-makers: hawkeyexl
 
 The recorder branch has two commands that build a test from a live page or app:
 
-- `record` (ADR 01278, 01272) captures clicks and typing in Chrome, or in a Windows or Android
+- `record` (ADR 01288, 01272) captures clicks and typing in Chrome, or in a Windows or Android
   emulator app. Its Recorder window also has an Inspect tab, where a user picks an element and
   runs a step on it (ADR 01270).
 - `inspect` (ADR 01271) opens the same Recorder window without capturing input, and adds a

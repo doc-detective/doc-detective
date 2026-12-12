@@ -189,6 +189,30 @@ import { schemas } from "../dist/index.js";
         expect(result.errors).to.be.a("string");
       });
 
+      it("should validate a config_v3 object with ignore as an array of glob patterns", function () {
+        const result = validate({
+          schemaKey: "config_v3",
+          object: { ignore: ["docs/drafts/**", "**/*.draft.md"] },
+        });
+
+        expect(result.valid).to.be.true;
+        expect(result.object.ignore).to.deep.equal(["docs/drafts/**", "**/*.draft.md"]);
+      });
+
+      it("should reject a config_v3 object whose ignore is a bare string", function () {
+        const result = validate({ schemaKey: "config_v3", object: { ignore: "docs/drafts/**" } });
+
+        expect(result.valid).to.be.false;
+        expect(result.errors).to.include("ignore");
+      });
+
+      it("should reject a config_v3 object whose ignore contains an empty or whitespace-only entry", function () {
+        for (const entry of ["", "  "]) {
+          const result = validate({ schemaKey: "config_v3", object: { ignore: [entry] } });
+          expect(result.valid, JSON.stringify(entry)).to.be.false;
+        }
+      });
+
       it("should validate a config_v3 object with autoScreenshot set", function () {
         const result = validate({
           schemaKey: "config_v3",
@@ -4587,6 +4611,28 @@ import { schemas } from "../dist/index.js";
         expect(result.description).to.equal("Test specification");
         expect(result.contentPath).to.equal("./test.md");
         expect(result.tests).to.be.an("array");
+      });
+
+      // Detection stamps a path-derived specId on a spec file without one, so
+      // every machine gives the file the same ID, which `--shard` sorts and
+      // keys by. A file with v2-shaped tests is upgraded through spec_v2; the
+      // upgrade must keep that specId, not swap in spec_v2's random `id`.
+      it("keeps a spec's specId when validate upgrades its v2 tests", function () {
+        const object = () => ({
+          specId: "test/process/runShell_pipes.spec.json",
+          contentPath: "test/process/runShell_pipes.spec.json",
+          tests: [
+            {
+              contexts: [{ app: { name: "firefox" }, platforms: ["linux"] }],
+              steps: [{ action: "runShell", command: "echo dev", output: "dev" }],
+            },
+          ],
+        });
+        for (const addDefaults of [false, true]) {
+          const result = validate({ schemaKey: "spec_v3", object: object(), addDefaults });
+          expect(result.valid).to.equal(true);
+          expect(result.object.specId).to.equal("test/process/runShell_pipes.spec.json");
+        }
       });
     });
 

@@ -10,7 +10,7 @@ ADR 01281 supersedes this ADR's command name: `record --stdio` replaces `inspect
 
 ## Context and Problem Statement
 
-ADR 01278 records a web page by injecting a script that listens for clicks and typing. ADR 01270
+ADR 01288 records a web page by injecting a script that listens for clicks and typing. ADR 01270
 adds a Recorder window with a schema-driven editor and an element inspector. Both depend on the
 page's DOM.
 
@@ -281,7 +281,7 @@ Couldn't start inspecting: give a URL or `--app`, or use `--stdio`.     # exit 2
 
 ### What stays the same
 
-- `doc-detective record <url>`, its flags, and its messages (ADRs 01278 and 01270).
+- `doc-detective record <url>`, its flags, and its messages (ADRs 01288 and 01270).
 - The browser extension records web pages only. It has no app surfaces.
 - `startSurface`, `find`, and the other steps keep their schemas. The inspector writes ordinary
   steps.

@@ -8804,6 +8804,14 @@
             "pattern": "\\S"
           }
         },
+        "ignore": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "\\S"
+          }
+        },
         "recursive": {
           "type": "boolean",
           "default": true
@@ -18391,6 +18399,14 @@
           "pattern": "^[1-9][0-9]*/[1-9][0-9]*$"
         },
         "testFilter": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "\\S"
+          }
+        },
+        "ignore": {
           "type": "array",
           "items": {
             "type": "string",

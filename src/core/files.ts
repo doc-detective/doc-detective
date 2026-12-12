@@ -171,6 +171,7 @@ async function resolvePaths({
   // CLI anchors those itself, keeping `-` and a trailing separator (ADR 01192).
   const configPaths = [
     "input",
+    "ignore",
     "outputDir",
     "loadVariables",
     "setup",

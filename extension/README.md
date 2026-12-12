@@ -2,7 +2,7 @@
 
 Records clicks and typing in a browser tab as a Doc Detective test. It's the successor to the
 Doc Detective Companion extension, and it shares its recorder with `doc-detective inspect`
-([ADR 01278](../adrs/01278-record-browser-interactions-into-a-test.md)).
+([ADR 01288](../adrs/01288-record-browser-interactions-into-a-test.md)).
 `npm run build:extension` writes `generated/` from the compiled [src/recorder/](../src/recorder)
 modules. That's the recorder, plus the Recorder page (`panel.html`, `host.js`, `editor.js`) that
 the CLI also serves ([ADR 01270](../adrs/01270-recorder-editor-and-inspector.md)). Never edit the

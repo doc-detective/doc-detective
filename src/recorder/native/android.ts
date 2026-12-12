@@ -1,4 +1,4 @@
-// Records a user's taps, swipes, and typing on an Android emulator (ADR 01272, 01277). No
+// Records a user's taps, swipes, and typing on an Android emulator (ADR 01272, 01287). No
 // helper process: taps come from `getevent` on the emulator's touchscreen and
 // are hit-tested against the UiAutomator2 page source, drags become swipes; typing is the focused
 // field's text once it stops changing. Password fields are never read.
@@ -286,7 +286,7 @@ export async function startAndroidCapture(options: AndroidCaptureOptions): Promi
     // A field first seen here that a tap moved focus to (Chrome's search box opens the URL bar)
     // starts empty when the keyboard was tapped since that tap: its text is typing that landed
     // before this page source came back. Otherwise its text now is its starting text, as for a
-    // field that opens prefilled (ADR 01277).
+    // field that opens prefilled (ADR 01287).
     if (!baseline.has(key)) baseline.set(key, keyedAt > tappedAt ? (field.password ? "0" : "") : value);
     if (value === baseline.get(key)) {
       pending = null;

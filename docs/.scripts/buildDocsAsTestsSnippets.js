@@ -1,10 +1,13 @@
 // Generates fern/pages/reference/docs-as-tests/examples/<example>/_variants.mdx
 // from the example's files (prose.*, detected.*, inline.*, standalone.spec.*)
-// in docs-as-tests/examples/<example>/. The sources live outside fern/pages so
-// the docs run doesn't pick them up; checkDocsAsTests.js runs them.
+// in docs-as-tests/examples/<example>/ or docs-as-tests/config-examples/<example>/.
+// The sources live outside fern/pages so the docs run doesn't pick them up;
+// docs-as-tests.yml runs them.
 // Pages include it with <Markdown src="examples/<example>/_variants.mdx" />.
 // The snippets are GENERATED — edit the example files, then run
-// `npm run docs:build-docs-as-tests`. `--check` fails if a snippet is stale.
+// `npm run docs:build-docs-as-tests`. It also writes the `input` list of
+// docs-as-tests/examples/.doc-detective.json: every example's files but its
+// prose. `--check` fails if a snippet or that list is stale.
 //
 // Why not <Code src> per file: Fern 4.15 renders a stray `title=` header on
 // those blocks. Inlining titled fenced blocks avoids it, and the example
@@ -12,8 +15,9 @@
 
 const fs = require("fs");
 const path = require("path");
+const { execFileSync } = require("child_process");
 
-const examplesDir = path.resolve(__dirname, "../docs-as-tests/examples");
+const { exampleDirs } = require("./checkDocsAsTests.js");
 const pagesDir = path.resolve(__dirname, "../fern/pages/reference/docs-as-tests/examples");
 const OUTPUT = "_variants.mdx";
 
@@ -79,16 +83,69 @@ function renderVariants(files) {
   return lines.join("\n").replace(/\$(?=[$&`'])/g, () => "$$");
 }
 
+/** Every example folder, in examples/ then config-examples/, sorted by name in each. */
+function exampleFolders() {
+  return exampleDirs.flatMap((root) =>
+    fs
+      .readdirSync(root, { withFileTypes: true })
+      .filter((d) => d.isDirectory() && !d.name.startsWith("."))
+      .map((d) => path.join(root, d.name))
+      .sort()
+  );
+}
+
+/**
+ * The entries of an example folder that CI runs: all but prose.*, its own
+ * doc-detective.json, and dotfiles. Prose is the docs as a reader sees them,
+ * not a test (ADR 01277). A subfolder stays one entry, which Doc Detective
+ * searches like the folder itself. Only entries git tracks count, so files a
+ * local run leaves behind never reach the list: `git add` a new example first.
+ */
+let trackedFiles;
+function runInputs(exampleDir) {
+  // One `git ls-files` for every example, as absolute paths.
+  trackedFiles ||= (() => {
+    const root = execFileSync("git", ["rev-parse", "--show-toplevel"], { cwd: __dirname, encoding: "utf8" }).trim();
+    return execFileSync("git", ["ls-files", "-z", "--", "docs/docs-as-tests"], { cwd: root, encoding: "utf8" })
+      .split("\0")
+      .filter(Boolean)
+      .map((file) => path.resolve(root, file));
+  })();
+  const prefix = path.resolve(exampleDir) + path.sep;
+  const tracked = trackedFiles
+    .filter((file) => file.startsWith(prefix))
+    .map((file) => file.slice(prefix.length).split(path.sep)[0]);
+  return [...new Set(tracked)]
+    .filter((name) => !name.startsWith(".") && !name.startsWith("prose.") && name !== "doc-detective.json")
+    .sort();
+}
+
+// The shared config lists every examples/ folder's run inputs: they're too
+// many for a command line, and the config resolves them relative to itself.
+function sharedConfig() {
+  const [examplesDir] = exampleDirs;
+  const file = path.join(examplesDir, ".doc-detective.json");
+  const config = JSON.parse(fs.readFileSync(file, "utf8"));
+  const input = exampleFolders()
+    .filter((dir) => path.dirname(dir) === examplesDir)
+    .flatMap((dir) => runInputs(dir).map((entry) => `${path.basename(dir)}/${entry}`));
+  return { file, rendered: `${JSON.stringify({ ...config, input }, null, 2)}\n` };
+}
+
 function main() {
   const check = process.argv.includes("--check");
   const stale = [];
-  for (const dir of fs.readdirSync(examplesDir, { withFileTypes: true }).filter((d) => d.isDirectory() && !d.name.startsWith("."))) {
-    const exampleDir = path.join(examplesDir, dir.name);
+  const shared = sharedConfig();
+  if (fs.readFileSync(shared.file, "utf8").replace(/\r\n/g, "\n") !== shared.rendered) {
+    if (check) stale.push(path.relative(pagesDir, shared.file));
+    else fs.writeFileSync(shared.file, shared.rendered);
+  }
+  for (const exampleDir of exampleFolders()) {
     const files = fs
       .readdirSync(exampleDir)
       .filter((name) => /^(prose|detected|inline|standalone)\./.test(name))
       .map((name) => ({ name, content: fs.readFileSync(path.join(exampleDir, name), "utf8").replace(/\r\n/g, "\n") }));
-    const outFile = path.join(pagesDir, dir.name, OUTPUT);
+    const outFile = path.join(pagesDir, path.basename(exampleDir), OUTPUT);
     const rendered = renderVariants(files);
     const current = fs.existsSync(outFile) ? fs.readFileSync(outFile, "utf8").replace(/\r\n/g, "\n") : null;
     if (current === rendered) continue;
@@ -99,11 +156,11 @@ function main() {
     }
   }
   if (stale.length) {
-    console.error(`Stale snippets (run npm run docs:build-docs-as-tests):\n  ${stale.join("\n  ")}`);
+    console.error(`Stale snippets or config input (run npm run docs:build-docs-as-tests):\n  ${stale.join("\n  ")}`);
     process.exit(1);
   }
 }
 
 if (require.main === module) main();
 
-module.exports = { renderVariants };
+module.exports = { renderVariants, exampleFolders, runInputs };

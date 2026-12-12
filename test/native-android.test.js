@@ -430,7 +430,7 @@ describe("Android emulator capture", function () {
       );
     });
 
-    describe("a field a tap moved focus to (ADR 01277)", function () {
+    describe("a field a tap moved focus to (ADR 01287)", function () {
       // Chrome's new tab page: a tap on the search box opens the URL bar, a
       // field the touch-down page source doesn't have.
       const page = (field) => `<?xml version='1.0' encoding='UTF-8' standalone='yes' ?>

@@ -60,7 +60,7 @@ const testSteps = () => editor.spec.tests?.[shown]?.steps || [];
 
 // Recorded steps. The last recorded step can still grow (typing), so it's
 // held back until the next one arrives, and added at save. Meanwhile the
-// editor shows it at the insertion point, recording (ADRs 01277, 01283, 01284).
+// editor shows it at the insertion point, recording (ADRs 01287, 01283, 01284).
 let added = 0;
 let pending = null;
 let url = "";

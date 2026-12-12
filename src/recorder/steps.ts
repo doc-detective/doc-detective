@@ -1,4 +1,4 @@
-// Turn raw recorder events into Doc Detective v3 steps (ADR 01278).
+// Turn raw recorder events into Doc Detective v3 steps (ADR 01288).
 //
 // Shared by the `record` CLI command and the browser extension. The extension
 // build serializes this function with `.toString()`, so it must stay
@@ -24,7 +24,7 @@ export type RecorderEvent = (
     }
   // No locator: the key went to something other than a text field.
   | { type: "key"; key: string; locator?: Locator }
-  // A drag on an app surface (ADR 01277): the finger's direction, and its
+  // A drag on an app surface (ADR 01287): the finger's direction, and its
   // travel as a fraction of the surface.
   | { type: "swipe"; direction: string; distance: number; surface?: any }
 ) & {

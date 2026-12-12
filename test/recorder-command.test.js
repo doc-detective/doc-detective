@@ -1,4 +1,4 @@
-// `doc-detective inspect <url>` wiring, with a fake browser (ADR 01278).
+// `doc-detective inspect <url>` wiring, with a fake browser (ADR 01288).
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";

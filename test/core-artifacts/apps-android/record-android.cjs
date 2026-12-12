@@ -112,7 +112,7 @@ async function main() {
     await sleep(150);
     adb("-s", serial, "emu", "event", "mouse", String(x), String(y), "0", "0");
     await sleep(4000);
-    // A swipe up on the page the tap opened (ADR 01277): the button stays down while the pointer moves.
+    // A swipe up on the page the tap opened (ADR 01287): the button stays down while the pointer moves.
     const sx = Math.round(w / 2);
     for (let i = 0; i <= 5; i++) {
       adb("-s", serial, "emu", "event", "mouse", String(sx), String(Math.round(h * (0.75 - i * 0.08))), "0", "1");

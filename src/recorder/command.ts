@@ -117,7 +117,7 @@ export const platformOption = () =>
   ]);
 
 // `doc-detective inspect [url]` (ADR 01284, formerly `record`) records browser interactions into a spec (ADR
-// 01278), or an app's with `--app`: Windows and Android emulators (ADR 01272),
+// 01288), or an app's with `--app`: Windows and Android emulators (ADR 01272),
 // macOS and iOS simulators (ADR 01282).
 // With `--stdio`, an agent builds the test over JSON lines (ADR 01271, 01281).
 export function buildInspectCommand(): Command {

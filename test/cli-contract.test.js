@@ -337,6 +337,12 @@ describe("CLI contract", function () {
       });
     }
 
+    it("points --shard's help at merging the shards", function () {
+      const r = run(["--help"]);
+      expect(r.status, r.stdout + r.stderr).to.equal(0);
+      expect(r.stdout.replace(/\s+/g, " ")).to.match(/--shard <index\/total> .*doc-detective merge/);
+    });
+
     it("refuses a config `shard` index above its total with exit 2", function () {
       writeConfig({ shard: "5/4" });
       const r = run(["-i", "pass.spec.json"]);
