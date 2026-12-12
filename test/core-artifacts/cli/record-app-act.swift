@@ -3,7 +3,7 @@
 // keyboard events, so the recorder's event tap sees them as a user's.
 //
 //   swift record-app-act.swift textedit <text>
-//     Clicks TextEdit's text view and types <text>.
+//     Clicks TextEdit's text view and types <text>; a line break in it presses Return.
 //   swift record-app-act.swift simulator <device name> <device width> <device height> <x> <y>
 //     Taps the device point (x, y) on that device's Simulator window.
 //
@@ -44,11 +44,12 @@ func click(_ point: CGPoint) {
   }
 }
 
+// A "\n" posts Return (virtual key 36), which the recorder's tap reads by key code.
 func type(_ text: String) {
   for ch in text.utf16 {
     for down in [true, false] {
-      let event = CGEvent(keyboardEventSource: nil, virtualKey: 0, keyDown: down)
-      var unit = ch
+      let event = CGEvent(keyboardEventSource: nil, virtualKey: ch == 10 ? 36 : 0, keyDown: down)
+      var unit = ch == 10 ? 13 : ch
       event?.keyboardSetUnicodeString(stringLength: 1, unicodeString: &unit)
       event?.post(tap: .cghidEventTap)
       usleep(30_000)

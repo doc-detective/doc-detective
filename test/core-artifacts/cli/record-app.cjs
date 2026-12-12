@@ -140,6 +140,8 @@ const cases = {
     // Select put "!" in the field before the typing, so the step clears that one character first.
     const keys = [].concat(typed?.type?.keys);
     check(keys[0] === "$DELETE$" && keys[1] === "$BACKSPACE$" && /^!abc$/.test(keys[2]), `the type step clears the field's "!" first (${JSON.stringify(keys)})`);
+    // ADR 01283: the script's Enter folds into the step, and replay presses it.
+    check(keys[3] === "$ENTER$" && keys.length === 4, `the type step ends in the Enter the script pressed (${JSON.stringify(keys)})`);
     check(!/\r/.test(JSON.stringify(steps)), "no trailing CR in typed text");
     const replay = cli(["run", output]);
     check(replay.status === 0, `the saved spec replays and passes (exit ${replay.status})`);
@@ -155,15 +157,16 @@ const cases = {
       return;
     }
     check(/^Recording\. Use the app, then press Enter here or close the app to stop\.$/m.test(session.io.stderr), "the --yes prompt");
-    check(act("textedit", "Hello"), "clicked and typed in the recorded TextEdit");
+    check(act("textedit", "Hello\n"), "clicked, typed, and pressed Return in the recorded TextEdit");
     const spec = await stopRecording(session);
     if (!spec) return;
     const test = spec.tests[0];
     check(test.steps[0]?.startSurface?.app === "com.apple.TextEdit", "first step starts TextEdit");
     check(test.runOn === undefined, "no runOn, as on Windows");
     const typed = test.steps.find((s) => s.type);
-    check(!!typed && [].concat(typed.type.keys).some((k) => /Hello$/.test(k)), "the typing is one type step ending in Hello");
-    check(!/\$ENTER\$/.test(JSON.stringify(test.steps)), "no key tokens, which Mac2 can't press");
+    const keys = [].concat(typed?.type?.keys);
+    // ADR 01283: Return folds into the step as $ENTER$, and replay presses it.
+    check(/Hello$/.test(keys.at(-2) ?? "") && keys.at(-1) === "$ENTER$", `the typing is one type step ending in Hello and $ENTER$ (${JSON.stringify(keys)})`);
     const replay = cli(["run", output]);
     check(replay.status === 0, `the saved spec replays and passes (exit ${replay.status})`);
   },
