@@ -114,18 +114,23 @@ macOS asks for two permissions for the app that runs Doc Detective, such as Term
 1. **Accessibility**, to read the element you click and the text you type. Replaying a macOS app needs it too.
 2. **Input Monitoring**, to notice your clicks and the Return, Tab, and Escape keys. Doc Detective never reads the characters you type from the keyboard. It reads a field's text after you type.
 
-Grant each in **System Settings** > **Privacy & Security**, then quit and reopen that app. If a permission is missing, `record` names it and exits with code 2, for example `` Couldn't record `com.apple.TextEdit`: macOS Accessibility permission isn't granted. ``. Recording asks for one permission at a time, so you may grant them over two runs.
+Grant each in **System Settings** > **Privacy & Security**, then quit and reopen that app. Recording asks for one permission at a time, so you may grant them over two runs. If a permission is missing, `record` exits with code 2 and names it:
+
+```text
+Couldn't record `com.apple.TextEdit`: macOS Accessibility permission isn't granted. Open System Settings → Privacy & Security → Accessibility, enable the app that runs Doc Detective, then restart it and rerun.
+```
 
 Recording an app has these limits:
 
-- It works on Windows and macOS, on Android emulators from any host, and on iOS simulators on macOS. It doesn't record physical Android or iOS devices, or Linux apps. On Linux, `record --app` stops with `Couldn't start recording: recording an app works on Windows, macOS, Android emulators, and iOS simulators.` A physical iOS device stops with `` Couldn't record on `<device>`: recording works on iOS simulators only. ``
+- It works on Windows and macOS, on Android emulators from any host, and on iOS simulators on macOS. It doesn't record Linux apps or physical Android or iOS devices. `record` exits with code 2 for a Linux app, a physical Android device, or `--platform ios` on Windows or Linux. Its message is `Couldn't start recording: recording an app works on Windows, macOS, Android emulators, and iOS simulators.` A physical iOS device exits with code 2 and `` Couldn't record on `<device>`: recording works on iOS simulators only. ``
 - It can't record on GitHub-hosted macOS runners, which can't grant Accessibility and Input Monitoring. Record on your own Mac, and run the saved test in CI.
 - On Windows, it needs the interactive desktop. It can't read an app that runs as administrator unless the terminal runs as administrator too.
 - On Windows and macOS, Enter, Tab, and Escape aren't recorded, because a `type` step on a desktop app can't press them. Add a step for the key's effect, such as a `click` on the button it would press.
 - On Android, Enter, Tab, and Escape fold into a `type` step only when the emulator has a hardware keyboard. The on-screen keyboard's Enter isn't recorded. Neither is a key sent with `adb emu event send`, which doesn't reach Android on an emulator without a hardware keyboard.
 - On Android, swipes that start on the on-screen keyboard aren't recorded.
 - On Android and iOS, Doc Detective may match a fast tap against the screen as it was before the tap. Its step then has the description "Checked against the screen before this tap." Check that step's locator.
-- On iOS, recording reads clicks on the Simulator window. If the window for `--device` isn't open, `record` stops with `` Couldn't record on `<device>`: its Simulator window isn't open. ``. Taps on the on-screen keyboard aren't steps. The field's text is.
+- On iOS, recording reads clicks on the Simulator window. If the window for `--device` isn't open, `record` stops with `` Couldn't record on `<device>`: its Simulator window isn't open. Open it with `open -a Simulator`, then rerun. `` Taps on the on-screen keyboard aren't steps. The field's text is.
+- On iOS, unlike macOS apps, Enter, Tab, and Escape fold into a `type` step. Press them on the Mac keyboard with the Simulator window in front.
 
 ## Record from the browser
 
@@ -188,7 +193,7 @@ With `--stdio`, `record` opens no window and captures no clicks. An agent builds
 npx doc-detective record --app "C:\Windows\System32\charmap.exe" --stdio --output charmap.spec.json
 ```
 
-A URL and `--app` are both optional with `--stdio`. Without them, the agent opens a page or app with the `start` op. `--stdio` drives any app [`startSurface`](/docs/actions/startsurface) opens on this computer, including macOS apps on macOS. `--app` takes a path, an AUMID, a bundle ID, or an Android package.
+A URL and `--app` are both optional with `--stdio`. Without them, the agent opens a page or app with the `start` op. `--stdio` drives any app [`startSurface`](/docs/actions/startsurface) opens on this computer, including macOS apps on macOS and, with `--platform ios`, an app on an iOS simulator. `--app` takes a path, an AUMID, a bundle ID, or an Android package.
 
 `--stdio` can't be combined with `--yes`, `--replay`, or `--no-editor`. `record` stops with exit code 2 and names the flag, such as ``Couldn't start recording: `--stdio` can't be used with `--yes`.``
 
