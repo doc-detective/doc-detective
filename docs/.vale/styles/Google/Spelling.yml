@@ -4,7 +4,7 @@ link: 'https://developers.google.com/style/spelling'
 ignorecase: true
 level: warning
 tokens:
-  - '(?:\w+)nised?'
+  - '\w+nised?'
   - 'colour'
   - 'labour'
   - 'centre'

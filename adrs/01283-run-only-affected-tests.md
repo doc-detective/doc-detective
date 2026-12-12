@@ -105,8 +105,8 @@ minutes. It can replace G later behind the same interface.
      `git diff --name-status`, so a file with no hunks counts too. That covers a pure rename, a
      mode change, or an empty file. Each file then carries its changed line ranges, read from
      `git diff -U0` on the new side. A pure deletion marks the lines on either side of where it
-     was. A hunk that removes lines also keeps its old-side lines, so a citation still pinned to
-     them matches, even after an earlier insertion moved them. If git can't return the patch, for
+     was. A hunk that removes lines also keeps its old-side lines. A citation still pinned to them
+     then matches, even after an earlier insertion moved them. If git can't return the patch, for
      example because it's too large, every changed file matches whole. Files in `.doc-detective/` folders are left out. They hold a run's own output,
      and detection never reads them.
    * **`related`.** The listed files, resolved relative to the working directory. They carry no line

@@ -4,8 +4,8 @@ link: 'https://developers.google.com/style/pronouns#personal-pronouns'
 level: warning
 ignorecase: true
 tokens:
-  - we
   - we'(?:ve|re)
+  - we
   - ours?
   - us
   - let's
