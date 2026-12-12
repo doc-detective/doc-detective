@@ -4,7 +4,7 @@
   "tests": [
     {
       "testId": "record-app-windows",
-      "description": "With --yes, record Character Map while a script clicks Select, types in its field, and presses Enter, then check the saved steps' locators and keys (ADR 01283) and replay them under `run`. Then `--input` with `--app` (ADR 01284), in the terminal with --yes and in the Inspector window (cli/inspect-window.cjs): no startSurface step is added, the opened test's steps run on the app, and the whole spec is saved back over the file. All three run in one test, one after the other, so two Character Maps never run at once.",
+      "description": "With --yes, record Character Map while a script clicks Select, types in its field, and presses Enter, then check the saved steps' locators and keys (ADR 01285) and replay them under `run`. Then `--input` with `--app` (ADR 01284), in the terminal with --yes and in the Inspector window (cli/inspect-window.cjs): no startSurface step is added, the opened test's steps run on the app, and the whole spec is saved back over the file. All three run in one test, one after the other, so two Character Maps never run at once.",
       "runOn": [
         {
           "platforms": [
@@ -43,7 +43,7 @@
     },
     {
       "testId": "record-app-macos",
-      "description": "With --yes, record TextEdit while a script clicks its text view, types, and presses Return, then check the saved steps and keys (ADR 01283) and replay them under `run`. Set DD_FIXTURES_RECORD_GRANTED on a Mac whose terminal has Accessibility and Input Monitoring. Then `--input` with `--app` and --yes (ADR 01284): no startSurface step is added, the opened test runs to the end before recording starts, and Enter saves the whole spec back over the file. Both run in one test, one after the other, so two sessions never share TextEdit.",
+      "description": "With --yes, record TextEdit while a script clicks its text view, types, and presses Return, then check the saved steps and keys (ADR 01285) and replay them under `run`. Set DD_FIXTURES_RECORD_GRANTED on a Mac whose terminal has Accessibility and Input Monitoring. Then `--input` with `--app` and --yes (ADR 01284): no startSurface step is added, the opened test runs to the end before recording starts, and Enter saves the whole spec back over the file. Both run in one test, one after the other, so two sessions never share TextEdit.",
       "runOn": [
         {
           "platforms": [

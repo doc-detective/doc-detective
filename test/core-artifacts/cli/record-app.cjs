@@ -182,7 +182,7 @@ const cases = {
     // Select put "!" in the field before the typing, so the step clears that one character first.
     const keys = [].concat(typed?.type?.keys);
     check(keys[0] === "$DELETE$" && keys[1] === "$BACKSPACE$" && /^!abc$/.test(keys[2]), `the type step clears the field's "!" first (${JSON.stringify(keys)})`);
-    // ADR 01283: the script's Enter folds into the step, and replay presses it.
+    // ADR 01285: the script's Enter folds into the step, and replay presses it.
     check(keys[3] === "$ENTER$" && keys.length === 4, `the type step ends in the Enter the script pressed (${JSON.stringify(keys)})`);
     check(!/\r/.test(JSON.stringify(steps)), "no trailing CR in typed text");
     const replay = cli(["run", output]);
@@ -207,7 +207,7 @@ const cases = {
     check(test.runOn === undefined, "no runOn, as on Windows");
     const typed = test.steps.find((s) => s.type);
     const keys = [].concat(typed?.type?.keys);
-    // ADR 01283: Return folds into the step as $ENTER$, and replay presses it.
+    // ADR 01285: Return folds into the step as $ENTER$, and replay presses it.
     check(JSON.stringify(keys.slice(-2)) === JSON.stringify(["Hello", "$ENTER$"]), `the typing is one type step ending in Hello and $ENTER$ (${JSON.stringify(keys)})`);
     const replay = cli(["run", output]);
     check(replay.status === 0, `the saved spec replays and passes (exit ${replay.status})`);

@@ -20,6 +20,14 @@ describe("recorder eventsToSteps", function () {
     );
   });
 
+  it("records a file: page as a valid goTo (ADR 01286)", async function () {
+    const { validate } = await import("../dist/common/src/validate.js");
+    const steps = eventsToSteps([nav("file:///C:/docs/page.html"), click({ elementText: "Next" })]);
+    assert.deepEqual(steps[0], { goTo: "file:///C:/docs/page.html" });
+    const checked = validate({ schemaKey: "test_v3", object: { steps } });
+    assert.equal(checked.valid, true, checked.errors);
+  });
+
   it("drops a navigate caused by a click or key since the last navigate", function () {
     assert.deepEqual(
       eventsToSteps([nav("http://a/"), click({ elementText: "Next" }), nav("http://a/2")]),
