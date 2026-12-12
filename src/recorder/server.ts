@@ -84,6 +84,8 @@ export async function startEditorServer({
     res.end(type === "application/json" ? JSON.stringify(body) : body);
   };
   const TOO_LARGE = new Error("too large");
+  // A spec or event batch is a few KB; 1 MB is generous and still bounds a hostile body.
+  const MAX_BODY_BYTES = 1_000_000;
   const readJson = (req: http.IncomingMessage): Promise<any> =>
     new Promise((resolve, reject) => {
       let data = "";
@@ -91,11 +93,11 @@ export async function startEditorServer({
       // Drain an oversized body without keeping it, so the 413 reaches the client.
       req.on("data", (c: Buffer) => {
         size += c.length;
-        if (size <= 1_000_000) data += c;
+        if (size <= MAX_BODY_BYTES) data += c;
       });
       req.on("error", reject);
       req.on("end", () => {
-        if (size > 1_000_000) return reject(TOO_LARGE);
+        if (size > MAX_BODY_BYTES) return reject(TOO_LARGE);
         try {
           resolve(data ? JSON.parse(data) : {});
         } catch (error) {

@@ -71,7 +71,9 @@ const trace = (entry: object) => {
   if (!file) return;
   try {
     fs.appendFileSync(file, JSON.stringify({ at: Date.now(), ...entry }) + "\n");
-  } catch {}
+  } catch {
+    // A debugging aid must never break a recording, so a trace that can't be written is dropped.
+  }
 };
 
 const UNSUPPORTED = "Couldn't start recording: recording an app works on Windows and on Android emulators.";
