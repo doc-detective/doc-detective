@@ -1,5 +1,5 @@
 = Click the field
 
-Open http://localhost:8092/type-echo.html[the type echo page].
+Open the type echo page.
 
 The field is labeled *Type here:*.

@@ -9,4 +9,4 @@ Keep a cookie in an environment variable
 
 #. Load the cookie from the ``sessions_pname`` environment variable.
 
-#. Open `the cookie report <http://localhost:8092/cookies>`__, and check that it shows ``sessions_pname=signed-in``.
+#. Open `the cookie report <http://localhost:8092/cookies>`__, and check that it shows **sessions_pname=signed-in**.

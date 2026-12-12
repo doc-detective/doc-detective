@@ -9,7 +9,7 @@
       <step><cmd>Save the browser state to <codeph>sessions-pstate.json</codeph>.</cmd></step>
       <step><cmd>Sign out at <xref href="http://localhost:8092/cookies/set/sessions_pstate/signed-out" scope="external" format="html">the sign-out page</xref>, which replaces the cookie.</cmd></step>
       <step><cmd>Load the browser state from <codeph>sessions-pstate.json</codeph>.</cmd></step>
-      <step><cmd>Open <xref href="http://localhost:8092/cookies" scope="external" format="html">the cookie report</xref>, and check that it shows <codeph>sessions_pstate=signed-in</codeph>.</cmd></step>
+      <step><cmd>Open <xref href="http://localhost:8092/cookies" scope="external" format="html">the cookie report</xref>, and check that it shows <b>sessions_pstate=signed-in</b>.</cmd></step>
     </steps>
   </taskbody>
 </task>

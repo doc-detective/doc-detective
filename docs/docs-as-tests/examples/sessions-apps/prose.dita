@@ -9,8 +9,8 @@
     <taskbody>
       <steps>
         <step><cmd>Open Character Map, and wait for its Select button.</cmd></step>
-        <step><cmd>Click the Select button.</cmd></step>
-        <step><cmd>Check that the window shows the Copy button.</cmd></step>
+        <step><cmd>Click <uicontrol>Select</uicontrol>.</cmd></step>
+        <step><cmd>Check that the window shows the <b>Copy</b> button.</cmd></step>
         <step><cmd>Check the Copy button again, picking the window by its title, by name, and as the newest window.</cmd></step>
         <step><cmd>Close Character Map.</cmd></step>
       </steps>
@@ -32,7 +32,7 @@
       <steps>
         <step><cmd>Open the Settings app, and wait for the Network &amp; internet entry.</cmd></step>
         <step><cmd>Tap the Network &amp; internet entry.</cmd></step>
-        <step><cmd>Check that the screen shows the Internet entry.</cmd></step>
+        <step><cmd>Check that the screen shows <b>Internet</b>.</cmd></step>
         <step><cmd>Close the Settings app.</cmd></step>
       </steps>
     </taskbody>
@@ -52,7 +52,7 @@
       <steps>
         <step><cmd>On the iPhone simulator named <codeph>sessions-iphone</codeph>, open the Settings app, and wait for the General entry.</cmd></step>
         <step><cmd>Tap the General entry.</cmd></step>
-        <step><cmd>Check that the screen shows the About entry.</cmd></step>
+        <step><cmd>Check that the screen shows <b>About</b>.</cmd></step>
         <step><cmd>Close the Settings app.</cmd></step>
       </steps>
     </taskbody>

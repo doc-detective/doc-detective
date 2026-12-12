@@ -9,4 +9,4 @@ Keep a cookie in a named variable
 
 #. Load the cookie from ``SESSIONS_PVAR``.
 
-#. Open `the cookie report <http://localhost:8092/cookies>`__, and check that it shows ``sessions_pvar=signed-in``.
+#. Open `the cookie report <http://localhost:8092/cookies>`__, and check that it shows **sessions_pvar=signed-in**.
