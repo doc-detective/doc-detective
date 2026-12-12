@@ -297,6 +297,7 @@ export function loadCitations({ cwd = process.cwd(), gitRoot }: { cwd?: string; 
   };
 }
 
+// "beforeAny" is the pre-ADR 01169 name for "beforeAll", still in older plans.
 const isSetup = (spec: any) => ["beforeAll", "beforeAny", "afterAll"].includes(spec?._phase);
 
 export type Selection = {
