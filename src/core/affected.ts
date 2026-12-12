@@ -206,7 +206,8 @@ export function findChanges(
         }
         // Then the changed lines, where git can give them.
         try {
-          const patch = run(["-c", "core.quotePath=false", ...diffArgs, "-U0", "--src-prefix=a/", "--dst-prefix=b/", out.mergeBase]);
+          // `--no-textconv`: a conversion driver's lines aren't the source's.
+          const patch = run(["-c", "core.quotePath=false", ...diffArgs, "-U0", "--no-textconv", "--src-prefix=a/", "--dst-prefix=b/", out.mergeBase]);
           for (const [file, ranges] of parseDiff(patch, root)) if (ranges) files.set(file, ranges);
         } catch (error: any) {
           // Too large to read: every changed file matches whole, and the run says so.
@@ -416,7 +417,9 @@ const URL_STEPS = ["goTo", "httpRequest", "checkLink"];
 
 function reachesYourApp(value: unknown, origin?: string): boolean {
   const url = typeof value === "string" ? value : (value as any)?.url;
-  if (typeof url !== "string") return false;
+  // An OpenAPI request takes its URL from the description's servers, which
+  // this check doesn't load, so it counts: at worst, one citation to add.
+  if (typeof url !== "string") return Boolean((value as any)?.openApi);
   if (url.includes("$")) return true;
   let host: string;
   try {

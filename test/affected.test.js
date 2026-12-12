@@ -723,3 +723,34 @@ describe("affected: follow-ups from review (ADR 01283)", function () {
     });
   }
 });
+
+describe("affected: textconv and OpenAPI requests (ADR 01283)", function () {
+  this.timeout(60000);
+
+  it("reads real source lines even when a textconv driver is configured", function () {
+    const dir = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), "dd-affected-textconv-")));
+    const git = (...args) => execFileSync("git", args, { cwd: dir, encoding: "utf8" });
+    try {
+      git("init", "-q", "-b", "main");
+      git("config", "user.email", "t@example.com");
+      git("config", "user.name", "t");
+      // A driver that joins every line into one, so its diff says line 1.
+      fs.writeFileSync(path.join(dir, "join.cjs"), "process.stdout.write(require('fs').readFileSync(process.argv[2],'utf8').split('\\n').join(' '))");
+      git("config", "diff.joined.textconv", `node "${path.join(dir, "join.cjs").split(path.sep).join("/")}"`);
+      fs.writeFileSync(path.join(dir, ".gitattributes"), "*.ts diff=joined\n");
+      fs.writeFileSync(path.join(dir, "a.ts"), "1\n2\n3\n4\n5\n");
+      git("add", ".");
+      git("commit", "-q", "-m", "base");
+      fs.writeFileSync(path.join(dir, "a.ts"), "1\n2\n3\n4\nFIVE\n");
+      const out = findChanges({ changed: "HEAD" }, { cwd: dir, env: {} });
+      assert.deepEqual(out.files.get(path.join(dir, "a.ts")), [[5, 5]]);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("counts an OpenAPI request with no url as reaching your app", function () {
+    const spec = { specId: "api", contentPath: abs("docs/api.md"), tests: [{ steps: [{ httpRequest: { openApi: { operationId: "getUser" } } }] }] };
+    assert.deepEqual(uncitedSpecs([spec], { citationsFor: () => [] }).map((u) => u.reaches), [["httpRequest"]]);
+  });
+});

@@ -171,8 +171,9 @@ minutes. It can replace G later behind the same interface.
 10. **Point out the specs selection can't see.** A spec is *uncited* when its page carries no
     citation, yet it runs a command (`runShell`, `runCode`, `startSurface`) or opens one of your
     app's URLs (`goTo`, `httpRequest`, `checkLink`). A URL is your app's when it's relative, on
-    `localhost`, on the config's `origin`, or built from a variable. An outside site isn't code
-    you can cite, so it doesn't count. Two places report uncited specs, and both name the fix and
+    `localhost`, on the config's `origin`, or built from a variable. An `httpRequest` that takes
+    its URL from an OpenAPI description counts too. An outside site isn't code you can cite, so
+    it doesn't count. Two places report uncited specs, and both name the fix and
     link to the citations page:
     * A run with `changed` or `related` warns once and lists them in `affected.uncited`. Each entry
       says whether this change touched the spec, so CI can require citations on new tests while
