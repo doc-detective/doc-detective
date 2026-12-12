@@ -664,6 +664,7 @@ describe("inspect session", function () {
         await openApp([{ startSurface: { app: "calc" } }, { find: "Drafts" }]);
         const { next, results } = await ok({ op: "steps" });
         assert.deepEqual([next, results], [1, { 0: "pass" }]);
+        assert.deepEqual(session.ready(), { tests: [{ testId: "app", steps: 2 }], test: "app", next: 1, results: { 0: "pass" } });
         assert.equal((await ok({ op: "run" })).status, "done");
         assert.deepEqual(ranKinds(), ["find"]);
         assert.equal(engine.calls.start.length, 1);
@@ -684,6 +685,7 @@ describe("inspect session", function () {
       it("runs a startSurface for another app", async function () {
         await openApp([{ startSurface: { app: "notes", name: "notes" } }, { find: "Drafts" }]);
         assert.equal((await ok({ op: "steps" })).next, null);
+        assert.deepEqual(session.ready(), { tests: [{ testId: "app", steps: 2 }], test: "app" });
         await ok({ op: "run" });
         assert.deepEqual(ranKinds(), ["startSurface", "find"]);
       });

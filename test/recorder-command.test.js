@@ -957,6 +957,9 @@ describe("inspect command", function () {
       assert.match(out, /\{"op":"run","to":\d+\}/);
       assert.match(out, /"at":\d+/);
       assert.match(out, /\{"event":"ready","tests":\[/);
+      // `ready` carries run state when --app's own startSurface counts as run; [url] takes file://.
+      assert.match(out, /"next":1,"results":\{"0":"pass"\}/);
+      assert.match(out, /url\s+Page to start recording on: an http\(s\) or file:\/\/\s+URL\./);
       assert.match(out, /doc-detective inspect --input checkout\.spec\.json --stdio/);
       assert.match(out, /-i, --input <file>/);
       assert.match(out, /-t, --test <testId>/);

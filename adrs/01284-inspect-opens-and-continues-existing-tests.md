@@ -88,9 +88,9 @@ Chosen option: **2, `inspect`**. It's a verb like the other commands (`run`, `in
   - **The window:** the opening run marks it ✓ and goes on from the step after it, so a test that
     starts `startSurface`, `find` opens on "Opened the test. Paused before step 2."
   - **The terminal** (`--yes`, `--no-editor`): the run to the end skips it.
-  - **`--stdio`:** nothing runs on open, but when the test starts with such a step, `steps`
-    already shows it passed and the step after it as next: `"next":1,"results":{"0":"pass"}`.
-    `run` and `step` go on from there. `ready` carries no run state, so it's unchanged. A
+  - **`--stdio`:** nothing runs on open, but when the test starts with such a step, `ready`
+    and `steps` already show it passed and the step after it as next:
+    `"next":1,"results":{"0":"pass"}`. `run` and `step` go on from there. A
     matching opening step after another opening step, such as after a `goTo`, is marked passed
     when the run reaches it.
 - The window lists the chosen test's steps. The spec's other tests are kept, and saved as they
@@ -174,7 +174,9 @@ The editor draws run state that its host sets, and asks the host to run:
 ### The agent protocol (`--stdio`)
 
 `ready` gains the spec's tests: `{"event":"ready","tests":[{"testId":"cart","description":"…","steps":5}],"test":"cart"}`.
-`test` is `null` when the agent must choose. Nothing has run. The agent can read the steps with
+`test` is `null` when the agent must choose. When the chosen test starts with the `--app`
+surface's own `startSurface`, `ready` also carries `next` and `results`, as `steps` does. That
+step shows passed. Otherwise nothing has run. The agent can read the steps with
 `steps`. Then it can run the whole test, run to a step, step through it one step at a time, or add steps
 without running any. Every run control the window has, an agent has too. New and changed
 operations:
@@ -302,6 +304,7 @@ Couldn't start recording: `--test` needs `--input`.                 exit 2
   step 2. Open one that starts with another step, and see nothing run. Choose among several tests.
   Run to a breakpoint, Step, and Pause. Hit a failure that pauses on its step. Record while paused,
   and see the step land before the next one. Then Save.
+- `test/inspect-session.test.js`: `ready` with the `--app` surface's own `startSurface` passed.
 - `test/inspect-stdio.test.js`: `ready`'s tests with nothing run, even when the test opens with
   `goTo`, `use`, `run`, `run` with `to`, `step`, `seek`,
   `breakpoints`, `edit`, `remove`, `do` with and without `at` during a run, and their errors.

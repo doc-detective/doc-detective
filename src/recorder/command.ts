@@ -10,7 +10,9 @@ Agent protocol (--stdio):
   lists the tests and the chosen one, by \`testId\` or "Test N":
   {"event":"ready","tests":[{"testId":"cart","steps":5}],"test":"cart"}.
   \`test\` is null when the spec has several and --test wasn't given. Nothing
-  runs until you ask. Then each request gets one reply line, in order:
+  runs until you ask. With --app, the test's own leading \`startSurface\` for
+  that app counts as run, and \`ready\` says so: "next":1,"results":{"0":"pass"}.
+  Then each request gets one reply line, in order:
   {"id":1,"ok":true,"result":...} or {"id":1,"ok":false,"message":"..."}.
   \`id\` is optional and comes back as sent, or null. A failed request leaves
   the session open.
@@ -120,7 +122,7 @@ export const platformOption = () =>
 // With `--stdio`, an agent builds the test over JSON lines (ADR 01271, 01281).
 export function buildInspectCommand(): Command {
   return addGlobalOptions(new Command("inspect"))
-    .argument("[url]", "Page to start recording on.")
+    .argument("[url]", "Page to start recording on: an http(s) or file:// URL.")
     .description(
       "Open a test or build one, run it or step through it, and record new steps from clicks and typing on a web page or in an app."
     )
