@@ -277,6 +277,8 @@ A URL, `--app`, and `--input` are all optional. A URL or `--app` starts the test
 
 `--stdio` can't be combined with `--yes`, `--replay`, or `--no-editor`. `inspect` stops with exit code 2 and names the flag, such as ``Couldn't start recording: `--stdio` can't be used with `--yes`.``
 
+With Doc Detective [agent tools](/ai/ai-agents/overview) installed, your agent uses the `doc-detective-inspect` skill to find locators over this protocol instead of guessing them.
+
 ### Extend a spec from an agent
 
 The first line out lists the spec's tests and the one the session works on, by `testId` or "Test 2" for a test without one. `test` is `null` when the spec has several tests and you didn't give `--test`. Send `use` first then. After that, each request gets one response, in order, with the `id` it sent.
@@ -309,7 +311,7 @@ A success is `{"id": 1, "ok": true, "result": …}`. A failure is `{"id": 1, "ok
 | `query` | `surface` (optional), and at least one of [`find`](/docs/actions/find)'s locator fields: `elementText`, `elementId`, `elementTestId`, `elementAria`, `elementClass`, `selector` | `[{ ref, matches, element }]`. Text in `/slashes/` is a regular expression. |
 | `suggest` | `ref` | `{ locator, locators, groups }`: the recommended locator, every locator with its rating and match count, and the steps you can run on the element. |
 | `screenshot` | `surface` (optional) | `{ "path" }`, the absolute path to a PNG. `close` deletes it. |
-| `do` | `step`, and optional `at` and `add` (default `true`) | `{ status, index, url, title }`. The step runs, and joins the test if it passes: at index `at`, or else before the next step during a run, or at the end. `url` and `title` say where a page step left the page. With `"add": false`, the step runs but isn't kept. |
+| `do` | `step`, and optional `at` and `add` (default `true`) | `{ status, index, url, title }`. The step runs, and joins the test if it passes: at index `at`, or else before the next step during a run, or at the end. `url` and `title` say where a page step left the page. `status` is `"PASS"`, or `"WARNING"` for a step that ran with a warning, such as screenshot variation. The test keeps both. With `"add": false`, the step runs but isn't kept. |
 | `start` | `surface`: a [`startSurface`](/docs/actions/startsurface) value, and `add` | `{ "name" }`. Starts an app or browser and keeps the step. |
 | `use` | `test`: a `testId` or "Test N" | `{ "steps" }`, the test's steps. Chooses the test to run and add steps to. Runs nothing. |
 | `run` | `to` (optional) | `{ status, next, ran }`. Runs from the next step until a breakpoint, a failure, the end, or step `to`. `status` is `"paused"`, `"failed"`, or `"done"`. `ran` lists each step's `index` and `status`, and a failed step's `message`. |
@@ -322,11 +324,32 @@ A success is `{"id": 1, "ok": true, "result": …}`. A failure is `{"id": 1, "ok
 | `save` | `spec` (optional) | `{ output, steps, added, variables }`. Writes the whole spec, or the given one, to `--output`, as JSON or YAML by its extension. `variables` lists the password variables the test types. |
 | `close` | none | `{}`. Closes every surface and exits 0. |
 
-`run`, `step`, `seek`, `breakpoints`, `edit`, `remove`, and a kept `do` or `start` need a test. With several tests, send `use` first. Running the test's own steps doesn't add them again.
+`run`, `step`, `seek`, `breakpoints`, `edit`, `remove`, and a kept `do` or `start` need a test. With several tests, send `use` first. Running the test's own steps doesn't add them again. A step that fails stays the next step. Fix it with `edit` and send `step` to try it again, or `seek` past it.
 
 `surface` names a surface. Without it, `tree`, `query`, and `screenshot` read the surface the last step used. Use `start` for app options that `--app` can't set, such as `args`.
 
+With `--input` and no URL or `--app`, no page or app is open at first. Until a step opens one, `tree`, `query`, and `screenshot` fail with ``Couldn't find a surface: start one first.`` Send `step` to run the test's opening `goTo` or `startSurface` step.
+
 A `ref` lasts until the next `tree` or `query`, on any surface, or until a step runs or a surface starts. Use refs from your latest `tree` or `query` only. An old `ref` gets ``Couldn't find element `e4`: the screen changed. Call `tree` again.``
+
+To send a batch of requests from a file, put one request per line, without the `<`, and end with `save`. A batch can't read a `ref` from an earlier response, so give `do` steps locator fields such as `elementId`. Get each one from a `query` or `suggest` in an interactive session first. This `requests.jsonl` clicks the **Select** button in Character Map by its automation ID and saves the test:
+
+```text title="requests.jsonl"
+{"id":1,"op":"do","step":{"click":{"elementId":"103"}}}
+{"id":2,"op":"save"}
+```
+
+A failed request doesn't stop the batch. When the file ends, `inspect` exits 0 even if requests failed, so check each response's `ok`. `--output` must name a file that doesn't exist yet, so this batch saves to `charmap-batch.spec.json`. In Command Prompt or Git Bash, pipe the file in:
+
+```bash
+npx doc-detective inspect --app "C:\Windows\System32\charmap.exe" --stdio --output charmap-batch.spec.json < requests.jsonl
+```
+
+PowerShell has no `<` redirect, so pipe the file with `Get-Content`:
+
+```powershell
+Get-Content requests.jsonl | npx doc-detective inspect --app "C:\Windows\System32\charmap.exe" --stdio --output charmap-batch.spec.json
+```
 
 Closing standard input ends the session the same way `close` does. Only protocol responses go to standard output. Startup problems, such as an existing `--output` file, go to standard error with exit code 2. For the full protocol, run `npx doc-detective inspect --help`.
 
