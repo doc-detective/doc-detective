@@ -37,6 +37,24 @@ describe("Recorder page end to end", function () {
         return !!el && !el.closest("[hidden]") && el.getClientRects().length > 0;
       }, sel);
     const until = (fn) => runner.waitUntil(fn, { timeout: 30000, timeoutMsg: `Timed out waiting for: ${fn.toString()}` });
+    const inPicker = (fn, ...args) =>
+      runner.execute(
+        (src, args) => new Function("root", "args", `return (${src})(root, args)`)(document.querySelector("dd-action-picker").shadowRoot, args),
+        fn.toString(),
+        args
+      );
+    const pickAction = async (id) => {
+      // An action outside the open category: search for it first.
+      await inPicker((root, [id]) => {
+        if (!root.querySelector(`.actions button[data-id='${id}']`)) {
+          const input = root.querySelector("input[type=search]");
+          input.value = id;
+          input.dispatchEvent(new Event("input"));
+        }
+        root.querySelector(`.actions button[data-id='${id}']`).click();
+      }, id);
+      await inPicker((root) => root.querySelector(".go").click());
+    };
     const pick = (element) => editor.addEvents([{ type: "pick", element }]);
     const SAVE = {
       tag: "button",
@@ -118,14 +136,35 @@ describe("Recorder page end to end", function () {
       assert.match(await (await runner.$("#status")).getAttribute("class"), /error/);
       assert.equal((await summaries()).length, 1);
 
-      // More actions lists every action, unfit ones disabled with their reason, with search.
+      // More actions opens the shared picker: ADR 01270's groups, every action, unfit ones
+      // disabled with their reason, and search.
       await (await runner.$("#moreActions")).click();
-      await until(() => shown("#actions"));
-      assert.equal(await (await runner.$("#actions button.action[data-id='upload']")).isEnabled(), false);
-      assert.match(await text("#actions button.action[data-id='upload']"), /File inputs only\./);
-      await (await runner.$("#search")).setValue("screenshot");
-      await until(async () => (await runner.$$("#actions button.action")).length === 2);
-      await (await runner.$("#actions button.action[data-id='screenshot']")).click();
+      await until(() => inPicker((root) => root.querySelector("dialog").open));
+      const opened = await inPicker((root) => ({
+        title: root.querySelector("h2").textContent,
+        cats: [...root.querySelectorAll(".cats .cat")].map((c) => c.textContent),
+        go: root.querySelector(".go").textContent,
+      }));
+      assert.equal(opened.title, "More actions");
+      assert.deepEqual(opened.cats.slice(0, 3), ["Check", "Act on it", "Capture for the docs"]);
+      assert.equal(opened.go, "Choose");
+      const searchPicker = (q) =>
+        inPicker((root, [q]) => {
+          const input = root.querySelector("input[type=search]");
+          input.value = q;
+          input.dispatchEvent(new Event("input"));
+        }, q);
+      await searchPicker("upload");
+      assert.deepEqual(
+        await inPicker((root) => [root.querySelector("[data-id='upload']").disabled, root.querySelector("[data-id='upload'] .what").textContent]),
+        [true, "File inputs only."]
+      );
+      await searchPicker("screenshot");
+      assert.deepEqual(await inPicker((root) => [...root.querySelectorAll(".actions button")].map((b) => b.dataset.id)), ["screenshot", "screenshotPage", "outline", "callout", "blur"]);
+      // Choose closes the picker; the choice shows as a pressed chip and sets the step.
+      await pickAction("screenshot");
+      assert.equal(await inPicker((root) => root.querySelector("dialog").open), false);
+      assert.equal(await (await runner.$("#chips .chip[data-id='screenshot']")).getAttribute("aria-pressed"), "true");
       assert.equal(await text("#json"), '{"screenshot":{"path":"save-draft.png","crop":{"elementTestId":"save"}}}');
 
       // Run and add runs the step, then adds it after the recorded step that came first.
@@ -252,13 +291,32 @@ describe("Recorder page end to end", function () {
       runner.execute(() => [...document.querySelector("dd-test-editor").shadowRoot.querySelectorAll(".summary")].map((s) => s.textContent));
     const statusText = async () => (await runner.$("#status")).getText();
     const until = (fn) => runner.waitUntil(fn, { timeout: 30000, timeoutMsg: `Timed out waiting for: ${fn.toString()}` });
+    const inPicker = (fn, ...args) =>
+      runner.execute(
+        (src, args) => new Function("root", "args", `return (${src})(root, args)`)(document.querySelector("dd-action-picker").shadowRoot, args),
+        fn.toString(),
+        args
+      );
+    const pickAction = async (id) => {
+      // An action outside the open category: search for it first.
+      await inPicker((root, [id]) => {
+        if (!root.querySelector(`.actions button[data-id='${id}']`)) {
+          const input = root.querySelector("input[type=search]");
+          input.value = id;
+          input.dispatchEvent(new Event("input"));
+        }
+        root.querySelector(`.actions button[data-id='${id}']`).click();
+      }, id);
+      await inPicker((root) => root.querySelector(".go").click());
+    };
     // Every action is under More actions; the chips hold the common ones.
     const moreActions = async () => {
-      if (await runner.execute(() => document.getElementById("more").hidden)) await (await runner.$("#moreActions")).click();
+      await (await runner.$("#moreActions")).click();
+      await until(() => inPicker((root) => root.querySelector("dialog").open));
     };
     const runAndAdd = async (id) => {
       await moreActions();
-      await (await runner.$(`#actions button.action[data-id='${id}']`)).click();
+      await pickAction(id);
       const add = await runner.$("#add");
       assert.equal(await add.getText(), "Run and add");
       await add.click();
@@ -288,7 +346,13 @@ describe("Recorder page end to end", function () {
       assert.match(await (await runner.$("#ways")).getText(), /Recommended/);
       // Browser-only actions are disabled on an app.
       await moreActions();
-      assert.equal(await (await runner.$("#actions button.action[data-id='goTo']")).isEnabled(), false);
+      await inPicker((root) => {
+        const input = root.querySelector("input[type=search]");
+        input.value = "goTo";
+        input.dispatchEvent(new Event("input"));
+      });
+      assert.equal(await inPicker((root) => root.querySelector("[data-id='goTo']").disabled), true);
+      await inPicker((root) => root.querySelector("dialog").close());
 
       // Run and add sends `do`; the step lands in the editor, and refs refresh.
       const trees = requests.filter((r) => r.op === "tree").length;

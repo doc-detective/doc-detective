@@ -42,7 +42,7 @@
   body.panel-open main { opacity: .35; }
   /* The steps column fills the window, up to a readable width (ADR 01270). */
   dd-test-editor, #recordingRow { display: block; max-width: 72rem; }
-  dd-test-editor {
+  dd-test-editor, dd-action-picker {
     --dd-editor-fg: var(--fg); --dd-editor-bg: var(--row); --dd-editor-border: var(--line); --dd-editor-control-border: var(--control);
     --dd-editor-muted: var(--muted); --dd-editor-accent: var(--accent); --dd-editor-error: var(--bad);
   }
@@ -87,14 +87,7 @@
   .chip { min-height: 34px; padding: 0 12px; border: 1px solid var(--control); border-radius: 17px; background: none; }
   .chip[aria-pressed="true"] { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 16%, transparent); }
   #moreActions { border-style: dashed; color: var(--muted); }
-  #more { display: flex; flex-direction: column; gap: 6px; }
-  #search, #find { width: 100%; min-height: 36px; padding: 6px 10px; border: 1px solid var(--control); border-radius: 8px; background: var(--bg); }
-  #actions h3 { margin: 10px 0 4px; }
-  .action { display: block; width: 100%; min-height: 44px; text-align: left; background: none; border: 1px solid transparent; border-radius: 8px; padding: 6px 10px; }
-  .action:hover:not(:disabled) { border-color: var(--line); }
-  .action[aria-pressed="true"] { border-color: var(--accent); }
-  .action code { color: var(--muted); }
-  .action .why { display: block; font-size: 12px; color: var(--muted); }
+  #find { width: 100%; min-height: 36px; padding: 6px 10px; border: 1px solid var(--control); border-radius: 8px; background: var(--bg); }
   .foot { margin-top: auto; display: flex; flex-direction: column; gap: 10px; padding-top: 14px; border-top: 1px solid var(--line); }
   .foot .step { display: flex; align-items: center; gap: 10px; min-width: 0; }
   .foot .step span { font-size: 12px; color: var(--muted); white-space: nowrap; }
@@ -156,10 +149,6 @@
     <span class="label">Then</span>
     <div class="chips" id="chips"></div>
   </div>
-  <div id="more" hidden>
-    <input id="search" type="search" placeholder="Search actions" aria-label="Search actions">
-    <div id="actions"></div>
-  </div>
   <div class="foot" id="foot" hidden>
     <div class="step"><span id="adds"></span><code id="json"></code></div>
     <div class="buttons">
@@ -168,6 +157,7 @@
     </div>
   </div>
 </section>
+<dd-action-picker></dd-action-picker>
 <footer>
   <span id="count">0 steps</span>
   <span id="vars"></span>

@@ -30,6 +30,7 @@ const api =
   });
 
 const editor = document.querySelector("dd-test-editor");
+const picker = document.querySelector("dd-action-picker");
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 
 // The footer: a message or error in place of the tip, which says how steps arrive.
@@ -351,13 +352,14 @@ function closePanel() {
   element = locator = target = chosen = null;
   waitingForTarget = false;
   showPickWaiting(false);
-  $("more").hidden = true;
+  picker.close();
   render();
 }
 $("closePanel").onclick = closePanel;
 $("pickAgain").onclick = () => requestPick().catch((err) => status(err.message, true));
 document.addEventListener("keydown", (e) => {
-  if (e.key === "Escape" && (panelOpen || $("pick").getAttribute("aria-pressed") === "true")) closePanel();
+  // Escape in the picker closes the picker only.
+  if (e.key === "Escape" && !picker.isOpen && (panelOpen || $("pick").getAttribute("aria-pressed") === "true")) closePanel();
 });
 
 function onPick(picked) {
@@ -386,7 +388,6 @@ function onPick(picked) {
 }
 
 $("pick").onclick = () => requestPick().catch((err) => status(err.message, true));
-$("search").oninput = () => renderActions();
 
 const groupsNow = () => actionsFor(element, locator, { url, target: target || undefined, surface: surface?.kind });
 const actionNamed = (groups, id) => groups.flatMap((g) => g.actions).find((a) => a.id === id);
@@ -428,35 +429,24 @@ function renderActions() {
     // A text field suggests typing into it; anything else, clicking it.
     chosen = ["type", "click", "find"].find((id) => actionNamed(groups, id)?.step) || null;
   }
-  // Chips: the common actions that fit the element.
+  // Chips: the common actions that fit the element, then one chosen under More actions.
   const chips = element ? CHIPS.filter(([id]) => actionNamed(groups, id) && !actionNamed(groups, id).unavailable) : [];
+  if (chosen && !chips.some(([id]) => id === chosen) && actionNamed(groups, chosen)) chips.push([chosen, actionNamed(groups, chosen).title]);
   $("chips").innerHTML =
     chips.map(([id, label]) => `<button class="chip" data-id="${id}" aria-pressed="${chosen === id}">${esc(label)}</button>`).join("") +
-    `<button class="chip" id="moreActions" aria-expanded="${!$("more").hidden}">More actions…</button>`;
+    `<button class="chip" id="moreActions" aria-haspopup="dialog">More actions…</button>`;
   for (const b of $("chips").querySelectorAll(".chip[data-id]")) b.onclick = () => choose(b.dataset.id);
-  $("moreActions").onclick = () => {
-    $("more").hidden = !$("more").hidden;
-    renderActions();
-    if (!$("more").hidden) $("search").focus();
-  };
-  // More actions: every action and variant, unfit ones disabled with their reason.
-  if (!$("more").hidden) {
-    const q = $("search").value.trim().toLowerCase();
-    $("actions").innerHTML = groups
-      .map((g) => {
-        const rows = g.actions.filter((a) => !q || `${a.title} ${a.action}`.toLowerCase().includes(q));
-        if (!rows.length) return "";
-        return `<h3 class="label">${esc(g.name)}</h3>` + rows
-          .map(
-            (a) => `<button class="action" data-id="${esc(a.id)}" ${a.unavailable ? "disabled" : ""} aria-pressed="${chosen === a.id}">
-              ${esc(a.title)} <code>${esc(a.action)}</code>
-              <span class="why">${esc(a.unavailable || a.why)}</span></button>`
-          )
-          .join("");
-      })
-      .join("") || `<p class="muted">No action matches. Try another word, like click, check, or wait.</p>`;
-    for (const b of $("actions").querySelectorAll(".action")) b.onclick = () => choose(b.dataset.id);
-  }
+  // More actions: the shared picker, with every action and variant, unfit ones disabled with their reason.
+  $("moreActions").onclick = () =>
+    picker.open({
+      title: "More actions",
+      groups: groups.map((g) => ({
+        name: g.name,
+        actions: g.actions.map((a) => ({ id: a.id, name: a.title, key: a.action, desc: a.unavailable || a.why, disabled: !!a.unavailable })),
+      })),
+      describe: (a) => `${a.name}: then try it, or add it.`,
+      onGo: (a) => choose(a.id),
+    });
   renderFoot(groups);
 }
 
