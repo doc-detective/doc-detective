@@ -1,3 +1,16 @@
+## [5.15.0](https://github.com/doc-detective/doc-detective/compare/v5.14.2...v5.15.0) (2026-12-12)
+
+### Features
+
+* glob patterns in inputs, and an `ignore` config key ([78f3a05](https://github.com/doc-detective/doc-detective/commit/78f3a054b0362427127b107c72b183cbb6c68147))
+
+### Bug Fixes
+
+* **cli:** point --shard's help at doc-detective merge ([0432f5f](https://github.com/doc-detective/doc-detective/commit/0432f5f88fdad3a99a133671fd0531c399916cc8))
+* **common:** point the `shard` description at doc-detective merge ([862e0a3](https://github.com/doc-detective/doc-detective/commit/862e0a3e00859f6fe834c89876b0cde30260a393))
+* expand huge glob results safely, and search relative patterns from cwd ([36edf43](https://github.com/doc-detective/doc-detective/commit/36edf43d1d76c59861e0f3fb648766419bab2dbc))
+* restore CRLF line endings in src/core/utils.ts, and guard glob exclude edge cases ([1aa2424](https://github.com/doc-detective/doc-detective/commit/1aa2424d863588027558ad97deac8e5623bd738c))
+
 ## [5.14.2](https://github.com/doc-detective/doc-detective/compare/v5.14.1...v5.14.2) (2026-12-12)
 
 ### Bug Fixes
