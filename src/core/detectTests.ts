@@ -874,7 +874,10 @@ async function parseTests({ config, files }: { config: any; files: string[] }) {
       //   branch below) instead of getting a fresh UUID at resolution.
       // - testId fallbacks are `<specId>~<contentHash>` so the same test
       //   keeps the same ID across runs and machines.
-      if (!content.specId) content.specId = generateSpecId(specIdSource(config, file));
+      // A v2 spec's authored `id` is its specId: the v2 upgrade keeps a specId
+      // set here over `id`, so set it from `id` first.
+      if (!content.specId)
+        content.specId = typeof content.id === "string" && content.id ? content.id : generateSpecId(specIdSource(config, file));
       if (!content.contentPath) content.contentPath = file;
       // Internal phase marker (beforeAll / main / afterAll) so runSpecs can gate
       // execution as barriers. Stripped before reporting; never in public schema.
