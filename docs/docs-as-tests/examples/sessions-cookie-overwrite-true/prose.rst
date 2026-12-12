@@ -11,4 +11,4 @@ Replace a saved cookie
 
 #. Load the cookie from ``sessions_pover.txt``.
 
-#. Open `the cookie report <http://localhost:8092/cookies>`__, and check that it shows **sessions_pover=second**.
+#. Open `the cookie report <http://localhost:8092/cookies>`__, and check that it shows ``sessions_pover=second``.

@@ -11,8 +11,8 @@ Run these steps in Firefox and in Chrome.
 
 #. Load the browser state from ``sessions-state.json`` in the output folder.
 
-#. Go to `the cookie report <http://localhost:8092/cookies>`__, and check that it shows **sessions_state=signed-in**.
+#. Go to `the cookie report <http://localhost:8092/cookies>`__, and check that it shows ``sessions_state=signed-in``.
 
 #. Go to `the sign-out page <http://localhost:8092/cookies/set/sessions_state/signed-out>`__ again, and load the browser state from ``tmp/sessions-state.json``.
 
-#. Go to `the cookie report <http://localhost:8092/cookies>`__ again, and check that it shows **sessions_state=signed-in**.
+#. Go to `the cookie report <http://localhost:8092/cookies>`__ again, and check that it shows ``sessions_state=signed-in``.

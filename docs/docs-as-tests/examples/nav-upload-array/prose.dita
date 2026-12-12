@@ -6,7 +6,7 @@
     <steps>
       <step><cmd>Go to <xref href="http://localhost:8092/upload.html" scope="external" format="html">the upload page</xref>.</cmd></step>
       <step><cmd>For <b>Choose files</b>, select the receipt and the invoice.</cmd></step>
-      <step><cmd>Check that <b>Got receipt.txt and invoice.txt</b> appears.</cmd></step>
+      <step><cmd>Check that <codeph>Got receipt.txt and invoice.txt</codeph> appears.</cmd></step>
     </steps>
   </taskbody>
 </task>

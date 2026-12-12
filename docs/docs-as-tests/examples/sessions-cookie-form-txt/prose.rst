@@ -11,4 +11,4 @@ Keep a cookie in a file
 
 #. Load the cookie from ``sessions_ptxt.txt``.
 
-#. Open `the cookie report <http://localhost:8092/cookies>`__, and check that it shows **sessions_ptxt=signed-in**.
+#. Open `the cookie report <http://localhost:8092/cookies>`__, and check that it shows ``sessions_ptxt=signed-in``.
