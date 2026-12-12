@@ -1,10 +1,10 @@
-// `doc-detective record <url>` wiring, with a fake browser (ADR 01278).
+// `doc-detective inspect <url>` wiring, with a fake browser (ADR 01278).
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
-let runRecording, buildRecordCommand;
+let runRecording, buildInspectCommand;
 
 // A runner whose page "records" one click, then reports the given events.
 function fakeRunner(batches) {
@@ -20,11 +20,11 @@ function fakeRunner(batches) {
   };
 }
 
-describe("record command", function () {
+describe("inspect command", function () {
   let dir;
   before(async function () {
     ({ runRecording } = await import("../dist/recorder/record.js"));
-    ({ buildRecordCommand } = await import("../dist/recorder/command.js"));
+    ({ buildInspectCommand } = await import("../dist/recorder/command.js"));
   });
   beforeEach(() => (dir = fs.mkdtempSync(path.join(os.tmpdir(), "dd-record-"))));
   afterEach(() => fs.rmSync(dir, { recursive: true, force: true }));
@@ -51,9 +51,9 @@ describe("record command", function () {
     { type: "click", locator: { elementText: "Go" } },
   ];
 
-  it("declares `record <url>` with output, yes, and replay options", function () {
-    const cmd = buildRecordCommand();
-    assert.equal(cmd.name(), "record");
+  it("declares `inspect <url>` with output, yes, and replay options", function () {
+    const cmd = buildInspectCommand();
+    assert.equal(cmd.name(), "inspect");
     assert.deepEqual(cmd.registeredArguments.map((a) => a.name()), ["url"]);
     const longs = cmd.options.map((o) => o.long);
     for (const flag of ["--output", "--replay", "--yes", "--no-editor"]) assert.ok(longs.includes(flag), flag);
@@ -786,7 +786,7 @@ describe("record command", function () {
       });
 
     it("declares --no-editor", function () {
-      assert.ok(buildRecordCommand().options.find((o) => o.long === "--no-editor"));
+      assert.ok(buildInspectCommand().options.find((o) => o.long === "--no-editor"));
     });
   });
 
@@ -808,31 +808,31 @@ describe("record command", function () {
       });
 
     it("declares --stdio, off by default", function () {
-      const option = buildRecordCommand().options.find((o) => o.long === "--stdio");
+      const option = buildInspectCommand().options.find((o) => o.long === "--stdio");
       assert.ok(option);
       assert.equal(option.defaultValue, false);
     });
 
-    it("documents the agent protocol in `record --help`, with `record --stdio` examples", async function () {
+    it("documents the agent protocol in `inspect --help`, with `inspect --stdio` examples", async function () {
       const { execFileSync } = await import("node:child_process");
-      const out = execFileSync(process.execPath, ["bin/doc-detective.js", "record", "--help"], { encoding: "utf8" });
+      const out = execFileSync(process.execPath, ["bin/doc-detective.js", "inspect", "--help"], { encoding: "utf8" });
       assert.match(out, /Agent protocol \(--stdio\):/);
-      assert.match(out, /doc-detective record https:\/\/example\.com --stdio -o example\.spec\.json/);
-      assert.match(out, /doc-detective record --stdio\r?\n/);
-      assert.doesNotMatch(out, /inspect --stdio|doc-detective inspect/);
+      assert.match(out, /doc-detective inspect https:\/\/example\.com --stdio -o example\.spec\.json/);
+      assert.match(out, /doc-detective inspect --stdio\r?\n/);
+      assert.doesNotMatch(out, /record --stdio|doc-detective record/);
     });
   });
 
   it("is registered on the CLI", async function () {
     const { execFileSync } = await import("node:child_process");
-    const out = execFileSync(process.execPath, ["bin/doc-detective.js", "record", "--help"], { encoding: "utf8" });
-    assert.match(out, /doc-detective record \[options\] \[url\]/);
+    const out = execFileSync(process.execPath, ["bin/doc-detective.js", "inspect", "--help"], { encoding: "utf8" });
+    assert.match(out, /doc-detective inspect \[options\] \[url\]/);
     assert.match(out, /--replay/);
     assert.match(out, /--app <app>/);
     assert.match(out, /--device <name>/);
     assert.match(out, /--platform <platform>/);
     const { spawnSync } = await import("node:child_process");
-    const bad = spawnSync(process.execPath, ["bin/doc-detective.js", "record", "--app", "x", "--platform", "web"], { encoding: "utf8" });
+    const bad = spawnSync(process.execPath, ["bin/doc-detective.js", "inspect", "--app", "x", "--platform", "web"], { encoding: "utf8" });
     assert.equal(bad.status, 2);
     assert.match(bad.stderr, /error: option '--platform <platform>' argument 'web' is invalid\. Allowed choices are android, ios\./);
   });
@@ -852,13 +852,13 @@ describe("record command", function () {
     assert.deepEqual(opts, { json: true });
   });
 
-  it("takes global flags written before `record`", async function () {
+  it("takes global flags written before `inspect`", async function () {
     const { buildProgram } = await import("../dist/cliProgram.js");
     const { recordArgv } = await import("../dist/recorder/command.js");
     const program = buildProgram({ runTests: () => {} });
     let argv;
-    program.commands.find((c) => c.name() === "record").action((url, _o, c) => (argv = recordArgv(url, c)));
-    await program.parseAsync(["node", "x", "--json", "--quiet", "record", "http://a/", "-y", "--stdio"]);
+    program.commands.find((c) => c.name() === "inspect").action((url, _o, c) => (argv = recordArgv(url, c)));
+    await program.parseAsync(["node", "x", "--json", "--quiet", "inspect", "http://a/", "-y", "--stdio"]);
     assert.equal(argv.url, "http://a/");
     assert.equal(argv.json, true);
     assert.equal(argv.quiet, true);

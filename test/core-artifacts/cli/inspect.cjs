@@ -1,11 +1,11 @@
-// `doc-detective record --stdio` through the real CLI (ADR 01271, 01281), run by
+// `doc-detective inspect --stdio` through the real CLI (ADR 01271, 01281), run by
 // cli/inspect.spec.json.
 //
 //   node test/core-artifacts/cli/inspect.cjs <case>
 //
 // Writes under .tmp/inspect/<case>/, outside test/core-artifacts/ so the saved
 // spec never runs as a fixture itself. Exits 1 on any mismatch. The web cases
-// drive `record --stdio` against the 8092 test server, one request at a time,
+// drive `inspect --stdio` against the 8092 test server, one request at a time,
 // so later requests can use the refs and locators earlier ones returned.
 const fs = require("fs");
 const path = require("path");
@@ -30,10 +30,10 @@ const check = (ok, what) => {
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const stderrHas = (stderr, line) => stderr.split(/\r?\n/).includes(line);
 
-// One `record --stdio` process. `ask` sends a request and resolves to its
+// One `inspect --stdio` process. `ask` sends a request and resolves to its
 // response; responses arrive in order. A dead process answers null.
 function inspect(...args) {
-  const child = spawn(process.execPath, [bin, "record", ...args], { cwd: dir });
+  const child = spawn(process.execPath, [bin, "inspect", ...args], { cwd: dir });
   let stdout = "";
   let stderr = "";
   let buffer = "";
@@ -193,7 +193,7 @@ const cases = {
     check(!fs.existsSync(output), "nothing is saved");
   },
   usage() {
-    const run = spawnSync(process.execPath, [bin, "record"], { encoding: "utf8", timeout: 120000, cwd: dir });
+    const run = spawnSync(process.execPath, [bin, "inspect"], { encoding: "utf8", timeout: 120000, cwd: dir });
     console.log(run.stdout, run.stderr);
     check(run.status === 2, `exit code 2 (got ${run.status})`);
     check(run.stderr.trim() === "Couldn't start recording: give a URL or `--app`, or use `--stdio`.", "says why on stderr");
@@ -201,7 +201,7 @@ const cases = {
   // `--stdio` with a flag that needs a person: exit 2, naming the flag, before any browser starts.
   conflicts() {
     for (const flag of ["--yes", "--replay", "--no-editor"]) {
-      const run = spawnSync(process.execPath, [bin, "record", URL, "--stdio", flag, "-o", output], {
+      const run = spawnSync(process.execPath, [bin, "inspect", URL, "--stdio", flag, "-o", output], {
         input: "",
         encoding: "utf8",
         timeout: 120000,
@@ -215,17 +215,17 @@ const cases = {
     }
     check(!fs.existsSync(output), "nothing is saved");
   },
-  // `inspect` is gone: the root's unknown-command error points at `record`.
-  inspectRemoved() {
-    const run = spawnSync(process.execPath, [bin, "inspect", URL, "--stdio"], { encoding: "utf8", timeout: 120000, cwd: dir });
+  // `record` is gone: the root's unknown-command error points at `inspect`.
+  recordRemoved() {
+    const run = spawnSync(process.execPath, [bin, "record", URL, "--stdio"], { encoding: "utf8", timeout: 120000, cwd: dir });
     console.log(run.stdout, run.stderr);
     check(run.status === 2, `exit code 2 (got ${run.status})`);
-    check(stderrHas(run.stderr, "error: unknown command 'inspect'. (Did you mean record?)"), "points at record on stderr");
+    check(stderrHas(run.stderr, "error: unknown command 'record'. (Did you mean inspect?)"), "points at inspect on stderr");
   },
   // An existing file is never overwritten, and no browser starts.
   exists() {
     fs.writeFileSync(output, "keep");
-    const run = spawnSync(process.execPath, [bin, "record", URL, "--stdio", "-o", output], {
+    const run = spawnSync(process.execPath, [bin, "inspect", URL, "--stdio", "-o", output], {
       input: "",
       encoding: "utf8",
       timeout: 120000,

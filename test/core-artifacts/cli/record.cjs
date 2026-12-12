@@ -1,4 +1,4 @@
-// `doc-detective record <url>` through the real CLI (ADR 01278), run by
+// `doc-detective inspect <url>` through the real CLI (ADR 01278), run by
 // cli/record.spec.json.
 //
 //   node test/core-artifacts/cli/record.cjs <case>
@@ -25,7 +25,7 @@ const check = (ok, what) => {
   if (!ok) failed = true;
 };
 const record = (...flags) => {
-  const run = spawnSync(process.execPath, [bin, "record", "http://localhost:8092/", "-o", output, ...flags], {
+  const run = spawnSync(process.execPath, [bin, "inspect", "http://localhost:8092/", "-o", output, ...flags], {
     input: "\n",
     encoding: "utf8",
     timeout: 300000,

@@ -1,4 +1,4 @@
-// `record --stdio`'s runner, with a fake engine (ADR 01271, 01281). `runRecording`
+// `inspect --stdio`'s runner, with a fake engine (ADR 01271, 01281). `runRecording`
 // checks the flags first; test/recorder-command.test.js covers those.
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -30,7 +30,7 @@ function fakeEngine({ failApp = false } = {}) {
   };
 }
 
-describe("record --stdio runner", function () {
+describe("inspect --stdio runner", function () {
   let dir;
   before(async function () {
     ({ runInspect } = await import("../dist/recorder/inspect/run.js"));

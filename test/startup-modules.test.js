@@ -77,10 +77,10 @@ process.on("exit", () => process.stderr.write("PKGS:" + JSON.stringify([...pkgs]
     assert.equal(merge.pkgs.includes("dist:merge"), true);
   });
 
-  // ADR 01281: `record` loads the `--stdio` runner only when it runs it, not
+  // ADR 01281: `inspect` loads the `--stdio` runner only when it runs it, not
   // for `--help` or a usage error.
-  it("`record --help` and a `record --stdio` usage error don't load the --stdio runner", function () {
-    for (const args of [["record", "--help"], ["record", "--stdio", "--yes"]]) {
+  it("`inspect --help` and an `inspect --stdio` usage error don't load the --stdio runner", function () {
+    for (const args of [["inspect", "--help"], ["inspect", "--stdio", "--yes"]]) {
       const { pkgs } = loadedPackages(args);
       assert.equal(pkgs.includes("dist:recorder/inspect/run"), false, args.join(" "));
     }

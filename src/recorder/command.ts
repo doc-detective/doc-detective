@@ -44,35 +44,35 @@ Agent protocol (--stdio):
   With no URL or --app, open a surface with \`start\`.
 
 Examples (lines starting with < are requests):
-  doc-detective record https://example.com --stdio -o example.spec.json
+  doc-detective inspect https://example.com --stdio -o example.spec.json
   < {"id":1,"op":"query","elementText":"/Learn/"}
   < {"id":2,"op":"suggest","ref":"e7"}
   < {"id":3,"op":"do","step":{"find":"Learn more"}}
   < {"id":4,"op":"save"}
   < {"id":5,"op":"close"}
 
-  doc-detective record --stdio
+  doc-detective inspect --stdio
   < {"id":1,"op":"start","surface":{"browser":"chrome"}}
   < {"id":2,"op":"do","step":{"goTo":"https://example.com"}}`;
 
-// The command's options, with global flags written before `record` too.
+// The command's options, with global flags written before `inspect` too.
 export function recordArgv(url: string | undefined, command: Command): RecordArgv {
   return { ...(cliArgv(command) as any), url };
 }
 
-// `--platform` on `record` (ADR 01272): `startSurface`'s `device.platform`.
+// `--platform` on `inspect` (ADR 01272): `startSurface`'s `device.platform`.
 export const platformOption = () =>
   new Option("--platform <platform>", "Mobile platform for `--app`, as `startSurface`'s `device.platform`.").choices([
     "android",
     "ios",
   ]);
 
-// `doc-detective record [url]` records browser interactions into a spec (ADR
+// `doc-detective inspect [url]` (ADR 01284, formerly `record`) records browser interactions into a spec (ADR
 // 01278), or an app's with `--app`: Windows and Android emulators (ADR 01272),
 // macOS and iOS simulators (ADR 01282).
 // With `--stdio`, an agent builds the test over JSON lines (ADR 01271, 01281).
-export function buildRecordCommand(): Command {
-  return addGlobalOptions(new Command("record"))
+export function buildInspectCommand(): Command {
+  return addGlobalOptions(new Command("inspect"))
     .argument("[url]", "Page to start recording on.")
     .description("Record clicks and typing on a web page or in an app, and save them as a test.")
     .option(

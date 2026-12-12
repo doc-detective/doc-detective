@@ -1,4 +1,4 @@
-// `doc-detective record --app <package> --platform android` through the real
+// `doc-detective inspect --app <package> --platform android` through the real
 // CLI (ADR 01272), run by apps-android/record-android.spec.json.
 //
 //   node test/core-artifacts/apps-android/record-android.cjs
@@ -32,7 +32,7 @@ async function main() {
 
   // An optional device name, for a local run on a throwaway AVD.
   const device = process.argv[2] ? ["--device", process.argv[2]] : [];
-  const args = [bin, "record", "--app", "com.android.settings", "--platform", "android", ...device, "--yes", "-o", output];
+  const args = [bin, "inspect", "--app", "com.android.settings", "--platform", "android", ...device, "--yes", "-o", output];
   const child = spawn(process.execPath, args, { cwd: dir });
   let stderr = "";
   let stdout = "";
