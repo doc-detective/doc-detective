@@ -1,0 +1,69 @@
+{
+  "specId": "cli-inspect-window",
+  "description": "`doc-detective inspect --input` in the Inspector window (ADR 01284). Each test runs one case of cli/inspect-window.cjs, which runs the real CLI in a pseudo-terminal, so the window opens, in .tmp/inspect-window/<case>/, and drives the real window page over Chrome's DevTools protocol. The browser cases use the 8092 test server. The window needs a display, so these run on Windows and macOS. The `--app` case runs in cli/record-app.spec.json, after the other Character Map cases, so two never run at once.",
+  "tests": [
+    {
+      "testId": "inspect-window-json",
+      "description": "A JSON spec with two tests, opened with `--test`: the opening goTo runs and pauses before step 2, Continue runs to a breakpoint, Step runs one step, clicks recorded while paused land before the next step, a failing step pauses on it with its message, and Save test writes the whole spec back over the file.",
+      "runOn": [
+        {
+          "platforms": [
+            "windows",
+            "mac"
+          ]
+        }
+      ],
+      "steps": [
+        {
+          "runShell": {
+            "command": "node test/core-artifacts/cli/inspect-window.cjs json",
+            "workingDirectory": "../../..",
+            "timeout": 600000
+          }
+        }
+      ]
+    },
+    {
+      "testId": "inspect-window-first-step",
+      "description": "A test that starts with a step other than goTo or startSurface: nothing runs on open, there's no Test menu, and Save test writes the spec back as it was.",
+      "runOn": [
+        {
+          "platforms": [
+            "windows",
+            "mac"
+          ]
+        }
+      ],
+      "steps": [
+        {
+          "runShell": {
+            "command": "node test/core-artifacts/cli/inspect-window.cjs firstStep",
+            "workingDirectory": "../../..",
+            "timeout": 600000
+          }
+        }
+      ]
+    },
+    {
+      "testId": "inspect-window-yaml-chooser",
+      "description": "A YAML spec with two tests and no `--test`: the window asks \"Which test?\" with each test's name, description, and step count, and runs nothing until one is chosen. The chosen test's goTo runs, Continue runs it to the end, and Save test writes YAML with both tests.",
+      "runOn": [
+        {
+          "platforms": [
+            "windows",
+            "mac"
+          ]
+        }
+      ],
+      "steps": [
+        {
+          "runShell": {
+            "command": "node test/core-artifacts/cli/inspect-window.cjs yamlChooser",
+            "workingDirectory": "../../..",
+            "timeout": 600000
+          }
+        }
+      ]
+    }
+  ]
+}

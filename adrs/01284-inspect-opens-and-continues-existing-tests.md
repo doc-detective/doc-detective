@@ -293,6 +293,11 @@ Couldn't start recording: `--test` needs `--input`.                 exit 2
 - Fixtures in `test/core-artifacts/cli/`: `inspect --input` on JSON and YAML, with `--test`, with
   `--output`, over `--stdio` (run, step, do, save), with `--app` on Windows and an Android emulator
   `runOn`-gated, and each usage error. All PASS or SKIPPED.
+- The Inspector window, driven through a pseudo-terminal and the DevTools protocol in
+  `cli/inspect-window.spec.json`: an opening `goTo` that runs and pauses, Continue to a breakpoint,
+  Step, recording while paused, a failure, the "Which test?" chooser on YAML, and Save writing the
+  whole spec back. `--input` with `--app` runs in the terminal on Windows, macOS, iOS, and Android,
+  and in the window on Windows, each `runOn`-gated like its `inspect --app` fixture.
 - Docs: "Record a test" uses `inspect`, and gains "Open, run, and extend a test" for `--input`,
   `--test`, run control, and the insertion point. The CLI reference is regenerated, and the agent
   protocol in `--help` lists the new operations.
