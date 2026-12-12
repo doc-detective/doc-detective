@@ -106,7 +106,7 @@ Closing standard input ends the session the same way `close` does. Only protocol
 
 ## Passwords
 
-A step that types into a password field runs with the keys you give it, but the test never keeps them. The kept step types an environment variable instead, the same one [`record`](/docs/get-started/record-a-test#password-fields) would use: the first password field types `$PASSWORD`, and later fields get a variable named from their ID or name. Special keys such as `$ENTER$` stay in the step. This works on web pages and on Windows and Android apps.
+A step that types into a password field runs with the keys you give it, but the test never keeps them. The kept step types an environment variable instead, the same one [`record`](/docs/get-started/record-a-test#password-fields) would use. The first password field types `$PASSWORD`, and later fields get a variable named from their ID or name. Special keys such as `$ENTER$` stay in the step. This works on web pages and on Windows and Android apps.
 
 ```text
 < {"id":7,"op":"do","step":{"type":{"keys":["hunter2","$ENTER$"],"elementTestId":"password-field"}}}

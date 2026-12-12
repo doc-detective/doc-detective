@@ -21,7 +21,7 @@ Android app surface, not a Chrome quirk:
    with `/*/…` (`appXpaths` in `src/recorder/inspect/tree.ts`). The native-selector classifier
    took only `//…` and `(…` as XPath, so these fell through to "CSS selectors are browser-only".
 3. **Find auto-scroll stopped after one swipe.** Find scrolled once and gave up, even with a
-   30-second timeout, because `mobile: scrollGesture` returned `false` ("can't scroll further")
+   30-second timeout. The cause: `mobile: scrollGesture` returned `false` ("can't scroll further")
    after a swipe that did scroll the page. On the emulator, the same spec failed with `scrolled
    1 time(s)` and passed once the step stopped trusting that `false`. The driver's answer
    depends on native scroll feedback, which Chrome's rendered web content doesn't give.
@@ -40,9 +40,9 @@ Replaying the re-recorded flow, with its recorded swipes, then failed in three m
    recorded swipes started in the page. iOS already swipes from points centered on the surface,
    as the swipe action defines.
 7. **A find gave up before its timeout.** On a mobile surface, find waits 1.5 seconds, then
-   scrolls. When scrolling stopped early (a slow page-source read leaves room for one swipe), find
-   returned its miss at once, with seconds of the timeout left. Chrome's URL bar, still
-   animating into place after a tap on the search box, appeared after that, so about half the
+   scrolls. Scrolling can stop early, since a slow page-source read leaves room for one swipe.
+   Find then returned its miss at once, with seconds of the timeout left. Chrome's URL bar, still
+   animating into place after a tap on the search box, appeared after that. About half the
    replays failed on it.
 
 ## Decision Drivers
@@ -84,7 +84,7 @@ For scroll-end detection:
    activity of the app counts as started. An explicit `activity` keeps the driver's default
    wait for that activity.
 5. A `swipe` step on Android hides an open on-screen keyboard first, as a person scrolls the page
-   rather than the keyboard. Find's auto-scroll doesn't: hiding the keyboard can also close the
+   rather than the keyboard. Find's auto-scroll doesn't. Hiding the keyboard can also close the
    transient UI a find waits on, such as Chrome's URL bar in edit mode.
 6. A directional Android swipe is a touch drag between points centered on the surface, the same
    `directionToPoints` iOS uses, kept inside the 10% inset. `mobile: swipeGesture` is no longer
@@ -113,16 +113,16 @@ Unit tests in `test/app-surface.test.js` (locator, classifier, capabilities) and
 `test/app-gestures.test.js` (scroll step, keyboard, centered swipe), `test/swipe.test.js`, and
 `test/find-autoscroll.test.js` (waiting out the timeout). The re-recorded kitten flow replays on
 the emulator, with its swipes. The `apps-android/android-chrome-webview.spec.json`
-fixture drives Chrome on the emulator: it finds a WebView element by bare id and by absolute
-XPath, and scrolls to one below the fold. Its helper starts Chrome with Vulkan off: on CI's
-API 34 image under SwiftShader, Chrome 113's GPU process crashes on Vulkan, and the system's
-crash dialog takes focus from the page. The page comes from the job's test server, so every
-leg that runs `apps-android` starts it, and the helper fails fast when it isn't up. The
+fixture drives Chrome on the emulator. It finds a WebView element by bare id and by absolute
+XPath, and scrolls to one below the fold. Its helper starts Chrome with Vulkan off. On CI's
+API 34 image under SwiftShader, Chrome 113's GPU process crashes on Vulkan. The system's crash
+dialog then takes focus from the page. The page comes from the job's test server, so every
+leg that runs `apps-android` starts it. The helper fails fast when it isn't up. The
 below-the-fold step is its own test, gated on `DD_FIXTURE_CHROME_AUTOSCROLL`, and SKIPs on the
-managed-boot leg. That leg's CPU-starved Pixel-profile API 34 emulator (Chrome 113, SwiftShader)
-drops the page's web content from Chrome's accessibility tree after a swipe, for 20 s or more.
-Then no find can see the target, and two identical sources read as the end of the page.
-Scrolling can't recover what the tree doesn't expose, so this is a known limit of starved
+managed-boot leg. That leg's emulator is CPU-starved (Pixel profile, API 34, Chrome 113,
+SwiftShader). After a swipe, Chrome drops the page's web content from its accessibility tree
+for 20 s or more. Then no find can see the target, and two identical sources read as the end of
+the page. Scrolling can't recover what the tree doesn't expose. This is a known limit of starved
 emulators, not a scroll bug.
 
 ## Pros and Cons of the Options

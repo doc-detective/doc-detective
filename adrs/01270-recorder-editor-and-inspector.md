@@ -136,6 +136,11 @@ With the Recorder window:
 
 - The CLI serves it on `127.0.0.1` at a random port. API calls need a random per-run token,
   which only the window's URL carries. Any other API request gets `403`.
+- Security: the page reads the token, keeps it in its tab's `sessionStorage` for reloads, and
+  removes it from the address bar and history. Every response sends `Referrer-Policy: no-referrer`.
+  The API refuses, with `403`, any request whose `Host` isn't the server's own `127.0.0.1:<port>`.
+  It also refuses an `Origin` from elsewhere, or a `Sec-Fetch-Site` other than `same-origin` or
+  `none`. A page opened during the recording therefore can't call the API, even with the token.
 - The page window takes the left 60% of the screen, and the Recorder window the right 40%. Both
   are in the same Chrome session.
 - Steps the Recorder adds, recorded or added from the inspector, arrive collapsed, one summary
@@ -209,10 +214,11 @@ reach the recorder. Close the side panel and open it again."
   field, shows a schema error on that field, and emits `change`. It also covers `pickrequest`.
 - `test/recorder-suggest.test.js`: ratings, order, the recommended locator, and every suggested
   step validates against `spec_v3`.
-- `test/recorder-server.test.js`: token guard, static files, state, pick requests, drafts,
-  and save messages.
-- `test/recorder-page-e2e.test.js`: in Chrome, the recorder page shows recorded steps, inspects
-  a pick, adds a step, and saves through the server.
+- `test/recorder-server.test.js`: token guard, cross-origin refusal, `Referrer-Policy`, static
+  files, state, pick requests, drafts, and save messages.
+- `test/recorder-page-e2e.test.js`: in Chrome, the recorder page takes the token out of its URL
+  and still works after a reload. It shows recorded steps, inspects a pick, adds a step, and
+  saves through the server.
 - `test/recorder-command.test.js`: editor default and skip rules, save from the editor, Enter
   saving the draft, the fallback message, window placement, and a closed page window.
 - `test/recorder-e2e.test.js`: `pick()` describes the clicked element without clicking it.

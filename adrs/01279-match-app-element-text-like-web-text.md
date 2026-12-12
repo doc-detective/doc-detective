@@ -18,8 +18,8 @@ promise:
    `elementAria` take a `/pattern/`. On a page they do. On an app, `{"elementText": "/Display is/"}`
    compiles to `//*[@Name="/Display is/"]` and never matches.
 2. **Text the inspector shows isn't text `find` matches.** Some apps put Unicode format characters
-   in their accessible names. Bidirectional marks and isolates (U+200E, U+200F, U+202A–U+202E,
-   U+2066–U+2069), zero-width characters, and the byte-order mark are common. They're invisible
+   in their accessible names. Common ones are bidirectional marks and isolates (U+200E, U+200F,
+   U+202A–U+202E, U+2066–U+2069). Zero-width characters and the byte-order mark are common too. They're invisible
    in `query` output and in any terminal, so an author copies `Display is 1` and the raw literal
    comparison fails against the marked-up name. Web text matching already ignores differences an
    author can't see: it collapses whitespace (ADR 01061).
@@ -27,8 +27,8 @@ promise:
    failed after a two-app inspect session with only the criteria and the locator in the message.
    The element existed. Its text didn't match, and nothing said what its text was. The run that
    failed couldn't be reproduced in seven later runs on the same machine. Typing on Windows goes
-   through the foreground window (NovaWindows focuses the element, then sends keys), so a window
-   that takes focus mid-step can swallow keystrokes. The step passes, and only the later `find`
+   through the foreground window: NovaWindows focuses the element, then sends keys. A window that
+   takes focus mid-step can swallow keystrokes. The step passes, and only the later `find`
    notices.
 
 ## Decision Drivers
@@ -50,9 +50,8 @@ promise:
 
 ## Decision Outcome
 
-Chosen option: **1, resolve against the page source**, because it costs one `getPageSource` call
-per poll no matter how many elements the tree holds, and it works through every driver's XPath
-unchanged.
+Chosen option: **1, resolve against the page source**. It costs one `getPageSource` call per poll,
+however many elements the tree holds. It also works through every driver's XPath unchanged.
 
 ### Behavior
 
@@ -94,8 +93,8 @@ No config, flag, or schema change.
 ### Confirmation
 
 - Unit tests in `test/app-surface.test.js` cover pattern and normalized resolution on Windows,
-  macOS, and Android (attribute names, alternatives, the id fast path), the polling, and the
-  near-miss message. Android is covered by unit tests only.
+  macOS, and Android. They cover attribute names, alternatives, the id fast path, the polling,
+  and the near-miss message. Android is covered by unit tests only.
 - The `apps` fixture `app-text-matching.spec.json` runs regex and plain finds against Character
   Map on Windows, and Calculator's display where Calculator is installed.
 

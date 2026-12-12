@@ -404,6 +404,8 @@ export async function startAndroidCapture(options: AndroidCaptureOptions): Promi
   await refresh();
   if (stopped) return { pause() {}, resume() {}, stop: async () => {}, done };
   // The grep runs on the emulator: no key but Enter, Tab, and Escape leaves it.
+  // `touchscreen.path` already matched /^\/dev\/input\/[\w.-]+$/ above, so the
+  // escaping below is defense in depth: only `.` in it can change.
   child = spawn(["-s", serial, "shell", `getevent -lt | grep -E '^add device|${touchscreen.path.replace(/[\\^$.*+?()[\]{}|]/g, "\\$&")}: |EV_KEY +KEY_(ENTER|KPENTER|TAB|ESC) '`]);
   readline.createInterface({ input: child.stdout }).on("line", onLine);
   child.on("exit", () => fail(touchError));

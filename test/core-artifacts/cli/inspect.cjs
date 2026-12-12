@@ -111,10 +111,14 @@ const cases = {
     check(same(suggested?.result?.locator, { elementText: HEADING }), "suggest recommends the heading's text");
     check(Array.isArray(suggested?.result?.groups), "suggest lists the actions");
     const done = await s.ask({ op: "do", step: { find: suggested.result.locator } });
-    check(same(done?.result, { status: "PASS", index: 1 }), "do runs the step and keeps it after the goTo");
+    const { status: doneStatus, index, url, title, ...rest } = done?.result ?? {};
+    check(
+      doneStatus === "PASS" && index === 1 && url === URL && typeof title === "string" && same(rest, {}),
+      "do runs the step, keeps it after the goTo, and says where the page is"
+    );
     check((await stepCount(s)) === 2, "steps holds the goTo and the find");
     const saved = await s.ask({ op: "save" });
-    check(same(saved?.result, { output, steps: 2 }), "save writes both steps to `--output`");
+    check(same(saved?.result, { output, steps: 2, variables: [] }), "save writes both steps to `--output`");
     check(same(await s.ask({ op: "close" }), { id: 6, ok: true, result: {} }), "close answers {}");
     const { status } = await s.end();
     check(status === 0, `exit code 0 (got ${status})`);
@@ -172,7 +176,11 @@ const cases = {
   async addFalse() {
     const s = await web();
     const response = await s.ask({ op: "do", step: { find: { elementText: HEADING } }, add: false });
-    check(same(response?.result, { status: "PASS" }), "the step runs, with no index");
+    const { status: tryStatus, url, title, ...rest } = response?.result ?? {};
+    check(
+      tryStatus === "PASS" && url === URL && typeof title === "string" && same(rest, {}),
+      "the step runs, with no index"
+    );
     check((await stepCount(s)) === 1, "the step isn't kept");
     check((await s.end()).status === 0, "exit code 0");
   },
@@ -216,7 +224,7 @@ const cases = {
     check(suggested?.result?.locators?.[0]?.rating === "Recommended", "the AutomationId is recommended");
     const done = await s.ask({ op: "do", step: { click: suggested?.result?.locator } });
     check(same(done?.result, { status: "PASS", index: 1 }), "the click runs and is kept after the startSurface");
-    check(same((await s.ask({ op: "save" }))?.result, { output, steps: 2 }), "save writes both steps");
+    check(same((await s.ask({ op: "save" }))?.result, { output, steps: 2, variables: [] }), "save writes both steps");
     check((await s.end()).status === 0, "exit code 0");
     replays();
   },
