@@ -5,4 +5,4 @@
 3. Sign in again at [the second sign-in page](http://localhost:8092/cookies/set/sessions_pover/second), and save the cookie to the same file.
 4. Sign out at [the sign-out page](http://localhost:8092/cookies/set/sessions_pover/signed-out), which replaces the cookie.
 5. Load the cookie from `sessions_pover.txt`.
-6. Open [the cookie report](http://localhost:8092/cookies), and check that it shows **sessions_pover=second**.
+6. Open [the cookie report](http://localhost:8092/cookies), and check that it shows `sessions_pover=second`.

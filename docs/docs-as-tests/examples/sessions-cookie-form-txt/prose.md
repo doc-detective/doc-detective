@@ -5,4 +5,4 @@
 3. Save the `sessions_ptxt` cookie to `sessions_ptxt.txt`.
 4. Sign out at [the sign-out page](http://localhost:8092/cookies/set/sessions_ptxt/signed-out), which replaces the cookie.
 5. Load the cookie from `sessions_ptxt.txt`.
-6. Open [the cookie report](http://localhost:8092/cookies), and check that it shows **sessions_ptxt=signed-in**.
+6. Open [the cookie report](http://localhost:8092/cookies), and check that it shows `sessions_ptxt=signed-in`.

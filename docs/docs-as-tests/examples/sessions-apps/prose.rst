@@ -6,9 +6,9 @@ Windows: Character Map
 
 #. Open Character Map, and wait for its Select button.
 
-#. Click **Select**.
+#. Click the Select button.
 
-#. Check that the window shows the **Copy** button.
+#. Check that the window shows the Copy button.
 
 #. Check the Copy button again, picking the window by its title, by name, and as the newest window.
 
@@ -30,7 +30,7 @@ Android: Settings
 
 #. Tap the Network & internet entry.
 
-#. Check that the screen shows **Internet**.
+#. Check that the screen shows the Internet entry.
 
 #. Close the Settings app.
 
@@ -48,6 +48,6 @@ iOS: Settings
 
 #. Tap the General entry.
 
-#. Check that the screen shows **About**.
+#. Check that the screen shows the About entry.
 
 #. Close the Settings app.

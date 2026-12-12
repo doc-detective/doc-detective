@@ -6,7 +6,7 @@
     <steps>
       <step><cmd>Go to <xref href="http://localhost:8092/drag-drop-test.html" scope="external" format="html">the drag and drop page</xref>.</cmd></step>
       <step><cmd>Drag <b>Table</b> onto <b>Drop Zone 1</b>.</cmd></step>
-      <step><cmd>Check that <b>Table (dropped)</b> appears in the drop zone.</cmd></step>
+      <step><cmd>Check that <codeph>Table (dropped)</codeph> appears in the drop zone.</cmd></step>
     </steps>
   </taskbody>
 </task>
