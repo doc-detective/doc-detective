@@ -287,6 +287,7 @@ export {
   runSpecs,
   runViaApi,
   androidContextPreflight,
+  iosContextPreflight,
   shardSpecs,
   emptyReport,
   getRunner,

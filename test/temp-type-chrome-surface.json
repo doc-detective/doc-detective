@@ -1,0 +1,31 @@
+{
+  "tests": [
+    {
+      "runOn": [
+        {
+          "platforms": [
+            "windows",
+            "mac",
+            "linux"
+          ],
+          "browsers": [
+            {
+              "name": "firefox",
+              "headless": true
+            }
+          ]
+        }
+      ],
+      "steps": [
+        {
+          "type": {
+            "keys": [
+              "hello"
+            ],
+            "surface": "chrome"
+          }
+        }
+      ]
+    }
+  ]
+}

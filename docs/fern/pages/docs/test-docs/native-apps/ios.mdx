@@ -163,7 +163,7 @@ In GitHub Actions, the Doc Detective action v2.2.0 or later (`@v2`) caches the b
 **Element not found**
 
 - **Cause:** iOS mirrors macOS, mapping element criteria onto accessibility properties. `elementText` matches a control's title, label, or value. `elementId` matches its AXIdentifier. `elementAria` matches its XCUIElementType, and its accessible name when you provide one. `elementText` and `elementAria` collide when a control's accessible name is the same for both, so setting the two fields with different values on one step fails.
-- **Solution:** Match against the property that carries the value you want, and specify only one of `elementText` or `elementAria` when they'd target the same accessible name. See [Target an app surface](/docs/actions/startsurface#target-an-app-surface) and the [`find`](/docs/actions/find) reference.
+- **Solution:** Match against the property that carries the value you want, and specify only one of `elementText` or `elementAria` when they'd target the same accessible name. To see which locators find a control, record the app with `npx doc-detective record --app <bundle ID> --platform ios` and pick the control on the Recorder window's [Inspect tab](/docs/get-started/record-a-test#add-steps-on-an-app). Recording needs a [Mac set up to record](/docs/get-started/record-a-test#set-up-a-mac-to-record). See [Target an app surface](/docs/actions/startsurface#target-an-app-surface) and the [`find`](/docs/actions/find) reference.
 
 **An element is off-screen**
 

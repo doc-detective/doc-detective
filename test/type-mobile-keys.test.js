@@ -273,6 +273,47 @@ describe("typeKeys desktop app surfaces (unchanged behavior)", function () {
     assert.deepEqual(typed, ["!abc"]);
   });
 
+  // ADR 01282: XCTest's typeText, which Mac2's typing uses, presses XCUIKeyboardKeyForwardDelete
+  // (U+F728) and XCUIKeyboardKeyDelete (U+007F) when they appear in the text.
+  it("presses $DELETE$ and $BACKSPACE$ on a macOS app surface as XCTest key characters", async function () {
+    const typed = [];
+    const appSession = createAppSessionState();
+    appSession.surfaces.set("textedit", {
+      name: "textedit",
+      appId: "com.apple.TextEdit",
+      platform: "mac",
+      launchedByUs: true,
+      driver: { $: async () => ({ async waitForExist() {}, async click() {}, async addValue(v) { typed.push(v); } }) },
+    });
+    const result = await typeKeys({
+      config,
+      step: { type: { keys: ["$DELETE$", "$BACKSPACE$", "Hello"], elementId: "First Text View", surface: { app: "textedit" } } },
+      driver: undefined,
+      appSession,
+    });
+    assert.equal(result.status, "PASS", result.description);
+    assert.deepEqual(typed, ["\uF728\u007FHello"]);
+  });
+
+  it("still refuses $ENTER$ on a macOS app surface, naming both desktops' delete keys", async function () {
+    const appSession = createAppSessionState();
+    appSession.surfaces.set("textedit", {
+      name: "textedit",
+      appId: "com.apple.TextEdit",
+      platform: "mac",
+      launchedByUs: true,
+      driver: { $: async () => ({ async waitForExist() {} }) },
+    });
+    const result = await typeKeys({
+      config,
+      step: { type: { keys: ["$ENTER$"], elementId: "x", surface: { app: "textedit" } } },
+      driver: undefined,
+      appSession,
+    });
+    assert.equal(result.status, "FAIL");
+    assert.match(result.description, /except `\$DELETE\$` and `\$BACKSPACE\$` on Windows and macOS/);
+  });
+
   it("rejects digit-bearing tokens ($F11$) on desktop app surfaces too", async function () {
     const result = await typeKeys({
       config,

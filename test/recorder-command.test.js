@@ -132,7 +132,7 @@ describe("record command", function () {
         start: async (s) => {
           calls.start.push(s);
           if (startFails) return { status: "FAIL", description: startFails };
-          const name = target.platform === "android" ? "settings" : "charmap";
+          const name = { android: "settings", mac: "textedit", ios: "notes" }[target.platform] ?? "charmap";
           surfaces.push({ name, kind: "app", platform: target.platform });
           return { status: "PASS", description: "", name };
         },
@@ -265,6 +265,95 @@ describe("record command", function () {
       assert.ok(steps.some((s) => s.click?.selector === "#go" && s.click?.surface === "chrome"), JSON.stringify(steps));
     });
 
+    describe("macOS and iOS simulators (ADR 01282)", function () {
+      const TEXTEDIT = { platform: "mac", app: "com.apple.TextEdit" };
+      const BOLD = { event: "click", x: 412, y: 288, element: el("XCUIElementTypeButton", "Bold", null, "boldButton") };
+      const HELLO = { event: "input", value: "Hello", before: 0, element: el("XCUIElementTypeTextView", null, "Hello", "First Text View") };
+      const ENTER = { event: "key", key: "Enter", element: HELLO.element };
+
+      it("records a macOS app: no runOn, keys dropped, as on Windows", async function () {
+        const { engine, calls } = fakeEngine({ target: TEXTEDIT });
+        const capture = fakeCapture([BOLD, HELLO, ENTER]);
+        const d = appDeps(engine, capture, { hostPlatform: "darwin" });
+        const output = path.join(dir, "mac.spec.json");
+        assert.equal(await runRecording({ app: "com.apple.TextEdit", output, yes: true }, d), 0);
+        assert.deepEqual(calls.start.map(({ timeout, ...s }) => s), [{ app: "com.apple.TextEdit" }]);
+        assert.deepEqual(capture.calls.targets, [TEXTEDIT]);
+        assert.deepEqual(JSON.parse(fs.readFileSync(output, "utf8")).tests[0], {
+          description: "Recorded from `textedit`",
+          steps: [
+            { startSurface: { app: "com.apple.TextEdit" } },
+            { click: { elementId: "boldButton" } },
+            { type: { keys: "Hello", elementId: "First Text View" } },
+          ],
+        });
+        assert.equal(calls.targets, 1, "macOS apps aren't polled for windows");
+      });
+
+      it("stops when the macOS helper reports the app closed", async function () {
+        const { engine } = fakeEngine({ target: TEXTEDIT });
+        const capture = fakeCapture([BOLD, { event: "closed" }]);
+        const d = appDeps(engine, capture, { hostPlatform: "darwin", waitForStop: () => new Promise(() => {}) });
+        const output = path.join(dir, "closed.spec.json");
+        assert.equal(await runRecording({ app: "com.apple.TextEdit", output, yes: true }, d), 0);
+        assert.equal(JSON.parse(fs.readFileSync(output, "utf8")).tests[0].steps.length, 2);
+      });
+
+      it("records an iOS simulator app, folds Enter into its type step, and gates the test to ios", async function () {
+        const { engine, calls } = fakeEngine({ target: { platform: "ios", udid: "SIM-1", device: "iPhone 16" } });
+        const tap = { event: "click", x: 40, y: 120, element: el("XCUIElementTypeTextField", "Title", "", "titleField") };
+        const typed = { event: "input", value: "Groceries", before: 0, element: el("XCUIElementTypeTextField", "Title", "Groceries", "titleField") };
+        const capture = fakeCapture([tap, typed, { event: "key", key: "Enter", element: typed.element }]);
+        const d = appDeps(engine, capture, { hostPlatform: "darwin" });
+        const output = path.join(dir, "ios.spec.json");
+        const code = await runRecording({ app: "com.example.notes", platform: "ios", device: "iPhone 16", output, yes: true }, d);
+        assert.equal(code, 0, d.state.err);
+        const surface = { app: "com.example.notes", device: { platform: "ios", name: "iPhone 16" } };
+        assert.deepEqual(calls.start.map(({ timeout, ...s }) => s), [surface]);
+        assert.equal(capture.calls.targets[0].udid, "SIM-1");
+        assert.deepEqual(JSON.parse(fs.readFileSync(output, "utf8")).tests[0], {
+          description: "Recorded from `notes`",
+          runOn: [{ platforms: "ios" }],
+          steps: [
+            { startSurface: surface },
+            { click: { elementId: "titleField" } },
+            { type: { keys: ["Groceries", "$ENTER$"], elementId: "titleField" } },
+          ],
+        });
+      });
+
+      for (const [name, target, error, message] of [
+        ["Accessibility", TEXTEDIT, { code: "accessibility" }, "Couldn't record `com.apple.TextEdit`: macOS Accessibility permission isn't granted. Open System Settings → Privacy & Security → Accessibility, enable the app that runs Doc Detective, then restart it and rerun."],
+        ["Input Monitoring", TEXTEDIT, { code: "input-monitoring" }, "Couldn't record `com.apple.TextEdit`: macOS Input Monitoring permission isn't granted. Open System Settings → Privacy & Security → Input Monitoring, enable the app that runs Doc Detective, then restart it and rerun."],
+        ["no display", TEXTEDIT, { code: "no-display" }, "Couldn't record `com.apple.TextEdit`: recording an app needs a display, and none is available."],
+        ["no Simulator window", { platform: "ios", udid: "SIM-1", device: "iPhone 16" }, { code: "no-simulator-window" }, "Couldn't record on `iPhone 16`: its Simulator window isn't open. Open it with `open -a Simulator`, then rerun."],
+        ["an uncoded helper error", TEXTEDIT, {}, "Couldn't start the app recorder: Couldn't read the bundle id of `/x.app`."],
+      ])
+        it(`exits 2 naming the cause when the helper can't start: ${name}`, async function () {
+          const { engine, calls } = fakeEngine({ target });
+          const startCapture = async (_t, { onEvent }) => {
+            onEvent({ event: "error", message: "Couldn't read the bundle id of `/x.app`.", ...error });
+            throw new Error("gone");
+          };
+          const d = appDeps(engine, { startCapture }, { hostPlatform: "darwin" });
+          const args = target.platform === "ios" ? { app: "com.example.notes", platform: "ios", device: "iPhone 16" } : { app: "com.apple.TextEdit" };
+          assert.equal(await runRecording({ ...args, output: path.join(dir, "o.json") }, d), 2);
+          assert.equal(d.state.err, message + "\n");
+          assert.equal(calls.closed, 1);
+        });
+
+      for (const message of [
+        "Couldn't build the macOS app recorder: it needs the Xcode command-line tools. Run `xcode-select --install`, then rerun.",
+        "Couldn't record on `Manny's iPhone`: recording works on iOS simulators only.",
+      ])
+        it(`exits 2 with the capture's own message: ${message.slice(0, 40)}…`, async function () {
+          const { engine } = fakeEngine({ target: TEXTEDIT });
+          const d = appDeps(engine, { startCapture: async () => { throw new Error(message); } }, { hostPlatform: "darwin" });
+          assert.equal(await runRecording({ app: "com.apple.TextEdit", output: path.join(dir, "o.json") }, d), 2);
+          assert.equal(d.state.err, message + "\n");
+        });
+    });
+
     for (const [name, args, host, message] of [
       ["no URL or app", {}, "win32", "Couldn't start recording: give a URL or `--app`, or use `--stdio`."],
       ["--stdio with --yes", { url: "http://a/", stdio: true, yes: true }, "win32", "Couldn't start recording: `--stdio` can't be used with `--yes`."],
@@ -272,9 +361,9 @@ describe("record command", function () {
       ["--stdio with --no-editor", { stdio: true, editor: false }, "win32", "Couldn't start recording: `--stdio` can't be used with `--no-editor`."],
       ["--device without --app", { url: "http://a/", device: "Pixel_8" }, "win32", "Couldn't start recording: `--device` and `--platform` need `--app`."],
       ["--platform without --app", { url: "http://a/", platform: "android" }, "win32", "Couldn't start recording: `--device` and `--platform` need `--app`."],
-      ["--app on macOS", { app: "com.apple.TextEdit" }, "darwin", "Couldn't start recording: recording an app works on Windows and on Android emulators."],
-      ["--app on Linux", { app: "gedit" }, "linux", "Couldn't start recording: recording an app works on Windows and on Android emulators."],
-      ["--platform ios", { app: "com.example.notes", platform: "ios", device: "iPhone 16" }, "darwin", "Couldn't start recording: recording an app works on Windows and on Android emulators."],
+      ["--app on Linux", { app: "gedit" }, "linux", "Couldn't start recording: recording an app works on Windows, macOS, Android emulators, and iOS simulators."],
+      ["--platform ios on Windows", { app: "com.example.notes", platform: "ios", device: "iPhone 16" }, "win32", "Couldn't start recording: recording an app works on Windows, macOS, Android emulators, and iOS simulators."],
+      ["--platform ios on Linux", { app: "com.example.notes", platform: "ios" }, "linux", "Couldn't start recording: recording an app works on Windows, macOS, Android emulators, and iOS simulators."],
     ])
       it(`refuses ${name} with exit 2, before starting anything`, async function () {
         let created = false;

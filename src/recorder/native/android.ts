@@ -187,7 +187,7 @@ export async function startAndroidCapture(options: AndroidCaptureOptions): Promi
   const pollMs = options.pollMs ?? 1000;
   const typingPauseMs = options.typingPauseMs ?? 700;
   if (!/^emulator-\d+$/.test(serial))
-    throw new Error("Couldn't start recording: recording an app works on Windows and on Android emulators.");
+    throw new Error("Couldn't start recording: recording an app works on Windows, macOS, Android emulators, and iOS simulators.");
   const shell = (...command: string[]) => adb(["-s", serial, "shell", ...command]);
   const touchError = `Couldn't record on \`${options.device || serial}\`: Doc Detective couldn't read the emulator's touchscreen.`;
 

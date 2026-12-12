@@ -1,0 +1,31 @@
+{
+  "specId": "apps-ios-record",
+  "description": "`doc-detective record --app --platform ios` (ADR 01282): records Settings on an iOS simulator while cli/record-app-act.swift taps the Simulator window, then replays. It needs Accessibility and Input Monitoring for the app that runs the fixtures, which GitHub-hosted runners can't grant, so it runs only where DD_FIXTURES_RECORD_GRANTED is set. DD_FIXTURES_IOS_DEVICE names the simulator, which must have a 393 by 852 point screen, such as an iPhone 16 (the default) or iPhone 15.",
+  "tests": [
+    {
+      "testId": "record-ios-settings",
+      "description": "With --yes, record a tap on Settings' first group, then check the saved test's runOn, startSurface device, and click, and replay it under `run`.",
+      "runOn": [
+        {
+          "platforms": [
+            "ios"
+          ],
+          "requires": {
+            "env": [
+              "DD_FIXTURES_RECORD_GRANTED"
+            ]
+          }
+        }
+      ],
+      "steps": [
+        {
+          "runShell": {
+            "command": "node test/core-artifacts/cli/record-app.cjs ios",
+            "workingDirectory": "../../..",
+            "timeout": 1800000
+          }
+        }
+      ]
+    }
+  ]
+}
