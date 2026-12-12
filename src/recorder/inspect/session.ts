@@ -475,7 +475,13 @@ export function createInspectSession({
         if (!opened) keep({ step: { goTo: url }, surface: null });
         return { name: result.name };
       }),
-    ready: () => ({ tests: choices().map(({ index: _i, label: _l, ...rest }) => rest), test: chosenLabel() }),
+    // Run state only when a step already counts as run: `--app` started the test's own surface (ADR 01284).
+    ready: () => {
+      const { next, results } = control.state();
+      // Only an opened test: a new one's URL and `--app` steps are kept as already run, which `ready` doesn't report.
+      const ran = opened && Object.keys(results).length ? { next, results } : {};
+      return { tests: choices().map(({ index: _i, label: _l, ...rest }) => rest), test: chosenLabel(), ...ran };
+    },
     alreadyOpen,
   };
 }

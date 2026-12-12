@@ -281,7 +281,7 @@ With Doc Detective [agent tools](/ai/ai-agents/overview) installed, your agent u
 
 ### Extend a spec from an agent
 
-The first line out lists the spec's tests and the one the session works on, by `testId` or "Test 2" for a test without one. `test` is `null` when the spec has several tests and you didn't give `--test`. Send `use` first then. After that, each request gets one response, in order, with the `id` it sent.
+The first line out lists the spec's tests and the one the session works on, by `testId` or "Test 2" for a test without one. `test` is `null` when the spec has several tests and you didn't give `--test`. Send `use` first then. With `--app`, the test's own leading `startSurface` for that app counts as run. `ready` then adds `"next":1,"results":{"0":"pass"}`. After that, each request gets one response, in order, with the `id` it sent.
 
 Here's a real session against a three-step spec. Lines starting with `<` are the agent's requests. The agent runs to step 2, adds a check before it, runs the rest, and saves:
 
