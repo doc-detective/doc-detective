@@ -121,7 +121,9 @@ export const platformOption = () =>
 export function buildInspectCommand(): Command {
   return addGlobalOptions(new Command("inspect"))
     .argument("[url]", "Page to start recording on.")
-    .description("Record clicks and typing on a web page or in an app, and save them as a test.")
+    .description(
+      "Open a test or build one, run it or step through it, and record new steps from clicks and typing on a web page or in an app."
+    )
     .option(
       "--app <app>",
       "App to start and record, as `startSurface`'s `app`: a Windows path or AUMID, a macOS bundle id or `.app` path, or an Android package or iOS bundle id with `--platform`. With `--stdio`, any app `startSurface` starts."
