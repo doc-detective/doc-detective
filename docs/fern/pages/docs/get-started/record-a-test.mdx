@@ -175,7 +175,7 @@ With `--json`, the output also has `added`, the number of new steps: `{"output":
   npx doc-detective inspect --app com.apple.Preferences --platform ios --device "iPhone 16" --output settings.spec.json
   ```
 
-The app opens with the Recorder window. Use the app as a reader would, then click **Save**, or press Enter in the terminal. With `--no-editor` or `--yes`, closing a Windows or macOS app also stops the recording.
+The app opens with the Recorder window. Use the app as a reader would, then click **Save test**, or press Enter in the terminal. With `--no-editor` or `--yes`, closing a Windows or macOS app also stops the recording.
 
 The saved test starts with a [`startSurface`](/docs/actions/startsurface) step that opens the app. A test recorded on Android or iOS also gets `"runOn"` with that platform, such as `"runOn": [{ "platforms": "android" }]`, so `run` starts it on an emulator or simulator. Give a URL too, as in `inspect https://example.com --app ...`, to record the page and the app in one test. Each step then names its surface.
 
@@ -226,7 +226,7 @@ The Doc Detective Recorder extension lives in the `extension/` folder of the [Do
 1. Go to the page where your procedure begins, and click the Doc Detective Recorder icon. The Recorder opens in the browser's side panel.
 1. Click **Start recording**, then follow your procedure. Steps appear in the side panel as you go. The extension keeps recording when a click opens another page in the same tab. If the side panel says it couldn't start recording on this page, the tab was open before you loaded the extension. Reload the page, then click **Start recording** again.
 1. Click **Stop**. Edit the steps, or add more by picking elements, the same way as in the [Recorder window](#add-steps-by-picking-elements). **Pick element** works whether or not you're recording.
-1. Click **Save** to download `recording.spec.json`.
+1. Click **Save test** to download `recording.spec.json`.
 
 ## What gets recorded
 
@@ -251,7 +251,7 @@ Doc Detective never records what you type in a password field, on a page or in a
 - The first password field types `$PASSWORD`.
 - Each later password field gets its own variable, named from the field's ID or name. For example, a field with the ID `confirmPassword` types `$CONFIRM_PASSWORD`. The same field always types the same variable.
 
-When you save, `inspect` names the variables to set, even with `--quiet`. With `--json`, its output lists them in `variables`. The Recorder window shows them beside **Save**.
+When you save, `inspect` names the variables to set, even with `--quiet`. With `--json`, its output lists them in `variables`. The Recorder window's footer lists them after **Variables:**.
 
 When the test runs, Doc Detective replaces each variable with its environment variable's value, and masks it in output. Set the variables before you run the test:
 
