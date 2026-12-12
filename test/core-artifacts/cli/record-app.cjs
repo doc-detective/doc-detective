@@ -104,15 +104,15 @@ const cases = {
   // Every host: the usage errors.
   usage() {
     const bare = cli(["record"]);
-    check(bare.status === 2 && bare.stderr.trim() === "Couldn't start recording: give a URL or `--app`.", "bare record");
+    check(bare.status === 2 && bare.stderr.trim() === "Couldn't start recording: give a URL or `--app`, or use `--stdio`.", "bare record");
     const device = cli(["record", "http://localhost:8092/", "--device", "Pixel_8"]);
     check(device.status === 2 && device.stderr.trim() === "Couldn't start recording: `--device` and `--platform` need `--app`.", "--device without --app");
     const ios = cli(["record", "--app", "com.example.notes", "--platform", "ios"]);
     check(ios.status === 2 && ios.stderr.trim() === UNSUPPORTED, "--platform ios");
     const web = cli(["record", "--app", "x", "--platform", "web"]);
     check(web.status === 2 && /argument 'web' is invalid\. Allowed choices are android, ios\./.test(web.stderr), "--platform web");
-    const inspect = cli(["inspect", "--device", "Pixel_8", "--stdio"]);
-    check(inspect.status === 2 && inspect.stderr.trim() === "Couldn't start inspecting: `--device` and `--platform` need `--app`.", "inspect --device without --app");
+    const stdio = cli(["record", "--device", "Pixel_8", "--stdio"]);
+    check(stdio.status === 2 && stdio.stderr.trim() === "Couldn't start recording: `--device` and `--platform` need `--app`.", "--stdio --device without --app");
   },
 };
 

@@ -56,7 +56,7 @@ export async function startEditorServer({
   recording,
 }: {
   output: string;
-  // `doc-detective inspect`'s session (ADR 01271), answering `/api/inspect`.
+  // The inspector's session (ADR 01271), answering `/api/inspect`.
   inspect?: { handle(request: any): Promise<any>; surfaces(): any[] };
   // `record --app` (ADR 01272): the inspect session, plus recorded events.
   recording?: boolean;
@@ -84,6 +84,8 @@ export async function startEditorServer({
     res.end(type === "application/json" ? JSON.stringify(body) : body);
   };
   const TOO_LARGE = new Error("too large");
+  // A spec or event batch is a few KB; 1 MB is generous and still bounds a hostile body.
+  const MAX_BODY_BYTES = 1_000_000;
   const readJson = (req: http.IncomingMessage): Promise<any> =>
     new Promise((resolve, reject) => {
       let data = "";
@@ -91,11 +93,11 @@ export async function startEditorServer({
       // Drain an oversized body without keeping it, so the 413 reaches the client.
       req.on("data", (c: Buffer) => {
         size += c.length;
-        if (size <= 1_000_000) data += c;
+        if (size <= MAX_BODY_BYTES) data += c;
       });
       req.on("error", reject);
       req.on("end", () => {
-        if (size > 1_000_000) return reject(TOO_LARGE);
+        if (size > MAX_BODY_BYTES) return reject(TOO_LARGE);
         try {
           resolve(data ? JSON.parse(data) : {});
         } catch (error) {
@@ -175,7 +177,7 @@ export async function startEditorServer({
       case "/api/inspect": {
         if (!inspect || req.method !== "POST") break;
         const response = await inspect.handle(body);
-        // The window's Save ends the `inspect` run, like `/api/save` ends `record`.
+        // The window's Save ends the run, like `/api/save` does.
         if (body?.op === "save" && response.ok) resolveSaved(body.spec ?? null);
         return send(res, 200, response);
       }

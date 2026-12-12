@@ -35,7 +35,15 @@ export async function preloadRecorder(
         await runner.sessionSubscribe({ events: ["script.message"] });
         runner.on("script.message", (message: any) => {
           if (context && message?.source?.context && message.source.context !== context) return;
-          if (message?.channel === CHANNEL && message.data?.type === "string") onEvent(JSON.parse(message.data.value));
+          if (message?.channel !== CHANNEL || message.data?.type !== "string") return;
+          // A page script can post on this channel too: skip what isn't JSON rather than throw.
+          let event;
+          try {
+            event = JSON.parse(message.data.value);
+          } catch {
+            return;
+          }
+          onEvent(event);
         });
         channel = true;
       } catch {
@@ -67,6 +75,7 @@ const ELEMENT_KEY = "element-6066-11e4-a52e-4f735466cecf";
  * Re-choose each event's locator with the runner's own find (ADR 01278): the
  * first candidate that finds exactly one element, the target or one inside it.
  * A target that's gone (the page navigated) keeps the capture's choice.
+ * Only the CLI runs this. The extension has no runner, so its locators stay unchecked.
  */
 export async function checkLocators(runner: any, events: any[]): Promise<RecorderEvent[]> {
   let find: any;

@@ -389,7 +389,7 @@ describe("inspect session", function () {
     fs.writeFileSync(output, "theirs");
     assert.equal(
       await fail({ op: "save" }),
-      `Couldn't save the inspection: \`${output}\` already exists. Choose another file with \`--output\`.`
+      `Couldn't save the recording: \`${output}\` already exists. Choose another file with \`--output\`.`
     );
     assert.equal(fs.readFileSync(output, "utf8"), "theirs");
     fs.rmSync(output);

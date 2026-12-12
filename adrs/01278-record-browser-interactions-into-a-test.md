@@ -202,6 +202,9 @@ The spec shape is an ordinary v3 spec: `{"tests": [{"description": "Recorded fro
 - Bad: iframes, shadow DOM, drag, hover, and `<select>` changes aren't recorded.
 - Bad: replacing a field's text takes two keys per character it held, so a long field makes a
   long `keys` list.
+- Bad: the extension can't run the runner's find, so its locators aren't checked for a single
+  match. Two elements that share a test ID, ID, or label can give a step that finds the wrong
+  one. The CLI checks every locator.
 - Neutral: the extension isn't published to stores by this change.
 
 ### Confirmation

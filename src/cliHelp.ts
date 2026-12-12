@@ -270,9 +270,15 @@ export function nearestCommand(word: string, names: string[]): string | undefine
   return best;
 }
 
+// Commands that are gone, and the one that does their job now (ADR 01281).
+const REMOVED: Record<string, string> = { inspect: "record" };
+
 // Rewrite the root's "too many arguments" as what it almost always is: a command
 // that doesn't exist, or a path that needs `-i`.
 export function rewriteRootError(message: string, commandNames: string[], argv: string[] = []): string {
+  // A removed command is the problem even when the root first trips on one of its flags.
+  const first = argv.find((arg) => !arg.startsWith("-"));
+  if (first && REMOVED[first]) return `error: unknown command '${first}'. (Did you mean ${REMOVED[first]}?)\n`;
   // A list option's bad choice: name the first bad item, not the whole list.
   const choice = /^(error: option '[^']+' argument )'([^']*,[^']*)'( is invalid\. Allowed choices are (.*)\.\s*)$/s.exec(message);
   if (choice) {
@@ -280,7 +286,8 @@ export function rewriteRootError(message: string, commandNames: string[], argv: 
     const bad = choice[2].split(",").map((item) => item.trim()).find((item) => item && !allowed.includes(item));
     if (bad) return `${choice[1]}'${bad}'${choice[3]}`;
   }
-  const match = /too many arguments\b.*: ([^,\s]+)[^:]*\.\s*$/.exec(message);
+  // The first extra argument, even when a later one holds a colon, as a URL does.
+  const match = /too many arguments\b.*?: ([^,\s]+?)(?:,|\.\s*$)/.exec(message);
   if (!match) return message;
   const word = match[1];
   // `-r terminal html`, the 4.x form: reporters after the first one.
@@ -291,7 +298,7 @@ export function rewriteRootError(message: string, commandNames: string[], argv: 
     const list = [argv[flagAt + 1], ...extra].join(",");
     return `error: unknown command '${word}'. To use several reporters, give one comma-separated list: ${argv[flagAt]} ${list}\n`;
   }
-  const near = nearestCommand(word, commandNames);
+  const near = REMOVED[word] ?? nearestCommand(word, commandNames);
   const hint = near ? ` (Did you mean ${near}?)` : ` To test a path, use: doc-detective run ${word}`;
   return `error: unknown command '${word}'.${hint}\n`;
 }

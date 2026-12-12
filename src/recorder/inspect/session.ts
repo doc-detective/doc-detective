@@ -12,7 +12,7 @@ import { validate } from "../../common/src/validate.js";
 import { toEditorErrors } from "../../common/src/editor/model.js";
 
 export const existsMessage = (output: string) =>
-  `Couldn't save the inspection: \`${output}\` already exists. Choose another file with \`--output\`.`;
+  `Couldn't save the recording: \`${output}\` already exists. Choose another file with \`--output\`.`;
 
 export type InspectResponse = { ok: true; result: any } | { ok: false; message: string };
 

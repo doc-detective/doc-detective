@@ -12,7 +12,6 @@ import {
 } from "./cliOptions.js";
 import { buildDebugCommand } from "./debug/command.js";
 import { buildLspCommand } from "./lsp/command.js";
-import { buildInspectCommand } from "./recorder/inspect/command.js";
 import { buildRecordCommand } from "./recorder/command.js";
 import { buildMergeCommand } from "./merge/command.js";
 import { buildInstallCommand } from "./runtime/installCommand.js";
@@ -65,7 +64,6 @@ export function buildProgram({ runTests }: { runTests: RunHandler }): Command {
   program.addCommand(buildLspCommand());
   program.addCommand(buildDebugCommand());
   program.addCommand(buildRecordCommand());
-  program.addCommand(buildInspectCommand());
   program.addCommand(buildMergeCommand());
   program.addCommand(buildValidateCommand());
 
