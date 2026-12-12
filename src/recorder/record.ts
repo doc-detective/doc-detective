@@ -273,6 +273,7 @@ async function recordPage(args: RecordArgv, output: string, deps: RecordDeps, op
     const channel = await preloadRecorder(runner, (event) => sent.push(event), pageContext);
     // While the Recorder window runs a step, what the step does on the page isn't recorded.
     let muted = false;
+    let windowOpened: Promise<unknown> = Promise.resolve();
     // With `--input`, the URL's own page load isn't a step: the test has its own (ADR 01284).
     let skipNavigate = !!(opened && args.url);
     const take = (batch: any[]) => {
@@ -297,6 +298,9 @@ async function recordPage(args: RecordArgv, output: string, deps: RecordDeps, op
     // Try it, Run and add (ADR 01283), and run control (ADR 01284): run one step on the page with
     // the runner's own runStep. `reason` is why it failed, for messages that name the step.
     const run = async (step: any): Promise<{ ok: boolean; message?: string; reason?: string }> => {
+      // The window's page asks to run `--input`'s opening steps as it loads, which can be
+      // before the runner is back on the page. Run nothing, and read nothing, until it is.
+      await windowOpened;
       const [{ validate }, { toEditorErrors }, { getEnvironment }] = await Promise.all([
         import("../common/src/validate.js"),
         import("../common/src/editor/model.js"),
@@ -334,7 +338,9 @@ async function recordPage(args: RecordArgv, output: string, deps: RecordDeps, op
     if (useEditor) {
       try {
         editor = await deps.startEditor({ output, ...(runStep ? { run } : {}), ...(opened ? { opened } : {}) });
-        page = await openRecorderWindow(runner, editor.url);
+        const opening = openRecorderWindow(runner, editor.url);
+        windowOpened = opening.catch(() => {});
+        page = await opening;
       } catch {
         await editor?.close();
         editor = null;
