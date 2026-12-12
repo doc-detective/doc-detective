@@ -1,4 +1,4 @@
-# Drives the Character Map that `record --app` started, for cli/record-app.cjs (ADR 01272).
+# Drives the Character Map that `inspect --app` started, for cli/record-app.cjs (ADR 01272).
 #   act <sinceMs>   Finds the newest Character Map started after <sinceMs> (Unix ms), keeps it on
 #                   top, clicks Select and the "Characters to copy" field, types "abc", and presses
 #                   Enter. Every click is checked with WindowFromPoint first, and keys go only while

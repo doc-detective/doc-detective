@@ -64,6 +64,17 @@ describe("inspect stdio", function () {
     ]);
   });
 
+  it("lists the session's tests in `ready` (ADR 01284)", async function () {
+    const input = new PassThrough();
+    const output = new PassThrough();
+    let out = "";
+    output.on("data", (c) => (out += c));
+    const session = { ...fakeSession(), ready: () => ({ tests: [{ testId: "cart", steps: 5 }], test: "cart" }) };
+    input.end();
+    await runStdio({ session, input, output });
+    assert.deepEqual(JSON.parse(out.split("\n")[0]), { event: "ready", tests: [{ testId: "cart", steps: 5 }], test: "cart" });
+  });
+
   it("closes the session at end of input", async function () {
     const { session } = await exchange(['{"id":1,"op":"tree"}']);
     assert.deepEqual(session.calls, ["tree", "close"]);

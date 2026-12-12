@@ -1,31 +1,31 @@
 ---
 title: Record a test
-description: Click through a procedure in Chrome, a Windows or macOS app, or an app on an Android emulator or iOS simulator, add steps from the Inspect tab, and save it as a Doc Detective test you can edit and run. Agents build the same test over standard input and output.
+description: Click through a procedure in Chrome, a Windows or macOS app, or an app on an Android emulator or iOS simulator, add steps by picking elements, and save it as a Doc Detective test. Open a test again to run it, step through it, and add steps where you are. Agents build the same test over standard input and output.
 ---
 
-Instead of writing each step by hand, you can click through a procedure in Chrome and let Doc Detective write the test. Record from the command line with `doc-detective record`, or from the browser with the Doc Detective Recorder extension. Both produce the same steps for the same clicks and typing. The command line also records apps on Windows and macOS, on Android emulators, and on iOS simulators.
+Instead of writing each step by hand, you can click through a procedure in Chrome and let Doc Detective write the test. Record from the command line with `doc-detective inspect`, or from the browser with the Doc Detective Recorder extension. Both produce the same steps for the same clicks and typing. The command line also records apps on Windows and macOS, on Android emulators, and on iOS simulators.
 
-For steps that clicks and typing don't make, such as checks and screenshots, pick elements on the Recorder window's **Inspect** tab. An AI agent can build a test the same way with `record --stdio`, with no window.
+For steps that clicks and typing don't make, such as checks and screenshots, pick an element in the Recorder window. To change a test you already have, [open it](#open-run-and-extend-a-test) with `--input`, run it to the point you want, and record from there. An AI agent can build a test the same way with `inspect --stdio`, with no window.
 
 ## Record from the command line
 
 1. Start recording on the page where your procedure begins:
 
    ```bash
-   npx doc-detective record https://example.com --output sign-in.spec.json
+   npx doc-detective inspect https://example.com --output sign-in.spec.json
    ```
 
    Chrome opens on that page, with the **Recorder** window beside it. If Chrome isn't installed yet, Doc Detective installs it first.
 
-1. In the page window, follow your procedure: click links and buttons, and type in fields. Each step appears in the Recorder window's **Steps** tab as you go. The latest step shows below the list as **In progress** until your next action, because typing can still change it. It's saved either way.
-1. Edit the steps in the Recorder window if you need to. Click a step to open its fields, or move and delete steps.
-1. Click **Save** in the Recorder window. Pressing Enter in the terminal also saves the steps, edits included. Closing the page window stops the recording too.
+1. In the page window, follow your procedure: click links and buttons, and type in fields. Each step appears in the Recorder window as you go. The latest step shows as a dashed row, **Recording. It lands when you take your next action.**, because typing can still change it. It's saved either way.
+1. Edit the steps in the Recorder window if you need to. Click a step to open its fields. A step's **⋯** menu moves, duplicates, and deletes it. **+ Add a step** adds any step by hand.
+1. Click **Save test** in the Recorder window. Pressing Enter in the terminal also saves the steps, edits included. Closing the page window stops the recording too.
 
-The Recorder window checks every field against Doc Detective's schemas as you edit, and marks a problem on the field it belongs to. **Save** won't write a test with a problem in it.
+The Recorder window checks every field against Doc Detective's schemas as you edit, and marks a problem on the field it belongs to. **Save test** won't write a test with a problem in it. The footer counts the steps, lists the variables the test uses, and shows what happened last.
 
-To review the steps in the terminal instead, add `--no-editor`. You then get a checklist of recorded steps when you stop. To save every step without any review, add `--yes`. To run the test as soon as it's saved, add `--replay`. For every flag, see the [`record` reference](/reference/reference/cli#record).
+To review the steps in the terminal instead, add `--no-editor`. You then get a checklist of recorded steps when you stop. To save every step without any review, add `--yes`. To run the test as soon as it's saved, add `--replay`. For every flag, see the [`inspect` reference](/reference/reference/cli#inspect).
 
-`record` won't overwrite a file. If the output file already exists, it stops before opening Chrome. Choose another file with `--output`.
+`inspect` won't overwrite a file. If the output file already exists, it stops before opening Chrome. Choose another file with `--output`.
 
 If you stop while a page is still loading, Doc Detective tries a few times to collect the last steps. If the page never answers, it saves the steps it has. It then warns `Couldn't collect the last steps: the page didn't answer. The saved test may be missing them.` Compare the saved test to your procedure and add any missing steps by hand.
 
@@ -33,27 +33,28 @@ Doc Detective normally gets each click from Chrome as it happens. If it warns `C
 
 If the page keeps sending events as you stop, Doc Detective saves the last ones without checking how they find their elements. It then warns `Couldn't check the locators of the last <n> steps: the page kept sending events. Check them before you run the test.` Make sure each of those steps finds the element you meant.
 
-## Add steps from the Inspect tab
+## Add steps by picking elements
 
-Recording keeps clicks and typing. For anything else, such as a check, a screenshot, or drag and drop, use the Recorder window's **Inspect** tab:
+Recording keeps clicks and typing. For anything else, such as a check, a screenshot, or drag and drop, pick the element in the Recorder window:
 
-1. Click **Pick an element**, then click the element in the page window. The click selects the element without acting on it. Press Escape to cancel.
-1. Under **Ways to find it**, choose a locator. Each one has a rating and a note. The Inspect tab selects the most stable locator that matches only this element. A test ID is best, because it exists for testing. Visible text reads well in a docs test, but breaks when the wording changes.
-1. Choose an action. Recommended actions have a star. Actions that don't fit the element stay listed with the reason, such as "Text fields only."
-1. Check the step's JSON, then click **Add this step**. For drag and drop, click **Pick the drop target** first.
+1. Click **Pick element**, then click the element in the page window. The click selects the element without acting on it. Press Escape to cancel. A panel slides up with the element you picked.
+1. Under **Find it by**, choose a locator. Each one has a rating and a note. The panel selects the most stable locator that matches only this element. A test ID is best, because it exists for testing. Visible text reads well in a docs test, but breaks when the wording changes.
+1. Under **Then**, choose what the step does. The common actions are **Click**, **Check it's on the page**, **Check its text**, **Screenshot it**, **Highlight**, and **Type** for a text field. **More actions…** lists every action by group, with a search box. An action that doesn't fit the element stays listed but turned off, with the reason, such as "File inputs only."
+1. Change the step's options in the form below it, such as a screenshot's file name. The step's JSON shows above the form.
+1. Click **Try it** to run the step without adding it. **Run and add** runs it, and adds it to the test when it passes. When it fails, it isn't added, and the footer says why. For drag and drop, click **Pick the drop target** first.
 
-The **Beyond the browser** group adds steps like [`runShell`](/docs/actions/runshell) and [`httpRequest`](/docs/actions/httprequest), for tests that mix the page with commands, APIs, or apps.
+**More actions…** also adds steps like [`runShell`](/docs/actions/runshell) and [`httpRequest`](/docs/actions/httprequest), for tests that mix the page with commands, APIs, or apps.
 
 In any step's fields, **Pick on the page** fills a locator the same way.
 
 ### Add steps on an app
 
-When you [record an app](#record-an-app), the Inspect tab shows a screenshot of the app's window, with its element tree beside it:
+When you [record an app](#record-an-app), the element panel shows a screenshot of the app's window, with its element tree beside it:
 
 1. If the test has a page and an app, choose the app from the list at the top.
 1. Pick an element. Click it in the screenshot, or search the tree by text, name, role, or ID. A click in the screenshot picks the smallest element under the pointer.
-1. Under **Ways to find it**, choose a locator. The recommended one starts out selected.
-1. Choose an action, check the step's JSON, and click **Run and add**. The step runs on the app. When it passes, it joins the test and the screenshot refreshes. When it fails, it isn't kept, and the message says why.
+1. Under **Find it by**, choose a locator. The recommended one starts out selected.
+1. Choose an action, change its options if you need to, and click **Run and add**. The step runs on the app. When it passes, it joins the test and the screenshot refreshes. When it fails, it isn't kept, and the message says why.
 
 For an app element, the locators rate like this:
 
@@ -69,39 +70,117 @@ Some actions work on web pages only, such as `goTo` and `dragAndDrop`. On an app
 
 **Run and add** really runs the step, so it changes the app. Deleting the step from the test doesn't undo that. To start from a clean app, stop and record again.
 
+## Open, run, and extend a test
+
+To add steps to a test you already have, or to find out where it fails, open its spec file with `--input`:
+
+```bash
+npx doc-detective inspect --input checkout.spec.json
+```
+
+`--input` takes one `.json`, `.yaml`, or `.yml` spec file, and needs no URL. Chrome opens on a blank page, and the Recorder window lists the test's steps. To open one test in a spec that has several, name its `testId` with `--test`:
+
+```bash
+npx doc-detective inspect --input docs.spec.json --test cart
+```
+
+Without `--test`, a spec with several tests opens on **Which test?**. It lists each test's `testId`, or "Test 2" for a test without one, with its description and step count. The **Test** menu in the header switches tests later. Steps you already added stay in the test you added them to.
+
+When the test starts with [`goTo`](/docs/actions/goto) or [`startSurface`](/docs/actions/startsurface) steps, those steps run as soon as the test opens. The page or app is then where the test begins. The footer then reads "Opened the test. Paused before step 2." A test that starts with any other step runs nothing until you ask.
+
+A URL works with `--input` too. Chrome goes there first, and no `goTo` step is added, because the test has its own. With `--app`, the app starts, and no `startSurface` step is added.
+
+### Run and step through the test
+
+The toolbar above the steps runs the test in the recording browser or app. It runs one step at a time, the way **Try it** does. Clicks and typing that a step causes aren't recorded.
+
+| Control | What it does |
+|---|---|
+| **Run** (**Continue** while paused) | Runs from the next step until a breakpoint, a failure, or the end. |
+| **Step** | Runs the next step only, then pauses. |
+| **Pause** | Finishes the step that's running, then pauses. |
+| **Stop** | Ends the run. The next run starts at step 1. The page or app stays as the steps left it. |
+| A step's number | Sets or clears a breakpoint. A run pauses before a step with a breakpoint. |
+| **Run to here**, in a step's **⋯** menu | Runs from the next step up to this one, then pauses before it. |
+| **Run from here**, in a step's **⋯** menu | Makes this step the next one, without running anything. |
+
+The step that runs next shows **Next**. Each step that ran shows ✓ or ✕. The footer says where the run is, such as "Paused before step 3."
+
+A step that fails pauses the run on it, and the footer reads "Couldn't run step 3." followed by the runner's message. Edit the step and click **Step** to try it again, or choose **Run from here** on a later step to skip it. Stop doesn't undo what the steps did. Steps with side effects, such as [`httpRequest`](/docs/actions/httprequest) or [`runShell`](/docs/actions/runshell), run again each time.
+
+Run control works the same on a test you're recording from scratch.
+
+### Where new steps go
+
+Recorded steps, **Run and add**, and **+ Add a step** put the new step at the same place:
+
+1. During a run, before the next step, so right after the last step that ran. A recorded step already happened on the page, so the next step stays the same.
+1. Otherwise, after the step that's open in the list.
+1. Otherwise, at the end.
+
+The step being recorded shows there as a dashed row. The footer says where new steps go, such as "New steps go after step 4."
+
+To extend a procedure in the middle, run to the step before the new part, and do the new part in the page. Then click **Continue** to check that the rest of the test still passes.
+
+### Open a test in the terminal
+
+With `--no-editor` or `--yes`, nobody's there to step through the test. The test runs to the end first, then recording starts, and new steps go at the end. The checklist that `--no-editor` shows lists only the new steps. The test's own steps are kept. If a step fails, `inspect` stops with exit code 1, saves nothing, and names the step and the test:
+
+```text
+Couldn't run step 3 of `cart`. Couldn't find element `Checkout`. Nothing was saved.
+```
+
+If the spec has several tests and you don't give `--test`, the terminal asks which one. Without a terminal to ask in, such as in CI, `inspect` stops with exit code 2 and lists the tests:
+
+```text
+Couldn't choose a test: `/abs/docs.spec.json` has 3. Pick one with `--test`: `login`, `cart`, `pay`.
+```
+
+### Save the test
+
+**Save test**, or the end of a terminal run, writes the whole spec. Every test and field stays as it was, and the opened test gets its steps as they are now. Without `--output`, it overwrites the file you opened. Any other `--output` file must not exist yet. A `.json` file gets JSON, and a `.yaml` or `.yml` file gets YAML. YAML comments aren't kept, so commit the file before you save if you want to compare.
+
+The save line counts the new steps:
+
+```text
+Saved 7 steps to `/abs/checkout.spec.json`, 2 of them new. Run them with `npx doc-detective run /abs/checkout.spec.json`.
+```
+
+With `--json`, the output also has `added`, the number of new steps: `{"output":"/abs/checkout.spec.json","steps":7,"added":2,"variables":[]}`. A step you edited counts as new.
+
 ## Record an app
 
-`record --app` starts an app and records what you do in it, the same way it records a page. The steps use the locators the [Inspect tab](#add-steps-on-an-app) recommends, such as an app's automation IDs.
+`inspect --app` starts an app and records what you do in it, the same way it records a page. The steps use the locators the [element panel](#add-steps-on-an-app) recommends, such as an app's automation IDs.
 
 - On Windows, give the app's path or AUMID.
 
   ```bash
-  npx doc-detective record --app "C:\Windows\System32\charmap.exe" --output charmap.spec.json
+  npx doc-detective inspect --app "C:\Windows\System32\charmap.exe" --output charmap.spec.json
   ```
 
 - On an Android emulator, give the app's package with `--platform android`. Add `--device` to pick an emulator by name. Doc Detective boots one if none is running, and shuts down only the emulators it booted.
 
   ```bash
-  npx doc-detective record --app com.android.settings --platform android --device Pixel_8 --output settings.spec.json
+  npx doc-detective inspect --app com.android.settings --platform android --device Pixel_8 --output settings.spec.json
   ```
 
 - On macOS, give the app's bundle ID or the path to its `.app`.
 
   ```bash
-  npx doc-detective record --app com.apple.TextEdit --output textedit.spec.json
+  npx doc-detective inspect --app com.apple.TextEdit --output textedit.spec.json
   ```
 
 - On an iOS simulator, give the app's bundle ID with `--platform ios`. Add `--device` to pick a simulator by name. Keep its Simulator window open, since you click in it. Doc Detective boots a simulator if none is running, and shuts down only the simulators it booted.
 
   ```bash
-  npx doc-detective record --app com.apple.Preferences --platform ios --device "iPhone 16" --output settings.spec.json
+  npx doc-detective inspect --app com.apple.Preferences --platform ios --device "iPhone 16" --output settings.spec.json
   ```
 
 The app opens with the Recorder window. Use the app as a reader would, then click **Save**, or press Enter in the terminal. With `--no-editor` or `--yes`, closing a Windows or macOS app also stops the recording.
 
-The saved test starts with a [`startSurface`](/docs/actions/startsurface) step that opens the app. A test recorded on Android or iOS also gets `"runOn"` with that platform, such as `"runOn": [{ "platforms": "android" }]`, so `run` starts it on an emulator or simulator. Give a URL too, as in `record https://example.com --app ...`, to record the page and the app in one test. Each step then names its surface.
+The saved test starts with a [`startSurface`](/docs/actions/startsurface) step that opens the app. A test recorded on Android or iOS also gets `"runOn"` with that platform, such as `"runOn": [{ "platforms": "android" }]`, so `run` starts it on an emulator or simulator. Give a URL too, as in `inspect https://example.com --app ...`, to record the page and the app in one test. Each step then names its surface.
 
-The Recorder window's **Inspect** tab works during a recording. Its screenshot and element list update a second after you stop interacting with the app. Click **Refresh** to update them sooner. **Run and add** runs a step on the app, and the recording leaves that step's input out, so it isn't recorded twice.
+The Recorder window's element panel works during a recording. Its screenshot and element list update a second after you stop interacting with the app. Click **Refresh** to update them sooner. **Run and add** runs a step on the app, and the recording leaves that step's input out, so it isn't recorded twice.
 
 On Android, a swipe is recorded as a [`swipe`](/docs/actions/swipe) step, so the test scrolls to fields below the fold the way you did. The step has the direction your finger moved and how far, as a fraction of the screen. A swipe up scrolls the content down. Replay doesn't reproduce a fling's speed, so the content can stop a little short of where yours did. A `click` or `type` step after it still finds its element anywhere on the screen.
 
@@ -114,7 +193,7 @@ macOS asks for two permissions for the app that runs Doc Detective, such as Term
 1. **Accessibility**, to read the element you click and the text you type. Replaying a macOS app needs it too.
 2. **Input Monitoring**, to notice your clicks and the Return, Tab, and Escape keys. Doc Detective never reads the characters you type from the keyboard. It reads a field's text after you type.
 
-Grant each in **System Settings** > **Privacy & Security**, then quit and reopen that app. Recording asks for one permission at a time, so you may grant them over two runs. If a permission is missing, `record` exits with code 2 and names it:
+Grant each in **System Settings** > **Privacy & Security**, then quit and reopen that app. Recording asks for one permission at a time, so you may grant them over two runs. If a permission is missing, `inspect` exits with code 2 and names it:
 
 ```text
 Couldn't record `com.apple.TextEdit`: macOS Accessibility permission isn't granted. Open System Settings → Privacy & Security → Accessibility, enable the app that runs Doc Detective, then restart it and rerun.
@@ -122,14 +201,14 @@ Couldn't record `com.apple.TextEdit`: macOS Accessibility permission isn't grant
 
 Recording an app has these limits:
 
-- It works on Windows and macOS, on Android emulators from any host, and on iOS simulators on macOS. It doesn't record Linux apps or physical Android or iOS devices. `record` exits with code 2 for a Linux app, a physical Android device, or `--platform ios` on Windows or Linux. Its message is `Couldn't start recording: recording an app works on Windows, macOS, Android emulators, and iOS simulators.` A physical iOS device exits with code 2 and `` Couldn't record on `<device>`: recording works on iOS simulators only. ``
+- It works on Windows and macOS, on Android emulators from any host, and on iOS simulators on macOS. It doesn't record Linux apps or physical Android or iOS devices. `inspect` exits with code 2 for a Linux app, a physical Android device, or `--platform ios` on Windows or Linux. Its message is `Couldn't start recording: recording an app works on Windows, macOS, Android emulators, and iOS simulators.` A physical iOS device exits with code 2 and `` Couldn't record on `<device>`: recording works on iOS simulators only. ``
 - It can't record on GitHub-hosted macOS runners, which can't grant Accessibility and Input Monitoring. Record on your own Mac, and run the saved test in CI.
 - On Windows, it needs the interactive desktop. It can't read an app that runs as administrator unless the terminal runs as administrator too.
 - On Windows and macOS, Enter, Tab, or Escape pressed outside a field records a `type` step with no element, which fails on replay. Add element criteria for the focused control, such as its `elementId`, or replace the step with a `click` on the button the key presses.
 - On Android, Enter, Tab, and Escape fold into a `type` step only when the emulator has a hardware keyboard. The on-screen keyboard's Enter isn't recorded. Neither is a key sent with `adb emu event send`, which doesn't reach Android on an emulator without a hardware keyboard.
 - On Android, swipes that start on the on-screen keyboard aren't recorded.
 - On Android and iOS, Doc Detective may match a fast tap against the screen as it was before the tap. Its step then has the description "Checked against the screen before this tap." Check that step's locator.
-- On iOS, recording reads clicks on the Simulator window. If the window for `--device` isn't open, `record` stops with `` Couldn't record on `<device>`: its Simulator window isn't open. Open it with `open -a Simulator`, then rerun. `` Taps on the on-screen keyboard aren't steps. The field's text is.
+- On iOS, recording reads clicks on the Simulator window. If the window for `--device` isn't open, `inspect` stops with `` Couldn't record on `<device>`: its Simulator window isn't open. Open it with `open -a Simulator`, then rerun. `` Taps on the on-screen keyboard aren't steps. The field's text is.
 - On iOS, press Enter, Tab, and Escape on the Mac keyboard with the Simulator window in front.
 
 ## Record from the browser
@@ -147,7 +226,7 @@ The Doc Detective Recorder extension lives in the `extension/` folder of the [Do
 1. Open `chrome://extensions`, turn on **Developer mode**, and click **Load unpacked**. Select the `extension` folder.
 1. Go to the page where your procedure begins, and click the Doc Detective Recorder icon. The Recorder opens in the browser's side panel.
 1. Click **Start recording**, then follow your procedure. Steps appear in the side panel as you go. The extension keeps recording when a click opens another page in the same tab. If the side panel says it couldn't start recording on this page, the tab was open before you loaded the extension. Reload the page, then click **Start recording** again.
-1. Click **Stop**. Edit the steps, or add more from the **Inspect** tab, the same way as in the [Recorder window](#add-steps-from-the-inspect-tab). **Pick an element** works whether or not you're recording.
+1. Click **Stop**. Edit the steps, or add more by picking elements, the same way as in the [Recorder window](#add-steps-by-picking-elements). **Pick element** works whether or not you're recording.
 1. Click **Save** to download `recording.spec.json`.
 
 ## What gets recorded
@@ -173,7 +252,7 @@ Doc Detective never records what you type in a password field, on a page or in a
 - The first password field types `$PASSWORD`.
 - Each later password field gets its own variable, named from the field's ID or name. For example, a field with the ID `confirmPassword` types `$CONFIRM_PASSWORD`. The same field always types the same variable.
 
-When you save, `record` names the variables to set, even with `--quiet`. With `--json`, its output lists them in `variables`. The Recorder window shows them beside **Save**.
+When you save, `inspect` names the variables to set, even with `--quiet`. With `--json`, its output lists them in `variables`. The Recorder window shows them beside **Save**.
 
 When the test runs, Doc Detective replaces each variable with its environment variable's value, and masks it in output. Set the variables before you run the test:
 
@@ -187,15 +266,15 @@ Recordings don't include hovering, dragging, choices in drop-down lists, or anyt
 
 ## Build a test from an agent
 
-With `--stdio`, `record` opens no window and captures no clicks. An agent builds the test one step at a time, the way the Inspect tab does. It writes one JSON request per line to standard input, and reads one JSON response per line from standard output. Each step runs right away, and only steps that pass join the test. Chrome runs headless. App windows still show.
+With `--stdio`, `inspect` opens no window and captures no clicks. An agent builds the test one step at a time, the way the element panel does. It writes one JSON request per line to standard input, and reads one JSON response per line from standard output. Each step runs right away, and only steps that pass join the test. Chrome runs headless. App windows still show.
 
 ```bash
-npx doc-detective record --app "C:\Windows\System32\charmap.exe" --stdio --output charmap.spec.json
+npx doc-detective inspect --app "C:\Windows\System32\charmap.exe" --stdio --output charmap.spec.json
 ```
 
 A URL and `--app` are both optional with `--stdio`. Without them, the agent opens a page or app with the `start` op. `--stdio` drives any app [`startSurface`](/docs/actions/startsurface) opens on this computer, including macOS apps on macOS and, with `--platform ios`, an app on an iOS simulator. `--app` takes a path, an AUMID, a bundle ID, or an Android package.
 
-`--stdio` can't be combined with `--yes`, `--replay`, or `--no-editor`. `record` stops with exit code 2 and names the flag, such as ``Couldn't start recording: `--stdio` can't be used with `--yes`.``
+`--stdio` can't be combined with `--yes`, `--replay`, or `--no-editor`. `inspect` stops with exit code 2 and names the flag, such as ``Couldn't start recording: `--stdio` can't be used with `--yes`.``
 
 The first line out is `{"event":"ready"}`. After that, each request has an `id` and an `op`, and each response carries the same `id`, in order:
 
@@ -217,7 +296,7 @@ The first line out is `{"event":"ready"}`. After that, each request has an `id` 
 
 `surface` names a surface. Without it, a request reads the surface the last step used. Use `start` for app options that `--app` can't set, such as `args`.
 
-A `ref` such as `e4` names an element until the next step runs. After that, a request that uses it gets ``Couldn't find element `e4`: the screen changed. Call `tree` again.`` Query again for a fresh `ref`.
+A `ref` such as `e4` names an element from your latest `tree` or `query`. Each `tree` or `query` numbers elements from `e1` again, on any surface, so use refs from the latest one only. After a step runs or a surface starts, a request that uses an old `ref` gets ``Couldn't find element `e4`: the screen changed. Call `tree` again.`` Query again for a fresh `ref`.
 
 Here's a full session with Character Map. Lines starting with `<` are the agent's requests:
 

@@ -1,4 +1,4 @@
-// Acts in an app for the macOS and iOS `record --app` fixtures (ADR 01282), the
+// Acts in an app for the macOS and iOS `inspect --app` fixtures (ADR 01282), the
 // way cli/record-app.ps1 acts in Character Map on Windows. Posts real mouse and
 // keyboard events, so the recorder's event tap sees them as a user's.
 //

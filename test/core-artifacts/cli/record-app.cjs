@@ -1,4 +1,4 @@
-// `doc-detective record --app` through the real CLI (ADR 01272, 01282), run by
+// `doc-detective inspect --app` through the real CLI (ADR 01272, 01282), run by
 // cli/record-app.spec.json and apps-ios/record-ios.spec.json.
 //
 //   node test/core-artifacts/cli/record-app.cjs <case>
@@ -30,10 +30,10 @@ const cli = (args) => {
 const UNSUPPORTED =
   "Couldn't start recording: recording an app works on Windows, macOS, Android emulators, and iOS simulators.";
 
-// Starts `record` with these arguments and resolves once it prints its Recording line.
+// Starts `inspect` with these arguments and resolves once it prints its Recording line.
 function startRecording(args) {
   const traceFile = path.join(dir, "trace.jsonl");
-  const child = spawn(process.execPath, [bin, "record", ...args, "--yes", "-o", output], {
+  const child = spawn(process.execPath, [bin, "inspect", ...args, "--yes", "-o", output], {
     cwd: dir,
     env: { ...process.env, DOC_DETECTIVE_RECORDER_TRACE: traceFile },
   });
@@ -48,7 +48,7 @@ function startRecording(args) {
       io.stderr += c;
       if (/^Recording\./m.test(io.stderr)) clearTimeout(timer), resolve();
     });
-    child.on("exit", () => reject(new Error(`record exited early: ${io.stderr}`)));
+    child.on("exit", () => reject(new Error(`inspect exited early: ${io.stderr}`)));
   });
   const exited = new Promise((resolve) => child.on("exit", (code) => resolve(code)));
   return { child, io, recording, exited };
@@ -86,7 +86,7 @@ const cases = {
     const since = Date.now();
     // The recorder's trace (see record.ts), printed when a check fails.
     const traceFile = path.join(dir, "trace.jsonl");
-    const child = spawn(process.execPath, [bin, "record", "--app", charmap, "--yes", "-o", output], {
+    const child = spawn(process.execPath, [bin, "inspect", "--app", charmap, "--yes", "-o", output], {
       cwd: dir,
       env: { ...process.env, DOC_DETECTIVE_RECORDER_TRACE: traceFile },
     });
@@ -102,7 +102,7 @@ const cases = {
         stderr += c;
         if (/^Recording\./m.test(stderr)) clearTimeout(timer), resolve();
       });
-      child.on("exit", () => reject(new Error(`record exited early: ${stderr}`)));
+      child.on("exit", () => reject(new Error(`inspect exited early: ${stderr}`)));
     });
     const exited = new Promise((resolve) => child.on("exit", (code) => resolve(code)));
     try {
@@ -197,25 +197,25 @@ const cases = {
   },
   // Linux: --app without --platform android is a usage error.
   unsupported() {
-    const run = cli(["record", "--app", "com.example.notes", "-o", output, "--yes"]);
+    const run = cli(["inspect", "--app", "com.example.notes", "-o", output, "--yes"]);
     check(run.status === 2, `exit code 2 (got ${run.status})`);
     check(run.stderr.trim() === UNSUPPORTED, "says which hosts record apps");
     check(!fs.existsSync(output), "nothing saved");
   },
   // Every host: the usage errors.
   usage() {
-    const bare = cli(["record"]);
-    check(bare.status === 2 && bare.stderr.trim() === "Couldn't start recording: give a URL or `--app`, or use `--stdio`.", "bare record");
-    const device = cli(["record", "http://localhost:8092/", "--device", "Pixel_8"]);
+    const bare = cli(["inspect"]);
+    check(bare.status === 2 && bare.stderr.trim() === "Couldn't start recording: give a URL or `--app`, or use `--stdio`.", "bare inspect");
+    const device = cli(["inspect", "http://localhost:8092/", "--device", "Pixel_8"]);
     check(device.status === 2 && device.stderr.trim() === "Couldn't start recording: `--device` and `--platform` need `--app`.", "--device without --app");
     // On macOS, --platform ios records, so only other hosts refuse it.
     if (process.platform !== "darwin") {
-      const ios = cli(["record", "--app", "com.example.notes", "--platform", "ios"]);
+      const ios = cli(["inspect", "--app", "com.example.notes", "--platform", "ios"]);
       check(ios.status === 2 && ios.stderr.trim() === UNSUPPORTED, "--platform ios");
     }
-    const web = cli(["record", "--app", "x", "--platform", "web"]);
+    const web = cli(["inspect", "--app", "x", "--platform", "web"]);
     check(web.status === 2 && /argument 'web' is invalid\. Allowed choices are android, ios\./.test(web.stderr), "--platform web");
-    const stdio = cli(["record", "--device", "Pixel_8", "--stdio"]);
+    const stdio = cli(["inspect", "--device", "Pixel_8", "--stdio"]);
     check(stdio.status === 2 && stdio.stderr.trim() === "Couldn't start recording: `--device` and `--platform` need `--app`.", "--stdio --device without --app");
   },
 };

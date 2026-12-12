@@ -42,37 +42,163 @@ const status = (text, error = false) => {
   showStatus();
 };
 function showStatus() {
-  const tip = mode === "inspect" ? "Use the app to add steps." : "Click and type in Chrome to add steps.";
+  let tip = mode === "inspect" ? "Use the app to add steps." : "Click and type in Chrome to add steps.";
+  // With run control, the tip says where new steps go (ADR 01284). Numbers shown are 1-based.
+  if (control && !choosing) {
+    const at = editor.insertionIndex(shown);
+    tip += at >= testSteps().length ? " New steps go at the end." : at === 0 ? " New steps go before step 1." : ` New steps go after step ${at}.`;
+  }
   $("status").textContent = message || tip;
   $("status").classList.toggle("error", !!message && messageIsError);
 }
 
+// The test the list shows: `--input`'s chosen test, else the one being built (ADR 01284).
+let shown = 0;
+let opened = null; // `--input`'s spec and chosen test, once loaded.
+let choosing = false; // "Which test?" is up, so recorded steps wait for a test.
+const testSteps = () => editor.spec.tests?.[shown]?.steps || [];
+
 // Recorded steps. The last recorded step can still grow (typing), so it's
-// held back until the next one arrives, and added at save. Meanwhile it
-// shows as the list's last row, recording (ADRs 01277, 01283).
+// held back until the next one arrives, and added at save. Meanwhile the
+// editor shows it at the insertion point, recording (ADRs 01277, 01283, 01284).
 let added = 0;
 let pending = null;
 let url = "";
 let lastPick = 0;
 const fullSpec = () => {
   const spec = structuredClone(editor.spec);
-  if (pending) spec.tests[0].steps.push(pending);
+  if (pending && !choosing) (spec.tests[shown].steps ??= []).splice(editor.insertionIndex(shown), 0, pending);
   return spec;
 };
-const stepCount = () => (editor.spec.tests || []).reduce((n, t) => n + (t.steps || []).length, 0);
+const stepCount = () => testSteps().length;
+// Set only on a change: setting it redraws the list.
+let pendingShown = null;
 const showPending = () => {
-  $("recordingRow").hidden = !pending;
-  $("pending").textContent = pending ? describeStep(pending) : "";
-  $("pendingN").textContent = String(stepCount() + 1);
+  const text = pending && !choosing ? describeStep(pending) : null;
+  if (text !== pendingShown) editor.pending = pendingShown = text;
 };
+// Steps recorded during a run already happened on the page (`ran`).
 const flushPending = () => {
+  if (choosing) return;
   if (pending) {
-    editor.addStep(pending, 0, { open: false });
+    editor.addStep(pending, shown, { open: false, ran: true });
     added++;
   }
   pending = null;
   showPending();
 };
+
+// Run control (ADR 01284) runs in the page: each step through Try it's runner, without keeping it.
+let control = null;
+let stopAsked = false; // Stop during a run: its end says nothing.
+const reasonOf = (message) => {
+  const why = String(message).replace(/^Couldn't run the step[.:] /, "");
+  return why.charAt(0).toUpperCase() + why.slice(1);
+};
+async function runStep(step) {
+  try {
+    await paused(() => run({ step }, false));
+  } catch (err) {
+    return { status: "FAIL", message: err.reason || reasonOf(err.message) };
+  }
+  // The page the test went to, for the header and the element panel's goTo.
+  if (step.goTo) {
+    url = typeof step.goTo === "string" ? step.goTo : step.goTo.url;
+    showHeader();
+  }
+  return { status: "PASS" };
+}
+function newControl() {
+  control = createRunControl({
+    steps: testSteps,
+    runStep,
+    onChange: (state) => {
+      editor.debug = state;
+      if (state.running) status(`Running step ${state.next + 1} of ${testSteps().length}.`);
+    },
+  });
+  editor.debug = control.state();
+}
+function report(result, opening = false) {
+  if (stopAsked) return status("");
+  if (result.status === "failed") {
+    const last = result.ran.at(-1);
+    return status(`Couldn't run step ${last.index + 1}. ${last.message || "It failed."}`, true);
+  }
+  if (result.status === "paused") return status(`${opening ? "Opened the test. " : ""}Paused before step ${result.next + 1}.`);
+  status("Ran to the end.");
+}
+async function runAction({ action, index }) {
+  if (!control) return;
+  if (action === "pause") return control.pause();
+  if (action === "breakpoint") return control.toggleBreakpoint(index);
+  if (action === "stop") {
+    stopAsked = true;
+    control.stop();
+    return status("");
+  }
+  if (action === "runFrom") {
+    control.seek(index);
+    return status(`Paused before step ${index + 1}.`);
+  }
+  stopAsked = false;
+  report(await (action === "step" ? control.step() : control.run(action === "runTo" ? { to: index } : {})));
+  if (mode === "inspect") await refresh();
+}
+editor.addEventListener("runrequest", (e) => runAction(e.detail).catch((err) => status(err.message, true)));
+// Keep run control's marks on the steps they belong to.
+editor.addEventListener("stepchange", ({ detail: d }) => {
+  if (!control || d.test !== shown) return;
+  if (d.kind === "inserted") control.inserted(d.at, { ran: d.ran });
+  else if (d.kind === "removed") control.removed(d.at);
+  else if (d.kind === "moved") control.moved(d.from, d.to);
+  // "Paused before step 3." would now name the wrong step: the tip says where things are instead.
+  if (!messageIsError) status("");
+});
+
+// Opens test `i`: its opening goTo and startSurface steps run, so the page is where it starts.
+async function showTest(i) {
+  flushPending(); // Steps recorded so far stay where they were recorded, in their test.
+  control?.stop();
+  choosing = false;
+  shown = i;
+  editor.test = i;
+  editor.hidden = false;
+  $("chooser").hidden = true;
+  $("testPick").hidden = testChoices(editor.spec).length < 2;
+  $("testMenu").value = String(i);
+  newControl();
+  status("");
+  showFooter();
+  const steps = testSteps();
+  const n = openingSteps(steps);
+  if (!n) return;
+  stopAsked = false;
+  report(await control.run(n < steps.length ? { to: n } : {}), true);
+}
+const openTest = (i) => showTest(i).catch((err) => status(err.message, true));
+// "Which test?": each test's name, description, and step count.
+function showChooser() {
+  choosing = true;
+  editor.hidden = true;
+  $("chooser").hidden = false;
+  $("choices").innerHTML = testChoices(editor.spec)
+    .map(
+      (c) =>
+        `<li><button type="button" data-index="${c.index}"><b>${esc(c.label)}</b>${c.description ? `<span class="muted">${esc(c.description)}</span>` : ""}<span class="muted">${c.steps} step${c.steps === 1 ? "" : "s"}</span></button></li>`
+    )
+    .join("");
+  for (const b of $("choices").querySelectorAll("button")) b.onclick = () => openTest(Number(b.dataset.index));
+  showFooter();
+}
+$("testMenu").onchange = () => openTest(Number($("testMenu").value));
+function loadOpened(state) {
+  opened = state;
+  editor.spec = opened.spec;
+  $("testMenu").innerHTML = testChoices(opened.spec).map((c) => `<option value="${c.index}">${esc(c.label)}</option>`).join("");
+  if (opened.test === null) showChooser();
+  else openTest(opened.test);
+}
 
 // Header: a red dot while recording, grey while a step runs, none once stopped.
 let recording = true;
@@ -105,7 +231,8 @@ async function paused(work) {
 // Footer: the step count and the variables the test uses.
 function showFooter() {
   const n = stepCount();
-  $("count").textContent = `${n} step${n === 1 ? "" : "s"}`;
+  const tests = (editor.spec.tests || []).length;
+  $("count").textContent = choosing ? `${tests} tests` : `${n} step${n === 1 ? "" : "s"}`;
   const spec = fullSpec();
   const names = [...new Set([...JSON.stringify(spec).matchAll(/\$[A-Z_][A-Z0-9_]*\b(?!\$)/g)].map((m) => m[0]))];
   $("vars").innerHTML = names.length ? `Variables: ${names.map((v) => `<code>${esc(v)}</code>`).join(", ")}` : "";
@@ -219,7 +346,7 @@ function onSurface(step) {
 // edits, but only while the two step lists still line up one-to-one.
 function syncSurfaceTags(kept) {
   const spec = editor.spec;
-  const steps = spec.tests?.[0]?.steps ?? [];
+  const steps = spec.tests?.[shown]?.steps ?? [];
   if (steps.length !== kept.length) return;
   let changed = false;
   steps.forEach((step, i) => {
@@ -278,8 +405,12 @@ async function poll() {
       $("surfaceBox").hidden = false;
       openPanel();
       // Start from what the session kept, such as the `--app` surface's `startSurface`.
-      editor.spec = await inspect({ op: "steps" });
+      if (!state.opened) editor.spec = await inspect({ op: "steps" });
     }
+    // `--input` (ADR 01284): the spec opens on its chosen test, or on "Which test?".
+    if (state.opened && !opened) loadOpened(state.opened);
+    // A test built from scratch runs too, wherever steps can run.
+    else if (!opened && !control && (canRun || mode === "inspect")) newControl();
     if (state.surfaces && JSON.stringify(state.surfaces) !== JSON.stringify(surfaces)) {
       const grew = state.surfaces.length > surfaces.length;
       surfaces = state.surfaces;
@@ -290,9 +421,12 @@ async function poll() {
     }
     const nav = state.events.filter((e) => e.type === "navigate").at(-1);
     if (nav) url = nav.url;
-    const steps = eventsToSteps(events);
-    while (added < steps.length - 1) editor.addStep(steps[added++], 0, { open: false });
-    pending = steps.length > added ? steps[steps.length - 1] : null;
+    // Recorded steps go to the insertion point; they already happened on the page.
+    if (!choosing) {
+      const steps = eventsToSteps(events);
+      while (added < steps.length - 1) editor.addStep(steps[added++], shown, { open: false, ran: true });
+      pending = steps.length > added ? steps[steps.length - 1] : null;
+    }
     // A recorded step means the app's screen changed: once events settle, read it again.
     if (mode === "inspect" && state.events.length) {
       clearTimeout(treeTimer);
@@ -461,7 +595,7 @@ function renderFoot(groups = groupsNow()) {
   const action = chosen && actionNamed(groups, chosen);
   $("foot").hidden = !panelOpen || !action || !!action.unavailable;
   if ($("foot").hidden) return;
-  const n = stepCount() + (pending ? 1 : 0) + 1;
+  const n = editor.insertionIndex(shown) + (pending ? 1 : 0) + 1;
   $("adds").textContent = `Adds step ${n}`;
   const running = mode === "inspect" || canRun;
   if (action.needs === "target") {
@@ -510,7 +644,7 @@ async function run(action, add) {
   const step = onSurface(structuredClone(action.step));
   if (mode === "inspect") return inspect({ op: "do", step, ...(add ? {} : { add: false }) });
   const result = await api("/api/run", { step });
-  if (!result.ok) throw new Error(result.message);
+  if (!result.ok) throw Object.assign(new Error(result.message), { reason: result.reason });
   return result;
 }
 
@@ -537,12 +671,12 @@ async function addIt(action) {
       const { index } = await paused(() => run(action, true));
       flushPending(); // A recorded step that came first stays first.
       const spec = await inspect({ op: "steps" });
-      editor.addStep(spec.tests[0].steps[index], 0, { open: false });
+      editor.addStep(spec.tests[0].steps[index], shown, { open: false, ran: true });
       syncSurfaceTags(spec.tests[0].steps);
     } else {
       if (running) await paused(() => run(action, true));
       flushPending();
-      editor.addStep(structuredClone(action.step), 0, { open: false });
+      editor.addStep(structuredClone(action.step), shown, { open: false, ran: running });
     }
     status(`Added: ${nameOf(action)}.`);
     // On a page the panel closes back to the list; on an app it stays, to pick the next element.

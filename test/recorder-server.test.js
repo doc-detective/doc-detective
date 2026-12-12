@@ -298,6 +298,27 @@ describe("recorder editor server", function () {
     assert.ok(recorder.includes(`var LOCATOR_KEYS = ${JSON.stringify(LOCATOR_KEYS)};`));
   });
 
+  it("gives the page run control and the opened spec (ADR 01284)", async function () {
+    const recorder = await (await fetch(new URL("/recorder.js", editor.url))).text();
+    for (const fn of ["createRunControl", "openingSteps", "testChoices"]) assert.match(recorder, new RegExp(`var ${fn} =`));
+    // The page's copies run on their own: no module names left unbound.
+    const { createRunControl, openingSteps, testChoices } = new Function(`${recorder}; return { createRunControl, openingSteps, testChoices };`)();
+    const control = createRunControl({ steps: () => [{ goTo: "a" }, { find: "b" }], runStep: async () => ({ status: "PASS" }) });
+    assert.deepEqual(await control.run({ to: openingSteps([{ goTo: "a" }, { find: "b" }]) }), { status: "paused", next: 1, ran: [{ index: 0, status: "PASS" }] });
+    await assert.rejects(control.run({ to: 9 }), /Couldn't run `run`: the test has no step 9\./);
+    assert.equal(testChoices({ tests: [{ steps: [] }] })[0].label, "Test 1");
+
+    assert.equal((await (await api("/api/state")).json()).opened, undefined);
+    const opened = { spec: { tests: [{ testId: "cart", steps: [{ goTo: "http://a/" }] }] }, test: null };
+    const server = await startEditorServer({ output: "/work/cart.spec.json", opened });
+    try {
+      const state = await (await fetch(new URL("/api/state", server.url), { headers: { "x-dd-token": server.token } })).json();
+      assert.deepEqual(state.opened, opened);
+    } finally {
+      await server.close();
+    }
+  });
+
   it("refuses an empty or invalid spec with a message", async function () {
     let res = await api("/api/save", { body: { tests: [{ steps: [] }] } });
     assert.equal(res.status, 400);
