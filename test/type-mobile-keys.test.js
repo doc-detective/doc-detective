@@ -270,7 +270,7 @@ describe("typeKeys desktop app surfaces (unchanged behavior)", function () {
       appSession,
     });
     assert.equal(result.status, "PASS", result.description);
-    assert.deepEqual(typed, ["!abc"]);
+    assert.deepEqual(typed, ["\uE017\uE003!abc"]);
   });
 
   // ADR 01282: XCTest's typeText, which Mac2's typing uses, presses XCUIKeyboardKeyForwardDelete
@@ -297,9 +297,9 @@ describe("typeKeys desktop app surfaces (unchanged behavior)", function () {
 
   // ADR 01283: Enter, Tab, and Escape press the same way, so recordings can keep them.
   for (const [token, windows, mac] of [
-    ["$ENTER$", "", "\r"],
-    ["$TAB$", "", "\t"],
-    ["$ESCAPE$", "", "\u001B"],
+    ["$ENTER$", "\uE007", "\r"],
+    ["$TAB$", "\uE004", "\t"],
+    ["$ESCAPE$", "\uE00C", "\u001B"],
   ]) {
     it(`presses ${token} on a Windows app surface as its WebDriver code point, in order with the text`, async function () {
       const typed = [];
