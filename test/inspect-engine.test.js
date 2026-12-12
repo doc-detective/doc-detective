@@ -267,14 +267,6 @@ describe("inspect engine", function () {
       assert.equal(calls.runStep.length, 0);
     });
 
-    it("refuses iOS apps", async function () {
-      const { deps, calls } = android();
-      const engine = await createEngine({ headless: true }, deps);
-      const result = await engine.start({ app: "com.apple.Preferences", device: { platform: "ios" } });
-      assert.deepEqual(result, { status: "FAIL", description: "Couldn't start the app: the inspector starts desktop apps and Android apps, not iOS apps." });
-      assert.equal(calls.runStep.length, 0);
-    });
-
     it("shuts down the emulators it booted on close", async function () {
       const { deps, calls } = android();
       const engine = await createEngine({ headless: true }, deps);
@@ -286,11 +278,111 @@ describe("inspect engine", function () {
     });
   });
 
+  describe("iOS simulators (ADR 01282)", function () {
+    // runStep registers the app on the simulator the runner acquired, as startAppSurface does.
+    const ios = (overrides = {}) => {
+      const core = fakeCore(overrides);
+      core.calls.iosPreflight = [];
+      core.calls.simulatorsTornDown = [];
+      core.deps.iosPreflight = async ({ context }) => {
+        core.calls.iosPreflight.push(context);
+        return { ok: true, appiumEntry: "appium.js", appiumHome: "/home", simulatorDeps: { kind: "sim" }, warnings: [] };
+      };
+      core.deps.teardownSimulators = async (registry) => core.calls.simulatorsTornDown.push(registry);
+      const runStep = core.deps.runStep;
+      core.deps.runStep = async (args) => {
+        const { step, appSession, context } = args;
+        if (step.startSurface?.device?.platform === "ios") {
+          core.calls.runStep.push(args);
+          const name = "notes";
+          appSession.deviceSessions = new Map([["iPhone 16", { udid: "SIM-UDID-1" }]]);
+          appSession.surfaces.set(name, { name, platform: context.platform, deviceName: "iPhone 16", driver: core.appDriver });
+          appSession.tracker.mru.unshift({ kind: "app", name });
+          return { status: "PASS", description: "", outputs: { name } };
+        }
+        return runStep(args);
+      };
+      return core;
+    };
+    const NOTES = { app: "com.example.notes", device: { platform: "ios" } };
+
+    it("starts an iOS app after the runner's iOS preflight, in an ios context", async function () {
+      const { deps, calls } = ios();
+      const engine = await createEngine({ headless: true }, deps);
+      const result = await engine.start(NOTES);
+      assert.equal(result.status, "PASS");
+      assert.equal(calls.preflight, 0, "no desktop preflight");
+      assert.equal(calls.iosPreflight[0].platform, "ios");
+      assert.deepEqual(calls.iosPreflight[0].steps, [{ startSurface: NOTES }]);
+      const { appSession, context } = calls.runStep[0];
+      assert.equal(context.platform, "ios");
+      assert.deepEqual(appSession.iosSimulatorDeps, { kind: "sim" });
+      assert.ok(appSession.iosSimulatorRegistry instanceof Map);
+      assert.deepEqual(engine.surfaces(), [{ name: "notes", kind: "app", platform: "ios" }]);
+      assert.deepEqual(await engine.appTarget("notes"), { platform: "ios", udid: "SIM-UDID-1", device: "iPhone 16" });
+    });
+
+    it("refuses an iOS target whose device session isn't registered, naming the cause", async function () {
+      const { deps, calls } = ios();
+      const engine = await createEngine({ headless: true }, deps);
+      await engine.start(NOTES);
+      calls.runStep[0].appSession.deviceSessions.clear();
+      await assert.rejects(engine.appTarget("notes"), {
+        message: "Couldn't find the simulator for `notes`: its device session isn't registered.",
+      });
+    });
+
+    it("fails the start with the preflight's reason", async function () {
+      const { deps, calls } = ios();
+      deps.iosPreflight = async () => ({ ok: false, reason: "Skipped: Xcode isn't installed." });
+      const engine = await createEngine({ headless: true }, deps);
+      const result = await engine.start(NOTES);
+      assert.deepEqual(result, { status: "FAIL", description: "Couldn't start the app: Xcode isn't installed." });
+      assert.equal(calls.runStep.length, 0);
+    });
+
+    it("refuses an iOS app in a session that already runs other apps", async function () {
+      const { deps } = ios();
+      const engine = await createEngine({ headless: true }, deps);
+      await engine.start({ app: "charmap.exe", name: "charmap" });
+      const result = await engine.start(NOTES);
+      assert.deepEqual(result, { status: "FAIL", description: "Couldn't start the app: a test runs apps on one platform: the desktop, Android, or iOS." });
+    });
+
+    it("shuts down the simulators it booted on close", async function () {
+      const { deps, calls } = ios();
+      const engine = await createEngine({ headless: true }, deps);
+      await engine.start(NOTES);
+      await engine.close();
+      assert.equal(calls.simulatorsTornDown.length, 1);
+      assert.equal(calls.simulatorsTornDown[0], calls.runStep[0].appSession.iosSimulatorRegistry);
+    });
+  });
+
+  it("gives a macOS app's bundle id or path as its target", async function () {
+    const { deps } = fakeCore();
+    const runStep = deps.runStep;
+    deps.runStep = async (args) => {
+      const result = await runStep(args);
+      for (const entry of args.appSession?.surfaces.values() ?? []) entry.platform = "mac";
+      return result;
+    };
+    const engine = await createEngine({ headless: true }, deps);
+    await engine.start({ app: "com.apple.TextEdit", name: "textedit" });
+    assert.deepEqual(await engine.appTarget("textedit"), { platform: "mac", app: "com.apple.TextEdit" });
+  });
+
   it("gives a Windows app's top-level window handles as numbers", async function () {
     const { deps } = fakeCore({ appWindows: async () => ["0x1A2B", "0x10"] });
+    const runStep = deps.runStep;
+    deps.runStep = async (args) => {
+      const result = await runStep(args);
+      for (const entry of args.appSession?.surfaces.values() ?? []) entry.platform = "windows";
+      return result;
+    };
     const engine = await createEngine({ headless: true }, deps);
     await engine.start({ app: "charmap.exe", name: "charmap" });
-    assert.deepEqual(await engine.appTarget("charmap"), { platform: HOST, handles: [0x1a2b, 0x10] });
+    assert.deepEqual(await engine.appTarget("charmap"), { platform: "windows", handles: [0x1a2b, 0x10] });
     await assert.rejects(engine.appTarget("nope"), { message: "Couldn't find surface `nope`." });
   });
 });
