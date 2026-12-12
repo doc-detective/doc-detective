@@ -172,11 +172,11 @@ export function findChanges(
       }
       if (out.mergeBase) {
         const diff = run([
-          "-c", "core.quotePath=false", "diff", "-U0", "--no-color", "--no-ext-diff", "-M",
+          "-c", "core.quotePath=false", "diff", "-U0", "--no-color", "--no-ext-diff", "--no-relative", "-M",
           "--src-prefix=a/", "--dst-prefix=b/", out.mergeBase,
         ]);
         for (const [file, ranges] of parseDiff(diff, root)) files.set(file, ranges);
-        for (const file of run(["ls-files", "--others", "--exclude-standard", "-z"]).split("\0")) {
+        for (const file of run(["ls-files", "--others", "--exclude-standard", "--full-name", "-z", ":/"]).split("\0")) {
           if (file.trim()) files.set(path.join(root, file), null);
         }
         // A run's own output lands in `.doc-detective/` folders, which
@@ -340,8 +340,8 @@ export function selectAffected(
     if (file) return runAll("setup", file);
   }
 
-  // ponytail: a citation selects every spec on its page; map claim lines to
-  // test spans if long pages re-run too much.
+  // A citation selects every spec on its page. Mapping claim lines to test
+  // spans would narrow this for long pages.
   const selected = new Set(
     main.filter((spec) => specDependencies(spec).some(hit) || pagesOf(spec).some((page) => citationsFor(page).some(cited)))
   );

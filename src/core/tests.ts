@@ -1579,7 +1579,8 @@ function affectedSpecs(specs: any[], config: any, { configFile }: { configFile?:
   });
   affected.all = selection.all;
   affected.specs = selection.mainCount;
-  if (selection.encryptedPages > 0) {
+  // When every spec runs anyway, the encrypted pages need no warning.
+  if (selection.encryptedPages > 0 && !selection.all) {
     const pages = selection.encryptedPages === 1 ? "1 page cites encrypted sources, so its specs" : `${selection.encryptedPages} pages cite encrypted sources, so their specs`;
     log(config, "warning", `${pages} always run.`);
   }

@@ -293,6 +293,18 @@ describe("affected: findChanges against a real git repository (ADR 01277)", func
     fs.rmSync(dir, { recursive: true, force: true });
   });
 
+  it("finds every change from a subdirectory, as paths from the root", function () {
+    fs.mkdirSync(path.join(dir, "sub"), { recursive: true });
+    fs.writeFileSync(path.join(dir, "sub", "page.md"), "p\n");
+    try {
+      const out = findChanges({ changed: "main" }, { cwd: path.join(dir, "sub"), env: {} });
+      assert.deepEqual(out.changedFiles, ["a.txt", "b.txt", "new.txt", "sub/page.md"]);
+      assert.equal(out.files.get(path.join(dir, "sub", "page.md")), null);
+    } finally {
+      fs.rmSync(path.join(dir, "sub"), { recursive: true, force: true });
+    }
+  });
+
   it("leaves out Doc Detective's own run output", function () {
     const out = findChanges({ changed: "main" }, { cwd: dir, env: {} });
     assert.deepEqual(out.changedFiles, ["a.txt", "b.txt", "new.txt"]);
