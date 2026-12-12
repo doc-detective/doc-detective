@@ -13,6 +13,13 @@
 # `version` so bare `npx doc-detective` resolves the linked local build) rather
 # than the published package: the docs describe the code in this repo, so they
 # must be tested against it — not against whatever happens to be released.
+#
+# Pull requests run only the specs the change affects (`changed`, ADR 01283),
+# set through DOC_DETECTIVE_CONFIG because the Action has no input for it, so
+# checkout fetches full history for git to find the merge base. A pull request
+# that touches a page whose tests cite no source fails
+# (scripts/check-uncited-changes.cjs). The nightly schedule and dispatch run
+# every spec.
 name: Test docs
 
 on:
@@ -24,6 +31,8 @@ on:
       - "!docs/maintenance/**"
       - "!docs/*.md"
       - ".github/workflows/test-docs.yml"
+  schedule:
+    - cron: "23 7 * * *"
   workflow_dispatch:
 
 concurrency:
@@ -43,6 +52,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 0
 
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
@@ -66,11 +76,17 @@ jobs:
 
       - name: Run Doc Detective on the docs
         uses: doc-detective/github-action@55ba39bc460e809c279179421fb26a8c76fc2539 # v2.2.0
+        env:
+          DOC_DETECTIVE_CONFIG: ${{ github.event_name == 'pull_request' && '{"changed":true}' || '' }}
         with:
           version: "" # bare npx doc-detective -> the linked local build above
           config: docs/.doc-detective.json
           input: docs/fern/pages
           exit_on_fail: true
+
+      - name: Require citations in changed pages
+        if: always() && github.event_name == 'pull_request'
+        run: node scripts/check-uncited-changes.cjs "${{ runner.temp }}/doc-detective-output.json"
 
   # Runs the same docs suite on a Windows runner, so the Windows-only inline
   # tests (runOn platforms windows: native app surfaces, PowerShell commands)
@@ -86,6 +102,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 0
 
       # Keep npm's cache on D:, before setup-node restores into it. C: is slow
       # at small-file I/O (see the dd-cache action).
@@ -117,6 +134,7 @@ jobs:
         uses: doc-detective/github-action@55ba39bc460e809c279179421fb26a8c76fc2539 # v2.2.0
         env:
           DOC_DETECTIVE_NO_ANDROID_AUTOINSTALL: '1'
+          DOC_DETECTIVE_CONFIG: ${{ github.event_name == 'pull_request' && '{"changed":true}' || '' }}
         with:
           version: "" # bare npx doc-detective -> the linked local build above
           config: docs/.doc-detective.json
@@ -130,7 +148,9 @@ jobs:
       # context that targets Windows was SKIPPED. On this runner every Windows
       # test must run. A spec skipped at spec level (for example a spec-level
       # runOn for another platform) reports no contexts, so it counts toward
-      # neither list.
+      # neither list. A pull request run selects only the affected specs
+      # (`affected` in the results), which may hold no Windows tests at all, so
+      # it only fails on a skipped Windows context.
       - name: Require every Windows test to run
         if: always()
         shell: node {0}
@@ -142,8 +162,10 @@ jobs:
             console.error(`No results file at ${file}.`);
             process.exit(1);
           }
-          const specs = JSON.parse(fs.readFileSync(file, "utf8")).specs || [];
-          if (specs.length === 0) {
+          const results = JSON.parse(fs.readFileSync(file, "utf8"));
+          const specs = results.specs || [];
+          const selected = Boolean(results.affected);
+          if (specs.length === 0 && !selected) {
             console.error("No specs ran. Check the input path.");
             process.exit(1);
           }
@@ -162,7 +184,7 @@ jobs:
               }
             }
           }
-          if (ran.length === 0 && skipped.length === 0) {
+          if (ran.length === 0 && skipped.length === 0 && !selected) {
             console.error("No Windows contexts in the results. Expected at least one Windows test to run.");
             process.exit(1);
           }
@@ -173,6 +195,10 @@ jobs:
             for (const row of skipped) console.error(`  ${row}`);
             process.exit(1);
           }
+
+      - name: Require citations in changed pages
+        if: always() && github.event_name == 'pull_request'
+        run: node scripts/check-uncited-changes.cjs "${{ runner.temp }}/doc-detective-output.json"
 
       - if: always()
         continue-on-error: true
