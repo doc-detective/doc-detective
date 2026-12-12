@@ -95,7 +95,9 @@ const reasonOf = (message) => {
   const why = String(message).replace(/^Couldn't run the step[.:] /, "");
   return why.charAt(0).toUpperCase() + why.slice(1);
 };
-async function runStep(step) {
+async function runStep(step, index) {
+  // An opening startSurface for the app `--app` already started counts as already run.
+  if (index < openingSteps(testSteps()) && opened?.alreadyOpen?.includes(JSON.stringify(step))) return { status: "PASS" };
   try {
     await paused(() => run({ step }, false));
   } catch (err) {

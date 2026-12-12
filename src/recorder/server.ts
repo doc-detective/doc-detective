@@ -65,7 +65,9 @@ export async function startEditorServer({
 }: {
   output: string;
   // `inspect --input` (ADR 01284): the spec, and the chosen test's index, or null to ask.
-  opened?: { spec: any; test: number | null };
+  // `alreadyOpen`: the JSON of each startSurface step for the app `--app` started, which the
+  // opening run counts as already run.
+  opened?: { spec: any; test: number | null; alreadyOpen?: string[] };
   // The inspector's session (ADR 01271), answering `/api/inspect`.
   inspect?: { handle(request: any): Promise<any>; surfaces(): any[] };
   // `record --app` (ADR 01272): the inspect session, plus recorded events.
@@ -74,7 +76,9 @@ export async function startEditorServer({
   run?: (step: any) => Promise<{ ok: boolean; message?: string; reason?: string }>;
 }): Promise<EditorServer> {
   // Only what the page uses, not the file's path or format.
-  const page = opened ? { opened: { spec: opened.spec, test: opened.test } } : {};
+  const page = opened
+    ? { opened: { spec: opened.spec, test: opened.test, ...(opened.alreadyOpen?.length ? { alreadyOpen: opened.alreadyOpen } : {}) } }
+    : {};
   const token = crypto.randomBytes(24).toString("hex");
   const tokenBuf = Buffer.from(token);
   const events: any[] = [];

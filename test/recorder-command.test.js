@@ -521,8 +521,9 @@ describe("inspect command", function () {
         fs.writeFileSync(input, JSON.stringify(SPEC));
         assert.equal(await runRecording({ app: CHARMAP, input, output: input, yes: true }, d), 0);
         assert.equal(calls.start.length, 1);
-        assert.deepEqual(calls.ran.map((s) => Object.keys(s)[0]), ["startSurface", "find"]);
-        assert.deepEqual(capture.calls.log.slice(0, 4), ["pause", "resume", "pause", "resume"], "the capture doesn't record the test's own steps");
+        // The test's own startSurface for the app `--app` started counts as already run.
+        assert.deepEqual(calls.ran.map((s) => Object.keys(s)[0]), ["find"]);
+        assert.deepEqual(capture.calls.log.slice(0, 2), ["pause", "resume"], "the capture doesn't record the test's own steps");
         assert.deepEqual(JSON.parse(fs.readFileSync(input, "utf8")), { tests: [{ ...SPEC.tests[0], steps: [...SPEC.tests[0].steps, { click: { elementId: "103" } }] }] });
         assert.match(d.state.out, /^Saved 3 steps to .*, 1 of them new\./);
       });
@@ -536,6 +537,16 @@ describe("inspect command", function () {
         assert.equal(await runRecording({ app: CHARMAP, input, output: input, yes: true }, d), 1);
         assert.equal(d.state.err, "Couldn't run step 2 of `charmap`. Couldn't find element `Select`. Nothing was saved.\n");
         assert.deepEqual(JSON.parse(fs.readFileSync(input, "utf8")), SPEC);
+      });
+
+      it("runs an opening startSurface for another app", async function () {
+        const { engine, calls } = fakeEngine();
+        const d = appDeps(engine, fakeCapture([]));
+        const input = path.join(dir, "notes.spec.json");
+        const spec = { tests: [{ steps: [{ startSurface: { app: "C:\\Windows\\notepad.exe" } }, { find: "Select" }] }] };
+        fs.writeFileSync(input, JSON.stringify(spec));
+        assert.equal(await runRecording({ app: CHARMAP, input, output: input, yes: true }, d), 0);
+        assert.deepEqual(calls.ran.map((s) => Object.keys(s)[0]), ["startSurface", "find"]);
       });
 
       it("hands the window the opened spec, and saves what the window saves", async function () {
@@ -553,6 +564,8 @@ describe("inspect command", function () {
         fs.writeFileSync(input, JSON.stringify(SPEC));
         assert.equal(await runRecording({ app: CHARMAP, input, output: input }, d), 0);
         assert.deepEqual(options.opened.spec, SPEC);
+        // The window's opening run counts these steps as already run.
+        assert.deepEqual(options.opened.alreadyOpen, [JSON.stringify(SPEC.tests[0].steps[0])]);
         assert.deepEqual(JSON.parse(fs.readFileSync(input, "utf8")), edited, "no description or runOn added to an opened test");
       });
     });

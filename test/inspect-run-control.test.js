@@ -164,6 +164,15 @@ describe("inspect run control", function () {
     await control.step();
     assert.deepEqual(states.map((s) => [s.next, s.running]), [[0, true], [1, false]]);
   });
+
+  it("starts paused after steps that already happened, marked passed (ADR 01284, --app's startSurface)", async function () {
+    const { control, ran } = setup(S(3));
+    control.ranAlready(1);
+    assert.deepEqual(control.state(), { next: 1, running: false, breakpoints: [], results: { 0: "pass" } });
+    await control.run();
+    assert.deepEqual(ran, [1, 2]);
+    assert.throws(() => control.ranAlready(4), /Couldn't run `ranAlready`: the test has no step 3\./);
+  });
 });
 
 describe("opening steps", function () {

@@ -649,6 +649,66 @@ describe("inspect session", function () {
       await ok({ op: "do", step: { wait: 1 } });
       assert.deepEqual(await ok({ op: "save" }), { output, steps: 2, added: 2, variables: [] });
     });
+
+    describe("with --app's surface already started", function () {
+      // `--app calc` started `calc`; the opened test has its own startSurface steps.
+      const openApp = async (steps, surface = { app: "calc" }) => {
+        input = path.join(dir, "app.spec.json");
+        const spec = { tests: [{ testId: "app", steps }] };
+        session = createInspectSession({ engine, output: input, opened: { spec, format: "json", path: input, test: 0 } });
+        await ok({ op: "start", surface, add: false });
+      };
+      const ranKinds = () => engine.calls.run.map((s) => Object.keys(s)[0]);
+
+      it("counts a leading startSurface for the same app as already run", async function () {
+        await openApp([{ startSurface: { app: "calc" } }, { find: "Drafts" }]);
+        const { next, results } = await ok({ op: "steps" });
+        assert.deepEqual([next, results], [1, { 0: "pass" }]);
+        assert.equal((await ok({ op: "run" })).status, "done");
+        assert.deepEqual(ranKinds(), ["find"]);
+        assert.equal(engine.calls.start.length, 1);
+        assert.deepEqual(session.alreadyOpen({ startSurface: { app: "calc" } }), true);
+      });
+
+      it("matches the same name, platform, and device; anything else runs", async function () {
+        const same = { startSurface: { app: "calc", name: "calc", device: { platform: "android", name: "Pixel_8" } } };
+        await openApp([same, { find: "Drafts" }], { app: "calc", device: { platform: "android", name: "Pixel_8" } });
+        assert.equal(session.alreadyOpen(same), true);
+        assert.equal(session.alreadyOpen({ startSurface: { app: "calc", device: { platform: "ios" } } }), false);
+        assert.equal(session.alreadyOpen({ startSurface: { app: "calc", device: "Pixel_9" } }), false);
+        assert.equal(session.alreadyOpen({ startSurface: { app: "calc", name: "second" } }), false);
+        assert.equal(session.alreadyOpen({ startSurface: { app: "notes" } }), false);
+        assert.equal(session.alreadyOpen({ goTo: "http://a/" }), false);
+      });
+
+      it("runs a startSurface for another app", async function () {
+        await openApp([{ startSurface: { app: "notes", name: "notes" } }, { find: "Drafts" }]);
+        assert.equal((await ok({ op: "steps" })).next, null);
+        await ok({ op: "run" });
+        assert.deepEqual(ranKinds(), ["startSurface", "find"]);
+      });
+
+      it("marks a matching opening step after a goTo passed when the run reaches it, and runs a later one", async function () {
+        const start = { startSurface: { app: "calc" } };
+        await openApp([{ goTo: "http://a/" }, start, { find: "Drafts" }, start]);
+        assert.equal((await ok({ op: "steps" })).next, null);
+        await ok({ op: "run", to: 3 });
+        assert.deepEqual(ranKinds(), ["goTo", "find"]);
+        assert.deepEqual((await ok({ op: "steps" })).results, { 0: "pass", 1: "pass", 2: "pass" });
+        // Not an opening step: it runs, and fails as any second start of the surface would.
+        await ok({ op: "step" });
+        assert.deepEqual(ranKinds(), ["goTo", "find", "startSurface"]);
+      });
+
+      it("seeds a test chosen later with `use`", async function () {
+        input = path.join(dir, "two.spec.json");
+        const spec = { tests: [{ testId: "a", steps: [{ find: "Drafts" }] }, { testId: "b", steps: [{ startSurface: { app: "calc" } }, { find: "Drafts" }] }] };
+        session = createInspectSession({ engine, output: input, opened: { spec, format: "json", path: input, test: null } });
+        await ok({ op: "start", surface: { app: "calc" }, add: false });
+        await ok({ op: "use", test: "b" });
+        assert.deepEqual((await ok({ op: "steps" })).results, { 0: "pass" });
+      });
+    });
   });
 
   it("passes the engine's message through when there's no surface", async function () {
