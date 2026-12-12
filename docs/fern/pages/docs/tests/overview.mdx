@@ -816,7 +816,9 @@ docker run -v .:/app docdetective/docdetective --input /app/inline-tests.md,http
 
 An input can be a glob pattern instead of a path. Use `*` for any characters in a name, `**` for any number of folders, `?` for one character, `[abc]` for a set, and `{md,mdx}` for alternatives. Quote patterns so your shell passes them to Doc Detective unchanged.
 
-To leave files out, set `ignore` in your config, or pass `--ignore` with a comma-separated list. `ignore` wins over every input, including a file you list directly. An ignored folder isn't searched. Doc Detective always leaves out `node_modules` and `.doc-detective` folders.
+To leave files out, set `ignore` in your config, or pass `--ignore` with a comma-separated list. `--ignore` replaces the config's `ignore` list rather than adding to it. `ignore` wins over every local file or folder input, including a file you list directly. An ignored folder isn't searched. To see why a file was skipped, run with `--log-level debug`.
+
+When it searches a folder or matches a pattern, Doc Detective leaves out `node_modules` and `.doc-detective` folders.
 
 <Tabs>
   <Tab title="NPX" language="npx">
@@ -848,7 +850,7 @@ In a config file, patterns in `input`, `beforeAll`, `afterAll`, and `ignore` res
 }
 ```
 
-Patterns use `/` between folders, even on Windows. To match a literal `*` or `?`, put it in a set, such as `[*]`. `--input` and `--ignore` split on commas, so write a pattern like `{md,mdx}` in your config file or as a positional input instead. If a pattern matches no files, Doc Detective warns and runs the rest of your inputs.
+Doc Detective reads `\` as a folder separator, like `/`, so Windows paths work as patterns. Because `\` can't escape a character, put a literal `*` or `?` in a set, such as `[*]`. A pattern sets its own depth, so `recursive: false` doesn't limit `**`. A folder that a pattern matches is searched according to `recursive`. `--input` and `--ignore` split on commas, so write a pattern like `{md,mdx}` in your config file or as a positional input instead. If a pattern matches no files, Doc Detective warns and runs the rest of your inputs.
 
 ### Filter tests by ID
 
