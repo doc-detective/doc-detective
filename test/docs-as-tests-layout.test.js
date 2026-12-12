@@ -13,7 +13,7 @@ import { fileURLToPath } from "node:url";
 const require = createRequire(import.meta.url);
 const YAML = require("yaml");
 const { listExampleFiles, exampleDirs } = require("../docs/.scripts/checkDocsAsTests.js");
-const { exampleFolders } = require("../docs/.scripts/buildDocsAsTestsSnippets.js");
+const { exampleFolders, runInputs } = require("../docs/.scripts/buildDocsAsTestsSnippets.js");
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const examplesDir = path.join(repoRoot, "docs/docs-as-tests/examples");
@@ -46,6 +46,25 @@ describe("docs-as-tests layout", function () {
     ];
     assert.deepEqual(exampleFolders(), expected);
   });
+
+  // Prose is the docs as a reader sees them, not a test (ADR 01277): CI runs
+  // every other entry of an example folder.
+  it("runs every entry of an example folder but its prose", function () {
+    const dir = path.join(examplesDir, "nav-type-selector");
+    const inputs = runInputs(dir);
+    assert.ok(inputs.includes("detected.md") && inputs.includes("standalone.spec.json"));
+    assert.ok(!inputs.some((name) => name.startsWith("prose.")));
+    const all = fs.readdirSync(dir).filter((name) => !name.startsWith("."));
+    assert.deepEqual(inputs, all.filter((name) => !name.startsWith("prose.")).sort());
+  });
+
+  it("lists the shared config's input: every examples/ folder's run inputs", function () {
+    const config = JSON.parse(fs.readFileSync(path.join(examplesDir, ".doc-detective.json"), "utf8"));
+    const expected = folders(examplesDir).flatMap((name) =>
+      runInputs(path.join(examplesDir, name)).map((entry) => `${name}/${entry}`)
+    );
+    assert.deepEqual(config.input, expected, "Run `npm run docs:build-docs-as-tests` to update it.");
+  });
 });
 
 describe("docs-as-tests workflow", function () {
@@ -60,10 +79,13 @@ describe("docs-as-tests workflow", function () {
     const parts = job.strategy.matrix.part;
     assert.deepEqual(parts, [1, 2, 3, 4]);
     const steps = job.steps.filter(isAction);
-    const expected = folders(configExamplesDir).map((name) => `docs/docs-as-tests/config-examples/${name}`);
-    assert.deepEqual(steps.map((s) => s.with.input), expected);
+    const dir = (name) => `docs/docs-as-tests/config-examples/${name}`;
+    const names = folders(configExamplesDir);
+    assert.deepEqual(steps.map((s) => s.with.config), names.map((name) => `${dir(name)}/doc-detective.json`));
     steps.forEach((step, i) => {
-      assert.equal(step.with.config, `${step.with.input}/doc-detective.json`);
+      // Every entry but the prose, comma-joined.
+      const inputs = runInputs(path.join(configExamplesDir, names[i])).map((entry) => `${dir(names[i])}/${entry}`);
+      assert.equal(step.with.input, inputs.join(","));
       assert.equal(step.if, `\${{ !cancelled() && matrix.part == ${(i % parts.length) + 1} }}`);
     });
   });
@@ -73,9 +95,10 @@ describe("docs-as-tests workflow", function () {
     const merge = workflow.jobs["docs-as-tests-merge"];
     const [shardStep] = shards.steps.filter(isAction);
     const [mergeStep] = merge.steps.filter(isAction);
+    // The config lists the inputs, since they're too many for a command line.
     for (const step of [shardStep, mergeStep]) {
       assert.equal(step.with.config, "docs/docs-as-tests/examples/.doc-detective.json");
-      assert.equal(step.with.input, "docs/docs-as-tests/examples");
+      assert.equal(step.with.input, undefined);
     }
     assert.equal(mergeStep.with.merge_shards, "true");
     // The Action pairs shards with a merge by the matrix minus `shard`, so
