@@ -80,6 +80,10 @@ shape is the one Android and iOS recordings already have:
 { "type": { "keys": ["!abc", "$ENTER$"], "elementId": "104" } }
 ```
 
+A key can change the field's value after the helper reports it, such as the line break Return adds
+to a macOS text view. The recorder already drops a trailing line break from a value. An input whose
+value is then unchanged is no step, so it doesn't open a second `type` step for the same text.
+
 ### Consequences
 
 - Good, because a recorded Enter, Tab, or Escape replays, so users no longer add a substitute step.
@@ -94,6 +98,10 @@ shape is the one Android and iOS recordings already have:
   macOS reaches `addValue` as its code point, in order with the text; `$F11$` still fails, and the
   message lists the five desktop keys.
 - `test/recorder-command.test.js`: a Windows and a macOS recording keep `key` events.
+- `test/recorder-native-events.test.js`: Enter folds into a Windows field's step without its line
+  break, and the line break Return adds to a macOS text view after the key makes no step.
+- Verified on Windows against NovaWindows and Character Map: `$TAB$` moves focus, `$ENTER$` presses
+  the focused Select button, and none of the three code points types a character.
 - `test/core-artifacts/cli/record-app.spec.json`: the Windows case presses Enter in Character Map's
   field, checks that the saved `type` step ends in `$ENTER$`, and replays it. The macOS case does the
   same in TextEdit where `DD_FIXTURES_RECORD_GRANTED` is set.

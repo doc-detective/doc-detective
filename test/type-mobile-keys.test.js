@@ -242,7 +242,7 @@ describe("typeKeys desktop app surfaces (unchanged behavior)", function () {
       config,
       step: {
         type: {
-          keys: ["$ENTER$"],
+          keys: ["$PAGE_UP$"],
           elementText: "x",
           surface: { app: "charmap" },
         },
@@ -295,7 +295,50 @@ describe("typeKeys desktop app surfaces (unchanged behavior)", function () {
     assert.deepEqual(typed, ["\uF728\u007FHello"]);
   });
 
-  it("still refuses $ENTER$ on a macOS app surface, naming both desktops' delete keys", async function () {
+  // ADR 01283: Enter, Tab, and Escape press the same way, so recordings can keep them.
+  for (const [token, windows, mac] of [
+    ["$ENTER$", "", "\r"],
+    ["$TAB$", "", "\t"],
+    ["$ESCAPE$", "", "\u001B"],
+  ]) {
+    it(`presses ${token} on a Windows app surface as its WebDriver code point, in order with the text`, async function () {
+      const typed = [];
+      const appSession = makeDesktopSession();
+      appSession.surfaces.get("charmap").driver = {
+        $: async () => ({ async waitForExist() {}, async click() {}, async addValue(v) { typed.push(v); } }),
+      };
+      const result = await typeKeys({
+        config,
+        step: { type: { keys: ["ab", token, "c"], elementId: "104", surface: { app: "charmap" } } },
+        driver: undefined,
+        appSession,
+      });
+      assert.equal(result.status, "PASS", result.description);
+      assert.deepEqual(typed, [`ab${windows}c`]);
+    });
+
+    it(`presses ${token} on a macOS app surface as its XCUIKeyboardKey character, in order with the text`, async function () {
+      const typed = [];
+      const appSession = createAppSessionState();
+      appSession.surfaces.set("textedit", {
+        name: "textedit",
+        appId: "com.apple.TextEdit",
+        platform: "mac",
+        launchedByUs: true,
+        driver: { $: async () => ({ async waitForExist() {}, async click() {}, async addValue(v) { typed.push(v); } }) },
+      });
+      const result = await typeKeys({
+        config,
+        step: { type: { keys: ["ab", token, "c"], elementId: "First Text View", surface: { app: "textedit" } } },
+        driver: undefined,
+        appSession,
+      });
+      assert.equal(result.status, "PASS", result.description);
+      assert.deepEqual(typed, [`ab${mac}c`]);
+    });
+  }
+
+  it("still refuses other tokens on a macOS app surface, naming the keys desktops press", async function () {
     const appSession = createAppSessionState();
     appSession.surfaces.set("textedit", {
       name: "textedit",
@@ -306,12 +349,15 @@ describe("typeKeys desktop app surfaces (unchanged behavior)", function () {
     });
     const result = await typeKeys({
       config,
-      step: { type: { keys: ["$ENTER$"], elementId: "x", surface: { app: "textedit" } } },
+      step: { type: { keys: ["$F11$"], elementId: "x", surface: { app: "textedit" } } },
       driver: undefined,
       appSession,
     });
     assert.equal(result.status, "FAIL");
-    assert.match(result.description, /except `\$DELETE\$` and `\$BACKSPACE\$` on Windows and macOS/);
+    assert.equal(
+      result.description,
+      "Special key tokens ($F11$) aren't supported on Windows/macOS app surfaces yet — the device key vocabulary is mobile-only in this phase, except `$ENTER$`, `$TAB$`, `$ESCAPE$`, `$DELETE$`, and `$BACKSPACE$` on Windows and macOS."
+    );
   });
 
   it("rejects digit-bearing tokens ($F11$) on desktop app surfaces too", async function () {
