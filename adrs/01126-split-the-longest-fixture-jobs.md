@@ -6,6 +6,9 @@ decision-makers: doc-detective maintainers
 
 # Split the longest fixture jobs across runners
 
+> Status note (ADR 01277): the hand-claimed `recording-2` spec split is superseded. `recording`
+> now runs as `--shard` legs and a merge leg per OS. The managed-boot Android split stands.
+
 ## Context and Problem Statement
 
 The PR gate's wall clock is set by its longest jobs. On a recent `main`-based run
