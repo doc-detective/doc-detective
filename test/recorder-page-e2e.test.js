@@ -160,7 +160,7 @@ describe("Recorder page end to end", function () {
         [true, "File inputs only."]
       );
       await searchPicker("screenshot");
-      assert.deepEqual(await inPicker((root) => [...root.querySelectorAll(".actions button")].map((b) => b.dataset.id)), ["screenshot", "screenshotPage", "outline", "callout", "blur"]);
+      assert.deepEqual(await inPicker((root) => [...root.querySelectorAll(".actions button")].map((b) => b.dataset.id)), ["screenshot", "screenshotPage", "outline", "arrow", "badge", "callout", "blur"]);
       // Choose closes the picker; the choice shows as a pressed chip and sets the step.
       await pickAction("screenshot");
       assert.equal(await inPicker((root) => root.querySelector("dialog").open), false);
