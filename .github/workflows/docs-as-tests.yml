@@ -7,10 +7,11 @@
 #   .doc-detective.json, split into shards by the Action's `shard` input.
 # - docs-as-tests-merge: one leg per OS that merges that OS's shards with
 #   `merge_shards`. Its exit is the shared-config suite's verdict.
-# - docs-as-tests-config: one leg per OS that runs each example in
-#   docs/docs-as-tests/config-examples with its own doc-detective.json, one
-#   Action step per example. test/docs-as-tests-layout.test.js keeps the steps
-#   equal to the folders: add a step when you add a folder.
+# - docs-as-tests-config: runs each example in docs/docs-as-tests/config-examples
+#   with its own doc-detective.json, one Action step per example. The steps are
+#   dealt round-robin, in folder order, to 4 parts, one leg per part and OS: all
+#   85 in one leg took 39 min on Ubuntu. test/docs-as-tests-layout.test.js keeps
+#   the steps equal to the folders: add a step when you add a folder.
 #
 # Every Action step runs the linked PR build (`version: ''`), skips the results
 # cache (`compare_to: 'false'`), and skips the Android emulator. Windows runners
@@ -155,7 +156,7 @@ jobs:
           compare_to: 'false'
 
   docs-as-tests-config:
-    name: Docs as tests (${{ matrix.os }}, own configs)
+    name: Docs as tests (${{ matrix.os }}, own configs ${{ matrix.part }}/4)
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     env:
@@ -164,6 +165,7 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest]
+        part: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -192,345 +194,346 @@ jobs:
       - run: npm run build
       - name: Link local build
         run: npm link
-      # One step per docs/docs-as-tests/config-examples folder, alphabetical.
-      # `!cancelled()` runs every step even after one fails; the job still fails.
+      # One step per docs/docs-as-tests/config-examples folder, alphabetical;
+      # step i runs in part (i mod 4) + 1. `!cancelled()` runs every step even
+      # after one fails; the job still fails.
       - name: capture-annotationdefaults-config
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.part == 1 }}
         uses: doc-detective/github-action@ece449ffbad0c7e52f77d8fadbb67e785c1a0ac9 # v2.5.0
         with: { version: "", config: docs/docs-as-tests/config-examples/capture-annotationdefaults-config/doc-detective.json, input: docs/docs-as-tests/config-examples/capture-annotationdefaults-config, compare_to: "false", android: "false" }
       - name: capture-annotationdefaults-test-over-config
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.part == 2 }}
         uses: doc-detective/github-action@ece449ffbad0c7e52f77d8fadbb67e785c1a0ac9 # v2.5.0
         with: { version: "", config: docs/docs-as-tests/config-examples/capture-annotationdefaults-test-over-config/doc-detective.json, input: docs/docs-as-tests/config-examples/capture-annotationdefaults-test-over-config, compare_to: "false", android: "false" }
       - name: capture-autorecord-config-true
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.part == 3 }}
         uses: doc-detective/github-action@ece449ffbad0c7e52f77d8fadbb67e785c1a0ac9 # v2.5.0
         with: { version: "", config: docs/docs-as-tests/config-examples/capture-autorecord-config-true/doc-detective.json, input: docs/docs-as-tests/config-examples/capture-autorecord-config-true, compare_to: "false", android: "false" }
       - name: capture-autorecord-spec-false
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.part == 4 }}
         uses: doc-detective/github-action@ece449ffbad0c7e52f77d8fadbb67e785c1a0ac9 # v2.5.0
         with: { version: "", config: docs/docs-as-tests/config-examples/capture-autorecord-spec-false/doc-detective.json, input: docs/docs-as-tests/config-examples/capture-autorecord-spec-false, compare_to: "false", android: "false" }
       - name: capture-autorecord-test-false
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.part == 1 }}
         uses: doc-detective/github-action@ece449ffbad0c7e52f77d8fadbb67e785c1a0ac9 # v2.5.0
         with: { version: "", config: docs/docs-as-tests/config-examples/capture-autorecord-test-false/doc-detective.json, input: docs/docs-as-tests/config-examples/capture-autorecord-test-false, compare_to: "false", android: "false" }
       - name: capture-autoscreenshot-config-true
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.part == 2 }}
         uses: doc-detective/github-action@ece449ffbad0c7e52f77d8fadbb67e785c1a0ac9 # v2.5.0
         with: { version: "", config: docs/docs-as-tests/config-examples/capture-autoscreenshot-config-true/doc-detective.json, input: docs/docs-as-tests/config-examples/capture-autoscreenshot-config-true, compare_to: "false", android: "false" }
       - name: capture-autoscreenshot-spec-false
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.part == 3 }}
         uses: doc-detective/github-action@ece449ffbad0c7e52f77d8fadbb67e785c1a0ac9 # v2.5.0
         with: { version: "", config: docs/docs-as-tests/config-examples/capture-autoscreenshot-spec-false/doc-detective.json, input: docs/docs-as-tests/config-examples/capture-autoscreenshot-spec-false, compare_to: "false", android: "false" }
       - name: capture-autoscreenshot-test-false
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.part == 4 }}
         uses: doc-detective/github-action@ece449ffbad0c7e52f77d8fadbb67e785c1a0ac9 # v2.5.0
         with: { version: "", config: docs/docs-as-tests/config-examples/capture-autoscreenshot-test-false/doc-detective.json, input: docs/docs-as-tests/config-examples/capture-autoscreenshot-test-false, compare_to: "false", android: "false" }
       - name: capture-screenshots
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.part == 1 }}
         uses: doc-detective/github-action@ece449ffbad0c7e52f77d8fadbb67e785c1a0ac9 # v2.5.0
         with: { version: "", config: docs/docs-as-tests/config-examples/capture-screenshots/doc-detective.json, input: docs/docs-as-tests/config-examples/capture-screenshots, compare_to: "false", android: "false" }
       - name: custom-actions-name
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.part == 2 }}
         uses: doc-detective/github-action@ece449ffbad0c7e52f77d8fadbb67e785c1a0ac9 # v2.5.0
         with: { version: "", config: docs/docs-as-tests/config-examples/custom-actions-name/doc-detective.json, input: docs/docs-as-tests/config-examples/custom-actions-name, compare_to: "false", android: "false" }
       - name: custom-actions-object
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.part == 3 }}
         uses: doc-detective/github-action@ece449ffbad0c7e52f77d8fadbb67e785c1a0ac9 # v2.5.0
         with: { version: "", config: docs/docs-as-tests/config-examples/custom-actions-object/doc-detective.json, input: docs/docs-as-tests/config-examples/custom-actions-object, compare_to: "false", android: "false" }
       - name: custom-actions-string
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.part == 4 }}
         uses: doc-detective/github-action@ece449ffbad0c7e52f77d8fadbb67e785c1a0ac9 # v2.5.0
         with: { version: "", config: docs/docs-as-tests/config-examples/custom-actions-string/doc-detective.json, input: docs/docs-as-tests/config-examples/custom-actions-string, compare_to: "false", android: "false" }
       - name: custom-actions-template
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.part == 1 }}
         uses: doc-detective/github-action@ece449ffbad0c7e52f77d8fadbb67e785c1a0ac9 # v2.5.0
         with: { version: "", config: docs/docs-as-tests/config-examples/custom-actions-template/doc-detective.json, input: docs/docs-as-tests/config-examples/custom-actions-template, compare_to: "false", android: "false" }
       - name: custom-filetype-extends
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.part == 2 }}
         uses: doc-detective/github-action@ece449ffbad0c7e52f77d8fadbb67e785c1a0ac9 # v2.5.0
         with: { version: "", config: docs/docs-as-tests/config-examples/custom-filetype-extends/doc-detective.json, input: docs/docs-as-tests/config-examples/custom-filetype-extends, compare_to: "false", android: "false" }
       - name: custom-filetype-runshell-object
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.part == 3 }}
         uses: doc-detective/github-action@ece449ffbad0c7e52f77d8fadbb67e785c1a0ac9 # v2.5.0
         with: { version: "", config: docs/docs-as-tests/config-examples/custom-filetype-runshell-object/doc-detective.json, input: docs/docs-as-tests/config-examples/custom-filetype-runshell-object, compare_to: "false", android: "false" }
       - name: custom-filetype-runshell-string
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.part == 4 }}
         uses: doc-detective/github-action@ece449ffbad0c7e52f77d8fadbb67e785c1a0ac9 # v2.5.0
         with: { version: "", config: docs/docs-as-tests/config-examples/custom-filetype-runshell-string/doc-detective.json, input: docs/docs-as-tests/config-examples/custom-filetype-runshell-string, compare_to: "false", android: "false" }
       - name: custom-filetype-scratch
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.part == 1 }}
         uses: doc-detective/github-action@ece449ffbad0c7e52f77d8fadbb67e785c1a0ac9 # v2.5.0
         with: { version: "", config: docs/docs-as-tests/config-examples/custom-filetype-scratch/doc-detective.json, input: docs/docs-as-tests/config-examples/custom-filetype-scratch, compare_to: "false", android: "false" }
       - name: custom-html-attributes
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.part == 2 }}
         uses: doc-detective/github-action@ece449ffbad0c7e52f77d8fadbb67e785c1a0ac9 # v2.5.0
         with: { version: "", config: docs/docs-as-tests/config-examples/custom-html-attributes/doc-detective.json, input: docs/docs-as-tests/config-examples/custom-html-attributes, compare_to: "false", android: "false" }
       - name: custom-include-array
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.part == 3 }}
         uses: doc-detective/github-action@ece449ffbad0c7e52f77d8fadbb67e785c1a0ac9 # v2.5.0
         with: { version: "", config: docs/docs-as-tests/config-examples/custom-include-array/doc-detective.json, input: docs/docs-as-tests/config-examples/custom-include-array, compare_to: "false", android: "false" }
       - name: custom-include-string
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.part == 4 }}
         uses: doc-detective/github-action@ece449ffbad0c7e52f77d8fadbb67e785c1a0ac9 # v2.5.0
         with: { version: "", config: docs/docs-as-tests/config-examples/custom-include-string/doc-detective.json, input: docs/docs-as-tests/config-examples/custom-include-string, compare_to: "false", android: "false" }
       - name: custom-kind-codeblock
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.part == 1 }}
         uses: doc-detective/github-action@ece449ffbad0c7e52f77d8fadbb67e785c1a0ac9 # v2.5.0
         with: { version: "", config: docs/docs-as-tests/config-examples/custom-kind-codeblock/doc-detective.json, input: docs/docs-as-tests/config-examples/custom-kind-codeblock, compare_to: "false", android: "false" }
       - name: custom-kind-comment
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.part == 2 }}
         uses: doc-detective/github-action@ece449ffbad0c7e52f77d8fadbb67e785c1a0ac9 # v2.5.0
         with: { version: "", config: docs/docs-as-tests/config-examples/custom-kind-comment/doc-detective.json, input: docs/docs-as-tests/config-examples/custom-kind-comment, compare_to: "false", android: "false" }
       - name: custom-kind-element
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.part == 3 }}
         uses: doc-detective/github-action@ece449ffbad0c7e52f77d8fadbb67e785c1a0ac9 # v2.5.0
         with: { version: "", config: docs/docs-as-tests/config-examples/custom-kind-element/doc-detective.json, input: docs/docs-as-tests/config-examples/custom-kind-element, compare_to: "false", android: "false" }
       - name: custom-kind-emphasis
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.part == 4 }}
         uses: doc-detective/github-action@ece449ffbad0c7e52f77d8fadbb67e785c1a0ac9 # v2.5.0
         with: { version: "", config: docs/docs-as-tests/config-examples/custom-kind-emphasis/doc-detective.json, input: docs/docs-as-tests/config-examples/custom-kind-emphasis, compare_to: "false", android: "false" }
       - name: custom-kind-image
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.part == 1 }}
         uses: doc-detective/github-action@ece449ffbad0c7e52f77d8fadbb67e785c1a0ac9 # v2.5.0
         with: { version: "", config: docs/docs-as-tests/config-examples/custom-kind-image/doc-detective.json, input: docs/docs-as-tests/config-examples/custom-kind-image, compare_to: "false", android: "false" }
       - name: custom-kind-link
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.part == 2 }}
         uses: doc-detective/github-action@ece449ffbad0c7e52f77d8fadbb67e785c1a0ac9 # v2.5.0
         with: { version: "", config: docs/docs-as-tests/config-examples/custom-kind-link/doc-detective.json, input: docs/docs-as-tests/config-examples/custom-kind-link, compare_to: "false", android: "false" }
       - name: custom-kind-strong
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.part == 3 }}
         uses: doc-detective/github-action@ece449ffbad0c7e52f77d8fadbb67e785c1a0ac9 # v2.5.0
         with: { version: "", config: docs/docs-as-tests/config-examples/custom-kind-strong/doc-detective.json, input: docs/docs-as-tests/config-examples/custom-kind-strong, compare_to: "false", android: "false" }
       - name: custom-kind-text
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.part == 4 }}
         uses: doc-detective/github-action@ece449ffbad0c7e52f77d8fadbb67e785c1a0ac9 # v2.5.0
         with: { version: "", config: docs/docs-as-tests/config-examples/custom-kind-text/doc-detective.json, input: docs/docs-as-tests/config-examples/custom-kind-text, compare_to: "false", android: "false" }
       - name: custom-markdown-extend
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.part == 1 }}
         uses: doc-detective/github-action@ece449ffbad0c7e52f77d8fadbb67e785c1a0ac9 # v2.5.0
         with: { version: "", config: docs/docs-as-tests/config-examples/custom-markdown-extend/doc-detective.json, input: docs/docs-as-tests/config-examples/custom-markdown-extend, compare_to: "false", android: "false" }
       - name: custom-markup-add
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.part == 2 }}
         uses: doc-detective/github-action@ece449ffbad0c7e52f77d8fadbb67e785c1a0ac9 # v2.5.0
         with: { version: "", config: docs/docs-as-tests/config-examples/custom-markup-add/doc-detective.json, input: docs/docs-as-tests/config-examples/custom-markup-add, compare_to: "false", android: "false" }
       - name: custom-markup-replace
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.part == 3 }}
         uses: doc-detective/github-action@ece449ffbad0c7e52f77d8fadbb67e785c1a0ac9 # v2.5.0
         with: { version: "", config: docs/docs-as-tests/config-examples/custom-markup-replace/doc-detective.json, input: docs/docs-as-tests/config-examples/custom-markup-replace, compare_to: "false", android: "false" }
       - name: custom-option-attributes
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.part == 4 }}
         uses: doc-detective/github-action@ece449ffbad0c7e52f77d8fadbb67e785c1a0ac9 # v2.5.0
         with: { version: "", config: docs/docs-as-tests/config-examples/custom-option-attributes/doc-detective.json, input: docs/docs-as-tests/config-examples/custom-option-attributes, compare_to: "false", android: "false" }
       - name: custom-option-batchmatches
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.part == 1 }}
         uses: doc-detective/github-action@ece449ffbad0c7e52f77d8fadbb67e785c1a0ac9 # v2.5.0
         with: { version: "", config: docs/docs-as-tests/config-examples/custom-option-batchmatches/doc-detective.json, input: docs/docs-as-tests/config-examples/custom-option-batchmatches, compare_to: "false", android: "false" }
       - name: custom-option-captures
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.part == 2 }}
         uses: doc-detective/github-action@ece449ffbad0c7e52f77d8fadbb67e785c1a0ac9 # v2.5.0
         with: { version: "", config: docs/docs-as-tests/config-examples/custom-option-captures/doc-detective.json, input: docs/docs-as-tests/config-examples/custom-option-captures, compare_to: "false", android: "false" }
       - name: custom-option-excludes
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.part == 3 }}
         uses: doc-detective/github-action@ece449ffbad0c7e52f77d8fadbb67e785c1a0ac9 # v2.5.0
         with: { version: "", config: docs/docs-as-tests/config-examples/custom-option-excludes/doc-detective.json, input: docs/docs-as-tests/config-examples/custom-option-excludes, compare_to: "false", android: "false" }
       - name: custom-option-language
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.part == 4 }}
         uses: doc-detective/github-action@ece449ffbad0c7e52f77d8fadbb67e785c1a0ac9 # v2.5.0
         with: { version: "", config: docs/docs-as-tests/config-examples/custom-option-language/doc-detective.json, input: docs/docs-as-tests/config-examples/custom-option-language, compare_to: "false", android: "false" }
       - name: custom-option-metaexcludes
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.part == 1 }}
         uses: doc-detective/github-action@ece449ffbad0c7e52f77d8fadbb67e785c1a0ac9 # v2.5.0
         with: { version: "", config: docs/docs-as-tests/config-examples/custom-option-metaexcludes/doc-detective.json, input: docs/docs-as-tests/config-examples/custom-option-metaexcludes, compare_to: "false", android: "false" }
       - name: custom-option-precededby
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.part == 2 }}
         uses: doc-detective/github-action@ece449ffbad0c7e52f77d8fadbb67e785c1a0ac9 # v2.5.0
         with: { version: "", config: docs/docs-as-tests/config-examples/custom-option-precededby/doc-detective.json, input: docs/docs-as-tests/config-examples/custom-option-precededby, compare_to: "false", android: "false" }
       - name: custom-option-regex
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.part == 3 }}
         uses: doc-detective/github-action@ece449ffbad0c7e52f77d8fadbb67e785c1a0ac9 # v2.5.0
         with: { version: "", config: docs/docs-as-tests/config-examples/custom-option-regex/doc-detective.json, input: docs/docs-as-tests/config-examples/custom-option-regex, compare_to: "false", android: "false" }
       - name: custom-option-src
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.part == 4 }}
         uses: doc-detective/github-action@ece449ffbad0c7e52f77d8fadbb67e785c1a0ac9 # v2.5.0
         with: { version: "", config: docs/docs-as-tests/config-examples/custom-option-src/doc-detective.json, input: docs/docs-as-tests/config-examples/custom-option-src, compare_to: "false", android: "false" }
       - name: custom-option-tag
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.part == 1 }}
         uses: doc-detective/github-action@ece449ffbad0c7e52f77d8fadbb67e785c1a0ac9 # v2.5.0
         with: { version: "", config: docs/docs-as-tests/config-examples/custom-option-tag/doc-detective.json, input: docs/docs-as-tests/config-examples/custom-option-tag, compare_to: "false", android: "false" }
       - name: custom-option-url
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.part == 2 }}
         uses: doc-detective/github-action@ece449ffbad0c7e52f77d8fadbb67e785c1a0ac9 # v2.5.0
         with: { version: "", config: docs/docs-as-tests/config-examples/custom-option-url/doc-detective.json, input: docs/docs-as-tests/config-examples/custom-option-url, compare_to: "false", android: "false" }
       - name: custom-plain-text
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.part == 3 }}
         uses: doc-detective/github-action@ece449ffbad0c7e52f77d8fadbb67e785c1a0ac9 # v2.5.0
         with: { version: "", config: docs/docs-as-tests/config-examples/custom-plain-text/doc-detective.json, input: docs/docs-as-tests/config-examples/custom-plain-text, compare_to: "false", android: "false" }
       - name: custom-script-blocks
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.part == 4 }}
         uses: doc-detective/github-action@ece449ffbad0c7e52f77d8fadbb67e785c1a0ac9 # v2.5.0
         with: { version: "", config: docs/docs-as-tests/config-examples/custom-script-blocks/doc-detective.json, input: docs/docs-as-tests/config-examples/custom-script-blocks, compare_to: "false", android: "false" }
       - name: custom-statement-syntax
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.part == 1 }}
         uses: doc-detective/github-action@ece449ffbad0c7e52f77d8fadbb67e785c1a0ac9 # v2.5.0
         with: { version: "", config: docs/docs-as-tests/config-examples/custom-statement-syntax/doc-detective.json, input: docs/docs-as-tests/config-examples/custom-statement-syntax, compare_to: "false", android: "false" }
       - name: custom-statements-array
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.part == 2 }}
         uses: doc-detective/github-action@ece449ffbad0c7e52f77d8fadbb67e785c1a0ac9 # v2.5.0
         with: { version: "", config: docs/docs-as-tests/config-examples/custom-statements-array/doc-detective.json, input: docs/docs-as-tests/config-examples/custom-statements-array, compare_to: "false", android: "false" }
       - name: custom-statements-in-codeblock
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.part == 3 }}
         uses: doc-detective/github-action@ece449ffbad0c7e52f77d8fadbb67e785c1a0ac9 # v2.5.0
         with: { version: "", config: docs/docs-as-tests/config-examples/custom-statements-in-codeblock/doc-detective.json, input: docs/docs-as-tests/config-examples/custom-statements-in-codeblock, compare_to: "false", android: "false" }
       - name: custom-statements-in-comment
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.part == 4 }}
         uses: doc-detective/github-action@ece449ffbad0c7e52f77d8fadbb67e785c1a0ac9 # v2.5.0
         with: { version: "", config: docs/docs-as-tests/config-examples/custom-statements-in-comment/doc-detective.json, input: docs/docs-as-tests/config-examples/custom-statements-in-comment, compare_to: "false", android: "false" }
       - name: custom-statements-in-value
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.part == 1 }}
         uses: doc-detective/github-action@ece449ffbad0c7e52f77d8fadbb67e785c1a0ac9 # v2.5.0
         with: { version: "", config: docs/docs-as-tests/config-examples/custom-statements-in-value/doc-detective.json, input: docs/docs-as-tests/config-examples/custom-statements-in-value, compare_to: "false", android: "false" }
       - name: custom-statements-string
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.part == 2 }}
         uses: doc-detective/github-action@ece449ffbad0c7e52f77d8fadbb67e785c1a0ac9 # v2.5.0
         with: { version: "", config: docs/docs-as-tests/config-examples/custom-statements-string/doc-detective.json, input: docs/docs-as-tests/config-examples/custom-statements-string, compare_to: "false", android: "false" }
       - name: data-api-token
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.part == 3 }}
         uses: doc-detective/github-action@ece449ffbad0c7e52f77d8fadbb67e785c1a0ac9 # v2.5.0
         with: { version: "", config: docs/docs-as-tests/config-examples/data-api-token/doc-detective.json, input: docs/docs-as-tests/config-examples/data-api-token, compare_to: "false", android: "false" }
       - name: data-loadvariables-config
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.part == 4 }}
         uses: doc-detective/github-action@ece449ffbad0c7e52f77d8fadbb67e785c1a0ac9 # v2.5.0
         with: { version: "", config: docs/docs-as-tests/config-examples/data-loadvariables-config/doc-detective.json, input: docs/docs-as-tests/config-examples/data-loadvariables-config, compare_to: "false", android: "false" }
       - name: data-publicvariables-config
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.part == 1 }}
         uses: doc-detective/github-action@ece449ffbad0c7e52f77d8fadbb67e785c1a0ac9 # v2.5.0
         with: { version: "", config: docs/docs-as-tests/config-examples/data-publicvariables-config/doc-detective.json, input: docs/docs-as-tests/config-examples/data-publicvariables-config, compare_to: "false", android: "false" }
       - name: http-code-language-bash
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.part == 2 }}
         uses: doc-detective/github-action@ece449ffbad0c7e52f77d8fadbb67e785c1a0ac9 # v2.5.0
         with: { version: "", config: docs/docs-as-tests/config-examples/http-code-language-bash/doc-detective.json, input: docs/docs-as-tests/config-examples/http-code-language-bash, compare_to: "false", android: "false" }
       - name: http-code-language-javascript
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.part == 3 }}
         uses: doc-detective/github-action@ece449ffbad0c7e52f77d8fadbb67e785c1a0ac9 # v2.5.0
         with: { version: "", config: docs/docs-as-tests/config-examples/http-code-language-javascript/doc-detective.json, input: docs/docs-as-tests/config-examples/http-code-language-javascript, compare_to: "false", android: "false" }
       - name: http-code-language-js
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.part == 4 }}
         uses: doc-detective/github-action@ece449ffbad0c7e52f77d8fadbb67e785c1a0ac9 # v2.5.0
         with: { version: "", config: docs/docs-as-tests/config-examples/http-code-language-js/doc-detective.json, input: docs/docs-as-tests/config-examples/http-code-language-js, compare_to: "false", android: "false" }
       - name: http-code-language-py
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.part == 1 }}
         uses: doc-detective/github-action@ece449ffbad0c7e52f77d8fadbb67e785c1a0ac9 # v2.5.0
         with: { version: "", config: docs/docs-as-tests/config-examples/http-code-language-py/doc-detective.json, input: docs/docs-as-tests/config-examples/http-code-language-py, compare_to: "false", android: "false" }
       - name: http-code-language-python
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.part == 2 }}
         uses: doc-detective/github-action@ece449ffbad0c7e52f77d8fadbb67e785c1a0ac9 # v2.5.0
         with: { version: "", config: docs/docs-as-tests/config-examples/http-code-language-python/doc-detective.json, input: docs/docs-as-tests/config-examples/http-code-language-python, compare_to: "false", android: "false" }
       - name: http-code-testignore
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.part == 3 }}
         uses: doc-detective/github-action@ece449ffbad0c7e52f77d8fadbb67e785c1a0ac9 # v2.5.0
         with: { version: "", config: docs/docs-as-tests/config-examples/http-code-testignore/doc-detective.json, input: docs/docs-as-tests/config-examples/http-code-testignore, compare_to: "false", android: "false" }
       - name: http-code-unsafe-allowed
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.part == 4 }}
         uses: doc-detective/github-action@ece449ffbad0c7e52f77d8fadbb67e785c1a0ac9 # v2.5.0
         with: { version: "", config: docs/docs-as-tests/config-examples/http-code-unsafe-allowed/doc-detective.json, input: docs/docs-as-tests/config-examples/http-code-unsafe-allowed, compare_to: "false", android: "false" }
       - name: http-code-unsafe-blocked
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.part == 1 }}
         uses: doc-detective/github-action@ece449ffbad0c7e52f77d8fadbb67e785c1a0ac9 # v2.5.0
         with: { version: "", config: docs/docs-as-tests/config-examples/http-code-unsafe-blocked/doc-detective.json, input: docs/docs-as-tests/config-examples/http-code-unsafe-blocked, compare_to: "false", android: "false" }
       - name: http-run-code
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.part == 2 }}
         uses: doc-detective/github-action@ece449ffbad0c7e52f77d8fadbb67e785c1a0ac9 # v2.5.0
         with: { version: "", config: docs/docs-as-tests/config-examples/http-run-code/doc-detective.json, input: docs/docs-as-tests/config-examples/http-run-code, compare_to: "false", android: "false" }
       - name: http-run-shell
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.part == 3 }}
         uses: doc-detective/github-action@ece449ffbad0c7e52f77d8fadbb67e785c1a0ac9 # v2.5.0
         with: { version: "", config: docs/docs-as-tests/config-examples/http-run-shell/doc-detective.json, input: docs/docs-as-tests/config-examples/http-run-shell, compare_to: "false", android: "false" }
       - name: sessions-config-origin
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.part == 4 }}
         uses: doc-detective/github-action@ece449ffbad0c7e52f77d8fadbb67e785c1a0ac9 # v2.5.0
         with: { version: "", config: docs/docs-as-tests/config-examples/sessions-config-origin/doc-detective.json, input: docs/docs-as-tests/config-examples/sessions-config-origin, compare_to: "false", android: "false" }
       - name: sessions-config-originparams
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.part == 1 }}
         uses: doc-detective/github-action@ece449ffbad0c7e52f77d8fadbb67e785c1a0ac9 # v2.5.0
         with: { version: "", config: docs/docs-as-tests/config-examples/sessions-config-originparams/doc-detective.json, input: docs/docs-as-tests/config-examples/sessions-config-originparams, compare_to: "false", android: "false" }
       - name: sessions-cookies
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.part == 2 }}
         uses: doc-detective/github-action@ece449ffbad0c7e52f77d8fadbb67e785c1a0ac9 # v2.5.0
         with: { version: "", config: docs/docs-as-tests/config-examples/sessions-cookies/doc-detective.json, input: docs/docs-as-tests/config-examples/sessions-cookies, compare_to: "false", android: "false" }
       - name: sessions-origin
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.part == 3 }}
         uses: doc-detective/github-action@ece449ffbad0c7e52f77d8fadbb67e785c1a0ac9 # v2.5.0
         with: { version: "", config: docs/docs-as-tests/config-examples/sessions-origin/doc-detective.json, input: docs/docs-as-tests/config-examples/sessions-origin, compare_to: "false", android: "false" }
       - name: structure-afterall-list
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.part == 4 }}
         uses: doc-detective/github-action@ece449ffbad0c7e52f77d8fadbb67e785c1a0ac9 # v2.5.0
         with: { version: "", config: docs/docs-as-tests/config-examples/structure-afterall-list/doc-detective.json, input: docs/docs-as-tests/config-examples/structure-afterall-list, compare_to: "false", android: "false" }
       - name: structure-beforeall-list
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.part == 1 }}
         uses: doc-detective/github-action@ece449ffbad0c7e52f77d8fadbb67e785c1a0ac9 # v2.5.0
         with: { version: "", config: docs/docs-as-tests/config-examples/structure-beforeall-list/doc-detective.json, input: docs/docs-as-tests/config-examples/structure-beforeall-list, compare_to: "false", android: "false" }
       - name: structure-detectsteps-config-false-test-false
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.part == 2 }}
         uses: doc-detective/github-action@ece449ffbad0c7e52f77d8fadbb67e785c1a0ac9 # v2.5.0
         with: { version: "", config: docs/docs-as-tests/config-examples/structure-detectsteps-config-false-test-false/doc-detective.json, input: docs/docs-as-tests/config-examples/structure-detectsteps-config-false-test-false, compare_to: "false", android: "false" }
       - name: structure-detectsteps-config-false-test-true
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.part == 3 }}
         uses: doc-detective/github-action@ece449ffbad0c7e52f77d8fadbb67e785c1a0ac9 # v2.5.0
         with: { version: "", config: docs/docs-as-tests/config-examples/structure-detectsteps-config-false-test-true/doc-detective.json, input: docs/docs-as-tests/config-examples/structure-detectsteps-config-false-test-true, compare_to: "false", android: "false" }
       - name: structure-detectsteps-config-false-test-unset
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.part == 4 }}
         uses: doc-detective/github-action@ece449ffbad0c7e52f77d8fadbb67e785c1a0ac9 # v2.5.0
         with: { version: "", config: docs/docs-as-tests/config-examples/structure-detectsteps-config-false-test-unset/doc-detective.json, input: docs/docs-as-tests/config-examples/structure-detectsteps-config-false-test-unset, compare_to: "false", android: "false" }
       - name: structure-detectsteps-config-true-test-false
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.part == 1 }}
         uses: doc-detective/github-action@ece449ffbad0c7e52f77d8fadbb67e785c1a0ac9 # v2.5.0
         with: { version: "", config: docs/docs-as-tests/config-examples/structure-detectsteps-config-true-test-false/doc-detective.json, input: docs/docs-as-tests/config-examples/structure-detectsteps-config-true-test-false, compare_to: "false", android: "false" }
       - name: structure-detectsteps-config-true-test-true
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.part == 2 }}
         uses: doc-detective/github-action@ece449ffbad0c7e52f77d8fadbb67e785c1a0ac9 # v2.5.0
         with: { version: "", config: docs/docs-as-tests/config-examples/structure-detectsteps-config-true-test-true/doc-detective.json, input: docs/docs-as-tests/config-examples/structure-detectsteps-config-true-test-true, compare_to: "false", android: "false" }
       - name: structure-detectsteps-config-true-test-unset
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.part == 3 }}
         uses: doc-detective/github-action@ece449ffbad0c7e52f77d8fadbb67e785c1a0ac9 # v2.5.0
         with: { version: "", config: docs/docs-as-tests/config-examples/structure-detectsteps-config-true-test-unset/doc-detective.json, input: docs/docs-as-tests/config-examples/structure-detectsteps-config-true-test-unset, compare_to: "false", android: "false" }
       - name: structure-dita-map
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.part == 4 }}
         uses: doc-detective/github-action@ece449ffbad0c7e52f77d8fadbb67e785c1a0ac9 # v2.5.0
         with: { version: "", config: docs/docs-as-tests/config-examples/structure-dita-map/doc-detective.json, input: docs/docs-as-tests/config-examples/structure-dita-map, compare_to: "false", android: "false" }
       - name: structure-include-imports
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.part == 1 }}
         uses: doc-detective/github-action@ece449ffbad0c7e52f77d8fadbb67e785c1a0ac9 # v2.5.0
         with: { version: "", config: docs/docs-as-tests/config-examples/structure-include-imports/doc-detective.json, input: docs/docs-as-tests/config-examples/structure-include-imports, compare_to: "false", android: "false" }
       - name: structure-include-imports-resolve-false
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.part == 2 }}
         uses: doc-detective/github-action@ece449ffbad0c7e52f77d8fadbb67e785c1a0ac9 # v2.5.0
         with: { version: "", config: docs/docs-as-tests/config-examples/structure-include-imports-resolve-false/doc-detective.json, input: docs/docs-as-tests/config-examples/structure-include-imports-resolve-false, compare_to: "false", android: "false" }
       - name: structure-includes
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.part == 3 }}
         uses: doc-detective/github-action@ece449ffbad0c7e52f77d8fadbb67e785c1a0ac9 # v2.5.0
         with: { version: "", config: docs/docs-as-tests/config-examples/structure-includes/doc-detective.json, input: docs/docs-as-tests/config-examples/structure-includes, compare_to: "false", android: "false" }
       - name: structure-includes-resolve-false
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.part == 4 }}
         uses: doc-detective/github-action@ece449ffbad0c7e52f77d8fadbb67e785c1a0ac9 # v2.5.0
         with: { version: "", config: docs/docs-as-tests/config-examples/structure-includes-resolve-false/doc-detective.json, input: docs/docs-as-tests/config-examples/structure-includes-resolve-false, compare_to: "false", android: "false" }
       - name: structure-users
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.part == 1 }}
         uses: doc-detective/github-action@ece449ffbad0c7e52f77d8fadbb67e785c1a0ac9 # v2.5.0
         with: { version: "", config: docs/docs-as-tests/config-examples/structure-users/doc-detective.json, input: docs/docs-as-tests/config-examples/structure-users, compare_to: "false", android: "false" }
       - name: structure-verification-write-existing
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.part == 2 }}
         uses: doc-detective/github-action@ece449ffbad0c7e52f77d8fadbb67e785c1a0ac9 # v2.5.0
         with: { version: "", config: docs/docs-as-tests/config-examples/structure-verification-write-existing/doc-detective.json, input: docs/docs-as-tests/config-examples/structure-verification-write-existing, compare_to: "false", android: "false" }
       - name: structure-verification-write-false
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.part == 3 }}
         uses: doc-detective/github-action@ece449ffbad0c7e52f77d8fadbb67e785c1a0ac9 # v2.5.0
         with: { version: "", config: docs/docs-as-tests/config-examples/structure-verification-write-false/doc-detective.json, input: docs/docs-as-tests/config-examples/structure-verification-write-false, compare_to: "false", android: "false" }
       - name: structure-verification-write-true
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.part == 4 }}
         uses: doc-detective/github-action@ece449ffbad0c7e52f77d8fadbb67e785c1a0ac9 # v2.5.0
         with: { version: "", config: docs/docs-as-tests/config-examples/structure-verification-write-true/doc-detective.json, input: docs/docs-as-tests/config-examples/structure-verification-write-true, compare_to: "false", android: "false" }
       - name: structure-verified
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.part == 1 }}
         uses: doc-detective/github-action@ece449ffbad0c7e52f77d8fadbb67e785c1a0ac9 # v2.5.0
         with: { version: "", config: docs/docs-as-tests/config-examples/structure-verified/doc-detective.json, input: docs/docs-as-tests/config-examples/structure-verified, compare_to: "false", android: "false" }

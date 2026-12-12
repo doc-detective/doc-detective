@@ -55,13 +55,17 @@ describe("docs-as-tests workflow", function () {
   it("runs one own-config Action step per config-examples/ folder on each OS", function () {
     const job = workflow.jobs["docs-as-tests-config"];
     assert.deepEqual(job.strategy.matrix.os, ["ubuntu-latest", "windows-latest"]);
+    // One run of all 85 took 39 min on Ubuntu (ADR 01277), so the steps are
+    // dealt round-robin to parts, one leg per part and OS.
+    const parts = job.strategy.matrix.part;
+    assert.deepEqual(parts, [1, 2, 3, 4]);
     const steps = job.steps.filter(isAction);
     const expected = folders(configExamplesDir).map((name) => `docs/docs-as-tests/config-examples/${name}`);
     assert.deepEqual(steps.map((s) => s.with.input), expected);
-    for (const step of steps) {
+    steps.forEach((step, i) => {
       assert.equal(step.with.config, `${step.with.input}/doc-detective.json`);
-      assert.equal(step.if, "${{ !cancelled() }}");
-    }
+      assert.equal(step.if, `\${{ !cancelled() && matrix.part == ${(i % parts.length) + 1} }}`);
+    });
   });
 
   it("shards the shared-config examples and merges them per OS", function () {
