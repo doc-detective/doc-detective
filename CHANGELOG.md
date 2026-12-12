@@ -1,3 +1,14 @@
+## [5.14.2](https://github.com/doc-detective/doc-detective/compare/v5.14.1...v5.14.2) (2026-12-12)
+
+### Bug Fixes
+
+* **docs-as-tests:** list only tracked example files, and keep a caller's config env ([4c60ee2](https://github.com/doc-detective/doc-detective/commit/4c60ee2ab6cf9db82f964adb56c447d9c3ef8df8))
+* **shard:** leave a sharded run's `shard` object unmasked ([b1ce670](https://github.com/doc-detective/doc-detective/commit/b1ce67077d06ac21d258953d77335bc9377b1aa9))
+
+### Reverts
+
+* put the docs-as-tests prose examples back as they were ([ac6edaf](https://github.com/doc-detective/doc-detective/commit/ac6edaf615c72bccc154136ec5b9634d09fe397c))
+
 ## [5.14.1](https://github.com/doc-detective/doc-detective/compare/v5.14.0...v5.14.1) (2026-12-12)
 
 ### Bug Fixes
