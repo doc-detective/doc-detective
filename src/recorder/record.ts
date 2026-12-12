@@ -496,7 +496,7 @@ async function recordApp(args: RecordArgv & { app: string }, output: string, dep
     let unreadable = 0; // window checks failed in a row
     let windowsLost = false;
     while (!stopped && !helperStopped && !appClosed) {
-      if (args.url && !busy) await takePage().catch(() => {});
+      if (args.url && !busy) await takePage().catch((error) => trace({ drainError: String(error?.stack ?? error) }));
       if (windows && !busy && Date.now() - checked >= (deps.windowsPollMs ?? 2000)) {
         checked = Date.now();
         // A failed check is retried at the next poll; only an app with no windows has closed.
