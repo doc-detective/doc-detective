@@ -36,8 +36,6 @@ export interface RunControlOptions {
   onChange?: (state: RunState) => void;
 }
 
-const fail = (op: string, why: string) => new Error(`Couldn't run \`${op}\`: ${why}.`);
-
 /** How many `goTo` and `startSurface` steps a test starts with: they run when the window opens it. */
 export function openingSteps(steps: any[]): number {
   let n = 0;
@@ -45,7 +43,9 @@ export function openingSteps(steps: any[]): number {
   return n;
 }
 
+// Self-contained, with no imports or module names: the Recorder page gets its source as a global (server.ts).
 export function createRunControl({ steps, runStep, onChange }: RunControlOptions) {
+  const fail = (op: string, why: string) => new Error(`Couldn't run \`${op}\`: ${why}.`);
   let next: number | null = null;
   let running = false;
   let breakpoints: number[] = [];

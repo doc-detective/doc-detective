@@ -41,18 +41,21 @@
   main { flex: 1; overflow: auto; padding: 16px; }
   body.panel-open main { opacity: .35; }
   /* The steps column fills the window, up to a readable width (ADR 01270). */
-  dd-test-editor, #recordingRow { display: block; max-width: 72rem; }
+  dd-test-editor, #chooser { display: block; max-width: 72rem; }
   dd-step-form[hidden] { display: none; }
   dd-test-editor, dd-action-picker, dd-step-form {
     --dd-editor-fg: var(--fg); --dd-editor-bg: var(--row); --dd-editor-border: var(--line); --dd-editor-control-border: var(--control);
     --dd-editor-muted: var(--muted); --dd-editor-accent: var(--accent); --dd-editor-error: var(--bad);
   }
-  #recordingRow { list-style: none; margin: 6px 0 0; padding: 0; }
-  #recordingRow li { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border: 1px dashed color-mix(in srgb, var(--rec) 45%, var(--line)); border-radius: 10px; background: color-mix(in srgb, var(--rec) 6%, transparent); }
-  #recordingRow .n { width: 18px; font: 500 12px/1 var(--mono); color: var(--muted); text-align: right; }
-  #recordingRow .what { display: flex; align-items: center; gap: 8px; }
-  #recordingRow .what::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--rec); }
-  #recordingRow .sub { display: block; font-size: 12px; color: color-mix(in srgb, var(--rec) 55%, var(--muted)); }
+  /* `--input` with several tests (ADR 01284): "Which test?", and the Test menu. */
+  #chooser h2 { margin: 0 0 12px; font-size: 18px; font-weight: 600; }
+  #choices { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+  #choices button { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; width: 100%; min-height: 44px; padding: 10px 12px; text-align: left; border: 1px solid var(--line); border-radius: 10px; background: var(--row); }
+  #choices button:hover { border-color: var(--accent); }
+  #choices b { font-weight: 600; }
+  #choices .muted { font-size: 12px; }
+  #testPick { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
+  #testMenu { min-height: 32px; padding: 0 8px; border: 1px solid var(--control); border-radius: 8px; background: var(--row); color: var(--fg); font-size: 13px; }
 
   footer { display: flex; align-items: center; gap: 12px; padding: 10px 16px; border-top: 1px solid var(--line); font-size: 12px; color: var(--muted); min-height: 40px; }
   footer code { color: var(--fg); }
@@ -117,6 +120,7 @@
     <h1 id="mode">Recording</h1>
     <span id="where"></span>
   </div>
+  <label id="testPick" hidden>Test <select id="testMenu"></select></label>
   <button class="btn" id="pick" aria-pressed="false">
     <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="7"></circle><path d="M12 2v4M12 18v4M2 12h4M18 12h4"></path></svg>
     Pick element
@@ -124,10 +128,11 @@
   <button class="btn primary" id="save">Save test</button>
 </header>
 <main>
+  <section id="chooser" aria-labelledby="chooserTitle" hidden>
+    <h2 id="chooserTitle">Which test?</h2>
+    <ul id="choices"></ul>
+  </section>
   <dd-test-editor pick></dd-test-editor>
-  <ol id="recordingRow" hidden>
-    <li><span class="n" id="pendingN"></span><div><span class="what" id="pending"></span><span class="sub">Recording. It lands when you take your next action.</span></div></li>
-  </ol>
 </main>
 <section id="panel" aria-label="Picked element" hidden>
   <div id="surfaceBox" hidden>
