@@ -191,7 +191,8 @@ async function runTestsHandler(args: any) {
   if (config.dryRun) {
     writeResultsFile(config.output, results);
     // An empty shard of a non-empty run still has a plan: its `shard` object.
-    if (results?.specs?.length > 0 || results?.shard?.runSpecs > 0) {
+    // So does a run whose change affected none of its specs (ADR 01277).
+    if (results?.specs?.length > 0 || results?.shard?.runSpecs > 0 || results?.affected?.runSpecs > 0) {
       console.log(JSON.stringify(results, null, 2));
     } else if (config.exitOnFail !== false) {
       // Dry runs silence logs to keep stdout clean, so say why there's no plan.
@@ -221,7 +222,7 @@ async function runTestsHandler(args: any) {
   }
 
   finishRun(config, results, {
-    noInputHint: !results?.shard && !args.input && !args.inputs?.length,
+    noInputHint: !results?.shard && !results?.affected && !args.input && !args.inputs?.length,
   });
 
   // Join the telemetry flush started inside runTests. Awaited only NOW — after

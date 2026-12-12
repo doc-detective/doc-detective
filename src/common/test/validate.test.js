@@ -918,6 +918,39 @@ import { schemas } from "../dist/index.js";
         }
       });
 
+      it("should validate config_v3 changed and related (ADR 01277)", function () {
+        const check = (object) => validate({ schemaKey: "config_v3", object: { input: ".", ...object } }).valid;
+        for (const changed of [true, false, "origin/main", "abc123"]) {
+          expect(check({ changed }), `changed: ${JSON.stringify(changed)}`).to.be.true;
+        }
+        for (const changed of ["", "   ", ["main"]]) {
+          expect(check({ changed }), `changed: ${JSON.stringify(changed)}`).to.be.false;
+        }
+        // A ref named like a boolean stays a ref, and a boolean stays a boolean (ADR 01161).
+        for (const changed of ["true", "false", true, false]) {
+          const result = validate({ schemaKey: "config_v3", object: { input: ".", changed } });
+          expect(result.object.changed, `changed: ${JSON.stringify(changed)}`).to.equal(changed);
+        }
+        for (const related of [true, ["src/a.ts"], ["a.md", "b.md"]]) {
+          expect(check({ related }), `related: ${JSON.stringify(related)}`).to.be.true;
+        }
+        for (const related of [false, [], [""], ["  "], "src/a.ts"]) {
+          expect(check({ related }), `related: ${JSON.stringify(related)}`).to.be.false;
+        }
+      });
+
+      it("should validate a report_v3 affected object and reject a malformed one (ADR 01277)", function () {
+        const counts = { pass: 0, fail: 0, warning: 0, skipped: 0 };
+        const summary = { specs: counts, tests: counts, contexts: counts, steps: counts };
+        const good = { base: "origin/main", mergeBase: "a".repeat(40), changedFiles: ["docs/a.md"], relatedFiles: [], all: null, specs: 1, runSpecs: 3 };
+        const check = (affected) => validate({ schemaKey: "report_v3", object: { affected, summary, specs: [] } }).valid;
+        expect(check(good)).to.be.true;
+        expect(check({ ...good, base: null, mergeBase: null, all: "no-base" })).to.be.true;
+        for (const affected of [{ ...good, all: "nope" }, { ...good, specs: -1 }, { specs: 1 }, { ...good, extra: 1 }]) {
+          expect(check(affected), JSON.stringify(affected)).to.be.false;
+        }
+      });
+
       it("should validate a report_v3 shard object and reject a malformed one", function () {
         const counts = { pass: 0, fail: 0, warning: 0, skipped: 0 };
         const summary = { specs: counts, tests: counts, contexts: counts, steps: counts };

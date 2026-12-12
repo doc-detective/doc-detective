@@ -322,3 +322,44 @@ describe("audit buildIndex", function () {
     assert.deepEqual([...index.screenshotFiles.keys()], [path.join(out, "home.png"), path.join(out, "shots", "a.png"), path.resolve("/abs/b.png")]);
   });
 });
+
+describe("audit: tests without citations (ADR 01277)", function () {
+  let dir, cwd, out, err;
+  beforeEach(function () {
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), "dd-audit-cite-"));
+    cwd = process.cwd();
+    process.chdir(dir);
+    out = sinon.stub(process.stdout, "write").returns(true);
+    err = sinon.stub(process.stderr, "write").returns(true);
+  });
+  afterEach(function () {
+    out.restore();
+    err.restore();
+    process.chdir(cwd);
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+  const run = async (args) => {
+    await auditHandler({ envFile: false, ...args });
+    out.restore();
+    err.restore();
+    return out.args.map((a) => String(a[0])).join("");
+  };
+  const pageWith = (frontmatter) =>
+    `${frontmatter}# Sign up\n\n<!-- test {"testId":"t"} -->\n1. Open the app.\n<!-- step {"goTo":"http://localhost:3000"} -->\n<!-- test end -->\n`;
+
+  it("lists pages whose tests reach your app with no citation, and says how to fix it", async function () {
+    fs.writeFileSync(path.join(dir, "signup.md"), pageWith(""));
+    fs.writeFileSync(path.join(dir, "cited.md"), pageWith("---\ncitations:\n  - source: { file: src/a.ts }\n---\n"));
+    const report = JSON.parse(await run({ input: dir, json: true }));
+    assert.deepEqual(report.citations.uncited.map((u) => [path.basename(u.page), u.reaches]), [["signup.md", ["goTo"]]]);
+    const text = await (async () => {
+      out = sinon.stub(process.stdout, "write").returns(true);
+      err = sinon.stub(process.stderr, "write").returns(true);
+      return run({ input: dir });
+    })();
+    assert.match(text, /Citations {12}1 of 2 specs that reach your app or run commands cite no source code/);
+    assert.match(text, /Specs without citations:\n {2}.*signup\.md {2}\(goTo\)/);
+    assert.match(text, /manni cite add <page>:<line> --source <file>:<lines>/);
+    assert.match(text, /https:\/\/docs\.doc-detective\.com\/docs\/ci\/citations/);
+  });
+});

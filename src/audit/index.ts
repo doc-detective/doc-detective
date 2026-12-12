@@ -12,6 +12,7 @@ import { detectTests } from "../core/detectTests.js";
 import { maskDeep, maskString } from "../core/masking.js";
 import { buildGuidance, keySyntaxes, labelOf, syntaxFor, type Guidance } from "./guidance.js";
 import { canonicalUrl, computeCoverage, type CoverageIndex, type FileCoverage, type Item, type State } from "./coverage.js";
+import { CITATIONS_DOCS, CITE_COMMAND, gitRoot, loadCitations, uncitedSpecs, type Uncited } from "../core/affected.js";
 
 const SPEC_EXTENSIONS = new Set(["json", "yaml", "yml"]);
 
@@ -68,6 +69,10 @@ export interface AuditReport {
   };
   files: Array<{ path: string; fileType?: string; syntax: string; measured: boolean; items: Item[] }>;
   guidance: Guidance;
+  // Specs that reach your app or run commands, and those of them whose pages
+  // cite no source code, which `--changed` can't select on a code change
+  // (ADR 01277).
+  citations?: { reaching: number; uncited: Uncited[] };
 }
 
 /** Totals across files. */
@@ -158,6 +163,11 @@ export function renderText(report: AuditReport, { quiet = false } = {}): string 
   lines.push(row("Pages", `${pages.hasAuthoredStep} of ${pages.total} have an authored step`));
   const unmeasured = pages.total - pages.measured;
   if (unmeasured) lines.push(row("Not measured", plural(unmeasured, "file")));
+  if (report.citations?.reaching) {
+    const { reaching, uncited } = report.citations;
+    const verb = reaching === 1 ? "reaches" : "reach";
+    lines.push(row("Citations", `${uncited.length} of ${plural(reaching, "spec")} that ${verb} your app or run commands cite no source code`));
+  }
 
   const untested = report.files
     .map((file) => ({ file, items: file.items.filter((i) => i.kind === "procedureStep" && i.source !== "possible" && i.state === "untested") }))
@@ -168,6 +178,17 @@ export function renderText(report: AuditReport, { quiet = false } = {}): string 
       lines.push(`  ${file.path}`);
       for (const item of items) lines.push(`    ${String(item.line).padStart(4)}  ${item.text}`);
     }
+  }
+  // Before the coverage guidance, which stays last.
+  const uncited = report.citations?.uncited ?? [];
+  if (uncited.length) {
+    lines.push("", "Specs without citations:");
+    for (const u of uncited) lines.push(`  ${u.page}  (${u.reaches.join(", ")})`);
+    lines.push(
+      "To let `--changed` select a spec when the code it exercises changes, cite that code from its page:",
+      `  ${CITE_COMMAND}`,
+      `More: ${CITATIONS_DOCS}`
+    );
   }
   lines.push(...renderGuidance(report));
   return `${lines.join("\n")}\n`;
@@ -240,6 +261,12 @@ export async function runAudit(args: Record<string, any>): Promise<void> {
   // Docs can hold `.env` values, so mask the output like every other. Text
   // renders from the real states first, then masks.
   const report = summarize(files);
+  // Citations come from the pages, wherever manni reads them (ADR 01277).
+  const citationsFor = loadCitations({ gitRoot: gitRoot() });
+  report.citations = {
+    reaching: uncitedSpecs(specs, { citationsFor: () => [], origin: config.origin }).length,
+    uncited: uncitedSpecs(specs, { citationsFor, origin: config.origin }),
+  };
   // `--json` is the result itself, so it prints at any log level, as in ADR 01146.
   // `--json` and `-q` pick the output shape and have no config key, so they're
   // read from `args`, as `debug` does.

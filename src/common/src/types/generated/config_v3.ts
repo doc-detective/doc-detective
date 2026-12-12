@@ -743,6 +743,14 @@ export interface Config {
    */
   specFilter?: string[];
   /**
+   * Runs only the specs affected by files changed since a git base. `true` finds the base: the pull request's target branch in GitHub Actions or GitLab, else the remote's default branch. A string names the base, like `origin/main`. A spec is affected when a file it reads changed, or when its page cites source lines that changed. `false` turns it off.
+   */
+  changed?: (true | false) | string;
+  /**
+   * Runs only the specs affected by these files, as if they had changed. Paths are relative to the working directory. `true` finds the changed files as `changed: true` does. Combines with `changed`.
+   */
+  related?: true | [string, ...string[]];
+  /**
    * Runs one slice of the specs, as `<index>/<total>`, for splitting a run across machines. Specs are sorted by `specId` and dealt out in turn, so each shard runs a different slice and all shards together run every spec once. `beforeAll` and `afterAll` run on every shard that gets specs. A shard that gets none runs neither.
    */
   shard?: string;

@@ -1,0 +1,222 @@
+{
+  "specId": "cli-affected",
+  "description": "`--changed` and `--related` run only the specs a change affects (ADR 01277), through the real CLI. Each test runs one case of affected.cjs, which builds a git repository under .tmp/fixture-affected/, changes files on a branch, runs doc-detective there, and checks exit codes, output, and the results JSON. No browser or network.",
+  "tests": [
+    {
+      "testId": "spec-file",
+      "description": "A changed spec file runs that spec, with beforeAll setup.",
+      "steps": [
+        {
+          "runShell": {
+            "command": "node test/core-artifacts/cli/affected.cjs spec-file",
+            "workingDirectory": "../../.."
+          }
+        }
+      ]
+    },
+    {
+      "testId": "page",
+      "description": "A changed page runs its inline tests.",
+      "steps": [
+        {
+          "runShell": {
+            "command": "node test/core-artifacts/cli/affected.cjs page",
+            "workingDirectory": "../../.."
+          }
+        }
+      ]
+    },
+    {
+      "testId": "before",
+      "description": "A changed test `before` file runs the test that uses it.",
+      "steps": [
+        {
+          "runShell": {
+            "command": "node test/core-artifacts/cli/affected.cjs before",
+            "workingDirectory": "../../.."
+          }
+        }
+      ]
+    },
+    {
+      "testId": "env",
+      "description": "A changed `loadVariables` file runs the spec that loads it.",
+      "steps": [
+        {
+          "runShell": {
+            "command": "node test/core-artifacts/cli/affected.cjs env",
+            "workingDirectory": "../../.."
+          }
+        }
+      ]
+    },
+    {
+      "testId": "cited-lines",
+      "description": "A change to cited source lines runs the citing page. A change beside them doesn't.",
+      "steps": [
+        {
+          "runShell": {
+            "command": "node test/core-artifacts/cli/affected.cjs cited-lines",
+            "workingDirectory": "../../.."
+          }
+        }
+      ]
+    },
+    {
+      "testId": "bare-pin",
+      "description": "A citation with no `lines` matches any change to its file.",
+      "steps": [
+        {
+          "runShell": {
+            "command": "node test/core-artifacts/cli/affected.cjs bare-pin",
+            "workingDirectory": "../../.."
+          }
+        }
+      ]
+    },
+    {
+      "testId": "sidecar",
+      "description": "A citation kept in a manni sidecar manifest matches.",
+      "steps": [
+        {
+          "runShell": {
+            "command": "node test/core-artifacts/cli/affected.cjs sidecar",
+            "workingDirectory": "../../.."
+          }
+        }
+      ]
+    },
+    {
+      "testId": "config",
+      "description": "A changed config file runs every spec, and says why.",
+      "steps": [
+        {
+          "runShell": {
+            "command": "node test/core-artifacts/cli/affected.cjs config",
+            "workingDirectory": "../../.."
+          }
+        }
+      ]
+    },
+    {
+      "testId": "setup",
+      "description": "A changed beforeAll spec runs every spec.",
+      "steps": [
+        {
+          "runShell": {
+            "command": "node test/core-artifacts/cli/affected.cjs setup",
+            "workingDirectory": "../../.."
+          }
+        }
+      ]
+    },
+    {
+      "testId": "nothing",
+      "description": "When nothing a spec reads changed, nothing runs, not even setup, and the run exits 0.",
+      "steps": [
+        {
+          "runShell": {
+            "command": "node test/core-artifacts/cli/affected.cjs nothing",
+            "workingDirectory": "../../.."
+          }
+        }
+      ]
+    },
+    {
+      "testId": "related-files",
+      "description": "`--related` with files selects by those files.",
+      "steps": [
+        {
+          "runShell": {
+            "command": "node test/core-artifacts/cli/affected.cjs related-files",
+            "workingDirectory": "../../.."
+          }
+        }
+      ]
+    },
+    {
+      "testId": "related-bare",
+      "description": "Bare `--related` finds changes as bare `--changed` does.",
+      "steps": [
+        {
+          "runShell": {
+            "command": "node test/core-artifacts/cli/affected.cjs related-bare",
+            "workingDirectory": "../../.."
+          }
+        }
+      ]
+    },
+    {
+      "testId": "no-base",
+      "description": "A pull request base missing from the clone warns and runs every spec.",
+      "steps": [
+        {
+          "runShell": {
+            "command": "node test/core-artifacts/cli/affected.cjs no-base",
+            "workingDirectory": "../../.."
+          }
+        }
+      ]
+    },
+    {
+      "testId": "no-git",
+      "description": "Outside a git repository, `--changed` warns and runs every spec.",
+      "steps": [
+        {
+          "runShell": {
+            "command": "node test/core-artifacts/cli/affected.cjs no-git",
+            "workingDirectory": "../../.."
+          }
+        }
+      ]
+    },
+    {
+      "testId": "bad-ref",
+      "description": "A named ref that doesn't exist exits 2 with its error.",
+      "steps": [
+        {
+          "runShell": {
+            "command": "node test/core-artifacts/cli/affected.cjs bad-ref",
+            "workingDirectory": "../../.."
+          }
+        }
+      ]
+    },
+    {
+      "testId": "shard",
+      "description": "Selection happens before sharding, so shards split the affected specs.",
+      "steps": [
+        {
+          "runShell": {
+            "command": "node test/core-artifacts/cli/affected.cjs shard",
+            "workingDirectory": "../../.."
+          }
+        }
+      ]
+    },
+    {
+      "testId": "dry-run",
+      "description": "A dry run plans only the affected specs and reports `affected`.",
+      "steps": [
+        {
+          "runShell": {
+            "command": "node test/core-artifacts/cli/affected.cjs dry-run",
+            "workingDirectory": "../../.."
+          }
+        }
+      ]
+    },
+    {
+      "testId": "uncited",
+      "description": "Specs that run commands from pages with no citation are listed in `affected.uncited`, marked by whether the change touched them, and named in a warning with the fix.",
+      "steps": [
+        {
+          "runShell": {
+            "command": "node test/core-artifacts/cli/affected.cjs uncited",
+            "workingDirectory": "../../.."
+          }
+        }
+      ]
+    }
+  ]
+}

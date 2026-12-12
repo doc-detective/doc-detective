@@ -17256,6 +17256,60 @@ export interface Report {
    */
   specs: Specification[];
   /**
+   * Which specs `changed` or `related` selected. Absent when neither was set. System-populated.
+   */
+  affected?: {
+    /**
+     * The git base as resolved, like `origin/main`. `null` when only a `related` list was set, or when the base couldn't be read and every spec ran.
+     */
+    base: string | null;
+    /**
+     * The commit the diff ran from. `null` when `base` is.
+     */
+    mergeBase: string | null;
+    /**
+     * Files changed since the base, relative to the git root, with `/` separators, sorted.
+     */
+    changedFiles: string[];
+    /**
+     * The `related` files, relative to the working directory, with `/` separators, sorted.
+     */
+    relatedFiles: string[];
+    /**
+     * Why every spec ran, or `null` when the selection narrowed the run. `config`: the config file changed. `setup`: a `beforeAll` or `afterAll` spec was affected. `no-base`: the base couldn't be read.
+     */
+    all: null | "config" | "setup" | "no-base";
+    /**
+     * Main-phase specs selected. `beforeAll` and `afterAll` specs aren't counted.
+     */
+    specs: number;
+    /**
+     * Main-phase specs in the filtered run before selection. `beforeAll` and `afterAll` specs aren't counted.
+     */
+    runSpecs: number;
+    /**
+     * Main-phase specs that run commands or reach your app, from pages that carry no citation, so a code change can't select them. A URL counts when it's relative, on localhost, on the config's `origin`, or built from a variable.
+     */
+    uncited?: {
+      /**
+       * The spec's ID.
+       */
+      specId: string;
+      /**
+       * The page or spec file to add a citation to, relative to the working directory, with `/` separators.
+       */
+      page: string;
+      /**
+       * The step types that reach outside the repository's files, such as `goTo` or `runShell`.
+       */
+      reaches: string[];
+      /**
+       * Whether this change touched the spec or a file it reads. A CI check can require citations on these.
+       */
+      changed: boolean;
+    }[];
+  };
+  /**
    * The slice of the run this report covers, when `shard` was set. Absent from an unsharded run. System-populated.
    */
   shard?: {

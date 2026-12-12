@@ -328,6 +328,9 @@ navigation:
           - page: GitHub Action
             path: pages/docs/ci/github-action.mdx
             slug: github-action
+          - page: Citations
+            path: pages/docs/ci/citations.mdx
+            slug: citations
           - page: Cucumber (cucumber-js)
             path: pages/docs/ci/cucumber.mdx
             slug: cucumber
