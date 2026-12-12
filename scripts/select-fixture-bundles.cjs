@@ -2,7 +2,8 @@
 // Computes the fixture matrix the PR gate should run for a change set (see
 // .github/workflows/fixtures.yml and ADR 01055). This is the SINGLE SOURCE OF
 // TRUTH for the bundle definitions and OSes — fixtures.yml builds its matrices
-// from this script's `--legs-ios` / `--legs-rest` output via fromJSON, so there
+// from this script's `--legs-ios` / `--legs-rest` / `--legs-shards` /
+// `--legs-merges` output via fromJSON, so there
 // is no second copy to drift.
 //
 // Deliberately conservative: the ONLY narrowing case is a change set confined

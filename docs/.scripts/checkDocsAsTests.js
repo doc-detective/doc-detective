@@ -105,7 +105,9 @@ function exampleOf(file) {
 function dryRunEnv(configPath) {
   const config = JSON.parse(fs.readFileSync(configPath, "utf8"));
   if (JSON.stringify(config.fileTypes) !== JSON.stringify(["markdown"])) return process.env;
-  return { ...process.env, DOC_DETECTIVE_CONFIG: JSON.stringify({ fileTypes: DEFAULT_FILE_TYPES }) };
+  // Keep the rest of a DOC_DETECTIVE_CONFIG the caller already set.
+  const own = process.env.DOC_DETECTIVE_CONFIG ? JSON.parse(process.env.DOC_DETECTIVE_CONFIG) : {};
+  return { ...process.env, DOC_DETECTIVE_CONFIG: JSON.stringify({ ...own, fileTypes: DEFAULT_FILE_TYPES }) };
 }
 
 // Windows caps a command line at 32K characters, so long input lists run in batches.
