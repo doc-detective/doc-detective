@@ -481,7 +481,13 @@ async function typeKeys({
     // Windows presses these two through NovaWindows, which takes WebDriver key
     // code points in typed text. The recorder clears a field with them (ADR 01272).
     const windowsKeys: Record<string, string> =
-      platform === "windows" ? { $DELETE$: "\uE017", $BACKSPACE$: "\uE003" } : {};
+      platform === "windows"
+        ? { $DELETE$: "\uE017", $BACKSPACE$: "\uE003" }
+        : // Mac2 types through XCTest, which presses XCUIKeyboardKeyForwardDelete
+          // and XCUIKeyboardKeyDelete in typed text (ADR 01281).
+          platform === "mac"
+          ? { $DELETE$: "\uF728", $BACKSPACE$: "\u007F" }
+          : {};
     const specialTokens = (step.type.keys as any[]).filter(
       // Digits included so F-key/numpad tokens ($F11$, $NUMPAD_0$) are
       // recognized and rejected on desktop app surfaces like the rest.
@@ -489,7 +495,7 @@ async function typeKeys({
     );
     if (specialTokens.length && !isMobile) {
       result.status = "FAIL";
-      result.description = `Special key tokens (${specialTokens.join(", ")}) aren't supported on Windows/macOS app surfaces yet — the device key vocabulary is mobile-only in this phase, except \`$DELETE$\` and \`$BACKSPACE$\` on Windows.`;
+      result.description = `Special key tokens (${specialTokens.join(", ")}) aren't supported on Windows/macOS app surfaces yet — the device key vocabulary is mobile-only in this phase, except \`$DELETE$\` and \`$BACKSPACE$\` on Windows and macOS.`;
       return result;
     }
     // Phase A6: mobile surfaces split keys into text/token runs; desktop
