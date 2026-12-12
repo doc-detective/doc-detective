@@ -347,7 +347,7 @@ The workflow checks out your repository and sets up Node.js in every job. It tak
 | `fail_on` | `any` | Passed to the action's `fail_on`. |
 | `compare_to` | `previous` | Passed to the action's `compare_to`. |
 
-The workflow's `results`, `comparison`, and `issue_url` outputs come from the merged run. Read them in a later job as `needs.doc-tests.outputs.results`.
+The workflow's `results`, `comparison`, and `issue_url` outputs come from the merged run. Read them in a later job that lists the calling job in `needs`, as `needs.<job-id>.outputs.results`. For a calling job named `doc-tests`, that's `needs.doc-tests.outputs.results`.
 
 To call the workflow more than once in one workflow run, such as once per docs folder, give each call its own `group`, such as `api-docs`. Without `group`, the calls share one pull request comment. Calls with the same `input` and `config` also share their shards and comparison results.
 
