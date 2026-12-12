@@ -78,6 +78,21 @@ Chosen option: **2, `inspect`**. It's a verb like the other commands (`run`, `in
   as written.
 - **`--app`:** the app starts, as `record --app` does today. With `--input`, the `startSurface`
   step `--app` would add isn't added, because the test has its own.
+- **The test's own `startSurface` for that app counts as already run.** Running it again would
+  fail: ``An app surface named "charmap" is already open. Pass a distinct startSurface.name.`` So
+  an opening step (below) that starts the surface `--app` started is marked passed (✓) and never
+  runs. It starts that surface when its `app` is the same as `--app`'s, its surface name (`name`,
+  else the name `startSurface` gives the app) is the name `--app`'s surface got, and the `device`
+  it gives, if any, names the same platform and device name as `--platform` and `--device`. A
+  `startSurface` for any other app, or one that isn't an opening step, runs as usual.
+  - **The window:** the opening run marks it ✓ and goes on from the step after it, so a test that
+    starts `startSurface`, `find` opens on "Opened the test. Paused before step 2."
+  - **The terminal** (`--yes`, `--no-editor`): the run to the end skips it.
+  - **`--stdio`:** nothing runs on open, but when the test starts with such a step, `steps`
+    already shows it passed and the step after it as next: `"next":1,"results":{"0":"pass"}`.
+    `run` and `step` go on from there. `ready` carries no run state, so it's unchanged. A
+    matching opening step after another opening step, such as after a `goTo`, is marked passed
+    when the run reaches it.
 - The window lists the chosen test's steps. The spec's other tests are kept, and saved as they
   were read.
 - **Opening steps run on open.** When the chosen test starts with `goTo` or `startSurface` steps,
@@ -174,7 +189,7 @@ operations:
 | `{"op":"breakpoints","set":[2,5]}` | Replaces the breakpoints. Returns them. |
 | `{"op":"edit","index":2,"step":{…}}` | Replaces a step. |
 | `{"op":"remove","index":2}` | Deletes a step. |
-| `{"op":"start","surface":{…},"add":false}` | Starts the surface without keeping its `startSurface` step, as `--app` does with `--input`. Without `"add":false`, the step is kept, as today. |
+| `{"op":"start","surface":{…},"add":false}` | Starts the surface without keeping its `startSurface` step, as `--app` does with `--input`. Without `"add":false`, the step is kept, as today. From then on, an opening `startSurface` step that starts the same surface counts as already run (see "What opens"): `steps` shows it passed, and `run` and `step` don't run it. |
 | `{"op":"do","step":{…},"at":3}` | As today. A kept step goes to `at`, or else to the insertion point (agents have no open step, so during a run it's before the next step, and otherwise at the end). Returns its `index`. |
 | `{"op":"steps"}` | As today, plus `test`, `next`, `breakpoints`, and `results`. |
 | `{"op":"save"}` | As today. Writes the whole spec to `--output`, which defaults to `--input`. |
@@ -297,7 +312,12 @@ Couldn't start recording: `--test` needs `--input`.                 exit 2
   `cli/inspect-window.spec.json`: an opening `goTo` that runs and pauses, Continue to a breakpoint,
   Step, recording while paused, a failure, the "Which test?" chooser on YAML, and Save writing the
   whole spec back. `--input` with `--app` runs in the terminal on Windows, macOS, iOS, and Android,
-  and in the window on Windows, each `runOn`-gated like its `inspect --app` fixture.
+  and in the window on Windows, each `runOn`-gated like its `inspect --app` fixture. Each opened
+  test starts with its own `startSurface` for the app, which counts as already run.
+- `test/recorder-command.test.js`, `test/inspect-session.test.js`, and
+  `test/inspect-run-control.test.js`: an opening `startSurface` for the `--app` surface is skipped
+  in the terminal and over `--stdio`, and handed to the window as already run. One for another app
+  still runs.
 - Docs: "Record a test" uses `inspect`, and gains "Open, run, and extend a test" for `--input`,
   `--test`, run control, and the insertion point. The CLI reference is regenerated, and the agent
   protocol in `--help` lists the new operations.
