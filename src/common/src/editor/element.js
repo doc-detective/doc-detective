@@ -260,6 +260,10 @@ class TestEditor extends HTMLElement {
   }
 
   #changed() {
+    if (this.localName === "dd-step-form") {
+      const step = structuredClone(this.#spec.tests[0].steps[0]);
+      return this.dispatchEvent(new CustomEvent("change", { detail: { step, valid: validateWith(validators.step_v3, step).valid } }));
+    }
     this.dispatchEvent(new CustomEvent("change", { detail: { spec: this.spec, valid: this.validate().valid } }));
   }
 
@@ -284,8 +288,23 @@ class TestEditor extends HTMLElement {
 
   #render() {
     this.#live = null;
+    if (this.localName === "dd-step-form") return this.#renderForm();
     const tests = this.#spec.tests || [];
     this.#tests.replaceChildren(...tests.map((t, ti) => this.#renderTest(t, ti, tests.length > 1)));
+  }
+
+  /** <dd-step-form>: the open step's body alone, for the first step of the first test. */
+  #renderForm() {
+    const test = this.#spec.tests[0];
+    const step = test.steps[0];
+    if (!step) return this.#tests.replaceChildren();
+    const ctx = { step, ti: 0, si: 0, fields: new Map(), stepErrors: h("div", { class: "error", role: "alert" }) };
+    this.#tests.replaceChildren(this.#renderBody(test, ctx));
+    // #edited refreshes a row's summary and badge; the form has none to show.
+    const summary = h("span");
+    h("div", {}, summary);
+    this.#live = { test, si: 0, ctx, summary, badge: h("span") };
+    this.#showErrors(ctx, validateWith(validators.step_v3, step).errors);
   }
 
   #renderTest(test, ti, many) {
@@ -875,5 +894,21 @@ class ActionPicker extends HTMLElement {
   }
 }
 
+/**
+ * <dd-step-form>: one step's fields, as an open step shows them in
+ * <dd-test-editor> (ADR 01282). Set and read `step`; `change` carries
+ * `{ step, valid }`, and `pickrequest` works as in the editor.
+ */
+class StepForm extends TestEditor {
+  get step() {
+    return this.spec.tests[0].steps[0];
+  }
+
+  set step(value) {
+    this.spec = { tests: [{ steps: value ? [value] : [] }] };
+  }
+}
+
+if (!customElements.get("dd-step-form")) customElements.define("dd-step-form", StepForm);
 if (!customElements.get("dd-action-picker")) customElements.define("dd-action-picker", ActionPicker);
 if (!customElements.get("dd-test-editor")) customElements.define("dd-test-editor", TestEditor);

@@ -379,5 +379,54 @@ describe("test editor end to end", function () {
       await cleanup();
     }
   });
+
+  it("edits one step in <dd-step-form> (ADR 01282)", async function () {
+    const { runner, cleanup } = await getRunner({ headless: true });
+    const inForm = (fn, ...args) =>
+      runner.execute(
+        (src, args) => {
+          const el = document.querySelector("dd-step-form");
+          return new Function("el", "root", "args", `return (${src})(el, root, args)`)(el, el.shadowRoot, args);
+        },
+        fn.toString(),
+        args
+      );
+    try {
+      await runner.url(`${base}/`);
+      await runner.waitUntil(() => runner.execute(() => !!customElements.get("dd-step-form")));
+      await runner.execute(() => {
+        const el = document.createElement("dd-step-form");
+        window.formChanges = [];
+        el.addEventListener("change", (e) => window.formChanges.push(e.detail));
+        document.body.append(el);
+        el.step = { annotate: { add: [{ outline: "#save" }] } };
+      });
+      // The step's body only: Fields and JSON tabs, the fields, More options; no rows or + Add a step.
+      const shape = await inForm((el, root) => ({
+        tabs: [...root.querySelectorAll("[role=tab]")].map((t) => t.textContent),
+        rows: root.querySelectorAll("li.step, .add-step, .desc-label").length,
+        types: [...root.querySelectorAll(".switch[aria-label='Type'] input")].map((r) => r.nextSibling.textContent),
+        more: !!root.querySelector("details summary"),
+      }));
+      assert.deepEqual(shape, { tabs: ["Fields", "JSON"], rows: 0, types: ["outline", "arrow", "badge", "callout", "blur", "text"], more: true });
+
+      // Edits change `step` and fire `change` with the step and whether it's valid.
+      await inForm((el, root) => [...root.querySelectorAll(".switch[aria-label='Type'] input")].find((r) => r.nextSibling.textContent === "arrow").click());
+      assert.deepEqual(await inForm((el) => el.step), { annotate: { add: [{ arrow: "#save" }] } });
+      assert.deepEqual(await runner.execute(() => window.formChanges.at(-1)), { step: { annotate: { add: [{ arrow: "#save" }] } }, valid: true });
+      await inForm((el, root) => [...root.querySelectorAll("[role=tab]")].find((t) => t.textContent === "JSON").click());
+      await inForm((el, root) => {
+        const area = root.querySelector("textarea");
+        area.value = JSON.stringify({ annotate: { add: [{ arrow: "#save", duration: -1 }] } });
+        area.dispatchEvent(new Event("input"));
+      });
+      assert.equal(await runner.execute(() => window.formChanges.at(-1).valid), false);
+      // `step` returns a copy, and setting it redraws.
+      await inForm((el) => { el.step.click = 1; el.step = { click: "Save" }; });
+      assert.deepEqual(await inForm((el) => el.step), { click: "Save" });
+    } finally {
+      await cleanup();
+    }
+  });
 });
 
