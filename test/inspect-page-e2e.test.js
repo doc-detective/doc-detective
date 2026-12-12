@@ -97,6 +97,33 @@ describe("describePage end to end", function () {
     }
   });
 
+  // ADR 01286: a file:// URL opens, and the test starts with its `goTo`.
+  it("opens a file:// URL and keeps it as the test's `goTo`", async function () {
+    const fs = await import("node:fs");
+    const os = await import("node:os");
+    const path = await import("node:path");
+    const { pathToFileURL } = await import("node:url");
+    const { createEngine } = await import("../dist/recorder/inspect/engine.js");
+    const { createInspectSession } = await import("../dist/recorder/inspect/session.js");
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "dd-inspect-file-"));
+    const file = path.join(dir, "page.html");
+    fs.writeFileSync(file, "<!doctype html><body><h1>Local page</h1></body>");
+    const url = pathToFileURL(file).href;
+    const engine = await createEngine({ headless: true });
+    const session = createInspectSession({ engine, output: "unused.spec.json" });
+    try {
+      const opened = await session.open(url);
+      assert.equal(opened.ok, true, JSON.stringify(opened));
+      const steps = await session.handle({ op: "steps" });
+      assert.deepEqual(steps.result.tests[0].steps, [{ goTo: url }]);
+      const found = await session.handle({ op: "query", elementText: "Local page" });
+      assert.equal(found.result.length, 1, JSON.stringify(found));
+    } finally {
+      await session.handle({ op: "close" });
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   // Appium logs every command. Unread, its output fills the pipe and Appium
   // stops answering, a hundred or so commands in.
   it("keeps answering after hundreds of WebDriver commands", async function () {

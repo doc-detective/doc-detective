@@ -1716,6 +1716,34 @@ import { schemas } from "../dist/index.js";
       });
     });
 
+    describe("file:// URLs (ADR 01286)", function () {
+      const step = (object) => validate({ schemaKey: "step_v3", object });
+
+      for (const url of ["file:///C:/docs/page.html", "file:///home/me/page.html", "file://server/share/page.html"]) {
+        it(`goTo accepts ${url} as a string and as the object's url`, function () {
+          expect(step({ goTo: url }).valid, step({ goTo: url }).errors).to.be.true;
+          const result = step({ goTo: { url, params: { lang: "en" } } });
+          expect(result.valid, result.errors).to.be.true;
+          expect(result.object.goTo.url).to.equal(url);
+        });
+      }
+
+      it("checkLink and httpRequest refuse a file:// URL", function () {
+        const url = "file:///C:/docs/page.html";
+        expect(step({ checkLink: url }).valid).to.be.false;
+        expect(step({ checkLink: { url } }).valid).to.be.false;
+        expect(step({ httpRequest: url }).valid).to.be.false;
+        expect(step({ httpRequest: { url } }).valid).to.be.false;
+      });
+
+      for (const url of ["file:docs/page.html", "file:/docs/page.html", "//example.com", "example.com"]) {
+        it(`goTo refuses ${url}`, function () {
+          expect(step({ goTo: url }).valid).to.be.false;
+          expect(step({ goTo: { url } }).valid).to.be.false;
+        });
+      }
+    });
+
     describe("checkLink timeout", function () {
       it("should accept a positive integer timeout", function () {
         const result = validate({
