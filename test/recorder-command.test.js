@@ -820,6 +820,14 @@ describe("inspect command", function () {
       assert.match(out, /doc-detective inspect https:\/\/example\.com --stdio -o example\.spec\.json/);
       assert.match(out, /doc-detective inspect --stdio\r?\n/);
       assert.doesNotMatch(out, /record --stdio|doc-detective record/);
+      // ADR 01284: every run-control operation, `ready`'s tests, and an --input example.
+      for (const op of ["use", "run", "step", "seek", "breakpoints", "edit", "remove"]) assert.match(out, new RegExp(`\\{"op":"${op}"`), op);
+      assert.match(out, /\{"op":"run","to":\d+\}/);
+      assert.match(out, /"at":\d+/);
+      assert.match(out, /\{"event":"ready","tests":\[/);
+      assert.match(out, /doc-detective inspect --input checkout\.spec\.json --stdio/);
+      assert.match(out, /-i, --input <file>/);
+      assert.match(out, /-t, --test <testId>/);
     });
   });
 
