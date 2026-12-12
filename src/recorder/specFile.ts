@@ -1,0 +1,93 @@
+// Opening and saving a spec for `inspect --input` (ADR 01284). Errors carry the
+// exit code the command returns: 2 for a usage problem, 1 for a file problem.
+import fs from "node:fs";
+import path from "node:path";
+import YAML from "yaml";
+import { validate } from "../common/src/validate.js";
+import { toEditorErrors } from "../common/src/editor/model.js";
+
+export type SpecFormat = "json" | "yaml";
+
+export interface OpenedSpec {
+  spec: any;
+  format: SpecFormat;
+  /** The file's absolute path. */
+  path: string;
+}
+
+export interface TestChoice {
+  index: number;
+  testId?: string;
+  label: string;
+  description?: string;
+  steps: number;
+}
+
+const problem = (message: string, exitCode: 1 | 2) => Object.assign(new Error(message), { exitCode });
+
+export function formatOf(file: string): SpecFormat | null {
+  const ext = path.extname(file).toLowerCase();
+  return ext === ".json" ? "json" : ext === ".yaml" || ext === ".yml" ? "yaml" : null;
+}
+
+/** Reads and validates a spec file. The spec comes back as written, without defaults added. */
+export function readSpecFile(file: string): OpenedSpec {
+  const abs = path.resolve(file);
+  const opening = `Couldn't open \`${abs}\``;
+  const format = formatOf(abs);
+  if (!format) throw problem(`${opening}: \`--input\` takes a spec file (.json, .yaml, or .yml).`, 2);
+  if (!fs.existsSync(abs)) throw problem(`${opening}: the file doesn't exist.`, 1);
+  const text = fs.readFileSync(abs, "utf8");
+  let spec: any;
+  try {
+    spec = format === "json" ? JSON.parse(text) : YAML.parse(text);
+  } catch {
+    throw problem(`${opening}: it isn't valid ${format === "json" ? "JSON" : "YAML"}.`, 1);
+  }
+  const checked = validate({ schemaKey: "spec_v3", object: structuredClone(spec ?? {}), structuredErrors: true } as any) as any;
+  if (!checked.valid) {
+    const [first] = toEditorErrors(checked.errorObjects || []);
+    const why = first ? first.message.replace(/\.?$/, ".") : "It doesn't match the spec schema.";
+    throw problem(`${opening}: it isn't a valid spec. ${why}`, 1);
+  }
+  return { spec, format, path: abs };
+}
+
+/** Each test, named by its `testId`, or "Test N" when it has none. */
+export function testChoices(spec: any): TestChoice[] {
+  return (spec.tests || []).map((t: any, index: number) => ({
+    index,
+    ...(t.testId ? { testId: t.testId } : {}),
+    label: t.testId || `Test ${index + 1}`,
+    ...(t.description ? { description: t.description } : {}),
+    steps: (t.steps || []).length,
+  }));
+}
+
+const named = (spec: any) => testChoices(spec).map((c) => (c.testId ? `\`${c.testId}\`` : c.label)).join(", ");
+
+/** The test `--test` names, the only test, or null when the person has to choose among several. */
+export function chooseTest(spec: any, file: string, testId?: string): number | null {
+  const tests = spec.tests || [];
+  if (testId !== undefined) {
+    const index = tests.findIndex((t: any) => t.testId === testId);
+    if (index < 0) throw problem(`Couldn't find test \`${testId}\` in \`${file}\`. Its tests are ${named(spec)}.`, 2);
+    return index;
+  }
+  return tests.length === 1 ? 0 : null;
+}
+
+/** The usage error for several tests, no `--test`, and no window or terminal to ask in. */
+export function severalTests(spec: any, file: string): string {
+  return `Couldn't choose a test: \`${file}\` has ${(spec.tests || []).length}. Pick one with \`--test\`: ${named(spec)}.`;
+}
+
+/**
+ * Writes the whole spec as YAML for a `.yaml` or `.yml` file, else as JSON. YAML comments in the
+ * original aren't kept. Unless `overwrite`, a file that exists is never replaced: it rejects with EEXIST.
+ */
+export async function writeSpecFile(file: string, spec: any, { overwrite = false }: { overwrite?: boolean } = {}): Promise<void> {
+  await fs.promises.mkdir(path.dirname(file), { recursive: true });
+  const text = formatOf(file) === "yaml" ? YAML.stringify(spec) : JSON.stringify(spec, null, 2) + "\n";
+  await fs.promises.writeFile(file, text, { flag: overwrite ? "w" : "wx" });
+}

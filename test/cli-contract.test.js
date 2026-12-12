@@ -1099,21 +1099,21 @@ describe("CLI contract", function () {
       }
     });
 
-    it("teaches an agent every `record --stdio` op, within 80 columns", async function () {
+    it("teaches an agent every `inspect --stdio` op, within 80 columns", async function () {
       // The ops come from the session's own refusal, so the help can't drift from them.
       const { createInspectSession } = await import("../dist/recorder/inspect/session.js");
       const { message } = await createInspectSession({ engine: {}, output: "x" }).handle({ op: "nope" });
       const ops = [...message.split("Use ")[1].matchAll(/`(\w+)`/g)].map((m) => m[1]);
       expect(ops).to.include.members(["start", "do", "close"]);
-      const help = run(["record", "--help"]).stdout;
+      const help = run(["inspect", "--help"]).stdout;
       expect(help).to.include("Agent protocol (--stdio):");
       for (const op of ops) expect(help, op).to.include(`{"op":"${op}"`);
       for (const line of help.split("\n")) expect(line.length, line).to.be.at.most(80);
     });
 
-    it("has no `inspect` command (ADR 01281)", function () {
+    it("has no `record` command (ADR 01284)", function () {
       expect(run(["--help"]).stdout).to.not.match(/^\s+inspect/m);
-      expect(run(["record", "--help"]).stdout).to.not.include("inspect --stdio");
+      expect(run(["inspect", "--help"]).stdout).to.not.include("record --stdio");
     });
 
     it("lists the support path in top-level help", function () {
@@ -1149,20 +1149,20 @@ describe("CLI contract", function () {
       expect(r.stderr).to.include("Did you mean install?");
     });
 
-    it("points `inspect` at `record` (ADR 01281)", function () {
+    it("points `record` at `inspect` (ADR 01284)", function () {
       // With `--stdio` too, which the root doesn't know: the command is the problem, not the flag.
-      for (const args of [["inspect", "https://example.com"], ["inspect", "https://example.com", "--stdio"]]) {
+      for (const args of [["record", "https://example.com"], ["record", "https://example.com", "--stdio"]]) {
         const r = run(args);
         expect(r.status, args.join(" ")).to.equal(2);
-        expect(r.stderr.split(/\r?\n/)[0], args.join(" ")).to.equal("error: unknown command 'inspect'. (Did you mean record?)");
+        expect(r.stderr.split(/\r?\n/)[0], args.join(" ")).to.equal("error: unknown command 'record'. (Did you mean inspect?)");
       }
     });
 
     for (const [args, line] of [
-      [["record"], "Couldn't start recording: give a URL or `--app`, or use `--stdio`."],
-      [["record", "https://example.com", "--stdio", "--yes"], "Couldn't start recording: `--stdio` can't be used with `--yes`."],
-      [["record", "--stdio", "--replay"], "Couldn't start recording: `--stdio` can't be used with `--replay`."],
-      [["record", "--stdio", "--no-editor"], "Couldn't start recording: `--stdio` can't be used with `--no-editor`."],
+      [["inspect"], "Couldn't start recording: give a URL or `--app`, or use `--stdio`."],
+      [["inspect", "https://example.com", "--stdio", "--yes"], "Couldn't start recording: `--stdio` can't be used with `--yes`."],
+      [["inspect", "--stdio", "--replay"], "Couldn't start recording: `--stdio` can't be used with `--replay`."],
+      [["inspect", "--stdio", "--no-editor"], "Couldn't start recording: `--stdio` can't be used with `--no-editor`."],
     ])
       it(`exits 2 for \`${args.join(" ")}\` (ADR 01281)`, function () {
         const r = run(args);

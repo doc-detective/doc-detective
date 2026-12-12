@@ -1,4 +1,4 @@
-// `doc-detective record --app` through the real CLI (ADR 01272, 01282), run by
+// `doc-detective inspect --app` through the real CLI (ADR 01272, 01282), run by
 // cli/record-app.spec.json and apps-ios/record-ios.spec.json.
 //
 //   node test/core-artifacts/cli/record-app.cjs <case>
@@ -30,10 +30,10 @@ const cli = (args) => {
 const UNSUPPORTED =
   "Couldn't start recording: recording an app works on Windows, macOS, Android emulators, and iOS simulators.";
 
-// Starts `record` with these arguments and resolves once it prints its Recording line.
+// Starts `inspect` with these arguments and resolves once it prints its Recording line.
 function startRecording(args) {
   const traceFile = path.join(dir, "trace.jsonl");
-  const child = spawn(process.execPath, [bin, "record", ...args, "--yes", "-o", output], {
+  const child = spawn(process.execPath, [bin, "inspect", ...args, "--yes", "-o", output], {
     cwd: dir,
     env: { ...process.env, DOC_DETECTIVE_RECORDER_TRACE: traceFile },
   });
@@ -48,7 +48,7 @@ function startRecording(args) {
       io.stderr += c;
       if (/^Recording\./m.test(io.stderr)) clearTimeout(timer), resolve();
     });
-    child.on("exit", () => reject(new Error(`record exited early: ${io.stderr}`)));
+    child.on("exit", () => reject(new Error(`inspect exited early: ${io.stderr}`)));
   });
   const exited = new Promise((resolve) => child.on("exit", (code) => resolve(code)));
   return { child, io, recording, exited };
@@ -86,7 +86,7 @@ const cases = {
     const since = Date.now();
     // The recorder's trace (see record.ts), printed when a check fails.
     const traceFile = path.join(dir, "trace.jsonl");
-    const child = spawn(process.execPath, [bin, "record", "--app", charmap, "--yes", "-o", output], {
+    const child = spawn(process.execPath, [bin, "inspect", "--app", charmap, "--yes", "-o", output], {
       cwd: dir,
       env: { ...process.env, DOC_DETECTIVE_RECORDER_TRACE: traceFile },
     });
@@ -102,7 +102,7 @@ const cases = {
         stderr += c;
         if (/^Recording\./m.test(stderr)) clearTimeout(timer), resolve();
       });
-      child.on("exit", () => reject(new Error(`record exited early: ${stderr}`)));
+      child.on("exit", () => reject(new Error(`inspect exited early: ${stderr}`)));
     });
     const exited = new Promise((resolve) => child.on("exit", (code) => resolve(code)));
     try {
@@ -140,6 +140,8 @@ const cases = {
     // Select put "!" in the field before the typing, so the step clears that one character first.
     const keys = [].concat(typed?.type?.keys);
     check(keys[0] === "$DELETE$" && keys[1] === "$BACKSPACE$" && /^!abc$/.test(keys[2]), `the type step clears the field's "!" first (${JSON.stringify(keys)})`);
+    // ADR 01283: the script's Enter folds into the step, and replay presses it.
+    check(keys[3] === "$ENTER$" && keys.length === 4, `the type step ends in the Enter the script pressed (${JSON.stringify(keys)})`);
     check(!/\r/.test(JSON.stringify(steps)), "no trailing CR in typed text");
     const replay = cli(["run", output]);
     check(replay.status === 0, `the saved spec replays and passes (exit ${replay.status})`);
@@ -155,15 +157,16 @@ const cases = {
       return;
     }
     check(/^Recording\. Use the app, then press Enter here or close the app to stop\.$/m.test(session.io.stderr), "the --yes prompt");
-    check(act("textedit", "Hello"), "clicked and typed in the recorded TextEdit");
+    check(act("textedit", "Hello\n"), "clicked, typed, and pressed Return in the recorded TextEdit");
     const spec = await stopRecording(session);
     if (!spec) return;
     const test = spec.tests[0];
     check(test.steps[0]?.startSurface?.app === "com.apple.TextEdit", "first step starts TextEdit");
     check(test.runOn === undefined, "no runOn, as on Windows");
     const typed = test.steps.find((s) => s.type);
-    check(!!typed && [].concat(typed.type.keys).some((k) => /Hello$/.test(k)), "the typing is one type step ending in Hello");
-    check(!/\$ENTER\$/.test(JSON.stringify(test.steps)), "no key tokens, which Mac2 can't press");
+    const keys = [].concat(typed?.type?.keys);
+    // ADR 01283: Return folds into the step as $ENTER$, and replay presses it.
+    check(JSON.stringify(keys.slice(-2)) === JSON.stringify(["Hello", "$ENTER$"]), `the typing is one type step ending in Hello and $ENTER$ (${JSON.stringify(keys)})`);
     const replay = cli(["run", output]);
     check(replay.status === 0, `the saved spec replays and passes (exit ${replay.status})`);
   },
@@ -194,25 +197,25 @@ const cases = {
   },
   // Linux: --app without --platform android is a usage error.
   unsupported() {
-    const run = cli(["record", "--app", "com.example.notes", "-o", output, "--yes"]);
+    const run = cli(["inspect", "--app", "com.example.notes", "-o", output, "--yes"]);
     check(run.status === 2, `exit code 2 (got ${run.status})`);
     check(run.stderr.trim() === UNSUPPORTED, "says which hosts record apps");
     check(!fs.existsSync(output), "nothing saved");
   },
   // Every host: the usage errors.
   usage() {
-    const bare = cli(["record"]);
-    check(bare.status === 2 && bare.stderr.trim() === "Couldn't start recording: give a URL or `--app`, or use `--stdio`.", "bare record");
-    const device = cli(["record", "http://localhost:8092/", "--device", "Pixel_8"]);
+    const bare = cli(["inspect"]);
+    check(bare.status === 2 && bare.stderr.trim() === "Couldn't start recording: give a URL or `--app`, or use `--stdio`.", "bare inspect");
+    const device = cli(["inspect", "http://localhost:8092/", "--device", "Pixel_8"]);
     check(device.status === 2 && device.stderr.trim() === "Couldn't start recording: `--device` and `--platform` need `--app`.", "--device without --app");
     // On macOS, --platform ios records, so only other hosts refuse it.
     if (process.platform !== "darwin") {
-      const ios = cli(["record", "--app", "com.example.notes", "--platform", "ios"]);
+      const ios = cli(["inspect", "--app", "com.example.notes", "--platform", "ios"]);
       check(ios.status === 2 && ios.stderr.trim() === UNSUPPORTED, "--platform ios");
     }
-    const web = cli(["record", "--app", "x", "--platform", "web"]);
+    const web = cli(["inspect", "--app", "x", "--platform", "web"]);
     check(web.status === 2 && /argument 'web' is invalid\. Allowed choices are android, ios\./.test(web.stderr), "--platform web");
-    const stdio = cli(["record", "--device", "Pixel_8", "--stdio"]);
+    const stdio = cli(["inspect", "--device", "Pixel_8", "--stdio"]);
     check(stdio.status === 2 && stdio.stderr.trim() === "Couldn't start recording: `--device` and `--platform` need `--app`.", "--stdio --device without --app");
   },
 };

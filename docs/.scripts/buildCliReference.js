@@ -322,7 +322,7 @@ function buildPage(data) {
     "npx doc-detective [command] [options]",
     "```",
     "",
-    "A bare invocation with no command runs tests; the available commands are `run`, `audit`, `install`, `validate`, `merge`, `record`, `lsp`, `debug`, and `help`. Use `--version` to print the installed version, and `--help` or `-h` to print usage. For one command's usage, add `--help` after it or name it after `help`, including nested commands (for example, `npx doc-detective help install browsers`). The CLI is strict: unknown flags cause an error instead of being ignored.",
+    "A bare invocation with no command runs tests; the available commands are `run`, `audit`, `install`, `validate`, `merge`, `inspect`, `lsp`, `debug`, and `help`. Use `--version` to print the installed version, and `--help` or `-h` to print usage. For one command's usage, add `--help` after it or name it after `help`, including nested commands (for example, `npx doc-detective help install browsers`). The CLI is strict: unknown flags cause an error instead of being ignored.",
     ""
   );
 
@@ -460,15 +460,15 @@ function buildPage(data) {
     ""
   );
 
-  // record.
+  // inspect.
   parts.push(
-    "### record",
+    "### inspect",
     "",
     record.describe
       ? escapeMdxBraces(record.describe)
       : "Record clicks and typing on a web page in Chrome, and save them as a test.",
     "",
-    "Opens the page in Chrome. Interactive runs open the Recorder window beside it, where you edit the steps, add more in its Inspect tab, and save. Press Enter in the terminal, or close the page window, to stop and save. With `--no-editor`, interactive runs show a checklist of the recorded steps to keep instead. `--yes` or `--no-input` saves them all with no review. With `--stdio`, no window opens and Chrome runs headless: an agent builds the test step by step, sending one JSON request per line on stdin and reading one JSON reply per line on stdout. Only steps that pass join the test, and `--app` then takes any app `startSurface` starts. `record --help` lists the protocol's requests. For the full workflow, see [Record a test](/docs/get-started/record-a-test).",
+    "Opens the page in Chrome. Interactive runs open the Recorder window beside it, where you edit the steps, add more by picking elements, run or step through the test, and save. With `--input`, it opens a spec's test instead, runs the test's opening `goTo` or `startSurface` steps, and saves the whole spec back to the file, or to `--output`. Without the window, the test runs to the end before recording starts. Press Enter in the terminal, or close the page window, to stop and save. With `--no-editor`, interactive runs show a checklist of the recorded steps to keep instead. `--yes` or `--no-input` saves them all with no review. With `--stdio`, no window opens and Chrome runs headless: an agent builds the test step by step, sending one JSON request per line on stdin and reading one JSON reply per line on stdout. Only steps that pass join the test, and `--app` then takes any app `startSurface` starts. `inspect --help` lists the protocol's requests. For the full workflow, see [Record a test](/docs/get-started/record-a-test).",
     ""
   );
   if (record.options.length > 0) {
@@ -476,8 +476,8 @@ function buildPage(data) {
   }
   parts.push(
     "```bash",
-    "npx doc-detective record https://example.com --output sign-in.spec.json",
-    "npx doc-detective record https://example.com --stdio --output example.spec.json",
+    "npx doc-detective inspect https://example.com --output sign-in.spec.json",
+    "npx doc-detective inspect https://example.com --stdio --output example.spec.json",
     "```",
     ""
   );
@@ -678,10 +678,10 @@ async function main() {
     options: readOptions(debugCommand, { except: runFlagNames }),
   };
 
-  const recordCommand = subcommand(program, "record");
+  const recordCommand = subcommand(program, "inspect");
   const record = {
     describe: prose(recordCommand.description()),
-    // `record --output` is its own flag (the spec file), not the run flag, so
+    // `inspect --output` is its own flag (the spec file), not the run flag, so
     // only the global flags, documented once above, are left out.
     options: readOptions(recordCommand, {
       except: new Set(

@@ -1,5 +1,5 @@
 // Generate the extension's recorder and side panel from the compiled CLI
-// recorder modules, so the extension and `doc-detective record` share one
+// recorder modules, so the extension and `doc-detective inspect` share one
 // implementation (ADRs 01278, 01270). Run `npm run build` first.
 import fs from "node:fs";
 import path from "node:path";
