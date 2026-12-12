@@ -183,7 +183,7 @@ export function addRunOptions(command: Command): Command {
       grouped(
         RUN_GROUP,
         "--shard <index/total>",
-        "Run one slice of the specs, like 2/4, to split a run across machines"
+        "Run one slice of the specs, like 2/4, to split a run across machines, then join the slices with doc-detective merge"
       ).argParser(parseShardArg)
     );
   addBooleanPair(
