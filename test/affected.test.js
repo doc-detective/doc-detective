@@ -13,6 +13,7 @@ import {
   loadCitations,
   selectAffected,
   findChanges,
+  uncitedSpecs,
 } from "../dist/core/affected.js";
 
 const root = path.resolve("/repo");
@@ -610,5 +611,82 @@ describe("affected: edge cases from review (ADR 01277)", function () {
       const results = await run(config, { resolvedTests: plan });
       assert.equal(results.affected.all, "config");
     });
+  });
+});
+
+describe("affected: uncitedSpecs (ADR 01277)", function () {
+  const spec = (id, steps, extra = {}) => ({ specId: id, contentPath: abs(`docs/${id}.md`), tests: [{ steps }], ...extra });
+  const none = () => [];
+
+  it("lists specs that run commands or reach your app from a page with no citation", function () {
+    const specs = [
+      spec("shell", [{ runShell: "npm test" }]),
+      spec("local", [{ goTo: "http://localhost:3000/signup" }]),
+      spec("relative", [{ httpRequest: { url: "/api/users" } }]),
+      spec("variable", [{ goTo: "$BASE_URL/signup" }]),
+      spec("origin", [{ checkLink: "https://app.example.com/pricing" }]),
+      spec("external", [{ checkLink: "https://www.wikipedia.org" }, { goTo: { url: "https://example.org" } }]),
+      spec("waits", [{ wait: 1 }]),
+      spec("setup", [{ runShell: "seed" }], { _phase: "beforeAll" }),
+    ];
+    const out = uncitedSpecs(specs, { citationsFor: none, origin: "https://app.example.com" });
+    assert.deepEqual(
+      out.map((u) => [u.specId, u.reaches]),
+      [["shell", ["runShell"]], ["local", ["goTo"]], ["relative", ["httpRequest"]], ["variable", ["goTo"]], ["origin", ["checkLink"]]]
+    );
+    assert.equal(out[0].page, abs("docs/shell.md"));
+  });
+
+  it("leaves out a page with any citation, encrypted included, and reads resolved contexts", function () {
+    const specs = [
+      spec("cited", [{ runShell: "x" }]),
+      spec("secret", [{ runShell: "x" }]),
+      { specId: "resolved", contentPath: abs("docs/resolved.md"), tests: [{ contexts: [{ steps: [{ runCode: { language: "js", code: "1" } }] }] }] },
+    ];
+    const cites = { [abs("docs/cited.md")]: [{ file: abs("src/a.ts"), range: null }], [abs("docs/secret.md")]: [{ encrypted: true }] };
+    const out = uncitedSpecs(specs, { citationsFor: (p) => cites[p] ?? [] });
+    assert.deepEqual(out.map((u) => u.specId), ["resolved"]);
+  });
+
+  it("marks the specs a change touched", function () {
+    const specs = [spec("old", [{ runShell: "x" }]), spec("new", [{ runShell: "x" }])];
+    const changed = new Map([[abs("docs/new.md"), null]]);
+    const out = uncitedSpecs(specs, { citationsFor: none, changed });
+    assert.deepEqual(out.map((u) => [u.specId, u.changed]), [["old", false], ["new", true]]);
+  });
+});
+
+describe("affected: uncited specs in a run (ADR 01277)", function () {
+  this.timeout(60000);
+  let dir;
+  let cwd;
+  before(function () {
+    cwd = process.cwd();
+    dir = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), "dd-affected-uncited-")));
+    const git = (...args) => execFileSync("git", args, { cwd: dir, encoding: "utf8" });
+    git("init", "-q", "-b", "main");
+    git("config", "user.email", "t@example.com");
+    git("config", "user.name", "t");
+    fs.writeFileSync(path.join(dir, "old.spec.json"), JSON.stringify({ specId: "old", tests: [{ steps: [{ runShell: "echo old" }] }] }));
+    git("add", ".");
+    git("commit", "-q", "-m", "base");
+    fs.writeFileSync(path.join(dir, "new.spec.json"), JSON.stringify({ specId: "new", tests: [{ steps: [{ runShell: "echo new" }] }] }));
+  });
+  after(function () {
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+
+  it("reports uncited specs in `affected.uncited` and warns with the fix", function () {
+    const cli = path.join(cwd, "bin", "doc-detective.js");
+    const out = spawnSync(process.execPath, [cli, "--changed", "main", "-o", "r.json"], { cwd: dir, encoding: "utf8", env: { ...process.env, NO_COLOR: "1" } });
+    const text = out.stdout + out.stderr;
+    assert.equal(out.status, 0, text);
+    const results = JSON.parse(fs.readFileSync(path.join(dir, "r.json"), "utf8"));
+    assert.deepEqual(
+      results.affected.uncited.map((u) => [u.specId, u.page, u.reaches, u.changed]).sort(),
+      [["new", "new.spec.json", ["runShell"], true], ["old", "old.spec.json", ["runShell"], false]]
+    );
+    assert.match(text, /2 specs run commands or reach your app from pages that cite no source code, so `changed` can't tell when that code changes: new\.spec\.json, old\.spec\.json\./);
+    assert.match(text, /https:\/\/docs\.doc-detective\.com\/docs\/ci\/citations/);
   });
 });

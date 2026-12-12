@@ -205,6 +205,18 @@
           }
         }
       ]
+    },
+    {
+      "testId": "uncited",
+      "description": "Specs that run commands from pages with no citation are listed in `affected.uncited`, marked by whether the change touched them, and named in a warning with the fix.",
+      "steps": [
+        {
+          "runShell": {
+            "command": "node test/core-artifacts/cli/affected.cjs uncited",
+            "workingDirectory": "../../.."
+          }
+        }
+      ]
     }
   ]
 }

@@ -17287,6 +17287,27 @@ export interface Report {
      * Main-phase specs in the filtered run before selection. `beforeAll` and `afterAll` specs aren't counted.
      */
     runSpecs: number;
+    /**
+     * Main-phase specs that run commands or reach your app, from pages that carry no citation, so a code change can't select them. A URL counts when it's relative, on localhost, on the config's `origin`, or built from a variable.
+     */
+    uncited?: {
+      /**
+       * The spec's ID.
+       */
+      specId: string;
+      /**
+       * The page or spec file to add a citation to, relative to the working directory, with `/` separators.
+       */
+      page: string;
+      /**
+       * The step types that reach outside the repository's files, such as `goTo` or `runShell`.
+       */
+      reaches: string[];
+      /**
+       * Whether this change touched the spec or a file it reads. A CI check can require citations on these.
+       */
+      changed: boolean;
+    }[];
   };
   /**
    * The slice of the run this report covers, when `shard` was set. Absent from an unsharded run. System-populated.

@@ -148849,6 +148849,41 @@
           "type": "integer",
           "minimum": 0,
           "description": "Main-phase specs in the filtered run before selection. `beforeAll` and `afterAll` specs aren't counted."
+        },
+        "uncited": {
+          "type": "array",
+          "description": "Main-phase specs that run commands or reach your app, from pages that carry no citation, so a code change can't select them. A URL counts when it's relative, on localhost, on the config's `origin`, or built from a variable.",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "specId",
+              "page",
+              "reaches",
+              "changed"
+            ],
+            "properties": {
+              "specId": {
+                "type": "string",
+                "description": "The spec's ID."
+              },
+              "page": {
+                "type": "string",
+                "description": "The page or spec file to add a citation to, relative to the working directory, with `/` separators."
+              },
+              "reaches": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "The step types that reach outside the repository's files, such as `goTo` or `runShell`."
+              },
+              "changed": {
+                "type": "boolean",
+                "description": "Whether this change touched the spec or a file it reads. A CI check can require citations on these."
+              }
+            }
+          }
         }
       }
     },

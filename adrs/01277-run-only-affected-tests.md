@@ -167,6 +167,24 @@ minutes. It can replace G later behind the same interface.
    all apply the same selection. A dry run reports the `affected` object, so a CI planning step can
    read `affected.specs` before choosing a shard count.
 
+10. **Point out the specs selection can't see.** A spec is *uncited* when its page carries no
+    citation, yet it runs a command (`runShell`, `runCode`, `startSurface`) or opens one of your
+    app's URLs (`goTo`, `httpRequest`, `checkLink`). A URL is your app's when it's relative, on
+    `localhost`, on the config's `origin`, or built from a variable. An outside site isn't code
+    you can cite, so it doesn't count. Two places report uncited specs, and both name the fix and
+    link to the citations page:
+    * A run with `changed` or `related` warns once and lists them in `affected.uncited`. Each entry
+      says whether this change touched the spec, so CI can require citations on new tests while
+      existing ones only warn.
+    * `doc-detective audit` counts them in a **Citations** summary row and lists them under
+      **Specs without citations**, before its coverage guidance. With `--json`, they're in
+      `citations`. This adds to [ADR 01213](01213-static-coverage-audit.md)'s report. It
+      still never exits `1`.
+
+    The goal is a workflow where new tests carry citations, pull requests run with `--changed`,
+    and a nightly full run catches what citations miss. Agents read these messages, so each one
+    names the command that fixes it: `manni cite add <page>:<line> --source <file>:<lines>`.
+
 ### Interface
 
 #### Config
@@ -219,6 +237,7 @@ Those changes land in their own repos.
 | Not a git repository, or git missing | stderr | ``Warning: `changed` needs a git repository, and this isn't one. Running all specs.`` | per results |
 | Auto-detected base not in the clone | stderr | ``Warning: couldn't find `origin/main` to compare against. Fetch it, for example with `fetch-depth: 0`, to run only affected specs. Running all specs.`` | per results |
 | Encrypted citation sources | stderr | ``Warning: 2 pages cite encrypted sources, so their specs always run.`` | per results |
+| Uncited specs | stderr | ``Warning: 2 specs run commands or reach your app from pages that cite no source code, so `changed` can't tell when that code changes: docs/install.md, docs/signup.md. Cite the code each one exercises, for example with `manni cite add <page>:<line> --source <file>:<lines>`. See https://docs.doc-detective.com/docs/ci/citations.`` Lists five pages, then `and N more`. | per results |
 | A named ref, from the flag or config, doesn't resolve | stderr | ``Error: Couldn't start the run: `changed` is `nosuchref`, which isn't a commit, branch, or tag in this repository.`` | `2` |
 | Config `changed` or `related` malformed | stderr | The existing config-validation error. | `2` |
 
@@ -263,6 +282,7 @@ it.
 | `affected.all` | Why every spec ran, or `null` when selection narrowed the run. One of `"config"`, `"setup"`, or `"no-base"`. |
 | `affected.specs` | Main-phase specs selected. |
 | `affected.runSpecs` | Main-phase specs in the filtered run before selection. |
+| `affected.uncited` | Uncited specs (behavior 10). Each has `specId`, `page` (relative to the working directory, with `/` separators), `reaches` (the step types), and `changed` (whether this change touched the spec or a file it reads). Absent when the base couldn't be read. |
 
 With `--shard`, the `shard` object counts the selected specs. `shard.runKey` covers only the selected
 specs, so shards that disagree on the base produce different keys, and `doc-detective merge`
@@ -395,8 +415,10 @@ Yes. This adds two config keys, two flags, an Action input pair, and a results o
   procedures and screenshots from rotting*) links to it for citation-driven selection.
 * Pages: a P1 section on running only affected tests in pull requests, including the
   `fetch-depth: 0` requirement and the "full runs on the default branch" caveat. Reference rows
-  for `changed` and `related` in the config reference, and for both flags in the CLI reference. A
-  short section on citations as selection input, linking to manni's citation docs.
+  for `changed` and `related` in the config reference, and for both flags in the CLI reference.
+  A citations page, `docs/ci/citations`. It covers where citations live, what to cite, and how
+  `--changed` and `audit` report uncited specs. It also shows the rollout: `--changed` on pull
+  requests, a citation check on new tests, and a nightly full run. The audit page links to it.
 
 ## Pros and Cons of the Options
 

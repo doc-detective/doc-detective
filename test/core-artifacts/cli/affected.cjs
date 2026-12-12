@@ -249,6 +249,25 @@ const cases = {
     check(same(ids(plan), ["plain", "docs/secret.md"]), `dry-run: planned ${ids(plan)}`);
     check(plan?.affected?.specs === 2 && plan?.affected?.runSpecs === 7, `dry-run: affected is ${JSON.stringify(plan?.affected)}`);
   },
+  // Specs that run commands from pages with no citation are listed, marked by
+  // whether this change touched them, and named in a warning with the fix.
+  uncited() {
+    const dir = setup("uncited");
+    write(dir, { "docs/plain.spec.json": spec("plain", { description: "edited" }) });
+    const r = cli(dir, ["--changed", "main"]);
+    check(r.status === 0, `uncited: exited ${r.status}: ${r.out}`);
+    const uncited = (r.results?.affected?.uncited ?? []).map((u) => [u.specId, u.page, u.changed]).sort();
+    const expected = [
+      ["plain", "docs/plain.spec.json", true],
+      ["with-before", "docs/with-before.spec.json", false],
+      ["with-env", "docs/with-env.spec.json", false],
+    ];
+    check(JSON.stringify(uncited) === JSON.stringify(expected), `uncited: listed ${JSON.stringify(uncited)}`);
+    check(
+      /3 specs run commands or reach your app from pages that cite no source code, so `changed` can't tell when that code changes: docs\/plain\.spec\.json, docs\/with-before\.spec\.json, docs\/with-env\.spec\.json\. Cite the code each one exercises, for example with `manni cite add <page>:<line> --source <file>:<lines>`\./.test(r.out),
+      `uncited: no warning: ${r.out}`
+    );
+  },
 };
 
 const name = process.argv[2];

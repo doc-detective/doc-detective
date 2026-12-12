@@ -3,7 +3,7 @@ import { noteContextDone } from "./progress.js";
 import { maskDeep, registerExport } from "./masking.js";
 import { envFlag } from "../envFlag.js";
 import { diag } from "../cliOutput.js";
-import { findChanges, loadCitations, selectAffected } from "./affected.js";
+import { CITATIONS_DOCS, CITE_COMMAND, findChanges, loadCitations, selectAffected, uncitedSpecs } from "./affected.js";
 import { createInterruptHandler } from "./signals.js";
 import fs from "node:fs";
 // webdriverio is loaded lazily via loadHeavyDep at the driverStart() call
@@ -1539,6 +1539,10 @@ export type AffectedInfo = {
   all: null | "config" | "setup" | "no-base";
   specs: number;
   runSpecs: number;
+  // Specs `changed` can't see code changes for: they reach your app or run
+  // commands, from pages with no citation. `changed` marks the ones this
+  // change touched, so CI can require citations on new tests.
+  uncited?: { specId: string; page: string; reaches: string[]; changed: boolean }[];
 };
 export type AffectedResult = { specs: any[]; affected: AffectedInfo; empty: boolean };
 
@@ -1572,13 +1576,24 @@ function affectedSpecs(specs: any[], config: any, { configFiles = [] }: { config
     );
     return { specs, affected: { ...affected, all: "no-base" }, empty: false };
   }
-  const selection = selectAffected(specs, {
-    changed: found.files,
-    configPaths: configFiles,
-    citationsFor: loadCitations({ gitRoot: found.root ?? undefined }),
-  });
+  const citationsFor = loadCitations({ gitRoot: found.root ?? undefined });
+  const selection = selectAffected(specs, { changed: found.files, configPaths: configFiles, citationsFor });
   affected.all = selection.all;
   affected.specs = selection.mainCount;
+  const relative = (file: string) => path.relative(process.cwd(), file).split(path.sep).join("/");
+  const uncited = uncitedSpecs(specs, { citationsFor, origin: config?.origin, changed: found.files });
+  affected.uncited = uncited.map((u) => ({ ...u, page: relative(u.page), changed: u.changed === true }));
+  if (uncited.length > 0) {
+    const pages = [...new Set(affected.uncited.map((u) => u.page))].sort();
+    const shown = pages.slice(0, 5).join(", ") + (pages.length > 5 ? `, and ${pages.length - 5} more` : "");
+    const specsWord = uncited.length === 1 ? "1 spec runs commands or reaches your app from a page" : `${uncited.length} specs run commands or reach your app from pages`;
+    log(
+      config,
+      "warning",
+      `${specsWord} that cite no source code, so \`changed\` can't tell when that code changes: ${shown}. ` +
+        `Cite the code each one exercises, for example with \`${CITE_COMMAND}\`. See ${CITATIONS_DOCS}.`
+    );
+  }
   // When every spec runs anyway, the encrypted pages need no warning.
   if (selection.encryptedPages > 0 && !selection.all) {
     const pages = selection.encryptedPages === 1 ? "1 page cites encrypted sources, so its specs" : `${selection.encryptedPages} pages cite encrypted sources, so their specs`;

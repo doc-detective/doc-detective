@@ -403,3 +403,71 @@ export function selectAffected(
     encryptedPages: encrypted.size,
   };
 }
+
+// Steps that reach code outside the repo's files. A URL counts only when it
+// points at your app: relative, localhost, the config's origin, or built from
+// a `$VAR`. An outside site isn't your code to cite.
+const COMMAND_STEPS = ["runShell", "runCode", "startSurface"];
+const URL_STEPS = ["goTo", "httpRequest", "checkLink"];
+
+function reachesYourApp(value: unknown, origin?: string): boolean {
+  const url = typeof value === "string" ? value : (value as any)?.url;
+  if (typeof url !== "string") return false;
+  if (url.includes("$")) return true;
+  let host: string;
+  try {
+    host = new URL(url).host;
+  } catch {
+    return true; // Relative: resolved against your origin.
+  }
+  if (/^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/.test(host) || host.endsWith(".localhost")) return true;
+  try {
+    return origin !== undefined && new URL(origin).host === host;
+  } catch {
+    return false;
+  }
+}
+
+export type Uncited = { specId: string; page: string; reaches: string[]; changed?: boolean };
+
+// Main specs that reach code a citation should name, from pages that carry no
+// citation at all. `--changed` can't see when that code changes (ADR 01277).
+export function uncitedSpecs(
+  specs: any[],
+  { citationsFor, origin, changed }: { citationsFor: (page: string) => Citation[]; origin?: string; changed?: Changes }
+): Uncited[] {
+  const changes = changed ? new Set([...changed.keys()].map(norm)) : undefined;
+  const out: Uncited[] = [];
+  for (const spec of specs) {
+    if (isSetup(spec)) continue;
+    const steps = (spec?.tests ?? []).flatMap((test: any) => [
+      ...(test?.steps ?? []),
+      ...(test?.contexts ?? []).flatMap((context: any) => context?.steps ?? []),
+    ]);
+    const reaches = new Set<string>();
+    for (const step of steps) {
+      for (const key of COMMAND_STEPS) if (step && key in step) reaches.add(key);
+      for (const key of URL_STEPS) if (step && key in step && reachesYourApp(step[key], origin)) reaches.add(key);
+    }
+    if (reaches.size === 0) continue;
+    const pages = [...new Set([spec?.contentPath, ...(spec?.tests ?? []).map((t: any) => t?.contentPath)].filter((p) => typeof p === "string"))];
+    if (pages.some((page) => citationsFor(page).length > 0)) continue;
+    const entry: Uncited = { specId: String(spec?.specId ?? ""), page: pages[0] ?? spec?._specFile ?? "", reaches: [...reaches] };
+    if (changes) entry.changed = specDependencies(spec).some((file) => changes.has(norm(file)));
+    out.push(entry);
+  }
+  return out;
+}
+
+// The git root above `cwd`, or undefined without git.
+export function gitRoot(cwd: string = process.cwd()): string | undefined {
+  try {
+    return path.resolve(execFileSync("git", ["rev-parse", "--show-toplevel"], { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim());
+  } catch {
+    return undefined;
+  }
+}
+
+// Where the fix is explained, for messages that point there.
+export const CITATIONS_DOCS = "https://docs.doc-detective.com/docs/ci/citations";
+export const CITE_COMMAND = "manni cite add <page>:<line> --source <file>:<lines>";
