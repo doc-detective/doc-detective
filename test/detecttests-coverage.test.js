@@ -453,6 +453,21 @@ describe("detectTests coverage", function () {
       assert.equal(specs[0].contentPath, f);
     });
 
+    // A v2-shaped spec upgrades through spec_v2 (doc-detective#1207). Its
+    // authored `id` stays its specId; with none, the path-derived specId
+    // stays the same on every run, so `--shard` deals it the same everywhere.
+    it("keeps a v2 spec's authored id as its specId, and a path ID without one", async function () {
+      const steps = [{ action: "runShell", command: "echo dev", output: "dev" }];
+      const authored = write("legacy-id.spec.json", JSON.stringify({ id: "authored", tests: [{ steps }] }));
+      const unnamed = write("legacy-none.spec.json", JSON.stringify({ tests: [{ steps }] }));
+      const config = await makeConfig({ input: [authored, unnamed] });
+      const run = async () => (await parseTests({ config, files: [authored, unnamed] })).map((s) => s.specId);
+      const [first, second] = [await run(), await run()];
+      assert.equal(first[0], "authored");
+      assert.match(first[1], /legacy-none\.spec\.json$/);
+      assert.deepEqual(second, first);
+    });
+
     it("parses a valid YAML spec file", async function () {
       const f = write(
         "valid.yaml",
