@@ -217,7 +217,7 @@ export function describeStep(step: any): string {
             : `“${part}”`
       )
       .join(", ");
-  const action = Object.keys(step || {}).find((k) => !/^(stepId|description|variables|outputs)$/.test(k)) || "";
+  const action = actionOf(step);
   const value = step && step[action];
   switch (action) {
     case "goTo":
@@ -237,4 +237,133 @@ export function describeStep(step: any): string {
     default:
       return `${action || "Empty"} step`;
   }
+}
+
+const actionOf = (step: any): string => Object.keys(step || {}).find((k) => !/^(stepId|description|variables|outputs)$/.test(k)) || "";
+
+// ADR 01270's rating table, strongest first. A `selector` of the form `tag[name=…]` is a field name.
+const LOCATOR_KINDS: [string, string, string][] = [
+  ["elementTestId", "Test ID", "Recommended"],
+  ["elementId", "ID", "Good"],
+  ["elementText", "Text", "Readable"],
+  ["elementAria", "Label", "Good"],
+  ["selector", "CSS", "Fragile"],
+  ["elementClass", "Class", "Fragile"],
+];
+const FIELD_NAME = /^[a-z][\w-]*\[name=[^\]]+\]$/i;
+
+function locate(locator: any): { kind: string; value: string; rating: string } | null {
+  if (typeof locator === "string") locator = { elementText: locator };
+  if (!locator || typeof locator !== "object") return null;
+  const hit = LOCATOR_KINDS.find(([key]) => locator[key]);
+  if (!hit) return null;
+  const value = ([] as string[]).concat(locator[hit[0]]).join(" ");
+  return hit[0] === "selector" && FIELD_NAME.test(value) ? { kind: "Field name", value, rating: "Good" } : { kind: hit[1], value, rating: hit[2] };
+}
+
+/** How a locator finds its element, in words, with its rating (ADR 01270). A bare string is text. Null without a locator. */
+export function rateLocator(locator: any): { kind: string; rating: string } | null {
+  const found = locate(locator);
+  return found && { kind: found.kind, rating: found.rating };
+}
+
+const TEXT_ELEMENT_ACTIONS = ["click", "find"];
+const STRING_TARGET_ACTIONS = ["goTo", "checkLink", "runShell", "screenshot"];
+
+/**
+ * What a step acts on, for its row's second line: the element's locator with
+ * its kind and rating, or for a step with no element its URL, command, or path.
+ */
+export function stepTarget(step: any): { kind?: string; value: string; rating?: string } | null {
+  const action = actionOf(step);
+  const value = step && step[action];
+  if (typeof value === "string") {
+    if (TEXT_ELEMENT_ACTIONS.includes(action)) return locate(value);
+    return STRING_TARGET_ACTIONS.includes(action) ? { value } : null;
+  }
+  if (!value || typeof value !== "object") return null;
+  const found = locate(action === "dragAndDrop" ? value.source : action === "screenshot" ? value.crop : value);
+  if (found) return found;
+  const target = value.url ?? value.command ?? value.path;
+  return typeof target === "string" ? { value: target } : null;
+}
+
+export interface PickerAction {
+  name: string;
+  key: string;
+  desc: string;
+  /** For an action on an element: the step's starting value, and the path under the step that a pick fills. */
+  pick?: { value: any; path: string };
+}
+
+const A = (name: string, key: string, desc: string, pick?: PickerAction["pick"]): PickerAction => ({ name, key, desc, ...(pick && { pick }) });
+const FIND = A("Check it’s on the page", "find", "Fails the test if the docs and the page drift apart.", { value: {}, path: "/find" });
+const CLICK = A("Click", "click", "Clicks like a person would.", { value: {}, path: "/click" });
+const WAIT = A("Wait", "wait", "Pauses for a set time, or until the page settles.");
+
+/** The action picker's categories (ADR 01282). Suggested repeats actions from the others. */
+export const ACTION_GROUPS: { name: string; actions: PickerAction[] }[] = [
+  {
+    name: "Suggested",
+    actions: [FIND, A("Screenshot it", "screenshot", "A cropped image for the docs, checked on later runs.", { value: {}, path: "/screenshot/crop" }), CLICK, WAIT],
+  },
+  {
+    name: "Elements",
+    actions: [
+      FIND,
+      CLICK,
+      A("Type", "type", "Types text or keys into a field.", { value: { keys: [""] }, path: "/type" }),
+      A("Drag and drop", "dragAndDrop", "Drags one element onto another.", { value: { source: "", target: "" }, path: "/dragAndDrop/source" }),
+      A("Upload a file", "upload", "Sets a file on a file input.", { value: { path: "" }, path: "/upload" }),
+      A("Swipe", "swipe", "Scrolls like a finger on a touch screen."),
+    ],
+  },
+  {
+    name: "Page",
+    actions: [A("Go to a page", "goTo", "Opens a URL."), A("Check a link", "checkLink", "Fails if a URL doesn’t answer."), WAIT],
+  },
+  {
+    name: "Screenshots and video",
+    actions: [
+      A("Screenshot", "screenshot", "The page or one element, checked on later runs."),
+      A("Annotate", "annotate", "Highlights, callouts, or blurs for the next screenshots.", { value: { add: [{ outline: "" }] }, path: "/annotate/add/0/outline" }),
+      A("Start a video", "record", "Records the steps that follow."),
+      A("Stop the video", "stopRecord", "Ends the video a record step started."),
+    ],
+  },
+  {
+    name: "Code and APIs",
+    actions: [
+      A("Run a command", "runShell", "Runs a shell command and checks its output."),
+      A("Run code", "runCode", "Runs JavaScript, Python, or Bash."),
+      A("Run a script in the page", "runBrowserScript", "Runs JavaScript in the browser."),
+      A("Send an HTTP request", "httpRequest", "Calls an API and checks the response."),
+      A("Mock a request", "mockRequest", "Answers the page’s requests with your data."),
+      A("Check a file", "checkFile", "Fails if a file is missing or differs."),
+    ],
+  },
+  {
+    name: "Session and data",
+    actions: [
+      A("Save sign-in state", "saveState", "Saves cookies and storage for later tests."),
+      A("Load sign-in state", "loadState", "Starts signed in from a saved state."),
+      A("Save a cookie", "saveCookie", "Saves one cookie to a file or variable."),
+      A("Load a cookie", "loadCookie", "Restores a saved cookie."),
+      A("Load variables", "loadVariables", "Reads variables from a .env file."),
+      A("Include steps", "includeSteps", "Runs the steps of another test here."),
+    ],
+  },
+  {
+    name: "Apps and windows",
+    actions: [
+      A("Open an app or browser", "startSurface", "Starts another browser, a desktop app, or a mobile app."),
+      A("Close it", "closeSurface", "Closes an app or browser this test opened."),
+    ],
+  },
+];
+
+/** Every action outside Suggested whose name, key, or description holds the query, case ignored. */
+export function searchActions(query: string): PickerAction[] {
+  const q = query.trim().toLowerCase();
+  return [...new Set(ACTION_GROUPS.slice(1).flatMap((g) => g.actions))].filter((a) => `${a.name} ${a.key} ${a.desc}`.toLowerCase().includes(q));
 }

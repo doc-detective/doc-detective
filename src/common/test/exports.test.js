@@ -3,7 +3,17 @@ import { expect } from "chai";
 import fs from "fs";
 import path from "path";
 import { fileURLToPath } from "url";
-import { schemas, stepActions } from "../dist/index.js";
+import { createRequire } from "module";
+import { schemas, stepActions, rateLocator } from "../dist/index.js";
+
+describe("rateLocator export", function () {
+  it("rates a locator from the package root, ESM and CJS", function () {
+    const cjs = createRequire(import.meta.url)("../dist/index.cjs");
+    for (const rate of [rateLocator, cjs.rateLocator]) {
+      expect(rate({ elementTestId: "save" })).to.deep.equal({ kind: "Test ID", rating: "Recommended" });
+    }
+  });
+});
 
 const distSchemas = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "dist", "schemas");
 

@@ -6,7 +6,19 @@ import path from "path";
 import { createRequire } from "module";
 import { fileURLToPath } from "url";
 import { stepActions } from "../dist/index.js";
-import { actionField, commonOptions, fieldFor, variantIndex, validateWith, toEditorErrors, describeStep } from "../dist/editor/model.js";
+import {
+  actionField,
+  commonOptions,
+  fieldFor,
+  variantIndex,
+  validateWith,
+  toEditorErrors,
+  describeStep,
+  rateLocator,
+  stepTarget,
+  ACTION_GROUPS,
+  searchActions,
+} from "../dist/editor/model.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const require = createRequire(import.meta.url);
@@ -205,5 +217,114 @@ describe("editor element theme", function () {
     expect(css).to.include("@media (prefers-color-scheme: dark)");
     const dark = css.slice(css.indexOf("@media (prefers-color-scheme: dark)"));
     for (const p of PROPS) expect(dark).to.include(`var(--dd-editor-${p},`);
+  });
+});
+
+describe("rateLocator", function () {
+  it("names every locator kind in words, with its rating", function () {
+    const cases = [
+      [{ elementTestId: "submit-login" }, { kind: "Test ID", rating: "Recommended" }],
+      [{ elementId: "email" }, { kind: "ID", rating: "Good" }],
+      [{ elementText: "Sign in" }, { kind: "Text", rating: "Readable" }],
+      [{ elementAria: "Menu" }, { kind: "Label", rating: "Good" }],
+      [{ selector: 'input[name="email"]' }, { kind: "Field name", rating: "Good" }],
+      [{ selector: "textarea[name=bio]" }, { kind: "Field name", rating: "Good" }],
+      [{ elementClass: "btn" }, { kind: "Class", rating: "Fragile" }],
+      [{ selector: "main > div:nth-child(2) .btn" }, { kind: "CSS", rating: "Fragile" }],
+      ["Sign in", { kind: "Text", rating: "Readable" }],
+    ];
+    for (const [locator, rated] of cases) expect(rateLocator(locator), JSON.stringify(locator)).to.deep.equal(rated);
+  });
+
+  it("rates the strongest key when a locator has several", function () {
+    expect(rateLocator({ elementText: "Save", elementTestId: "save" })).to.deep.equal({ kind: "Test ID", rating: "Recommended" });
+  });
+
+  it("returns null for a value with no locator", function () {
+    for (const v of [null, undefined, 5, "", {}, { timeout: 5 }]) expect(rateLocator(v)).to.equal(null);
+  });
+});
+
+describe("stepTarget", function () {
+  it("names how an element step finds its element", function () {
+    const cases = [
+      [{ click: { elementTestId: "submit-login" } }, { kind: "Test ID", value: "submit-login", rating: "Recommended" }],
+      [{ click: "Sign in" }, { kind: "Text", value: "Sign in", rating: "Readable" }],
+      [{ find: "Welcome" }, { kind: "Text", value: "Welcome", rating: "Readable" }],
+      [{ type: { keys: "a", elementId: "email" } }, { kind: "ID", value: "email", rating: "Good" }],
+      [{ click: { elementClass: ["a", "b"] } }, { kind: "Class", value: "a b", rating: "Fragile" }],
+      [{ dragAndDrop: { source: { elementAria: "Card" }, target: "Done" } }, { kind: "Label", value: "Card", rating: "Good" }],
+      [{ dragAndDrop: { source: "Card", target: "Done" } }, { kind: "Text", value: "Card", rating: "Readable" }],
+      [{ screenshot: { crop: { selector: "#chart" } } }, { kind: "CSS", value: "#chart", rating: "Fragile" }],
+    ];
+    for (const [step, target] of cases) expect(stepTarget(step), JSON.stringify(step)).to.deep.equal(target);
+  });
+
+  it("names the target of a step with no element", function () {
+    const cases = [
+      [{ goTo: "https://shop.example.com/" }, { value: "https://shop.example.com/" }],
+      [{ goTo: { url: "https://x.test" } }, { value: "https://x.test" }],
+      [{ checkLink: "https://x.test" }, { value: "https://x.test" }],
+      [{ httpRequest: { url: "https://api.test" } }, { value: "https://api.test" }],
+      [{ runShell: "npm test" }, { value: "npm test" }],
+      [{ runShell: { command: "npm test" } }, { value: "npm test" }],
+      [{ screenshot: "page.png" }, { value: "page.png" }],
+      [{ screenshot: { path: "page.png" } }, { value: "page.png" }],
+    ];
+    for (const [step, target] of cases) expect(stepTarget(step), JSON.stringify(step)).to.deep.equal(target);
+  });
+
+  it("returns null when there's nothing to name", function () {
+    for (const step of [{ wait: 500 }, { type: "abc" }, { click: {} }, { stopRecord: true }, { screenshot: true }, { description: "x" }, null]) {
+      expect(stepTarget(step), JSON.stringify(step)).to.equal(null);
+    }
+  });
+});
+
+describe("action picker catalog", function () {
+  const names = (list) => list.map((a) => `${a.name} (${a.key})`);
+
+  it("groups the actions as ADR 01282 lists them", function () {
+    expect(ACTION_GROUPS.map((g) => [g.name, g.actions.length])).to.deep.equal([
+      ["Suggested", 4],
+      ["Elements", 6],
+      ["Page", 3],
+      ["Screenshots and video", 4],
+      ["Code and APIs", 6],
+      ["Session and data", 6],
+      ["Apps and windows", 2],
+    ]);
+    expect(names(ACTION_GROUPS[0].actions)).to.deep.equal(["Check it’s on the page (find)", "Screenshot it (screenshot)", "Click (click)", "Wait (wait)"]);
+    expect(names(ACTION_GROUPS[2].actions)).to.deep.equal(["Go to a page (goTo)", "Check a link (checkLink)", "Wait (wait)"]);
+    for (const g of ACTION_GROUPS) for (const a of g.actions) expect(a.desc).to.match(/^[A-Z].*\.$/);
+  });
+
+  it("offers every step action, and only step actions", function () {
+    const keys = new Set(ACTION_GROUPS.flatMap((g) => g.actions.map((a) => a.key)));
+    expect([...keys].sort()).to.deep.equal([...stepActions].sort());
+  });
+
+  it("seeds each element action with a step that's valid once its locator is picked", function () {
+    const picked = ACTION_GROUPS.flatMap((g) => g.actions).filter((a) => a.pick);
+    expect([...new Set(picked.map((a) => a.key))].sort()).to.deep.equal(["annotate", "click", "dragAndDrop", "find", "screenshot", "type", "upload"]);
+    for (const a of picked) {
+      const step = { [a.key]: structuredClone(a.pick.value) };
+      const segs = a.pick.path.split("/").slice(1);
+      const last = segs.pop();
+      // As the editor's pick does: the locator joins an object, or replaces a string.
+      const parent = segs.reduce((o, k) => o[k], step);
+      parent[last] = { ...(typeof parent[last] === "object" ? parent[last] : {}), elementTestId: "x" };
+      // Upload still needs the file to upload, which the person types next.
+      const left = a.key === "upload" ? ["/upload/path"] : [];
+      expect(validateWith(validators.step_v3, step).errors.map((e) => e.path), a.name).to.deep.equal(left);
+    }
+  });
+
+  it("searches every action by name, key, and description, once each", function () {
+    expect(searchActions("")).to.have.length(27);
+    expect(names(searchActions("CLICK"))).to.deep.equal(["Click (click)"]);
+    expect(names(searchActions("http"))).to.deep.equal(["Send an HTTP request (httpRequest)"]);
+    expect(names(searchActions("a cookie"))).to.deep.equal(["Save a cookie (saveCookie)", "Load a cookie (loadCookie)"]);
+    expect(searchActions("  zzz  ")).to.deep.equal([]);
   });
 });
