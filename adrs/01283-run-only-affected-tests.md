@@ -153,7 +153,8 @@ minutes. It can replace G later behind the same interface.
 
 6. **Run everything instead.** Any of these makes the run select every spec, and say why:
    * the config file the run loaded is in the changed set, or the env file its `loadVariables`
-     names, or the project `.env` the CLI loads, including deleting it;
+     names;
+   * the project `.env` the CLI loads changed. Deleting it counts;
    * a `beforeAll` or `afterAll` spec is affected, through a file or a citation on its page,
      since setup reaches every test. An encrypted citation on a setup page counts as affected,
      as it does on a main page.
