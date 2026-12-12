@@ -380,6 +380,189 @@ describe("test editor end to end", function () {
     }
   });
 
+  it("draws run state, asks the host to run, and places new steps (ADR 01284)", async function () {
+    const { runner, cleanup } = await getRunner({ headless: true });
+    const inEditor = (fn, ...args) =>
+      runner.execute(
+        (src, args) => new Function("el", "root", "args", `return (${src})(el, root, args)`)(document.querySelector("dd-test-editor"), document.querySelector("dd-test-editor").shadowRoot, args),
+        fn.toString(),
+        args
+      );
+    const bar = () => inEditor((el, root) => root.querySelector(".runbar") && [...root.querySelectorAll(".runbar button")].map((b) => [b.textContent, b.disabled]));
+    const item = (n, label) =>
+      inEditor((el, root, [n, label]) => [...root.querySelectorAll(`[role=menu][aria-label='Step ${n} options'] [role=menuitem]`)].find((i) => i.textContent === label).click(), n, label);
+    const FOUR = { tests: [{ steps: [{ goTo: "https://example.com" }, { find: "A" }, { find: "B" }, { find: "C" }] }] };
+    const finds = () => inEditor((el) => el.spec.tests[0].steps.map((s) => s.find ?? "goTo"));
+    const openRow = () => inEditor((el, root) => [...root.querySelectorAll("li.step")].findIndex((li) => li.classList.contains("open")));
+    try {
+      await runner.url(`${base}/`);
+      await runner.waitUntil(() => runner.execute(() => !!customElements.get("dd-test-editor") && !!window.describeStep));
+      await inEditor((el, root, [spec]) => {
+        window.runs = [];
+        window.edits = [];
+        el.addEventListener("runrequest", (e) => window.runs.push(e.detail));
+        el.addEventListener("stepchange", (e) => window.edits.push(e.detail));
+        el.spec = spec;
+      }, FOUR);
+
+      // Without `debug`: no toolbar, plain numbers, no marks, and the ⋯ menu as before.
+      assert.equal(await bar(), null);
+      assert.deepEqual(
+        await inEditor((el, root) => ({
+          debug: el.debug,
+          numButtons: root.querySelectorAll("button.num").length,
+          marks: root.querySelectorAll(".next-mark, .result, li.pending, li.next").length,
+          items: [...root.querySelector("[role=menu]").querySelectorAll("[role=menuitem]")].map((i) => i.textContent),
+        })),
+        { debug: null, numButtons: 0, marks: 0, items: ["Move up", "Move down", "Duplicate", "Delete"] }
+      );
+
+      // The toolbar: idle, running, and paused.
+      await inEditor((el) => { el.debug = { next: null, running: false, breakpoints: [], results: {} }; });
+      assert.deepEqual(await bar(), [["Run", false], ["Step", false], ["Pause", true], ["Stop", true]]);
+      await inEditor((el) => { el.debug = { next: 2, running: true, breakpoints: [3], results: { 0: "pass", 1: "fail" } }; });
+      assert.deepEqual(await bar(), [["Continue", true], ["Step", true], ["Pause", false], ["Stop", false]]);
+      await inEditor((el) => { el.debug = { next: 2, running: false, breakpoints: [3], results: { 0: "pass", 1: "fail" } }; });
+      assert.deepEqual(await bar(), [["Continue", false], ["Step", false], ["Pause", true], ["Stop", false]]);
+
+      // Rows: Next, ✓, ✕, and breakpoints on the number.
+      const rows = await inEditor((el, root) =>
+        [...root.querySelectorAll("li.step")].map((li) => {
+          const num = li.querySelector("button.num");
+          const result = li.querySelector(".result");
+          return {
+            next: li.classList.contains("next") ? li.querySelector(".next-mark").textContent : null,
+            result: result ? [result.textContent, result.getAttribute("aria-label")] : null,
+            num: [num.textContent, num.getAttribute("aria-label"), num.getAttribute("aria-pressed")],
+          };
+        })
+      );
+      assert.deepEqual(rows, [
+        { next: null, result: ["✓", "Passed"], num: ["1", "Breakpoint on step 1", "false"] },
+        { next: null, result: ["✕", "Failed"], num: ["2", "Breakpoint on step 2", "false"] },
+        { next: "Next", result: null, num: ["3", "Breakpoint on step 3", "false"] },
+        { next: null, result: null, num: ["4", "Breakpoint on step 4", "true"] },
+      ]);
+      assert.deepEqual(
+        await inEditor((el, root) => [...root.querySelectorAll("[role=menu][aria-label='Step 4 options'] [role=menuitem]")].map((i) => i.textContent)),
+        ["Run to here", "Run from here", "Move up", "Move down", "Duplicate", "Delete"]
+      );
+
+      // Each control asks the host; the editor leaves `debug` as it was.
+      await inEditor((el, root) => {
+        const button = (label) => [...root.querySelectorAll(".runbar button")].find((b) => b.textContent === label);
+        button("Continue").click();
+        button("Step").click();
+        button("Stop").click();
+        el.debug = { ...el.debug, running: true };
+        button("Pause").click();
+        el.debug = { ...el.debug, running: false };
+        root.querySelectorAll("button.num")[1].click();
+      });
+      await item(4, "Run to here");
+      await item(4, "Run from here");
+      assert.deepEqual(await runner.execute(() => window.runs), [
+        { action: "run" },
+        { action: "step" },
+        { action: "stop" },
+        { action: "pause" },
+        { action: "breakpoint", index: 1 },
+        { action: "runTo", index: 3 },
+        { action: "runFrom", index: 3 },
+      ]);
+      assert.deepEqual(await inEditor((el) => el.debug), { next: 2, running: false, breakpoints: [3], results: { 0: "pass", 1: "fail" } });
+      // A number click toggles a breakpoint, not the step.
+      assert.equal(await openRow(), -1);
+
+      // insertionIndex: before the next step during a run, else after the open step, else at the end.
+      assert.equal(await inEditor((el) => el.insertionIndex()), 2);
+      await inEditor((el, root) => { el.debug = { next: null, running: false, breakpoints: [], results: {} }; root.querySelectorAll(".summary")[0].click(); });
+      assert.equal(await inEditor((el) => el.insertionIndex()), 1);
+      await inEditor((el, root) => root.querySelectorAll(".summary")[0].click());
+      assert.equal(await inEditor((el) => el.insertionIndex(0)), 4);
+      assert.equal(await inEditor((el) => { el.debug = null; return el.insertionIndex(); }), 4);
+
+      // addStep: to the insertion point, or to `at`, keeping the open step open.
+      await inEditor((el, root) => { window.edits = []; el.debug = { next: 2, running: false, breakpoints: [], results: {} }; root.querySelectorAll(".summary")[3].click(); });
+      assert.equal(await inEditor((el) => el.addStep({ find: "New" }, 0, { open: false, ran: true })), 2);
+      assert.deepEqual(await finds(), ["goTo", "A", "New", "B", "C"]);
+      assert.equal(await openRow(), 4);
+      assert.equal(await inEditor((el) => el.addStep({ find: "Top" }, 0, { at: 0 })), 0);
+      assert.deepEqual(await finds(), ["Top", "goTo", "A", "New", "B", "C"]);
+      assert.equal(await openRow(), 0);
+      assert.deepEqual(await runner.execute(() => window.edits), [
+        { test: 0, kind: "inserted", at: 2, ran: true },
+        { test: 0, kind: "inserted", at: 0, ran: false },
+      ]);
+
+      // stepchange for Duplicate, Delete, Move up, and Move down; none for `spec` or edits in place.
+      await inEditor((el, root, [spec]) => { el.debug = null; el.spec = spec; window.edits = []; }, FOUR);
+      await item(2, "Duplicate");
+      await item(3, "Delete");
+      await item(3, "Move up");
+      await item(1, "Move down");
+      assert.deepEqual(await finds(), ["B", "goTo", "A", "C"]);
+      await inEditor((el, root) => {
+        root.querySelectorAll(".summary")[0].click();
+        const input = root.querySelector("[data-path='/find']");
+        input.value = "A2";
+        input.dispatchEvent(new Event("input"));
+      });
+      assert.deepEqual(await runner.execute(() => window.edits), [
+        { test: 0, kind: "inserted", at: 2, ran: false },
+        { test: 0, kind: "removed", at: 2 },
+        { test: 0, kind: "moved", from: 2, to: 1 },
+        { test: 0, kind: "moved", from: 0, to: 1 },
+      ]);
+
+      // `pending`: a dashed row at the insertion point, not a step and not counted.
+      const pending = () =>
+        inEditor((el, root) => {
+          const items = [...root.querySelectorAll("ol.steps > li")];
+          const row = root.querySelector("li.pending");
+          return row && {
+            at: items.indexOf(row),
+            text: row.textContent,
+            nums: [...root.querySelectorAll("li.step .num")].map((n) => n.textContent),
+          };
+        });
+      await inEditor((el, root, [spec]) => { el.spec = spec; el.pending = "Click “Save”"; el.debug = { next: 2, running: false, breakpoints: [], results: {} }; }, FOUR);
+      assert.deepEqual(await pending(), { at: 2, text: "Click “Save”Recording. It lands when you take your next action.", nums: ["1", "2", "3", "4"] });
+      await inEditor((el, root) => { el.debug = null; root.querySelectorAll(".summary")[0].click(); });
+      assert.equal((await pending()).at, 1);
+      await inEditor((el, root) => root.querySelectorAll(".summary")[0].click());
+      assert.equal((await pending()).at, 4);
+      assert.equal(await inEditor((el) => { el.pending = null; return el.shadowRoot.querySelector("li.pending"); }), null);
+
+      // `test`: one test shown, the others kept in `spec`; `debug` applies to it.
+      const shown = await inEditor((el, root) => {
+        el.spec = { tests: [{ steps: [{ find: "First" }] }, { description: "Second", steps: [{ find: "X" }, { find: "Y" }] }] };
+        const all = root.querySelectorAll("section.test").length;
+        el.test = 1;
+        el.debug = { next: 1, running: false, breakpoints: [], results: { 0: "pass" } };
+        const one = {
+          sections: root.querySelectorAll("section.test").length,
+          headings: root.querySelectorAll("h2").length,
+          description: root.querySelector("[data-path='/tests/1/description']")?.value,
+          summaries: [...root.querySelectorAll(".summary")].map((s) => s.textContent),
+          next: [...root.querySelectorAll("li.step")].findIndex((li) => li.classList.contains("next")),
+          insertion: el.insertionIndex(),
+          tests: el.spec.tests.length,
+        };
+        el.test = null;
+        el.debug = null;
+        return { all, one, after: root.querySelectorAll("section.test").length };
+      });
+      assert.deepEqual(shown, {
+        all: 2,
+        one: { sections: 1, headings: 0, description: "Second", summaries: ["Find “X”", "Find “Y”"], next: 1, insertion: 1, tests: 2 },
+        after: 2,
+      });
+    } finally {
+      await cleanup();
+    }
+  });
+
   it("edits one step in <dd-step-form> (ADR 01283)", async function () {
     const { runner, cleanup } = await getRunner({ headless: true });
     const inForm = (fn, ...args) =>

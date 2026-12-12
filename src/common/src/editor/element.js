@@ -5,7 +5,7 @@
 import schemas from "dd-editor:schemas";
 import validatorSets from "../../dist/schemas/validators.cjs";
 import { stepActions } from "../stepActions.ts";
-import { actionField, commonOptions, fieldFor, variantIndex, validateWith, describeStep, rateLocator, stepTarget, ACTION_GROUPS, searchActions } from "./model.ts";
+import { actionField, commonOptions, fieldFor, variantIndex, validateWith, describeStep, rateLocator, stepTarget, ACTION_GROUPS, searchActions, insertionPoint } from "./model.ts";
 
 export { describeStep, rateLocator };
 
@@ -97,6 +97,23 @@ textarea { font: 12px ui-monospace, Menlo, Consolas, monospace; min-height: 90px
 details { margin-top: 6px; }
 summary { cursor: pointer; color: var(--_muted); margin-bottom: 6px; }
 .add { width: auto; }
+/* Run control (ADR 01284): drawn only when the host sets debug. */
+.runbar { display: flex; gap: 6px; margin: 12px 0 0; }
+.runbar button { min-height: 32px; border: 1px solid var(--_control-border); background: var(--_bg); border-radius: 8px; font: inherit; padding: 2px 12px; cursor: pointer; color: inherit; }
+.runbar button:first-child:not(:disabled) { background: var(--_accent); border-color: var(--_accent); color: var(--_on-accent); font-weight: 600; }
+button.num { width: 22px; height: 22px; border: 0; border-radius: 50%; padding: 0; background: none; text-align: center; cursor: pointer; }
+button.num:hover { background: color-mix(in srgb, var(--_fragile) 20%, transparent); }
+button.num[aria-pressed=true] { background: var(--_fragile); color: var(--_on-accent); }
+.step.next { border-color: var(--_accent); }
+.next-mark { flex: none; padding: 1px 8px; border-radius: 999px; font-size: 11px; font-weight: 600; background: color-mix(in srgb, var(--_accent) 18%, transparent); color: var(--_accent); }
+.result { flex: none; font-weight: 700; }
+.result[data-result=pass] { color: var(--_good); }
+.result[data-result=fail] { color: var(--_fragile); }
+.pending { border: 1px dashed color-mix(in srgb, var(--_fragile) 45%, var(--_border)); border-radius: 10px; background: color-mix(in srgb, var(--_fragile) 6%, transparent); }
+.pending .row { cursor: default; }
+.pending .what { display: flex; align-items: center; gap: 8px; }
+.pending .what::before { content: ""; width: 8px; height: 8px; flex: none; border-radius: 50%; background: var(--_fragile); }
+.pending .sub { font-size: 12px; color: color-mix(in srgb, var(--_fragile) 55%, var(--_muted)); }
 `;
 
 /* <dd-action-picker>'s own rules, on the same theme. */
@@ -213,6 +230,9 @@ class TestEditor extends HTMLElement {
   #open = null;
   #view = "fields";
   #live = null;
+  #debug = null;
+  #test = null;
+  #pending = null;
 
   static get observedAttributes() {
     return ["pick"];
@@ -241,18 +261,63 @@ class TestEditor extends HTMLElement {
     this.#render();
   }
 
-  /** Appends a step. `open: false` leaves it collapsed, and the open step open. */
-  addStep(step, test = 0, { open = true } = {}) {
+  /** Run state the host draws (ADR 01284): `{ next, running, breakpoints, results }`, or null for no run UI. */
+  get debug() {
+    return structuredClone(this.#debug);
+  }
+
+  set debug(value) {
+    this.#debug = value ? structuredClone(value) : null;
+    this.#render();
+  }
+
+  /** The index of the one test the list shows, or null to show every test. */
+  get test() {
+    return this.#test;
+  }
+
+  set test(value) {
+    this.#test = Number.isInteger(value) ? value : null;
+    this.#render();
+  }
+
+  /** The summary of the step being recorded, drawn at the insertion point, or null. */
+  get pending() {
+    return this.#pending;
+  }
+
+  set pending(value) {
+    this.#pending = value || null;
+    this.#render();
+  }
+
+  /** Where a new step goes in test `test`: before the next step during a run, else after the open step, else at the end. */
+  insertionIndex(test = this.#test ?? 0) {
+    return insertionPoint({
+      next: test === (this.#test ?? 0) ? this.#debug?.next : null,
+      open: this.#open?.t === test ? this.#open.s : null,
+      count: this.#spec.tests?.[test]?.steps?.length ?? 0,
+    });
+  }
+
+  /**
+   * Inserts a step at `at`, or at the insertion point, and returns its index.
+   * `open: false` leaves it collapsed, and the open step open. `ran` passes
+   * through to `stepchange`: the step already happened on the page.
+   */
+  addStep(step, test = 0, { open = true, at, ran = false } = {}) {
+    const index = at ?? this.insertionIndex(test);
     this.#spec.tests ??= [];
     const t = (this.#spec.tests[test] ??= { steps: [] });
     t.steps ??= [];
-    t.steps.push(structuredClone(step));
+    t.steps.splice(index, 0, structuredClone(step));
+    if (this.#open?.t === test && this.#open.s >= index) this.#open.s++;
     if (open) {
-      this.#open = { t: test, s: t.steps.length - 1 };
+      this.#open = { t: test, s: index };
       this.#view = "fields";
     }
-    this.#render();
-    this.#changed();
+    this.#restructured({ test, kind: "inserted", at: index, ran });
+    return index;
   }
 
   validate() {
@@ -267,9 +332,15 @@ class TestEditor extends HTMLElement {
     this.dispatchEvent(new CustomEvent("change", { detail: { spec: this.spec, valid: this.validate().valid } }));
   }
 
-  #restructured() {
+  /** Redraws after a structural change; `step` is a `stepchange` detail when the step list itself changed. */
+  #restructured(step) {
     this.#render();
     this.#changed();
+    if (step) this.dispatchEvent(new CustomEvent("stepchange", { detail: step }));
+  }
+
+  #request(action, index) {
+    this.dispatchEvent(new CustomEvent("runrequest", { detail: index === undefined ? { action } : { action, index } }));
   }
 
   /** A value changed in place: refresh the open step's summary and errors without redrawing its fields. */
@@ -290,7 +361,37 @@ class TestEditor extends HTMLElement {
     this.#live = null;
     if (this.localName === "dd-step-form") return this.#renderForm();
     const tests = this.#spec.tests || [];
+    const one = this.#test;
+    if (one !== null) return this.#tests.replaceChildren(...(tests[one] ? [this.#renderTest(tests[one], one, false)] : []));
     this.#tests.replaceChildren(...tests.map((t, ti) => this.#renderTest(t, ti, tests.length > 1)));
+  }
+
+  /** The run toolbar: Run (Continue while a run is underway), Step, Pause, and Stop. */
+  #runbar() {
+    const { next = null, running = false } = this.#debug;
+    const button = (label, action, disabled) => h("button", { type: "button", disabled, onclick: () => this.#request(action) }, label);
+    return h(
+      "div",
+      { class: "runbar", role: "toolbar", "aria-label": "Run" },
+      button(next !== null ? "Continue" : "Run", "run", running),
+      button("Step", "step", running),
+      button("Pause", "pause", !running),
+      button("Stop", "stop", next === null)
+    );
+  }
+
+  /** The step being recorded: a dashed row that isn't a step. */
+  #pendingRow() {
+    return h(
+      "li",
+      { class: "pending" },
+      h(
+        "div",
+        { class: "row" },
+        h("span", { class: "num", "aria-hidden": "true" }),
+        h("div", { class: "main" }, h("span", { class: "what" }, this.#pending), h("span", { class: "sub" }, "Recording. It lands when you take your next action."))
+      )
+    );
   }
 
   /** <dd-step-form>: the open step's body alone, for the first step of the first test. */
@@ -310,6 +411,11 @@ class TestEditor extends HTMLElement {
   #renderTest(test, ti, many) {
     const id = nextId();
     const steps = test.steps || [];
+    // Run state and the pending row belong to the shown test (test 0 when every test shows).
+    const shown = ti === (this.#test ?? 0);
+    const debug = shown && this.#debug ? this.#debug : null;
+    const rows = steps.map((step, si) => this.#renderStep(test, ti, step, si, debug));
+    if (shown && this.#pending) rows.splice(this.insertionIndex(ti), 0, this.#pendingRow());
     return h(
       "section",
       { class: "test" },
@@ -327,14 +433,15 @@ class TestEditor extends HTMLElement {
           this.#changed();
         },
       }),
-      steps.length
-        ? h("ol", { class: "steps" }, steps.map((step, si) => this.#renderStep(test, ti, step, si)))
-        : h("p", { class: "empty" }, this.hasAttribute("pick") ? "No steps yet. Click and type in Chrome, or add a step." : "No steps yet."),
+      debug && this.#runbar(),
+      rows.length
+        ? h("ol", { class: "steps" }, rows)
+        : h("p",{ class: "empty" }, this.hasAttribute("pick") ? "No steps yet. Click and type in Chrome, or add a step." : "No steps yet."),
       h("button", { type: "button", class: "add-step", onclick: () => this.#openPicker(ti) }, "+ Add a step")
     );
   }
 
-  #renderStep(test, ti, step, si) {
+  #renderStep(test, ti, step, si, debug) {
     const n = si + 1;
     const last = test.steps.length - 1;
     const open = this.#open?.t === ti && this.#open?.s === si;
@@ -377,14 +484,34 @@ class TestEditor extends HTMLElement {
           items.at(to % items.length).focus();
         },
       },
+      debug && item("Run to here", () => this.#request("runTo", si)),
+      debug && item("Run from here", () => this.#request("runFrom", si)),
       item("Move up", () => this.#move(test, ti, si, -1), si === 0),
       item("Move down", () => this.#move(test, ti, si, 1), si === last),
       item("Duplicate", () => this.#duplicate(test, ti, si)),
       item("Delete", () => this.#remove(test, ti, si))
     );
+    const isNext = debug?.next === si;
+    const result = debug?.results?.[si];
+    const num = debug
+      ? h(
+          "button",
+          {
+            type: "button",
+            class: "num",
+            "aria-label": `Breakpoint on step ${n}`,
+            "aria-pressed": String(!!debug.breakpoints?.includes(si)),
+            onclick: (e) => {
+              e.stopPropagation();
+              this.#request("breakpoint", si);
+            },
+          },
+          String(n)
+        )
+      : h("span", { class: "num", "aria-hidden": "true" }, String(n));
     const li = h(
       "li",
-      { class: open ? "step open" : "step" },
+      { class: ["step", open && "open", isNext && "next"].filter(Boolean).join(" ") },
       h(
         "div",
         {
@@ -395,8 +522,10 @@ class TestEditor extends HTMLElement {
             this.#render();
           },
         },
-        h("span", { class: "num", "aria-hidden": "true" }, String(n)),
+        num,
         h("div", { class: "main" }, summary, locLine(step)),
+        isNext && h("span", { class: "next-mark" }, "Next"),
+        result && h("span", { class: "result", role: "img", "data-result": result, "aria-label": result === "pass" ? "Passed" : "Failed" }, result === "pass" ? "✓" : "✕"),
         badge,
         more
       ),
@@ -415,13 +544,13 @@ class TestEditor extends HTMLElement {
     const to = si + by;
     [test.steps[si], test.steps[to]] = [test.steps[to], test.steps[si]];
     if (this.#open?.t === ti) this.#open.s = this.#open.s === si ? to : this.#open.s === to ? si : this.#open.s;
-    this.#restructured();
+    this.#restructured({ test: ti, kind: "moved", from: si, to });
   }
 
   #duplicate(test, ti, si) {
     test.steps.splice(si + 1, 0, structuredClone(test.steps[si]));
     if (this.#open?.t === ti && this.#open.s > si) this.#open.s++;
-    this.#restructured();
+    this.#restructured({ test: ti, kind: "inserted", at: si + 1, ran: false });
   }
 
   /** + Add a step: the action picker (ADR 01283), adding the choice to test `ti`. */
@@ -437,9 +566,8 @@ class TestEditor extends HTMLElement {
       go: (a) => (pickable(a) ? "Pick element" : "Add step"),
       onGo: (a) => {
         if (!pickable(a)) return this.addStep(starter(a.key), ti);
-        this.addStep({ [a.key]: structuredClone(a.pick.value) }, ti);
-        const steps = this.#spec.tests[ti].steps;
-        this.#pick({ step: steps.at(-1), ti, si: steps.length - 1 }, a.pick.path);
+        const si = this.addStep({ [a.key]: structuredClone(a.pick.value) }, ti);
+        this.#pick({ step: this.#spec.tests[ti].steps[si], ti, si }, a.pick.path);
       },
     });
   }
@@ -450,7 +578,7 @@ class TestEditor extends HTMLElement {
       if (this.#open.s === si) this.#open = null;
       else if (this.#open.s > si) this.#open.s--;
     }
-    this.#restructured();
+    this.#restructured({ test: ti, kind: "removed", at: si });
   }
 
   #renderBody(test, ctx) {
