@@ -167,7 +167,9 @@ A URL and `--app` are both optional with `--stdio`. Without them, the agent open
 
 `--stdio` can't be combined with `--yes`, `--replay`, or `--no-editor`. `record` stops with exit code 2 and names the flag, such as ``Couldn't start recording: `--stdio` can't be used with `--yes`.``
 
-The first line out is `{"event":"ready"}`. After that, each request has an `id` and an `op`, and each response carries the same `id`, in order:
+`npx doc-detective record --help` has an "Agent protocol (--stdio)" section that summarizes every op, so you or an agent can check the protocol from the CLI. With Doc Detective [agent tools](/ai/ai-agents/overview) installed, the `doc-detective-record` skill has your agent find locators over this protocol instead of guessing them.
+
+The first line out is `{"event":"ready"}`. After that, each request has an `op` and an optional `id`. Each request gets one response, in order, carrying the `id` as sent, or `null` when the request had none:
 
 - A success is `{"id": 1, "ok": true, "result": …}`.
 - A failure is `{"id": 1, "ok": false, "message": "Couldn't …."}`. The session stays open.
@@ -208,6 +210,25 @@ Here's a full session with Character Map. Lines starting with `<` are the agent'
 ```
 
 The failed `find` isn't kept, so the saved test holds two steps: the `startSurface` that opened Character Map, and the click.
+
+To send a batch of requests from a file, put one request per line, without the `<`, and end with `save`. A batch can't read a `ref` from an earlier response, so give `do` steps locator fields such as `elementId`. This `requests.jsonl` clicks **Select** by its automation ID and saves the test:
+
+```text title="requests.jsonl"
+{"id":1,"op":"do","step":{"click":{"elementId":"103"}}}
+{"id":2,"op":"save"}
+```
+
+A failed request doesn't stop the batch, so check each response's `ok`. Pipe the file in:
+
+```bash
+npx doc-detective record --app "C:\Windows\System32\charmap.exe" --stdio --output charmap.spec.json < requests.jsonl
+```
+
+PowerShell has no `<` redirect, so pipe the file with `Get-Content`. `record` ignores the byte order mark that Windows PowerShell 5.1 adds to piped text:
+
+```powershell
+Get-Content requests.jsonl | npx doc-detective record --app "C:\Windows\System32\charmap.exe" --stdio --output charmap.spec.json
+```
 
 Closing standard input ends the session the same way `close` does. Only protocol responses go to standard output. Startup problems, such as an existing `--output` file, go to standard error with exit code 2.
 
