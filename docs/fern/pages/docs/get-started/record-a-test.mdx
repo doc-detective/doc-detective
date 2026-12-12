@@ -291,11 +291,11 @@ The first line out is the `ready` event. It lists the spec's tests with their st
 | `query` | `surface` (optional), and at least one of [`find`](/docs/actions/find)'s locator fields: `elementText`, `elementId`, `elementTestId`, `elementAria`, `elementClass`, `selector` | `[{ ref, matches, element }]` |
 | `screenshot` | `surface` (optional) | `{ "path" }`, the absolute path to a PNG. |
 | `suggest` | `ref` | `{ locator, locators, groups }`: the recommended locator, every locator with its rating, and the actions with their steps. |
-| `do` | `step`, `add` (default `true`), and `at` (optional) | `{ "status": "PASS", "index", "url", "title" }`. `url` and `title` are where the step left the page, so you can tell whether it navigated. A step on an app surface has neither. A kept step goes at index `at`. Without `at`, it goes before the next step during a run, or at the end. With `"add": false`, the step runs but isn't kept, and the result has no `index`. A kept `type` step into a password field also returns `variables`. See [Passwords from an agent](#passwords-from-an-agent). |
+| `do` | `step`, `add` (default `true`), and `at` (optional) | `{ "status", "index", "url", "title" }`. `status` is `"PASS"`, or `"WARNING"` for a step that ran with a warning, such as screenshot variation. The test keeps both. `url` and `title` are where the step left the page, so you can tell whether it navigated. A step on an app surface has neither. A kept step goes at index `at`. Without `at`, it goes before the next step during a run, or at the end. With `"add": false`, the step runs but isn't kept, and the result has no `index`. A kept `type` step into a password field also returns `variables`. See [Passwords from an agent](#passwords-from-an-agent). |
 | `edit` | `index` and `step` | `{ "index" }`. Replaces the step at `index` without running it. |
 | `remove` | `index` | `{ "steps" }`, the number of steps left. Deletes the step at `index`. |
 | `steps` | none | The spec so far, plus `test`, `next`, `breakpoints`, and `results`, which marks each step that ran as `"pass"` or `"fail"`. See [Open and run a test from an agent](#open-and-run-a-test-from-an-agent). |
-| `save` | `spec` (optional) | `{ "output", "steps", "added", "variables" }`. Saves the given spec, or the one built so far, as JSON or YAML by the file's extension. `added` counts the steps this session added. `variables` lists the password variables the test types, or `[]`. |
+| `save` | `spec` (optional) | `{ "output", "steps", "added", "variables" }`. Saves the given spec, or the one built so far, as JSON or YAML by the file's extension. `added` counts the steps this session added to an [opened spec](#open-and-run-a-test-from-an-agent). Without `--input`, it equals `steps`. `variables` lists the password variables the test types, or `[]`. |
 | `close` | none | `{}`. Closes every surface and exits 0. |
 
 Step indexes start at 0, unlike the step numbers in the Recorder window. `surface` names a surface. Without it, a request reads the surface the last step used. Use `start` for app options that `--app` can't set, such as `args`.
@@ -329,29 +329,31 @@ To send a batch of requests from a file, put one request per line, without the `
 {"id":2,"op":"save"}
 ```
 
-A failed request doesn't stop the batch, so check each response's `ok`. Pipe the file in:
+A failed request doesn't stop the batch. When the file ends, `inspect` exits 0 even if requests failed, so check each response's `ok`. `--output` must name a file that doesn't exist yet, so this batch saves to `charmap-batch.spec.json`. Pipe the file in:
 
 ```bash
-npx doc-detective inspect --app "C:\Windows\System32\charmap.exe" --stdio --output charmap.spec.json < requests.jsonl
+npx doc-detective inspect --app "C:\Windows\System32\charmap.exe" --stdio --output charmap-batch.spec.json < requests.jsonl
 ```
 
 PowerShell has no `<` redirect, so pipe the file with `Get-Content`. `inspect` ignores the byte order mark that Windows PowerShell 5.1 adds to piped text:
 
 ```powershell
-Get-Content requests.jsonl | npx doc-detective inspect --app "C:\Windows\System32\charmap.exe" --stdio --output charmap.spec.json
+Get-Content requests.jsonl | npx doc-detective inspect --app "C:\Windows\System32\charmap.exe" --stdio --output charmap-batch.spec.json
 ```
 
 Closing standard input ends the session the same way `close` does. Only protocol responses go to standard output. Startup problems, such as an existing `--output` file, go to standard error with exit code 2.
 
 ### Open and run a test from an agent
 
-With `--input`, an agent opens a spec, then runs, steps through, and extends one of its tests. It works the way the window does in [Open, run, and extend a test](#open-run-and-extend-a-test). Nothing runs when the spec opens, not even the test's opening `goTo` or `startSurface` steps, so the agent chooses what to run. A URL or `--app` opens a page or app without adding a step, because the test has its own.
+With `--input`, an agent opens a spec, then runs, steps through, and extends one of its tests. It gets the same run controls as the window in [Open, run, and extend a test](#open-run-and-extend-a-test). Unlike the window, `--stdio` doesn't run the test's opening `goTo` or `startSurface` steps when the spec opens. Nothing runs until the agent asks. A URL or `--app` opens a page or app without adding a step, because the test has its own.
 
 ```bash
 npx doc-detective inspect --input checkout.spec.json --stdio
 ```
 
-When the spec has several tests and you don't give `--test`, the `ready` event has `"test": null`. Send `use` first. Until then, `run`, `step`, `seek`, `breakpoints`, `edit`, and `remove` fail, and so do a kept `do` or `start`. The message names the op, such as ``Couldn't run `run`: choose a test first with `use`.``
+Until a step opens a page or app, `tree`, `query`, and `screenshot` fail with ``Couldn't find a surface: start one first.`` Send `step` to run the test's opening `goTo` or `startSurface` step, or give a URL or `--app`.
+
+When the spec has several tests and you don't give `--test`, the `ready` event has `"test": null`, as in `{"event":"ready","tests":[{"testId":"cart","steps":5},{"steps":3}],"test":null}`. A test without a `testId` goes by its position: here, `"Test 2"`. Send `use` first, such as `{"op":"use","test":"cart"}`. Until then, `run`, `step`, `seek`, `breakpoints`, `edit`, and `remove` fail, and so do a kept `do` or `start`. The message names the op, such as ``Couldn't run `run`: choose a test first with `use`.``
 
 These ops control the run:
 
@@ -384,7 +386,7 @@ A `do` step that types into a password field runs with the keys you give it. The
 < {"id":7,"op":"do","step":{"type":{"keys":["hunter2","$ENTER$"],"elementTestId":"password-field"}}}
 {"id":7,"ok":true,"result":{"status":"PASS","index":3,"url":"http://localhost:8092/","title":"Kittens","variables":["PASSWORD"]}}
 < {"id":8,"op":"save"}
-{"id":8,"ok":true,"result":{"output":"/work/recording.spec.json","steps":4,"variables":["PASSWORD"]}}
+{"id":8,"ok":true,"result":{"output":"/work/recording.spec.json","steps":4,"added":4,"variables":["PASSWORD"]}}
 ```
 
 The kept step is `{"type": {"keys": ["$PASSWORD", "$ENTER$"], "elementTestId": "password-field"}}`. Set each variable in `variables` before you run the test, for example with `PASSWORD=hunter2 npx doc-detective run recording.spec.json`.
