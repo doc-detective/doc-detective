@@ -50,7 +50,7 @@
     },
     {
       "testId": "record-app-usage",
-      "description": "Every host: bare `record`, `--device` without `--app`, `--platform ios`, an invalid `--platform`, and `inspect --device` without `--app` each exit 2 with their message.",
+      "description": "Every host: bare `record`, `--device` without `--app`, `--platform ios`, an invalid `--platform`, and `record --stdio --device` without `--app` each exit 2 with their message.",
       "steps": [
         {
           "runShell": {
