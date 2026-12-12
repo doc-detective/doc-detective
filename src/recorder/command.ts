@@ -73,11 +73,13 @@ Agent protocol (--stdio):
   \`remove\`, and a kept \`do\` or \`start\` need a test: with several, send
   \`use\` first. Steps that run aren't kept again. \`tree\`, \`query\`, and
   \`screenshot\` take "surface", a surface's name, and default to the surface
-  the last step used. A \`ref\` lasts until the next step runs or a surface
-  starts. Typing into a password field keeps a variable such as \`$PASSWORD\`,
-  not the value. \`do\` and \`save\` list it in \`variables\`. With no URL or
-  --app, open a surface with \`start\` or a step. With --input, a URL or
-  --app opens without adding a step: the test has its own.
+  the last step used. A \`ref\` lasts until the next \`tree\` or \`query\`, on
+  any surface, or until a step runs or a surface starts: use refs from your
+  latest \`tree\` or \`query\`. Typing into a password field keeps a variable
+  such as \`$PASSWORD\`, not the value. \`do\` and \`save\` list it in
+  \`variables\`. With no URL or --app, open a surface with \`start\` or a step.
+  With --input, a URL or --app opens without adding a step: the test has its
+  own.
 
 Examples (lines starting with < are requests):
   doc-detective inspect https://example.com --stdio -o example.spec.json

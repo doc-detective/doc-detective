@@ -217,7 +217,7 @@ The first line out is `{"event":"ready"}`. After that, each request has an `id` 
 
 `surface` names a surface. Without it, a request reads the surface the last step used. Use `start` for app options that `--app` can't set, such as `args`.
 
-A `ref` such as `e4` names an element until the next step runs. After that, a request that uses it gets ``Couldn't find element `e4`: the screen changed. Call `tree` again.`` Query again for a fresh `ref`.
+A `ref` such as `e4` names an element from your latest `tree` or `query`. Each `tree` or `query` numbers elements from `e1` again, on any surface, so use refs from the latest one only. After a step runs or a surface starts, a request that uses an old `ref` gets ``Couldn't find element `e4`: the screen changed. Call `tree` again.`` Query again for a fresh `ref`.
 
 Here's a full session with Character Map. Lines starting with `<` are the agent's requests:
 

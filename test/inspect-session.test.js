@@ -266,6 +266,16 @@ describe("inspect session", function () {
     assert.equal(actions.find((a) => a.id === "type").recommended, true);
   });
 
+  it("reads refs from the latest `tree` or `query` only, even on another surface", async function () {
+    await session.open("http://a/");
+    await ok({ op: "start", surface: { app: "calc.exe" } });
+    await ok({ op: "tree", surface: "chrome" });
+    assert.deepEqual((await ok({ op: "suggest", ref: "e2" })).locator, { elementTestId: "save" });
+    // A second read numbers its elements from `e1` again, so `e2` now names the app's element.
+    await ok({ op: "tree", surface: "calc" });
+    assert.deepEqual((await ok({ op: "suggest", ref: "e2" })).locator, { elementId: "display" });
+  });
+
   it("makes refs stale after a step runs or a surface starts", async function () {
     const stale = "Couldn't find element `e2`: the screen changed. Call `tree` again.";
     await session.open("http://a/");
