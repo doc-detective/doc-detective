@@ -90,14 +90,32 @@ describe("inspect --stdio runner", function () {
     assert.deepEqual(engine.calls.started, [{ app: "calc.exe", timeout: 60000 }]);
     assert.equal(engine.calls.closed, 1);
     assert.deepEqual(d.state.stdio.trim().split("\n").map((l) => JSON.parse(l)), [
-      { event: "ready" },
-      { id: 1, ok: true, result: { output, steps: 2, variables: [] } },
+      { event: "ready", tests: [{ steps: 2 }], test: "Test 1" },
+      { id: 1, ok: true, result: { output, steps: 2, added: 2, variables: [] } },
       { id: 2, ok: true, result: {} },
     ]);
     assert.deepEqual(JSON.parse(fs.readFileSync(output, "utf8")).tests[0].steps, [
       { goTo: "http://a/" },
       { startSurface: { app: "calc.exe" } },
     ]);
+  });
+
+  it("opens an --input spec over the file itself, and starts the page and app without adding their steps (ADR 01284)", async function () {
+    const engine = fakeEngine();
+    const stdin = new PassThrough();
+    const d = deps(engine, { stdin });
+    const input = path.join(dir, "cart.spec.json");
+    const spec = { tests: [{ testId: "cart", steps: [{ wait: 1 }] }] };
+    fs.writeFileSync(input, JSON.stringify(spec));
+    const done = runInspect({ url: "http://a/", app: "calc.exe", output: input, opened: { spec, format: "json", path: input, test: 0 } }, d);
+    stdin.end('{"id":1,"op":"steps"}\n');
+    assert.equal(await done, 0);
+    assert.deepEqual(engine.calls.opened, ["http://a/"]);
+    assert.equal(engine.calls.started.length, 1);
+    const [ready, steps] = d.state.stdio.trim().split("\n").map((l) => JSON.parse(l));
+    assert.deepEqual(ready, { event: "ready", tests: [{ testId: "cart", steps: 1 }], test: "cart" });
+    assert.deepEqual(steps.result.tests, spec.tests);
+    assert.equal(d.state.err, "");
   });
 
   it("sends stray stdout writes (a just-in-time install's progress) to stderr", async function () {

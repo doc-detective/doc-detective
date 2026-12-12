@@ -10,18 +10,28 @@ import { saveProblem } from "../server.js";
 import { eventsToSteps, passwordVariables, type RecorderEvent } from "../steps.js";
 import { validate } from "../../common/src/validate.js";
 import { toEditorErrors } from "../../common/src/editor/model.js";
+import YAML from "yaml";
+import { testChoices, chooseTest, formatOf, type OpenedSpec } from "../specFile.js";
+import { createRunControl, type RunControl } from "../runControl.js";
 
 export const existsMessage = (output: string) =>
   `Couldn't save the recording: \`${output}\` already exists. Choose another file with \`--output\`.`;
+
+/** A spec opened with `--input`, and the index of the test `--test` chose, or null (ADR 01284). */
+export interface OpenedTest extends OpenedSpec {
+  test: number | null;
+}
 
 export type InspectResponse = { ok: true; result: any } | { ok: false; message: string };
 
 export interface InspectSession {
   handle(request: any): Promise<InspectResponse>;
-  // Opens Chrome on a page; the page joins the test as a `goTo` step.
+  // Opens Chrome on a page; the page joins the test as a `goTo` step, unless a spec was opened.
   open(url: string): Promise<InspectResponse>;
   // The open surfaces, for the Recorder window's list. Not a protocol op.
   surfaces(): EngineSurface[];
+  // `ready`'s fields: the spec's tests, and the chosen test's `testId` or label, or null (ADR 01284).
+  ready(): { tests: any[]; test: string | null };
 }
 
 // The `find` locator fields `query` takes.
@@ -45,7 +55,7 @@ function masked(keys: any, variable: string) {
   return out.length === 1 ? out[0] : out;
 }
 
-const OPS = ["start", "tree", "query", "screenshot", "suggest", "do", "steps", "save", "close"];
+const OPS = ["start", "tree", "query", "screenshot", "suggest", "do", "use", "run", "step", "seek", "breakpoints", "edit", "remove", "steps", "save", "close"];
 const DESCRIBE = `return (${describePage.toString()})();`;
 
 class Refusal extends Error {}
@@ -75,9 +85,28 @@ function bare(node: any, depth = Infinity): any {
   return { ...rest, children: depth > 1 ? children.map((c: any) => bare(c, depth - 1)) : [] };
 }
 
-export function createInspectSession({ engine, output }: { engine: InspectEngine; output: string }): InspectSession {
+type Entry = { step: any; surface: EngineSurface | null; added?: boolean };
+
+export function createInspectSession({
+  engine,
+  output,
+  opened,
+}: {
+  engine: InspectEngine;
+  output: string;
+  opened?: OpenedTest;
+}): InspectSession {
   output = path.resolve(output);
-  const kept: { step: any; surface: EngineSurface | null }[] = [];
+  // Each test's steps. Without `--input`, the one test being built (ADR 01284).
+  const tests: Entry[][] = opened ? (opened.spec.tests || []).map((t: any) => (t.steps || []).map((step: any) => ({ step, surface: null }))) : [[]];
+  let chosen: number | null = opened ? opened.test : 0;
+  const kept = () => tests[chosen as number];
+  const needTest = (op: string) => {
+    if (chosen === null) refuse(`Couldn't run \`${op}\`: choose a test first with \`use\`.`);
+  };
+  const checkIndex = (op: string, index: unknown, last: number) => {
+    if (!Number.isInteger(index) || (index as number) < 0 || (index as number) > last) refuse(`Couldn't run \`${op}\`: the test has no step ${index}.`);
+  };
   const seen = new Set<string>();
   let active: EngineSurface | null = null;
   let current: { surface: EngineSurface; nodes: any[] } | null = null;
@@ -119,19 +148,56 @@ export function createInspectSession({ engine, output }: { engine: InspectEngine
     // surface joined, earlier steps keep the tag that says where they ran,
     // and the Recorder window copies those tags onto its steps (ADR 01271).
     const tag = seen.size > 1;
-    return {
-      tests: [
-        {
-          steps: kept.map(({ step, surface }) => {
-            const [action] = Object.keys(step);
-            const value = step[action];
-            const targets = value && typeof value === "object" && !Array.isArray(value) && LOCATOR_KEYS.some((k) => k in value);
-            if (!tag || !targets || !surface || "surface" in value) return step;
-            return { [action]: { ...value, surface: surfaceValue(surface) } };
-          }),
-        },
-      ],
-    };
+    const stepsOf = (entries: Entry[]) =>
+      entries.map(({ step, surface }) => {
+        const [action] = Object.keys(step);
+        const value = step[action];
+        const targets = value && typeof value === "object" && !Array.isArray(value) && LOCATOR_KEYS.some((k) => k in value);
+        if (!tag || !targets || !surface || "surface" in value) return step;
+        return { [action]: { ...value, surface: surfaceValue(surface) } };
+      });
+    if (!opened) return { tests: [{ steps: stepsOf(tests[0]) }] };
+    // The whole spec as read, with each test's steps as they are now.
+    const spec = structuredClone(opened.spec);
+    spec.tests.forEach((t: any, i: number) => (t.steps = stepsOf(tests[i])));
+    return spec;
+  };
+  const choices = () => testChoices(buildSpec());
+  const chosenLabel = () => (chosen === null ? null : choices()[chosen].label);
+
+  // A `goTo` that names no surface opens Chrome when no browser is open, as a URL argument does.
+  // The step is kept as written.
+  const inBrowser = (normalized: any) => {
+    const go = normalized.goTo;
+    if (!go || typeof go !== "object" || go.surface !== undefined) return normalized;
+    if (engine.surfaces().some((s) => s.kind === "browser")) return normalized;
+    return { ...normalized, goTo: { ...go, surface: "chrome" } };
+  };
+
+  // Run control (ADR 01284) runs the chosen test's steps without keeping them, as `do` with "add":false does.
+  const runStep = async (step: any) => {
+    const normalized = inBrowser(validStep(step));
+    current = null;
+    noteStepSurface(step);
+    const result = await engine.run(normalized);
+    noteStarted();
+    noteStepSurface(step);
+    return { status: result.status, message: result.description };
+  };
+  const newControl = () => createRunControl({ steps: () => kept().map((e) => e.step), runStep });
+  let control: RunControl = newControl();
+  // A kept step goes to `at`, or to the insertion point: before the next step during a run, else at the end.
+  const keep = (entry: Entry, at = control.insertionIndex()) => {
+    kept().splice(at, 0, { ...entry, added: true });
+    control.inserted(at, { ran: true });
+    return at;
+  };
+
+  // On a page, where a step left it, so an agent can tell whether it navigated.
+  const pageNow = async () => {
+    if (active?.kind !== "browser") return {};
+    const [url, title] = await engine.execute("return [location.href, document.title];", active.name).catch(() => []);
+    return typeof url === "string" ? { url, title: title ?? "" } : {};
   };
 
   const validStep = (step: any) => {
@@ -183,15 +249,55 @@ export function createInspectSession({ engine, output }: { engine: InspectEngine
     (current && (findRef(current.nodes, ref) as any)) ?? refuse(`Couldn't find element \`${ref}\`: the screen changed. Call \`tree\` again.`);
 
   const ops: Record<string, (r: any) => Promise<any>> = {
-    start: async ({ surface }) => {
+    start: async ({ surface, add = true }) => {
+      if (add) needTest("start");
       const step = { startSurface: surface };
       const normalized = validStep(step);
       current = null;
       const result = await engine.start(normalized.startSurface);
       noteStarted();
       if (result.status !== "PASS") refuse(result.description);
-      kept.push({ step, surface: null });
+      if (add) keep({ step, surface: null });
       return { name: result.name };
+    },
+    use: async ({ test }) => {
+      const index = choices().findIndex((c) => c.label === test);
+      // chooseTest words the error, naming the spec's tests.
+      if (index < 0) chooseTest(buildSpec(), opened?.path ?? output, String(test));
+      chosen = index;
+      control = newControl();
+      return { steps: kept().map((e) => e.step) };
+    },
+    run: async ({ to }) => {
+      needTest("run");
+      return { ...(await control.run(to === undefined ? {} : { to })), ...(await pageNow()) };
+    },
+    step: async () => {
+      needTest("step");
+      return { ...(await control.step()), ...(await pageNow()) };
+    },
+    seek: async ({ index }) => {
+      needTest("seek");
+      control.seek(index ?? null);
+      return { next: control.state().next };
+    },
+    breakpoints: async ({ set }) => {
+      needTest("breakpoints");
+      return { breakpoints: control.setBreakpoints(set ?? []) };
+    },
+    edit: async ({ index, step }) => {
+      needTest("edit");
+      checkIndex("edit", index, kept().length - 1);
+      validStep(step);
+      kept()[index] = { ...kept()[index], step };
+      return { index };
+    },
+    remove: async ({ index }) => {
+      needTest("remove");
+      checkIndex("remove", index, kept().length - 1);
+      kept().splice(index, 1);
+      control.removed(index);
+      return { steps: kept().length };
     },
     tree: async ({ surface, depth }) => {
       const { nodes } = await readTree(surface);
@@ -248,8 +354,12 @@ export function createInspectSession({ engine, output }: { engine: InspectEngine
       const url = app ? undefined : await engine.execute("return location.href;", surface.name);
       return { locator, locators, groups: actionsFor(element, locator, { surface: app ? "app" : "browser", url }) };
     },
-    do: async ({ step, add = true }) => {
-      const normalized = validStep(step);
+    do: async ({ step, add = true, at }) => {
+      if (add) {
+        needTest("do");
+        if (at !== undefined) checkIndex("do", at, kept().length);
+      }
+      const normalized = inBrowser(validStep(step));
       current = null;
       noteStepSurface(step);
       // Looked up before the step runs: typing Enter can leave the page.
@@ -260,40 +370,37 @@ export function createInspectSession({ engine, output }: { engine: InspectEngine
       // WARNING steps are kept on purpose: screenshot variation and recording staleness warn but still ran.
       if (result.status !== "PASS" && result.status !== "WARNING")
         refuse(`Couldn't run the step. ${sentence(result.description || "It failed")}`);
-      // On a page, say where the step left it, so an agent can tell whether it navigated.
-      let page = {};
-      if (active?.kind === "browser") {
-        const [url, title] = await engine
-          .execute("return [location.href, document.title];", active.name)
-          .catch(() => []);
-        if (typeof url === "string") page = { url, title: title ?? "" };
-      }
+      const page = await pageNow();
       if (!add) return { status: result.status, ...page };
-      if (!variable) {
-        kept.push({ step, surface: active });
-        return { status: result.status, index: kept.length - 1, ...page };
-      }
+      if (!variable) return { status: result.status, index: keep({ step, surface: active }, at), ...page };
       const value = step.type;
       const keys = typeof value === "object" && !Array.isArray(value) ? { ...value, keys: masked(value.keys, variable) } : masked(value, variable);
-      kept.push({ step: { ...step, type: keys }, surface: active });
-      return { status: result.status, index: kept.length - 1, ...page, variables: [variable] };
+      const index = keep({ step: { ...step, type: keys }, surface: active }, at);
+      return { status: result.status, index, ...page, variables: [variable] };
     },
-    steps: async () => buildSpec(),
+    steps: async () => {
+      const { next, breakpoints, results } = control.state();
+      return { ...buildSpec(), test: chosenLabel(), next, breakpoints, results };
+    },
     save: async ({ spec }) => {
       spec ??= buildSpec();
       const problem = saveProblem(spec);
       if (problem) refuse(problem);
       await fs.promises.mkdir(path.dirname(output), { recursive: true });
+      const text = formatOf(output) === "yaml" ? YAML.stringify(spec) : JSON.stringify(spec, null, 2) + "\n";
       // "wx" until this session has saved once: a file that appeared after the
-      // start is never overwritten, but a later save rewrites its own.
+      // start is never overwritten, but a later save rewrites its own, and the
+      // opened file is the one to overwrite.
       try {
-        await fs.promises.writeFile(output, JSON.stringify(spec, null, 2) + "\n", { flag: wrote ? "w" : "wx" });
+        await fs.promises.writeFile(output, text, { flag: wrote || output === opened?.path ? "w" : "wx" });
       } catch (error: any) {
         if (error?.code === "EEXIST") refuse(existsMessage(output));
         throw error;
       }
       wrote = true;
-      return { output, steps: spec.tests.flatMap((t: any) => t?.steps || []).length, variables: passwordVariables(spec) };
+      const steps = spec.tests.flatMap((t: any) => t?.steps || []).length;
+      const added = opened ? tests.flat().filter((e) => e.added).length : steps;
+      return { output, steps, added, variables: passwordVariables(spec) };
     },
     close: async () => {
       if (closed) return {};
@@ -320,7 +427,7 @@ export function createInspectSession({ engine, output }: { engine: InspectEngine
       if (!OPS.includes(op))
         return Promise.resolve({
           ok: false,
-          message: `Couldn't run \`${op}\`: it isn't an operation. Use \`start\`, \`tree\`, \`query\`, \`screenshot\`, \`suggest\`, \`do\`, \`steps\`, \`save\`, or \`close\`.`,
+          message: `Couldn't run \`${op}\`: it isn't an operation. Use ${OPS.slice(0, -1).map((o) => `\`${o}\``).join(", ")}, or \`${OPS.at(-1)}\`.`,
         });
       return answer(() => ops[op](request));
     },
@@ -330,8 +437,10 @@ export function createInspectSession({ engine, output }: { engine: InspectEngine
         const result = await engine.openPage(url);
         noteStarted();
         if (result.status !== "PASS") refuse(result.description);
-        kept.push({ step: { goTo: url }, surface: null });
+        // An opened test has its own steps; the page only opens.
+        if (!opened) keep({ step: { goTo: url }, surface: null });
         return { name: result.name };
       }),
+    ready: () => ({ tests: choices().map(({ index: _i, label: _l, ...rest }) => rest), test: chosenLabel() }),
   };
 }
