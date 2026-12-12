@@ -1,6 +1,6 @@
 {
   "specId": "cli-record-app",
-  "description": "`doc-detective record --app` (ADR 01272). Each test runs one case of cli/record-app.cjs, which runs the real CLI in .tmp/rec-app/<case>/. Windows records Character Map while cli/record-app.ps1 clicks and types in it; other hosts assert the usage error. Android recording has its own spec in apps-android/.",
+  "description": "`doc-detective record --app` (ADR 01272, 01282). Each test runs one case of cli/record-app.cjs, which runs the real CLI in .tmp/rec-app/<case>/. Windows records Character Map while cli/record-app.ps1 clicks and types in it. macOS records TextEdit while cli/record-app-act.swift clicks and types; it needs Accessibility and Input Monitoring for the app that runs the fixtures, which GitHub-hosted runners can't grant, so it runs only where DD_FIXTURES_RECORD_GRANTED is set. Linux asserts the usage error. Android and iOS recording have their own specs in apps-android/ and apps-ios/.",
   "tests": [
     {
       "testId": "record-app-windows",
@@ -28,12 +28,39 @@
       ]
     },
     {
-      "testId": "record-app-unsupported-host",
-      "description": "On macOS and Linux, `--app` without `--platform android` exits 2 and says which hosts record apps.",
+      "testId": "record-app-macos",
+      "description": "With --yes, record TextEdit while a script clicks its text view and types, then check the saved steps and replay them under `run`. Set DD_FIXTURES_RECORD_GRANTED on a Mac whose terminal has Accessibility and Input Monitoring.",
       "runOn": [
         {
           "platforms": [
-            "mac",
+            "mac"
+          ],
+          "requires": {
+            "env": [
+              "DD_FIXTURES_RECORD_GRANTED"
+            ],
+            "files": [
+              "/System/Applications/TextEdit.app/Contents/Info.plist"
+            ]
+          }
+        }
+      ],
+      "steps": [
+        {
+          "runShell": {
+            "command": "node test/core-artifacts/cli/record-app.cjs macos",
+            "workingDirectory": "../../..",
+            "timeout": 900000
+          }
+        }
+      ]
+    },
+    {
+      "testId": "record-app-unsupported-host",
+      "description": "On Linux, `--app` without `--platform android` exits 2 and says which hosts record apps.",
+      "runOn": [
+        {
+          "platforms": [
             "linux"
           ]
         }
@@ -50,7 +77,7 @@
     },
     {
       "testId": "record-app-usage",
-      "description": "Every host: bare `record`, `--device` without `--app`, `--platform ios`, an invalid `--platform`, and `record --stdio --device` without `--app` each exit 2 with their message.",
+      "description": "Every host: bare `record`, `--device` without `--app`, `--platform ios` (except on macOS, where it records), an invalid `--platform`, and `record --stdio --device` without `--app` each exit 2 with their message.",
       "steps": [
         {
           "runShell": {
