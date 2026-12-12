@@ -11,8 +11,9 @@ decision-makers: hawkeyexl
 A `type` step on a Windows or macOS app surface presses `$DELETE$` and `$BACKSPACE$` (ADR 01272,
 ADR 01282) and refuses every other `$KEY$` token, with:
 
-> Special key tokens (…) aren't supported on Windows/macOS app surfaces yet — the device key
-> vocabulary is mobile-only in this phase, except `$DELETE$` and `$BACKSPACE$` on Windows and macOS.
+```text
+Special key tokens (…) aren't supported on Windows/macOS app surfaces yet — the device key vocabulary is mobile-only in this phase, except `$DELETE$` and `$BACKSPACE$` on Windows and macOS.
+```
 
 So `record --app` drops the helpers' `key` events on both desktops, though both helpers report
 Enter, Tab, and Escape. The key's effect is lost from the recording: a submitted form, a dialog's
@@ -39,8 +40,8 @@ recording `key` events. Everything else in them still holds.
 
 ## Decision Outcome
 
-Chosen option: 1, because it reuses the path `$DELETE$` and `$BACKSPACE$` already take, keeps the
-keys in order with the text in one `addValue` call, and needs no new driver command.
+Chosen option: 1. It reuses the path `$DELETE$` and `$BACKSPACE$` already take, and needs no new
+driver command. It also keeps the keys in order with the text in one `addValue` call.
 
 ### Runner
 
@@ -72,8 +73,11 @@ Before: FAIL with the refusal above. After: PASS, typing `abc` and pressing Ente
 ### Recorder
 
 `record --app` keeps `key` events on Windows and macOS. They fold into the open `type` step as
-`$ENTER$`, `$TAB$`, and `$ESCAPE$`, as on Android and iOS (ADR 01272's event table), or become a
-`type` step with only the key when no field has focus. No flag or config changes. The saved spec's
+`$ENTER$`, `$TAB$`, and `$ESCAPE$`, as on Android and iOS (ADR 01272's event table). When no field
+has focus, a key becomes a `type` step with only the key and no element. A desktop app surface
+refuses that step, because it needs element criteria. A locator for the focused control would make
+replay click it before the key, pressing a button twice, so the recorder adds none. The user adds
+criteria or a `click`, as `get-started/record-a-test` says. No flag or config changes. The saved spec's
 shape is the one Android and iOS recordings already have:
 
 ```json
@@ -94,12 +98,12 @@ value is then unchanged is no step, so it doesn't open a second `type` step for 
 
 ### Confirmation
 
-- `test/type-mobile-keys.test.js`: each of `$ENTER$`, `$TAB$`, and `$ESCAPE$` on Windows and on
-  macOS reaches `addValue` as its code point, in order with the text; `$F11$` still fails, and the
+- `test/type-mobile-keys.test.js`: each of `$ENTER$`, `$TAB$`, and `$ESCAPE$` reaches `addValue`
+  as its code point, in order with the text, on Windows and on macOS. `$F11$` still fails, and the
   message lists the five desktop keys.
 - `test/recorder-command.test.js`: a Windows and a macOS recording keep `key` events.
 - `test/recorder-native-events.test.js`: Enter folds into a Windows field's step without its line
-  break, and the line break Return adds to a macOS text view after the key makes no step.
+  break. The line break Return adds to a macOS text view after the key makes no step.
 - Verified on Windows against NovaWindows and Character Map: `$TAB$` moves focus, `$ENTER$` presses
   the focused Select button, and none of the three code points types a character.
 - `test/core-artifacts/cli/record-app.spec.json`: the Windows case presses Enter in Character Map's
