@@ -78,7 +78,7 @@ The **Steps** and **Inspect** tabs go away.
 
 **+ Add a step** opens a panel over the steps:
 
-- **Search**, with the placeholder "Search 28 actions, like click, screenshot, or http". Typing
+- **Search**, with the placeholder "Search 27 actions, like click, screenshot, or http". Typing
   filters every action by name, key, and description. With no match: "No action matches. Try
   another word, like click, check, or wait."
 - **Categories** on the left, each with its count. Selecting one lists its actions on the right.
@@ -87,7 +87,7 @@ The **Steps** and **Inspect** tabs go away.
   |---|---|
   | Suggested | Check it's on the page (`find`), Screenshot it (`screenshot`), Click (`click`), Wait (`wait`) |
   | Elements | Check it's on the page (`find`), Click (`click`), Type (`type`), Drag and drop (`dragAndDrop`), Upload a file (`upload`), Swipe (`swipe`) |
-  | Page | Go to a page (`goTo`), Check a link (`checkLink`), Wait (`wait`), Wait until (`waitUntil`) |
+  | Page | Go to a page (`goTo`), Check a link (`checkLink`), Wait (`wait`) |
   | Screenshots and video | Screenshot (`screenshot`), Annotate (`annotate`), Start a video (`record`), Stop the video (`stopRecord`) |
   | Code and APIs | Run a command (`runShell`), Run code (`runCode`), Run a script in the page (`runBrowserScript`), Send an HTTP request (`httpRequest`), Mock a request (`mockRequest`), Check a file (`checkFile`) |
   | Session and data | Save sign-in state (`saveState`), Load sign-in state (`loadState`), Save a cookie (`saveCookie`), Load a cookie (`loadCookie`), Load variables (`loadVariables`), Include steps (`includeSteps`) |
@@ -138,7 +138,7 @@ picker because they use the same editor.
 ### Consequences
 
 - Good: the steps never leave the screen while a person adds a step by hand.
-- Good: the common actions take one click, and all 28 stay two clicks away, searchable.
+- Good: the common actions take one click, and all 27 stay two clicks away, searchable.
 - Neutral: the extension panel's and Online's step lists change look with it.
 - Bad: the panels cover the bottom of the list. **Pick element** and the row numbers keep the
   person oriented, and ✕ or Escape closes a panel.
