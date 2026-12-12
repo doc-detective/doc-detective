@@ -1,9 +1,11 @@
 ---
 title: Record a test
-description: Click through a procedure in Chrome, a Windows app, or an Android emulator app, and save it as a Doc Detective test you can edit and run.
+description: Click through a procedure in Chrome, a Windows app, or an Android emulator app, add steps from the Inspect tab, and save it as a Doc Detective test you can edit and run. Agents build the same test over standard input and output.
 ---
 
 Instead of writing each step by hand, you can click through a procedure in Chrome and let Doc Detective write the test. Record from the command line with `doc-detective record`, or from the browser with the Doc Detective Recorder extension. Both produce the same steps for the same clicks and typing. The command line also records apps on Windows and on Android emulators.
+
+For steps that clicks and typing don't make, such as checks and screenshots, pick elements on the Recorder window's **Inspect** tab. An AI agent can build a test the same way with `record --stdio`, with no window.
 
 ## Record from the command line
 
@@ -31,12 +33,12 @@ Doc Detective normally gets each click from Chrome as it happens. If it warns `C
 
 If the page keeps sending events as you stop, Doc Detective saves the last ones without checking how they find their elements. It then warns `Couldn't check the locators of the last <n> steps: the page kept sending events. Check them before you run the test.` Make sure each of those steps finds the element you meant.
 
-## Add steps with the inspector
+## Add steps from the Inspect tab
 
 Recording keeps clicks and typing. For anything else, such as a check, a screenshot, or drag and drop, use the Recorder window's **Inspect** tab:
 
 1. Click **Pick an element**, then click the element in the page window. The click selects the element without acting on it. Press Escape to cancel.
-1. Under **Ways to find it**, choose a locator. Each one has a rating and a note. The inspector selects the most stable locator that matches only this element. A test ID is best, because it exists for testing. Visible text reads well in a docs test, but breaks when the wording changes.
+1. Under **Ways to find it**, choose a locator. Each one has a rating and a note. The Inspect tab selects the most stable locator that matches only this element. A test ID is best, because it exists for testing. Visible text reads well in a docs test, but breaks when the wording changes.
 1. Choose an action. Recommended actions have a star. Actions that don't fit the element stay listed with the reason, such as "Text fields only."
 1. Check the step's JSON, then click **Add this step**. For drag and drop, click **Pick the drop target** first.
 
@@ -44,11 +46,32 @@ The **Beyond the browser** group adds steps like [`runShell`](/docs/actions/runs
 
 In any step's fields, **Pick on the page** fills a locator the same way.
 
-For desktop apps, or to run each step as you add it, see [Find elements and build a test with the inspector](/docs/get-started/build-a-test-with-the-inspector).
+### Add steps on an app
+
+When you [record an app](#record-an-app), the Inspect tab shows a screenshot of the app's window, with its element tree beside it:
+
+1. If the test has a page and an app, choose the app from the list at the top.
+1. Pick an element. Click it in the screenshot, or search the tree by text, name, role, or ID. A click in the screenshot picks the smallest element under the pointer.
+1. Under **Ways to find it**, choose a locator. The recommended one starts out selected.
+1. Choose an action, check the step's JSON, and click **Run and add**. The step runs on the app. When it passes, it joins the test and the screenshot refreshes. When it fails, it isn't kept, and the message says why.
+
+For an app element, the locators rate like this:
+
+| Locator | Finds the element by | Rating |
+|---|---|---|
+| `elementId` | Its automation ID, such as the AutomationId on Windows | Recommended |
+| `elementAria` | Its role and accessible name | Good |
+| `selector` starting with `~` | Its accessibility ID | Good |
+| `elementText` | Its text | Readable |
+| `selector` starting with `/` | An XPath built from the tree | Fragile |
+
+Some actions work on web pages only, such as `goTo` and `dragAndDrop`. On an app they stay listed, marked "Browser pages only."
+
+**Run and add** really runs the step, so it changes the app. Deleting the step from the test doesn't undo that. To start from a clean app, stop and record again.
 
 ## Record an app
 
-`record --app` starts an app and records what you do in it, the same way it records a page. The steps use the locators the [inspector](/docs/get-started/build-a-test-with-the-inspector) recommends, such as an app's automation IDs.
+`record --app` starts an app and records what you do in it, the same way it records a page. The steps use the locators the [Inspect tab](#add-steps-on-an-app) recommends, such as an app's automation IDs.
 
 - On Windows, give the app's path or AUMID.
 
@@ -72,7 +95,7 @@ On Android, a swipe is recorded as a [`swipe`](/docs/actions/swipe) step, so the
 
 Recording an app has these limits:
 
-- It works on Windows, and on Android emulators from any host. It doesn't record physical Android devices, iOS, or macOS apps.
+- It works on Windows, and on Android emulators from any host. It doesn't record physical Android devices, iOS, or macOS apps. For one of those, `record` stops with `Couldn't start recording: recording an app works on Windows and on Android emulators.` On macOS, an agent can still build a test for a macOS app with [`--stdio`](#build-a-test-from-an-agent).
 - On Windows, it needs the interactive desktop. It can't read an app that runs as administrator unless the terminal runs as administrator too.
 - On Windows, Enter, Tab, and Escape aren't recorded, because a `type` step on a Windows app can't press them. Add a step for the key's effect, such as a `click` on the button it would press.
 - On Android, Enter, Tab, and Escape fold into a `type` step only when the emulator has a hardware keyboard. The on-screen keyboard's Enter isn't recorded. Neither is a key sent with `adb emu event send`, which doesn't reach Android on an emulator without a hardware keyboard.
@@ -94,7 +117,7 @@ The Doc Detective Recorder extension lives in the `extension/` folder of the [Do
 1. Open `chrome://extensions`, turn on **Developer mode**, and click **Load unpacked**. Select the `extension` folder.
 1. Go to the page where your procedure begins, and click the Doc Detective Recorder icon. The Recorder opens in the browser's side panel.
 1. Click **Start recording**, then follow your procedure. Steps appear in the side panel as you go. The extension keeps recording when a click opens another page in the same tab. If the side panel says it couldn't start recording on this page, the tab was open before you loaded the extension. Reload the page, then click **Start recording** again.
-1. Click **Stop**. Edit the steps, or add more from the **Inspect** tab, the same way as in the [Recorder window](#add-steps-with-the-inspector). **Pick an element** works whether or not you're recording.
+1. Click **Stop**. Edit the steps, or add more from the **Inspect** tab, the same way as in the [Recorder window](#add-steps-from-the-inspect-tab). **Pick an element** works whether or not you're recording.
 1. Click **Save** to download `recording.spec.json`.
 
 ## What gets recorded
@@ -131,6 +154,75 @@ When the test runs, Doc Detective replaces each variable with its environment va
 If a variable isn't set, the step types its name literally, and the test fails.
 
 Recordings don't include hovering, dragging, choices in drop-down lists, or anything inside an iframe. Add those steps by hand.
+
+## Build a test from an agent
+
+With `--stdio`, `record` opens no window and captures no clicks. An agent builds the test one step at a time, the way the Inspect tab does. It writes one JSON request per line to standard input, and reads one JSON response per line from standard output. Each step runs right away, and only steps that pass join the test. Chrome runs headless. App windows still show.
+
+```bash
+npx doc-detective record --app "C:\Windows\System32\charmap.exe" --stdio --output charmap.spec.json
+```
+
+A URL and `--app` are both optional with `--stdio`. Without them, the agent opens a page or app with the `start` op. `--stdio` drives any app [`startSurface`](/docs/actions/startsurface) opens on this computer, including macOS apps on macOS. `--app` takes a path, an AUMID, a bundle ID, or an Android package.
+
+`--stdio` can't be combined with `--yes`, `--replay`, or `--no-editor`. `record` stops with exit code 2 and names the flag, such as ``Couldn't start recording: `--stdio` can't be used with `--yes`.``
+
+The first line out is `{"event":"ready"}`. After that, each request has an `id` and an `op`, and each response carries the same `id`, in order:
+
+- A success is `{"id": 1, "ok": true, "result": …}`.
+- A failure is `{"id": 1, "ok": false, "message": "Couldn't …."}`. The session stays open.
+- A line that isn't JSON gets a response with `"id": null`.
+
+| Op | Request fields | Result |
+|---|---|---|
+| `start` | `surface`: a [`startSurface`](/docs/actions/startsurface) value | `{ "name" }`. The step joins the test. |
+| `tree` | `surface` and `depth`, both optional | The element tree. `depth` counts levels from the top, so `1` returns the top-level elements without their children. |
+| `query` | `surface` (optional), and at least one of [`find`](/docs/actions/find)'s locator fields: `elementText`, `elementId`, `elementTestId`, `elementAria`, `elementClass`, `selector` | `[{ ref, matches, element }]` |
+| `screenshot` | `surface` (optional) | `{ "path" }`, the absolute path to a PNG. |
+| `suggest` | `ref` | `{ locator, locators, groups }`: the recommended locator, every locator with its rating, and the actions with their steps. |
+| `do` | `step`, and `add` (default `true`) | `{ "status": "PASS", "index", "url", "title" }`. `url` and `title` are where the step left the page, so you can tell whether it navigated. A step on an app surface has neither. With `"add": false`, the step runs but isn't kept, and the result has no `index`. A kept `type` step into a password field also returns `variables`. See [Passwords from an agent](#passwords-from-an-agent). |
+| `steps` | none | The spec so far. |
+| `save` | `spec` (optional) | `{ "output", "steps", "variables" }`. Saves the given spec, or the one built so far. `variables` lists the password variables the test types, or `[]`. |
+| `close` | none | `{}`. Closes every surface and exits 0. |
+
+`surface` names a surface. Without it, a request reads the surface the last step used. Use `start` for app options that `--app` can't set, such as `args`.
+
+A `ref` such as `e4` names an element until the next step runs. After that, a request that uses it gets ``Couldn't find element `e4`: the screen changed. Call `tree` again.`` Query again for a fresh `ref`.
+
+Here's a full session with Character Map. Lines starting with `<` are the agent's requests:
+
+```text
+{"event":"ready"}
+< {"id":1,"op":"query","elementText":"Select"}
+{"id":1,"ok":true,"result":[{"ref":"e4","matches":1,"element":{"ref":"e4","role":"Button","name":"Select","text":"Select","id":"103","testId":null,"bounds":{"x":470,"y":496,"width":113,"height":33}}}]}
+< {"id":2,"op":"suggest","ref":"e4"}
+{"id":2,"ok":true,"result":{"locator":{"elementId":"103"},"locators":[{"kind":"elementId","locator":{"elementId":"103"},"matches":1,"rating":"Recommended","note":"Automation IDs exist for testing and rarely change."},…],"groups":[…]}}
+< {"id":3,"op":"do","step":{"click":{"elementId":"103"}}}
+{"id":3,"ok":true,"result":{"status":"PASS","index":1}}
+< {"id":4,"op":"do","step":{"find":{"elementText":"Missing button","timeout":500}}}
+{"id":4,"ok":false,"message":"Couldn't run the step. Couldn't find an element matching `{\"elementText\":\"Missing button\",\"timeout\":500,\"moveTo\":false}` on the app surface within 500 ms (locator: `//*[@Name=\"Missing button\"]`)."}
+< {"id":5,"op":"save"}
+{"id":5,"ok":true,"result":{"output":"C:\\work\\charmap.spec.json","steps":2,"variables":[]}}
+< {"id":6,"op":"close"}
+{"id":6,"ok":true,"result":{}}
+```
+
+The failed `find` isn't kept, so the saved test holds two steps: the `startSurface` that opened Character Map, and the click.
+
+Closing standard input ends the session the same way `close` does. Only protocol responses go to standard output. Startup problems, such as an existing `--output` file, go to standard error with exit code 2.
+
+### Passwords from an agent
+
+A `do` step that types into a password field runs with the keys you give it. The test keeps a variable instead, as in [Password fields](#password-fields). Special keys such as `$ENTER$` stay in the step.
+
+```text
+< {"id":7,"op":"do","step":{"type":{"keys":["hunter2","$ENTER$"],"elementTestId":"password-field"}}}
+{"id":7,"ok":true,"result":{"status":"PASS","index":3,"url":"http://localhost:8092/","title":"Kittens","variables":["PASSWORD"]}}
+< {"id":8,"op":"save"}
+{"id":8,"ok":true,"result":{"output":"/work/recording.spec.json","steps":4,"variables":["PASSWORD"]}}
+```
+
+The kept step is `{"type": {"keys": ["$PASSWORD", "$ENTER$"], "elementTestId": "password-field"}}`. Set each variable in `variables` before you run the test, for example with `PASSWORD=hunter2 npx doc-detective run recording.spec.json`.
 
 ## Edit and run the test
 
