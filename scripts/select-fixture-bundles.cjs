@@ -15,9 +15,6 @@
 // Zero runtime dependencies on purpose: the CI `select` job runs this straight
 // from a checkout, before any npm install.
 
-const fs = require("fs");
-const path = require("path");
-
 // One entry per fixture bundle, in matrix order. `dirs` are the fixture group
 // directories under test/core-artifacts/; the CI-only attributes (timeout,
 // android, prebootIos) travel with each bundle into the matrix.
@@ -32,28 +29,14 @@ const BUNDLES = [
       "cleanup", "include-steps"],
     // Slowest legs run ~30 min (ADR 01249).
     timeout: 45,
+    // On a pull request (`--split`, ADR 01269), two shards (ADR 01277).
+    splitShards: 2,
   },
-  { name: "recording", dirs: ["recording"] },
-  // Spec-file shard (ADR 01126). Recordings serialize on one display mutex
-  // inside a run, so the group's only parallelism is a second runner. This
-  // job takes the listed specs; "recording" takes every OTHER entry in the
-  // dir, read from disk at matrix time, so a new spec lands there with no
-  // edit here. The split balances CI timings (~250 s per job on Windows and
-  // macOS; recording-permutations alone is ~165 s). A shard owns no dir, so
-  // the one-bundle-per-dir guard and dir-based narrowing are unchanged, and
-  // selectMatrix runs it whenever its owner runs.
-  {
-    name: "recording-2",
-    dirs: [],
-    shardOf: "recording",
-    specs: [
-      "above-variation.spec.json",
-      "annotate-timeout.spec.json",
-      "recording-permutations.spec.json",
-      "screen-overlap.spec.json",
-      "stale-headless.spec.json",
-    ],
-  },
+  // Sharded (ADR 01277): recordings serialize on one display mutex inside a
+  // run, so the group's only parallelism is more runners. Each shard leg runs
+  // the whole dir with `--shard <i>/<n>`, and a merge leg per OS gives the
+  // verdict.
+  { name: "recording", dirs: ["recording"], shards: 2 },
   // Downloads every pinned runCode toolchain (ADR 01260), about 2 GB cold.
   // fixtures.yml caches them by the pins file, so a warm leg is quick.
   { name: "toolchains", dirs: ["toolchains"], timeout: 60 },
@@ -87,55 +70,12 @@ for (const bundle of BUNDLES)
 // --input value (the action passes it verbatim to `--input`, which splits on
 // commas); the optional CI attributes are included only when set.
 function toMatrixEntry(b) {
-  const entry = { name: b.name, input: inputPaths(b).join(",") };
+  const entry = { name: b.name, input: b.dirs.map((d) => `test/core-artifacts/${d}`).join(",") };
   if (b.timeout) entry.timeout = b.timeout;
   if (b.android) entry.android = true;
   if (b.prebootIos) entry.prebootIos = true;
   if (b.wdaFirstUse) entry.wdaFirstUse = true;
   return entry;
-}
-
-// A bundle's --input paths: its group dirs, except that a dir with shards is
-// listed entry by entry minus the specs its shards claim, and a shard lists
-// its claimed specs inside its owner's dir.
-//
-// Listing entries keeps discovery equivalent to passing the dir: doc-detective
-// runs explicit files through the same isValidSourceFile filter (extension +
-// spec validation) as files it finds in a dir, and a subdirectory entry stays
-// a dir input, discovered recursively as before. Two exceptions mirror what
-// dir discovery skips or should: anything under node_modules, and dotfiles and
-// dot-dirs (.DS_Store, a local run's .doc-detective/ reports).
-/**
- * The entry names of a group dir a sharded owner forwards as inputs.
- * @param {string} groupPath - absolute path of the group dir
- * @param {Set<string>} claimed - spec names its shards take
- * @returns {string[]}
- */
-function listedEntries(groupPath, claimed) {
-  return fs
-    .readdirSync(groupPath)
-    .filter((name) => !name.startsWith(".") && name !== "node_modules" && !claimed.has(name))
-    .sort();
-}
-
-function inputPaths(b) {
-  const at = (dir, name) => `test/core-artifacts/${dir}/${name}`;
-  if (b.shardOf) {
-    const owner = BUNDLES.find((o) => o.name === b.shardOf);
-    if (!owner) throw new Error(`shard ${b.name}: no bundle named "${b.shardOf}"`);
-    // A shard's owner has exactly one dir (asserted in select-fixture-bundles-shards.test.js).
-    const dir = owner.dirs[0];
-    return b.specs.map((s) => at(dir, s));
-  }
-  const claimed = new Set(
-    BUNDLES.filter((s) => s.shardOf === b.name).flatMap((s) => s.specs)
-  );
-  if (claimed.size === 0) return b.dirs.map((d) => `test/core-artifacts/${d}`);
-  return b.dirs.flatMap((d) =>
-    listedEntries(path.join(__dirname, "..", "test", "core-artifacts", d), claimed).map(
-      (name) => at(d, name)
-    )
-  );
 }
 
 /**
@@ -158,72 +98,44 @@ function selectBundles(changedFiles) {
 function selectMatrix(changedFiles) {
   const names = selectedNames(changedFiles);
   const keep = names === null ? null : new Set(names);
-  return BUNDLES.filter(
-    (b) => keep === null || keep.has(b.name) || keep.has(b.shardOf)
-  ).map(toMatrixEntry);
+  return BUNDLES.filter((b) => keep === null || keep.has(b.name)).map(toMatrixEntry);
 }
 
 // The runner OSes every bundle runs on.
 const OSES = ["ubuntu-latest", "windows-latest", "macos-latest"];
 
-// On a pull request `general`, the slowest leg, runs as two (ADR 01269). Its
-// dirs are packed into halves by fixture file count, a proxy for run time;
-// refresh from leg timings if the halves drift apart.
-//
-// The first half keeps the name `general`, and always holds the dirs whose
-// specs use runCode. fixtures.yml keys the runCode toolchain setup and the
-// required runCode PASS list on `bundle.name == 'general'`, so those guards
-// keep applying to exactly the specs that need them. The other half is
-// `general-2`.
-const GENERAL_PINNED = ["process", "cli"];
-function splitGeneral(entry) {
-  const bundle = BUNDLES.find((b) => b.name === "general");
-  const size = (d) => {
-    const dir = path.join(__dirname, "..", "test", "core-artifacts", d);
-    return fs.existsSync(dir) ? fs.readdirSync(dir, { recursive: true }).length : 1;
-  };
-  const pinned = bundle.dirs.filter((d) => GENERAL_PINNED.includes(d));
-  const halves = [
-    { dirs: [...pinned], weight: pinned.reduce((sum, d) => sum + size(d), 0) },
-    { dirs: [], weight: 0 },
-  ];
-  const order = bundle.dirs
-    .filter((d) => !GENERAL_PINNED.includes(d))
-    .sort((a, b) => size(b) - size(a) || a.localeCompare(b));
-  for (const d of order) {
-    const light = halves[0].weight <= halves[1].weight ? halves[0] : halves[1];
-    light.dirs.push(d);
-    light.weight += size(d);
-  }
-  return halves.map((h, i) => ({
-    ...entry,
-    name: i === 0 ? "general" : "general-2",
-    input: bundle.dirs.filter((d) => h.dirs.includes(d)).map((d) => `test/core-artifacts/${d}`).join(","),
-  }));
-}
-
 /**
- * The OS x bundle legs for a change set, split in two (ADR 01109). `ios` holds
- * the macOS legs of the prebootIos bundles, the gate's critical path. fixtures.yml
- * queues them before `rest` so they aren't waiting on macOS slots held by
- * shorter legs.
+ * The OS x bundle legs for a change set. `ios` holds the macOS legs of the
+ * prebootIos bundles, the gate's critical path (ADR 01109): fixtures.yml queues
+ * them before the others. A sharded bundle (ADR 01277) has no leg in `ios` or
+ * `rest`: it runs as `shards` legs, `{os, bundle, shard: "<i>/<n>"}`, and one
+ * `merges` leg per OS, `{os, bundle}`. The Action pairs them by the matrix
+ * minus `shard`, so a merge leg's bundle is exactly its shards' bundle.
  *
  * Options (ADR 01269), all off by default so the release gate keeps the grid:
  * `oses` limits the OSes (empty or unknown → every OS), `ios: false` drops the
- * macOS legs of the prebootIos bundles, and `split` runs `general` as two legs.
+ * macOS legs of the prebootIos bundles, and `split` shards the bundles that
+ * shard only on a pull request (`splitShards`).
  * @param {string[]} changedFiles
  * @param {{oses?: string[], ios?: boolean, split?: boolean}} [options]
- * @returns {{ios: {os: string, bundle: object}[], rest: {os: string, bundle: object}[]}}
  */
 function selectLegs(changedFiles, options = {}) {
-  let matrix = selectMatrix(changedFiles);
-  if (options.split) matrix = matrix.flatMap((b) => (b.name === "general" ? splitGeneral(b) : [b]));
+  const shardCount = (bundle) => {
+    const b = BUNDLES.find((x) => x.name === bundle.name);
+    return b.shards || (options.split && b.splitShards) || 0;
+  };
   const wanted = (options.oses || []).filter((os) => OSES.includes(os));
   const oses = wanted.length > 0 ? OSES.filter((os) => wanted.includes(os)) : OSES;
-  const legs = oses.flatMap((os) => matrix.map((bundle) => ({ os, bundle })));
+  const legs = oses.flatMap((os) => selectMatrix(changedFiles).map((bundle) => ({ os, bundle })));
+  const whole = legs.filter((l) => !shardCount(l.bundle));
+  const merges = legs.filter((l) => shardCount(l.bundle));
+  const shards = merges.flatMap((l) => {
+    const n = shardCount(l.bundle);
+    return Array.from({ length: n }, (_, i) => ({ ...l, shard: `${i + 1}/${n}` }));
+  });
   const first = (l) => l.os === "macos-latest" && l.bundle.prebootIos === true;
-  const ios = options.ios === false ? [] : legs.filter(first);
-  return { ios, rest: legs.filter((l) => !first(l)) };
+  const ios = options.ios === false ? [] : whole.filter(first);
+  return { ios, rest: whole.filter((l) => !first(l)), shards, merges };
 }
 
 // Returns the selected bundle names in matrix order, or null meaning "not
@@ -277,10 +189,10 @@ function androidLegsRelevant(changedFiles) {
 }
 
 function main() {
-  const mode = process.argv.includes("--legs-ios")
-    ? "legs-ios"
-    : process.argv.includes("--legs-rest")
-    ? "legs-rest"
+  const LEGS = { "--legs-ios": "ios", "--legs-rest": "rest", "--legs-shards": "shards", "--legs-merges": "merges" };
+  const legsFlag = Object.keys(LEGS).find((f) => process.argv.includes(f));
+  const mode = legsFlag
+    ? "legs"
     : process.argv.includes("--android-legs")
     ? "android"
     : "names";
@@ -298,12 +210,13 @@ function main() {
       .split(/\r?\n/)
       .map((line) => line.trim())
       .filter((line) => line.length > 0);
-    // --legs-ios / --legs-rest: a single-line {"include": [...]} matrix.
+    // --legs-ios / --legs-rest / --legs-shards / --legs-merges: a
+    // single-line {"include": [...]} matrix.
     // --android-legs: "true"/"false" for the KVM-leg `if:` guards.
     // Default: comma names, for humans and any name-only consumer.
     const out =
-      mode === "legs-ios" || mode === "legs-rest"
-        ? JSON.stringify({ include: selectLegs(files, options)[mode === "legs-ios" ? "ios" : "rest"] })
+      mode === "legs"
+        ? JSON.stringify({ include: selectLegs(files, options)[LEGS[legsFlag]] })
         : mode === "android"
         ? String(androidLegsRelevant(files))
         : selectBundles(files);
@@ -316,7 +229,6 @@ if (require.main === module) {
 }
 
 module.exports = {
-  listedEntries,
   selectBundles,
   selectMatrix,
   androidLegsRelevant,

@@ -28,10 +28,6 @@ on:
         description: Fixture bundle name (see BUNDLES in scripts/select-fixture-bundles.cjs)
         type: string
         default: apps-ios
-      split:
-        description: Debug a pull request's split legs, general or general-2 (ADR 01269). Off picks the release gate's whole general.
-        type: boolean
-        default: false
 
 permissions:
   contents: read
@@ -54,11 +50,10 @@ jobs:
           # Free-form input: routed through env, never interpolated into the script.
           BUNDLE: ${{ inputs.bundle }}
           OS: ${{ inputs.os }}
-          SPLIT: ${{ inputs.split }}
+        # A sharded bundle runs whole here, as its merge leg's {os, bundle}
+        # (ADR 01277): one shard alone can't meet the gate's whole-run rules.
         run: |
-          scope=()
-          [ "$SPLIT" = "true" ] && scope+=(--split)
-          leg=$( { printf '' | node scripts/select-fixture-bundles.cjs --legs-ios "${scope[@]}"; printf '' | node scripts/select-fixture-bundles.cjs --legs-rest "${scope[@]}"; } | node -e "
+          leg=$( for list in --legs-ios --legs-rest --legs-merges; do printf '' | node scripts/select-fixture-bundles.cjs "$list"; done | node -e "
             let s = '';
             process.stdin.on('data', (d) => (s += d)).on('end', () => {
               const legs = s.trim().split(/\r?\n/).flatMap((l) => JSON.parse(l).include);
@@ -332,7 +327,7 @@ jobs:
       # $RUNNER_TEMP/doc-detective-output.json. We gate on that file ourselves
       # (rather than exit_on_fail) so an empty / mis-pointed run also fails.
       - name: Run ${{ matrix.bundle.name }} fixtures
-        uses: doc-detective/github-action@55ba39bc460e809c279179421fb26a8c76fc2539 # v2.2.0
+        uses: doc-detective/github-action@ece449ffbad0c7e52f77d8fadbb67e785c1a0ac9 # v2.5.0
         # The general matrix only asserts the SKIP paths. Disable the android
         # lazy-install here so no general leg ever triggers a multi-GB SDK
         # download, and turn OFF the action's KVM setup (`android: false`) — the
@@ -347,6 +342,8 @@ jobs:
           input: ${{ matrix.bundle.input }}
           android: 'false'
           exit_on_fail: false
+          shard: ${{ matrix.shard }}
+          compare_to: 'false'
 
       # Turn any FAILed spec — or a zero-spec (mis-pointed) run — into a failed
       # job. PASS and SKIPPED both pass the gate. Two legs additionally require
@@ -363,10 +360,10 @@ jobs:
       - name: Gate on results
         shell: bash
         env:
-          DD_FIXTURES_REQUIRE_PASS: ${{ ((matrix.bundle.name == 'apps' && matrix.os != 'ubuntu-latest') || ((matrix.bundle.name == 'apps-ios' || matrix.bundle.name == 'mobile-web-ios') && matrix.os == 'macos-latest')) && '1' || '0' }}
+          DD_FIXTURES_REQUIRE_PASS: ${{ !matrix.shard && ((matrix.bundle.name == 'apps' && matrix.os != 'ubuntu-latest') || ((matrix.bundle.name == 'apps-ios' || matrix.bundle.name == 'mobile-web-ios') && matrix.os == 'macos-latest')) && '1' || '0' }}
           # The first-use leg (ADR 01214) exists to prove one spec, so that spec
           # must PASS. One PASS elsewhere in the bundle isn't enough.
-          DD_FIXTURES_REQUIRE_PASS_SPECS: ${{ matrix.bundle.name == 'general' && 'runCode-typescript,runCode-go,runCode-java,runCode-csharp,runCode-ruby,runCode-php,runCode-rust,runCode-powershell,runCode-kotlin,runCode-c,runCode-cpp,runCode-custom,runCode-guards' || (matrix.bundle.name == 'toolchains' && 'toolchains,requires-toolchains' || (matrix.os == 'macos-latest' && matrix.bundle.wdaFirstUse && 'ios-wda-first-use' || '')) }}
+          DD_FIXTURES_REQUIRE_PASS_SPECS: ${{ !matrix.shard && matrix.bundle.name == 'general' && 'runCode-typescript,runCode-go,runCode-java,runCode-csharp,runCode-ruby,runCode-php,runCode-rust,runCode-powershell,runCode-kotlin,runCode-c,runCode-cpp,runCode-custom,runCode-guards' || (matrix.bundle.name == 'toolchains' && 'toolchains,requires-toolchains' || (matrix.os == 'macos-latest' && matrix.bundle.wdaFirstUse && 'ios-wda-first-use' || '')) }}
         run: |
           cp "$RUNNER_TEMP/doc-detective-output.json" "dd-output-${{ matrix.bundle.name }}.json"
           node scripts/check-fixture-results.cjs "dd-output-${{ matrix.bundle.name }}.json"
@@ -377,7 +374,7 @@ jobs:
       # ("Failed to CreateArtifact … Request timeout") must not fail an
       # otherwise-passing fixture job (ADR 01043). A real fixture FAIL is caught
       # by the gate above, which runs first.
-      - if: always()
+      - if: always() && !matrix.shard
         continue-on-error: true
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
