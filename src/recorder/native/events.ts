@@ -22,4 +22,20 @@ export type HelperEvent =
   // `distance` its travel as a fraction of the screen along that axis.
   | { event: "swipe"; direction: "up" | "down" | "left" | "right"; distance: number }
   | { event: "elevated"; window: string }
-  | { event: "error"; message: string };
+  // macOS (ADR 01281): the target app terminated; the helper exits 0 after it.
+  | { event: "closed" }
+  // `code` (macOS helper, ADR 01281): why it couldn't start, for the recorder's message.
+  | { event: "error"; message: string; code?: MacosErrorCode };
+
+/** The macOS helper's start failures (ADR 01281). */
+export type MacosErrorCode = "accessibility" | "input-monitoring" | "no-display" | "no-simulator-window";
+
+/**
+ * iOS (ADR 01281): the macOS helper's raw click on the target Simulator window.
+ * `x`, `y`, and `screen` (the device screen's frame in the window) are global
+ * display points. Node maps it to device points and hit-tests the page source.
+ */
+export type SimulatorClick = { event: "simulator-click"; x: number; y: number; screen: { x: number; y: number; width: number; height: number } };
+
+/** What the macOS helper writes: ADR 01272's events, plus iOS's raw click. */
+export type MacosHelperEvent = HelperEvent | SimulatorClick;
