@@ -287,27 +287,30 @@ export function loadCitations({ cwd = process.cwd(), gitRoot }: { cwd?: string; 
     ...(Array.isArray(config?.collections) ? config.collections.flatMap((c: any) => (Array.isArray(c?.externalMetadata) ? c.externalMetadata : [])) : []),
     ...(Array.isArray(config?.meta?.sidecars) ? config.meta.sidecars : []),
   ].filter((s: any) => typeof s?.file === "string" && Array.isArray(s.keys) && s.keys.includes("citations"));
-  const byPath = new Map<string, any[]>();
-  const byField: { field: string; entries: Map<string, any[]> }[] = [];
-  const addManifest = (file: string, join: unknown) => {
+  type Manifests = { byPath: Map<string, any[]>; byField: { field: string; entries: Map<string, any[]> }[] };
+  const addManifest = (into: Manifests, file: string, join: unknown) => {
     const manifest = readYaml(file);
     const entries = Object.entries(manifest && typeof manifest === "object" ? manifest : {});
     if (typeof join === "string" && join !== "path") {
-      byField.push({ field: join, entries: new Map(entries.map(([key, value]: [string, any]) => [key, value?.citations ?? []])) });
+      into.byField.push({ field: join, entries: new Map(entries.map(([key, value]: [string, any]) => [key, value?.citations ?? []])) });
     } else {
       for (const [key, value] of entries as [string, any][]) {
-        if (Array.isArray(value?.citations)) byPath.set(norm(path.resolve(configDir, key)), value.citations);
+        if (Array.isArray(value?.citations)) into.byPath.set(norm(path.resolve(configDir, key)), value.citations);
       }
     }
   };
-  // A `{page}` manifest is one per page, read when that page is looked up
-  // (manni proposal 0058). `{page}` is the page's path from the config's
-  // folder, with `/` separators and no extension.
+  // Fixed manifests load once and serve every page.
+  const shared: Manifests = { byPath: new Map(), byField: [] };
+  for (const sidecar of sidecars) if (!sidecar.file.includes("{page}")) addManifest(shared, path.resolve(configDir, sidecar.file), sidecar.join);
+  // A `{page}` manifest belongs to one page, so it's read for that page's
+  // lookup only (manni proposal 0058). `{page}` is the page's path from the
+  // config's folder, with `/` separators and no extension.
   const perPage = sidecars.filter((s: any) => s.file.includes("{page}"));
-  for (const sidecar of sidecars) if (!sidecar.file.includes("{page}")) addManifest(path.resolve(configDir, sidecar.file), sidecar.join);
-  const readPerPage = (page: string) => {
+  const readPerPage = (page: string): Manifests => {
+    const own: Manifests = { byPath: new Map(), byField: [] };
     const relative = slash(path.relative(configDir, page)).replace(/\.[^./]*$/, "");
-    for (const sidecar of perPage) addManifest(path.resolve(configDir, sidecar.file.replace("{page}", relative)), sidecar.join);
+    for (const sidecar of perPage) addManifest(own, path.resolve(configDir, sidecar.file.replace("{page}", relative)), sidecar.join);
+    return own;
   };
 
   const toCitation = (entry: any): Citation | null => {
@@ -330,16 +333,15 @@ export function loadCitations({ cwd = process.cwd(), gitRoot }: { cwd?: string; 
       return [];
     }
     const fm = frontmatter(text);
-    readPerPage(page);
-    const entries = [
-      ...(Array.isArray(fm.citations) ? fm.citations : []),
-      ...(byPath.get(key) ?? []),
-      ...byField.flatMap(({ field, entries: map }) => {
+    const entries = [...(Array.isArray(fm.citations) ? fm.citations : [])];
+    for (const { byPath, byField } of [shared, readPerPage(page)]) {
+      entries.push(...(byPath.get(key) ?? []));
+      for (const { field, entries: map } of byField) {
         const value = fm[field];
         const found = value === undefined ? undefined : map.get(String(value));
-        return Array.isArray(found) ? found : [];
-      }),
-    ];
+        if (Array.isArray(found)) entries.push(...found);
+      }
+    }
     const citations = entries.map(toCitation).filter((c): c is Citation => c !== null);
     cache.set(key, citations);
     return citations;

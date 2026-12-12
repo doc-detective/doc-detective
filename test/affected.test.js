@@ -758,3 +758,24 @@ describe("affected: textconv and OpenAPI requests (ADR 01283)", function () {
     assert.deepEqual(uncitedSpecs([spec], { citationsFor: () => [] }).map((u) => u.reaches), [["httpRequest"]]);
   });
 });
+
+describe("affected: per-page manifests stay per page (ADR 01283)", function () {
+  it("doesn't carry one page's joined `{page}` manifest into another page's lookup", function () {
+    const dir = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), "dd-affected-perpage-")));
+    try {
+      fs.mkdirSync(path.join(dir, "docs"));
+      fs.writeFileSync(path.join(dir, "docs", "a.md"), "---\nid: same\n---\n# A\n");
+      fs.writeFileSync(path.join(dir, "docs", "b.md"), "---\nid: same\n---\n# B\n");
+      fs.writeFileSync(
+        path.join(dir, "manni.config.yaml"),
+        'collections:\n  - name: s\n    paths: ["docs/**/*.md"]\n    externalMetadata:\n      - file: "{page}.citations.yaml"\n        keys: [citations]\n        join: id\n'
+      );
+      fs.writeFileSync(path.join(dir, "docs", "a.citations.yaml"), "same:\n  citations:\n    - source: { file: src/a.ts }\n");
+      const citationsFor = loadCitations({ cwd: dir, gitRoot: dir });
+      assert.equal(citationsFor(path.join(dir, "docs", "a.md")).length, 1);
+      assert.deepEqual(citationsFor(path.join(dir, "docs", "b.md")), []);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
