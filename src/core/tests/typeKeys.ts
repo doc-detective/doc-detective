@@ -443,7 +443,7 @@ async function typeKeys({
   }
   // App-surface path (native app phase A1): type into an element on the
   // app session's driver. Element criteria are required on desktop —
-  // focused-window typing and the device $KEY$ vocabulary are mobile-only.
+  // focused-window typing is mobile-only, and desktops press only five $KEY$ tokens.
   if (target.kind === "app") {
     const appRef = { entry: target.entry, window: target.window };
     // Window selectors (ADR 01036): resolve to a real window before any
@@ -478,24 +478,24 @@ async function typeKeys({
     }
     const platform = appRef.entry!.platform ?? "windows";
     const isMobile = platform === "android" || platform === "ios";
-    // Windows presses these two through NovaWindows, which takes WebDriver key
-    // code points in typed text. The recorder clears a field with them (ADR 01272).
-    const windowsKeys: Record<string, string> =
+    // Windows presses these through NovaWindows, which takes WebDriver key code
+    // points in typed text (ADR 01272, ADR 01283).
+    const desktopKeys: Record<string, string> =
       platform === "windows"
-        ? { $DELETE$: "\uE017", $BACKSPACE$: "\uE003" }
-        : // Mac2 types through XCTest, which presses XCUIKeyboardKeyForwardDelete
-          // and XCUIKeyboardKeyDelete in typed text (ADR 01282).
+        ? { $ENTER$: "\uE007", $TAB$: "\uE004", $ESCAPE$: "\uE00C", $DELETE$: "\uE017", $BACKSPACE$: "\uE003" }
+        : // Mac2 types through XCTest, which presses XCUIKeyboardKey characters
+          // (Return, Tab, Escape, ForwardDelete, Delete) in typed text (ADR 01282, ADR 01283).
           platform === "mac"
-          ? { $DELETE$: "\uF728", $BACKSPACE$: "\u007F" }
+          ? { $ENTER$: "\r", $TAB$: "\t", $ESCAPE$: "\u001B", $DELETE$: "\uF728", $BACKSPACE$: "\u007F" }
           : {};
     const specialTokens = (step.type.keys as any[]).filter(
       // Digits included so F-key/numpad tokens ($F11$, $NUMPAD_0$) are
       // recognized and rejected on desktop app surfaces like the rest.
-      (key) => typeof key === "string" && /^\$[A-Z0-9_]+\$$/.test(key) && !windowsKeys[key]
+      (key) => typeof key === "string" && /^\$[A-Z0-9_]+\$$/.test(key) && !desktopKeys[key]
     );
     if (specialTokens.length && !isMobile) {
       result.status = "FAIL";
-      result.description = `Special key tokens (${specialTokens.join(", ")}) aren't supported on Windows/macOS app surfaces yet — the device key vocabulary is mobile-only in this phase, except \`$DELETE$\` and \`$BACKSPACE$\` on Windows and macOS.`;
+      result.description = `Special key tokens (${specialTokens.join(", ")}) aren't supported on Windows/macOS app surfaces yet — the device key vocabulary is mobile-only in this phase, except \`$ENTER$\`, \`$TAB$\`, \`$ESCAPE$\`, \`$DELETE$\`, and \`$BACKSPACE$\` on Windows and macOS.`;
       return result;
     }
     // Phase A6: mobile surfaces split keys into text/token runs; desktop
@@ -504,7 +504,7 @@ async function typeKeys({
       { kind: "text"; text: string } | { kind: "token"; token: string }
     > = isMobile
       ? splitKeyRuns(step.type.keys, platform as "android" | "ios")
-      : [{ kind: "text", text: step.type.keys.map((key: string) => windowsKeys[key] ?? key).join("") }];
+      : [{ kind: "text", text: step.type.keys.map((key: string) => desktopKeys[key] ?? key).join("") }];
     const textRuns = runs.filter((run) => run.kind === "text");
     const hasAppElementCriteria =
       step.type.selector ||

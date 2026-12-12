@@ -271,7 +271,7 @@ describe("record command", function () {
       const HELLO = { event: "input", value: "Hello", before: 0, element: el("XCUIElementTypeTextView", null, "Hello", "First Text View") };
       const ENTER = { event: "key", key: "Enter", element: HELLO.element };
 
-      it("records a macOS app: no runOn, keys dropped, as on Windows", async function () {
+      it("records a macOS app: no runOn, Enter folded into its type step (ADR 01283)", async function () {
         const { engine, calls } = fakeEngine({ target: TEXTEDIT });
         const capture = fakeCapture([BOLD, HELLO, ENTER]);
         const d = appDeps(engine, capture, { hostPlatform: "darwin" });
@@ -284,7 +284,7 @@ describe("record command", function () {
           steps: [
             { startSurface: { app: "com.apple.TextEdit" } },
             { click: { elementId: "boldButton" } },
-            { type: { keys: "Hello", elementId: "First Text View" } },
+            { type: { keys: ["Hello", "$ENTER$"], elementId: "First Text View" } },
           ],
         });
         assert.equal(calls.targets, 1, "macOS apps aren't polled for windows");
@@ -439,6 +439,18 @@ describe("record command", function () {
       assert.equal(d.state.err, `Couldn't keep recording \`${CHARMAP}\`: the recorder stopped. The steps so far are kept.\n`);
       assert.equal(JSON.parse(fs.readFileSync(output, "utf8")).tests[0].steps.length, 2);
     });
+
+    for (const [key, token] of [["Enter", "$ENTER$"], ["Tab", "$TAB$"], ["Escape", "$ESCAPE$"]]) {
+      it(`folds ${key} on a Windows app into its type step (ADR 01283)`, async function () {
+        const { engine } = fakeEngine();
+        const d = appDeps(engine, fakeCapture([SELECT, TYPED, { event: "key", key, element: TYPED.element }]));
+        const output = path.join(dir, `${key}.spec.json`);
+        assert.equal(await runRecording({ app: CHARMAP, output, quiet: true }, d), 0);
+        assert.deepEqual(JSON.parse(fs.readFileSync(output, "utf8")).tests[0].steps.at(-1), {
+          type: { keys: ["!abc", token], elementId: "104" },
+        });
+      });
+    }
 
     it("says once when a click lands in an elevated window", async function () {
       const { engine } = fakeEngine();
