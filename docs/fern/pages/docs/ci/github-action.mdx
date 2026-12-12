@@ -375,6 +375,8 @@ A step can set `shard` or `merge_shards`, not both. A merge job combines the sha
 jobs:
   shard:
     runs-on: ${{ matrix.os }}
+    permissions:
+      contents: read
     strategy:
       fail-fast: false
       matrix:
