@@ -1,6 +1,6 @@
 {
   "name": "doc-detective-common",
-  "version": "5.14.0-recorder-editor.1",
+  "version": "5.15.0-inspect-agent-help.1",
   "description": "Shared components for Doc Detective projects.",
   "type": "module",
   "files": [

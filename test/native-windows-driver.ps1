@@ -44,7 +44,9 @@ function Find($hwnd, $id) {
 if ($Mode -eq 'start') {
   $procs = 1..2 | ForEach-Object { Start-Process $Arg -PassThru }
   $hwnds = foreach ($p in $procs) {
-    for ($i = 0; $i -lt 50 -and $p.MainWindowHandle -eq 0; $i++) { Start-Sleep -Milliseconds 200; $p.Refresh() }
+    # A slow CI runner can take over 10 s to show Character Map.
+    for ($i = 0; $i -lt 150 -and $p.MainWindowHandle -eq 0; $i++) { Start-Sleep -Milliseconds 200; $p.Refresh() }
+    if ($p.MainWindowHandle -eq 0) { throw "Character Map (PID $($p.Id)) showed no window within 30 s." }
     $p.MainWindowHandle.ToInt64()
   }
   $topmost = [IntPtr](-1)

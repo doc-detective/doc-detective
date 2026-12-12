@@ -131,7 +131,7 @@ A point-to-point swipe takes the same `surface`:
 
 ## Surface behavior
 
-- **Mobile app surfaces (Android/iOS)**: a real touch gesture through the device driver. A directional swipe runs between points centered on the screen, inside a 10%-inset box, so a full-length swipe can't trigger a system edge gesture (Android back/home) or an app's toolbar gesture. On Android, an open on-screen keyboard is hidden first, so the swipe moves the page rather than the keyboard.
+- **Mobile app surfaces (Android/iOS)**: a real touch gesture through the device driver. A directional swipe runs between points centered on the screen, inside a 10%-inset box. A full-length swipe then can't trigger a system edge gesture (Android back/home) or an app's toolbar gesture. On Android, an open on-screen keyboard is hidden first, so the swipe moves the page rather than the keyboard.
 - **Desktop app surfaces (Windows/macOS)**: a directional swipe scrolls the window with a mouse wheel at the window center. Dragging a desktop window's content doesn't scroll it. A point-to-point swipe is a real click-and-drag.
 - **Browser surfaces**: a directional swipe scrolls the page with `window.scrollBy` under finger-motion semantics. A mouse drag on a web page selects text instead of scrolling. A point-to-point swipe is a real pointer drag, which suits sliders, canvases, and maps. Point-to-point needs the W3C actions endpoint, so like non-left-button clicks it's desktop-browser-only for now.
 - **Process surfaces**: not applicable. A background process has no screen to swipe, and the schema doesn't accept one.
