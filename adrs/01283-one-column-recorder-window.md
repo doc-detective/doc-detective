@@ -79,8 +79,8 @@ The **Steps** and **Inspect** tabs go away.
 ### The action picker, `<dd-action-picker>`
 
 The picker is its own element, `<dd-action-picker>`, exported from `doc-detective-common/editor`
-beside `<dd-test-editor>`. The editor opens it for **+ Add a step**, and the Recorder's element
-panel opens it for **More actions…**, so both look and work the same.
+beside `<dd-test-editor>`. The editor opens it for **+ Add a step**. The Recorder's element
+panel opens it for **More actions…**. Both look and work the same.
 
 **+ Add a step** opens it over the steps:
 
@@ -129,12 +129,12 @@ A pick opens a panel over the steps, in place of the Inspect tab:
   text, Screenshot it, Highlight, and for a text field Type. Then **More actions…**, which opens
   the action picker titled "More actions". Its categories are ADR 01270's groups, and it lists
   every action and variant, with search. **Capture for the docs** offers every annotation type
-  on the element: Highlight it (`outline`), Point an arrow at it (`arrow`), Number it (`badge`),
+  on the element. They're Highlight it (`outline`), Point an arrow at it (`arrow`), Number it (`badge`),
   Add a callout (`callout`), Label it (`text`), and Blur it (`blur`). Actions that don't fit the element stay listed,
   disabled, with their reason. Its button is **Choose**: the picker closes, and the choice shows
   as a pressed chip before **More actions…**.
-- **Adds step N**, with the step as one line of JSON. Under it, the step's options in
-  `<dd-step-form>`: the same **Fields** and **JSON** tabs, fields, **More options**, and errors
+- **Adds step N**, with the step as one line of JSON. Under it are the step's options in
+  `<dd-step-form>`. It has the same **Fields** and **JSON** tabs, fields, **More options**, and errors
   that an open step shows in `<dd-test-editor>`, for this one step. It starts from the chosen
   action with the selected locator, and choosing another action or locator starts it over. Then
   **Try it**, which runs the step as edited without adding it, and **Run and add**, which runs it

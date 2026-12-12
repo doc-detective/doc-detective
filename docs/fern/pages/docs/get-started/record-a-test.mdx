@@ -87,7 +87,7 @@ Without `--test`, a spec with several tests opens on **Which test?**. It lists e
 
 When the test starts with [`goTo`](/docs/actions/goto) or [`startSurface`](/docs/actions/startsurface) steps, those steps run as soon as the test opens. The page or app is then where the test begins. The footer then reads "Opened the test. Paused before step 2." A test that starts with any other step runs nothing until you ask.
 
-A URL works with `--input` too. Chrome goes there first, and no `goTo` step is added, because the test has its own. With `--app`, the app starts, and no `startSurface` step is added.
+A URL works with `--input` too. Chrome goes there first, and no `goTo` step is added, because the test has its own. With `--app`, the app starts, and no `startSurface` step is added. The test's own `startSurface` for that app counts as already run. It shows as passed and doesn't run again, because the app is already open. A `startSurface` for another app runs as usual.
 
 ### Run and step through the test
 
@@ -175,7 +175,7 @@ With `--json`, the output also has `added`, the number of new steps: `{"output":
   npx doc-detective inspect --app com.apple.Preferences --platform ios --device "iPhone 16" --output settings.spec.json
   ```
 
-The app opens with the Recorder window. Use the app as a reader would, then click **Save**, or press Enter in the terminal. With `--no-editor` or `--yes`, closing a Windows or macOS app also stops the recording.
+The app opens with the Recorder window. Use the app as a reader would, then click **Save test**, or press Enter in the terminal. With `--no-editor` or `--yes`, closing a Windows or macOS app also stops the recording.
 
 The saved test starts with a [`startSurface`](/docs/actions/startsurface) step that opens the app. A test recorded on Android or iOS also gets `"runOn"` with that platform, such as `"runOn": [{ "platforms": "android" }]`, so `run` starts it on an emulator or simulator. Give a URL too, as in `inspect https://example.com --app ...`, to record the page and the app in one test. Each step then names its surface.
 
@@ -226,7 +226,7 @@ The Doc Detective Recorder extension lives in the `extension/` folder of the [Do
 1. Go to the page where your procedure begins, and click the Doc Detective Recorder icon. The Recorder opens in the browser's side panel.
 1. Click **Start recording**, then follow your procedure. Steps appear in the side panel as you go. The extension keeps recording when a click opens another page in the same tab. If the side panel says it couldn't start recording on this page, the tab was open before you loaded the extension. Reload the page, then click **Start recording** again.
 1. Click **Stop**. Edit the steps, or add more by picking elements, the same way as in the [Recorder window](#add-steps-by-picking-elements). **Pick element** works whether or not you're recording.
-1. Click **Save** to download `recording.spec.json`.
+1. Click **Save test** to download `recording.spec.json`.
 
 ## What gets recorded
 
@@ -251,7 +251,7 @@ Doc Detective never records what you type in a password field, on a page or in a
 - The first password field types `$PASSWORD`.
 - Each later password field gets its own variable, named from the field's ID or name. For example, a field with the ID `confirmPassword` types `$CONFIRM_PASSWORD`. The same field always types the same variable.
 
-When you save, `inspect` names the variables to set, even with `--quiet`. With `--json`, its output lists them in `variables`. The Recorder window shows them beside **Save**.
+When you save, `inspect` names the variables to set, even with `--quiet`. With `--json`, its output lists them in `variables`. The Recorder window's footer lists them after **Variables:**.
 
 When the test runs, Doc Detective replaces each variable with its environment variable's value, and masks it in output. Set the variables before you run the test:
 
@@ -273,7 +273,7 @@ npx doc-detective inspect --input checkout.spec.json --test cart --stdio
 npx doc-detective inspect --app "C:\Windows\System32\charmap.exe" --stdio --output charmap.spec.json
 ```
 
-A URL, `--app`, and `--input` are all optional. A URL or `--app` starts the test with its `goTo` or `startSurface` step. Without any of them, the agent opens a page or app with the `start` op or a step. With `--input`, a URL or `--app` opens without adding a step, because the test has its own, and nothing else runs until the agent asks. `--stdio` drives any app [`startSurface`](/docs/actions/startsurface) opens on this computer.
+A URL, `--app`, and `--input` are all optional. A URL or `--app` starts the test with its `goTo` or `startSurface` step. Without any of them, the agent opens a page or app with the `start` op or a step. With `--input`, a URL or `--app` opens without adding a step, because the test has its own, and nothing else runs until the agent asks. When the test starts with its own `startSurface` for the `--app` app, `steps` shows that step passed and the step after it next. For example: `"next": 1, "results": { "0": "pass" }`. `run` and `step` go on from there. `--stdio` drives any app [`startSurface`](/docs/actions/startsurface) opens on this computer.
 
 `--stdio` can't be combined with `--yes`, `--replay`, or `--no-editor`. `inspect` stops with exit code 2 and names the flag, such as ``Couldn't start recording: `--stdio` can't be used with `--yes`.``
 

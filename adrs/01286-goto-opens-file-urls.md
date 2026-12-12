@@ -10,9 +10,9 @@ Amends [ADR 01174](01174-one-url-pattern-and-one-header-shape.md) for `goTo` onl
 
 ## Context and Problem Statement
 
-ADR 01174 gave `goTo`, `checkLink`, and `httpRequest` one URL pattern: an absolute `http://` or `https://` URL, a
-path that starts with one `/`, or a value that starts with a variable or a `$$matrix.<key>` or `$$with.<key>`
-reference. A `file://` URL matches none of these, so a spec can't open a local HTML file, such as a built docs
+ADR 01174 gave `goTo`, `checkLink`, and `httpRequest` one URL pattern. A value matches if it's an absolute `http://` or `https://` URL, or a
+path that starts with one `/`. It also matches if it starts with a variable or a `$$matrix.<key>` or `$$with.<key>`
+reference. A `file://` URL matches none of these. That means a spec can't open a local HTML file. Examples are a built docs
 page, a prototype, or a test page that sits next to the spec.
 
 The same rule breaks `inspect`. `doc-detective inspect "file:///C:/x/page.html" --stdio` builds the step

@@ -81,7 +81,9 @@ async function stopRecording({ child, io, exited }, out = output) {
 
 // `--input` with `--app` and --yes (ADR 01284): the app starts with no startSurface step added,
 // the opened test runs to the end before the Recording line, and Enter saves the whole spec
-// back over the file: its fields, the other test as read, and the opened test.
+// back over the file: its fields, the other test as read, and the opened test. The opened test
+// starts with its own startSurface for the app, which counts as already run: running it again
+// would fail with "An app surface named ... is already open", and nothing would be saved.
 async function inputApp(appArgs, steps) {
   const input = path.join(dir, "app.spec.json");
   const spec = {
@@ -111,16 +113,22 @@ const cases = {
   // Windows: `--input` with `--app` Character Map.
   async inputWindows() {
     const charmap = path.join(process.env.SystemRoot || "C:\\Windows", "System32", "charmap.exe");
-    await inputApp(["--app", charmap], [{ find: { elementId: "103" } }, { find: { elementId: "104" } }]);
+    await inputApp(["--app", charmap], [{ startSurface: { app: charmap } }, { find: { elementId: "103" } }, { find: { elementId: "104" } }]);
   },
   // macOS: `--input` with `--app` TextEdit.
   async inputMacos() {
-    await inputApp(["--app", "com.apple.TextEdit"], [{ find: { selector: "//XCUIElementTypeWindow", timeout: 30000 } }]);
+    await inputApp(["--app", "com.apple.TextEdit"], [
+      { startSurface: { app: "com.apple.TextEdit" } },
+      { find: { selector: "//XCUIElementTypeWindow", timeout: 30000 } },
+    ]);
   },
   // iOS: `--input` with `--app` Settings on a simulator.
   async inputIos() {
     const device = process.env.DD_FIXTURES_IOS_DEVICE || "iPhone 16";
-    await inputApp(["--app", "com.apple.Preferences", "--platform", "ios", "--device", device], [{ find: { elementText: "General", timeout: 30000 } }]);
+    await inputApp(["--app", "com.apple.Preferences", "--platform", "ios", "--device", device], [
+      { startSurface: { app: "com.apple.Preferences", device: { platform: "ios", name: device } } },
+      { find: { elementText: "General", timeout: 30000 } },
+    ]);
   },
   // Windows: record Character Map while a script clicks and types in it, then replay.
   async windows() {

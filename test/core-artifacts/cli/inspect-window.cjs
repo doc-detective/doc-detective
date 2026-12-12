@@ -329,23 +329,25 @@ const cases = {
       check(same(saved.tests[1].steps, [{ goTo: `${PAGE}find-click.html` }, { find: "find.click Test Page" }]), "the chosen test is saved");
     });
   },
-  // Windows, `--app`: Character Map starts with no startSurface step added, the test opens with
-  // nothing run, Step and Continue run its steps on the app, and Save test writes the whole spec back.
+  // Windows, `--app`: Character Map starts with no startSurface step added, the test's own
+  // startSurface for it opens as already run, Step and Continue run the rest on the app, and
+  // Save test writes the whole spec back.
   async app() {
     const spec = {
       specId: "charmap",
-      tests: [{ testId: "charmap", steps: [{ find: { elementId: "103" } }, { find: { elementId: "104" } }] }, OTHER],
+      tests: [{ testId: "charmap", steps: [{ startSurface: { app: CHARMAP } }, { find: { elementId: "103" } }, { find: { elementId: "104" } }] }, OTHER],
     };
     const input = writeSpec("charmap.spec.json", JSON.stringify(spec, null, 2));
     await session(["--input", input, "--test", "charmap", "--app", CHARMAP], async (s, w) => {
-      await w.statusIs("Use the app to add steps. New steps go at the end.");
-      check(same(await w.debug(), { next: null, running: false, breakpoints: [], results: {} }), "nothing ran on open");
-      check((await w.shownSteps()).length === 2, "no startSurface step was added");
+      // The test's own startSurface counts as already run: the app is open, and running it again would fail.
+      await w.statusIs("Opened the test. Paused before step 2.");
+      check(same(await w.debug(), { next: 1, running: false, breakpoints: [], results: { 0: "pass" } }), "the startSurface shows as passed, and step 2 is next");
+      check((await w.shownSteps()).length === 3, "no startSurface step was added");
       await w.control("Step");
-      await w.statusIs("Paused before step 2.");
+      await w.statusIs("Paused before step 3.");
       await w.control("Continue");
       await w.statusIs("Ran to the end.");
-      check(same((await w.debug()).results, { 0: "pass", 1: "pass" }), "both steps ran on Character Map");
+      check(same((await w.debug()).results, { 0: "pass", 1: "pass", 2: "pass" }), "the steps ran on Character Map");
       await save(s, w);
       check(same(JSON.parse(fs.readFileSync(input, "utf8")), spec), "the whole spec is saved back, with no step added");
     });
