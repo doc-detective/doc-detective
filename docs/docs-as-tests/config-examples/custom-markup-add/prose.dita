@@ -3,7 +3,7 @@
 <topic id="custom-markup-add">
   <title>Click the field</title>
   <body>
-    <p>Open the type echo page.</p>
+    <p>Open <xref href="http://localhost:8092/type-echo.html" scope="external" format="html">the type echo page</xref>.</p>
     <p>The field is labeled <b>Type here:</b>.</p>
   </body>
 </topic>
