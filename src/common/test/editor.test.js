@@ -218,6 +218,14 @@ describe("editor element theme", function () {
     const dark = css.slice(css.indexOf("@media (prefers-color-scheme: dark)"));
     for (const p of PROPS) expect(dark).to.include(`var(--dd-editor-${p},`);
   });
+
+  it("uses ADR 01282's palette and Inter where the system has it", function () {
+    const dark = css.slice(css.indexOf("@media (prefers-color-scheme: dark)"));
+    for (const hex of ["#161a21", "#232833", "#4f8cff", "#f06a6a"]) expect(dark).to.include(hex);
+    expect(css).to.include("--dd-editor-accent, #4f8cff");
+    for (const hex of ["#3fb871", "#e3a33b", "#f06a6a"]) expect(css).to.include(hex);
+    expect(css).to.match(/font:[^;]*Inter, system-ui/);
+  });
 });
 
 describe("rateLocator", function () {

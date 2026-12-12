@@ -5,49 +5,98 @@
 import schemas from "dd-editor:schemas";
 import validatorSets from "../../dist/schemas/validators.cjs";
 import { stepActions } from "../stepActions.ts";
-import { actionField, commonOptions, fieldFor, variantIndex, validateWith, describeStep } from "./model.ts";
+import { actionField, commonOptions, fieldFor, variantIndex, validateWith, describeStep, rateLocator, stepTarget, ACTION_GROUPS, searchActions } from "./model.ts";
 
-export { describeStep };
+export { describeStep, rateLocator };
+
+const KIND_WORDS = { "Test ID": "test ID", Text: "text", Label: "label", "Field name": "field name", Class: "class" };
 
 const validators = validatorSets.mutating;
 const SCALARS = new Set(["string", "number", "boolean", "enum"]);
 const LOCATOR_KEYS = ["selector", "elementText", "elementId", "elementTestId", "elementClass", "elementAttribute", "elementAria", "elementImage"];
 
 const CSS = `
-/* Hosts theme the editor with --dd-editor-* properties; these are the defaults. */
+/* Hosts theme the editor with --dd-editor-* properties; these are the defaults (ADR 01282's palette). */
 :host {
   --_fg: var(--dd-editor-fg, #1d2433);
   --_bg: var(--dd-editor-bg, #fff);
   --_border: var(--dd-editor-border, #e3e6eb);
   --_control-border: var(--dd-editor-control-border, #d5d9e0);
   --_muted: var(--dd-editor-muted, #5b6475);
-  --_accent: var(--dd-editor-accent, #c2410c);
-  --_error: var(--dd-editor-error, #b91c1c);
+  --_accent: var(--dd-editor-accent, #4f8cff);
+  --_error: var(--dd-editor-error, #c62828);
+  /* Locator ratings, and text on the accent, the same in both schemes. */
+  --_good: #3fb871;
+  --_readable: #e3a33b;
+  --_fragile: #f06a6a;
+  --_on-accent: #0b1020;
 }
 @media (prefers-color-scheme: dark) {
   :host {
-    --_fg: var(--dd-editor-fg, #e6e9ef);
-    --_bg: var(--dd-editor-bg, #1f2430);
-    --_border: var(--dd-editor-border, #353c4a);
-    --_control-border: var(--dd-editor-control-border, #4a5263);
-    --_muted: var(--dd-editor-muted, #a3abb9);
-    --_accent: var(--dd-editor-accent, #fb923c);
-    --_error: var(--dd-editor-error, #f87171);
+    --_fg: var(--dd-editor-fg, #e8eaed);
+    --_bg: var(--dd-editor-bg, #161a21);
+    --_border: var(--dd-editor-border, #232833);
+    --_control-border: var(--dd-editor-control-border, #2f3644);
+    --_muted: var(--dd-editor-muted, #9aa3b2);
+    --_accent: var(--dd-editor-accent, #4f8cff);
+    --_error: var(--dd-editor-error, #f06a6a);
   }
 }
-:host { display: block; max-width: 440px; font: 13px/1.4 system-ui, sans-serif; color: var(--_fg); }
+:host { display: block; max-width: 560px; font: 14px/1.45 Inter, system-ui, sans-serif; color: var(--_fg); }
 * { box-sizing: border-box; }
 code { font: 12px ui-monospace, Menlo, Consolas, monospace; }
 h2 { font-size: 13px; margin: 0 0 6px; }
 .test { margin-bottom: 16px; }
-.steps { list-style: none; margin: 8px 0; padding: 0; }
-.step { border: 1px solid var(--_border); border-radius: 8px; margin-bottom: 6px; background: var(--_bg); }
-.step.open { border: 2px solid var(--_accent); }
-.row { display: flex; align-items: center; gap: 2px; padding: 2px 4px; }
-.summary { flex: 1; text-align: left; border: 0; background: none; padding: 6px 4px; font: inherit; color: inherit; cursor: pointer; }
+.desc-label { display: block; font-size: 12px; color: var(--_muted); }
+.steps { list-style: none; margin: 12px 0 8px; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.empty { color: var(--_muted); margin: 12px 0; }
+.step { border: 1px solid var(--_border); border-radius: 10px; background: var(--_bg); }
+.step.open { border-color: var(--_accent); box-shadow: 0 0 0 1px var(--_accent); }
+.row { display: flex; align-items: center; gap: 12px; padding: 8px 8px 8px 12px; cursor: pointer; }
+.num { width: 18px; flex: none; text-align: right; font: 500 12px/1 ui-monospace, Menlo, Consolas, monospace; color: var(--_muted); }
+.main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.summary { display: block; width: 100%; min-height: 24px; text-align: left; border: 0; background: none; padding: 0; font: inherit; color: inherit; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.loc { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--_muted); min-width: 0; }
+.loc span:last-child { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dot { width: 7px; height: 7px; flex: none; border-radius: 50%; background: var(--_muted); }
+[data-rating=Recommended] .dot, [data-rating=Good] .dot { background: var(--_good); }
+[data-rating=Readable] .dot { background: var(--_readable); }
+[data-rating=Fragile] .dot { background: var(--_fragile); }
 .bad { color: var(--_error); font-weight: 700; padding: 0 4px; }
-.row button:not(.summary), .remove, .tabs button, .add-item, .pick { border: 1px solid var(--_control-border); background: var(--_bg); border-radius: 8px; font: inherit; padding: 2px 8px; cursor: pointer; color: inherit; }
+.more { width: 32px; height: 32px; flex: none; border: 0; border-radius: 8px; background: none; color: var(--_muted); font-size: 18px; line-height: 1; cursor: pointer; }
+.more:hover, .menu button:not(:disabled):hover, .cats button:hover, .close:hover { background: color-mix(in srgb, var(--_accent) 12%, transparent); }
+.menu { inset: auto; margin: 0; padding: 4px; min-width: 160px; border: 1px solid var(--_control-border); border-radius: 10px; background: var(--_bg); color: var(--_fg); box-shadow: 0 8px 24px rgb(0 0 0 / .35); }
+.menu button { display: block; width: 100%; min-height: 32px; padding: 0 10px; border: 0; border-radius: 6px; background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; }
+.add-step { min-height: 36px; padding: 0 12px; border: 1px dashed var(--_control-border); border-radius: 8px; background: none; font: inherit; color: var(--_muted); cursor: pointer; }
+.remove, .tabs button, .add-item, .pick { min-height: 32px; border: 1px solid var(--_control-border); background: var(--_bg); border-radius: 8px; font: inherit; padding: 2px 10px; cursor: pointer; color: inherit; }
 button:disabled { opacity: .4; cursor: default; }
+:focus-visible { outline: 2px solid var(--_accent); outline-offset: 1px; }
+.picker { position: fixed; inset: auto 0 0; margin: 0 auto; width: 100%; max-width: 560px; height: min(812px, calc(100vh - 48px)); max-height: none; padding: 0; border: 1px solid var(--_control-border); border-bottom: 0; border-radius: 16px 16px 0 0; background: var(--_bg); color: var(--_fg); box-shadow: 0 -12px 40px rgb(0 0 0 / .5); }
+.picker[open] { display: flex; flex-direction: column; }
+.picker::backdrop { background: rgb(0 0 0 / .35); }
+.picker header { display: flex; flex-direction: column; gap: 12px; padding: 16px 16px 12px; border-bottom: 1px solid var(--_border); }
+.picker .title { display: flex; align-items: center; gap: 10px; }
+.picker h2 { margin: 0 auto 0 0; font-size: 18px; font-weight: 600; }
+.close { width: 32px; height: 32px; border: 0; border-radius: 8px; background: none; color: var(--_muted); font-size: 18px; cursor: pointer; }
+.picker input[type=search] { height: 40px; padding: 0 12px; border-radius: 10px; }
+.pane { flex: 1; min-height: 0; display: flex; }
+.cats { width: 180px; flex: none; display: flex; flex-direction: column; gap: 2px; padding: 10px 8px; border-right: 1px solid var(--_border); overflow-y: auto; }
+.cats button { display: flex; align-items: center; justify-content: space-between; gap: 6px; min-height: 40px; padding: 0 10px; border: 0; border-radius: 8px; background: none; font: inherit; color: var(--_muted); text-align: left; cursor: pointer; }
+.cats [aria-pressed=true] { background: color-mix(in srgb, var(--_accent) 16%, transparent); color: var(--_fg); font-weight: 600; }
+.count { font-size: 12px; font-weight: 400; color: var(--_muted); }
+.actions { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; padding: 10px 10px 16px; overflow-y: auto; }
+.actions h3 { margin: 2px 6px 6px; font-size: 12px; font-weight: 600; color: var(--_muted); text-transform: uppercase; letter-spacing: .05em; }
+.actions button { display: flex; flex-direction: column; gap: 2px; padding: 10px; border: 1px solid var(--_border); border-radius: 10px; background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; }
+.actions button[aria-pressed=true] { border-color: var(--_accent); background: color-mix(in srgb, var(--_accent) 10%, transparent); }
+.head { display: flex; align-items: baseline; gap: 8px; width: 100%; }
+.name { font-weight: 500; }
+.head code { margin-left: auto; font-size: 11px; color: var(--_muted); }
+.what { font-size: 12px; color: var(--_muted); }
+.none { margin: 6px; color: var(--_muted); }
+.note { font-size: 12px; color: color-mix(in srgb, var(--_accent) 70%, var(--_fg)); }
+.picker footer { display: flex; align-items: center; gap: 10px; padding: 12px 16px; border-top: 1px solid var(--_border); }
+.choice { flex: 1; min-width: 0; font-size: 13px; color: var(--_muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.go { height: 44px; padding: 0 18px; border: 0; border-radius: 10px; background: var(--_accent); color: var(--_on-accent); font: inherit; font-weight: 600; cursor: pointer; }
 .body { padding: 4px 10px 10px; border-top: 1px solid var(--_border); }
 .tabs { display: flex; gap: 4px; margin: 6px 0 10px; }
 .tabs [aria-selected="true"] { border-color: var(--_accent); color: var(--_accent); }
@@ -56,7 +105,7 @@ fieldset { border: 1px solid var(--_border); border-radius: 8px; padding: 6px 10
 legend { padding: 0 4px; display: flex; gap: 6px; align-items: center; }
 label { display: block; margin-bottom: 2px; }
 .req { color: var(--_accent); font-size: 11px; margin-left: 6px; }
-input[type=text], input[type=number], select, textarea { width: 100%; border: 1px solid var(--_control-border); border-radius: 8px; padding: 5px 8px; font: inherit; color: inherit; background: var(--_bg); }
+input[type=text], input[type=number], input[type=search], select, textarea { width: 100%; min-height: 32px; border: 1px solid var(--_control-border); border-radius: 8px; padding: 5px 8px; font: inherit; color: inherit; background: var(--_bg); }
 input[type=checkbox] { margin: 0 6px 0 0; }
 .check { display: flex; align-items: center; }
 textarea { font: 12px ui-monospace, Menlo, Consolas, monospace; min-height: 90px; }
@@ -126,6 +175,14 @@ function convert(value, f) {
 const isLocator = (f) =>
   (f.kind === "variants" ? f.options : [f]).some((o) => o.kind === "object" && o.schema.properties && "selector" in o.schema.properties && "elementText" in o.schema.properties);
 
+/** A step row's second line: how the step finds its element, with a rating dot, or its target. */
+function locLine(step) {
+  const t = stepTarget(step);
+  if (!t) return null;
+  const text = t.kind ? [`By ${KIND_WORDS[t.kind] ?? t.kind} `, h("code", {}, t.value), ` · ${t.rating}`] : [t.value];
+  return h("span", { class: "loc", "data-rating": t.rating }, h("span", { class: "dot", "aria-hidden": "true" }), h("span", {}, text));
+}
+
 function starter(action) {
   const example = schemas[`${action}_v3`]?.examples?.[0];
   return { [action]: example !== undefined ? structuredClone(example) : initialFor(actionField(schemas, action)) };
@@ -141,9 +198,12 @@ class TestEditor extends HTMLElement {
     return ["pick"];
   }
 
+  #tests = h("div");
+  #picker = h("dialog", { class: "picker", "aria-labelledby": "dd-picker-title" });
+
   constructor() {
     super();
-    this.attachShadow({ mode: "open" });
+    this.attachShadow({ mode: "open" }).append(h("style", {}, CSS), this.#tests, this.#picker);
     this.#render();
   }
 
@@ -193,6 +253,9 @@ class TestEditor extends HTMLElement {
     const { test, si, ctx, summary, badge } = this.#live;
     const step = test.steps[si];
     summary.textContent = describeStep(step);
+    summary.parentElement.querySelector(".loc")?.remove();
+    const loc = locLine(step);
+    if (loc) summary.after(loc);
     const errors = validateWith(validators.step_v3, step).errors;
     badge.hidden = !errors.length;
     this.#showErrors(ctx, errors);
@@ -201,19 +264,22 @@ class TestEditor extends HTMLElement {
 
   #render() {
     this.#live = null;
-    this.shadowRoot.replaceChildren(h("style", {}, CSS), ...(this.#spec.tests || []).map((t, ti) => this.#renderTest(t, ti)));
+    const tests = this.#spec.tests || [];
+    this.#tests.replaceChildren(...tests.map((t, ti) => this.#renderTest(t, ti, tests.length > 1)));
   }
 
-  #renderTest(test, ti) {
+  #renderTest(test, ti, many) {
     const id = nextId();
+    const steps = test.steps || [];
     return h(
       "section",
       { class: "test" },
-      h("h2", {}, `Test ${ti + 1}`),
-      h("label", { for: id }, h("code", {}, "description")),
+      many && h("h2", {}, `Test ${ti + 1}`),
+      h("label", { for: id, class: "desc-label" }, "Description"),
       h("input", {
         id,
         type: "text",
+        placeholder: "What this test checks",
         "data-path": `/tests/${ti}/description`,
         value: test.description ?? "",
         oninput: (e) => {
@@ -222,17 +288,10 @@ class TestEditor extends HTMLElement {
           this.#changed();
         },
       }),
-      h("ol", { class: "steps" }, (test.steps || []).map((step, si) => this.#renderStep(test, ti, step, si))),
-      h(
-        "select",
-        {
-          class: "add",
-          "aria-label": "Add a step",
-          onchange: (e) => e.target.value && this.addStep(starter(e.target.value), ti),
-        },
-        h("option", { value: "" }, "+ Add a step"),
-        stepActions.map((a) => h("option", { value: a }, a))
-      )
+      steps.length
+        ? h("ol", { class: "steps" }, steps.map((step, si) => this.#renderStep(test, ti, step, si)))
+        : h("p", { class: "empty" }, this.hasAttribute("pick") ? "No steps yet. Click and type in Chrome, or add a step." : "No steps yet."),
+      h("button", { type: "button", class: "add-step", onclick: () => this.#openPicker(ti) }, "+ Add a step")
     );
   }
 
@@ -241,33 +300,68 @@ class TestEditor extends HTMLElement {
     const last = test.steps.length - 1;
     const open = this.#open?.t === ti && this.#open?.s === si;
     const errors = validateWith(validators.step_v3, step).errors;
-    const summary = h(
+    // The row's summary button carries keyboard focus; a click anywhere on the row opens the step.
+    const summary = h("button", { type: "button", class: "summary", "aria-expanded": String(open) }, describeStep(step));
+    const badge = h("span", { class: "bad", title: "This step has errors.", hidden: !errors.length }, "!");
+    const menuId = nextId();
+    const more = h(
       "button",
+      { type: "button", class: "more", "aria-label": `Step ${n} options`, "aria-haspopup": "menu", popovertarget: menuId, onclick: (e) => { e.stopPropagation(); more.focus(); } },
+      "⋯"
+    );
+    const item = (label, run, disabled = false) =>
+      h("button", { type: "button", role: "menuitem", disabled, onclick: () => { menu.hidePopover(); run(); } }, label);
+    const menu = h(
+      "div",
       {
-        type: "button",
-        class: "summary",
-        "aria-expanded": String(open),
-        onclick: () => {
-          this.#open = open ? null : { t: ti, s: si };
-          this.#view = "fields";
-          this.#render();
+        id: menuId,
+        class: "menu",
+        popover: "auto",
+        role: "menu",
+        "aria-label": `Step ${n} options`,
+        onbeforetoggle: (e) => {
+          if (e.newState !== "open") return;
+          const r = more.getBoundingClientRect();
+          menu.style.top = `${r.bottom + 4}px`;
+          menu.style.right = `${document.documentElement.clientWidth - r.right}px`;
+        },
+        ontoggle: (e) => {
+          if (e.newState === "open") menu.querySelector("button:not(:disabled)").focus();
+          // Closing with focus inside (Escape, or a click on no other control) returns it to ⋯.
+          else if (menu.contains(this.shadowRoot.activeElement)) more.focus();
+        },
+        onkeydown: (e) => {
+          const items = [...menu.querySelectorAll("button:not(:disabled)")];
+          const to = { ArrowDown: items.indexOf(this.shadowRoot.activeElement) + 1, ArrowUp: items.indexOf(this.shadowRoot.activeElement) - 1, Home: 0, End: -1 }[e.key];
+          if (to === undefined) return;
+          e.preventDefault();
+          items.at(to % items.length).focus();
         },
       },
-      describeStep(step)
+      item("Move up", () => this.#move(test, ti, si, -1), si === 0),
+      item("Move down", () => this.#move(test, ti, si, 1), si === last),
+      item("Duplicate", () => this.#duplicate(test, ti, si)),
+      item("Delete", () => this.#remove(test, ti, si))
     );
-    const badge = h("span", { class: "bad", title: "This step has errors.", hidden: !errors.length }, "!");
     const li = h(
       "li",
       { class: open ? "step open" : "step" },
       h(
         "div",
-        { class: "row" },
-        summary,
+        {
+          class: "row",
+          onclick: () => {
+            this.#open = open ? null : { t: ti, s: si };
+            this.#view = "fields";
+            this.#render();
+          },
+        },
+        h("span", { class: "num", "aria-hidden": "true" }, String(n)),
+        h("div", { class: "main" }, summary, locLine(step)),
         badge,
-        h("button", { type: "button", "aria-label": `Move step ${n} up`, disabled: si === 0, onclick: () => this.#move(test, ti, si, -1) }, "↑"),
-        h("button", { type: "button", "aria-label": `Move step ${n} down`, disabled: si === last, onclick: () => this.#move(test, ti, si, 1) }, "↓"),
-        h("button", { type: "button", "aria-label": `Delete step ${n}`, onclick: () => this.#remove(test, ti, si) }, "✕")
-      )
+        more
+      ),
+      menu
     );
     if (open) {
       const ctx = { step, ti, si, fields: new Map(), stepErrors: h("div", { class: "error", role: "alert" }) };
@@ -283,6 +377,106 @@ class TestEditor extends HTMLElement {
     [test.steps[si], test.steps[to]] = [test.steps[to], test.steps[si]];
     if (this.#open?.t === ti) this.#open.s = this.#open.s === si ? to : this.#open.s === to ? si : this.#open.s;
     this.#restructured();
+  }
+
+  #duplicate(test, ti, si) {
+    test.steps.splice(si + 1, 0, structuredClone(test.steps[si]));
+    if (this.#open?.t === ti && this.#open.s > si) this.#open.s++;
+    this.#restructured();
+  }
+
+  /** The action picker (ADR 01282): categories, search, and one button that adds the choice. */
+  #openPicker(ti) {
+    const dialog = this.#picker;
+    const pickable = (a) => !!a?.pick && this.hasAttribute("pick");
+    let cat = ACTION_GROUPS[0];
+    let q = "";
+    let choice = null;
+    const search = h("input", {
+      type: "search",
+      "aria-label": "Search actions",
+      placeholder: `Search ${searchActions("").length} actions, like click, screenshot, or http`,
+      autofocus: true,
+      oninput: (e) => {
+        q = e.target.value.trim();
+        drawList();
+      },
+    });
+    const catButtons = ACTION_GROUPS.map((g) =>
+      h(
+        "button",
+        {
+          type: "button",
+          onclick: () => {
+            cat = g;
+            q = search.value = "";
+            drawList();
+          },
+        },
+        h("span", { class: "cat" }, g.name),
+        h("span", { class: "count" }, String(g.actions.length))
+      )
+    );
+    const actions = h("div", { class: "actions" });
+    const choiceText = h("span", { class: "choice", "aria-live": "polite" });
+    const go = h("button", {
+      type: "button",
+      class: "go",
+      onclick: () => {
+        dialog.close();
+        if (!pickable(choice)) return this.addStep(starter(choice.key), ti);
+        this.addStep({ [choice.key]: structuredClone(choice.pick.value) }, ti);
+        const steps = this.#spec.tests[ti].steps;
+        this.#pick({ step: steps.at(-1), ti, si: steps.length - 1 }, choice.pick.path);
+      },
+    });
+    const drawFooter = () => {
+      choiceText.textContent = !choice
+        ? "Choose an action."
+        : pickable(choice)
+          ? `${choice.name}: pick the element on the page next.`
+          : `${choice.name}: you set its options in the new step.`;
+      go.textContent = pickable(choice) ? "Pick element" : "Add step";
+      go.disabled = !choice;
+    };
+    const drawList = () => {
+      catButtons.forEach((b, i) => b.setAttribute("aria-pressed", String(!q && ACTION_GROUPS[i] === cat)));
+      const list = q ? searchActions(q) : cat.actions;
+      actions.replaceChildren(
+        h("h3", {}, q ? `Results for “${q}”` : cat.name),
+        ...(list.length ? [] : [h("p", { class: "none" }, "No action matches. Try another word, like click, check, or wait.")]),
+        ...list.map((a) =>
+          h(
+            "button",
+            {
+              type: "button",
+              "aria-pressed": String(a === choice),
+              onclick: (e) => {
+                choice = a;
+                for (const b of actions.querySelectorAll("button")) b.setAttribute("aria-pressed", String(b === e.currentTarget));
+                drawFooter();
+              },
+            },
+            h("span", { class: "head" }, h("span", { class: "name" }, a.name), h("code", {}, a.key)),
+            h("span", { class: "what" }, a.desc),
+            pickable(a) && h("span", { class: "note" }, "You pick the element next")
+          )
+        )
+      );
+    };
+    dialog.replaceChildren(
+      h(
+        "header",
+        {},
+        h("div", { class: "title" }, h("h2", { id: "dd-picker-title" }, "Add a step"), h("button", { type: "button", class: "close", "aria-label": "Close", onclick: () => dialog.close() }, "✕")),
+        search
+      ),
+      h("div", { class: "pane" }, h("nav", { class: "cats", "aria-label": "Categories" }, catButtons), actions),
+      h("footer", {}, choiceText, go)
+    );
+    drawList();
+    drawFooter();
+    dialog.showModal();
   }
 
   #remove(test, ti, si) {

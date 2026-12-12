@@ -10,8 +10,9 @@ const bundle = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "sr
 const PAGE = `<!doctype html><meta charset="utf-8"><title>Editor</title>
   <dd-test-editor pick></dd-test-editor>
   <script type="module">
-    import { describeStep } from "/editor.js";
+    import { describeStep, rateLocator } from "/editor.js";
     window.describeStep = describeStep;
+    window.rateLocator = rateLocator;
     const el = document.querySelector("dd-test-editor");
     window.changes = [];
     el.addEventListener("change", (e) => window.changes.push(e.detail));
@@ -118,14 +119,211 @@ describe("test editor end to end", function () {
       assert.equal(await runner.execute(() => window.picked), "/tests/0/steps/2/click");
       assert.deepEqual(await inEditor((el) => el.spec.tests[0].steps[2].click), { button: "right", elementTestId: "save" });
 
-      // Moving and deleting steps.
+      // Moving and deleting steps, from each row's ⋯ menu.
       const order = await inEditor((el, root) => {
-        root.querySelector("button[aria-label='Move step 3 up']").click();
-        root.querySelector("button[aria-label='Delete step 1']").click();
+        const item = (n, label) => [...root.querySelectorAll(`[role=menu][aria-label='Step ${n} options'] [role=menuitem]`)].find((i) => i.textContent === label);
+        item(3, "Move up").click();
+        item(1, "Delete").click();
         return el.spec.tests[0].steps.map((s) => Object.keys(s)[0]);
       });
       assert.deepEqual(order, ["click", "dragAndDrop"]);
       assert.equal(await runner.execute(() => window.describeStep({ find: "Welcome" })), "Find “Welcome”");
+      assert.deepEqual(await runner.execute(() => window.rateLocator({ elementId: "go" })), { kind: "ID", rating: "Good" });
+    } finally {
+      await cleanup();
+    }
+  });
+
+  it("numbers rows, names their locators, and offers a ⋯ menu (ADR 01282)", async function () {
+    const { runner, cleanup } = await getRunner({ headless: true });
+    const inEditor = (fn, ...args) =>
+      runner.execute(
+        (src, args) => new Function("el", "root", "args", `return (${src})(el, root, args)`)(document.querySelector("dd-test-editor"), document.querySelector("dd-test-editor").shadowRoot, args),
+        fn.toString(),
+        args
+      );
+    try {
+      await runner.url(`${base}/`);
+      await runner.waitUntil(() => runner.execute(() => !!customElements.get("dd-test-editor") && !!window.describeStep));
+
+      // An empty test says how to add steps, naming Chrome only where picking works.
+      const empty = await inEditor((el, root) => {
+        const text = () => root.querySelector(".empty").textContent;
+        const withPick = text();
+        el.removeAttribute("pick");
+        const without = text();
+        el.setAttribute("pick", "");
+        return [withPick, without];
+      });
+      assert.deepEqual(empty, ["No steps yet. Click and type in Chrome, or add a step.", "No steps yet."]);
+
+      // The description has a label and a placeholder.
+      const description = await inEditor((el, root) => {
+        const input = root.querySelector("[data-path='/tests/0/description']");
+        return { label: input.labels[0].textContent, placeholder: input.placeholder };
+      });
+      assert.deepEqual(description, { label: "Description", placeholder: "What this test checks" });
+
+      // Each row: number, summary, and how it finds its element, or its target.
+      const rows = await inEditor((el, root) => {
+        el.spec = { tests: [{ steps: [{ goTo: "https://example.com" }, { click: { elementTestId: "submit-login" } }, { wait: 5 }] }] };
+        return [...root.querySelectorAll("li.step")].map((li) => ({
+          n: li.querySelector(".num").textContent,
+          summary: li.querySelector(".summary").textContent,
+          loc: li.querySelector(".loc")?.textContent ?? null,
+          rating: li.querySelector(".loc")?.getAttribute("data-rating") ?? null,
+        }));
+      });
+      assert.deepEqual(rows, [
+        { n: "1", summary: "Go to https://example.com", loc: "https://example.com", rating: null },
+        { n: "2", summary: "Click test ID `submit-login`", loc: "By test ID submit-login · Recommended", rating: "Recommended" },
+        { n: "3", summary: "wait step", loc: null, rating: null },
+      ]);
+
+      // Clicking a row's second line opens the step.
+      assert.equal(await inEditor((el, root) => { root.querySelectorAll(".loc")[0].click(); return root.querySelectorAll(".summary")[0].getAttribute("aria-expanded"); }), "true");
+
+      // The ⋯ menu: four items, keyboard first, Escape closes it.
+      const menu = await inEditor((el, root) => {
+        const btn = root.querySelector("button.more");
+        btn.click();
+        const m = root.getElementById(btn.getAttribute("popovertarget"));
+        return {
+          label: btn.getAttribute("aria-label"),
+          haspopup: btn.getAttribute("aria-haspopup"),
+          open: m.matches(":popover-open"),
+          items: [...m.querySelectorAll("[role=menuitem]")].map((i) => [i.textContent, i.disabled]),
+        };
+      });
+      assert.deepEqual(menu, {
+        label: "Step 1 options",
+        haspopup: "menu",
+        open: true,
+        items: [["Move up", true], ["Move down", false], ["Duplicate", false], ["Delete", false]],
+      });
+      // Opening moves focus to the first item that applies.
+      assert.equal(await inEditor((el, root) => root.activeElement?.textContent), "Move down");
+      await runner.keys(["ArrowDown"]);
+      assert.equal(await inEditor((el, root) => root.activeElement?.textContent), "Duplicate");
+      await runner.keys(["Enter"]);
+      assert.deepEqual(await inEditor((el) => el.spec.tests[0].steps.map((s) => Object.keys(s)[0])), ["goTo", "goTo", "click", "wait"]);
+      await inEditor((el, root) => root.querySelectorAll("button.more")[3].click());
+      await runner.keys(["Escape"]);
+      assert.deepEqual(
+        await inEditor((el, root) => ({ open: !!root.querySelector(":popover-open"), focused: root.activeElement?.getAttribute("aria-label") })),
+        { open: false, focused: "Step 4 options" }
+      );
+    } finally {
+      await cleanup();
+    }
+  });
+
+  it("adds steps from the action picker (ADR 01282)", async function () {
+    const { runner, cleanup } = await getRunner({ headless: true });
+    const inEditor = (fn, ...args) =>
+      runner.execute(
+        (src, args) => new Function("el", "root", "args", `return (${src})(el, root, args)`)(document.querySelector("dd-test-editor"), document.querySelector("dd-test-editor").shadowRoot, args),
+        fn.toString(),
+        args
+      );
+    const panel = () =>
+      inEditor((el, root) => {
+        const d = root.querySelector("dialog.picker");
+        return {
+          open: d.open,
+          heading: d.querySelector(".actions h3").textContent,
+          items: [...d.querySelectorAll(".actions button")].map((b) => b.querySelector(".name").textContent),
+          none: d.querySelector(".none")?.textContent ?? null,
+          choice: d.querySelector(".choice").textContent,
+          go: [d.querySelector(".go").textContent, d.querySelector(".go").disabled],
+        };
+      });
+    const choose = (name) =>
+      inEditor((el, root, [name]) => [...root.querySelectorAll("dialog.picker .actions button")].find((b) => b.querySelector(".name").textContent === name).click(), name);
+    const category = (name) =>
+      inEditor((el, root, [name]) => [...root.querySelectorAll("dialog.picker .cats button")].find((b) => b.querySelector(".cat").textContent === name).click(), name);
+    const search = (q) =>
+      inEditor((el, root, [q]) => {
+        const input = root.querySelector("dialog.picker input[type=search]");
+        input.value = q;
+        input.dispatchEvent(new Event("input"));
+      }, q);
+    try {
+      await runner.url(`${base}/`);
+      await runner.waitUntil(() => runner.execute(() => !!customElements.get("dd-test-editor") && !!window.describeStep));
+
+      // + Add a step opens the panel on Suggested, with every category and its count.
+      const opened = await inEditor((el, root) => {
+        root.querySelector("button.add-step").click();
+        const d = root.querySelector("dialog.picker");
+        return {
+          cats: [...d.querySelectorAll(".cats button")].map((b) => `${b.querySelector(".cat").textContent} ${b.querySelector(".count").textContent}`),
+          pressed: d.querySelector(".cats [aria-pressed=true] .cat").textContent,
+          placeholder: d.querySelector("input[type=search]").placeholder,
+          note: [...d.querySelectorAll(".actions button")].map((b) => b.querySelector(".note")?.textContent ?? null),
+        };
+      });
+      assert.deepEqual(opened, {
+        cats: ["Suggested 4", "Elements 6", "Page 3", "Screenshots and video 4", "Code and APIs 6", "Session and data 6", "Apps and windows 2"],
+        pressed: "Suggested",
+        placeholder: "Search 27 actions, like click, screenshot, or http",
+        note: ["You pick the element next", "You pick the element next", "You pick the element next", null],
+      });
+      assert.deepEqual(await panel(), {
+        open: true,
+        heading: "Suggested",
+        items: ["Check it’s on the page", "Screenshot it", "Click", "Wait"],
+        none: null,
+        choice: "Choose an action.",
+        go: ["Add step", true],
+      });
+
+      // Search filters every action; no match says what to try.
+      await search("http");
+      assert.deepEqual((await panel()).items, ["Send an HTTP request"]);
+      assert.equal((await panel()).heading, "Results for “http”");
+      await search("zzz");
+      assert.equal((await panel()).none, "No action matches. Try another word, like click, check, or wait.");
+
+      // An action with no element: Add step adds it open on its fields.
+      await category("Page");
+      await choose("Go to a page");
+      assert.deepEqual((await panel()).choice, "Go to a page: you set its options in the new step.");
+      await inEditor((el, root) => root.querySelector("dialog.picker .go").click());
+      const added = await inEditor((el, root) => ({
+        open: root.querySelector("dialog.picker").open,
+        step: el.spec.tests[0].steps[0],
+        expanded: root.querySelector(".summary").getAttribute("aria-expanded"),
+      }));
+      assert.equal(added.open, false);
+      assert.deepEqual(Object.keys(added.step), ["goTo"]);
+      assert.equal(added.expanded, "true");
+
+      // An element action with `pick`: Pick element adds the step and asks for its locator.
+      await inEditor((el, root) => root.querySelector("button.add-step").click());
+      await choose("Click");
+      assert.deepEqual((await panel()).choice, "Click: pick the element on the page next.");
+      assert.deepEqual((await panel()).go, ["Pick element", false]);
+      await inEditor((el, root) => root.querySelector("dialog.picker .go").click());
+      await runner.waitUntil(() => inEditor((el) => !!el.spec.tests[0].steps[1]?.click?.elementTestId));
+      assert.equal(await runner.execute(() => window.picked), "/tests/0/steps/1/click");
+      assert.deepEqual(await inEditor((el) => el.spec.tests[0].steps[1]), { click: { elementTestId: "save" } });
+
+      // Without `pick`, the same choice adds the step from its example instead.
+      await inEditor((el, root) => { el.removeAttribute("pick"); root.querySelector("button.add-step").click(); });
+      await choose("Click");
+      assert.deepEqual((await panel()).go, ["Add step", false]);
+      assert.equal(await inEditor((el, root) => root.querySelector("dialog.picker .note")), null);
+      await inEditor((el, root) => root.querySelector("dialog.picker .go").click());
+      assert.equal(await inEditor((el) => el.spec.tests[0].steps.length), 3);
+
+      // Escape and ✕ close the panel.
+      await inEditor((el, root) => root.querySelector("button.add-step").click());
+      await runner.keys(["Escape"]);
+      assert.equal((await panel()).open, false);
+      await inEditor((el, root) => { root.querySelector("button.add-step").click(); root.querySelector("dialog.picker button.close").click(); });
+      assert.equal((await panel()).open, false);
+      assert.equal(await inEditor((el) => el.spec.tests[0].steps.length), 3);
     } finally {
       await cleanup();
     }
