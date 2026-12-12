@@ -277,7 +277,7 @@ A URL, `--app`, and `--input` are all optional. A URL or `--app` starts the test
 
 `--stdio` can't be combined with `--yes`, `--replay`, or `--no-editor`. `inspect` stops with exit code 2 and names the flag, such as ``Couldn't start recording: `--stdio` can't be used with `--yes`.``
 
-`npx doc-detective inspect --help` has an "Agent protocol (--stdio)" section that summarizes every op, so you or an agent can check the protocol from the CLI. With Doc Detective [agent tools](/ai/ai-agents/overview) installed, the `doc-detective-inspect` skill has your agent find locators over this protocol instead of guessing them.
+With Doc Detective [agent tools](/ai/ai-agents/overview) installed, your agent uses the `doc-detective-inspect` skill to find locators over this protocol instead of guessing them.
 
 ### Extend a spec from an agent
 
@@ -328,24 +328,24 @@ A success is `{"id": 1, "ok": true, "result": …}`. A failure is `{"id": 1, "ok
 
 `surface` names a surface. Without it, `tree`, `query`, and `screenshot` read the surface the last step used. Use `start` for app options that `--app` can't set, such as `args`.
 
-With `--input`, until a step opens a page or app, `tree`, `query`, and `screenshot` fail with ``Couldn't find a surface: start one first.`` Send `step` to run the test's opening `goTo` or `startSurface` step, or give a URL or `--app`.
+With `--input` and no URL or `--app`, no page or app is open at first. Until a step opens one, `tree`, `query`, and `screenshot` fail with ``Couldn't find a surface: start one first.`` Send `step` to run the test's opening `goTo` or `startSurface` step.
 
 A `ref` lasts until the next `tree` or `query`, on any surface, or until a step runs or a surface starts. Use refs from your latest `tree` or `query` only. An old `ref` gets ``Couldn't find element `e4`: the screen changed. Call `tree` again.``
 
-To send a batch of requests from a file, put one request per line, without the `<`, and end with `save`. A batch can't read a `ref` from an earlier response, so give `do` steps locator fields such as `elementId`. This `requests.jsonl` clicks the **Select** button in Character Map by its automation ID and saves the test:
+To send a batch of requests from a file, put one request per line, without the `<`, and end with `save`. A batch can't read a `ref` from an earlier response, so give `do` steps locator fields such as `elementId`. Get each one from a `query` or `suggest` in an interactive session first. This `requests.jsonl` clicks the **Select** button in Character Map by its automation ID and saves the test:
 
 ```text title="requests.jsonl"
 {"id":1,"op":"do","step":{"click":{"elementId":"103"}}}
 {"id":2,"op":"save"}
 ```
 
-A failed request doesn't stop the batch. When the file ends, `inspect` exits 0 even if requests failed, so check each response's `ok`. `--output` must name a file that doesn't exist yet, so this batch saves to `charmap-batch.spec.json`. Pipe the file in:
+A failed request doesn't stop the batch. When the file ends, `inspect` exits 0 even if requests failed, so check each response's `ok`. `--output` must name a file that doesn't exist yet, so this batch saves to `charmap-batch.spec.json`. In Command Prompt or Git Bash, pipe the file in:
 
 ```bash
 npx doc-detective inspect --app "C:\Windows\System32\charmap.exe" --stdio --output charmap-batch.spec.json < requests.jsonl
 ```
 
-PowerShell has no `<` redirect, so pipe the file with `Get-Content`. `inspect` ignores the byte order mark that Windows PowerShell 5.1 adds to piped text:
+PowerShell has no `<` redirect, so pipe the file with `Get-Content`:
 
 ```powershell
 Get-Content requests.jsonl | npx doc-detective inspect --app "C:\Windows\System32\charmap.exe" --stdio --output charmap-batch.spec.json
