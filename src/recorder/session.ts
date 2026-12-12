@@ -35,7 +35,15 @@ export async function preloadRecorder(
         await runner.sessionSubscribe({ events: ["script.message"] });
         runner.on("script.message", (message: any) => {
           if (context && message?.source?.context && message.source.context !== context) return;
-          if (message?.channel === CHANNEL && message.data?.type === "string") onEvent(JSON.parse(message.data.value));
+          if (message?.channel !== CHANNEL || message.data?.type !== "string") return;
+          // A page script can post on this channel too: skip what isn't JSON rather than throw.
+          let event;
+          try {
+            event = JSON.parse(message.data.value);
+          } catch {
+            return;
+          }
+          onEvent(event);
         });
         channel = true;
       } catch {

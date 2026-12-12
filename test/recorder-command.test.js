@@ -762,6 +762,29 @@ describe("record command", function () {
     assert.deepEqual(params.contexts, ["page-ctx"]);
   });
 
+  it("skips a channel message that isn't JSON and keeps recording", async function () {
+    const runner = fakeRunner([]);
+    runner.getWindowHandle = async () => "page-ctx";
+    let handler;
+    runner.scriptAddPreloadScript = async () => {};
+    runner.sessionSubscribe = async () => {};
+    runner.on = (_name, fn) => (handler = fn);
+    const send = (value) =>
+      handler({ channel: "doc-detective-recorder", source: { context: "page-ctx" }, data: { type: "string", value } });
+    const output = path.join(dir, "bad-json.json");
+    const d = deps(runner, {
+      waitForStop: () =>
+        new Promise((r) => {
+          // A page script can post on the recorder's channel; bad JSON mustn't stop the recording.
+          send("{not json");
+          send(JSON.stringify(EVENTS[1]));
+          setTimeout(r, 30);
+        }),
+    });
+    assert.equal(await runRecording({ url: "http://a/", output }, d), 0);
+    assert.deepEqual(JSON.parse(fs.readFileSync(output, "utf8")).tests[0].steps, [{ click: { elementText: "Go" } }]);
+  });
+
   it("ignores channel events from any window but the recorded page's", async function () {
     const runner = fakeRunner([]);
     runner.getWindowHandle = async () => "page-ctx";
