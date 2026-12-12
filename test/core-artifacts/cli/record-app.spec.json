@@ -4,7 +4,7 @@
   "tests": [
     {
       "testId": "record-app-windows",
-      "description": "With --yes, record Character Map while a script clicks Select and types in its field, then check the saved steps' locators and replay them under `run`.",
+      "description": "With --yes, record Character Map while a script clicks Select, types in its field, and presses Enter, then check the saved steps' locators and keys (ADR 01283) and replay them under `run`.",
       "runOn": [
         {
           "platforms": [
@@ -29,7 +29,7 @@
     },
     {
       "testId": "record-app-macos",
-      "description": "With --yes, record TextEdit while a script clicks its text view and types, then check the saved steps and replay them under `run`. Set DD_FIXTURES_RECORD_GRANTED on a Mac whose terminal has Accessibility and Input Monitoring.",
+      "description": "With --yes, record TextEdit while a script clicks its text view, types, and presses Return, then check the saved steps and keys (ADR 01283) and replay them under `run`. Set DD_FIXTURES_RECORD_GRANTED on a Mac whose terminal has Accessibility and Input Monitoring.",
       "runOn": [
         {
           "platforms": [
