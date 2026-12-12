@@ -151,7 +151,8 @@ minutes. It can replace G later behind the same interface.
    * the config file the run loaded is in the changed set, or the env file its `loadVariables`
      names;
    * a `beforeAll` or `afterAll` spec is affected, through a file or a citation on its page,
-     since setup reaches every test.
+     since setup reaches every test. An encrypted citation on a setup page counts as affected,
+     as it does on a main page.
 
 7. **Fail open when the base can't be read.** The directory might not be a git repository, or git
    might not be installed. Or an auto-detected base might not be in the clone, as in a shallow CI
@@ -236,6 +237,7 @@ Those changes land in their own repos.
 | Files changed, none affects a spec | stderr | ``Skipped: no specs are affected by 6 changed files since `origin/main`.`` | `0` |
 | Not a git repository, or git missing | stderr | ``Warning: `changed` needs a git repository, and this isn't one. Running all specs.`` | per results |
 | Auto-detected base not in the clone | stderr | ``Warning: couldn't find `origin/main` to compare against. Fetch it, for example with `fetch-depth: 0`, to run only affected specs. Running all specs.`` | per results |
+| git can't return the patch | stderr | ``Warning: Couldn't read the changed lines from git (spawnSync git ENOBUFS), so a citation matches any change to its file. More specs may run than the change needs.`` | per results |
 | Encrypted citation sources | stderr | ``Warning: 2 pages cite encrypted sources, so their specs always run.`` | per results |
 | Uncited specs | stderr | ``Warning: 2 specs run commands or reach your app from pages that cite no source code, so `changed` can't tell when that code changes: docs/install.md, docs/signup.md. Cite the code each one exercises, for example with `manni cite add <page>:<line> --source <file>:<lines>`. See https://docs.doc-detective.com/docs/ci/citations.`` Lists five pages, then `and N more`. | per results |
 | A named ref, from the flag or config, doesn't resolve | stderr | ``Error: Couldn't start the run: `changed` is `nosuchref`, which isn't a commit, branch, or tag in this repository.`` | `2` |

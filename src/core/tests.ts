@@ -1576,6 +1576,13 @@ function affectedSpecs(specs: any[], config: any, { configFiles = [] }: { config
     );
     return { specs, affected: { ...affected, all: "no-base" }, empty: false };
   }
+  if (found.wholeFiles) {
+    log(
+      config,
+      "warning",
+      `Couldn't read the changed lines from git (${found.wholeFiles}), so a citation matches any change to its file. More specs may run than the change needs.`
+    );
+  }
   const citationsFor = loadCitations({ gitRoot: found.root ?? undefined });
   const selection = selectAffected(specs, { changed: found.files, configPaths: configFiles, citationsFor });
   affected.all = selection.all;

@@ -690,3 +690,36 @@ describe("affected: uncited specs in a run (ADR 01277)", function () {
     assert.match(text, /https:\/\/docs\.doc-detective\.com\/docs\/ci\/citations/);
   });
 });
+
+describe("affected: follow-ups from review (ADR 01277)", function () {
+  it("findChanges says when it fell back to whole files", function () {
+    const git = (args) => {
+      if (args[0] === "rev-parse" && args[1] === "--show-toplevel") return root;
+      if (args[0] === "rev-parse") return "sha";
+      if (args[0] === "merge-base") return "base-sha";
+      if (args.includes("--name-status")) return "M\0src/a.ts\0";
+      if (args.includes("-U0")) throw Object.assign(new Error("spawnSync git ENOBUFS"), { code: "ENOBUFS" });
+      if (args[0] === "ls-files") return "";
+      throw new Error(`unexpected ${args.join(" ")}`);
+    };
+    assert.equal(findChanges({ changed: "main" }, { cwd: root, env: {}, git }).wholeFiles, "spawnSync git ENOBUFS");
+  });
+
+  for (const phase of ["beforeAll", "afterAll"]) {
+    it(`runs everything when a ${phase} page cites an encrypted source`, function () {
+      const setupPage = abs("setup.md");
+      const specs = [
+        { specId: "a", _specFile: abs("a.spec.json"), tests: [{}] },
+        { specId: "setup", contentPath: setupPage, _phase: phase, tests: [{}] },
+      ];
+      const out = selectAffected(specs, {
+        changed: new Map([[abs("README.md"), null]]),
+        configPaths: [],
+        citationsFor: (page) => (page === setupPage ? [{ encrypted: true }] : []),
+      });
+      assert.equal(out.all, "setup");
+      assert.equal(out.allFile, setupPage);
+      assert.equal(out.specs.length, 2);
+    });
+  }
+});

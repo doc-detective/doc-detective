@@ -155,6 +155,8 @@ export type FoundChanges = {
   relatedFiles: string[];
   root: string | null;
   fallback?: "no-git" | "no-base";
+  // Why git couldn't return the patch, when every changed file matches whole.
+  wholeFiles?: string;
 };
 
 const slash = (p: string) => p.split(path.sep).join("/");
@@ -206,8 +208,9 @@ export function findChanges(
         try {
           const patch = run(["-c", "core.quotePath=false", ...diffArgs, "-U0", "--src-prefix=a/", "--dst-prefix=b/", out.mergeBase]);
           for (const [file, ranges] of parseDiff(patch, root)) if (ranges) files.set(file, ranges);
-        } catch {
-          // Too large to read: every changed file matches whole.
+        } catch (error: any) {
+          // Too large to read: every changed file matches whole, and the run says so.
+          out.wholeFiles = String(error?.message ?? error);
         }
         for (const file of run(["ls-files", "--others", "--exclude-standard", "--full-name", "-z", ":/"]).split("\0")) {
           if (file.trim()) files.set(path.join(root, file), null);
@@ -383,10 +386,11 @@ export function selectAffected(
   for (const spec of specs.filter(isSetup)) {
     const file = specDependencies(spec).find(hit);
     if (file) return runAll("setup", file);
-    // A setup page's citations count too.
+    // A setup page's citations count too. An encrypted one can't be matched,
+    // so it counts as changed, as it does on a main page.
     for (const page of pagesOf(spec)) {
-      const citation = citationsFor(page).find((c) => !("encrypted" in c) && cited(c));
-      if (citation && "file" in citation) return runAll("setup", citation.file);
+      const citation = citationsFor(page).find(cited);
+      if (citation) return runAll("setup", "file" in citation ? citation.file : page);
     }
   }
 
