@@ -4558,6 +4558,28 @@ import { schemas } from "../dist/index.js";
         expect(result.contentPath).to.equal("./test.md");
         expect(result.tests).to.be.an("array");
       });
+
+      // Detection stamps a path-derived specId on a spec file without one, so
+      // every machine gives the file the same ID, which `--shard` sorts and
+      // keys by. A file with v2-shaped tests is upgraded through spec_v2; the
+      // upgrade must keep that specId, not swap in spec_v2's random `id`.
+      it("keeps a spec's specId when validate upgrades its v2 tests", function () {
+        const object = () => ({
+          specId: "test/process/runShell_pipes.spec.json",
+          contentPath: "test/process/runShell_pipes.spec.json",
+          tests: [
+            {
+              contexts: [{ app: { name: "firefox" }, platforms: ["linux"] }],
+              steps: [{ action: "runShell", command: "echo dev", output: "dev" }],
+            },
+          ],
+        });
+        for (const addDefaults of [false, true]) {
+          const result = validate({ schemaKey: "spec_v3", object: object(), addDefaults });
+          expect(result.valid).to.equal(true);
+          expect(result.object.specId).to.equal("test/process/runShell_pipes.spec.json");
+        }
+      });
     });
 
     describe("test_v3 transformations", function () {
