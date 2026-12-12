@@ -12,6 +12,7 @@ import type { EditorServer } from "./server.js";
 import type { InspectEngine } from "./inspect/engine.js";
 import type { HelperEvent } from "./native/events.js";
 import { NO_DESKTOP } from "./native/windows.js";
+import { macosFailureMessage } from "./native/macos.js";
 import { diag, isInteractive } from "../cliOutput.js";
 import { maskString } from "../core/masking.js";
 
@@ -55,7 +56,12 @@ interface RecordDeps {
   // Resolves once the capture is ready; a capture that fails first sends an `error` event or throws.
   startCapture: (
     target: AppTarget,
-    options: { onEvent: (event: HelperEvent) => void; pageSource: () => Promise<string> }
+    options: {
+      onEvent: (event: HelperEvent) => void;
+      pageSource: () => Promise<string>;
+      // macOS and iOS: called before the helper's first-use build (ADR 01282).
+      onBuild: () => void;
+    }
   ) => Promise<NativeCapture>;
   // Opens the Recorder window at this URL; resolves to a function that closes it.
   openWindow?: (url: string) => Promise<() => Promise<void>>;
@@ -79,7 +85,9 @@ const trace = (entry: object) => {
   }
 };
 
-const UNSUPPORTED = "Couldn't start recording: recording an app works on Windows and on Android emulators.";
+const UNSUPPORTED =
+  "Couldn't start recording: recording an app works on Windows, macOS, Android emulators, and iOS simulators.";
+const BUILDING = "Building the macOS app recorder. This happens once, and again after an upgrade that changes it.";
 
 /**
  * Resolve on Enter, Ctrl+C, SIGTERM, or abort. Handling the signals keeps the
@@ -130,10 +138,33 @@ const defaultDeps = (): RecordDeps => ({
   log: (message) => console.log(maskString(message)),
   diag,
   createEngine: async (options) => (await import("./inspect/engine.js")).createEngine(options),
-  startCapture: async (target, { onEvent, pageSource }) => {
+  startCapture: async (target, { onEvent, pageSource, onBuild }) => {
     if (target.platform === "android") {
       const { startAndroidCapture } = await import("./native/android.js");
       return startAndroidCapture({ serial: target.serial ?? "", device: target.device, pageSource, onEvent });
+    }
+    if (target.platform === "mac" || target.platform === "ios") {
+      const [{ buildMacosHelper }, { startMacosCapture }, { getCacheDir }] = await Promise.all([
+        import("./native/macosBuild.js"),
+        import("./native/macos.js"),
+        import("../runtime/cacheDir.js"),
+      ]);
+      const binary = await buildMacosHelper({ cacheDir: getCacheDir(), onBuild });
+      if (target.platform === "ios") {
+        const { startIosCapture } = await import("./native/ios.js");
+        return startIosCapture({
+          udid: target.udid ?? "",
+          device: target.device,
+          pageSource,
+          onEvent,
+          startHelper: (helperTarget, onRaw) => startMacosCapture({ binary, target: helperTarget, onEvent: onRaw as any }),
+        });
+      }
+      // The engine gives every macOS surface its app; without one the helper couldn't find it.
+      if (!target.app) throw new Error("Couldn't start the app recorder: the surface has no bundle id or `.app` path.");
+      const capture = startMacosCapture({ binary, target: { app: target.app }, onEvent: onEvent as any });
+      await capture.ready;
+      return capture;
     }
     const { startWindowsCapture } = await import("./native/windows.js");
     const capture = startWindowsCapture({ handles: target.handles ?? [], onEvent });
@@ -347,6 +378,8 @@ async function recordApp(args: RecordArgv & { app: string }, output: string, dep
     const target = await engine.appTarget(name).catch((error: Error) => error);
     if (target instanceof Error) return deps.diag(target.message), 2;
     const android = target.platform === "android";
+    const ios = target.platform === "ios";
+    const windows = !android && !ios && target.platform !== "mac";
 
     // A capture that reads the page source (Android's does; Windows' helper
     // reports elements itself) gives elements their XPath from its tree.
@@ -354,7 +387,7 @@ async function recordApp(args: RecordArgv & { app: string }, output: string, dep
     let nodes: any[] = [];
     const readTree = async () => {
       const xml = await engine.pageSource(name);
-      nodes = parsePageSource(xml, android ? "android" : "windows");
+      nodes = parsePageSource(xml, android ? "android" : ios ? "ios" : windows ? "windows" : "mac");
       return xml;
     };
     const many = () => engine.surfaces().length > 1;
@@ -363,7 +396,7 @@ async function recordApp(args: RecordArgv & { app: string }, output: string, dep
       tree: () => nodes,
       surface: () => (many() ? { app: name } : undefined),
       // `type` on a Windows app surface can't press $ENTER$, $TAB$, or $ESCAPE$.
-      keys: android,
+      keys: android || ios,
     });
     // Conversion awaits the driver, so events queue to keep their order.
     let converting = Promise.resolve();
@@ -386,10 +419,16 @@ async function recordApp(args: RecordArgv & { app: string }, output: string, dep
     let ready = false;
     let failure = "";
     let helperStopped = false;
+    let appClosed = false; // macOS: the helper saw the app quit
     const onEvent = (event: HelperEvent) => {
       trace({ helper: event });
       if (event.event === "ready") return void (ready = true);
-      if (event.event === "error") return void (ready ? (helperStopped = true) : (failure ||= event.message));
+      if (event.event === "error") {
+        // A macOS helper's start failure names its cause in a code (ADR 01282).
+        const message = event.code ? macosFailureMessage(event.code, { app: args.app, device: target.device }) : event.message;
+        return void (ready ? (helperStopped = true) : (failure ||= message));
+      }
+      if (event.event === "closed") return void (appClosed = true);
       if (event.event === "elevated")
         return deps.diag(
           `Couldn't record clicks in \`${event.window}\`: it runs as administrator and Doc Detective doesn't. Run the terminal as administrator to record it.`
@@ -401,22 +440,29 @@ async function recordApp(args: RecordArgv & { app: string }, output: string, dep
       });
     };
     try {
-      capture = await deps.startCapture(target, { onEvent, pageSource: readTree });
+      capture = await deps.startCapture(target, {
+        onEvent,
+        pageSource: readTree,
+        onBuild: () => void (args.quiet || deps.diag(BUILDING)),
+      });
     } catch (error: any) {
       failure ||= String(error?.message ?? error);
     }
     if (!ready) {
-      // On Windows, the helper's own error, unless it found no interactive desktop.
+      // A message that names its cause stands as it is. A helper's bare error
+      // (Windows, or macOS without a code) is the recorder failing to start.
       const START = "Couldn't start the app recorder";
-      const windowsFailure =
+      deps.diag(
         failure === NO_DESKTOP
           ? `Couldn't record \`${args.app}\`: recording an app needs a display, and none is available.`
-          : failure.startsWith(START)
+          : /^Couldn't (start the app recorder|start recording|record|build|keep)\b/.test(failure)
             ? failure
             : failure
               ? `${START}: ${failure}`
-              : `${START}.`;
-      deps.diag(android ? failure || UNSUPPORTED : windowsFailure);
+              : android || ios
+                ? UNSUPPORTED
+                : `${START}.`
+      );
       return 2;
     }
     if (!args.quiet)
@@ -451,9 +497,9 @@ async function recordApp(args: RecordArgv & { app: string }, output: string, dep
     let checked = Date.now();
     let unreadable = 0; // window checks failed in a row
     let windowsLost = false;
-    while (!stopped && !helperStopped) {
-      if (args.url && !busy) await takePage().catch(() => {});
-      if (!android && !busy && Date.now() - checked >= (deps.windowsPollMs ?? 2000)) {
+    while (!stopped && !helperStopped && !appClosed) {
+      if (args.url && !busy) await takePage().catch((error) => trace({ drainError: String(error?.stack ?? error) }));
+      if (windows && !busy && Date.now() - checked >= (deps.windowsPollMs ?? 2000)) {
         checked = Date.now();
         // A failed check is retried at the next poll; only an app with no windows has closed.
         const now = await engine.appTarget(name).then((t) => t.handles ?? [], () => null);
@@ -490,7 +536,7 @@ async function recordApp(args: RecordArgv & { app: string }, output: string, dep
     const test = spec.tests[0];
     spec.tests[0] = {
       description: `Recorded from \`${name}\``,
-      ...(android ? { runOn: [{ platforms: "android" }] } : {}),
+      ...(android ? { runOn: [{ platforms: "android" }] } : ios ? { runOn: [{ platforms: "ios" }] } : {}),
       ...test,
     };
     return { spec, reviewed: !!editor };
@@ -520,7 +566,8 @@ export async function runRecording(args: RecordArgv, deps: RecordDeps = defaultD
     }
     return deps.runStdio(args);
   }
-  if (args.app && (args.platform === "ios" || (!args.platform && (deps.hostPlatform ?? process.platform) !== "win32"))) {
+  const host = deps.hostPlatform ?? process.platform;
+  if (args.app && ((args.platform === "ios" && host !== "darwin") || (!args.platform && host !== "win32" && host !== "darwin"))) {
     deps.diag(UNSUPPORTED);
     return 2;
   }

@@ -151,8 +151,8 @@ Opens the page in Chrome. Interactive runs open the Recorder window beside it, w
 
 | Option | Type | Default | Description |
 |--------|------|---------|-------------|
-| `--app` | string |  | App to start and record, as `startSurface`'s `app`: a Windows path or AUMID, or an Android package with `--platform android`. With `--stdio`, any app `startSurface` starts. |
-| `--device` | string |  | Android emulator to use, as `startSurface`'s `device.name`. Needs `--app`. |
+| `--app` | string |  | App to start and record, as `startSurface`'s `app`: a Windows path or AUMID, a macOS bundle id or `.app` path, or an Android package or iOS bundle id with `--platform`. With `--stdio`, any app `startSurface` starts. |
+| `--device` | string |  | Android emulator or iOS simulator to use, as `startSurface`'s `device.name`. Needs `--app`. |
 | `--platform` | string |  | Mobile platform for `--app`, as `startSurface`'s `device.platform`. |
 | `--output` | string | `recording.spec.json` | File to save the recorded spec to. Must not exist yet. |
 | `--yes` | boolean | `false` | Save every recorded step without the review checklist. |
