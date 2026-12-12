@@ -3,8 +3,8 @@
 == Windows: Character Map
 
 . Open Character Map, and wait for its Select button.
-. Click the Select button.
-. Check that the window shows the Copy button.
+. Click *Select*.
+. Check that the window shows the *Copy* button.
 . Check the Copy button again, picking the window by its title, by name, and as the newest window.
 . Close Character Map.
 
@@ -18,7 +18,7 @@
 
 . Open the Settings app, and wait for the Network & internet entry.
 . Tap the Network & internet entry.
-. Check that the screen shows the Internet entry.
+. Check that the screen shows *Internet*.
 . Close the Settings app.
 
 == Android: your own app
@@ -30,5 +30,5 @@
 
 . On the iPhone simulator named `sessions-iphone`, open the Settings app, and wait for the General entry.
 . Tap the General entry.
-. Check that the screen shows the About entry.
+. Check that the screen shows *About*.
 . Close the Settings app.

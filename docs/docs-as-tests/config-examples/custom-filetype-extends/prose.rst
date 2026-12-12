@@ -1,7 +1,7 @@
 Check the page heading
 ======================
 
-Open `the type echo page <http://localhost:8092/type-echo.html>`__.
+Open the type echo page.
 
 The field is labeled **Type here:**.
 

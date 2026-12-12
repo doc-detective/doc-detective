@@ -9,7 +9,7 @@
       <step><cmd>Save the <codeph>sessions_ptxt</codeph> cookie to <codeph>sessions_ptxt.txt</codeph>.</cmd></step>
       <step><cmd>Sign out at <xref href="http://localhost:8092/cookies/set/sessions_ptxt/signed-out" scope="external" format="html">the sign-out page</xref>, which replaces the cookie.</cmd></step>
       <step><cmd>Load the cookie from <codeph>sessions_ptxt.txt</codeph>.</cmd></step>
-      <step><cmd>Open <xref href="http://localhost:8092/cookies" scope="external" format="html">the cookie report</xref>, and check that it shows <codeph>sessions_ptxt=signed-in</codeph>.</cmd></step>
+      <step><cmd>Open <xref href="http://localhost:8092/cookies" scope="external" format="html">the cookie report</xref>, and check that it shows <b>sessions_ptxt=signed-in</b>.</cmd></step>
     </steps>
   </taskbody>
 </task>

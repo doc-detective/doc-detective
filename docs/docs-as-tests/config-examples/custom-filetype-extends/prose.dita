@@ -3,7 +3,7 @@
 <topic id="custom-filetype-extends">
   <title>Check the page heading</title>
   <body>
-    <p>Open <xref href="http://localhost:8092/type-echo.html" scope="external" format="html">the type echo page</xref>.</p>
+    <p>Open the type echo page.</p>
     <p>The field is labeled <b>Type here:</b>.</p>
     <p>The heading reads <i>Type Echo Test Page</i>.</p>
   </body>

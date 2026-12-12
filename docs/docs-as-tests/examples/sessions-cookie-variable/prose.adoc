@@ -4,4 +4,4 @@
 . Save the `sessions_pvar` cookie to the `SESSIONS_PVAR` environment variable.
 . Sign out at http://localhost:8092/cookies/set/sessions_pvar/signed-out[the sign-out page], which replaces the cookie.
 . Load the cookie from `SESSIONS_PVAR`.
-. Open http://localhost:8092/cookies[the cookie report], and check that it shows `sessions_pvar=signed-in`.
+. Open http://localhost:8092/cookies[the cookie report], and check that it shows *sessions_pvar=signed-in*.

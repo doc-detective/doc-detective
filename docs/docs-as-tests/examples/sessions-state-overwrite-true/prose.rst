@@ -9,4 +9,4 @@ Replace a saved browser state
 
 #. Load the browser state from ``sessions-pstateo.json``.
 
-#. Open `the cookie report <http://localhost:8092/cookies>`__, and check that it shows ``sessions_pstateo=signed-in``.
+#. Open `the cookie report <http://localhost:8092/cookies>`__, and check that it shows **sessions_pstateo=signed-in**.

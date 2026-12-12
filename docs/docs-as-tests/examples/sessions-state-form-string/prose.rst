@@ -11,4 +11,4 @@ Keep the browser state in a file
 
 #. Load the browser state from ``sessions-pstate.json``.
 
-#. Open `the cookie report <http://localhost:8092/cookies>`__, and check that it shows ``sessions_pstate=signed-in``.
+#. Open `the cookie report <http://localhost:8092/cookies>`__, and check that it shows **sessions_pstate=signed-in**.

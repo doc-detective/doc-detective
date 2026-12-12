@@ -8,7 +8,7 @@
       <step><cmd>Save the <codeph>sessions_pname</codeph> cookie to the <codeph>sessions_pname</codeph> environment variable.</cmd></step>
       <step><cmd>Sign out at <xref href="http://localhost:8092/cookies/set/sessions_pname/signed-out" scope="external" format="html">the sign-out page</xref>, which replaces the cookie.</cmd></step>
       <step><cmd>Load the cookie from the <codeph>sessions_pname</codeph> environment variable.</cmd></step>
-      <step><cmd>Open <xref href="http://localhost:8092/cookies" scope="external" format="html">the cookie report</xref>, and check that it shows <codeph>sessions_pname=signed-in</codeph>.</cmd></step>
+      <step><cmd>Open <xref href="http://localhost:8092/cookies" scope="external" format="html">the cookie report</xref>, and check that it shows <b>sessions_pname=signed-in</b>.</cmd></step>
     </steps>
   </taskbody>
 </task>

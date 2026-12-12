@@ -9,4 +9,4 @@ Keep the cookie for one domain
 
 #. Load the ``localhost`` cookie from ``sessions_pdomain.txt``.
 
-#. Open `the cookie report <http://localhost:8092/cookies>`__, and check that it shows ``sessions_pdomain=signed-in``.
+#. Open `the cookie report <http://localhost:8092/cookies>`__, and check that it shows **sessions_pdomain=signed-in**.
