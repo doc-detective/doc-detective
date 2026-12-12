@@ -42,7 +42,8 @@
   body.panel-open main { opacity: .35; }
   /* The steps column fills the window, up to a readable width (ADR 01270). */
   dd-test-editor, #recordingRow { display: block; max-width: 72rem; }
-  dd-test-editor, dd-action-picker {
+  dd-step-form[hidden] { display: none; }
+  dd-test-editor, dd-action-picker, dd-step-form {
     --dd-editor-fg: var(--fg); --dd-editor-bg: var(--row); --dd-editor-border: var(--line); --dd-editor-control-border: var(--control);
     --dd-editor-muted: var(--muted); --dd-editor-accent: var(--accent); --dd-editor-error: var(--bad);
   }
@@ -92,7 +93,8 @@
   .foot .step { display: flex; align-items: center; gap: 10px; min-width: 0; }
   .foot .step span { font-size: 12px; color: var(--muted); white-space: nowrap; }
   #json { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .foot .buttons { display: flex; gap: 8px; }
+  /* The buttons stay in view below a long step form. */
+  .foot .buttons { display: flex; gap: 8px; position: sticky; bottom: -16px; padding: 10px 0 16px; background: var(--row); }
   .foot .buttons .btn { min-height: 44px; border-radius: 10px; }
   #try { flex: 1; background: none; }
   #add { flex: 2; }
@@ -151,6 +153,7 @@
   </div>
   <div class="foot" id="foot" hidden>
     <div class="step"><span id="adds"></span><code id="json"></code></div>
+    <dd-step-form id="stepForm" aria-label="Step options"></dd-step-form>
     <div class="buttons">
       <button class="btn" id="try">Try it</button>
       <button class="btn primary" id="add">Run and add</button>

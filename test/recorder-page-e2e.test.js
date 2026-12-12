@@ -167,9 +167,24 @@ describe("Recorder page end to end", function () {
       assert.equal(await (await runner.$("#chips .chip[data-id='screenshot']")).getAttribute("aria-pressed"), "true");
       assert.equal(await text("#json"), '{"screenshot":{"path":"save-draft.png","crop":{"elementTestId":"save"}}}');
 
-      // Run and add runs the step, then adds it after the recorded step that came first.
+      // The step's options are editable before running it, in <dd-step-form>.
+      const inForm = (fn) =>
+        runner.execute((src) => new Function("root", `return (${src})(root)`)(document.querySelector("#panel dd-step-form").shadowRoot), fn.toString());
+      await until(() => inForm((root) => !!root.querySelector("input[data-path='/screenshot/path']")));
+      await inForm((root) => {
+        const input = root.querySelector("input[data-path='/screenshot/path']");
+        input.value = "cart.png";
+        input.dispatchEvent(new Event("input"));
+      });
+      assert.equal(await text("#json"), '{"screenshot":{"path":"cart.png","crop":{"elementTestId":"save"}}}');
+      // Polling the server doesn't reset the edit.
+      await runner.pause(1200);
+      assert.equal(await text("#json"), '{"screenshot":{"path":"cart.png","crop":{"elementTestId":"save"}}}');
+
+      // Run and add runs the edited step, then adds it after the recorded step that came first.
       await (await runner.$("#add")).click();
       await until(async () => (await summaries()).length === 3);
+      assert.deepEqual(ran.at(-1), { screenshot: { path: "cart.png", crop: { elementTestId: "save" } } });
       assert.deepEqual(await summaries(), ["Go to http://shop.example.com/", "Click “Sign in”", "Take a screenshot"]);
       assert.equal(await shown("#recordingRow"), false);
       assert.equal(await shown("#panel"), false);

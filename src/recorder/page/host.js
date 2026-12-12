@@ -353,6 +353,7 @@ function closePanel() {
   waitingForTarget = false;
   showPickWaiting(false);
   picker.close();
+  editedFrom = null;
   render();
 }
 $("closePanel").onclick = closePanel;
@@ -471,14 +472,37 @@ function renderFoot(groups = groupsNow()) {
       waitingForTarget = true;
       requestPick().catch((err) => status(err.message, true));
     };
+    $("stepForm").hidden = true;
     return;
   }
-  $("json").textContent = JSON.stringify(action.step);
+  // The form starts over when the action or locator changes, not on every poll.
+  const base = JSON.stringify(action.step);
+  if (base !== editedFrom) {
+    editedFrom = base;
+    edited = { step: structuredClone(action.step), valid: true };
+    $("stepForm").step = action.step;
+    $("try").disabled = $("add").disabled = false;
+  }
+  $("stepForm").hidden = false;
+  $("json").textContent = JSON.stringify(edited.step);
   $("try").hidden = !running;
-  $("try").onclick = () => tryIt(action);
+  $("try").onclick = () => tryIt({ ...action, step: edited.step });
   $("add").textContent = running ? "Run and add" : "Add step";
-  $("add").onclick = () => addIt(action);
+  $("add").onclick = () => addIt({ ...action, step: edited.step });
 }
+
+// The step as edited in the panel's <dd-step-form>, and the suggested step it started from.
+let edited = null;
+let editedFrom = null;
+$("stepForm").addEventListener("change", (e) => {
+  edited = e.detail;
+  $("json").textContent = JSON.stringify(edited.step);
+  $("try").disabled = $("add").disabled = !edited.valid;
+});
+$("stepForm").addEventListener("pickrequest", (e) => {
+  pickFor = e.detail;
+  requestPick().catch((err) => status(err.message, true));
+});
 
 // Runs a step: on the page through `/api/run`, or on a surface through the
 // session's `do`. `add: false` runs it without keeping it.
