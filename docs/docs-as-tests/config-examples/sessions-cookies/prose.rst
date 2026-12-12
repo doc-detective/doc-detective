@@ -9,12 +9,12 @@ Keep a session cookie
 
 #. Load the cookie from ``sessions_demo.txt`` in the output folder.
 
-#. Go to `the cookie report <http://localhost:8092/cookies>`__, and check that it shows **sessions_demo=signed-in**.
+#. Go to `the cookie report <http://localhost:8092/cookies>`__, and check that it shows ``sessions_demo=signed-in``.
 
 #. Go to `the sign-out page <http://localhost:8092/cookies/set/sessions_demo/signed-out>`__ again, and load the cookie from the ``SESSIONS_DEMO_COOKIE`` environment variable.
 
-#. Go to `the cookie report <http://localhost:8092/cookies>`__ again, and check that it shows **sessions_demo=signed-in**.
+#. Go to `the cookie report <http://localhost:8092/cookies>`__ again, and check that it shows ``sessions_demo=signed-in``.
 
 #. Go to `the sign-out page <http://localhost:8092/cookies/set/sessions_demo/signed-out>`__ once more, and load the ``localhost`` cookie from ``tmp/sessions_demo.txt``.
 
-#. Go to `the cookie report <http://localhost:8092/cookies>`__ a last time, and check that it shows **sessions_demo=signed-in**.
+#. Go to `the cookie report <http://localhost:8092/cookies>`__ a last time, and check that it shows ``sessions_demo=signed-in``.

@@ -10,6 +10,6 @@
     <p>Or in Bash:</p>
     <codeblock outputclass="language-bash">echo "Hello from Bash"</codeblock>
     <p>To install the greeter for every project on your machine, run:</p>
-    <codeblock outputclass="language-bash">npm install --global ./greeter</codeblock>
+    <codeblock outputclass="language-shell">npm install --global ./greeter</codeblock>
   </body>
 </topic>

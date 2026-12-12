@@ -21,6 +21,6 @@ Or in Bash:
 
 To install the greeter for every project on your machine, run:
 
-.. code-block:: bash
+.. code-block:: shell
 
    npm install --global ./greeter

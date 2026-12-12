@@ -20,6 +20,6 @@ echo "Hello from Bash"
 
 To install the greeter for every project on your machine, run:
 
-```bash
+```shell
 npm install --global ./greeter
 ```
