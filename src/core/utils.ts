@@ -139,6 +139,11 @@ export {
   sanitizeFilesystemName,
   hasVariable,
   compileFilter,
+  isGlobPattern,
+  toGlob,
+  globBase,
+  ignoredBy,
+  isBuiltInExcluded,
   isRetryableSessionError,
   classifyStepFailure,
   isSessionAlive,
@@ -1362,6 +1367,47 @@ function isTransientProcessInitError(
   );
   if (!match) return false;
   return TRANSIENT_PROCESS_INIT_EXIT_CODES.has(Number(match[1]));
+}
+
+// Glob inputs and `ignore` (ADR 01277). Patterns use `/`; `\` is a separator,
+// never an escape, so Windows paths work as patterns.
+const GLOB_CHARS = /[*?[{]/;
+function toGlob(p: string): string {
+  return p.split("\\").join("/");
+}
+
+function isGlobPattern(source: string): boolean {
+  return GLOB_CHARS.test(source);
+}
+
+// The folder a pattern searches from: everything before the segment holding
+// the first glob character.
+function globBase(pattern: string): string {
+  const segments = toGlob(pattern).split("/");
+  const first = segments.findIndex((segment) => GLOB_CHARS.test(segment));
+  return path.resolve(segments.slice(0, first === -1 ? segments.length : first).join("/") || "/");
+}
+
+// The first `ignore` pattern that matches `file`, if any. A folder also matches
+// a pattern that names its contents, `folder/**`, so a walk can skip it whole.
+function ignoredBy(file: string, patterns: unknown, isDir = false): string | undefined {
+  if (!Array.isArray(patterns)) return undefined;
+  const target = toGlob(file);
+  return patterns.find((pattern: string) => {
+    const glob = toGlob(path.isAbsolute(pattern) ? pattern : path.resolve(pattern));
+    if (path.matchesGlob(target, glob)) return true;
+    return isDir && glob.endsWith("/**") && path.matchesGlob(target, glob.slice(0, -3));
+  });
+}
+
+// `node_modules` and Doc Detective's own `.doc-detective` folders are never
+// searched. Only segments below `root` count, so a project that lives inside
+// a `node_modules` folder can still be tested.
+function isBuiltInExcluded(root: string, file: string): boolean {
+  return path
+    .relative(root, file)
+    .split(/[\\/]/)
+    .some((segment) => segment === "node_modules" || segment === ".doc-detective");
 }
 
 function compileFilter(patterns?: string[] | unknown): RegExp[] {

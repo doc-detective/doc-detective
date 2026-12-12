@@ -28,6 +28,10 @@ import {
   privateAddressOf,
   sanitizeFilesystemName,
   compileFilter,
+  isGlobPattern,
+  globBase,
+  ignoredBy,
+  isBuiltInExcluded,
   isRetryableSessionError,
   isSessionAlive,
   isPageBroken,
@@ -126,6 +130,52 @@ describe("core/utils coverage", function () {
   afterEach(function () {
     if (sandbox) sandbox.restore();
     sandbox = undefined;
+  });
+
+  // ADR 01277.
+  describe("glob input helpers", function () {
+    const root = path.resolve("/work/docs");
+    const at = (...parts) => path.join(root, ...parts);
+
+    it("isGlobPattern spots *, ?, [ and {", function () {
+      for (const p of ["docs/**/*.md", "a?.md", "[ab].md", "*.{md,mdx}"]) assert.equal(isGlobPattern(p), true, p);
+      for (const p of ["docs/a.md", "docs", ""]) assert.equal(isGlobPattern(p), false, p);
+    });
+
+    it("globBase is the literal folder before the first glob character", function () {
+      assert.equal(globBase(at("**", "*.md")), root);
+      assert.equal(globBase(at("guide*", "a.md")), root);
+      assert.equal(globBase(root.split(path.sep).join("/") + "/x/*.md"), path.join(root, "x"));
+    });
+
+    it("ignoredBy returns the first matching pattern, for / and \\ patterns", function () {
+      const patterns = [at("drafts", "**"), root.split(path.sep).join("/") + "/**/*.draft.md"];
+      assert.equal(ignoredBy(at("drafts", "a.md"), patterns), patterns[0]);
+      assert.equal(ignoredBy(at("x", "y.draft.md"), patterns), patterns[1]);
+      assert.equal(ignoredBy(at("a.md"), patterns), undefined);
+      assert.equal(ignoredBy(at("a.md"), undefined), undefined);
+      assert.equal(ignoredBy(at("a.md"), []), undefined);
+    });
+
+    it("ignoredBy prunes a folder that a trailing /** names, but not on a file pattern", function () {
+      const patterns = [at("drafts", "**")];
+      assert.equal(ignoredBy(at("drafts"), patterns, true), patterns[0]);
+      assert.equal(ignoredBy(at("drafts"), patterns, false), undefined);
+      assert.equal(ignoredBy(at("drafts"), [at("drafts", "*.md")], true), undefined);
+      assert.equal(ignoredBy(at("x", "drafts"), [at("**", "drafts")], true), at("**", "drafts"));
+    });
+
+    it("ignoredBy resolves a relative pattern against the working directory", function () {
+      assert.equal(ignoredBy(path.resolve("drafts", "a.md"), ["drafts/**"]), "drafts/**");
+    });
+
+    it("isBuiltInExcluded matches node_modules and .doc-detective segments below the root only", function () {
+      assert.equal(isBuiltInExcluded(root, at("node_modules", "x", "a.md")), true);
+      assert.equal(isBuiltInExcluded(root, at(".doc-detective", "runs")), true);
+      assert.equal(isBuiltInExcluded(root, at("my-node_modules-notes.md")), false);
+      assert.equal(isBuiltInExcluded(at("node_modules", "pkg"), at("node_modules", "pkg", "README.md")), false);
+      assert.equal(isBuiltInExcluded(root, path.dirname(root)), false);
+    });
   });
 
   describe("compileFilter", function () {

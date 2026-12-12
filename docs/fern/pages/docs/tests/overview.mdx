@@ -812,6 +812,44 @@ docker run -v .:/app docdetective/docdetective --input /app/inline-tests.md,http
   </Tab>
 </Tabs>
 
+### Select files with patterns
+
+An input can be a glob pattern instead of a path. Use `*` for any characters in a name, `**` for any number of folders, `?` for one character, `[abc]` for a set, and `{md,mdx}` for alternatives. Quote patterns so your shell passes them to Doc Detective unchanged.
+
+To leave files out, set `ignore` in your config, or pass `--ignore` with a comma-separated list. `ignore` wins over every input, including a file you list directly. An ignored folder isn't searched. Doc Detective always leaves out `node_modules` and `.doc-detective` folders.
+
+<Tabs>
+  <Tab title="NPX" language="npx">
+
+```bash
+# Test every Markdown file under docs
+npx doc-detective --input "docs/**/*.md"
+
+# Leave out drafts
+npx doc-detective --input "docs/**/*.md" --ignore "docs/drafts/**,**/*.draft.md"
+```
+
+  </Tab>
+  <Tab title="Docker" language="docker">
+
+```bash
+docker run -v .:/app docdetective/docdetective --input "/app/docs/**/*.md" --ignore "/app/docs/drafts/**"
+```
+
+  </Tab>
+</Tabs>
+
+In a config file, patterns in `input`, `beforeAll`, `afterAll`, and `ignore` resolve against the config file's folder, like other paths. Set `relativePathBase` to `cwd` to resolve them against the working directory instead. Patterns from the command line resolve against the working directory.
+
+```json
+{
+  "input": ["docs/**/*.{md,mdx}"],
+  "ignore": ["docs/drafts/**", "**/*.draft.md"]
+}
+```
+
+Patterns use `/` between folders, even on Windows. To match a literal `*` or `?`, put it in a set, such as `[*]`. `--input` and `--ignore` split on commas, so write a pattern like `{md,mdx}` in your config file or as a positional input instead. If a pattern matches no files, Doc Detective warns and runs the rest of your inputs.
+
 ### Filter tests by ID
 
 Use the `--test` and `--spec` CLI flags to run specific tests or specs. These flags accept case-insensitive regex patterns that match against `testId` and `specId` values. Give each flag once, with several patterns as one comma-separated list. Repeating `--test` or `--spec` stops the run with exit code `2`.

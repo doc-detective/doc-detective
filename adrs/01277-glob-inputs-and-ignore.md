@@ -206,12 +206,15 @@ type gains `ignore?: string[]`.
   ignored folder.
 * The run prints no `ExperimentalWarning` from `fs.globSync` or `path.matchesGlob` on the engine
   floor.
-* Fixtures, a new `test/core-artifacts/inputs/` group added to a fast bundle in `fixtures.yml`:
-  * a glob `input`;
-  * a glob `beforeAll`;
-  * `ignore` on a listed file, on a folder, and on a glob match;
+* Fixtures, `test/core-artifacts/cli/glob-inputs.spec.json`, run through the real CLI in the
+  existing `cli` group:
+  * a glob `input`, and a positional pattern;
+  * globs in `beforeAll` and `afterAll`;
+  * `ignore` on a listed file, on a folder, and on a glob match, and in `beforeAll` and `afterAll`;
+  * `--ignore` replacing config `ignore`;
   * `ignore` with `relativePathBase: "cwd"`;
-  * a pattern with no matches (the run still passes on its other inputs).
+  * a pattern with no matches (the run still passes on its other inputs);
+  * a repeated `--ignore`.
 
 ### Documentation impact
 

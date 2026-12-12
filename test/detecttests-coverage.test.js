@@ -168,17 +168,23 @@ describe("detectTests coverage", function () {
       assert.equal(specs.length, 1);
     });
 
-    it("skips an unstattable input path (e.g. a glob pattern) with a warning", async function () {
-      // qualifyFiles fs.statSync's the raw source string; a glob pattern is not
-      // a real path, so statSync throws and the source is skipped (catch branch).
+    it("skips an unstattable input path with a warning", async function () {
+      // qualifyFiles fs.statSync's the raw source string; a missing path that
+      // isn't a pattern throws and is skipped (catch branch).
+      const real = write("two.json", specJSON("https://b.com"));
+      const config = await makeConfig({ input: [path.join(tmpDir, "missing.json"), real] });
+      const specs = await detectTests({ config });
+      assert.equal(specs.length, 1);
+    });
+
+    it("expands a glob input, deduplicated against a listed file (ADR 01277)", async function () {
       write("one.json", specJSON("https://a.com"));
       const real = write("two.json", specJSON("https://b.com"));
       const config = await makeConfig({
         input: [path.join(tmpDir, "*.json").split(path.sep).join("/"), real],
       });
       const specs = await detectTests({ config });
-      // Only the real explicit file resolves; the glob string is skipped.
-      assert.equal(specs.length, 1);
+      assert.equal(specs.length, 2);
     });
 
     it("processes a single explicit file path", async function () {

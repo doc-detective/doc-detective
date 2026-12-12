@@ -11,7 +11,21 @@ import crypto from "node:crypto";
 import { validate } from "../common/src/validate.js";
 import { contentHash } from "../common/src/textUtils.js";
 import { readFile, resolvePaths } from "./files.js";
-import { log, fetchFile, makeRunTempDir, spawnCommand, runConcurrent, summarizeSchemaErrors, shortJson, specFileDigest } from "./utils.js";
+import {
+  log,
+  fetchFile,
+  makeRunTempDir,
+  spawnCommand,
+  runConcurrent,
+  summarizeSchemaErrors,
+  shortJson,
+  specFileDigest,
+  isGlobPattern,
+  toGlob,
+  globBase,
+  ignoredBy,
+  isBuiltInExcluded,
+} from "./utils.js";
 import { diag } from "../cliOutput.js";
 import { loadHerettoContent, createApiClient, createRestApiClient, findScenario, getResourceDependencies, DEFAULT_SCENARIO_NAME } from "./integrations/heretto.js";
 import { requireYaml } from "./lazyYaml.js";
@@ -532,8 +546,32 @@ async function qualifyFiles({ config }: { config: any }) {
       isFile = stat.isFile();
       isDir = stat.isDirectory();
     } catch {
+      // Not a path, so maybe a pattern (ADR 01277). Its sorted matches take its
+      // place in the sequence, in its phase. The search skips what `ignore`
+      // names and the built-in folders.
+      if (!isURL && isGlobPattern(source)) {
+        const pattern = path.isAbsolute(source) ? source : path.resolve(source);
+        const base = globBase(pattern);
+        const matches = fs
+          .globSync(toGlob(pattern), {
+            exclude: (match: string) => isBuiltInExcluded(base, match) || !!ignoredBy(match, config.ignore, true),
+          })
+          .map((match) => path.resolve(match))
+          .sort();
+        if (matches.length === 0) log(config, "warning", `Skipped: no files match \`${pattern}\`.`);
+        sequence.splice(i + 1, 0, ...matches.map((match) => ({ source: match, phase })));
+        continue;
+      }
       log(config, "warning", `Cannot access path: ${source}. Skipping.`);
       continue;
+    }
+    // A local path that `ignore` names is left out, even when listed directly.
+    if (!isURL) {
+      const pattern = ignoredBy(path.resolve(source), config.ignore, isDir);
+      if (pattern) {
+        log(config, "debug", `Skipped: \`${path.resolve(source)}\` matches \`ignore\` pattern \`${pattern}\`.`);
+        continue;
+      }
     }
 
     // If ditamap, process with `dita` to build files
@@ -574,9 +612,9 @@ async function qualifyFiles({ config }: { config: any }) {
         const objects = fs.readdirSync(dir);
         for (const object of objects) {
           const content = path.resolve(dir + "/" + object);
-          if (content.includes("node_modules")) continue;
-          // Doc Detective's own artifacts (run folders, summaries) aren't docs to test.
-          if (object === ".doc-detective") continue;
+          // node_modules and Doc Detective's own artifacts (run folders,
+          // summaries) aren't docs to test.
+          if (isBuiltInExcluded(source, content)) continue;
           // One statSync, reused for both predicates (same value per path).
           // statSync (not the Dirent from readdirSync withFileTypes) is kept
           // deliberately so symlink following is unchanged from before.
@@ -600,6 +638,11 @@ async function qualifyFiles({ config }: { config: any }) {
               "debug",
               `Skipping unreadable directory entry ${content}: ${err?.message ?? err}`
             );
+            continue;
+          }
+          const ignorePattern = ignoredBy(content, config.ignore, isDir);
+          if (ignorePattern) {
+            log(config, "debug", `Skipped: \`${content}\` matches \`ignore\` pattern \`${ignorePattern}\`.`);
             continue;
           }
           if (
