@@ -81,9 +81,9 @@ Chosen option: **2, `inspect`**. It's a verb like the other commands (`run`, `in
 - **The test's own `startSurface` for that app counts as already run.** Running it again would
   fail: ``An app surface named "charmap" is already open. Pass a distinct startSurface.name.`` So
   an opening step (below) that starts the surface `--app` started is marked passed (✓) and never
-  runs. It starts that surface when its `app` is the same as `--app`'s, its surface name (`name`,
-  else the name `startSurface` gives the app) is the name `--app`'s surface got, and the `device`
-  it gives, if any, names the same platform and device name as `--platform` and `--device`. A
+  runs. It starts that surface when these match. Its `app` is the same as `--app`'s. Its surface
+  name (`name`, else the name `startSurface` gives the app) is the name `--app`'s surface got. The
+  `device` it gives, if any, names the same platform and device name as `--platform` and `--device`. A
   `startSurface` for any other app, or one that isn't an opening step, runs as usual.
   - **The window:** the opening run marks it ✓ and goes on from the step after it, so a test that
     starts `startSurface`, `find` opens on "Opened the test. Paused before step 2."
@@ -96,7 +96,7 @@ Chosen option: **2, `inspect`**. It's a verb like the other commands (`run`, `in
 - The window lists the chosen test's steps. The spec's other tests are kept, and saved as they
   were read.
 - **Opening steps run on open.** When the chosen test starts with `goTo` or `startSurface` steps,
-  those steps run as soon as the test opens, so the page or app is where the test begins. A run is
+  those steps run as soon as the test opens. The page or app is then where the test begins. A run is
   then underway, paused before the first other step: "Opened the test. Paused before step 2." A
   test that starts with any other step runs nothing on open. If an opening step fails, the run
   pauses on it with its message, as any failure does.
@@ -130,9 +130,9 @@ the first step after the opening steps.
 | Breakpoint | Click a row's number | Pauses before this step. A red dot marks it. |
 
 - Steps run as **Try it** runs one, in the recording browser or app. Clicks and typing a step
-  causes aren't recorded. In the window, run control lives in the page: it sends each step to the
-  CLI one at a time, through Try it's own request (`/api/run`, or the session's `do` with
-  `"add":false` for an app), so the window needs no other endpoint and the run's state never
+  causes aren't recorded. In the window, run control lives in the page. It sends each step to the
+  CLI one at a time, through Try it's own request. That's `/api/run`, or the session's `do` with
+  `"add":false` for an app. The window therefore needs no other endpoint, and the run's state never
   drifts from the list the person edits.
 - Each row that ran shows ✓ or ✕. The next step's row shows **Next**.
 - A step that fails pauses the run on it, and the footer reads "Couldn't run step 3. <the
@@ -147,8 +147,8 @@ the first step after the opening steps.
 
 Steps from recording, **Run and add**, and **+ Add a step** go to the **insertion point**:
 
-1. **During a run** (from the first Run, Step, or Run to here until it reaches the end or Stop):
-   before the next step, so right after the last step that ran. A recorded step has already
+1. **During a run**: before the next step, so right after the last step that ran. A run lasts
+   from the first Run, Step, or Run to here until it reaches the end or Stop. A recorded step has already
    happened on the page, so the next step stays the one after it.
 2. **Otherwise, with a step open in the list:** after that step.
 3. **Otherwise:** at the end.
@@ -174,8 +174,8 @@ The editor draws run state that its host sets, and asks the host to run:
 ### The agent protocol (`--stdio`)
 
 `ready` gains the spec's tests: `{"event":"ready","tests":[{"testId":"cart","description":"…","steps":5}],"test":"cart"}`.
-`test` is `null` when the agent must choose. Nothing has run: the agent can read the steps with
-`steps`, then run the whole test, run to a step, step through it one step at a time, or add steps
+`test` is `null` when the agent must choose. Nothing has run. The agent can read the steps with
+`steps`. Then it can run the whole test, run to a step, step through it one step at a time, or add steps
 without running any. Every run control the window has, an agent has too. New and changed
 operations:
 
@@ -189,8 +189,8 @@ operations:
 | `{"op":"breakpoints","set":[2,5]}` | Replaces the breakpoints. Returns them. |
 | `{"op":"edit","index":2,"step":{…}}` | Replaces a step. |
 | `{"op":"remove","index":2}` | Deletes a step. |
-| `{"op":"start","surface":{…},"add":false}` | Starts the surface without keeping its `startSurface` step, as `--app` does with `--input`. Without `"add":false`, the step is kept, as today. From then on, an opening `startSurface` step that starts the same surface counts as already run (see "What opens"): `steps` shows it passed, and `run` and `step` don't run it. |
-| `{"op":"do","step":{…},"at":3}` | As today. A kept step goes to `at`, or else to the insertion point (agents have no open step, so during a run it's before the next step, and otherwise at the end). Returns its `index`. |
+| `{"op":"start","surface":{…},"add":false}` | Starts the surface without keeping its `startSurface` step, as `--app` does with `--input`. Without `"add":false`, the step is kept, as today. From then on, an opening `startSurface` step that starts the same surface counts as already run (see "What opens"). `steps` shows it passed, and `run` and `step` don't run it. |
+| `{"op":"do","step":{…},"at":3}` | As today. A kept step goes to `at`, or else to the insertion point. Agents have no open step, so during a run that's before the next step, and otherwise at the end. Returns its `index`. |
 | `{"op":"steps"}` | As today, plus `test`, `next`, `breakpoints`, and `results`. |
 | `{"op":"save"}` | As today. Writes the whole spec to `--output`, which defaults to `--input`. |
 
@@ -200,7 +200,7 @@ fails: ``Couldn't run `run`: choose a test first with `use`.`` A bad index fails
 
 ### Saving
 
-**Save test** (or `save`, or the end of a terminal run) writes the whole spec: every test and spec
+**Save test** (or `save`, or the end of a terminal run) writes the whole spec. That's every test and spec
 field as read, with the edited tests' steps. A `.json` file is written as JSON, and a `.yaml` or
 `.yml` file as YAML. YAML comments aren't kept.
 
@@ -293,15 +293,15 @@ Couldn't start recording: `--test` needs `--input`.                 exit 2
 
 ### Confirmation
 
-- `test/recorder-command.test.js`: the rename, every usage error and open error, the test prompt
-  in a TTY, the default and explicit `--output`, a saved spec that keeps other tests and fields,
+- `test/recorder-command.test.js`: the rename, every usage error and open error, and the test prompt
+  in a TTY. Also the default and explicit `--output`, a saved spec that keeps other tests and fields,
   YAML in and out, and `added`.
 - `src/common/test/editor.test.js` and `test/recorder-editor-e2e.test.js`: `debug`'s rows (Next,
   ✓, ✕, breakpoints), each `runrequest`, the insertion point's three rules, and `addStep()`'s `at`.
-- `test/recorder-page-e2e.test.js`: open a spec, see its opening `goTo` run and pause before step
-  2, open one that starts with another step and see nothing run, choose among several tests, Run to a breakpoint,
-  Step, Pause, a failure that pauses on its step, record while paused and see the step land before
-  the next one, then Save.
+- `test/recorder-page-e2e.test.js`: open a spec, and see its opening `goTo` run and pause before
+  step 2. Open one that starts with another step, and see nothing run. Choose among several tests.
+  Run to a breakpoint, Step, and Pause. Hit a failure that pauses on its step. Record while paused,
+  and see the step land before the next one. Then Save.
 - `test/inspect-stdio.test.js`: `ready`'s tests with nothing run, even when the test opens with
   `goTo`, `use`, `run`, `run` with `to`, `step`, `seek`,
   `breakpoints`, `edit`, `remove`, `do` with and without `at` during a run, and their errors.
@@ -309,8 +309,8 @@ Couldn't start recording: `--test` needs `--input`.                 exit 2
   `--output`, over `--stdio` (run, step, do, save), with `--app` on Windows and an Android emulator
   `runOn`-gated, and each usage error. All PASS or SKIPPED.
 - The Inspector window, driven through a pseudo-terminal and the DevTools protocol in
-  `cli/inspect-window.spec.json`: an opening `goTo` that runs and pauses, Continue to a breakpoint,
-  Step, recording while paused, a failure, the "Which test?" chooser on YAML, and Save writing the
+  `cli/inspect-window.spec.json`. It covers an opening `goTo` that runs and pauses, Continue to a
+  breakpoint, Step, and recording while paused. It also covers a failure, the "Which test?" chooser on YAML, and Save writing the
   whole spec back. `--input` with `--app` runs in the terminal on Windows, macOS, iOS, and Android,
   and in the window on Windows, each `runOn`-gated like its `inspect --app` fixture. Each opened
   test starts with its own `startSurface` for the app, which counts as already run.
