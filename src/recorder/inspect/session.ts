@@ -165,9 +165,18 @@ export function createInspectSession({
   const choices = () => testChoices(buildSpec());
   const chosenLabel = () => (chosen === null ? null : choices()[chosen].label);
 
+  // A `goTo` that names no surface opens Chrome when no browser is open, as a URL argument does.
+  // The step is kept as written.
+  const inBrowser = (normalized: any) => {
+    const go = normalized.goTo;
+    if (!go || typeof go !== "object" || go.surface !== undefined) return normalized;
+    if (engine.surfaces().some((s) => s.kind === "browser")) return normalized;
+    return { ...normalized, goTo: { ...go, surface: "chrome" } };
+  };
+
   // Run control (ADR 01284) runs the chosen test's steps without keeping them, as `do` with "add":false does.
   const runStep = async (step: any) => {
-    const normalized = validStep(step);
+    const normalized = inBrowser(validStep(step));
     current = null;
     noteStepSurface(step);
     const result = await engine.run(normalized);
@@ -350,7 +359,7 @@ export function createInspectSession({
         needTest("do");
         if (at !== undefined) checkIndex("do", at, kept().length);
       }
-      const normalized = validStep(step);
+      const normalized = inBrowser(validStep(step));
       current = null;
       noteStepSurface(step);
       // Looked up before the step runs: typing Enter can leave the page.

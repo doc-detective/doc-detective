@@ -522,6 +522,21 @@ describe("inspect session", function () {
       assert.equal(state.tests[0].steps.length, 2);
     });
 
+    it("opens Chrome for a `goTo` when no browser is open, as a URL argument does", async function () {
+      opening(1);
+      await ok({ op: "run", to: 1 });
+      await ok({ op: "do", step: { goTo: "http://b/" }, add: false });
+      assert.equal(engine.calls.run[0].goTo.surface, "chrome");
+      // Once Chrome is open, later steps go to it as written.
+      await session.open("http://a/");
+      await ok({ op: "seek", index: 0 });
+      await ok({ op: "step" });
+      assert.equal(engine.calls.run[1].goTo.surface, "chrome");
+      assert.equal(engine.calls.run.at(-1).goTo.surface, undefined);
+      // The test keeps the step as written.
+      assert.deepEqual((await stepsOf())[1].steps[0], { goTo: "http://a/" });
+    });
+
     it("pauses on a failed step with the runner's message", async function () {
       opening(1);
       await session.open("http://a/");
