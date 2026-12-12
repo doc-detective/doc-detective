@@ -359,7 +359,7 @@ describe("audit: tests without citations (ADR 01283)", function () {
     })();
     assert.match(text, /Citations {12}1 of 2 specs that reach your app or run commands cite no source code/);
     assert.match(text, /Specs without citations:\n {2}.*signup\.md {2}\(goTo\)/);
-    assert.match(text, /manni cite add <page>:<line> --source <file>:<lines>/);
+    assert.match(text, /manni cite add <page>:<line> <file>:<lines>/);
     assert.match(text, /https:\/\/docs\.doc-detective\.com\/docs\/ci\/citations/);
   });
 });

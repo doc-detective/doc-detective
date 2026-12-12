@@ -221,7 +221,7 @@ const cases = {
     check: (stdout) =>
       /Citations {12}1 of 1 spec that reaches your app or run commands cite no source code/.test(stdout) &&
       stdout.includes("Specs without citations:") &&
-      stdout.includes("manni cite add <page>:<line> --source <file>:<lines>"),
+      stdout.includes("manni cite add <page>:<line> <file>:<lines>"),
     expect: true,
   },
   "state-nested": {

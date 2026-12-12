@@ -55,10 +55,10 @@ Doc Detective can't match a citation with an encrypted source path, so that page
 Use manni to write the citation, so it records the hash for you:
 
 ```bash
-npx @hawkeyexl/manni cite add docs/signup.md:14 --source src/routes/signup.ts:12-48
+npx @hawkeyexl/manni cite add docs/signup.md:14 src/routes/signup.ts:12-48
 ```
 
-The first argument is the page and the line of the claim. `--source` is the file and lines the claim rests on. When the cited code moves, `manni cite update` moves the pin with it.
+The first argument is the page and the line of the claim. The second is the file and lines the claim rests on. When the cited code moves, `manni cite update` moves the pin with it.
 
 ## Find tests without citations
 
@@ -67,7 +67,7 @@ Doc Detective points out tests it can't link to code. A test counts when it runs
 - **`--changed` and `--related` warn** when any such test's page cites nothing:
 
   ```text
-  Warning: 2 specs run commands or reach your app from pages that cite no source code, so `changed` can't tell when that code changes: docs/install.md, docs/signup.md. Cite the code each one exercises, for example with `manni cite add <page>:<line> --source <file>:<lines>`. See https://docs.doc-detective.com/docs/ci/citations.
+  Warning: 2 specs run commands or reach your app from pages that cite no source code, so `changed` can't tell when that code changes: docs/install.md, docs/signup.md. Cite the code each one exercises, for example with `manni cite add <page>:<line> <file>:<lines>`. See https://docs.doc-detective.com/docs/ci/citations.
   ```
 
   The results list them in `affected.uncited`, with each one's `page`, the `reaches` step types, and `changed`, which says whether this change touched the test.

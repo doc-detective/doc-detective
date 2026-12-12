@@ -295,7 +295,7 @@ const cases = {
     ];
     check(JSON.stringify(uncited) === JSON.stringify(expected), `uncited: listed ${JSON.stringify(uncited)}`);
     check(
-      /3 specs run commands or reach your app from pages that cite no source code, so `changed` can't tell when that code changes: docs\/plain\.spec\.json, docs\/with-before\.spec\.json, docs\/with-env\.spec\.json\. Cite the code each one exercises, for example with `manni cite add <page>:<line> --source <file>:<lines>`\./.test(r.out),
+      /3 specs run commands or reach your app from pages that cite no source code, so `changed` can't tell when that code changes: docs\/plain\.spec\.json, docs\/with-before\.spec\.json, docs\/with-env\.spec\.json\. Cite the code each one exercises, for example with `manni cite add <page>:<line> <file>:<lines>`\./.test(r.out),
       `uncited: no warning: ${r.out}`
     );
   },

@@ -484,4 +484,4 @@ export function gitRoot(cwd: string = process.cwd()): string | undefined {
 
 // Where the fix is explained, for messages that point there.
 export const CITATIONS_DOCS = "https://docs.doc-detective.com/docs/ci/citations";
-export const CITE_COMMAND = "manni cite add <page>:<line> --source <file>:<lines>";
+export const CITE_COMMAND = "manni cite add <page>:<line> <file>:<lines>";
