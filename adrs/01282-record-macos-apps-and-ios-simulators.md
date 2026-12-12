@@ -17,10 +17,10 @@ documented on Macs. Doc Detective already replays both: `startSurface` drives ma
 Mac2 and iOS simulators through XCUITest.
 
 How does `record --app` capture a user's clicks and typing in a macOS app, and in an app on an iOS
-simulator, so that the steps are the ones the Recorder window's Inspect tab would write?
+simulator? The steps must be the ones the Recorder window's Inspect tab would write.
 
-ADR 01281 then folded `inspect` into `record`. It kept the usage error for macOS and iOS, and
-dropped the mode that opened their apps in the Recorder window without capture, until this ADR.
+ADR 01281 then folded `inspect` into `record`. It kept the usage error for macOS and iOS until this
+ADR. It also dropped the mode that opened their apps in the Recorder window without capture.
 
 This ADR amends ADR 01272's interface, and ADR 01281's for macOS and iOS. Everything they don't
 change here still holds, including the helper event shape, password variables, the Recorder window,
@@ -28,8 +28,9 @@ change here still holds, including the helper event shape, password variables, t
 
 ## Decision Drivers
 
-- ADR 01272's drivers, unchanged: same steps and locators as the Inspect tab, no keystroke logging, no
-  password in the spec, replay through the existing surfaces, no npm dependency or native addon.
+- ADR 01272's drivers, unchanged: same steps and locators as the Inspect tab, and no keystroke
+  logging. No password in the spec, replay through the existing surfaces, and no npm dependency or
+  native addon.
 - No Apple Developer ID, no notarization, and no binary hosted outside npm.
 - A permission grant must survive a Doc Detective upgrade.
 - Every limit is stated as present behavior, with a `Couldn't` message and exit code.
@@ -48,8 +49,8 @@ change here still holds, including the helper event shape, password variables, t
 
 Chosen option: **A**. ADR 01272's research already chose it. B and C lose for the reasons that
 ADR gives (an unsigned published executable, and no C callbacks from JXA). D loses on macOS as it
-does on Windows: the Mac2 page source of a large app takes seconds, so the tree is stale at the
-click, while `AXUIElementCopyElementAtPosition` is current and fast.
+does on Windows. The Mac2 page source of a large app takes seconds, so the tree is stale at the
+click. `AXUIElementCopyElementAtPosition` is current and fast.
 
 ### The helper
 
@@ -71,16 +72,16 @@ click, while `AXUIElementCopyElementAtPosition` is current and fast.
   prompt, writes an `error` event naming the missing permission, and exits. The recorder prints the
   matching message below. A grant takes effect only after the responsible app restarts, so the
   helper never waits for one.
-- **Display.** Without a logged-in GUI session (`CGSessionCopyCurrentDictionary()` is nil, as over
-  plain SSH), the helper reports no display, and the recorder prints ADR 01272's "needs a display"
-  message.
+- **Display.** Over plain SSH there's no logged-in GUI session, and
+  `CGSessionCopyCurrentDictionary()` is nil. The helper then reports no display, and the recorder
+  prints ADR 01272's "needs a display" message.
 - **Clicks.** The tap listens for left and right mouse-down. The callback only queues the point. A
   second thread calls `AXUIElementCopyElementAtPosition` on the system-wide element. Tap points and
   AX frames are both global display points with a top-left origin, so Retina scaling never enters.
 - **Keys.** The tap listens for key-down and keeps only Return, keypad Enter, Tab, and Escape, by
-  virtual key code. It never reads a key's characters. A tap is disabled by macOS when Secure Event
-  Input is on (a password field has focus): the helper re-enables it on
-  `kCGEventTapDisabledByUserInput`, and nothing is lost, because typing comes from values.
+  virtual key code. It never reads a key's characters. macOS disables a tap while Secure Event
+  Input is on, when a password field has focus. The helper re-enables it on
+  `kCGEventTapDisabledByUserInput`. Nothing is lost, because typing comes from values.
 - **Typing.** An `AXObserver` on the target app watches `kAXFocusedUIElementChangedNotification`
   and `kAXValueChangedNotification`. The helper reports the focused field's `AXValue` after a
   change, before a reported key, and when focus leaves, as the Windows helper does. It reads the
@@ -146,21 +147,21 @@ Mac2, so `convert.ts` treats it like a tree node:
 
 ### iOS simulators
 
-iOS has no accessibility observer one app can use on another, and macOS's view of a simulator
-window doesn't carry the iOS app's identifiers. So clicks come from the helper, and elements and
-typing come from the XCUITest page source, as on Android.
+iOS has no accessibility observer one app can use on another. macOS's view of a simulator window
+doesn't carry the iOS app's identifiers. So clicks come from the helper, and elements and typing
+come from the XCUITest page source, as on Android.
 
-- The helper keeps clicks and keys only on the target simulator's Simulator window: the window of
-  `com.apple.iphonesimulator` whose title is the device name, or the device name followed by ` – `
-  (so `iPhone 16` never matches `iPhone 16 Pro`).
+- The helper keeps clicks and keys only on the target simulator's Simulator window. That's the
+  window of `com.apple.iphonesimulator` whose title is the device name, or the device name followed
+  by ` – `. So `iPhone 16` never matches `iPhone 16 Pro`.
 - For each click it reports the device screen's frame within that window, read on every click,
   since the window can move or resize. The frame is the largest AX descendant of the window whose
   aspect ratio is within 2% of the device's. The device's size is the page source's root
   `XCUIElementTypeApplication` frame, which the recorder sends with the target. A click outside the
   frame (the toolbar, a bezel) is dropped.
 - Node maps the point to device points: subtract the frame's origin, then scale by device width
-  over frame width. It hit-tests the latest page source at that point, as Android does, and marks a
-  tap checked against an earlier tree with ADR 01272's "Checked against the screen before this tap."
+  over frame width. It hit-tests the latest page source at that point, as Android does. A tap checked
+  against an earlier tree gets ADR 01272's note, "Checked against the screen before this tap."
 - The page source refreshes after every event and when idle, as on Android.
 - Typing: a tap on a field (`XCUIElementTypeTextField`, `XCUIElementTypeTextView`,
   `XCUIElementTypeSearchField`, `XCUIElementTypeSecureTextField`) makes it the watched field, until
@@ -202,7 +203,7 @@ change:
 
 | Flag | Before | After |
 |---|---|---|
-| `--app <app>` | "App to start and record, as `startSurface`'s `app`: a Windows path or AUMID, or an Android package with `--platform android`. With `--stdio`, any app `startSurface` starts." | "App to start and record, as `startSurface`'s `app`: a Windows path or AUMID, a macOS bundle id or `.app` path, or an Android package or iOS bundle id with `--platform`. With `--stdio`, any app `startSurface` starts." |
+| `--app <app>` | ``App to start and record, as `startSurface`'s `app`: a Windows path or AUMID, or an Android package with `--platform android`. With `--stdio`, any app `startSurface` starts.`` | ``App to start and record, as `startSurface`'s `app`: a Windows path or AUMID, a macOS bundle id or `.app` path, or an Android package or iOS bundle id with `--platform`. With `--stdio`, any app `startSurface` starts.`` |
 | `--device <name>` | "Android emulator to use, as `startSurface`'s `device.name`. Needs `--app`." | "Android emulator or iOS simulator to use, as `startSurface`'s `device.name`. Needs `--app`." |
 | `--platform <platform>` | `android` or `ios`; `ios` is a usage error | `android` or `ios`; both record |
 
@@ -305,9 +306,9 @@ The programmatic API doesn't change.
 - Bad: the first recording takes a few seconds to build the helper.
 - Neutral: the helper alone builds with the Xcode command-line tools. A macOS recording still needs
   full Xcode, because it starts the app and checks locators through Mac2, whose first session builds
-  its agent with `xcodebuild`. Replay needs Xcode for the same reason. Recording without Mac2 (`open
-  -b` and an AX-only uniqueness check) was rejected: it would add a second way to start apps and
-  check locators, whose answers could differ from replay's, and it would lose **Run and add**.
+  its agent with `xcodebuild`. Replay needs Xcode for the same reason. Recording without Mac2 was
+  rejected: `open -b` and an AX-only uniqueness check. It would add a second way to start apps and
+  check locators, whose answers could differ from replay's. It would also lose **Run and add**.
 - Bad: two permission grants, and a restart of the terminal or IDE after them.
 - Bad: GitHub-hosted macOS runners can't grant either permission, so CI can't record there. The
   fixtures skip on them, and the behavior is checked on a developer Mac.
@@ -317,23 +318,24 @@ The programmatic API doesn't change.
 
 ### Confirmation
 
-- `test/recorder-macos-build.test.js`: the binary path is keyed by the source hash; an existing
-  binary is reused with no `swiftc` call; a missing `swiftc` (or `xcrun` reporting no tools) gives
-  the command-line-tools message; a compiler error gives its first line; the build lands through a
+- `test/recorder-macos-build.test.js`: the binary path is keyed by the source hash. An existing
+  binary is reused with no `swiftc` call. A missing `swiftc`, or `xcrun` reporting no tools, gives
+  the command-line-tools message. A compiler error gives its first line. The build lands through a
   rename.
 - `test/native-macos.test.js`: against a fake helper process, the `target` command is sent, the
   `ready`, `closed`, and `error` events behave as Windows' do, each permission error maps to its
   message, and `stop` drains.
 - `test/native-ios.test.js`: `simulator-click` points map to device points across window sizes and
-  frames; clicks outside the screen frame drop; hit-testing picks the smallest element; keyboard
-  keys drop; a tapped field's paused value becomes `input` with `before`; a secure field is never
-  read; a real device is refused before the helper starts.
-- `test/inspect-engine.test.js`: the engine starts an iOS app after the iOS preflight, gives its
-  udid and device as the target, shuts down only its simulators, and refuses a second platform. A
+  frames. Clicks outside the screen frame drop, and hit-testing picks the smallest element. Keyboard
+  keys drop. A tapped field's paused value becomes `input` with `before`. A secure field is never
+  read, and a real device is refused before the helper starts.
+- `test/inspect-engine.test.js`: the engine starts an iOS app after the iOS preflight, and gives
+  its udid and device as the target. It shuts down only its simulators, and refuses a second
+  platform. A
   macOS surface's target is its app.
-- `test/recorder-command.test.js`: macOS and `--platform ios` now reach the capture; Linux and the
-  other unsupported targets keep exit 2 with the new message; an iOS recording gains `runOn` and the
-  device; a macOS recording drops `key` events.
+- `test/recorder-command.test.js`: macOS and `--platform ios` now reach the capture. Linux and the
+  other unsupported targets keep exit 2 with the new message. An iOS recording gains `runOn` and the
+  device, and a macOS recording drops `key` events.
 - Runner: a unit test that a `type` step on a Mac2 surface sends `U+F728` and `U+007F` for
   `$DELETE$` and `$BACKSPACE$`, and still refuses `$ENTER$` with the message naming macOS.
 - Fixtures, PASS or SKIPPED:
@@ -345,16 +347,16 @@ The programmatic API doesn't change.
   - `test/core-artifacts/apps-ios/record-ios.spec.json`, `runOn` platform `ios`, on the legs that
     run `apps-ios`. It records a tap and typing on the Simulator window, and skips itself the same
     way when the permissions are missing.
-- On a developer Mac, before this ADR is accepted: build the helper, grant the responsible app both
-  permissions, record TextEdit and a simulator app, then change the source and rebuild. The grant
+- On a developer Mac, before this ADR is accepted: build the helper, and grant the responsible app
+  both permissions. Record TextEdit and a simulator app, then change the source and rebuild. The grant
   must survive the rebuild.
 
 ### Documentation impact
 
 Yes. Persona Wren (W1, W3) and Aria (A1). The CLI reference's `record` section gets the new help
 text and messages. The journey page "Record yourself using the app" (ADR 01272) gains macOS and iOS
-simulator sections: Xcode, as for replaying macOS and iOS apps, the two permission grants and the
-restart, and the simulator-only limit. Priya (P1) gets the CI note: recording isn't available on
+simulator sections. They cover Xcode, as for replaying macOS and iOS apps, and the two permission
+grants and the restart. They also cover the simulator-only limit. Priya (P1) gets the CI note: recording isn't available on
 GitHub-hosted macOS runners.
 
 ## Pros and Cons of the Options
