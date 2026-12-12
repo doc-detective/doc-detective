@@ -84,7 +84,8 @@ export function createEventConverter({ find, tree = () => [], surface, now = Dat
       const before = event.before ?? known.get(key)?.length ?? 0;
       // Windows edit controls can end their value with a line break.
       const value = event.password ? "" : event.value.replace(/[\r\n]+$/, "");
-      // So can a macOS text view after Return: no change, so no step.
+      // A value that only gained that line break, such as a text view's after
+      // Return, is no change, so no step.
       if (!event.password && known.get(key) === value) return null;
       if (!event.password) known.set(key, value);
       const locator = await fieldLocator(event.element);
