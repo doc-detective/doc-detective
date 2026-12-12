@@ -1,4 +1,4 @@
-// Building the macOS app-recording helper on first use (ADR 01281): the binary
+// Building the macOS app-recording helper on first use (ADR 01282): the binary
 // is keyed by the source's hash, reused when present, and built through a rename.
 import assert from "node:assert/strict";
 import crypto from "node:crypto";
@@ -11,7 +11,7 @@ let buildMacosHelper, MACOS_HELPER_SOURCE;
 const TOOLS_MESSAGE =
   "Couldn't build the macOS app recorder: it needs the Xcode command-line tools. Run `xcode-select --install`, then rerun.";
 
-describe("macOS helper build (ADR 01281)", function () {
+describe("macOS helper build (ADR 01282)", function () {
   let dir;
   let source;
   let expected;

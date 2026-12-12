@@ -66,7 +66,7 @@ export interface EngineDeps {
   androidPreflight?: (args: { config: any; context: any; clog: (level: string, message: string) => void }) => Promise<any>;
   // Shuts down the emulators the engine booted.
   teardownDevices?: (registry: any) => Promise<void>;
-  // The runner's iOS context preflight: toolchain and simulator plan (ADR 01281).
+  // The runner's iOS context preflight: toolchain and simulator plan (ADR 01282).
   iosPreflight?: (args: { config: any; context: any; clog: (level: string, message: string) => void }) => Promise<any>;
   // Shuts down the simulators the engine booted.
   teardownSimulators?: (registry: any) => Promise<void>;
@@ -193,7 +193,7 @@ export async function createEngine(
     const mobile = descriptors.map((d) => (d?.app !== undefined ? d?.device?.platform : undefined));
     const ONE_PLATFORM = "Couldn't start the app: a test runs apps on one platform: the desktop, Android, or iOS.";
     // An iOS app needs the runner's iOS preflight and a simulator registry,
-    // set up as runContext does for an ios context (ADR 01281).
+    // set up as runContext does for an ios context (ADR 01282).
     if (mobile.includes("ios") && !appSession?.iosSimulatorDeps) {
       if (appSession) return { status: "FAIL", description: ONE_PLATFORM };
       const pre = await deps!.iosPreflight!({

@@ -1,4 +1,4 @@
-// Doc Detective's macOS app-recording helper (ADR 01281).
+// Doc Detective's macOS app-recording helper (ADR 01282).
 //
 // `doc-detective record --app` builds this file with `swiftc -O` on first use and runs it as its
 // own child process. It reports a user's clicks, typing, and three keys in one target, as JSON

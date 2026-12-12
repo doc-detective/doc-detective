@@ -1,4 +1,4 @@
-// iOS simulator capture for `record --app --platform ios` (ADR 01281): the
+// iOS simulator capture for `record --app --platform ios` (ADR 01282): the
 // macOS helper reports clicks on the Simulator window, Node maps them to
 // device points and hit-tests the XCUITest page source; typing comes from the
 // tapped field's value after a pause, and secure fields are never read.

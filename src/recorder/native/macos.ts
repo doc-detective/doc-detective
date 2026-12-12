@@ -1,4 +1,4 @@
-// macOS app and iOS simulator recording (ADR 01281): runs the built Swift
+// macOS app and iOS simulator recording (ADR 01282): runs the built Swift
 // helper (see macosBuild.ts) and streams its JSON-line events. The helper does
 // the filtering; this side only parses, as windows.ts does.
 import { spawn as nodeSpawn } from "node:child_process";
@@ -24,7 +24,7 @@ export interface MacosCapture {
 
 const CODES: MacosErrorCode[] = ["accessibility", "input-monitoring", "no-display", "no-simulator-window"];
 
-/** The recorder's message for a helper start failure (ADR 01281's table). */
+/** The recorder's message for a helper start failure (ADR 01282's table). */
 export function macosFailureMessage(code: MacosErrorCode, { app, device }: { app?: string; device?: string }): string {
   const grant = (name: string) =>
     `Couldn't record \`${app}\`: macOS ${name} permission isn't granted. Open System Settings → Privacy & Security → ${name}, enable the app that runs Doc Detective, then restart it and rerun.`;

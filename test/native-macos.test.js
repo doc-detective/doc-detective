@@ -1,4 +1,4 @@
-// The macOS app-recording helper (ADR 01281): the Node side against a fake
+// The macOS app-recording helper (ADR 01282): the Node side against a fake
 // child process. The real helper needs Accessibility and Input Monitoring
 // grants, which CI can't give; the fixtures cover it on a developer Mac.
 import assert from "node:assert/strict";
@@ -29,7 +29,7 @@ const BINARY = "/cache/recorder/macos-recorder-0123456789ab";
 const APP = { app: "com.apple.TextEdit" };
 const EL = { role: "XCUIElementTypeButton", name: "Bold", text: null, id: "boldButton", bounds: { x: 398, y: 276, width: 28, height: 24 } };
 
-describe("native macOS capture (ADR 01281)", function () {
+describe("native macOS capture (ADR 01282)", function () {
   before(async function () {
     ({ startMacosCapture, macosFailureMessage } = await import("../dist/recorder/native/macos.js"));
     ({ MACOS_HELPER_SOURCE } = await import("../dist/recorder/native/macosBuild.js"));

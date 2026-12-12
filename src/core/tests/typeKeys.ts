@@ -484,7 +484,7 @@ async function typeKeys({
       platform === "windows"
         ? { $DELETE$: "\uE017", $BACKSPACE$: "\uE003" }
         : // Mac2 types through XCTest, which presses XCUIKeyboardKeyForwardDelete
-          // and XCUIKeyboardKeyDelete in typed text (ADR 01281).
+          // and XCUIKeyboardKeyDelete in typed text (ADR 01282).
           platform === "mac"
           ? { $DELETE$: "\uF728", $BACKSPACE$: "\u007F" }
           : {};

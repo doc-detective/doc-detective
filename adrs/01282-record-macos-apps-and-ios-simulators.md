@@ -14,17 +14,21 @@ and iOS". Until now, `record --app` on a Mac and `record --platform ios` fail wi
 
 Mac users are the largest group of documentation writers who'd record an app, and iOS apps are
 documented on Macs. Doc Detective already replays both: `startSurface` drives macOS apps through
-Mac2 and iOS simulators through XCUITest, and `inspect --app` inspects them (ADR 01271).
+Mac2 and iOS simulators through XCUITest.
 
 How does `record --app` capture a user's clicks and typing in a macOS app, and in an app on an iOS
-simulator, so that the steps are the ones `inspect` would write?
+simulator, so that the steps are the ones the Recorder window's Inspect tab would write?
 
-This ADR amends ADR 01272's interface. Everything ADR 01272 doesn't change here still holds,
-including the helper event shape, password variables, the Recorder window, and the save flow.
+ADR 01281 then folded `inspect` into `record`. It kept the usage error for macOS and iOS, and
+dropped the mode that opened their apps in the Recorder window without capture, until this ADR.
+
+This ADR amends ADR 01272's interface, and ADR 01281's for macOS and iOS. Everything they don't
+change here still holds, including the helper event shape, password variables, the Recorder window,
+`record --stdio`, and the save flow.
 
 ## Decision Drivers
 
-- ADR 01272's drivers, unchanged: same steps and locators as `inspect`, no keystroke logging, no
+- ADR 01272's drivers, unchanged: same steps and locators as the Inspect tab, no keystroke logging, no
   password in the spec, replay through the existing surfaces, no npm dependency or native addon.
 - No Apple Developer ID, no notarization, and no binary hosted outside npm.
 - A permission grant must survive a Doc Detective upgrade.
@@ -147,7 +151,8 @@ window doesn't carry the iOS app's identifiers. So clicks come from the helper, 
 typing come from the XCUITest page source, as on Android.
 
 - The helper keeps clicks and keys only on the target simulator's Simulator window: the window of
-  `com.apple.iphonesimulator` whose title starts with the device name.
+  `com.apple.iphonesimulator` whose title is the device name, or the device name followed by ` – `
+  (so `iPhone 16` never matches `iPhone 16 Pro`).
 - For each click it reports the device screen's frame within that window, read on every click,
   since the window can move or resize. The frame is the largest AX descendant of the window whose
   aspect ratio is within 2% of the device's. The device's size is the page source's root
@@ -171,6 +176,22 @@ typing come from the XCUITest page source, as on Android.
 - Locators come from `name`, then `label`, then `value`, as in ADR 01271.
 - Recording works on simulators only. The recorder checks the surface's udid against
   `xcrun simctl list devices booted`. A real device is a usage error, before the helper starts.
+  When `simctl` can't run, the device counts as real.
+- The recorder reads the device's size from the first page source. Without it, recording stops
+  with the "couldn't read the simulator's screen size" message.
+- iOS page sources carry no reliable focus flag. So the watched field is found again in each new
+  page source by `name`, then `label`, then role and position.
+
+### Starting iOS apps
+
+Until now the recorder's engine refused iOS apps ("the inspector starts desktop apps and Android
+apps, not iOS apps"). It now starts them as the runner's iOS context does: the iOS context
+preflight (toolchain, WebDriverAgent, simulator plan), then a simulator registry. On close it shuts
+down only the simulators it booted. So `record --app <bundle id> --platform ios` starts the app,
+and so does a `start` request under `record --stdio`, which runs no capture. One recording runs
+apps on one platform, as one test does. A second platform is refused with
+``Couldn't start the app: a test runs apps on one platform: the desktop, Android, or iOS.``, which
+replaces the desktop-or-Android message.
 - The saved test gains `"runOn": [{ "platforms": "ios" }]`, and `startSurface` carries
   `"device": { "platform": "ios" }`, with `--device` as its `name`, as Android's does.
 
@@ -181,11 +202,12 @@ change:
 
 | Flag | Before | After |
 |---|---|---|
-| `--app <app>` | "App to start and record, as `startSurface`'s `app`: a Windows path or AUMID, or an Android package with `--platform android`." | "App to start and record, as `startSurface`'s `app`: a Windows path or AUMID, a macOS bundle id or `.app` path, or an Android package or iOS bundle id with `--platform`." |
+| `--app <app>` | "App to start and record, as `startSurface`'s `app`: a Windows path or AUMID, or an Android package with `--platform android`. With `--stdio`, any app `startSurface` starts." | "App to start and record, as `startSurface`'s `app`: a Windows path or AUMID, a macOS bundle id or `.app` path, or an Android package or iOS bundle id with `--platform`. With `--stdio`, any app `startSurface` starts." |
 | `--device <name>` | "Android emulator to use, as `startSurface`'s `device.name`. Needs `--app`." | "Android emulator or iOS simulator to use, as `startSurface`'s `device.name`. Needs `--app`." |
 | `--platform <platform>` | `android` or `ios`; `ios` is a usage error | `android` or `ios`; both record |
 
-`inspect` doesn't change.
+`--stdio` doesn't change: it starts apps and runs no capture, on every platform. With `--stdio`,
+`--platform ios` now starts the app, where the engine refused it before.
 
 #### Messages
 
@@ -202,15 +224,20 @@ Stderr. Exit codes follow ADR 01146. New and changed rows only; ADR 01272's othe
 | No GUI session | ``Couldn't record `<app>`: recording an app needs a display, and none is available.`` (ADR 01272's) | 2 |
 | The helper can't start for another reason | ``Couldn't start the app recorder: <the helper's error>`` (ADR 01272's) | 2 |
 | The Simulator window for the device isn't open | ``Couldn't record on `<device>`: its Simulator window isn't open. Open it with `open -a Simulator`, then rerun.`` | 2 |
-| Building, first use only (not with `--quiet`) | `Building the macOS app recorder. This happens once per Doc Detective version.` | none |
+| The simulator's screen size can't be read from the page source | ``Couldn't record on `<device>`: Doc Detective couldn't read the simulator's screen size.`` | 2 |
+| `--app` is a `.app` path with no readable bundle id | ``Couldn't start the app recorder: Couldn't read the bundle id of `<path>`.`` | 2 |
+| `swiftc` exits non-zero with no `error:` line | ``Couldn't build the macOS app recorder: `swiftc` exited with code <code>.`` | 2 |
+| Building, the first time and after an upgrade changes the helper (not with `--quiet`) | `Building the macOS app recorder. This happens once, and again after an upgrade that changes it.` | none |
 
-When both permissions are missing, Accessibility's message prints, since Mac2 needs it too.
+When both permissions are missing, Accessibility's message prints, since Mac2 needs it too. The
+helper asks for one permission per run, so a user missing both restarts twice. It checks for a
+display before it asks, so no prompt shows where there's no screen.
 
 #### Invocation ladder
 
 ```console
 $ npx doc-detective record --app com.apple.TextEdit
-Building the macOS app recorder. This happens once per Doc Detective version.
+Building the macOS app recorder. This happens once, and again after an upgrade that changes it.
 Recording. Use the app, and edit the test in the Recorder window. Save there, or press Enter here, to finish.
 Saved 3 steps to `/work/recording.spec.json`. Run them with `npx doc-detective run /work/recording.spec.json`.
 
@@ -273,7 +300,7 @@ The programmatic API doesn't change.
 
 ### Consequences
 
-- Good: macOS and iOS simulator users record an app by using it, with the steps `inspect` writes.
+- Good: macOS and iOS simulator users record an app by using it, with the steps the Inspect tab writes.
 - Good: no Developer ID, no download, no notarization. The grant survives upgrades.
 - Bad: the first recording takes a few seconds to build the helper.
 - Neutral: the helper alone builds with the Xcode command-line tools. A macOS recording still needs
@@ -301,6 +328,9 @@ The programmatic API doesn't change.
   frames; clicks outside the screen frame drop; hit-testing picks the smallest element; keyboard
   keys drop; a tapped field's paused value becomes `input` with `before`; a secure field is never
   read; a real device is refused before the helper starts.
+- `test/inspect-engine.test.js`: the engine starts an iOS app after the iOS preflight, gives its
+  udid and device as the target, shuts down only its simulators, and refuses a second platform. A
+  macOS surface's target is its app.
 - `test/recorder-command.test.js`: macOS and `--platform ios` now reach the capture; Linux and the
   other unsupported targets keep exit 2 with the new message; an iOS recording gains `runOn` and the
   device; a macOS recording drops `key` events.

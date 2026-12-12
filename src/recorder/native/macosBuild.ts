@@ -1,4 +1,4 @@
-// Builds the macOS app-recording helper on first use (ADR 01281). It ships as
+// Builds the macOS app-recording helper on first use (ADR 01282). It ships as
 // Swift source; `swiftc` builds it into the cache, keyed by the source's hash,
 // so an upgrade that changes the source builds once and a rebuild keeps the
 // responsible app's permission grants.

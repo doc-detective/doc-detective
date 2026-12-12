@@ -1,4 +1,4 @@
-// Records a user's taps and typing in an app on an iOS simulator (ADR 01281). The macOS helper
+// Records a user's taps and typing in an app on an iOS simulator (ADR 01282). The macOS helper
 // reports clicks on the target Simulator window with the device screen's frame; this maps them to
 // device points and hit-tests the XCUITest page source, as Android does (ADR 01272). Typing is the
 // tapped field's value once it stops changing. Secure fields are never read, only their length.

@@ -278,7 +278,7 @@ describe("inspect engine", function () {
     });
   });
 
-  describe("iOS simulators (ADR 01281)", function () {
+  describe("iOS simulators (ADR 01282)", function () {
     // runStep registers the app on the simulator the runner acquired, as startAppSurface does.
     const ios = (overrides = {}) => {
       const core = fakeCore(overrides);

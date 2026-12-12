@@ -273,7 +273,7 @@ describe("typeKeys desktop app surfaces (unchanged behavior)", function () {
     assert.deepEqual(typed, ["!abc"]);
   });
 
-  // ADR 01281: XCTest's typeText, which Mac2's typing uses, presses XCUIKeyboardKeyForwardDelete
+  // ADR 01282: XCTest's typeText, which Mac2's typing uses, presses XCUIKeyboardKeyForwardDelete
   // (U+F728) and XCUIKeyboardKeyDelete (U+007F) when they appear in the text.
   it("presses $DELETE$ and $BACKSPACE$ on a macOS app surface as XCTest key characters", async function () {
     const typed = [];
