@@ -38,6 +38,8 @@ export interface InspectEngine {
   // `surface` names a surface; omitted means the active one (ADR 01081).
   pageSource(surface?: string): Promise<string>;
   execute(script: string, surface?: string): Promise<any>;
+  // The surface's WebdriverIO driver, for code that needs the runner's own find.
+  driver(surface?: string): any;
   // Every element the runner's find matches for these criteria on the named
   // surface, with its bounds and role (ADR 01271).
   find(criteria: any, surface: string): Promise<FoundElement[]>;
@@ -258,6 +260,7 @@ export async function createEngine(
     run,
     pageSource: async (surface) => driverFor(surface).getPageSource(),
     execute: async (script, surface) => driverFor(surface).execute(script),
+    driver: driverFor,
     /* c8 ignore start - real drivers; test/inspect-page-e2e.test.js runs it in Chrome. */
     find: async (criteria, surface) => {
       const driver = driverFor(surface);

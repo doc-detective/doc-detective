@@ -42,6 +42,13 @@ $hwnd = $proc.MainWindowHandle.ToInt64()
 Start-Sleep -Milliseconds 500
 $out = [ordered]@{ ok = $true; pid = $proc.Id }
 function Click($pt, $name) {
+  # A notification can cover the window on a CI runner, then go away. Raise the window and retry
+  # for up to 20 s before giving up, so input never lands in another app.
+  for ($i = 0; $i -lt 40 -and [Drv]::RootAt($pt.x, $pt.y) -ne $hwnd; $i++) {
+    [Drv]::SetWindowPos([IntPtr]$hwnd, [IntPtr](-1), 0, 0, 0, 0, 3) | Out-Null
+    [Drv]::SetForegroundWindow([IntPtr]$hwnd) | Out-Null
+    Start-Sleep -Milliseconds 500
+  }
   if ([Drv]::RootAt($pt.x, $pt.y) -ne $hwnd) { $out[$name] = $false; $out.ok = $false; return }
   [Drv]::SetCursorPos($pt.x, $pt.y) | Out-Null
   [Drv]::mouse_event(0x2, 0, 0, 0, [IntPtr]::Zero); [Drv]::mouse_event(0x4, 0, 0, 0, [IntPtr]::Zero)

@@ -79,10 +79,13 @@ export async function startEditorServer({
   };
 
   const send = (res: http.ServerResponse, status: number, body: any, type = "application/json") => {
-    res.writeHead(status, { "content-type": type, "cache-control": "no-store" });
+    // No Referer from the page, so nothing it links to learns the server's address.
+    res.writeHead(status, { "content-type": type, "cache-control": "no-store", "referrer-policy": "no-referrer" });
     res.end(type === "application/json" ? JSON.stringify(body) : body);
   };
   const TOO_LARGE = new Error("too large");
+  // A spec or event batch is a few KB; 1 MB is generous and still bounds a hostile body.
+  const MAX_BODY_BYTES = 1_000_000;
   const readJson = (req: http.IncomingMessage): Promise<any> =>
     new Promise((resolve, reject) => {
       let data = "";
@@ -90,11 +93,11 @@ export async function startEditorServer({
       // Drain an oversized body without keeping it, so the 413 reaches the client.
       req.on("data", (c: Buffer) => {
         size += c.length;
-        if (size <= 1_000_000) data += c;
+        if (size <= MAX_BODY_BYTES) data += c;
       });
       req.on("error", reject);
       req.on("end", () => {
-        if (size > 1_000_000) return reject(TOO_LARGE);
+        if (size > MAX_BODY_BYTES) return reject(TOO_LARGE);
         try {
           resolve(data ? JSON.parse(data) : {});
         } catch (error) {
@@ -119,6 +122,16 @@ export async function startEditorServer({
       if (!file) return send(res, 404, "Not found.", "text/plain");
       return send(res, 200, await readPage(file[0]), file[1]);
     }
+    // Only the Recorder page itself may call the API: a page opened during the
+    // recording, or a rebound DNS name, is refused even if it learned the token.
+    const own = `127.0.0.1:${port}`;
+    const site = req.headers["sec-fetch-site"];
+    if (
+      req.headers.host !== own ||
+      (req.headers.origin !== undefined && req.headers.origin !== `http://${own}`) ||
+      (site !== undefined && site !== "same-origin" && site !== "none")
+    )
+      return send(res, 403, { message: "Couldn't use the recorder API: the request came from another site." });
     const given = Buffer.from(String(req.headers["x-dd-token"] || ""));
     if (given.length !== tokenBuf.length || !crypto.timingSafeEqual(given, tokenBuf))
       return send(res, 403, { message: "Couldn't use the recorder API: the token is missing or wrong." });

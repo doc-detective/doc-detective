@@ -55,7 +55,9 @@ export function eventsToSteps(events: RecorderEvent[]): any[] {
   // its value instead of adding a step.
   let typing: { step: any; field: string; clear: string[] } | null = null;
   // Password variables (ADR 01272): the first field types $PASSWORD, later
-  // ones a name from the field. A field is its locator on one page.
+  // ones a name from the field. A field is its locator on one page. Events
+  // before the first navigate share page "", which is one page: every page
+  // load records a navigate first.
   let page = "";
   const variables: Record<string, string> = {};
   const taken: Record<string, boolean> = {};
@@ -115,7 +117,7 @@ export function eventsToSteps(events: RecorderEvent[]): any[] {
     } else if (event.type === "key" && SPECIAL[event.key]) {
       const token = SPECIAL[event.key];
       if (typing && typing.field === JSON.stringify(event.locator)) {
-        typing.step.type.keys = [].concat(typing.step.type.keys, token as any);
+        typing.step.type.keys = [typing.step.type.keys, token].flat();
       } else {
         steps.push({ type: { keys: token, ...event.locator } });
       }

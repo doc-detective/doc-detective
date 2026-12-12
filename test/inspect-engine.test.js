@@ -138,6 +138,7 @@ describe("inspect engine", function () {
     assert.match(await engine.pageSource(), /Notepad/);
     assert.equal(await engine.pageSource("chrome"), "<html></html>");
     assert.equal(await engine.execute("return 1", "chrome"), "ran return 1");
+    assert.equal(await engine.driver("chrome").execute("return 2"), "ran return 2");
     await engine.screenshot("a.png");
     await engine.screenshot("b.png", "chrome");
     assert.match(calls.appShot, /a\.png$/);

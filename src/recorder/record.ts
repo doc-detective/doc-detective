@@ -44,15 +44,15 @@ interface RecordDeps {
   interactive: boolean;
   select?: (steps: any[]) => Promise<any[]>;
   replay?: (file: string, options: { json: boolean }) => Promise<number>;
-  startEditor?: (options: { output: string; inspect?: any; recording?: boolean }) => Promise<EditorServer>;
+  startEditor: (options: { output: string; inspect?: any; recording?: boolean }) => Promise<EditorServer>;
   // Result on stdout; progress and errors on stderr.
   log: (message: string) => void;
   diag: (message: string) => void;
   pollMs?: number;
   // App recording (ADR 01272).
-  createEngine?: (options: { headless: boolean; config?: any }) => Promise<InspectEngine>;
+  createEngine: (options: { headless: boolean; config?: any }) => Promise<InspectEngine>;
   // Resolves once the capture is ready; a capture that fails first sends an `error` event or throws.
-  startCapture?: (
+  startCapture: (
     target: AppTarget,
     options: { onEvent: (event: HelperEvent) => void; pageSource: () => Promise<string> }
   ) => Promise<NativeCapture>;
@@ -71,7 +71,9 @@ const trace = (entry: object) => {
   if (!file) return;
   try {
     fs.appendFileSync(file, JSON.stringify({ at: Date.now(), ...entry }) + "\n");
-  } catch {}
+  } catch {
+    // A debugging aid must never break a recording, so a trace that can't be written is dropped.
+  }
 };
 
 const UNSUPPORTED = "Couldn't start recording: recording an app works on Windows and on Android emulators.";
@@ -218,7 +220,7 @@ async function recordPage(args: RecordArgv & { url: string }, output: string, de
     let page: string | undefined;
     if (useEditor) {
       try {
-        editor = await deps.startEditor!({ output });
+        editor = await deps.startEditor({ output });
         page = await openRecorderWindow(runner, editor.url);
       } catch {
         await editor?.close();
@@ -303,7 +305,7 @@ async function recordApp(args: RecordArgv & { app: string }, output: string, dep
     import("./inspect/tree.js"),
     import("./native/convert.js"),
   ]);
-  const engine = await deps.createEngine!({ headless: false, ...(args.quiet ? { config: { logLevel: "error" } } : {}) });
+  const engine = await deps.createEngine({ headless: false, ...(args.quiet ? { config: { logLevel: "error" } } : {}) });
   const session = createInspectSession({ engine, output });
   const events: RecorderEvent[] = [];
   let capture: NativeCapture | null = null;
@@ -395,7 +397,7 @@ async function recordApp(args: RecordArgv & { app: string }, output: string, dep
       });
     };
     try {
-      capture = await deps.startCapture!(target, { onEvent, pageSource: readTree });
+      capture = await deps.startCapture(target, { onEvent, pageSource: readTree });
     } catch (error: any) {
       failure ||= String(error?.message ?? error);
     }
@@ -427,10 +429,11 @@ async function recordApp(args: RecordArgv & { app: string }, output: string, dep
       stopped = true;
     });
     // With a URL too, Chrome's page records as it does without `--app`. Its
-    // first page load is the session's own goTo.
+    // first page load is the session's own goTo. Its locators are re-checked
+    // with Chrome's own driver, as `checkLocators` needs the runner's find.
     let firstPage = true;
     const takePage = async () => {
-      for (const event of await drainPage({ execute: (script: string) => engine.execute(script, "chrome") })) {
+      for (const event of await drainPage(engine.driver("chrome"))) {
         if (event.type === "navigate" && firstPage) {
           firstPage = false;
           continue;
@@ -473,6 +476,10 @@ async function recordApp(args: RecordArgv & { app: string }, output: string, dep
     await converting;
     trace({ events });
 
+    // Steps added with run and add reach the session only through the
+    // Recorder window, whose draft keeps every step in order. Without that
+    // draft, the session holds only its setup (goTo, startSurface), which ran
+    // before recording, so it goes first.
     const kept = await session.handle({ op: "steps" });
     const spec = editorSpec ||
       editor?.draft() || { tests: [{ steps: [...(kept.ok ? kept.result.tests[0].steps : []), ...eventsToSteps(events)] }] };
@@ -521,7 +528,9 @@ export async function runRecording(args: RecordArgv, deps: RecordDeps = defaultD
   let steps: any[] = spec.tests.flatMap((t: any) => t.steps || []);
   if (!reviewed && deps.interactive && !args.yes && deps.select && steps.length) {
     steps = await deps.select(steps);
-    spec.tests[0].steps = steps;
+    // The checklist covers every test's steps, so keep each test's own kept steps.
+    const kept = new Set(steps);
+    for (const test of spec.tests) test.steps = (test.steps || []).filter((s: any) => kept.has(s));
   }
   if (!steps.length) {
     deps.diag("Couldn't save the recording: no steps were recorded.");

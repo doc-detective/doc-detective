@@ -56,6 +56,14 @@ describe("inspect stdio", function () {
     ]);
   });
 
+  it("ignores a byte order mark before the first request, as Windows PowerShell pipes add", async function () {
+    const { lines } = await exchange(['﻿{"id":1,"op":"tree"}', '{"id":2,"op":"steps"}']);
+    assert.deepEqual(lines.slice(1), [
+      { id: 1, ok: true, result: { op: "tree" } },
+      { id: 2, ok: true, result: { op: "steps" } },
+    ]);
+  });
+
   it("closes the session at end of input", async function () {
     const { session } = await exchange(['{"id":1,"op":"tree"}']);
     assert.deepEqual(session.calls, ["tree", "close"]);

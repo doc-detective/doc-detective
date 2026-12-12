@@ -241,6 +241,30 @@ describe("record command", function () {
       });
     });
 
+    it("with a URL too, re-checks the page's locators with Chrome's driver and keeps the session's steps first", async function () {
+      const { engine } = fakeEngine();
+      const KEY = "element-6066-11e4-a52e-4f735466cecf";
+      const batches = [[{ type: "click", locator: { elementText: "Go" }, ref: "p:1", candidates: [{ selector: "#go" }] }]];
+      const chrome = {
+        // `take(ref)` needs the ref, so the driver gets every argument.
+        execute: async (script, ...args) => {
+          if (typeof script === "string" && script.startsWith("return window.__ddRecorder ?")) return batches.shift() ?? [];
+          if (typeof script === "function" && args[0] === "p:1") return { [KEY]: "e1" };
+          return [];
+        },
+        $$: async () => [{ elementId: "e1" }],
+      };
+      engine.driver = (surface) => (assert.equal(surface, "chrome"), chrome);
+      const d = appDeps(engine, fakeCapture([SELECT]));
+      const output = path.join(dir, "both.spec.json");
+      assert.equal(await runRecording({ app: CHARMAP, url: "http://a/", output, yes: true }, d), 0);
+      const steps = JSON.parse(fs.readFileSync(output, "utf8")).tests[0].steps;
+      // Without the Recorder window, the session's own steps are its setup, so they come first.
+      assert.deepEqual(Object.keys(steps[0]), ["goTo"]);
+      assert.deepEqual(Object.keys(steps[1]), ["startSurface"]);
+      assert.ok(steps.some((s) => s.click?.selector === "#go" && s.click?.surface === "chrome"), JSON.stringify(steps));
+    });
+
     for (const [name, args, host, message] of [
       ["no URL or app", {}, "win32", "Couldn't start recording: give a URL or `--app`."],
       ["--device without --app", { url: "http://a/", device: "Pixel_8" }, "win32", "Couldn't start recording: `--device` and `--platform` need `--app`."],
@@ -736,6 +760,29 @@ describe("record command", function () {
     runner.scriptAddPreloadScript = async (p) => (params = p);
     await runRecording({ url: "http://a/", output: path.join(dir, "o.json") }, deps(runner));
     assert.deepEqual(params.contexts, ["page-ctx"]);
+  });
+
+  it("skips a channel message that isn't JSON and keeps recording", async function () {
+    const runner = fakeRunner([]);
+    runner.getWindowHandle = async () => "page-ctx";
+    let handler;
+    runner.scriptAddPreloadScript = async () => {};
+    runner.sessionSubscribe = async () => {};
+    runner.on = (_name, fn) => (handler = fn);
+    const send = (value) =>
+      handler({ channel: "doc-detective-recorder", source: { context: "page-ctx" }, data: { type: "string", value } });
+    const output = path.join(dir, "bad-json.json");
+    const d = deps(runner, {
+      waitForStop: () =>
+        new Promise((r) => {
+          // A page script can post on the recorder's channel; bad JSON mustn't stop the recording.
+          send("{not json");
+          send(JSON.stringify(EVENTS[1]));
+          setTimeout(r, 30);
+        }),
+    });
+    assert.equal(await runRecording({ url: "http://a/", output }, d), 0);
+    assert.deepEqual(JSON.parse(fs.readFileSync(output, "utf8")).tests[0].steps, [{ click: { elementText: "Go" } }]);
   });
 
   it("ignores channel events from any window but the recorded page's", async function () {
