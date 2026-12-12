@@ -8,12 +8,13 @@ export async function runStdio({
   input,
   output,
 }: {
-  session: { handle(request: any): Promise<any> };
+  session: { handle(request: any): Promise<any>; ready?(): object };
   input: Readable;
   output: Writable;
 }): Promise<void> {
   const write = (value: any) => output.write(JSON.stringify(value) + "\n");
-  write({ event: "ready" });
+  // `ready` lists the spec's tests and the chosen one (ADR 01284).
+  write({ event: "ready", ...session.ready?.() });
   const lines = readline.createInterface({ input, crlfDelay: Infinity });
   try {
     for await (const line of lines) {

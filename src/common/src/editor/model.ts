@@ -387,3 +387,13 @@ export function searchActions(query: string): PickerAction[] {
   const q = query.trim().toLowerCase();
   return [...new Set(ACTION_GROUPS.slice(1).flatMap((g) => g.actions))].filter((a) => `${a.name} ${a.key} ${a.desc}`.toLowerCase().includes(q));
 }
+
+/**
+ * Where a new step goes (ADR 01284): before the next step during a run, else
+ * after the open step, else at the end of the test's `count` steps.
+ */
+export function insertionPoint({ next = null, open = null, count }: { next?: number | null; open?: number | null; count: number }): number {
+  if (next != null) return next;
+  if (open != null) return open + 1;
+  return count;
+}

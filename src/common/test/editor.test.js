@@ -18,6 +18,7 @@ import {
   stepTarget,
   ACTION_GROUPS,
   searchActions,
+  insertionPoint,
 } from "../dist/editor/model.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -357,5 +358,22 @@ describe("action picker catalog", function () {
     expect(names(searchActions("http"))).to.deep.equal(["Send an HTTP request (httpRequest)"]);
     expect(names(searchActions("a cookie"))).to.deep.equal(["Save a cookie (saveCookie)", "Load a cookie (loadCookie)"]);
     expect(searchActions("  zzz  ")).to.deep.equal([]);
+  });
+});
+
+describe("insertionPoint (ADR 01284)", function () {
+  it("goes before the next step during a run", function () {
+    expect(insertionPoint({ next: 2, open: 4, count: 6 })).to.equal(2);
+    expect(insertionPoint({ next: 0, open: null, count: 6 })).to.equal(0);
+  });
+
+  it("goes after the open step when no run is underway", function () {
+    expect(insertionPoint({ next: null, open: 1, count: 6 })).to.equal(2);
+    expect(insertionPoint({ next: null, open: 5, count: 6 })).to.equal(6);
+  });
+
+  it("goes at the end otherwise", function () {
+    expect(insertionPoint({ next: null, open: null, count: 6 })).to.equal(6);
+    expect(insertionPoint({ count: 0 })).to.equal(0);
   });
 });
