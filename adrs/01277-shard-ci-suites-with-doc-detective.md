@@ -180,8 +180,8 @@ the shipped feature undogfooded and the halves unchecked.
    Windows the job keeps `DOC_DETECTIVE_NO_ANDROID_AUTOINSTALL=1` and the `dd-cache` action.
    The workflow token stays read-only, so the Action logs an info line instead of commenting.
 6. **Shard counts.** 12 shards on Ubuntu and 20 on Windows. In this PR's run 48922846185, an
-   Ubuntu shard job took 421–580 s (6,224 s in all) and a Windows one 427–676 s (11,042 s in
-   all). Each merge job took about 85 s. All 85 own-config steps in one leg took 2,327 s on
+   Ubuntu shard job took 421–580 s, 6,224 s in all. A Windows one took 427–676 s, 11,042 s in
+   all. Each merge job took about 85 s. All 85 own-config steps in one leg took 2,327 s on
    Ubuntu, and the Windows leg hit its 45 min timeout. A passing own-config step takes about
    15 s on Ubuntu, so 4 parts bring each leg near 8 min.
 7. **The script shrinks.** `checkDocsAsTests.js` keeps its dry-run equivalence check, run in
@@ -283,8 +283,8 @@ workflow run. …``
   every Windows context reads as SKIPPED, not FAIL, the same as for a user.
 * Bad: `prose.*` files now run with detection on (242 of them). Any that detect a failing step
   get fixed in this PR.
-* Bad: each own-config step pays the Action's own setup, and 4 legs per OS each pay a job's
-  setup, about 1 min on Ubuntu and 2 on Windows.
+* Bad: each own-config step pays the Action's own setup. Each of the 4 legs per OS also pays
+  a job's setup, about 1 min on Ubuntu and 2 on Windows.
 * Bad: `docs-as-tests.yml` lists 85 steps per OS. A unit test keeps that list equal to the
   folders in `config-examples/`.
 * Bad: one merge job per sharded bundle and OS, each about 1 min of Ubuntu setup after its last
