@@ -498,6 +498,53 @@ describe("inspect command", function () {
       assert.deepEqual(JSON.parse(fs.readFileSync(output, "utf8")).tests[0].steps[1], { type: { keys: "$PASSWORD", elementId: "104" } });
     });
 
+    describe("with --input (ADR 01284)", function () {
+      const SPEC = { tests: [{ testId: "charmap", steps: [{ startSurface: { app: CHARMAP } }, { find: "Select" }] }] };
+
+      it("starts the app without adding a startSurface step, runs the test, then records at the end", async function () {
+        const { engine, calls } = fakeEngine();
+        const capture = fakeCapture([SELECT]);
+        const d = appDeps(engine, capture);
+        const input = path.join(dir, "charmap.spec.json");
+        fs.writeFileSync(input, JSON.stringify(SPEC));
+        assert.equal(await runRecording({ app: CHARMAP, input, output: input, yes: true }, d), 0);
+        assert.equal(calls.start.length, 1);
+        assert.deepEqual(calls.ran.map((s) => Object.keys(s)[0]), ["startSurface", "find"]);
+        assert.deepEqual(capture.calls.log.slice(0, 4), ["pause", "resume", "pause", "resume"], "the capture doesn't record the test's own steps");
+        assert.deepEqual(JSON.parse(fs.readFileSync(input, "utf8")), { tests: [{ ...SPEC.tests[0], steps: [...SPEC.tests[0].steps, { click: { elementId: "103" } }] }] });
+        assert.match(d.state.out, /^Saved 3 steps to .*, 1 of them new\./);
+      });
+
+      it("ends with exit 1, saving nothing, when a step fails", async function () {
+        const { engine } = fakeEngine();
+        engine.run = async (step) => (step.find ? { status: "FAIL", description: "Couldn't find element `Select`" } : { status: "PASS", description: "" });
+        const d = appDeps(engine, fakeCapture([]));
+        const input = path.join(dir, "charmap.spec.json");
+        fs.writeFileSync(input, JSON.stringify(SPEC));
+        assert.equal(await runRecording({ app: CHARMAP, input, output: input, yes: true }, d), 1);
+        assert.equal(d.state.err, "Couldn't run step 2 of `charmap`. Couldn't find element `Select`. Nothing was saved.\n");
+        assert.deepEqual(JSON.parse(fs.readFileSync(input, "utf8")), SPEC);
+      });
+
+      it("hands the window the opened spec, and saves what the window saves", async function () {
+        const { engine } = fakeEngine();
+        const edited = { tests: [{ ...SPEC.tests[0], steps: [...SPEC.tests[0].steps, { find: "Copy" }] }] };
+        const editor = { url: "http://127.0.0.1:1/?token=t", addEvents: () => {}, takePickRequest: () => false, stop: () => {}, draft: () => null, saved: Promise.resolve(edited), close: async () => {} };
+        let options;
+        const d = appDeps(engine, fakeCapture([]), {
+          interactive: true,
+          waitForStop: () => new Promise(() => {}),
+          startEditor: async (o) => ((options = o), editor),
+          openWindow: async () => async () => {},
+        });
+        const input = path.join(dir, "charmap.spec.json");
+        fs.writeFileSync(input, JSON.stringify(SPEC));
+        assert.equal(await runRecording({ app: CHARMAP, input, output: input }, d), 0);
+        assert.deepEqual(options.opened.spec, SPEC);
+        assert.deepEqual(JSON.parse(fs.readFileSync(input, "utf8")), edited, "no description or runOn added to an opened test");
+      });
+    });
+
     it("opens the Recorder window, and pauses the capture while Run and add runs a step", async function () {
       const { engine, calls } = fakeEngine();
       const capture = fakeCapture([]);
@@ -681,6 +728,29 @@ describe("inspect command", function () {
       assert.match(results[2].message, /^Couldn't run the step: it isn't valid\./);
       // The run's own click isn't recorded; the user's click before it is.
       assert.deepEqual(editor.events, [EVENTS[1]]);
+    });
+
+    it("opens an --input spec in the window, on a blank page, and saves it back with the new steps counted (ADR 01284)", async function () {
+      const spec = { specId: "shop", tests: [{ testId: "cart", steps: [{ goTo: "http://a/" }, { find: "Cart" }] }, { testId: "pay", steps: [{ find: "Pay" }] }] };
+      const input = path.join(dir, "shop.spec.yaml");
+      fs.writeFileSync(input, (await import("yaml")).default.stringify(spec));
+      const runner = windowRunner([]);
+      // The window adds one step, and edits nothing else.
+      const edited = structuredClone(spec);
+      edited.tests[0].steps.splice(1, 0, { click: "Add" });
+      const editor = fakeEditor({ saved: Promise.resolve(edited) });
+      let options;
+      const d = deps(runner, {
+        interactive: true,
+        waitForStop: () => new Promise(() => {}),
+        startEditor: async (o) => ((options = o), editor),
+        selectTest: async () => assert.fail("the window asks, not the terminal"),
+      });
+      assert.equal(await runRecording({ input, output: input }, d), 0);
+      assert.deepEqual(runner.calls.url, [["recorder", editor.url]], "no URL, so the page stays blank");
+      assert.deepEqual(options.opened, { spec, format: "yaml", path: input, test: null });
+      assert.deepEqual((await import("yaml")).default.parse(fs.readFileSync(input, "utf8")), edited);
+      assert.equal(d.state.out, `Saved 4 steps to \`${input}\`, 1 of them new. Run them with \`npx doc-detective run ${input}\`.\n`);
     });
 
     it("hands recorded events to the editor and forwards its pick requests to the page", async function () {

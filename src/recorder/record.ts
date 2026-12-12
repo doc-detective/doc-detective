@@ -422,7 +422,7 @@ async function recordPage(args: RecordArgv, output: string, deps: RecordDeps, op
   return { spec: reviewed || buildSpec(events, args.url ?? ""), reviewed: !!editor };
 }
 
-async function recordApp(args: RecordArgv & { app: string }, output: string, deps: RecordDeps): Promise<Recorded | number> {
+async function recordApp(args: RecordArgv & { app: string }, output: string, deps: RecordDeps, opened?: OpenedTest): Promise<Recorded | number> {
   const [{ createInspectSession }, { parsePageSource }, { createEventConverter }] = await Promise.all([
     import("./inspect/session.js"),
     import("./inspect/tree.js"),
@@ -460,7 +460,8 @@ async function recordApp(args: RecordArgv & { app: string }, output: string, dep
     const surface: any = { app: args.app };
     if (args.platform) surface.device = { platform: args.platform, ...(args.device ? { name: args.device } : {}) };
     else if (args.device) surface.device = args.device;
-    const started = await session.handle({ op: "start", surface });
+    // An opened test has its own startSurface, so the app's isn't added (ADR 01284).
+    const started = await session.handle({ op: "start", surface, add: !opened });
     if (!started.ok) return deps.diag(started.message), 2;
     const name: string = started.result.name;
     const target = await engine.appTarget(name).catch((error: Error) => error);
@@ -495,7 +496,7 @@ async function recordApp(args: RecordArgv & { app: string }, output: string, dep
 
     if (args.editor !== false && deps.interactive && !args.yes && deps.startEditor && deps.openWindow) {
       try {
-        editor = await deps.startEditor({ output, inspect, recording: true });
+        editor = await deps.startEditor({ output, inspect, recording: true, ...(opened ? { opened } : {}) });
         closeWindow = await deps.openWindow(editor.url);
       } catch {
         await editor?.close();
@@ -552,6 +553,15 @@ async function recordApp(args: RecordArgv & { app: string }, output: string, dep
                 : `${START}.`
       );
       return 2;
+    }
+    if (opened && !editor) {
+      if (opened.test === null) opened.test = await deps.selectTest!(testChoices(opened.spec));
+      // As on a page: the test runs to the end first, with the capture paused, as Try it runs a step.
+      const steps = opened.spec.tests[opened.test].steps || [];
+      for (let i = 0; i < steps.length; i++) {
+        const result = await inspect.handle({ op: "do", step: steps[i], add: false });
+        if (!result.ok) return deps.diag(runFailed(opened, i, String(result.message).replace(/^Couldn't run the step[.:] /, ""))), 1;
+      }
     }
     if (!args.quiet)
       deps.diag(
@@ -614,6 +624,11 @@ async function recordApp(args: RecordArgv & { app: string }, output: string, dep
     await converting;
     trace({ events });
 
+    // An opened spec stays as written: no description or runOn added (ADR 01284).
+    if (opened) {
+      const reviewed = editorSpec || editor?.draft();
+      return reviewed ? { spec: reviewed, reviewed: true } : { spec: opened.spec, reviewed: false, fresh: eventsToSteps(events) };
+    }
     // Steps added with run and add reach the session only through the
     // Recorder window, whose draft keeps every step in order. Without that
     // draft, the session holds only its setup (goTo, startSurface), which ran
@@ -703,7 +718,7 @@ export async function runRecording(args: RecordArgv, deps: RecordDeps = defaultD
   }
 
   const recorded = args.app
-    ? await recordApp(args as RecordArgv & { app: string }, output, deps)
+    ? await recordApp(args as RecordArgv & { app: string }, output, deps, opened)
     : await recordPage(args, output, deps, opened);
   if (typeof recorded === "number") return recorded;
   const { spec, reviewed } = recorded;
