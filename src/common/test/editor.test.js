@@ -63,8 +63,27 @@ describe("editor form model", function () {
     expect(fieldFor(schemas, obj.schema.properties.elementImage, obj.file).kind).to.not.equal("json");
   });
 
+  it("draws annotations as forms, each with one type (ADR 01282)", function () {
+    const annotate = actionField(schemas, "annotate");
+    expect(annotate.kind).to.equal("object");
+    const types = ["outline", "arrow", "badge", "callout", "blur", "text"];
+    for (const key of ["add", "update"]) {
+      const list = fieldFor(schemas, annotate.schema.properties[key], annotate.file);
+      expect(list.kind, key).to.equal("objects");
+      const item = fieldFor(schemas, list.schema.items, list.file);
+      expect(item.kind, key).to.equal("object");
+      expect(item.oneOf, key).to.deep.equal(types);
+      expect(item.schema.properties).to.include.keys(types);
+    }
+    // `update` names the annotation it replaces, so `id` is required there.
+    const update = fieldFor(schemas, annotate.schema.properties.update, annotate.file);
+    expect(fieldFor(schemas, update.schema.items, update.file).schema.required).to.include("id");
+    const shot = actionField(schemas, "screenshot").options.find((o) => o.kind === "object");
+    expect(fieldFor(schemas, shot.schema.properties.annotations, shot.file).kind).to.equal("objects");
+  });
+
   it("draws a field for every step action", function () {
-    const kinds = ["string", "number", "boolean", "enum", "object", "map", "list", "variants", "json"];
+    const kinds = ["string", "number", "boolean", "enum", "object", "objects", "map", "list", "variants", "json"];
     for (const action of stepActions) expect(kinds).to.include(actionField(schemas, action).kind, action);
   });
 
@@ -203,8 +222,12 @@ describe("describeStep", function () {
 
 describe("editor element theme", function () {
   const source = fs.readFileSync(path.join(here, "..", "src", "editor", "element.js"), "utf8");
-  const start = source.indexOf("const CSS = `");
-  const css = source.slice(start, source.indexOf("`;", start));
+  // The shared theme, the editor's rules, and <dd-action-picker>'s rules.
+  const block = (name) => {
+    const start = source.indexOf(`const ${name} = \``);
+    return source.slice(start, source.indexOf("`;", start));
+  };
+  const css = ["THEME", "CSS", "PICKER_CSS"].map(block).join("\n");
   const PROPS = ["fg", "bg", "border", "control-border", "muted", "accent", "error"];
 
   it("takes every color from a --dd-editor-* property a host can set", function () {

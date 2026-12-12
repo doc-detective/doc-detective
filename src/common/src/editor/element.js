@@ -15,7 +15,7 @@ const validators = validatorSets.mutating;
 const SCALARS = new Set(["string", "number", "boolean", "enum"]);
 const LOCATOR_KEYS = ["selector", "elementText", "elementId", "elementTestId", "elementClass", "elementAttribute", "elementAria", "elementImage"];
 
-const CSS = `
+const THEME = `
 /* Hosts theme the editor with --dd-editor-* properties; these are the defaults (ADR 01282's palette). */
 :host {
   --_fg: var(--dd-editor-fg, #1d2433);
@@ -42,6 +42,9 @@ const CSS = `
     --_error: var(--dd-editor-error, #f06a6a);
   }
 }
+`;
+
+const CSS = `${THEME}
 :host { display: block; max-width: 560px; font: 14px/1.45 Inter, system-ui, sans-serif; color: var(--_fg); }
 * { box-sizing: border-box; }
 code { font: 12px ui-monospace, Menlo, Consolas, monospace; }
@@ -71,6 +74,40 @@ h2 { font-size: 13px; margin: 0 0 6px; }
 .remove, .tabs button, .add-item, .pick { min-height: 32px; border: 1px solid var(--_control-border); background: var(--_bg); border-radius: 8px; font: inherit; padding: 2px 10px; cursor: pointer; color: inherit; }
 button:disabled { opacity: .4; cursor: default; }
 :focus-visible { outline: 2px solid var(--_accent); outline-offset: 1px; }
+.body { padding: 4px 10px 10px; border-top: 1px solid var(--_border); }
+.tabs { display: flex; gap: 4px; margin: 6px 0 10px; }
+.tabs [aria-selected="true"] { border-color: var(--_accent); color: var(--_accent); }
+.field { margin: 0 0 10px; }
+fieldset { border: 1px solid var(--_border); border-radius: 8px; padding: 6px 10px; margin: 0 0 10px; min-width: 0; }
+legend { padding: 0 4px; display: flex; gap: 6px; align-items: center; }
+label { display: block; margin-bottom: 2px; }
+.req { color: var(--_accent); font-size: 11px; margin-left: 6px; }
+input[type=text], input[type=number], input[type=search], select, textarea { width: 100%; min-height: 32px; border: 1px solid var(--_control-border); border-radius: 8px; padding: 5px 8px; font: inherit; color: inherit; background: var(--_bg); }
+input[type=checkbox] { margin: 0 6px 0 0; }
+.check { display: flex; align-items: center; }
+textarea { font: 12px ui-monospace, Menlo, Consolas, monospace; min-height: 90px; }
+[aria-invalid="true"] { border-color: var(--_error) !important; }
+.help { color: var(--_muted); margin: 2px 0 0; font-size: 12px; }
+.error { color: var(--_error); margin: 2px 0 0; font-size: 12px; }
+.switch { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 6px; }
+.switch label { display: inline; margin-left: 2px; }
+.item { display: flex; gap: 4px; margin-bottom: 4px; align-items: center; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.pick { color: var(--_accent); border-color: var(--_accent); margin-left: auto; }
+details { margin-top: 6px; }
+summary { cursor: pointer; color: var(--_muted); margin-bottom: 6px; }
+.add { width: auto; }
+`;
+
+/* <dd-action-picker>'s own rules, on the same theme. */
+const PICKER_CSS = `${THEME}
+* { box-sizing: border-box; }
+:host { font: 14px/1.45 Inter, system-ui, sans-serif; color: var(--_fg); }
+code { font: 12px ui-monospace, Menlo, Consolas, monospace; }
+button:disabled { opacity: .4; cursor: default; }
+:focus-visible { outline: 2px solid var(--_accent); outline-offset: 1px; }
+.cats button:hover, .close:hover, .actions button:not(:disabled):hover { background: color-mix(in srgb, var(--_accent) 12%, transparent); }
+input[type=search] { width: 100%; border: 1px solid var(--_control-border); font: inherit; color: inherit; background: var(--_bg); }
 .picker { position: fixed; inset: auto 0 0; margin: 0 auto; width: 100%; max-width: 560px; height: min(812px, calc(100vh - 48px)); max-height: none; padding: 0; border: 1px solid var(--_control-border); border-bottom: 0; border-radius: 16px 16px 0 0; background: var(--_bg); color: var(--_fg); box-shadow: 0 -12px 40px rgb(0 0 0 / .5); }
 .picker[open] { display: flex; flex-direction: column; }
 .picker::backdrop { background: rgb(0 0 0 / .35); }
@@ -97,29 +134,6 @@ button:disabled { opacity: .4; cursor: default; }
 .picker footer { display: flex; align-items: center; gap: 10px; padding: 12px 16px; border-top: 1px solid var(--_border); }
 .choice { flex: 1; min-width: 0; font-size: 13px; color: var(--_muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .go { height: 44px; padding: 0 18px; border: 0; border-radius: 10px; background: var(--_accent); color: var(--_on-accent); font: inherit; font-weight: 600; cursor: pointer; }
-.body { padding: 4px 10px 10px; border-top: 1px solid var(--_border); }
-.tabs { display: flex; gap: 4px; margin: 6px 0 10px; }
-.tabs [aria-selected="true"] { border-color: var(--_accent); color: var(--_accent); }
-.field { margin: 0 0 10px; }
-fieldset { border: 1px solid var(--_border); border-radius: 8px; padding: 6px 10px; margin: 0 0 10px; min-width: 0; }
-legend { padding: 0 4px; display: flex; gap: 6px; align-items: center; }
-label { display: block; margin-bottom: 2px; }
-.req { color: var(--_accent); font-size: 11px; margin-left: 6px; }
-input[type=text], input[type=number], input[type=search], select, textarea { width: 100%; min-height: 32px; border: 1px solid var(--_control-border); border-radius: 8px; padding: 5px 8px; font: inherit; color: inherit; background: var(--_bg); }
-input[type=checkbox] { margin: 0 6px 0 0; }
-.check { display: flex; align-items: center; }
-textarea { font: 12px ui-monospace, Menlo, Consolas, monospace; min-height: 90px; }
-[aria-invalid="true"] { border-color: var(--_error) !important; }
-.help { color: var(--_muted); margin: 2px 0 0; font-size: 12px; }
-.error { color: var(--_error); margin: 2px 0 0; font-size: 12px; }
-.switch { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 6px; }
-.switch label { display: inline; margin-left: 2px; }
-.item { display: flex; gap: 4px; margin-bottom: 4px; align-items: center; }
-.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-.pick { color: var(--_accent); border-color: var(--_accent); margin-left: auto; }
-details { margin-top: 6px; }
-summary { cursor: pointer; color: var(--_muted); margin-bottom: 6px; }
-.add { width: auto; }
 `;
 
 let uid = 0;
@@ -155,8 +169,14 @@ function initialFor(f) {
     case "number": return f.schema.default ?? f.schema.minimum ?? 0;
     case "boolean": return true;
     case "enum": return f.schema.default ?? f.schema.enum[0];
-    case "object": case "map": return {};
+    case "object": {
+      // An object that takes one of several keys starts with the first, such as an outline.
+      const k = f.oneOf?.[0];
+      return k ? { [k]: initialFor(fieldFor(schemas, f.schema.properties[k], f.file)) } : {};
+    }
+    case "map": return {};
     case "list": return [""];
+    case "objects": return [];
     case "variants": return initialFor(f.options[0]);
     default: return structuredClone(f.schema.examples?.[0] ?? f.schema.default ?? {});
   }
@@ -199,7 +219,7 @@ class TestEditor extends HTMLElement {
   }
 
   #tests = h("div");
-  #picker = h("dialog", { class: "picker", "aria-labelledby": "dd-picker-title" });
+  #picker = document.createElement("dd-action-picker");
 
   constructor() {
     super();
@@ -385,98 +405,24 @@ class TestEditor extends HTMLElement {
     this.#restructured();
   }
 
-  /** The action picker (ADR 01282): categories, search, and one button that adds the choice. */
+  /** + Add a step: the action picker (ADR 01282), adding the choice to test `ti`. */
   #openPicker(ti) {
-    const dialog = this.#picker;
     const pickable = (a) => !!a?.pick && this.hasAttribute("pick");
-    let cat = ACTION_GROUPS[0];
-    let q = "";
-    let choice = null;
-    const search = h("input", {
-      type: "search",
-      "aria-label": "Search actions",
+    this.#picker.open({
+      title: "Add a step",
+      groups: ACTION_GROUPS,
+      search: searchActions,
       placeholder: `Search ${searchActions("").length} actions, like click, screenshot, or http`,
-      autofocus: true,
-      oninput: (e) => {
-        q = e.target.value.trim();
-        drawList();
-      },
-    });
-    const catButtons = ACTION_GROUPS.map((g) =>
-      h(
-        "button",
-        {
-          type: "button",
-          onclick: () => {
-            cat = g;
-            q = search.value = "";
-            drawList();
-          },
-        },
-        h("span", { class: "cat" }, g.name),
-        h("span", { class: "count" }, String(g.actions.length))
-      )
-    );
-    const actions = h("div", { class: "actions" });
-    const choiceText = h("span", { class: "choice", "aria-live": "polite" });
-    const go = h("button", {
-      type: "button",
-      class: "go",
-      onclick: () => {
-        dialog.close();
-        if (!pickable(choice)) return this.addStep(starter(choice.key), ti);
-        this.addStep({ [choice.key]: structuredClone(choice.pick.value) }, ti);
+      note: (a) => (pickable(a) ? "You pick the element next" : null),
+      describe: (a) => (pickable(a) ? `${a.name}: pick the element on the page next.` : `${a.name}: you set its options in the new step.`),
+      go: (a) => (pickable(a) ? "Pick element" : "Add step"),
+      onGo: (a) => {
+        if (!pickable(a)) return this.addStep(starter(a.key), ti);
+        this.addStep({ [a.key]: structuredClone(a.pick.value) }, ti);
         const steps = this.#spec.tests[ti].steps;
-        this.#pick({ step: steps.at(-1), ti, si: steps.length - 1 }, choice.pick.path);
+        this.#pick({ step: steps.at(-1), ti, si: steps.length - 1 }, a.pick.path);
       },
     });
-    const drawFooter = () => {
-      choiceText.textContent = !choice
-        ? "Choose an action."
-        : pickable(choice)
-          ? `${choice.name}: pick the element on the page next.`
-          : `${choice.name}: you set its options in the new step.`;
-      go.textContent = pickable(choice) ? "Pick element" : "Add step";
-      go.disabled = !choice;
-    };
-    const drawList = () => {
-      catButtons.forEach((b, i) => b.setAttribute("aria-pressed", String(!q && ACTION_GROUPS[i] === cat)));
-      const list = q ? searchActions(q) : cat.actions;
-      actions.replaceChildren(
-        h("h3", {}, q ? `Results for “${q}”` : cat.name),
-        ...(list.length ? [] : [h("p", { class: "none" }, "No action matches. Try another word, like click, check, or wait.")]),
-        ...list.map((a) =>
-          h(
-            "button",
-            {
-              type: "button",
-              "aria-pressed": String(a === choice),
-              onclick: (e) => {
-                choice = a;
-                for (const b of actions.querySelectorAll("button")) b.setAttribute("aria-pressed", String(b === e.currentTarget));
-                drawFooter();
-              },
-            },
-            h("span", { class: "head" }, h("span", { class: "name" }, a.name), h("code", {}, a.key)),
-            h("span", { class: "what" }, a.desc),
-            pickable(a) && h("span", { class: "note" }, "You pick the element next")
-          )
-        )
-      );
-    };
-    dialog.replaceChildren(
-      h(
-        "header",
-        {},
-        h("div", { class: "title" }, h("h2", { id: "dd-picker-title" }, "Add a step"), h("button", { type: "button", class: "close", "aria-label": "Close", onclick: () => dialog.close() }, "✕")),
-        search
-      ),
-      h("div", { class: "pane" }, h("nav", { class: "cats", "aria-label": "Categories" }, catButtons), actions),
-      h("footer", {}, choiceText, go)
-    );
-    drawList();
-    drawFooter();
-    dialog.showModal();
   }
 
   #remove(test, ti, si) {
@@ -643,6 +589,14 @@ class TestEditor extends HTMLElement {
       else box.append(this.#field(ctx, opt, path, { name, required, depth }));
     } else if (field.kind === "object") {
       box.append(...this.#properties(ctx, field, path, depth));
+    } else if (field.kind === "objects") {
+      // One box per item, each with ✕, then + Add an item.
+      // The list's own help says what an item is, so the items skip theirs.
+      const found = fieldFor(schemas, field.schema.items, field.file);
+      const item = { ...found, schema: { ...found.schema, description: undefined } };
+      const items = Array.isArray(value) ? value : [];
+      items.forEach((_, i) => box.append(this.#field(ctx, item, join(path, i), { name: `${name} ${i + 1}`, depth: depth + 1, removable: true })));
+      box.append(h("button", { type: "button", class: "add-item", onclick: () => { setAt(ctx.step, path, [...items, initialFor(item)]); this.#restructured(); } }, "+ Add an item"));
     } else if (field.kind === "list") {
       const items = Array.isArray(value) ? value : [];
       items.forEach((item, i) => {
@@ -730,11 +684,29 @@ class TestEditor extends HTMLElement {
     const required = field.schema.required || [];
     const shown = [];
     const hidden = [];
-    for (const [k, raw] of Object.entries(field.schema.properties || {})) {
+    // An object that takes exactly one of several keys: a Type switch, then that key's field first.
+    const types = field.oneOf || [];
+    const type = types.find((k) => k in obj) ?? types[0];
+    if (types.length) {
+      const radios = types.map((k) => {
+        const id = nextId();
+        const change = () => {
+          const value = obj[type] ?? initialFor(fieldFor(schemas, field.schema.properties[k], field.file));
+          const next = { [k]: value, ...Object.fromEntries(Object.entries(obj).filter(([o]) => !types.includes(o))) };
+          setAt(ctx.step, path, next);
+          this.#restructured();
+        };
+        return h("span", {}, h("input", { id, type: "radio", name: `${path}#type`, checked: k === type, onchange: change }), h("label", { for: id }, k));
+      });
+      shown.push(h("div", { class: "switch", role: "radiogroup", "aria-label": "Type" }, h("span", { class: "help", "aria-hidden": "true" }, "Type"), radios));
+    }
+    const props = Object.entries(field.schema.properties || {}).filter(([k]) => !types.includes(k) || k === type);
+    if (type) props.sort(([a], [b]) => (b === type) - (a === type));
+    for (const [k, raw] of props) {
       const f = fieldFor(schemas, raw, field.file);
       if (f.schema.readOnly) continue;
       const present = k in obj;
-      const isRequired = required.includes(k);
+      const isRequired = required.includes(k) || k === type;
       const always = depth === 0 && SCALARS.has(f.kind);
       if (present || isRequired || always) shown.push(this.#field(ctx, f, join(path, k), { name: k, required: isRequired, depth: depth + 1, removable: present && !isRequired && !always }));
       else hidden.push([k, f]);
@@ -782,4 +754,126 @@ class TestEditor extends HTMLElement {
   }
 }
 
+/**
+ * <dd-action-picker>: categories of actions, search, and one button for the
+ * choice (ADR 01282). `<dd-test-editor>` opens it for + Add a step, and the
+ * Recorder's element panel for More actions.
+ */
+class ActionPicker extends HTMLElement {
+  #dialog = h("dialog", { class: "picker", "aria-labelledby": "dd-picker-title" });
+
+  constructor() {
+    super();
+    this.attachShadow({ mode: "open" }).append(h("style", {}, PICKER_CSS), this.#dialog);
+  }
+
+  get isOpen() {
+    return this.#dialog.open;
+  }
+
+  close() {
+    this.#dialog.close();
+  }
+
+  /**
+   * Opens the picker. `groups` are `{ name, actions }`, each action
+   * `{ id?, name, key, desc, disabled? }`; a disabled action shows `desc` as its reason.
+   * `search(q)` lists the matches, by default every action whose name, key, or
+   * description holds `q`. `note(a)`, `describe(a)`, and `go(a)` word an action's
+   * note, the footer's line, and its button. `onGo(a)` runs after the picker closes.
+   */
+  open({ title, groups, search, placeholder = "Search actions", note = () => null, describe = (a) => `${a.name}.`, go = () => "Choose", onGo }) {
+    const dialog = this.#dialog;
+    search ??= (q) => {
+      const words = q.trim().toLowerCase();
+      return [...new Set(groups.flatMap((g) => g.actions))].filter((a) => `${a.name} ${a.key} ${a.desc}`.toLowerCase().includes(words));
+    };
+    let cat = groups[0];
+    let q = "";
+    let choice = null;
+    const input = h("input", {
+      type: "search",
+      "aria-label": "Search actions",
+      placeholder,
+      autofocus: true,
+      oninput: (e) => {
+        q = e.target.value.trim();
+        drawList();
+      },
+    });
+    const catButtons = groups.map((g) =>
+      h(
+        "button",
+        {
+          type: "button",
+          onclick: () => {
+            cat = g;
+            q = input.value = "";
+            drawList();
+          },
+        },
+        h("span", { class: "cat" }, g.name),
+        h("span", { class: "count" }, String(g.actions.length))
+      )
+    );
+    const actions = h("div", { class: "actions" });
+    const choiceText = h("span", { class: "choice", "aria-live": "polite" });
+    const button = h("button", {
+      type: "button",
+      class: "go",
+      onclick: () => {
+        dialog.close();
+        onGo(choice);
+      },
+    });
+    const drawFooter = () => {
+      choiceText.textContent = choice ? describe(choice) : "Choose an action.";
+      button.textContent = choice ? go(choice) : go(null) ?? "Choose";
+      button.disabled = !choice;
+    };
+    const drawList = () => {
+      catButtons.forEach((b, i) => b.setAttribute("aria-pressed", String(!q && groups[i] === cat)));
+      const list = q ? search(q) : cat.actions;
+      actions.replaceChildren(
+        h("h3", {}, q ? `Results for “${q}”` : cat.name),
+        ...(list.length ? [] : [h("p", { class: "none" }, "No action matches. Try another word, like click, check, or wait.")]),
+        ...list.map((a) => {
+          const n = note(a);
+          return h(
+            "button",
+            {
+              type: "button",
+              "data-id": a.id ?? a.key,
+              disabled: !!a.disabled,
+              "aria-pressed": String(a === choice),
+              onclick: (e) => {
+                choice = a;
+                for (const b of actions.querySelectorAll("button")) b.setAttribute("aria-pressed", String(b === e.currentTarget));
+                drawFooter();
+              },
+            },
+            h("span", { class: "head" }, h("span", { class: "name" }, a.name), h("code", {}, a.key)),
+            h("span", { class: "what" }, a.desc),
+            n && h("span", { class: "note" }, n)
+          );
+        })
+      );
+    };
+    dialog.replaceChildren(
+      h(
+        "header",
+        {},
+        h("div", { class: "title" }, h("h2", { id: "dd-picker-title" }, title), h("button", { type: "button", class: "close", "aria-label": "Close", onclick: () => dialog.close() }, "✕")),
+        input
+      ),
+      h("div", { class: "pane" }, h("nav", { class: "cats", "aria-label": "Categories" }, catButtons), actions),
+      h("footer", {}, choiceText, button)
+    );
+    drawList();
+    drawFooter();
+    dialog.showModal();
+  }
+}
+
+if (!customElements.get("dd-action-picker")) customElements.define("dd-action-picker", ActionPicker);
 if (!customElements.get("dd-test-editor")) customElements.define("dd-test-editor", TestEditor);

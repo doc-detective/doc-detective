@@ -228,7 +228,7 @@ describe("test editor end to end", function () {
       );
     const panel = () =>
       inEditor((el, root) => {
-        const d = root.querySelector("dialog.picker");
+        const d = root.querySelector("dd-action-picker").shadowRoot.querySelector("dialog.picker");
         return {
           open: d.open,
           heading: d.querySelector(".actions h3").textContent,
@@ -239,12 +239,12 @@ describe("test editor end to end", function () {
         };
       });
     const choose = (name) =>
-      inEditor((el, root, [name]) => [...root.querySelectorAll("dialog.picker .actions button")].find((b) => b.querySelector(".name").textContent === name).click(), name);
+      inEditor((el, root, [name]) => [...root.querySelector("dd-action-picker").shadowRoot.querySelectorAll("dialog.picker .actions button")].find((b) => b.querySelector(".name").textContent === name).click(), name);
     const category = (name) =>
-      inEditor((el, root, [name]) => [...root.querySelectorAll("dialog.picker .cats button")].find((b) => b.querySelector(".cat").textContent === name).click(), name);
+      inEditor((el, root, [name]) => [...root.querySelector("dd-action-picker").shadowRoot.querySelectorAll("dialog.picker .cats button")].find((b) => b.querySelector(".cat").textContent === name).click(), name);
     const search = (q) =>
       inEditor((el, root, [q]) => {
-        const input = root.querySelector("dialog.picker input[type=search]");
+        const input = root.querySelector("dd-action-picker").shadowRoot.querySelector("dialog.picker input[type=search]");
         input.value = q;
         input.dispatchEvent(new Event("input"));
       }, q);
@@ -255,7 +255,7 @@ describe("test editor end to end", function () {
       // + Add a step opens the panel on Suggested, with every category and its count.
       const opened = await inEditor((el, root) => {
         root.querySelector("button.add-step").click();
-        const d = root.querySelector("dialog.picker");
+        const d = root.querySelector("dd-action-picker").shadowRoot.querySelector("dialog.picker");
         return {
           cats: [...d.querySelectorAll(".cats button")].map((b) => `${b.querySelector(".cat").textContent} ${b.querySelector(".count").textContent}`),
           pressed: d.querySelector(".cats [aria-pressed=true] .cat").textContent,
@@ -289,9 +289,9 @@ describe("test editor end to end", function () {
       await category("Page");
       await choose("Go to a page");
       assert.deepEqual((await panel()).choice, "Go to a page: you set its options in the new step.");
-      await inEditor((el, root) => root.querySelector("dialog.picker .go").click());
+      await inEditor((el, root) => root.querySelector("dd-action-picker").shadowRoot.querySelector("dialog.picker .go").click());
       const added = await inEditor((el, root) => ({
-        open: root.querySelector("dialog.picker").open,
+        open: root.querySelector("dd-action-picker").shadowRoot.querySelector("dialog.picker").open,
         step: el.spec.tests[0].steps[0],
         expanded: root.querySelector(".summary").getAttribute("aria-expanded"),
       }));
@@ -304,7 +304,7 @@ describe("test editor end to end", function () {
       await choose("Click");
       assert.deepEqual((await panel()).choice, "Click: pick the element on the page next.");
       assert.deepEqual((await panel()).go, ["Pick element", false]);
-      await inEditor((el, root) => root.querySelector("dialog.picker .go").click());
+      await inEditor((el, root) => root.querySelector("dd-action-picker").shadowRoot.querySelector("dialog.picker .go").click());
       await runner.waitUntil(() => inEditor((el) => !!el.spec.tests[0].steps[1]?.click?.elementTestId));
       assert.equal(await runner.execute(() => window.picked), "/tests/0/steps/1/click");
       assert.deepEqual(await inEditor((el) => el.spec.tests[0].steps[1]), { click: { elementTestId: "save" } });
@@ -313,19 +313,71 @@ describe("test editor end to end", function () {
       await inEditor((el, root) => { el.removeAttribute("pick"); root.querySelector("button.add-step").click(); });
       await choose("Click");
       assert.deepEqual((await panel()).go, ["Add step", false]);
-      assert.equal(await inEditor((el, root) => root.querySelector("dialog.picker .note")), null);
-      await inEditor((el, root) => root.querySelector("dialog.picker .go").click());
+      assert.equal(await inEditor((el, root) => root.querySelector("dd-action-picker").shadowRoot.querySelector("dialog.picker .note")), null);
+      await inEditor((el, root) => root.querySelector("dd-action-picker").shadowRoot.querySelector("dialog.picker .go").click());
       assert.equal(await inEditor((el) => el.spec.tests[0].steps.length), 3);
 
       // Escape and ✕ close the panel.
       await inEditor((el, root) => root.querySelector("button.add-step").click());
       await runner.keys(["Escape"]);
       assert.equal((await panel()).open, false);
-      await inEditor((el, root) => { root.querySelector("button.add-step").click(); root.querySelector("dialog.picker button.close").click(); });
+      await inEditor((el, root) => { root.querySelector("button.add-step").click(); root.querySelector("dd-action-picker").shadowRoot.querySelector("dialog.picker button.close").click(); });
       assert.equal((await panel()).open, false);
       assert.equal(await inEditor((el) => el.spec.tests[0].steps.length), 3);
     } finally {
       await cleanup();
     }
   });
+
+  it("draws an annotate step's annotations as forms with a Type switch (ADR 01282)", async function () {
+    const { runner, cleanup } = await getRunner({ headless: true });
+    const inEditor = (fn, ...args) =>
+      runner.execute(
+        (src, args) => new Function("el", "root", "args", `return (${src})(el, root, args)`)(document.querySelector("dd-test-editor"), document.querySelector("dd-test-editor").shadowRoot, args),
+        fn.toString(),
+        args
+      );
+    const form = () =>
+      inEditor((el, root) => {
+        const box = root.querySelector("fieldset[data-path='/annotate/add/0']");
+        return {
+          json: !!root.querySelector("textarea[data-path^='/annotate']"),
+          types: [...box.querySelectorAll(":scope > .switch[aria-label='Type'] input")].map((r) => [r.nextSibling.textContent, r.checked]),
+          fields: [...box.querySelectorAll(":scope > fieldset > legend > code, :scope > .field label > code")].map((c) => c.textContent),
+          adds: [...box.querySelectorAll(":scope > select option")].map((o) => o.value).filter(Boolean),
+        };
+      });
+    try {
+      await runner.url(`${base}/`);
+      await runner.waitUntil(() => runner.execute(() => !!customElements.get("dd-test-editor") && !!window.describeStep));
+      await inEditor((el, root) => {
+        el.spec = { tests: [{ steps: [{ annotate: { add: [{ outline: "#save" }] } }] }] };
+        root.querySelector(".summary").click();
+      });
+      // One box per annotation, its type as a switch, and no JSON box.
+      const before = await form();
+      assert.equal(before.json, false);
+      assert.deepEqual(before.types, [["outline", true], ["arrow", false], ["badge", false], ["callout", false], ["blur", false], ["text", false]]);
+      assert.equal(before.fields[0], "outline");
+      assert.equal(before.adds.some((k) => ["arrow", "badge", "callout", "blur", "text"].includes(k)), false);
+      assert.equal(before.adds.includes("label"), true);
+
+      // Switching the type keeps the target.
+      await inEditor((el, root) => {
+        const radio = [...root.querySelectorAll(".switch[aria-label='Type'] input")].find((r) => r.nextSibling.textContent === "callout");
+        radio.click();
+      });
+      assert.deepEqual(await inEditor((el) => el.spec.tests[0].steps[0]), { annotate: { add: [{ callout: "#save" }] } });
+      assert.equal((await form()).fields[0], "callout");
+
+      // + Add an item adds an annotation that starts as an outline; ✕ removes one.
+      await inEditor((el, root) => root.querySelector("fieldset[data-path='/annotate/add'] > .add-item").click());
+      assert.deepEqual(await inEditor((el) => el.spec.tests[0].steps[0].annotate.add), [{ callout: "#save" }, { outline: "" }]);
+      await inEditor((el, root) => root.querySelector("fieldset[data-path='/annotate/add/0'] > legend .remove").click());
+      assert.deepEqual(await inEditor((el) => el.spec.tests[0].steps[0].annotate.add), [{ outline: "" }]);
+    } finally {
+      await cleanup();
+    }
+  });
 });
+

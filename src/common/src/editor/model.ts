@@ -5,7 +5,7 @@
 /** Source schemas by key, such as `dragAndDrop_v3`, with their `$ref`s intact. */
 export type Schemas = Record<string, any>;
 
-export type FieldKind = "string" | "number" | "boolean" | "enum" | "object" | "map" | "list" | "variants" | "json";
+export type FieldKind = "string" | "number" | "boolean" | "enum" | "object" | "objects" | "map" | "list" | "variants" | "json";
 
 export interface Field {
   kind: FieldKind;
@@ -15,6 +15,8 @@ export interface Field {
   file: string;
   /** For `variants`: one field per form the value can take. */
   options?: (Field & { label: string })[];
+  /** For `object`: keys the value holds exactly one of, such as an annotation's type. */
+  oneOf?: string[];
 }
 
 export interface EditorError {
@@ -30,6 +32,7 @@ const TYPE_LABELS: Record<string, string> = {
   boolean: "Yes or no",
   list: "List",
   object: "Fields",
+  objects: "List",
   map: "Fields",
   json: "JSON",
 };
@@ -50,16 +53,32 @@ function deref(schemas: Schemas, schema: any, file: string): { schema: any; file
 }
 
 const shapes = (s: any) => s && ("type" in s || "properties" in s || "enum" in s || "const" in s || "anyOf" in s || "oneOf" in s || "allOf" in s);
+const requiresOneKey = (b: any) => b && Array.isArray(b.required) && b.required.length === 1 && Object.keys(b).every((k) => k === "type" || k === "required");
+/** An object schema that only requires keys: `required`, or a union of branches that each require one. */
+const isGuard = (s: any) =>
+  !!s &&
+  (s.type === undefined || s.type === "object") &&
+  ("required" in s || "anyOf" in s || "oneOf" in s) &&
+  Object.keys(s).every((k) => ["type", "title", "description", "$comment", "required", "anyOf", "oneOf"].includes(k)) &&
+  [...(s.anyOf || []), ...(s.oneOf || [])].every(requiresOneKey);
 
 /** Describes how the editor draws a value with this schema. */
 export function fieldFor(schemas: Schemas, raw: any, file: string): Field {
   let { schema, file: at } = deref(schemas, raw, file);
-  // An allOf of guards (`not`, `if`) around one shape draws as that shape.
+  // An allOf of guards (`not`, `if`, required keys) around one shape draws as
+  // that shape, with the guards' required keys, and a one-of-these-keys guard as `oneOf`.
   if (schema.allOf && !("type" in schema || "anyOf" in schema || "oneOf" in schema || "properties" in schema)) {
-    const parts = schema.allOf.map((p: any) => deref(schemas, p, at)).filter((p: any) => shapes(p.schema));
+    const all = schema.allOf.map((p: any) => deref(schemas, p, at));
+    const guards = all.filter((p: any) => isGuard(p.schema));
+    const parts = all.filter((p: any) => shapes(p.schema) && !guards.includes(p));
     if (parts.length === 1) {
       const { allOf, ...outer } = schema;
-      return fieldFor(schemas, { ...parts[0].schema, ...outer }, parts[0].file);
+      const f = fieldFor(schemas, { ...parts[0].schema, ...outer }, parts[0].file);
+      for (const { schema: g } of guards) {
+        if (g.required) f.schema = { ...f.schema, required: [...(f.schema.required || []), ...g.required] };
+        if (g.oneOf) f.oneOf = g.oneOf.map((b: any) => b.required[0]);
+      }
+      return f;
     }
   }
   const union = schema.anyOf || schema.oneOf;
@@ -84,6 +103,7 @@ function kindOf(schemas: Schemas, s: any, file: string): FieldKind {
   if (s.type === "integer" || s.type === "number") return "number";
   if (s.type === "boolean") return "boolean";
   if (s.type === "array" && s.items && deref(schemas, s.items, file).schema.type === "string") return "list";
+  if (s.type === "array" && s.items && fieldFor(schemas, s.items, file).kind === "object") return "objects";
   if (s.properties && (s.type === "object" || !s.type)) return "object";
   if (s.type === "object" && s.additionalProperties && typeof s.additionalProperties === "object") return "map";
   return "json";
@@ -108,7 +128,7 @@ export function commonOptions(schemas: Schemas): [string, Field][] {
 export function variantIndex(field: Field, value: any): number {
   const fits = (kind: FieldKind) =>
     kind === "json" ||
-    (kind === "list" ? Array.isArray(value)
+    (kind === "list" || kind === "objects" ? Array.isArray(value)
       : kind === "object" || kind === "map" ? !!value && typeof value === "object" && !Array.isArray(value)
       : kind === "enum" || kind === "string" ? typeof value === "string"
       : typeof value === kind);
