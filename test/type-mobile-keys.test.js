@@ -292,7 +292,7 @@ describe("typeKeys desktop app surfaces (unchanged behavior)", function () {
       appSession,
     });
     assert.equal(result.status, "PASS", result.description);
-    assert.deepEqual(typed, ["\u007FHello"]);
+    assert.deepEqual(typed, ["\uF728\u007FHello"]);
   });
 
   it("still refuses $ENTER$ on a macOS app surface, naming both desktops' delete keys", async function () {

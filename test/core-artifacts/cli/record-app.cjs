@@ -169,6 +169,8 @@ const cases = {
   },
   // iOS: record Settings on a simulator while cli/record-app-act.swift taps its first row, then replay.
   async ios() {
+    // DD_FIXTURES_IOS_DEVICE must be an iPhone with a 393 by 852 point screen, such as an
+    // iPhone 16 or iPhone 15: the tap below is in those points.
     const device = process.env.DD_FIXTURES_IOS_DEVICE || "iPhone 16";
     const session = startRecording(["--app", "com.apple.Preferences", "--platform", "ios", "--device", device]);
     try {

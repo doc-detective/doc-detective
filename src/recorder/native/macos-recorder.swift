@@ -448,6 +448,8 @@ func startApp(_ app: String) {
             observers[p] = nil
             targetPids.remove(p)
             if others.isEmpty {
+                // Flush typing a missed notification left unreported, as stop() does.
+                catchUp()
                 emit(["event": "closed"])
                 exit(0)
             }

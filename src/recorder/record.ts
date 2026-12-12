@@ -160,7 +160,9 @@ const defaultDeps = (): RecordDeps => ({
           startHelper: (helperTarget, onRaw) => startMacosCapture({ binary, target: helperTarget, onEvent: onRaw as any }),
         });
       }
-      const capture = startMacosCapture({ binary, target: { app: target.app ?? "" }, onEvent: onEvent as any });
+      // The engine gives every macOS surface its app; without one the helper couldn't find it.
+      if (!target.app) throw new Error("Couldn't start the app recorder: the surface has no bundle id or `.app` path.");
+      const capture = startMacosCapture({ binary, target: { app: target.app }, onEvent: onEvent as any });
       await capture.ready;
       return capture;
     }
