@@ -469,7 +469,7 @@ jobs:
       # fixtures assert outcomes, not trends, so no leg saves results to the
       # Actions cache.
       - name: Run ${{ matrix.bundle.name }} fixtures
-        uses: doc-detective/github-action@ece449ffbad0c7e52f77d8fadbb67e785c1a0ac9 # v2.5.0
+        uses: doc-detective/github-action@70942c9b87e690881b28b7ec6d970de81faf8e3d # v2.3.0
         # The general matrix only asserts the SKIP paths. Disable the android
         # lazy-install here so no general leg ever triggers a multi-GB SDK
         # download, and turn OFF the action's KVM setup (`android: false`) — the
@@ -589,7 +589,7 @@ jobs:
         run: npm link --no-audit --no-fund
 
       - name: Merge ${{ matrix.bundle.name }} shards
-        uses: doc-detective/github-action@ece449ffbad0c7e52f77d8fadbb67e785c1a0ac9 # v2.5.0
+        uses: doc-detective/github-action@70942c9b87e690881b28b7ec6d970de81faf8e3d # v2.3.0
         with:
           version: ''
           working_directory: .
@@ -906,7 +906,7 @@ jobs:
       - name: Run apps-android via the action (auto-KVM + lazy bootstrap)
         id: android-action
         continue-on-error: true
-        uses: doc-detective/github-action@55ba39bc460e809c279179421fb26a8c76fc2539 # v2.2.0
+        uses: doc-detective/github-action@70942c9b87e690881b28b7ec6d970de81faf8e3d # v2.3.0
         with:
           version: ''
           working_directory: .
@@ -917,7 +917,7 @@ jobs:
 
       - name: Retry apps-android via the action
         if: steps.android-action.outcome == 'failure'
-        uses: doc-detective/github-action@55ba39bc460e809c279179421fb26a8c76fc2539 # v2.2.0
+        uses: doc-detective/github-action@70942c9b87e690881b28b7ec6d970de81faf8e3d # v2.3.0
         with:
           version: ''
           working_directory: .
