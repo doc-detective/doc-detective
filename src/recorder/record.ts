@@ -40,12 +40,18 @@ export interface NativeCapture {
 }
 
 interface RecordDeps {
-  getRunner: (options: any) => Promise<{ runner: any; cleanup: () => Promise<void> }>;
+  // The real runner also returns the core's runStep, for the Recorder window's Try it (ADR 01282).
+  getRunner: (options: any) => Promise<{ runner: any; cleanup: () => Promise<void>; runStep?: (args: any) => Promise<any> }>;
   waitForStop: (signal: AbortSignal) => Promise<void>;
   interactive: boolean;
   select?: (steps: any[]) => Promise<any[]>;
   replay?: (file: string, options: { json: boolean }) => Promise<number>;
-  startEditor: (options: { output: string; inspect?: any; recording?: boolean }) => Promise<EditorServer>;
+  startEditor: (options: {
+    output: string;
+    inspect?: any;
+    recording?: boolean;
+    run?: (step: any) => Promise<{ ok: boolean; message?: string }>;
+  }) => Promise<EditorServer>;
   // Result on stdout; progress and errors on stderr.
   log: (message: string) => void;
   diag: (message: string) => void;
@@ -194,7 +200,7 @@ const NO_WINDOW = "Couldn't open the Recorder window, so review the steps here w
 type Recorded = { spec: any; reviewed: boolean };
 
 async function recordPage(args: RecordArgv & { url: string }, output: string, deps: RecordDeps): Promise<Recorded> {
-  const { runner, cleanup } = await deps.getRunner({ headless: false });
+  const { runner, cleanup, runStep } = await deps.getRunner({ headless: false });
   const events: any[] = [];
   const stopReader = new AbortController();
   const useEditor = args.editor !== false && deps.interactive && !args.yes && !!deps.startEditor;
@@ -207,7 +213,10 @@ async function recordPage(args: RecordArgv & { url: string }, output: string, de
     // Only the page's window records: the Recorder window opens in the same session.
     const pageContext: string | undefined = await runner.getWindowHandle?.().catch(() => undefined);
     const channel = await preloadRecorder(runner, (event) => sent.push(event), pageContext);
+    // While the Recorder window runs a step, what the step does on the page isn't recorded.
+    let muted = false;
     const take = (batch: any[]) => {
+      if (muted) return;
       events.push(...batch);
       editor?.addEvents(batch);
     };
@@ -218,13 +227,41 @@ async function recordPage(args: RecordArgv & { url: string }, output: string, de
       take(await checkLocators(runner, batch).catch(() => batch));
       take(await drainPage(runner));
     };
+    // Try it and Run and add (ADR 01282): run one step on the page with the runner's own runStep.
+    const run = async (step: any): Promise<{ ok: boolean; message?: string }> => {
+      const [{ validate }, { toEditorErrors }, { getEnvironment }] = await Promise.all([
+        import("../common/src/validate.js"),
+        import("../common/src/editor/model.js"),
+        import("../core/config.js"),
+      ]);
+      const checked = validate({ schemaKey: "step_v3", object: step, structuredErrors: true });
+      if (!checked.valid) {
+        const [first] = toEditorErrors(checked.errorObjects || []);
+        return { ok: false, message: `Couldn't run the step: it isn't valid. ${first ? first.message : "It doesn't match the step schema."}` };
+      }
+      // What the user did before the run stays recorded.
+      await collect().catch(() => {});
+      muted = true;
+      try {
+        const result = await runStep!({ config: { environment: getEnvironment() }, context: { platform: ({ win32: "windows", darwin: "mac" } as any)[process.platform] ?? process.platform }, step: checked.object, driver: runner });
+        if (result?.status === "PASS" || result?.status === "WARNING") return { ok: true };
+        return { ok: false, message: `Couldn't run the step. ${String(result?.description || "It failed").trim().replace(/\.?$/, ".")}` };
+      } catch (error: any) {
+        return { ok: false, message: `Couldn't run the step: ${String(error?.message || "the runner stopped").replace(/\.?$/, ".")}` };
+      } finally {
+        // ponytail: an event the step causes that arrives after this drain (a slow
+        // page's late BiDi event) is recorded, and a user's click during the run is dropped.
+        await collect().catch(() => {});
+        muted = false;
+      }
+    };
     const LAST_STEPS =
       "Couldn't collect the last steps: the page didn't answer. The saved test may be missing them.";
     await runner.url(args.url);
     let page: string | undefined;
     if (useEditor) {
       try {
-        editor = await deps.startEditor({ output });
+        editor = await deps.startEditor({ output, ...(runStep ? { run } : {}) });
         page = await openRecorderWindow(runner, editor.url);
       } catch {
         await editor?.close();

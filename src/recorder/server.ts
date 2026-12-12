@@ -54,12 +54,15 @@ export async function startEditorServer({
   output,
   inspect,
   recording,
+  run,
 }: {
   output: string;
   // The inspector's session (ADR 01271), answering `/api/inspect`.
   inspect?: { handle(request: any): Promise<any>; surfaces(): any[] };
   // `record --app` (ADR 01272): the inspect session, plus recorded events.
   recording?: boolean;
+  // `record <url>` (ADR 01282): runs one step on the page for Try it and Run and add.
+  run?: (step: any) => Promise<{ ok: boolean; message?: string }>;
 }): Promise<EditorServer> {
   const token = crypto.randomBytes(24).toString("hex");
   const tokenBuf = Buffer.from(token);
@@ -152,9 +155,12 @@ export async function startEditorServer({
           200,
           inspect
             ? { mode: "inspect", ...since, pick, output, recording: !!recording && live, surfaces: inspect.surfaces() }
-            : { mode: "record", ...since, pick, output, recording: live }
+            : { mode: "record", ...since, pick, output, recording: live, run: !!run }
         );
       }
+      case "/api/run":
+        if (!run || req.method !== "POST") break;
+        return send(res, 200, await run(body?.step));
       case "/api/screenshot": {
         if (!inspect) break;
         const shot = await inspect.handle({ op: "screenshot", surface: searchParams.get("surface") ?? undefined });

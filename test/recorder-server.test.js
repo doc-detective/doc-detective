@@ -166,6 +166,31 @@ describe("recorder editor server", function () {
     assert.equal(res.status, 404);
   });
 
+  it("runs a step through the recording's `run`, and says so in state (ADR 01282)", async function () {
+    // Without `run`, as in the extension, there's nothing to run steps with.
+    assert.equal((await (await api("/api/state")).json()).run, false);
+    assert.equal((await api("/api/run", { body: { step: { find: "Go" } } })).status, 404);
+    const ran = [];
+    const server = await startEditorServer({
+      output: "/work/recording.spec.json",
+      run: async (step) => (ran.push(step), step.find === "Go" ? { ok: true } : { ok: false, message: "Couldn't run the step. Couldn't find element `Nope`." }),
+    });
+    try {
+      const call = (p, body) =>
+        fetch(new URL(p, server.url), {
+          method: body === undefined ? "GET" : "POST",
+          headers: { "x-dd-token": server.token, "content-type": "application/json" },
+          body: body === undefined ? undefined : JSON.stringify(body),
+        }).then((r) => r.json());
+      assert.equal((await call("/api/state")).run, true);
+      assert.deepEqual(await call("/api/run", { step: { find: "Go" } }), { ok: true });
+      assert.deepEqual(await call("/api/run", { step: { find: "Nope" } }), { ok: false, message: "Couldn't run the step. Couldn't find element `Nope`." });
+      assert.deepEqual(ran, [{ find: "Go" }, { find: "Nope" }]);
+    } finally {
+      await server.close();
+    }
+  });
+
   it("forwards `/api/inspect` requests to the inspect session, with the token", async function () {
     const requests = [];
     const inspect = { handle: async (r) => (requests.push(r), { ok: true, result: { op: r.op } }) };
