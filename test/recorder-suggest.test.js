@@ -80,10 +80,21 @@ describe("recorder inspector suggestions", function () {
     assert.deepEqual(ids(actionsFor(button, { elementTestId: "save" })), [
       ["Check", ["find", "findText", "findAttribute", "findWait"]],
       ["Act on it", ["click", "rightClick", "hold", "dragAndDrop", "scrollTo", "swipe", "type", "upload"]],
-      ["Capture for the docs", ["screenshot", "screenshotPage", "outline", "callout", "blur", "record", "stopRecord"]],
+      ["Capture for the docs", ["screenshot", "screenshotPage", "outline", "arrow", "badge", "callout", "text", "blur", "record", "stopRecord"]],
       ["Page and session", ["goTo", "checkLink", "saveState", "loadState", "saveCookie", "loadCookie", "mockRequest", "runBrowserScript"]],
       ["Beyond the browser", ["runShell", "runCode", "httpRequest", "checkFile", "loadVariables", "includeSteps", "startSurface", "closeSurface", "wait"]],
     ]);
+  });
+
+  it("offers every annotation type for the element (ADR 01283)", function () {
+    const a = byId(actionsFor(button, { elementTestId: "save" }));
+    const L = { elementTestId: "save" };
+    assert.deepEqual(a.outline.step, { annotate: { add: [{ outline: L }] } });
+    assert.deepEqual(a.arrow.step, { annotate: { add: [{ arrow: L }] } });
+    assert.deepEqual(a.badge.step, { annotate: { add: [{ badge: L, label: "1" }] } });
+    assert.deepEqual(a.callout.step, { annotate: { add: [{ callout: L, label: "Save draft" }] } });
+    assert.deepEqual(a.text.step, { annotate: { add: [{ text: L, label: "Save draft" }] } });
+    assert.deepEqual(a.blur.step, { annotate: { add: [{ blur: L }] } });
   });
 
   it("builds element steps around the chosen locator", function () {
