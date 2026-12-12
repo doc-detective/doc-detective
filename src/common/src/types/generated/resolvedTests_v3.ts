@@ -17913,7 +17913,7 @@ export interface Config {
    */
   configPath?: string;
   /**
-   * Path(s) to test specifications and documentation source files. May be paths to specific files or to directories to scan for files.
+   * Path(s) to test specifications and documentation source files. May be paths to specific files or to directories to scan for files. An entry can be a glob pattern, such as `docs/** /*.md`.
    */
   input?: string | [string, ...string[]];
   /**
@@ -17945,13 +17945,17 @@ export interface Config {
    */
   related?: true | [string, ...string[]];
   /**
-   * Runs one slice of the specs, as `<index>/<total>`, for splitting a run across machines. Specs are sorted by `specId` and dealt out in turn, so each shard runs a different slice and all shards together run every spec once. `beforeAll` and `afterAll` run on every shard that gets specs. A shard that gets none runs neither.
+   * Runs one slice of the specs, as `<index>/<total>`, for splitting a run across machines. Specs are sorted by `specId` and dealt out in turn, so each shard runs a different slice and all shards together run every spec once. `beforeAll` and `afterAll` run on every shard that gets specs. A shard that gets none runs neither. Join the shards' results into one with `doc-detective merge`, which fails when a shard is missing.
    */
   shard?: string;
   /**
    * Regex patterns (case-insensitive) applied to each test's `testId`. If set, only tests whose `testId` matches at least one pattern are run. Equivalent to `--test` on the CLI. Each entry must contain at least one non-whitespace character.
    */
   testFilter?: string[];
+  /**
+   * Glob patterns for files and folders to leave out of `input`, `beforeAll`, and `afterAll`, even when they're listed directly. Patterns resolve like other paths in the config, per `relativePathBase`. An ignored folder isn't searched. `node_modules` and `.doc-detective` folders are always left out.
+   */
+  ignore?: string[];
   /**
    * If `true`, searches the `input`, `beforeAll`, and `afterAll` folders recursively for test specifications and source files.
    */
@@ -17976,7 +17980,7 @@ export interface Config {
     [k: string]: string;
   };
   /**
-   * Path(s) to test specifications to perform before those specified by `input`. Useful for setting up testing environments.
+   * Path(s) to test specifications to perform before those specified by `input`. Useful for setting up testing environments. An entry can be a glob pattern.
    */
   beforeAll?: string | string[];
   /**
@@ -17985,7 +17989,7 @@ export interface Config {
    */
   beforeAny?: string | string[];
   /**
-   * Path(s) to test specifications to perform after those specified by `input`. Useful for cleaning up testing environments.
+   * Path(s) to test specifications to perform after those specified by `input`. Useful for cleaning up testing environments. An entry can be a glob pattern.
    */
   afterAll?: string | string[];
   /**
