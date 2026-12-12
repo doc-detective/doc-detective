@@ -662,10 +662,10 @@ async function setConfig({
   if (typeof configPath === "string" && !/^https?:\/\//.test(configPath)) {
     Object.defineProperty(config, "_configFile", { value: path.resolve(configPath), configurable: true });
   }
-  // So does a change to the project `.env` the CLI loaded (ADR 01146).
-  const envFile = path.resolve(".env");
-  if (args?.envFile !== false && fs.existsSync(envFile)) {
-    Object.defineProperty(config, "_envFile", { value: envFile, configurable: true });
+  // So does a change to the project `.env` the CLI loads (ADR 01146), even
+  // deleting it, so the path counts whether or not the file is there.
+  if (args?.envFile !== false) {
+    Object.defineProperty(config, "_envFile", { value: path.resolve(".env"), configurable: true });
   }
 
   return config;

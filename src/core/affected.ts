@@ -97,7 +97,7 @@ export function parseLineRange(lines: unknown): Range | null {
 
 // Keys whose string value is a file a resolved spec reads. Resolution makes
 // them absolute; a URL or a relative value isn't tracked.
-const PATH_KEYS = new Set(["_specFile", "contentPath", "before", "after", "loadVariables", "descriptionPath", "screenshot", "bodyPath", "harPath"]);
+const PATH_KEYS = new Set(["_specFile", "contentPath", "before", "after", "loadVariables", "descriptionPath", "screenshot", "bodyPath", "harPath", "elementImage"]);
 
 // Every file a resolved spec reads (ADR 01283, behavior 4).
 export function specDependencies(spec: any): string[] {
@@ -110,7 +110,7 @@ export function specDependencies(spec: any): string[] {
     if (!node || typeof node !== "object") return;
     for (const [key, value] of Object.entries(node)) {
       if (PATH_KEYS.has(key)) add(value);
-      if ((key === "screenshot" || key === "includeSteps") && value && typeof value === "object") add((value as any).path);
+      if ((key === "screenshot" || key === "includeSteps" || key === "elementImage") && value && typeof value === "object") add((value as any).path);
       if (key === "location" && value && typeof value === "object") add((value as any).file);
       if (key === "includeSteps") add(value);
       // Every file an includeSteps chain read, stamped at detection.

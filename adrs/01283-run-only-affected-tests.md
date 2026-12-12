@@ -129,7 +129,8 @@ minutes. It can replace G later behind the same interface.
    * its `loadVariables` env files;
    * its OpenAPI `descriptionPath` files;
    * the `bodyPath` and `harPath` files its `mockRequest` steps serve;
-   * reference images that its screenshot steps compare against;
+   * reference images that its screenshot steps compare against, and `elementImage` files its
+     steps find elements by;
    * every file in its `includeSteps` chain, outer files as well as inner ones.
 
    Paths that are URLs, or that are built from variables at run time, aren't tracked. Steps that
@@ -152,7 +153,7 @@ minutes. It can replace G later behind the same interface.
 
 6. **Run everything instead.** Any of these makes the run select every spec, and say why:
    * the config file the run loaded is in the changed set, or the env file its `loadVariables`
-     names, or the project `.env` the CLI loaded;
+     names, or the project `.env` the CLI loads, including deleting it;
    * a `beforeAll` or `afterAll` spec is affected, through a file or a citation on its page,
      since setup reaches every test. An encrypted citation on a setup page counts as affected,
      as it does on a main page.

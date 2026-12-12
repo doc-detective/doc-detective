@@ -857,3 +857,35 @@ describe("affected: second review round (ADR 01283)", function () {
     }
   });
 });
+
+describe("affected: third review round (ADR 01283)", function () {
+  it("specDependencies includes elementImage files, in either form, but not base64", function () {
+    const spec = {
+      tests: [
+        {
+          steps: [
+            { find: { elementImage: abs("img/a.png") } },
+            { click: { elementImage: { path: abs("img/b.png") } } },
+            { find: { elementImage: { base64: "iVBORw0KGgo=" } } },
+          ],
+        },
+      ],
+    };
+    assert.deepEqual(specDependencies(spec).sort(), [abs("img/a.png"), abs("img/b.png")].sort());
+  });
+
+  it("setConfig records the project .env path even when it's gone, unless --no-env-file", async function () {
+    const dir = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), "dd-affected-noenv-")));
+    const cwd = process.cwd();
+    try {
+      process.chdir(dir);
+      const { setConfig } = await import("../dist/utils.js");
+      const { setArgs } = await import("../dist/cliOptions.js");
+      assert.equal((await setConfig({ configPath: null, args: setArgs(["node", "x"]) }))._envFile, path.join(dir, ".env"));
+      assert.equal((await setConfig({ configPath: null, args: setArgs(["node", "x", "--no-env-file"]) }))._envFile, undefined);
+    } finally {
+      process.chdir(cwd);
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
