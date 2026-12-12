@@ -216,7 +216,7 @@ These pages apply equally to UI and CLI/code/API tests; W3 is the CUJ anchor, no
 |---|---|---|---|
 | Track overview / start here (new) | P1 | ★ | |
 | CI/CD: GitHub Action recipe | P1, P3 | ★ | Its "Split a run across machines" section serves P3: `--shard` across a matrix (ADR 01275). Its "Run only the tests a pull request affects" section serves P1: `--changed` and `--related` (ADR 01283). |
-| CI/CD: Link tests to the code they cover (`docs/ci/citations`) | P1, W2 | ★ | Citations that let `--changed` select tests when the code they describe changes: where citations live, what to cite, finding uncited tests in `--changed` and `audit`, and rolling out PR runs with nightly full runs (ADR 01283). |
+| CI/CD: Link tests to the code they cover (`docs/ci/citations`) | P1, W2 | ★ | Citations let `--changed` select tests when the code they describe changes. Covers where citations live and what to cite. Also covers finding uncited tests in `--changed` and `audit`, and running PRs with `--changed` beside nightly full runs (ADR 01283). |
 | AI issue mentions | P1 | | Authored: `/docs/ci/issue-mentions`. The Action's `issue_mentions` and `issue_prompt` inputs (deprecated aliases `integrations` and `prompt`). Moved from `/docs/test-docs/integrations`, whose title collided with the config's `integrations` key. |
 | CI recipes: other platforms (new) | P1 | | Fills the GitHub-only gap. |
 | Run Doc Detective from a Cucumber suite | P1, D1 | | Authored: `/docs/ci/cucumber`. Calls `runTests()` from a cucumber-js step definition and a `BeforeAll` hook, and points to the CLI's `--reporters` for JUnit or HTML output. Inline tests run the sample in `test/core-artifacts/cucumber-recipe/`. |
