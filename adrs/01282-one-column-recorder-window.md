@@ -133,8 +133,12 @@ A pick opens a panel over the steps, in place of the Inspect tab:
   Add a callout (`callout`), Label it (`text`), and Blur it (`blur`). Actions that don't fit the element stay listed,
   disabled, with their reason. Its button is **Choose**: the picker closes, and the choice shows
   as a pressed chip before **More actions…**.
-- **Adds step N**, with the step as one line of JSON. Then **Try it**, which runs the step without
-  adding it, and **Run and add**, which runs it and adds it if it passes. A failed run shows the
+- **Adds step N**, with the step as one line of JSON. Under it, the step's options in
+  `<dd-step-form>`: the same **Fields** and **JSON** tabs, fields, **More options**, and errors
+  that an open step shows in `<dd-test-editor>`, for this one step. It starts from the chosen
+  action with the selected locator, and choosing another action or locator starts it over. Then
+  **Try it**, which runs the step as edited without adding it, and **Run and add**, which runs it
+  and adds it if it passes. Both stay disabled while the step has errors. A failed run shows the
   runner's message in the footer, and adds nothing.
 - On an app, the panel opens with the surface's screenshot and element tree above **Find it by**,
   as the Inspect tab showed them. Clicking the screenshot or a tree row picks.
