@@ -48,6 +48,24 @@ describe("detectTests glob inputs and ignore (ADR 01277)", function () {
     ]);
   });
 
+  it("keeps a file a folder pattern's `/**` would name without the suffix", async function () {
+    write("docs", "a.spec.json");
+    const got = await run({ input: [glob("docs", "*.spec.json")], ignore: [glob("docs", "a.spec.json", "**")] });
+    assert.deepEqual(got, [["docs/a.spec.json", "main"]]);
+  });
+
+  it("doesn't read a folder's bare name as a path under cwd", async function () {
+    write("docs", "sub", "c.spec.json");
+    const cwd = process.cwd();
+    process.chdir(tmp);
+    try {
+      const got = await run({ input: [glob("docs", "**", "*.spec.json")], ignore: [glob("sub", "**")] });
+      assert.deepEqual(got, [["docs/sub/c.spec.json", "main"]]);
+    } finally {
+      process.chdir(cwd);
+    }
+  });
+
   it("accepts a pattern with \\ separators", async function () {
     write("docs", "a.spec.json");
     const got = await run({ input: [path.join(tmp, "docs", "*.spec.json")] });
