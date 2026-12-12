@@ -1,7 +1,7 @@
 ---
 title: Run in CI with the GitHub Action
 sidebar-title: GitHub Action
-description: Add the Doc Detective GitHub Action to a workflow, gate pull requests on the results, comment the results on pull requests, and open PRs or issues automatically.
+description: Add the Doc Detective GitHub Action to a workflow, gate pull requests on the results, comment the results on pull requests, open PRs or issues automatically, and split a run across machines.
 ---
 
 The [Doc Detective GitHub Action](https://github.com/doc-detective/github-action) runs your tests inside a GitHub Actions workflow. It's the recommended way to run Doc Detective in CI. It installs Doc Detective for you, caches it between runs, and fails the job when tests fail. It can also comment the results on a pull request, and open a pull request or file an issue when a run finds a problem. This guide covers adding the action to a workflow, failing the build on test failures, and wiring up the comment, pull request, and issue features.
@@ -299,7 +299,7 @@ GitHub discards the checkout when the job ends. To keep the reports, upload them
 
 ## Split a run across machines
 
-[`concurrentRunners`](/reference/schemas/config) runs tests side by side on one machine. When one machine isn't enough, split the run into shards. Each job in a matrix runs one slice of the specs with `--shard <index>/<total>`, and together the jobs run every spec once.
+[`concurrentRunners`](/reference/schemas/config) runs tests side by side on one machine. When one machine isn't enough, split the run into shards. Each job in a matrix runs one slice of the specs with `--shard <index>/<total>`, and together the jobs run every spec once. `--shard` and `merge` need Doc Detective 5.14.0 or later. Earlier versions reject `--shard` as an unknown option.
 
 ```yaml title=".github/workflows/doc-detective.yml"
 jobs:
@@ -357,7 +357,7 @@ Every shard job can pass while a shard is missing, for example when a job crashe
 
 `--fail-on new` needs a comparison in every shard's results. Each shard job must compare against the same earlier run. Pass `--compare-to <path>`, or rely on the default `previous` when every shard machine has that earlier run folder. `merge` combines the shards' comparisons into one. If the shards compared against different runs, or some didn't compare, the merged result has no comparison. A warning says so.
 
-Pass `merge` a folder rather than `results/*.json`. Windows shells don't expand the glob, and a folder works everywhere. See [`merge`](/reference/cli#merge) in the CLI reference.
+Pass `merge` a folder rather than `results/*.json`. Windows shells don't expand the glob, and a folder works everywhere. See [`merge`](/reference/reference/cli#merge) in the CLI reference.
 
 ## Tests are code
 
