@@ -17,8 +17,12 @@ describe("Recorder page end to end", function () {
     ({ getRunner } = await import("../dist/core/index.js"));
   });
 
-  it("shows recorded steps, inspects a pick, adds a step, and saves", async function () {
-    const editor = await startEditorServer({ output: "/work/recording.spec.json" });
+  it("records in one column, picks into the element panel, runs and adds a step, and saves (ADR 01282)", async function () {
+    const ran = [];
+    const editor = await startEditorServer({
+      output: "/work/recording.spec.json",
+      run: async (step) => (ran.push(step), step.find ? { ok: false, message: "Couldn't run the step. Couldn't find element `save`." } : { ok: true }),
+    });
     const { runner, cleanup } = await getRunner({ headless: true });
     const shadow = (fn) =>
       runner.execute(
@@ -26,68 +30,164 @@ describe("Recorder page end to end", function () {
         fn.toString()
       );
     const summaries = () => shadow((el, root) => [...root.querySelectorAll(".summary")].map((s) => s.textContent));
+    const text = async (sel) => (await runner.$(sel)).getText();
+    const shown = (sel) =>
+      runner.execute((s) => {
+        const el = document.querySelector(s);
+        return !!el && !el.closest("[hidden]") && el.getClientRects().length > 0;
+      }, sel);
+    const until = (fn) => runner.waitUntil(fn, { timeout: 30000, timeoutMsg: `Timed out waiting for: ${fn.toString()}` });
+    const pick = (element) => editor.addEvents([{ type: "pick", element }]);
+    const SAVE = {
+      tag: "button",
+      text: "Save draft",
+      attributes: { "data-testid": "save" },
+      locators: [
+        { kind: "text", locator: { elementText: "Save draft" }, matches: 3 },
+        { kind: "testId", locator: { elementTestId: "save" }, matches: 1 },
+      ],
+    };
     try {
       await runner.url(editor.url);
-      await runner.waitUntil(() => runner.execute(() => !!customElements.get("dd-test-editor")));
+      await until(() => runner.execute(() => !!customElements.get("dd-test-editor")));
 
       // The token leaves the address bar and history; after a reload the page
       // still reaches the API, which the steps below prove.
       assert.equal(await runner.execute(() => location.href), new URL("/", editor.url).href);
       await runner.refresh();
-      await runner.waitUntil(() => runner.execute(() => !!customElements.get("dd-test-editor")));
+      await until(() => runner.execute(() => !!customElements.get("dd-test-editor")));
 
-      // Recorded steps flow in; the last one waits until the next arrives.
+      // One column: no tabs.
+      assert.equal(await runner.execute(() => document.querySelectorAll("[role=tab], [role=tablist]").length), 0);
+      assert.equal(await text("#mode"), "Recording");
+      assert.equal(await text("#save"), "Save test");
+
+      // Recorded steps flow in; the last one is the recording row, under the list.
       editor.addEvents([
-        { type: "navigate", url: "http://a/" },
+        { type: "navigate", url: "http://shop.example.com/" },
         { type: "click", locator: { elementText: "Sign in" } },
       ]);
-      await runner.waitUntil(async () => (await summaries()).length === 1);
-      assert.deepEqual(await summaries(), ["Go to http://a/"]);
-      // The held-back step still shows, marked in progress.
-      await runner.waitUntil(async () => (await (await runner.$("#pending")).getText()) === "In progress: Click “Sign in”");
+      await until(async () => (await summaries()).length === 1);
+      assert.deepEqual(await summaries(), ["Go to http://shop.example.com/"]);
+      await until(async () => (await text("#pending")) === "Click “Sign in”");
+      assert.match(await text("#recordingRow"), /Recording\. It lands when you take your next action\./);
+      assert.equal(await text("#where"), "shop.example.com");
+      // Footer: the count, and the tip.
+      assert.equal(await text("#count"), "1 step");
+      assert.equal(await text("#status"), "Click and type in Chrome to add steps.");
 
-      // The inspector asks for a pick, and shows the picked element.
-      await (await runner.$("#tabInspect")).click();
+      // Pick element stays pressed while the pick waits, then the panel opens with ratings.
+      assert.equal(await shown("#panel"), false);
       await (await runner.$("#pick")).click();
-      await runner.waitUntil(async () => editor.takePickRequest());
-      editor.addEvents([
-        {
-          type: "pick",
-          element: {
-            tag: "button",
-            text: "Save draft",
-            attributes: { "data-testid": "save" },
-            locators: [
-              { kind: "text", locator: { elementText: "Save draft" }, matches: 1 },
-              { kind: "testId", locator: { elementTestId: "save" }, matches: 1 },
-            ],
-          },
-        },
-      ]);
-      await runner.waitUntil(async () => (await runner.$$("#ways .loc")).length === 2);
-      assert.match(await (await runner.$("#ways")).getText(), /Recommended/);
+      assert.equal(await (await runner.$("#pick")).getAttribute("aria-pressed"), "true");
+      await until(async () => editor.takePickRequest());
+      pick(SAVE);
+      await until(() => shown("#panel"));
+      assert.equal(await (await runner.$("#pick")).getAttribute("aria-pressed"), "false");
+      assert.match(await text("#element"), /“Save draft”\s*button/);
+      const ways = await runner.$$("#ways .loc");
+      assert.equal(ways.length, 2);
+      assert.match(await ways[0].getText(), /^Test ID\s+save\s+Recommended/);
+      assert.equal(await runner.execute(() => document.querySelector("#ways .loc input").checked), true);
+      assert.match(await ways[1].getText(), /^Text\s+Save draft\s+Readable/);
+      assert.match(await ways[1].getText(), /3 match; uses the first\./);
 
-      // Choosing an action and adding it puts the pending recorded step first.
-      await (await runner.$("button.action[data-id='screenshot']")).click();
+      // Then: the chips, with the suggested one pressed, and the step it adds.
+      assert.deepEqual(
+        await runner.execute(() => [...document.querySelectorAll("#chips .chip[data-id]")].map((b) => b.textContent)),
+        ["Click", "Check it's on the page", "Check its text", "Screenshot it", "Highlight"]
+      );
+      assert.equal(await (await runner.$("#chips .chip[data-id='click']")).getAttribute("aria-pressed"), "true");
+      assert.equal(await text("#adds"), "Adds step 3");
+      assert.equal(await text("#json"), '{"click":{"elementTestId":"save"}}');
+      // Choosing another way to find it changes the step.
+      await ways[1].click();
+      assert.equal(await text("#json"), '{"click":{"elementText":"Save draft"}}');
+      await ways[0].click();
+
+      // Try it runs without adding.
+      await (await runner.$("#try")).click();
+      await until(async () => /^Ran: Click\. It wasn't added\.$/.test(await text("#status")));
+      assert.deepEqual(ran.at(-1), { click: { elementTestId: "save" } });
+      assert.equal((await summaries()).length, 1);
+
+      // A failed run shows the runner's message in the footer and adds nothing.
+      await (await runner.$("#chips .chip[data-id='find']")).click();
       await (await runner.$("#add")).click();
-      assert.deepEqual(await summaries(), ["Go to http://a/", "Click “Sign in”", "Take a screenshot"]);
-      assert.equal(await (await runner.$("#pending")).isDisplayed(), false);
+      await until(async () => /Couldn't run the step\. Couldn't find element `save`\./.test(await text("#status")));
+      assert.match(await (await runner.$("#status")).getAttribute("class"), /error/);
+      assert.equal((await summaries()).length, 1);
+
+      // More actions lists every action, unfit ones disabled with their reason, with search.
+      await (await runner.$("#moreActions")).click();
+      await until(() => shown("#actions"));
+      assert.equal(await (await runner.$("#actions button.action[data-id='upload']")).isEnabled(), false);
+      assert.match(await text("#actions button.action[data-id='upload']"), /File inputs only\./);
+      await (await runner.$("#search")).setValue("screenshot");
+      await until(async () => (await runner.$$("#actions button.action")).length === 2);
+      await (await runner.$("#actions button.action[data-id='screenshot']")).click();
+      assert.equal(await text("#json"), '{"screenshot":{"path":"save-draft.png","crop":{"elementTestId":"save"}}}');
+
+      // Run and add runs the step, then adds it after the recorded step that came first.
+      await (await runner.$("#add")).click();
+      await until(async () => (await summaries()).length === 3);
+      assert.deepEqual(await summaries(), ["Go to http://shop.example.com/", "Click “Sign in”", "Take a screenshot"]);
+      assert.equal(await shown("#recordingRow"), false);
+      assert.equal(await shown("#panel"), false);
+      assert.equal(await text("#count"), "3 steps");
+
+      // Escape closes the panel; ✕ does too.
+      await (await runner.$("#pick")).click();
+      await until(async () => editor.takePickRequest());
+      pick(SAVE);
+      await until(() => shown("#panel"));
+      await runner.keys("Escape");
+      await until(async () => !(await shown("#panel")));
+      await (await runner.$("#pick")).click();
+      await until(async () => editor.takePickRequest());
+      pick(SAVE);
+      await until(() => shown("#panel"));
+      await (await runner.$("#closePanel")).click();
+      await until(async () => !(await shown("#panel")));
+
+      // The footer names the variables the test uses.
+      await shadow((el) => el.addStep({ type: { keys: "$PASSWORD", elementId: "pw" } }, 0, { open: false }));
+      await until(async () => (await text("#vars")) === "Variables: $PASSWORD");
 
       // Save sends the spec to the server.
       await (await runner.$("#save")).click();
       const saved = await editor.saved;
-      assert.deepEqual(
-        saved.tests[0].steps.map((s) => Object.keys(s)[0]),
-        ["goTo", "click", "screenshot"]
-      );
+      assert.deepEqual(saved.tests[0].steps.map((s) => Object.keys(s)[0]), ["goTo", "click", "screenshot", "type"]);
       assert.deepEqual(saved.tests[0].steps[2].screenshot.crop, { elementTestId: "save" });
-      await runner.waitUntil(async () => /Saved to/.test(await (await runner.$("#status")).getText()));
+      await until(async () => /Saved to/.test(await text("#status")));
 
       // Once saved, the server closes; the page stops polling and disables Save.
       await editor.close();
       await runner.pause(1500);
-      assert.match(await (await runner.$("#status")).getText(), /Saved to/);
+      assert.match(await text("#status"), /Saved to/);
       assert.equal(await (await runner.$("#save")).isEnabled(), false);
+    } finally {
+      await cleanup();
+      await editor.close();
+    }
+  });
+
+  it("adds without running where there's no runner, as in the extension", async function () {
+    const editor = await startEditorServer({ output: "/work/recording.spec.json" });
+    const { runner, cleanup } = await getRunner({ headless: true });
+    const until = (fn) => runner.waitUntil(fn, { timeout: 30000, timeoutMsg: `Timed out waiting for: ${fn.toString()}` });
+    try {
+      await runner.url(editor.url);
+      await until(() => runner.execute(() => !!customElements.get("dd-test-editor")));
+      await (await runner.$("#pick")).click();
+      await until(async () => editor.takePickRequest());
+      editor.addEvents([{ type: "pick", element: { tag: "a", text: "Docs", locators: [{ kind: "text", locator: { elementText: "Docs" }, matches: 1 }] } }]);
+      await until(() => runner.execute(() => !document.getElementById("panel").hidden));
+      assert.equal(await runner.execute(() => document.getElementById("try").hidden), true);
+      assert.equal(await (await runner.$("#add")).getText(), "Add step");
+      await (await runner.$("#add")).click();
+      await until(() => runner.execute(() => document.querySelector("dd-test-editor").spec.tests[0].steps.length === 1));
+      assert.deepEqual(await runner.execute(() => document.querySelector("dd-test-editor").spec.tests[0].steps[0]), { click: { elementText: "Docs" } });
     } finally {
       await cleanup();
       await editor.close();
@@ -152,19 +252,25 @@ describe("Recorder page end to end", function () {
       runner.execute(() => [...document.querySelector("dd-test-editor").shadowRoot.querySelectorAll(".summary")].map((s) => s.textContent));
     const statusText = async () => (await runner.$("#status")).getText();
     const until = (fn) => runner.waitUntil(fn, { timeout: 30000, timeoutMsg: `Timed out waiting for: ${fn.toString()}` });
+    // Every action is under More actions; the chips hold the common ones.
+    const moreActions = async () => {
+      if (await runner.execute(() => document.getElementById("more").hidden)) await (await runner.$("#moreActions")).click();
+    };
     const runAndAdd = async (id) => {
-      await (await runner.$(`button.action[data-id='${id}']`)).click();
+      await moreActions();
+      await (await runner.$(`#actions button.action[data-id='${id}']`)).click();
       const add = await runner.$("#add");
       assert.equal(await add.getText(), "Run and add");
       await add.click();
     };
     try {
       await runner.url(editor.url);
-      // Inspect mode opens on the Inspect tab with the surface list, screenshot, and tree.
+      // An app opens the element panel with the surface list, screenshot, and tree.
       await until(async () => (await runner.$$("#surfaces button")).length === 1);
       assert.match(await (await runner.$("#surfaces")).getText(), /charmap/);
-      assert.equal(await (await runner.$("#inspect")).isDisplayed(), true);
-      assert.equal(await (await runner.$("#pick")).isDisplayed(), false);
+      assert.equal(await (await runner.$("#panel")).isDisplayed(), true);
+      assert.equal(await (await runner.$("#where")).getText(), "charmap");
+      assert.equal(await (await runner.$("#status")).getText(), "Use the app to add steps.");
       await until(() => runner.execute(() => document.getElementById("shot").naturalWidth === 200));
       await until(async () => (await runner.$$("#tree .node")).length === 3);
       // The editor starts with the steps the session already kept.
@@ -181,14 +287,15 @@ describe("Recorder page end to end", function () {
       assert.deepEqual(requests.filter((r) => r.op === "suggest").at(-1), { op: "suggest", ref: "e2" });
       assert.match(await (await runner.$("#ways")).getText(), /Recommended/);
       // Browser-only actions are disabled on an app.
-      assert.equal(await (await runner.$("button.action[data-id='goTo']")).isEnabled(), false);
+      await moreActions();
+      assert.equal(await (await runner.$("#actions button.action[data-id='goTo']")).isEnabled(), false);
 
       // Run and add sends `do`; the step lands in the editor, and refs refresh.
       const trees = requests.filter((r) => r.op === "tree").length;
       await runAndAdd("click");
       await until(async () => (await summaries()).length === 2);
       assert.deepEqual(requests.filter((r) => r.op === "do").at(-1).step, { click: { elementId: "103" } });
-      await until(async () => /^Added: Click it\.$/.test(await statusText()));
+      await until(async () => /^Added: Click\.$/.test(await statusText()));
       await until(async () => requests.filter((r) => r.op === "tree").length > trees);
 
       // The search box picks by text, name, role, or id.

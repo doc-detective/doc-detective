@@ -5,93 +5,174 @@
 <title>Doc Detective Recorder</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <style>
-  :root { color-scheme: light dark; --line: color-mix(in srgb, currentColor 18%, transparent); --muted: color-mix(in srgb, currentColor 62%, transparent); --accent: #2f6fdf; }
+  /* ADR 01282's look: dark is the canvas's palette, light the same accent and ratings on white. */
+  :root {
+    color-scheme: light dark;
+    --bg: #ffffff; --row: #f6f7f9; --line: #e3e6eb; --control: #d5d9e0; --fg: #1d2433; --muted: #5b6475;
+    --accent: #4f8cff; --on-accent: #0b1020; --rec: #ff5a52; --good: #3fb871; --ok: #e3a33b; --bad: #f06a6a;
+    --shadow: rgba(16, 24, 40, .18);
+    --mono: ui-monospace, "JetBrains Mono", "Cascadia Mono", Consolas, monospace;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #0f1115; --row: #161a21; --line: #232833; --control: #2f3644; --fg: #e8eaed; --muted: #9aa3b2; --shadow: rgba(0, 0, 0, .5); }
+  }
   * { box-sizing: border-box; }
-  body { margin: 0; font: 14px/1.45 system-ui, sans-serif; display: flex; flex-direction: column; height: 100vh; }
-  header { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-bottom: 1px solid var(--line); }
-  header h1 { font-size: 15px; margin: 0 auto 0 0; }
-  .dot { width: 8px; height: 8px; border-radius: 50%; background: #d33; display: inline-block; margin-right: 6px; }
-  nav { display: flex; border-bottom: 1px solid var(--line); }
-  nav button { flex: 1; border: 0; background: none; padding: 8px; font: inherit; cursor: pointer; border-bottom: 2px solid transparent; color: inherit; }
-  nav button[aria-selected="true"] { border-bottom-color: var(--accent); font-weight: 600; }
-  main { flex: 1; overflow: auto; padding: 12px; }
   [hidden] { display: none !important; }
-  /* The steps column fills the window, up to a readable width (ADR 01270). */
-  dd-test-editor { max-width: 72rem; }
-  button.primary { background: var(--accent); color: white; border: 0; border-radius: 6px; padding: 6px 12px; font: inherit; cursor: pointer; }
-  button.plain { background: none; border: 1px solid var(--line); border-radius: 6px; padding: 5px 10px; font: inherit; cursor: pointer; color: inherit; }
+  body { margin: 0; height: 100vh; display: flex; flex-direction: column; position: relative; overflow: hidden; background: var(--bg); color: var(--fg); font: 14px/1.45 Inter, system-ui, -apple-system, "Segoe UI", sans-serif; }
+  button, input { font: inherit; color: inherit; }
+  code { font: 12px var(--mono); }
+  button { cursor: pointer; }
   button:disabled { opacity: .5; cursor: default; }
-  #status { padding: 6px 12px; border-top: 1px solid var(--line); color: var(--muted); font-size: 13px; min-height: 30px; }
-  #status.error { color: #c33; }
-  .card { border: 1px solid var(--line); border-radius: 8px; padding: 10px; margin-bottom: 12px; }
+  button:focus-visible, input:focus-visible, .loc:focus-within { outline: 2px solid var(--accent); outline-offset: 1px; }
+  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 36px; padding: 0 12px; border: 1px solid var(--control); border-radius: 8px; background: var(--row); }
+  .btn.primary { border: 0; background: var(--accent); color: var(--on-accent); font-weight: 600; }
+  .btn.quiet { background: none; color: var(--muted); min-height: 32px; padding: 0 10px; }
+  .btn[aria-pressed="true"] { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent); }
   .muted { color: var(--muted); }
-  h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); margin: 16px 0 6px; }
-  .loc { display: grid; grid-template-columns: auto 1fr auto; gap: 2px 8px; align-items: start; padding: 6px; border-radius: 6px; cursor: pointer; }
-  .loc:hover { background: color-mix(in srgb, var(--accent) 8%, transparent); }
-  .loc code { word-break: break-all; }
-  .loc .note { grid-column: 2 / 4; font-size: 12px; }
-  .badge { font-size: 11px; border-radius: 10px; padding: 1px 7px; border: 1px solid var(--line); white-space: nowrap; }
-  .badge.Recommended { background: #1d7a3a; color: white; border-color: transparent; }
-  .badge.Good { background: color-mix(in srgb, #1d7a3a 18%, transparent); }
-  .badge.Readable { background: color-mix(in srgb, #b7791f 20%, transparent); }
-  .badge.Fragile { background: color-mix(in srgb, #c33 18%, transparent); }
-  .action { display: block; width: 100%; text-align: left; background: none; border: 1px solid transparent; border-radius: 6px; padding: 5px 8px; font: inherit; color: inherit; cursor: pointer; }
+  .label { font-size: 12px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; }
+
+  header { display: flex; align-items: center; gap: 10px; padding: 12px 16px; border-bottom: 1px solid var(--line); }
+  .dot { width: 10px; height: 10px; border-radius: 50%; flex: none; background: var(--rec); box-shadow: 0 0 0 4px color-mix(in srgb, var(--rec) 18%, transparent); }
+  .dot.paused { background: var(--muted); box-shadow: none; }
+  .title { display: flex; flex-direction: column; margin-right: auto; min-width: 0; }
+  .title h1 { margin: 0; font-size: 14px; font-weight: 600; }
+  .title span { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+  main { flex: 1; overflow: auto; padding: 16px; }
+  body.panel-open main { opacity: .35; }
+  /* The steps column fills the window, up to a readable width (ADR 01270). */
+  dd-test-editor, #recordingRow { display: block; max-width: 72rem; }
+  dd-test-editor {
+    --dd-editor-fg: var(--fg); --dd-editor-bg: var(--row); --dd-editor-border: var(--line); --dd-editor-control-border: var(--control);
+    --dd-editor-muted: var(--muted); --dd-editor-accent: var(--accent); --dd-editor-error: var(--bad);
+  }
+  #recordingRow { list-style: none; margin: 6px 0 0; padding: 0; }
+  #recordingRow li { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border: 1px dashed color-mix(in srgb, var(--rec) 45%, var(--line)); border-radius: 10px; background: color-mix(in srgb, var(--rec) 6%, transparent); }
+  #recordingRow .n { width: 18px; font: 500 12px/1 var(--mono); color: var(--muted); text-align: right; }
+  #recordingRow .what { display: flex; align-items: center; gap: 8px; }
+  #recordingRow .what::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--rec); }
+  #recordingRow .sub { display: block; font-size: 12px; color: color-mix(in srgb, var(--rec) 55%, var(--muted)); }
+
+  footer { display: flex; align-items: center; gap: 12px; padding: 10px 16px; border-top: 1px solid var(--line); font-size: 12px; color: var(--muted); min-height: 40px; }
+  footer code { color: var(--fg); }
+  #status { margin-left: auto; text-align: right; }
+  #status.error { color: var(--bad); }
+
+  /* The element panel slides up over the steps. */
+  #panel { position: absolute; left: 0; right: 0; bottom: 0; max-height: calc(100% - 64px); overflow: auto; display: flex; flex-direction: column; gap: 16px; padding: 18px 16px 16px; background: var(--row); border-top: 1px solid var(--control); border-radius: 16px 16px 0 0; box-shadow: 0 -12px 40px var(--shadow); animation: up .18s ease-out; z-index: 1; }
+  @keyframes up { from { transform: translateY(24px); opacity: 0; } }
+  @media (prefers-reduced-motion: reduce) { #panel { animation: none; } }
+  .picked { display: flex; align-items: flex-start; gap: 10px; }
+  .picked > div { flex: 1; display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+  .picked h2 { margin: 0; font-size: 18px; font-weight: 600; overflow-wrap: anywhere; }
+  .picked h2 code { color: var(--muted); padding: 2px 6px; border: 1px solid var(--control); border-radius: 6px; font-weight: 500; }
+  #closePanel { width: 32px; padding: 0; font-size: 16px; }
+  fieldset { margin: 0; padding: 0; border: 0; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+  legend { margin-bottom: 6px; padding: 0; }
+  .loc { display: grid; grid-template-columns: 18px minmax(0, 1fr) auto; gap: 2px 10px; align-items: center; min-height: 44px; padding: 9px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); cursor: pointer; }
+  .loc:has(input:checked) { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, var(--bg)); }
+  .loc input { margin: 0; accent-color: var(--accent); }
+  .loc .way { display: flex; gap: 8px; align-items: baseline; min-width: 0; }
+  .loc .way b { font-weight: 500; white-space: nowrap; }
+  .loc .way code { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--muted); }
+  .rating { display: flex; align-items: center; gap: 5px; font-size: 12px; white-space: nowrap; }
+  .rating::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--dot); }
+  .rating.Recommended, .rating.Good { --dot: var(--good); }
+  .rating.Readable { --dot: var(--ok); }
+  .rating.Fragile { --dot: var(--bad); }
+  /* On a dark background the rating's word takes its color too; on white, amber text would be too faint. */
+  @media (prefers-color-scheme: dark) { .rating { color: var(--dot); } }
+  .loc .note { grid-column: 2 / 4; font-size: 12px; color: var(--muted); }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+  .chip { min-height: 34px; padding: 0 12px; border: 1px solid var(--control); border-radius: 17px; background: none; }
+  .chip[aria-pressed="true"] { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 16%, transparent); }
+  #moreActions { border-style: dashed; color: var(--muted); }
+  #more { display: flex; flex-direction: column; gap: 6px; }
+  #search, #find { width: 100%; min-height: 36px; padding: 6px 10px; border: 1px solid var(--control); border-radius: 8px; background: var(--bg); }
+  #actions h3 { margin: 10px 0 4px; }
+  .action { display: block; width: 100%; min-height: 44px; text-align: left; background: none; border: 1px solid transparent; border-radius: 8px; padding: 6px 10px; }
   .action:hover:not(:disabled) { border-color: var(--line); }
   .action[aria-pressed="true"] { border-color: var(--accent); }
+  .action code { color: var(--muted); }
   .action .why { display: block; font-size: 12px; color: var(--muted); }
-  .action .star { color: var(--accent); }
-  #surfaces { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
-  #surfaces button[aria-pressed="true"] { border-color: var(--accent); }
-  .split { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
-  #shot { max-width: 100%; flex: 1 1 320px; align-self: start; border: 1px solid var(--line); cursor: crosshair; }
-  .treeBox { flex: 1 1 220px; min-width: 0; }
-  #tree { list-style: none; margin: 4px 0 0; padding: 0; max-height: 360px; overflow: auto; }
-  .node { display: block; width: 100%; text-align: left; background: none; border: 0; padding: 2px 4px; font: inherit; font-size: 13px; color: inherit; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .node:hover { background: color-mix(in srgb, var(--accent) 8%, transparent); }
-  #search, #find { width: 100%; padding: 6px 8px; font: inherit; border: 1px solid var(--line); border-radius: 6px; background: none; color: inherit; }
-  pre { background: color-mix(in srgb, currentColor 6%, transparent); padding: 8px; border-radius: 6px; overflow: auto; font-size: 12px; }
+  .foot { margin-top: auto; display: flex; flex-direction: column; gap: 10px; padding-top: 14px; border-top: 1px solid var(--line); }
+  .foot .step { display: flex; align-items: center; gap: 10px; min-width: 0; }
+  .foot .step span { font-size: 12px; color: var(--muted); white-space: nowrap; }
+  #json { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .foot .buttons { display: flex; gap: 8px; }
+  .foot .buttons .btn { min-height: 44px; border-radius: 10px; }
+  #try { flex: 1; background: none; }
+  #add { flex: 2; }
+
+  /* An app surface (ADR 01271): its screenshot and element tree. */
+  #surfaceBox { display: flex; flex-direction: column; gap: 8px; }
+  #surfaces { display: flex; flex-wrap: wrap; gap: 6px; }
+  .split { display: flex; flex-wrap: wrap; gap: 8px; }
+  #shot { max-width: 100%; flex: 1 1 260px; align-self: start; border: 1px solid var(--line); border-radius: 8px; cursor: crosshair; }
+  .treeBox { flex: 1 1 200px; min-width: 0; }
+  #tree { list-style: none; margin: 4px 0 0; padding: 0; max-height: 260px; overflow: auto; }
+  .node { display: block; width: 100%; min-height: 32px; text-align: left; background: none; border: 0; border-radius: 6px; padding: 2px 4px; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .node:hover { background: color-mix(in srgb, var(--accent) 10%, transparent); }
 </style>
 </head>
 <body>
 <header>
-  <h1><span class="dot" id="recDot" title="Recording"></span>Recorder</h1>
-  <span class="muted" id="vars" role="note"></span>
-  <button class="primary" id="save">Save</button>
+  <span class="dot" id="recDot" aria-hidden="true"></span>
+  <div class="title">
+    <h1 id="mode">Recording</h1>
+    <span id="where"></span>
+  </div>
+  <button class="btn" id="pick" aria-pressed="false">
+    <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="7"></circle><path d="M12 2v4M12 18v4M2 12h4M18 12h4"></path></svg>
+    Pick element
+  </button>
+  <button class="btn primary" id="save">Save test</button>
 </header>
-<nav role="tablist">
-  <button role="tab" id="tabSteps" aria-selected="true" aria-controls="steps">Steps</button>
-  <button role="tab" id="tabInspect" aria-selected="false" aria-controls="inspect">Inspect</button>
-</nav>
 <main>
-  <section id="steps" role="tabpanel">
-    <dd-test-editor pick></dd-test-editor>
-    <p id="pending" class="muted" role="status" hidden></p>
-  </section>
-  <section id="inspect" role="tabpanel" hidden>
-    <div id="surfaceBox" hidden>
-      <div id="surfaces" aria-label="Surfaces"></div>
-      <button class="plain" id="refresh">Refresh</button>
-      <div class="split">
-        <img id="shot" alt="The surface. Click an element to pick it.">
-        <div class="treeBox">
-          <input id="find" type="search" placeholder="Find by text, name, role, or id" aria-label="Find an element">
-          <ul id="tree"></ul>
-        </div>
+  <dd-test-editor pick></dd-test-editor>
+  <ol id="recordingRow" hidden>
+    <li><span class="n" id="pendingN"></span><div><span class="what" id="pending"></span><span class="sub">Recording. It lands when you take your next action.</span></div></li>
+  </ol>
+</main>
+<section id="panel" aria-label="Picked element" hidden>
+  <div id="surfaceBox" hidden>
+    <div id="surfaces" aria-label="Surfaces"></div>
+    <div class="split">
+      <img id="shot" alt="The surface. Click an element to pick it.">
+      <div class="treeBox">
+        <input id="find" type="search" placeholder="Find by text, name, role, or id" aria-label="Find an element">
+        <ul id="tree"></ul>
       </div>
     </div>
-    <div class="card">
-      <button class="primary" id="pick">Pick an element</button>
-      <span class="muted" id="pickHint">Then click it on the page. Escape cancels.</span>
-      <div id="element"></div>
-    </div>
-    <div id="ways"></div>
-    <h2>Actions</h2>
+    <button class="btn quiet" id="refresh">Refresh</button>
+  </div>
+  <div class="picked">
+    <div><span class="muted" id="pickedLabel">Picked</span><h2 id="element"></h2></div>
+    <button class="btn quiet" id="pickAgain">Pick again</button>
+    <button class="btn quiet" id="closePanel" aria-label="Close">✕</button>
+  </div>
+  <fieldset id="ways"></fieldset>
+  <div id="then">
+    <span class="label">Then</span>
+    <div class="chips" id="chips"></div>
+  </div>
+  <div id="more" hidden>
     <input id="search" type="search" placeholder="Search actions" aria-label="Search actions">
     <div id="actions"></div>
-    <div id="chosen"></div>
-  </section>
-</main>
-<div id="status" role="status"></div>
+  </div>
+  <div class="foot" id="foot" hidden>
+    <div class="step"><span id="adds"></span><code id="json"></code></div>
+    <div class="buttons">
+      <button class="btn" id="try">Try it</button>
+      <button class="btn primary" id="add">Run and add</button>
+    </div>
+  </div>
+</section>
+<footer>
+  <span id="count">0 steps</span>
+  <span id="vars"></span>
+  <span id="status" role="status"></span>
+</footer>
 <script src="/recorder.js"></script>
 <script type="module" src="/host.js"></script>
 </body>
