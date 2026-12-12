@@ -373,7 +373,7 @@ A step can set `shard` or `merge_shards`, not both. A merge job combines the sha
 
 ```yaml title=".github/workflows/doc-detective.yml"
 jobs:
-  shard:
+  test-shard:
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -393,7 +393,7 @@ jobs:
           shard: ${{ matrix.shard }}/3
   merge:
     if: always()
-    needs: shard
+    needs: test-shard
     runs-on: ${{ matrix.os }}
     permissions:
       contents: read
