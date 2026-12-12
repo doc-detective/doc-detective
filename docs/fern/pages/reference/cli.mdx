@@ -36,7 +36,7 @@ The global flags `--quiet`, `--debug`, `--log-level`, `--json`, `--no-color`, an
 | `--test` | `-t` | string |  | Run only tests whose testId matches the given regex (case-insensitive). Give one comma-separated list of patterns, once; a test passes if any pattern matches. |
 | `--spec` | `-s` | string |  | Run only specs whose specId matches the given regex (case-insensitive). Give one comma-separated list of patterns, once; a spec passes if any pattern matches. |
 | `--ignore` |  | string |  | Leave out files and folders matching these globs, comma-separated |
-| `--shard` |  | string |  | Run one slice of the specs, like 2/4, to split a run across machines |
+| `--shard` |  | string |  | Run one slice of the specs, like 2/4, to split a run across machines, then join the slices with doc-detective merge |
 | `--dry-run` | `-n` | boolean | `false` | Resolve tests fully (file detection, inline-test extraction, config merge) and emit the resolved test plan as JSON, but do not execute any steps. |
 | `--compare-to` |  | string |  | The earlier run's results to compare failures with: `previous` (the default, the newest other run folder under `<outputDir>/.doc-detective/runs/`), a results JSON file, or a folder that holds `testResults.json`. A relative path resolves against the current directory. Beats config `compareTo`. `--no-compare-to` turns comparison off. Not with `--dry-run`. |
 | `--fail-on` |  | string | `any` | Which failures exit `1`: `any` (the default) or `new`, only failures that weren't failing in the run this one was compared with. With no comparison, every failure counts as new. `--no-exit-on-fail` still wins. Beats config `failOn`. `--fail-on new` needs a comparison, so it doesn't combine with `--no-compare-to`. |
