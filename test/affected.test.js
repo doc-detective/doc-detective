@@ -1,4 +1,4 @@
-// Affected-test selection (ADR 01277): `changed` / `related` run only the
+// Affected-test selection (ADR 01283): `changed` / `related` run only the
 // specs a change reaches, through file references and manni citations.
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -19,7 +19,7 @@ import {
 const root = path.resolve("/repo");
 const abs = (p) => path.join(root, p);
 
-describe("affected: parseDiff (ADR 01277)", function () {
+describe("affected: parseDiff (ADR 01283)", function () {
   it("reads new-side hunks per file", function () {
     const diff = [
       "diff --git a/src/a.ts b/src/a.ts",
@@ -85,7 +85,7 @@ describe("affected: parseDiff (ADR 01277)", function () {
   });
 });
 
-describe("affected: parseLineRange (ADR 01277)", function () {
+describe("affected: parseLineRange (ADR 01283)", function () {
   it("reads a number, a range, and nothing", function () {
     assert.deepEqual(parseLineRange(7), [7, 7]);
     assert.deepEqual(parseLineRange("12-31"), [12, 31]);
@@ -95,7 +95,7 @@ describe("affected: parseLineRange (ADR 01277)", function () {
   });
 });
 
-describe("affected: specDependencies (ADR 01277)", function () {
+describe("affected: specDependencies (ADR 01283)", function () {
   it("collects every file a resolved spec reads", function () {
     const spec = {
       _specFile: abs("specs/a.spec.json"),
@@ -129,7 +129,7 @@ describe("affected: specDependencies (ADR 01277)", function () {
   });
 });
 
-describe("affected: resolveBase (ADR 01277)", function () {
+describe("affected: resolveBase (ADR 01283)", function () {
   const git = (known) => (args) => {
     if (args[0] === "rev-parse" && args[1] === "--verify") {
       if (known.includes(args[3].replace(/\^\{commit\}$/, ""))) return "sha";
@@ -171,7 +171,7 @@ describe("affected: resolveBase (ADR 01277)", function () {
   });
 });
 
-describe("affected: selectAffected (ADR 01277)", function () {
+describe("affected: selectAffected (ADR 01283)", function () {
   const spec = (id, deps = {}, phase) => ({ specId: id, _specFile: abs(`${id}.spec.json`), ...deps, ...(phase && { _phase: phase }), tests: [{}] });
   const run = (specs, changed, extra = {}) =>
     selectAffected(specs, { changed: new Map(changed), configPaths: [], citationsFor: () => [], ...extra });
@@ -231,7 +231,7 @@ describe("affected: selectAffected (ADR 01277)", function () {
   });
 });
 
-describe("affected: loadCitations (ADR 01277)", function () {
+describe("affected: loadCitations (ADR 01283)", function () {
   let dir;
   beforeEach(function () {
     dir = fs.mkdtempSync(path.join(os.tmpdir(), "dd-affected-"));
@@ -283,7 +283,7 @@ describe("affected: loadCitations (ADR 01277)", function () {
   });
 });
 
-describe("affected: findChanges against a real git repository (ADR 01277)", function () {
+describe("affected: findChanges against a real git repository (ADR 01283)", function () {
   let dir;
   const git = (...args) => execFileSync("git", args, { cwd: dir, encoding: "utf8" });
   before(function () {
@@ -352,7 +352,7 @@ describe("affected: findChanges against a real git repository (ADR 01277)", func
   });
 });
 
-describe("affected: runTests end to end (ADR 01277)", function () {
+describe("affected: runTests end to end (ADR 01283)", function () {
   this.timeout(60000);
   let dir;
   let cwd;
@@ -455,7 +455,7 @@ describe("affected: runTests end to end (ADR 01277)", function () {
   });
 });
 
-describe("affected: edge cases from review (ADR 01277)", function () {
+describe("affected: edge cases from review (ADR 01283)", function () {
   this.timeout(60000);
   const tmp = (prefix) => fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), prefix)));
   const repo = () => {
@@ -614,7 +614,7 @@ describe("affected: edge cases from review (ADR 01277)", function () {
   });
 });
 
-describe("affected: uncitedSpecs (ADR 01277)", function () {
+describe("affected: uncitedSpecs (ADR 01283)", function () {
   const spec = (id, steps, extra = {}) => ({ specId: id, contentPath: abs(`docs/${id}.md`), tests: [{ steps }], ...extra });
   const none = () => [];
 
@@ -656,7 +656,7 @@ describe("affected: uncitedSpecs (ADR 01277)", function () {
   });
 });
 
-describe("affected: uncited specs in a run (ADR 01277)", function () {
+describe("affected: uncited specs in a run (ADR 01283)", function () {
   this.timeout(60000);
   let dir;
   let cwd;
@@ -691,7 +691,7 @@ describe("affected: uncited specs in a run (ADR 01277)", function () {
   });
 });
 
-describe("affected: follow-ups from review (ADR 01277)", function () {
+describe("affected: follow-ups from review (ADR 01283)", function () {
   it("findChanges says when it fell back to whole files", function () {
     const git = (args) => {
       if (args[0] === "rev-parse" && args[1] === "--show-toplevel") return root;

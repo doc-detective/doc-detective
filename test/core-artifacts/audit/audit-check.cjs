@@ -205,7 +205,7 @@ const cases = {
     check: (stdout) => stdout.includes("To cover a step"),
     expect: false,
   },
-  // ADR 01277: a test that reaches your app from a page with no citation.
+  // ADR 01283: a test that reaches your app from a page with no citation.
   "citations-json": {
     files: {
       "uncited.md": '<!-- test {"testId": "u"} -->\n1. Open the app.\n   <!-- step {"goTo": "http://localhost:3000"} -->\n<!-- test end -->\n',

@@ -1,4 +1,4 @@
-// Affected-test selection (ADR 01277). `changed` and `related` narrow a run to
+// Affected-test selection (ADR 01283). `changed` and `related` narrow a run to
 // the specs a change reaches: through the files a spec reads, and through the
 // manni citations on the pages it tests.
 import fs from "node:fs";
@@ -95,7 +95,7 @@ export function parseLineRange(lines: unknown): Range | null {
 // them absolute; a URL or a relative value isn't tracked.
 const PATH_KEYS = new Set(["_specFile", "contentPath", "before", "after", "loadVariables", "descriptionPath", "screenshot"]);
 
-// Every file a resolved spec reads (ADR 01277, behavior 4).
+// Every file a resolved spec reads (ADR 01283, behavior 4).
 export function specDependencies(spec: any): string[] {
   const out = new Set<string>();
   const add = (value: unknown) => {
@@ -118,7 +118,7 @@ export function specDependencies(spec: any): string[] {
   return [...out];
 }
 
-// The base `changed` compares against (ADR 01277, behavior 3). An explicit
+// The base `changed` compares against (ADR 01283, behavior 3). An explicit
 // ref must exist. A detected one that the clone lacks comes back `missing`.
 export function resolveBase({ ref, env, git }: { ref?: string; env: NodeJS.ProcessEnv; git: Git }): { base: string; missing?: true } {
   const has = (candidate: string) => {
@@ -161,7 +161,7 @@ export type FoundChanges = {
 
 const slash = (p: string) => p.split(path.sep).join("/");
 
-// The changed set (ADR 01277, behavior 2): git's changes since the base's
+// The changed set (ADR 01283, behavior 2): git's changes since the base's
 // merge-base, working tree and untracked files included, plus `related` files.
 export function findChanges(
   config: { changed?: unknown; related?: unknown },
@@ -273,7 +273,7 @@ function findManniConfig(cwd: string, gitRoot?: string): string | undefined {
   }
 }
 
-// A page → its citations (ADR 01277, behavior 5), read where manni reads them:
+// A page → its citations (ADR 01283, behavior 5), read where manni reads them:
 // frontmatter `citations`, and manifests that own `citations`, joined by path
 // or by a frontmatter field. Sources resolve from `cite.root`, else the git root.
 export function loadCitations({ cwd = process.cwd(), gitRoot }: { cwd?: string; gitRoot?: string } = {}) {
@@ -357,7 +357,7 @@ export type Selection = {
   encryptedPages: number;
 };
 
-// Which specs a changed set reaches (ADR 01277, behaviors 4–8).
+// Which specs a changed set reaches (ADR 01283, behaviors 4–8).
 export function selectAffected(
   specs: any[],
   { changed, configPaths, citationsFor }: { changed: Changes; configPaths: string[]; citationsFor: (page: string) => Citation[] }
@@ -435,7 +435,7 @@ function reachesYourApp(value: unknown, origin?: string): boolean {
 export type Uncited = { specId: string; page: string; reaches: string[]; changed?: boolean };
 
 // Main specs that reach code a citation should name, from pages that carry no
-// citation at all. `--changed` can't see when that code changes (ADR 01277).
+// citation at all. `--changed` can't see when that code changes (ADR 01283).
 export function uncitedSpecs(
   specs: any[],
   { citationsFor, origin, changed }: { citationsFor: (page: string) => Citation[]; origin?: string; changed?: Changes }

@@ -121,7 +121,7 @@ export async function expandIncludeSteps(config: any, spec: any, file: string): 
     if (!config._includedTests) Object.defineProperty(config, "_includedTests", { value: new Set(), enumerable: false });
     for (const key of included) config._includedTests.add(key);
     // Every file the chain read, outer ones included, which expansion
-    // otherwise leaves no trace of. Affected selection reads it (ADR 01277).
+    // otherwise leaves no trace of. Affected selection reads it (ADR 01283).
     spec._includedFiles = [...new Set([...included].map((key) => key.replace(/#\d+$/, "")))];
   }
   return problems;

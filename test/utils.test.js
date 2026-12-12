@@ -666,7 +666,7 @@ describe("Util tests", function () {
     }
   });
 
-  it("CLI parses --changed and --related, bare or with a value (ADR 01277)", function () {
+  it("CLI parses --changed and --related, bare or with a value (ADR 01283)", function () {
     expect(setArgs(["node", "runTests.js", "--changed"]).changed).to.equal(true);
     expect(setArgs(["node", "runTests.js", "--changed", "origin/main"]).changed).to.equal("origin/main");
     expect(setArgs(["node", "runTests.js", "--changed", "--input", "."]).changed).to.equal(true);
@@ -678,7 +678,7 @@ describe("Util tests", function () {
     );
   });
 
-  it("setConfig maps --changed and --related to config (ADR 01277)", async function () {
+  it("setConfig maps --changed and --related to config (ADR 01283)", async function () {
     this.timeout(5000);
     const set = (argv) => setConfig({ configPath: null, args: setArgs(["node", "runTests.js", ...argv]) });
     expect((await set(["--changed"])).changed).to.equal(true);

@@ -191,7 +191,7 @@ async function runTestsHandler(args: any) {
   if (config.dryRun) {
     writeResultsFile(config.output, results);
     // An empty shard of a non-empty run still has a plan: its `shard` object.
-    // So does a run whose change affected none of its specs (ADR 01277).
+    // So does a run whose change affected none of its specs (ADR 01283).
     if (results?.specs?.length > 0 || results?.shard?.runSpecs > 0 || results?.affected?.runSpecs > 0) {
       console.log(JSON.stringify(results, null, 2));
     } else if (config.exitOnFail !== false) {

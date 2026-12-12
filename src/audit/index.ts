@@ -71,7 +71,7 @@ export interface AuditReport {
   guidance: Guidance;
   // Specs that reach your app or run commands, and those of them whose pages
   // cite no source code, which `--changed` can't select on a code change
-  // (ADR 01277).
+  // (ADR 01283).
   citations?: { reaching: number; uncited: Uncited[] };
 }
 
@@ -261,7 +261,7 @@ export async function runAudit(args: Record<string, any>): Promise<void> {
   // Docs can hold `.env` values, so mask the output like every other. Text
   // renders from the real states first, then masks.
   const report = summarize(files);
-  // Citations come from the pages, wherever manni reads them (ADR 01277).
+  // Citations come from the pages, wherever manni reads them (ADR 01283).
   const citationsFor = loadCitations({ gitRoot: gitRoot() });
   report.citations = {
     reaching: uncitedSpecs(specs, { citationsFor: () => [], origin: config.origin }).length,
