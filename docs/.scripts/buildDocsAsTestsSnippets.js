@@ -15,6 +15,7 @@
 
 const fs = require("fs");
 const path = require("path");
+const { execFileSync } = require("child_process");
 
 const { exampleDirs } = require("./checkDocsAsTests.js");
 const pagesDir = path.resolve(__dirname, "../fern/pages/reference/docs-as-tests/examples");
@@ -97,11 +98,24 @@ function exampleFolders() {
  * The entries of an example folder that CI runs: all but prose.*, its own
  * doc-detective.json, and dotfiles. Prose is the docs as a reader sees them,
  * not a test (ADR 01277). A subfolder stays one entry, which Doc Detective
- * searches like the folder itself.
+ * searches like the folder itself. Only entries git tracks count, so files a
+ * local run leaves behind never reach the list: `git add` a new example first.
  */
+let trackedFiles;
 function runInputs(exampleDir) {
-  return fs
-    .readdirSync(exampleDir)
+  // One `git ls-files` for every example, as absolute paths.
+  trackedFiles ||= (() => {
+    const root = execFileSync("git", ["rev-parse", "--show-toplevel"], { cwd: __dirname, encoding: "utf8" }).trim();
+    return execFileSync("git", ["ls-files", "-z", "--", "docs/docs-as-tests"], { cwd: root, encoding: "utf8" })
+      .split("\0")
+      .filter(Boolean)
+      .map((file) => path.resolve(root, file));
+  })();
+  const prefix = path.resolve(exampleDir) + path.sep;
+  const tracked = trackedFiles
+    .filter((file) => file.startsWith(prefix))
+    .map((file) => file.slice(prefix.length).split(path.sep)[0]);
+  return [...new Set(tracked)]
     .filter((name) => !name.startsWith(".") && !name.startsWith("prose.") && name !== "doc-detective.json")
     .sort();
 }
