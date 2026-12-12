@@ -114,7 +114,7 @@ On a host that isn't Windows, the test skips with a reason rather than failing. 
 **Element not found**
 
 - **Cause:** Windows exposes controls through UI Automation, so element criteria map onto UIA properties. `elementText` matches a control's Name, `elementId` and `elementTestId` match its AutomationId, and `elementAria` matches its control type. A criterion that doesn't line up with those properties won't match.
-- **Solution:** Match against the UIA property that carries the value you're looking for. Desktop finds don't auto-scroll, because UI Automation exposes off-screen controls directly. A control that isn't visible is still findable. One that genuinely isn't in the tree won't match. See [Target an app surface](/docs/actions/startsurface#target-an-app-surface) and the [`find`](/docs/actions/find) reference.
+- **Solution:** Match against the UIA property that carries the value you're looking for. Desktop finds don't auto-scroll, because UI Automation exposes off-screen controls directly. A control that isn't visible is still findable. One that genuinely isn't in the tree won't match. To see which locators find a control, record the app with `npx doc-detective record --app <path or AUMID>` and pick the control on the Recorder window's [Inspect tab](/docs/get-started/record-a-test#add-steps-on-an-app). See [Target an app surface](/docs/actions/startsurface#target-an-app-surface) and the [`find`](/docs/actions/find) reference.
 
 **Launch arguments don't reach the app**
 
