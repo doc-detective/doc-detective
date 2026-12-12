@@ -11,6 +11,7 @@ import { replaceEnvs, loadEnvs, log as coreLog, runExitCode } from "../dist/core
 import { loadProjectEnv, setConfig } from "../dist/utils.js";
 import { diag } from "../dist/cliOutput.js";
 import { runTests } from "../dist/core/index.js";
+import { mergeShardResults } from "../dist/merge/mergeShardResults.js";
 
 function captureStderr(fn) {
   const lines = [];
@@ -300,6 +301,17 @@ describe("masking in a run", function () {
     const [shell, http] = results.specs[0].tests[0].contexts[0].steps;
     assert.equal(shell.result, "FAIL");
     assert.equal(http.result, "FAIL");
+  });
+
+  it("leaves a sharded run's `shard` unmasked, so merge can check it", async function () {
+    // The value sits inside the spec's path, so masking would rewrite its key.
+    setEnv("DD_MASK_SHARD_TOKEN", `masking-${process.pid}`);
+    const spec = { specId: "shard-mask", tests: [{ testId: "t", steps: [{ runShell: "echo hi" }] }] };
+    for (const dryRun of [false, true]) {
+      const results = await run([spec], { shard: "1/1", dryRun });
+      assert.match(results.shard.specKeys[0], new RegExp(`masking-${process.pid}`));
+      if (!dryRun) assert.doesNotThrow(() => mergeShardResults([results]));
+    }
   });
 
   it("masks the dry-run plan", async function () {

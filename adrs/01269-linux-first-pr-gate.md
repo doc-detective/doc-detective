@@ -6,6 +6,9 @@ decision-makers: hawkeyexl
 
 # Linux-first PR gate; the full grid and the root coverage ratchet gate the release
 
+> Status note (ADR 01277): the `general-2` split is superseded. Under `split`, `general` now
+> runs as two `--shard` legs and a merge leg. The platform scope and opt-in labels stand.
+
 ## Context and Problem Statement
 
 A code pull request runs the whole release gate. That's the mocha matrix on Ubuntu, Windows, and

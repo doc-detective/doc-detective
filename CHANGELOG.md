@@ -1,3 +1,21 @@
+## [5.14.2](https://github.com/doc-detective/doc-detective/compare/v5.14.1...v5.14.2) (2026-12-12)
+
+### Bug Fixes
+
+* **docs-as-tests:** list only tracked example files, and keep a caller's config env ([4c60ee2](https://github.com/doc-detective/doc-detective/commit/4c60ee2ab6cf9db82f964adb56c447d9c3ef8df8))
+* **shard:** leave a sharded run's `shard` object unmasked ([b1ce670](https://github.com/doc-detective/doc-detective/commit/b1ce67077d06ac21d258953d77335bc9377b1aa9))
+
+### Reverts
+
+* put the docs-as-tests prose examples back as they were ([ac6edaf](https://github.com/doc-detective/doc-detective/commit/ac6edaf615c72bccc154136ec5b9634d09fe397c))
+
+## [5.14.1](https://github.com/doc-detective/doc-detective/compare/v5.14.0...v5.14.1) (2026-12-12)
+
+### Bug Fixes
+
+* **common:** keep a spec's specId when validate upgrades its v2 tests ([9d3426f](https://github.com/doc-detective/doc-detective/commit/9d3426fda7182cdabe22d13e1daa4bceb9c95ee1))
+* **detect:** keep a v2 spec's authored id as its specId ([c827d68](https://github.com/doc-detective/doc-detective/commit/c827d68b7b77139d31e848b27bc4dc8a2b800c87))
+
 ## [5.14.0](https://github.com/doc-detective/doc-detective/compare/v5.13.2...v5.14.0) (2026-12-11)
 
 ### Features
