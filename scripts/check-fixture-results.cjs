@@ -30,6 +30,17 @@ try {
 }
 
 const specs = Array.isArray(data.specs) ? data.specs : [];
+// A `--shard` slice can be empty when the run has fewer specs than shards.
+// That's fine as long as the run had specs: the merge leg gates the whole run
+// (ADR 01277).
+const shard = data.shard;
+if (specs.length === 0 && shard?.runSpecs > 0) {
+  const noun = shard.runSpecs === 1 ? "spec" : "specs";
+  console.log(
+    `Skipped: shard \`${shard.index}/${shard.total}\` got no specs, because the run has ${shard.runSpecs} ${noun}.`
+  );
+  process.exit(0);
+}
 if (specs.length === 0) {
   console.error(
     `No specs ran — check the --input path. Results file: ${resultsPath}`

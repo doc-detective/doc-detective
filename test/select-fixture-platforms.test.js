@@ -15,9 +15,9 @@ const SCRIPT = path.join(process.cwd(), "scripts", "select-fixture-bundles.cjs")
 
 describe("fixture legs per platform (ADR 01269)", function () {
   it("keeps the full grid with no options, as the release gate needs", function () {
-    const { ios, rest } = selectLegs(["src/core/utils.ts"], {});
+    const { ios, rest, merges } = selectLegs(["src/core/utils.ts"], {});
     const grid = OSES.flatMap((os) => selectMatrix(["src/core/utils.ts"]).map((b) => `${os}|${b.name}`));
-    assert.deepEqual([...ios, ...rest].map(key).sort(), grid.sort());
+    assert.deepEqual([...ios, ...rest, ...merges].map(key).sort(), grid.sort());
   });
 
   it("runs only the listed OSes", function () {
@@ -48,46 +48,8 @@ describe("fixture legs per platform (ADR 01269)", function () {
     assert.deepEqual([...new Set(legs(["solaris"]))].sort(), [...OSES].sort());
   });
 
-  describe("split", function () {
-    const general = () => selectMatrix(["src/a.ts"]).find((b) => b.name === "general");
-    const halves = () =>
-      selectLegs(["src/a.ts"], { oses: ["ubuntu-latest"], split: true }).rest
-        .filter((l) => l.bundle.name === "general" || l.bundle.name === "general-2")
-        .map((l) => l.bundle);
-
-    it("runs general as two legs per OS, the first keeping the name general", function () {
-      assert.deepEqual(halves().map((b) => b.name), ["general", "general-2"]);
-    });
-
-    it("keeps the runCode dirs in the half named general, where fixtures.yml sets up their toolchains", function () {
-      // fixtures.yml keys the runCode toolchain setup and the required runCode
-      // PASS list on bundle.name == 'general'.
-      const [first, second] = halves().map((b) => b.input.split(","));
-      for (const dir of ["test/core-artifacts/process", "test/core-artifacts/cli"]) {
-        assert.ok(first.includes(dir), dir);
-        assert.ok(!second.includes(dir), dir);
-      }
-    });
-
-    it("covers exactly general's inputs, with nothing doubled", function () {
-      const parts = halves().map((b) => b.input.split(","));
-      const union = parts.flat();
-      assert.equal(new Set(union).size, union.length);
-      assert.deepEqual(union.sort(), general().input.split(",").sort());
-      for (const p of parts) assert.ok(p.length > 0);
-    });
-
-    it("keeps general's timeout on both halves", function () {
-      for (const b of halves()) assert.equal(b.timeout, general().timeout);
-    });
-
-    it("leaves general whole without the option", function () {
-      const names = selectLegs(["src/a.ts"], { oses: ["ubuntu-latest"] }).rest.map((l) => l.bundle.name);
-      assert.ok(names.includes("general"));
-      assert.ok(!names.includes("general-2"));
-    });
-  });
-
+  // `split` shards general (ADR 01277); select-fixture-bundles-shards.test.js
+  // covers the shard and merge legs.
   it("takes --oses, --no-ios, and --split on the command line", function () {
     const run = (...args) =>
       JSON.parse(
@@ -95,8 +57,8 @@ describe("fixture legs per platform (ADR 01269)", function () {
       ).include;
     const rest = run("--legs-rest", "--oses", "ubuntu-latest,macos-latest", "--no-ios", "--split");
     assert.ok(rest.every((l) => ["ubuntu-latest", "macos-latest"].includes(l.os)));
-    assert.ok(rest.some((l) => l.bundle.name === "general-2"));
-    assert.ok(rest.some((l) => l.bundle.name === "general"));
+    assert.ok(!rest.some((l) => l.bundle.name === "general"), "--split shards general");
+    assert.ok(rest.some((l) => l.bundle.name === "apps"));
     assert.deepEqual(run("--legs-ios", "--oses", "ubuntu-latest,macos-latest", "--no-ios"), []);
     assert.equal(run("--legs-ios").length, 2, "no flags keeps today's iOS legs");
   });
@@ -134,19 +96,5 @@ describe("fixtures.yml platform inputs (ADR 01269)", function () {
     assert.match(step.env.IOS_LEGS, /needs\.select\.outputs\.iosLegs/);
     assert.match(step.run, /"\$IOS_LEGS" = '\{"include":\[\]\}'/);
     assert.match(step.run, /sleep 60/);
-  });
-});
-
-describe("fixtures-debug.yml can debug a PR's split legs (ADR 01269)", function () {
-  it("takes a split input, off by default, and passes it to both selector calls", function () {
-    const wf = parseYaml(
-      fs.readFileSync(path.join(process.cwd(), ".github", "workflows", "fixtures-debug.yml"), "utf8")
-    );
-    const input = wf.on.workflow_dispatch.inputs.split;
-    assert.equal(input.type, "boolean");
-    assert.equal(input.default, false);
-    const step = wf.jobs.select.steps.find((s) => s.id === "pick");
-    assert.match(String(step.env.SPLIT), /inputs\.split/);
-    assert.equal((step.run.match(/--legs-(ios|rest) "\$\{scope\[@\]\}"/g) || []).length, 2);
   });
 });
