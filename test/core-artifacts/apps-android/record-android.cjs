@@ -29,14 +29,21 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // `--input` with `--app` (ADR 01284), as `record-android.cjs input [device]`: Settings starts
 // with no startSurface step added, the opened test runs to the end before the Recording line,
-// and Enter saves the whole spec back over the file.
+// and Enter saves the whole spec back over the file. The opened test starts with its own
+// startSurface for Settings, which counts as already run instead of failing as "already open".
 async function input() {
   const file = path.join(dir, "settings.spec.json");
   const spec = {
     specId: "opened-settings",
     tests: [
       { testId: "other", description: "Kept as read", steps: [{ find: "Not run" }] },
-      { testId: "settings", steps: [{ find: { elementText: "Network & internet", timeout: 30000 } }] },
+      {
+        testId: "settings",
+        steps: [
+          { startSurface: { app: "com.android.settings", device: { platform: "android" } } },
+          { find: { elementText: "Network & internet", timeout: 30000 } },
+        ],
+      },
     ],
   };
   fs.writeFileSync(file, JSON.stringify(spec, null, 2));
@@ -64,7 +71,7 @@ async function input() {
   console.log(stdout, stderr);
   check(code === 0, `exit code 0 (got ${code})`);
   check(JSON.stringify(JSON.parse(fs.readFileSync(file, "utf8"))) === JSON.stringify(spec), "the whole spec is saved back, with no startSurface step added");
-  check(stdout.includes(`Saved 2 steps to \`${file}\`, 0 of them new.`), "the save line counts no new steps");
+  check(stdout.includes(`Saved 3 steps to \`${file}\`, 0 of them new.`), "the save line counts no new steps");
 }
 
 async function main() {

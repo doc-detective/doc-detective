@@ -87,7 +87,7 @@ Without `--test`, a spec with several tests opens on **Which test?**. It lists e
 
 When the test starts with [`goTo`](/docs/actions/goto) or [`startSurface`](/docs/actions/startsurface) steps, those steps run as soon as the test opens. The page or app is then where the test begins. The footer then reads "Opened the test. Paused before step 2." A test that starts with any other step runs nothing until you ask.
 
-A URL works with `--input` too. Chrome goes there first, and no `goTo` step is added, because the test has its own. With `--app`, the app starts, and no `startSurface` step is added.
+A URL works with `--input` too. Chrome goes there first, and no `goTo` step is added, because the test has its own. With `--app`, the app starts, and no `startSurface` step is added. The test's own `startSurface` for that app counts as already run: it shows as passed and doesn't run again, because the app is already open. A `startSurface` for another app runs as usual.
 
 ### Run and step through the test
 
@@ -273,7 +273,7 @@ npx doc-detective inspect --input checkout.spec.json --test cart --stdio
 npx doc-detective inspect --app "C:\Windows\System32\charmap.exe" --stdio --output charmap.spec.json
 ```
 
-A URL, `--app`, and `--input` are all optional. A URL or `--app` starts the test with its `goTo` or `startSurface` step. Without any of them, the agent opens a page or app with the `start` op or a step. With `--input`, a URL or `--app` opens without adding a step, because the test has its own, and nothing else runs until the agent asks. `--stdio` drives any app [`startSurface`](/docs/actions/startsurface) opens on this computer.
+A URL, `--app`, and `--input` are all optional. A URL or `--app` starts the test with its `goTo` or `startSurface` step. Without any of them, the agent opens a page or app with the `start` op or a step. With `--input`, a URL or `--app` opens without adding a step, because the test has its own, and nothing else runs until the agent asks. When the test starts with its own `startSurface` for the `--app` app, `steps` shows that step passed and the step after it next, as in `"next": 1, "results": { "0": "pass" }`, and `run` and `step` go on from there. `--stdio` drives any app [`startSurface`](/docs/actions/startsurface) opens on this computer.
 
 `--stdio` can't be combined with `--yes`, `--replay`, or `--no-editor`. `inspect` stops with exit code 2 and names the flag, such as ``Couldn't start recording: `--stdio` can't be used with `--yes`.``
 

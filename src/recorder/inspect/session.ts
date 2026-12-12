@@ -11,7 +11,7 @@ import { eventsToSteps, passwordVariables, type RecorderEvent } from "../steps.j
 import { validate } from "../../common/src/validate.js";
 import { toEditorErrors } from "../../common/src/editor/model.js";
 import { testChoices, chooseTest, writeSpecFile, type OpenedSpec } from "../specFile.js";
-import { createRunControl, type RunControl } from "../runControl.js";
+import { createRunControl, openingSteps, type RunControl } from "../runControl.js";
 
 export const existsMessage = (output: string) =>
   `Couldn't save the recording: \`${output}\` already exists. Choose another file with \`--output\`.`;
@@ -31,6 +31,26 @@ export interface InspectSession {
   surfaces(): EngineSurface[];
   // `ready`'s fields: the spec's tests, and the chosen test's `testId` or label, or null (ADR 01284).
   ready(): { tests: any[]; test: string | null };
+  // Whether a step is a `startSurface` for the surface `--app` started (`start` with `add: false`),
+  // which an opened test's opening run counts as already run (ADR 01284).
+  alreadyOpen(step: any): boolean;
+}
+
+// A `device` value as its platform and name.
+const deviceOf = (device: any) => (typeof device === "string" ? { name: device } : device && typeof device === "object" ? device : {});
+
+/** Whether `step` would start the surface `started` already is: same app, surface name, and, where the step gives them, device platform and name. */
+export function startsSameSurface(step: any, started: { surface: any; name: string }): boolean {
+  const value = step?.startSurface;
+  if (!value || typeof value !== "object" || Array.isArray(value) || typeof value.app !== "string") return false;
+  if (value.app.trim() !== String(started.surface.app).trim()) return false;
+  // Without a `name`, the same app gets the same default name `--app`'s surface got.
+  if (value.name !== undefined && String(value.name).trim() !== started.name) return false;
+  const want = deviceOf(value.device);
+  const have = deviceOf(started.surface.device);
+  if (want.platform !== undefined && want.platform !== have.platform) return false;
+  if (want.name !== undefined && want.name !== have.name) return false;
+  return true;
 }
 
 // The `find` locator fields `query` takes.
@@ -174,7 +194,13 @@ export function createInspectSession({
   };
 
   // Run control (ADR 01284) runs the chosen test's steps without keeping them, as `do` with "add":false does.
-  const runStep = async (step: any) => {
+  // The surface `--app` started for an opened test (`start` with `add: false`).
+  let started: { surface: any; name: string } | null = null;
+  const alreadyOpen = (step: any) => !!started && startsSameSurface(step, started);
+  // An opening step that starts that surface again counts as already run (ADR 01284).
+  const skipped = (step: any, index: number) => alreadyOpen(step) && index < openingSteps(kept().map((e) => e.step));
+  const runStep = async (step: any, index: number) => {
+    if (skipped(step, index)) return { status: "PASS" };
     const normalized = inBrowser(validStep(step));
     current = null;
     noteStepSurface(step);
@@ -183,7 +209,14 @@ export function createInspectSession({
     noteStepSurface(step);
     return { status: result.status, message: result.description };
   };
-  const newControl = () => createRunControl({ steps: () => kept().map((e) => e.step), runStep });
+  const newControl = () => {
+    const made = createRunControl({ steps: () => kept().map((e) => e.step), runStep });
+    // Leading steps that already happened show as passed, with the step after them next.
+    let done = 0;
+    while (chosen !== null && done < kept().length && skipped(kept()[done].step, done)) done++;
+    if (done) made.ranAlready(done);
+    return made;
+  };
   let control: RunControl = newControl();
   // A kept step goes to `at`, or to the insertion point: before the next step during a run, else at the end.
   const keep = (entry: Entry, at = control.insertionIndex()) => {
@@ -257,6 +290,10 @@ export function createInspectSession({
       noteStarted();
       if (result.status !== "PASS") refuse(result.description);
       if (add) keep({ step, surface: null });
+      else if (result.name) {
+        started = { surface: normalized.startSurface, name: result.name };
+        control = newControl();
+      }
       return { name: result.name };
     },
     use: async ({ test }) => {
@@ -439,5 +476,6 @@ export function createInspectSession({
         return { name: result.name };
       }),
     ready: () => ({ tests: choices().map(({ index: _i, label: _l, ...rest }) => rest), test: chosenLabel() }),
+    alreadyOpen,
   };
 }
