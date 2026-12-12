@@ -719,7 +719,7 @@ export interface Config {
    */
   configPath?: string;
   /**
-   * Path(s) to test specifications and documentation source files. May be paths to specific files or to directories to scan for files.
+   * Path(s) to test specifications and documentation source files. May be paths to specific files or to directories to scan for files. An entry can be a glob pattern, such as `docs/** /*.md`.
    */
   input?: string | [string, ...string[]];
   /**
@@ -751,6 +751,10 @@ export interface Config {
    */
   testFilter?: string[];
   /**
+   * Glob patterns for files and folders to leave out of `input`, `beforeAll`, and `afterAll`, even when they're listed directly. Patterns resolve like other paths in the config, per `relativePathBase`. An ignored folder isn't searched. `node_modules` and `.doc-detective` folders are always left out.
+   */
+  ignore?: string[];
+  /**
    * If `true`, searches the `input`, `beforeAll`, and `afterAll` folders recursively for test specifications and source files.
    */
   recursive?: boolean;
@@ -774,7 +778,7 @@ export interface Config {
     [k: string]: string;
   };
   /**
-   * Path(s) to test specifications to perform before those specified by `input`. Useful for setting up testing environments.
+   * Path(s) to test specifications to perform before those specified by `input`. Useful for setting up testing environments. An entry can be a glob pattern.
    */
   beforeAll?: string | string[];
   /**
@@ -783,7 +787,7 @@ export interface Config {
    */
   beforeAny?: string | string[];
   /**
-   * Path(s) to test specifications to perform after those specified by `input`. Useful for cleaning up testing environments.
+   * Path(s) to test specifications to perform after those specified by `input`. Useful for cleaning up testing environments. An entry can be a glob pattern.
    */
   afterAll?: string | string[];
   /**

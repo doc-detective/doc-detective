@@ -379,10 +379,10 @@ export const HINTS: Hint[] = [
     id: "setInputScope",
     priority: 20,
     markdown: [
-      "You're scanning 100+ specs. Scoping `input` to a directory or two is usually faster than recursing the whole repo:",
+      "You're scanning 100+ specs. Scoping `input` with a pattern, and leaving folders out with `ignore`, is usually faster than recursing the whole repo:",
       "",
       "```json",
-      "{ \"input\": [\"docs\", \"reference\"] }",
+      "{ \"input\": [\"docs/**/*.md\"], \"ignore\": [\"docs/drafts/**\"] }",
       "```",
     ].join("\n"),
     when: (ctx) => ctx.config?.recursive !== false && ctx.totalSpecs > 100,

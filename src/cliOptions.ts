@@ -180,6 +180,11 @@ export function addRunOptions(command: Command): Command {
       )
     )
     .addOption(
+      grouped(RUN_GROUP, "--ignore <patterns>", "Leave out files and folders matching these globs, comma-separated").argParser(
+        commaList()
+      )
+    )
+    .addOption(
       grouped(
         RUN_GROUP,
         "--shard <index/total>",

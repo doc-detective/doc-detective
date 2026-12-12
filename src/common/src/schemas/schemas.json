@@ -13074,7 +13074,7 @@
         "readOnly": true
       },
       "input": {
-        "description": "Path(s) to test specifications and documentation source files. May be paths to specific files or to directories to scan for files.",
+        "description": "Path(s) to test specifications and documentation source files. May be paths to specific files or to directories to scan for files. An entry can be a glob pattern, such as `docs/**/*.md`.",
         "default": ".",
         "anyOf": [
           {
@@ -13161,6 +13161,15 @@
           "pattern": "\\S"
         }
       },
+      "ignore": {
+        "description": "Glob patterns for files and folders to leave out of `input`, `beforeAll`, and `afterAll`, even when they're listed directly. Patterns resolve like other paths in the config, per `relativePathBase`. An ignored folder isn't searched. `node_modules` and `.doc-detective` folders are always left out.",
+        "type": "array",
+        "items": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S"
+        }
+      },
       "recursive": {
         "description": "If `true`, searches the `input`, `beforeAll`, and `afterAll` folders recursively for test specifications and source files.",
         "type": "boolean",
@@ -13206,7 +13215,7 @@
         "default": {}
       },
       "beforeAll": {
-        "description": "Path(s) to test specifications to perform before those specified by `input`. Useful for setting up testing environments.",
+        "description": "Path(s) to test specifications to perform before those specified by `input`. Useful for setting up testing environments. An entry can be a glob pattern.",
         "anyOf": [
           {
             "type": "string"
@@ -13243,7 +13252,7 @@
         ]
       },
       "afterAll": {
-        "description": "Path(s) to test specifications to perform after those specified by `input`. Useful for cleaning up testing environments.",
+        "description": "Path(s) to test specifications to perform after those specified by `input`. Useful for cleaning up testing environments. An entry can be a glob pattern.",
         "anyOf": [
           {
             "type": "string"
@@ -37439,7 +37448,7 @@
             "readOnly": true
           },
           "input": {
-            "description": "Path(s) to test specifications and documentation source files. May be paths to specific files or to directories to scan for files.",
+            "description": "Path(s) to test specifications and documentation source files. May be paths to specific files or to directories to scan for files. An entry can be a glob pattern, such as `docs/**/*.md`.",
             "default": ".",
             "anyOf": [
               {
@@ -37526,6 +37535,15 @@
               "pattern": "\\S"
             }
           },
+          "ignore": {
+            "description": "Glob patterns for files and folders to leave out of `input`, `beforeAll`, and `afterAll`, even when they're listed directly. Patterns resolve like other paths in the config, per `relativePathBase`. An ignored folder isn't searched. `node_modules` and `.doc-detective` folders are always left out.",
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "pattern": "\\S"
+            }
+          },
           "recursive": {
             "description": "If `true`, searches the `input`, `beforeAll`, and `afterAll` folders recursively for test specifications and source files.",
             "type": "boolean",
@@ -37571,7 +37589,7 @@
             "default": {}
           },
           "beforeAll": {
-            "description": "Path(s) to test specifications to perform before those specified by `input`. Useful for setting up testing environments.",
+            "description": "Path(s) to test specifications to perform before those specified by `input`. Useful for setting up testing environments. An entry can be a glob pattern.",
             "anyOf": [
               {
                 "type": "string"
@@ -37608,7 +37626,7 @@
             ]
           },
           "afterAll": {
-            "description": "Path(s) to test specifications to perform after those specified by `input`. Useful for cleaning up testing environments.",
+            "description": "Path(s) to test specifications to perform after those specified by `input`. Useful for cleaning up testing environments. An entry can be a glob pattern.",
             "anyOf": [
               {
                 "type": "string"

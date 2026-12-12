@@ -1,0 +1,114 @@
+{
+  "specId": "cli-glob-inputs",
+  "description": "Glob patterns in `input`, `beforeAll`, and `afterAll`, and the `ignore` key and `--ignore` flag (ADR 01277), through the real CLI. Each test runs one case of glob-inputs.cjs, which writes specs under .tmp/fixture-glob/, runs doc-detective there, and checks the exit code, stderr, and which specs ran. No browser or network.",
+  "tests": [
+    {
+      "testId": "glob-input",
+      "description": "A config `input` pattern runs its matches and leaves out node_modules.",
+      "steps": [
+        {
+          "runShell": {
+            "command": "node test/core-artifacts/cli/glob-inputs.cjs glob-input",
+            "workingDirectory": "../../.."
+          }
+        }
+      ]
+    },
+    {
+      "testId": "glob-positional",
+      "description": "A positional pattern resolves against the working directory.",
+      "steps": [
+        {
+          "runShell": {
+            "command": "node test/core-artifacts/cli/glob-inputs.cjs glob-positional",
+            "workingDirectory": "../../.."
+          }
+        }
+      ]
+    },
+    {
+      "testId": "glob-before-after",
+      "description": "Patterns in `beforeAll` and `afterAll` run in their phases.",
+      "steps": [
+        {
+          "runShell": {
+            "command": "node test/core-artifacts/cli/glob-inputs.cjs glob-before-after",
+            "workingDirectory": "../../.."
+          }
+        }
+      ]
+    },
+    {
+      "testId": "ignore-config",
+      "description": "Config `ignore` leaves out a listed file, a folder, and a pattern's matches.",
+      "steps": [
+        {
+          "runShell": {
+            "command": "node test/core-artifacts/cli/glob-inputs.cjs ignore-config",
+            "workingDirectory": "../../.."
+          }
+        }
+      ]
+    },
+    {
+      "testId": "ignore-before-after",
+      "description": "`ignore` applies to `beforeAll` and `afterAll`.",
+      "steps": [
+        {
+          "runShell": {
+            "command": "node test/core-artifacts/cli/glob-inputs.cjs ignore-before-after",
+            "workingDirectory": "../../.."
+          }
+        }
+      ]
+    },
+    {
+      "testId": "ignore-flag",
+      "description": "`--ignore` replaces config `ignore` and resolves against the working directory.",
+      "steps": [
+        {
+          "runShell": {
+            "command": "node test/core-artifacts/cli/glob-inputs.cjs ignore-flag",
+            "workingDirectory": "../../.."
+          }
+        }
+      ]
+    },
+    {
+      "testId": "ignore-cwd-base",
+      "description": "With `relativePathBase: \"cwd\"`, config patterns resolve against the working directory.",
+      "steps": [
+        {
+          "runShell": {
+            "command": "node test/core-artifacts/cli/glob-inputs.cjs ignore-cwd-base",
+            "workingDirectory": "../../.."
+          }
+        }
+      ]
+    },
+    {
+      "testId": "no-match",
+      "description": "A pattern with no matches warns, and the other inputs still run.",
+      "steps": [
+        {
+          "runShell": {
+            "command": "node test/core-artifacts/cli/glob-inputs.cjs no-match",
+            "workingDirectory": "../../.."
+          }
+        }
+      ]
+    },
+    {
+      "testId": "ignore-repeated",
+      "description": "A repeated `--ignore` exits 2 with the list-flag usage line.",
+      "steps": [
+        {
+          "runShell": {
+            "command": "node test/core-artifacts/cli/glob-inputs.cjs ignore-repeated",
+            "workingDirectory": "../../.."
+          }
+        }
+      ]
+    }
+  ]
+}

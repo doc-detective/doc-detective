@@ -17,6 +17,7 @@ import {
 } from "../dist/core/utils.js";
 import path from "node:path";
 import fs from "node:fs";
+import os from "node:os";
 import http from "node:http";
 import { createRequire } from "node:module";
 
@@ -219,6 +220,36 @@ describe("Util tests", function () {
     const config4 = await setConfig({ configPath: null, args: args4 });
     expect(config4.testFilter).to.equal(undefined);
     expect(config4.specFilter).to.equal(undefined);
+  });
+
+  it("CLI parses --ignore once, as a comma-separated list (ADR 01277)", function () {
+    expect(setArgs(["node", "x", "--ignore", "a/**,b"]).ignore).to.equal("a/**,b");
+    expect(setArgs(["node", "x", "--input", "."]).ignore).to.equal(undefined);
+  });
+
+  it("setConfig stores --ignore on config.ignore, resolved from the working directory (ADR 01277)", async function () {
+    this.timeout(5000);
+    const set = (...flags) => setConfig({ configPath: null, args: setArgs(["node", "x", ...flags]) });
+    expect((await set("--ignore", "docs/drafts/**, **/*.draft.md ,")).ignore).to.deep.equal([
+      path.resolve("docs/drafts/**"),
+      path.resolve("**/*.draft.md"),
+    ]);
+    expect((await set("--input", ".")).ignore).to.equal(undefined);
+  });
+
+  it("setConfig resolves config-file ignore against the config file's folder (ADR 01277)", async function () {
+    this.timeout(5000);
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "dd-ignore-"));
+    try {
+      const file = path.join(dir, "config.json");
+      fs.writeFileSync(file, JSON.stringify({ ignore: ["drafts/**"] }));
+      const fromFile = await setConfig({ configPath: file, args: setArgs(["node", "x"]) });
+      expect(fromFile.ignore).to.deep.equal([path.join(dir, "drafts/**")]);
+      const overridden = await setConfig({ configPath: file, args: setArgs(["node", "x", "--ignore", "x"]) });
+      expect(overridden.ignore).to.deep.equal([path.resolve("x")]);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
   });
 
   it("setConfig stores --dry-run on config.dryRun and applies schema default when absent", async function () {
