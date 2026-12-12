@@ -295,7 +295,7 @@ describe("typeKeys desktop app surfaces (unchanged behavior)", function () {
     assert.deepEqual(typed, ["\uF728\u007FHello"]);
   });
 
-  // ADR 01283: Enter, Tab, and Escape press the same way, so recordings can keep them.
+  // ADR 01285: Enter, Tab, and Escape press the same way, so recordings can keep them.
   for (const [token, windows, mac] of [
     ["$ENTER$", "\uE007", "\r"],
     ["$TAB$", "\uE004", "\t"],

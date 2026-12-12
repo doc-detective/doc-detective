@@ -1,19 +1,21 @@
 // `doc-detective inspect --app <package> --platform android` through the real
 // CLI (ADR 01272), run by apps-android/record-android.spec.json.
 //
-//   node test/core-artifacts/apps-android/record-android.cjs
+//   node test/core-artifacts/apps-android/record-android.cjs [device]
+//   node test/core-artifacts/apps-android/record-android.cjs input [device]
 //
 // Records Settings on an emulator while this script taps a row, then swipes, through the
 // emulator console, then replays the saved spec. Every adb call names the
 // emulator's serial, so a phone on the same machine is never touched. Writes
-// under .tmp/rec-android/. Exits 1 on any mismatch.
+// under .tmp/rec-android/, or .tmp/rec-android-input/ for `input`, as the
+// previous run's emulator teardown can still hold the other. Exits 1 on any mismatch.
 const fs = require("fs");
 const path = require("path");
 const { spawn, spawnSync } = require("child_process");
 
 const root = path.resolve(__dirname, "../../..");
 const bin = path.join(root, "bin", "doc-detective.js");
-const dir = path.join(root, ".tmp", "rec-android");
+const dir = path.join(root, ".tmp", process.argv[2] === "input" ? "rec-android-input" : "rec-android");
 const output = path.join(dir, "recording.spec.json");
 fs.rmSync(dir, { recursive: true, force: true });
 fs.mkdirSync(dir, { recursive: true });
@@ -25,7 +27,48 @@ const check = (ok, what) => {
 };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
+// `--input` with `--app` (ADR 01284), as `record-android.cjs input [device]`: Settings starts
+// with no startSurface step added, the opened test runs to the end before the Recording line,
+// and Enter saves the whole spec back over the file.
+async function input() {
+  const file = path.join(dir, "settings.spec.json");
+  const spec = {
+    specId: "opened-settings",
+    tests: [
+      { testId: "other", description: "Kept as read", steps: [{ find: "Not run" }] },
+      { testId: "settings", steps: [{ find: { elementText: "Network & internet", timeout: 30000 } }] },
+    ],
+  };
+  fs.writeFileSync(file, JSON.stringify(spec, null, 2));
+  const device = process.argv[3] ? ["--device", process.argv[3]] : [];
+  const args = [bin, "inspect", "--input", file, "--test", "settings", "--app", "com.android.settings", "--platform", "android", ...device, "--yes"];
+  const child = spawn(process.execPath, args, { cwd: dir });
+  let stderr = "";
+  let stdout = "";
+  child.stdout.on("data", (c) => (stdout += c));
+  child.stderr.on("data", (c) => (stderr += c));
+  let code = null;
+  const exited = new Promise((resolve) => child.on("exit", (c) => resolve((code = c))));
+  // The first run may boot the emulator: allow it time.
+  const deadline = Date.now() + 15 * 60 * 1000;
+  while (!/^Recording\./m.test(stderr) && code === null && Date.now() < deadline) await sleep(500);
+  if (!/^Recording\./m.test(stderr)) {
+    console.log(stdout, stderr);
+    child.kill();
+    return check(false, "the opened test ran to the end, then recording started");
+  }
+  check(true, "the opened test ran to the end, then recording started");
+  await sleep(2000);
+  child.stdin.write("\n");
+  await exited;
+  console.log(stdout, stderr);
+  check(code === 0, `exit code 0 (got ${code})`);
+  check(JSON.stringify(JSON.parse(fs.readFileSync(file, "utf8"))) === JSON.stringify(spec), "the whole spec is saved back, with no startSurface step added");
+  check(stdout.includes(`Saved 2 steps to \`${file}\`, 0 of them new.`), "the save line counts no new steps");
+}
+
 async function main() {
+  if (process.argv[2] === "input") return input();
   const { detectAndroidSdk } = await import("../../../dist/runtime/androidSdk.js");
   const adbPath = detectAndroidSdk()?.adb || "adb";
   const adb = (...args) => spawnSync(adbPath, args, { encoding: "utf8", timeout: 60000 }).stdout || "";
