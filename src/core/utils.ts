@@ -1385,7 +1385,7 @@ function isGlobPattern(source: string): boolean {
 function globBase(pattern: string): string {
   const segments = toGlob(pattern).split("/");
   const first = segments.findIndex((segment) => GLOB_CHARS.test(segment));
-  return path.resolve(segments.slice(0, first === -1 ? segments.length : first).join("/") || "/");
+  return path.resolve(segments.slice(0, first === -1 ? segments.length : first).join("/") || ".");
 }
 
 // The first `ignore` pattern that matches `file`, if any. A folder also matches

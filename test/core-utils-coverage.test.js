@@ -146,6 +146,9 @@ describe("core/utils coverage", function () {
       assert.equal(globBase(at("**", "*.md")), root);
       assert.equal(globBase(at("guide*", "a.md")), root);
       assert.equal(globBase(root.split(path.sep).join("/") + "/x/*.md"), path.join(root, "x"));
+      // A relative pattern searches from the working directory, not the file system root.
+      assert.equal(globBase("*.md"), process.cwd());
+      assert.equal(globBase("docs/**/*.md"), path.resolve("docs"));
     });
 
     it("ignoredBy returns the first matching pattern, for / and \\ patterns", function () {

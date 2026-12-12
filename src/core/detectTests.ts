@@ -559,7 +559,10 @@ async function qualifyFiles({ config }: { config: any }) {
           .map((match) => path.resolve(match))
           .sort();
         if (matches.length === 0) log(config, "warning", `Skipped: no files match \`${pattern}\`.`);
-        sequence.splice(i + 1, 0, ...matches.map((match) => ({ source: match, phase })));
+        // concat, not a spread into splice: a spread passes each match as an
+        // argument, and V8 caps arguments at about 65k.
+        const entries = matches.map((match) => ({ source: match, phase }));
+        sequence = sequence.slice(0, i + 1).concat(entries, sequence.slice(i + 1));
         continue;
       }
       log(config, "warning", `Cannot access path: ${source}. Skipping.`);
