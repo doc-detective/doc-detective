@@ -1,3 +1,10 @@
+## [5.15.0-recorder.3](https://github.com/doc-detective/doc-detective/compare/v5.15.0-recorder.2...v5.15.0-recorder.3) (2026-12-12)
+
+### Features
+
+* **record:** record Enter, Tab, and Escape in Windows and macOS apps ([a7b27ae](https://github.com/doc-detective/doc-detective/commit/a7b27ae8bd2fe7105e00b14b8f1702c4356f7024)), closes [#1216](https://github.com/doc-detective/doc-detective/issues/1216)
+* **type:** press Enter, Tab, and Escape on Windows and macOS app surfaces ([28421a9](https://github.com/doc-detective/doc-detective/commit/28421a9343a25b9e333e1aa4bde12468fd90b12c)), closes [#1216](https://github.com/doc-detective/doc-detective/issues/1216)
+
 ## [5.15.0-recorder.2](https://github.com/doc-detective/doc-detective/compare/v5.15.0-recorder.1...v5.15.0-recorder.2) (2026-12-12)
 
 ### Features
