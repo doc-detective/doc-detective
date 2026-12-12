@@ -8844,7 +8844,10 @@
         "changed": {
           "anyOf": [
             {
-              "type": "boolean"
+              "enum": [
+                true,
+                false
+              ]
             },
             {
               "type": "string",
@@ -18515,7 +18518,10 @@
         "changed": {
           "anyOf": [
             {
-              "type": "boolean"
+              "enum": [
+                true,
+                false
+              ]
             },
             {
               "type": "string",

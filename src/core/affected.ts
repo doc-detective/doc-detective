@@ -43,8 +43,21 @@ export function parseDiff(text: string, root: string): Changes {
   const whole = (p: string | null) => {
     if (p) files.set(path.join(root, p), null);
   };
+  // Lines left in the current hunk, old side and new side. Until they're
+  // read, a line is hunk content, even one that reads `+++ something`.
+  let oldLeft = 0;
+  let newLeft = 0;
   for (const line of text.split(/\r?\n/)) {
     let match: RegExpExecArray | null;
+    if (oldLeft > 0 || newLeft > 0) {
+      if (line.startsWith("-")) oldLeft--;
+      else if (line.startsWith("+")) newLeft--;
+      else if (line.startsWith(" ")) {
+        oldLeft--;
+        newLeft--;
+      }
+      continue;
+    }
     if (line.startsWith("diff --git ")) {
       oldPath = current = null;
     } else if (line.startsWith("rename from ")) {
@@ -57,11 +70,13 @@ export function parseDiff(text: string, root: string): Changes {
       else if (!files.has(path.join(root, current))) files.set(path.join(root, current), []);
     } else if ((match = /^Binary files (.+) and (.+) differ$/.exec(line))) {
       whole(diffPath(match[2]) ?? diffPath(match[1]));
-    } else if (current && (match = /^@@ -\S+ \+(\d+)(?:,(\d+))? @@/.exec(line))) {
-      const ranges = files.get(path.join(root, current));
+    } else if ((match = /^@@ -\d+(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/.exec(line))) {
+      oldLeft = match[1] === undefined ? 1 : Number(match[1]);
+      newLeft = match[3] === undefined ? 1 : Number(match[3]);
+      const ranges = current ? files.get(path.join(root, current)) : undefined;
       if (!ranges) continue;
-      const start = Number(match[1]);
-      const count = match[2] === undefined ? 1 : Number(match[2]);
+      const start = Number(match[2]);
+      const count = newLeft;
       ranges.push(count === 0 ? [Math.max(1, start), start + 1] : [start, start + count - 1]);
     }
   }
@@ -94,6 +109,8 @@ export function specDependencies(spec: any): string[] {
       if ((key === "screenshot" || key === "includeSteps") && value && typeof value === "object") add((value as any).path);
       if (key === "location" && value && typeof value === "object") add((value as any).file);
       if (key === "includeSteps") add(value);
+      // Every file an includeSteps chain read, stamped at detection.
+      if (key === "_includedFiles" && Array.isArray(value)) value.forEach(add);
       if (value && typeof value === "object") walk(value);
     }
   };
@@ -151,17 +168,21 @@ export function findChanges(
   const files: Changes = new Map();
   const out: FoundChanges = { files, base: null, mergeBase: null, changedFiles: [], relatedFiles: [], root: null };
   const wantsGit = config.changed === true || typeof config.changed === "string" || config.related === true;
+  // Patches can be large: past this, matching falls back to whole files.
+  const run: Git =
+    git ??
+    ((args) => execFileSync("git", args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], maxBuffer: 64 * 1024 * 1024 }));
+  // The root anchors citation sources in either mode, so it's looked up even
+  // for a `related` list. Without git, a list still works.
+  let root: string | undefined;
+  try {
+    root = path.resolve(run(["rev-parse", "--show-toplevel"]).trim());
+    out.root = root;
+  } catch {
+    if (wantsGit) out.fallback = "no-git";
+  }
   if (wantsGit) {
-    const run: Git =
-      git ?? ((args) => execFileSync("git", args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }));
-    let root: string | undefined;
-    try {
-      root = path.resolve(run(["rev-parse", "--show-toplevel"]).trim());
-    } catch {
-      out.fallback = "no-git";
-    }
     if (root) {
-      out.root = root;
       const resolved = resolveBase({ ref: typeof config.changed === "string" ? config.changed : undefined, env, git: run });
       out.base = resolved.base;
       try {
@@ -171,11 +192,23 @@ export function findChanges(
         out.fallback = "no-base";
       }
       if (out.mergeBase) {
-        const diff = run([
-          "-c", "core.quotePath=false", "diff", "-U0", "--no-color", "--no-ext-diff", "--no-relative", "-M",
-          "--src-prefix=a/", "--dst-prefix=b/", out.mergeBase,
-        ]);
-        for (const [file, ranges] of parseDiff(diff, root)) files.set(file, ranges);
+        const diffArgs = ["diff", "--no-color", "--no-ext-diff", "--no-relative", "-M"];
+        // Every changed path, both sides of a rename included, even one with
+        // no hunks: a pure rename, a mode change, an empty file.
+        // `-z` entries are a status, then one path, or two for a rename or copy.
+        const names = run([...diffArgs, "--name-status", "-z", out.mergeBase]).split("\0");
+        for (let i = 0; i < names.length - 1; ) {
+          const count = /^[RC]/.test(names[i]) ? 2 : 1;
+          for (const name of names.slice(i + 1, i + 1 + count)) if (name) files.set(path.join(root, name), null);
+          i += 1 + count;
+        }
+        // Then the changed lines, where git can give them.
+        try {
+          const patch = run(["-c", "core.quotePath=false", ...diffArgs, "-U0", "--src-prefix=a/", "--dst-prefix=b/", out.mergeBase]);
+          for (const [file, ranges] of parseDiff(patch, root)) if (ranges) files.set(file, ranges);
+        } catch {
+          // Too large to read: every changed file matches whole.
+        }
         for (const file of run(["ls-files", "--others", "--exclude-standard", "--full-name", "-z", ":/"]).split("\0")) {
           if (file.trim()) files.set(path.join(root, file), null);
         }
@@ -192,7 +225,9 @@ export function findChanges(
     for (const entry of config.related) {
       if (typeof entry !== "string" || !entry.trim()) continue;
       const file = path.resolve(cwd, entry.trim());
-      if (!files.has(file)) files.set(file, null);
+      // A listed file matches whole, even if git also changed some of its lines.
+      for (const known of [...files.keys()]) if (norm(known) === norm(file)) files.delete(known);
+      files.set(file, null);
       out.relatedFiles.push(slash(path.relative(cwd, file)));
     }
     out.relatedFiles.sort();
@@ -250,17 +285,26 @@ export function loadCitations({ cwd = process.cwd(), gitRoot }: { cwd?: string; 
   ].filter((s: any) => typeof s?.file === "string" && Array.isArray(s.keys) && s.keys.includes("citations"));
   const byPath = new Map<string, any[]>();
   const byField: { field: string; entries: Map<string, any[]> }[] = [];
-  for (const sidecar of sidecars) {
-    const manifest = readYaml(path.resolve(configDir, sidecar.file));
+  const addManifest = (file: string, join: unknown) => {
+    const manifest = readYaml(file);
     const entries = Object.entries(manifest && typeof manifest === "object" ? manifest : {});
-    if (typeof sidecar.join === "string" && sidecar.join !== "path") {
-      byField.push({ field: sidecar.join, entries: new Map(entries.map(([key, value]: [string, any]) => [key, value?.citations ?? []])) });
+    if (typeof join === "string" && join !== "path") {
+      byField.push({ field: join, entries: new Map(entries.map(([key, value]: [string, any]) => [key, value?.citations ?? []])) });
     } else {
       for (const [key, value] of entries as [string, any][]) {
         if (Array.isArray(value?.citations)) byPath.set(norm(path.resolve(configDir, key)), value.citations);
       }
     }
-  }
+  };
+  // A `{page}` manifest is one per page, read when that page is looked up
+  // (manni proposal 0058). `{page}` is the page's path from the config's
+  // folder, with `/` separators and no extension.
+  const perPage = sidecars.filter((s: any) => s.file.includes("{page}"));
+  for (const sidecar of sidecars) if (!sidecar.file.includes("{page}")) addManifest(path.resolve(configDir, sidecar.file), sidecar.join);
+  const readPerPage = (page: string) => {
+    const relative = slash(path.relative(configDir, page)).replace(/\.[^./]*$/, "");
+    for (const sidecar of perPage) addManifest(path.resolve(configDir, sidecar.file.replace("{page}", relative)), sidecar.join);
+  };
 
   const toCitation = (entry: any): Citation | null => {
     const file = entry?.source?.file;
@@ -282,6 +326,7 @@ export function loadCitations({ cwd = process.cwd(), gitRoot }: { cwd?: string; 
       return [];
     }
     const fm = frontmatter(text);
+    readPerPage(page);
     const entries = [
       ...(Array.isArray(fm.citations) ? fm.citations : []),
       ...(byPath.get(key) ?? []),
@@ -338,6 +383,11 @@ export function selectAffected(
   for (const spec of specs.filter(isSetup)) {
     const file = specDependencies(spec).find(hit);
     if (file) return runAll("setup", file);
+    // A setup page's citations count too.
+    for (const page of pagesOf(spec)) {
+      const citation = citationsFor(page).find((c) => !("encrypted" in c) && cited(c));
+      if (citation && "file" in citation) return runAll("setup", citation.file);
+    }
   }
 
   // A citation selects every spec on its page. Mapping claim lines to test

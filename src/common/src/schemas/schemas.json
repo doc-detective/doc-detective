@@ -13151,7 +13151,10 @@
         "description": "Runs only the specs affected by files changed since a git base. `true` finds the base: the pull request's target branch in GitHub Actions or GitLab, else the remote's default branch. A string names the base, like `origin/main`. A spec is affected when a file it reads changed, or when its page cites source lines that changed. `false` turns it off.",
         "anyOf": [
           {
-            "type": "boolean"
+            "enum": [
+              true,
+              false
+            ]
           },
           {
             "type": "string",
@@ -37546,7 +37549,10 @@
             "description": "Runs only the specs affected by files changed since a git base. `true` finds the base: the pull request's target branch in GitHub Actions or GitLab, else the remote's default branch. A string names the base, like `origin/main`. A spec is affected when a file it reads changed, or when its page cites source lines that changed. `false` turns it off.",
             "anyOf": [
               {
-                "type": "boolean"
+                "enum": [
+                  true,
+                  false
+                ]
               },
               {
                 "type": "string",

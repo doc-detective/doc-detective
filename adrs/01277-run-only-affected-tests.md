@@ -101,12 +101,16 @@ minutes. It can replace G later behind the same interface.
 2. **The changed set.** The changed set is the union of two sources:
    * **`changed`.** Files that differ between the base's merge-base and the working tree. That
      includes committed, staged, and unstaged changes, and untracked files that aren't ignored. A
-     rename counts as both its old and new path. A deleted file counts. Each file carries its
-     changed line ranges, read from `git diff -U0` on the new side. A pure deletion marks the lines
-     on either side of where it was. Files in `.doc-detective/` folders are left out: they hold a
-     run's own output, and detection never reads them.
+     rename counts as both its old and new path. A deleted file counts. The paths come from
+     `git diff --name-status`, so a file with no hunks counts too, such as a pure rename, a mode
+     change, or an empty file. Each file then carries its changed line ranges, read from
+     `git diff -U0` on the new side. A pure deletion marks the lines on either side of where it
+     was. If git can't return the patch, for example because it's too large, every changed file
+     matches whole. Files in `.doc-detective/` folders are left out. They hold a run's own output,
+     and detection never reads them.
    * **`related`.** The listed files, resolved relative to the working directory. They carry no line
-     ranges, so they match at file level. `related: true` means the same as `changed: true`.
+     ranges, so they match at file level, even when git also changed some of their lines.
+     `related: true` means the same as `changed: true`.
 
 3. **Finding the base.** With `changed: true`, `related: true`, or either flag given bare, the first
    of these that applies wins:
@@ -123,7 +127,7 @@ minutes. It can replace G later behind the same interface.
    * its `loadVariables` env files;
    * its OpenAPI `descriptionPath` files;
    * reference images that its screenshot steps compare against;
-   * files it pulls steps from with `includeSteps`.
+   * every file in its `includeSteps` chain, outer files as well as inner ones.
 
    Paths that are URLs, or that are built from variables at run time, aren't tracked. Steps that
    reach them run when the spec runs for another reason.
@@ -134,17 +138,20 @@ minutes. It can replace G later behind the same interface.
    pin with no lines, a file from `related`, or a deleted file.
    * Citations are read where manni reads them: a page's frontmatter `citations` key, and sidecar
      manifests that `manni.config.yaml` declares as owning `citations` (manni proposals 0037 and
-     0041). Inline markers only name entries, so they don't add sources.
+     0041). A manifest path with `{page}` is one manifest per page (manni proposal 0058). Inline
+     markers only name entries, so they don't add sources.
    * `source.file` resolves from the git root, or from the `root` that `manni.config.yaml` sets for
-     `cite`.
+     `cite`. The git root is looked up for a `related` list too, but a list works without git.
    * An encrypted source (`~…`) can't be matched without the family key. Its page's specs always
      run, and the run warns once.
    * Selection is per page. One affected citation selects every spec that tests that page. A
      citation's claim lines aren't mapped to individual tests.
 
 6. **Run everything instead.** Any of these makes the run select every spec, and say why:
-   * the config file the run loaded is in the changed set;
-   * a `beforeAll` or `afterAll` spec is affected, since setup reaches every test.
+   * the config file the run loaded is in the changed set, or the env file its `loadVariables`
+     names;
+   * a `beforeAll` or `afterAll` spec is affected, through a file or a citation on its page,
+     since setup reaches every test.
 
 7. **Fail open when the base can't be read.** The directory might not be a git repository, or git
    might not be installed. Or an auto-detected base might not be in the clone, as in a shallow CI

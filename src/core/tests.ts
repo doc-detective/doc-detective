@@ -1545,7 +1545,7 @@ export type AffectedResult = { specs: any[]; affected: AffectedInfo; empty: bool
 // The specs `changed` or `related` select from already-filtered specs (ADR
 // 01277), or undefined when neither is set. `empty` means the run has specs
 // but the change reaches none of them.
-function affectedSpecs(specs: any[], config: any, { configFile }: { configFile?: string } = {}): AffectedResult | undefined {
+function affectedSpecs(specs: any[], config: any, { configFiles = [] }: { configFiles?: string[] } = {}): AffectedResult | undefined {
   const changed = config?.changed === true || typeof config?.changed === "string";
   if (!changed && config?.related !== true && !Array.isArray(config?.related)) return undefined;
   const found = findChanges(config);
@@ -1574,7 +1574,7 @@ function affectedSpecs(specs: any[], config: any, { configFile }: { configFile?:
   }
   const selection = selectAffected(specs, {
     changed: found.files,
-    configPaths: configFile ? [configFile] : [],
+    configPaths: configFiles,
     citationsFor: loadCitations({ gitRoot: found.root ?? undefined }),
   });
   affected.all = selection.all;

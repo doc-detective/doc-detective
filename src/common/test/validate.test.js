@@ -926,6 +926,11 @@ import { schemas } from "../dist/index.js";
         for (const changed of ["", "   ", ["main"]]) {
           expect(check({ changed }), `changed: ${JSON.stringify(changed)}`).to.be.false;
         }
+        // A ref named like a boolean stays a ref, and a boolean stays a boolean (ADR 01161).
+        for (const changed of ["true", "false", true, false]) {
+          const result = validate({ schemaKey: "config_v3", object: { input: ".", changed } });
+          expect(result.object.changed, `changed: ${JSON.stringify(changed)}`).to.equal(changed);
+        }
         for (const related of [true, ["src/a.ts"], ["a.md", "b.md"]]) {
           expect(check({ related }), `related: ${JSON.stringify(related)}`).to.be.true;
         }

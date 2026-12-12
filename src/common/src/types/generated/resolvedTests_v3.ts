@@ -17939,7 +17939,7 @@ export interface Config {
   /**
    * Runs only the specs affected by files changed since a git base. `true` finds the base: the pull request's target branch in GitHub Actions or GitLab, else the remote's default branch. A string names the base, like `origin/main`. A spec is affected when a file it reads changed, or when its page cites source lines that changed. `false` turns it off.
    */
-  changed?: boolean | string;
+  changed?: (true | false) | string;
   /**
    * Runs only the specs affected by these files, as if they had changed. Paths are relative to the working directory. `true` finds the changed files as `changed: true` does. Combines with `changed`.
    */

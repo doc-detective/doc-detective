@@ -25,13 +25,21 @@ describe("affected: parseDiff (ADR 01277)", function () {
       "--- a/src/a.ts",
       "+++ b/src/a.ts",
       "@@ -3,2 +3,4 @@ fn",
+      "-a",
+      "-b",
+      "+a",
+      "+b",
+      "+c",
+      "+d",
       "@@ -10 +12 @@",
+      "-x",
+      "+y",
     ].join("\n");
     assert.deepEqual([...parseDiff(diff, root)], [[abs("src/a.ts"), [[3, 6], [12, 12]]]]);
   });
 
   it("marks the lines either side of a pure deletion", function () {
-    const diff = ["--- a/x.md", "+++ b/x.md", "@@ -5,2 +4,0 @@"].join("\n");
+    const diff = ["--- a/x.md", "+++ b/x.md", "@@ -5,2 +4,0 @@", "-a", "-b"].join("\n");
     assert.deepEqual(parseDiff(diff, root).get(abs("x.md")), [[4, 5]]);
   });
 
@@ -42,6 +50,9 @@ describe("affected: parseDiff (ADR 01277)", function () {
       "--- a/gone.ts",
       "+++ /dev/null",
       "@@ -1,3 +0,0 @@",
+      "-1",
+      "-2",
+      "-3",
       "diff --git a/img.png b/img.png",
       "Binary files a/img.png and b/img.png differ",
     ].join("\n");
@@ -59,6 +70,8 @@ describe("affected: parseDiff (ADR 01277)", function () {
       "--- a/old.md",
       "+++ b/new.md",
       "@@ -2 +2 @@",
+      "-a",
+      "+b",
     ].join("\n");
     const files = parseDiff(diff, root);
     assert.equal(files.get(abs("old.md")), null);
@@ -66,7 +79,7 @@ describe("affected: parseDiff (ADR 01277)", function () {
   });
 
   it("unquotes paths git quotes", function () {
-    const diff = ['--- "a/my doc.md"', '+++ "b/my doc.md"', "@@ -1 +1 @@"].join("\n");
+    const diff = ['--- "a/my doc.md"', '+++ "b/my doc.md"', "@@ -1 +1 @@", "-a", "+b"].join("\n");
     assert.deepEqual(parseDiff(diff, root).get(abs("my doc.md")), [[1, 1]]);
   });
 });
@@ -438,5 +451,164 @@ describe("affected: runTests end to end (ADR 01277)", function () {
 
   it("rejects an explicit ref that isn't there", async function () {
     await assert.rejects(run({ changed: "nosuchref" }), /`changed` is `nosuchref`, which isn't a commit, branch, or tag/);
+  });
+});
+
+describe("affected: edge cases from review (ADR 01277)", function () {
+  this.timeout(60000);
+  const tmp = (prefix) => fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), prefix)));
+  const repo = () => {
+    const dir = tmp("dd-affected-edge-");
+    const git = (...args) => execFileSync("git", args, { cwd: dir, encoding: "utf8" });
+    git("init", "-q", "-b", "main");
+    git("config", "user.email", "t@example.com");
+    git("config", "user.name", "t");
+    git("config", "commit.gpgsign", "false");
+    return { dir, git };
+  };
+
+  it("parseDiff doesn't read an added `++` line as a file header", function () {
+    const diff = ["--- a/src/a.ts", "+++ b/src/a.ts", "@@ -1,0 +2,1 @@", "+++ looks like a header", "@@ -9 +10 @@", "-old", "+new"].join("\n");
+    const files = parseDiff(diff, root);
+    assert.deepEqual(files.get(abs("src/a.ts")), [[2, 2], [10, 10]]);
+    assert.equal(files.size, 1);
+  });
+
+  it("specDependencies includes every file in a nested includeSteps chain", function () {
+    const spec = { _includedFiles: [abs("outer.spec.json"), abs("inner.spec.json")], tests: [] };
+    assert.deepEqual(specDependencies(spec).sort(), [abs("inner.spec.json"), abs("outer.spec.json")].sort());
+  });
+
+  it("findChanges counts a pure rename's new path and a staged empty file", function () {
+    const { dir, git } = repo();
+    try {
+      fs.writeFileSync(path.join(dir, "original.md"), "same\n");
+      git("add", ".");
+      git("commit", "-q", "-m", "base");
+      git("mv", "original.md", "renamed.md");
+      fs.writeFileSync(path.join(dir, "empty.md"), "");
+      git("add", "empty.md");
+      const out = findChanges({ changed: "HEAD" }, { cwd: dir, env: {} });
+      assert.equal(out.files.get(path.join(dir, "renamed.md")), null);
+      assert.equal(out.files.get(path.join(dir, "original.md")), null);
+      assert.equal(out.files.get(path.join(dir, "empty.md")), null);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("findChanges falls back to whole files when git can't return the patch", function () {
+    const git = (args) => {
+      if (args[0] === "rev-parse" && args[1] === "--show-toplevel") return root;
+      if (args[0] === "rev-parse") return "sha";
+      if (args[0] === "merge-base") return "base-sha";
+      if (args.includes("--name-status")) return "M\0src/a.ts\0";
+      if (args.includes("-U0")) throw Object.assign(new Error("spawnSync git ENOBUFS"), { code: "ENOBUFS" });
+      if (args[0] === "ls-files") return "";
+      throw new Error(`unexpected ${args.join(" ")}`);
+    };
+    const out = findChanges({ changed: "main" }, { cwd: root, env: {}, git });
+    assert.equal(out.files.get(abs("src/a.ts")), null);
+    assert.deepEqual(out.changedFiles, ["src/a.ts"]);
+  });
+
+  it("findChanges lets a related path match the whole file, and finds the root without git changes", function () {
+    const { dir, git } = repo();
+    try {
+      fs.writeFileSync(path.join(dir, "a.txt"), "1\n2\n");
+      git("add", ".");
+      git("commit", "-q", "-m", "base");
+      fs.writeFileSync(path.join(dir, "a.txt"), "ONE\n2\n");
+      const both = findChanges({ changed: "HEAD", related: ["a.txt"] }, { cwd: dir, env: {} });
+      assert.equal(both.files.get(path.join(dir, "a.txt")), null);
+      fs.mkdirSync(path.join(dir, "docs"));
+      const related = findChanges({ related: ["../a.txt"] }, { cwd: path.join(dir, "docs"), env: {} });
+      assert.equal(related.root, dir);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("loadCitations reads a `{page}` manifest beside each page", function () {
+    const dir = tmp("dd-affected-page-");
+    try {
+      fs.mkdirSync(path.join(dir, "docs"));
+      fs.writeFileSync(path.join(dir, "docs", "p.md"), "# P\n");
+      fs.writeFileSync(
+        path.join(dir, "manni.config.yaml"),
+        'collections:\n  - name: s\n    paths: ["docs/**/*.md"]\n    externalMetadata:\n      - file: "{page}.citations.yaml"\n        keys: [citations]\n'
+      );
+      fs.writeFileSync(path.join(dir, "docs", "p.citations.yaml"), "docs/p.md:\n  citations:\n    - source: { file: src/x.ts, lines: 3 }\n");
+      const citationsFor = loadCitations({ cwd: dir, gitRoot: dir });
+      assert.deepEqual(citationsFor(path.join(dir, "docs", "p.md")), [{ file: path.join(dir, "src", "x.ts"), range: [3, 3] }]);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("selectAffected runs everything when a setup page's citation changed", function () {
+    const setupPage = abs("setup.md");
+    const specs = [
+      { specId: "a", _specFile: abs("a.spec.json"), tests: [{}] },
+      { specId: "setup", contentPath: setupPage, _phase: "beforeAll", tests: [{}] },
+    ];
+    const out = selectAffected(specs, {
+      changed: new Map([[abs("src/x.ts"), [[3, 3]]]]),
+      configPaths: [],
+      citationsFor: (page) => (page === setupPage ? [{ file: abs("src/x.ts"), range: [3, 3] }] : []),
+    });
+    assert.equal(out.all, "setup");
+    assert.equal(out.specs.length, 2);
+  });
+
+  describe("through runTests", function () {
+    let dir;
+    let git;
+    let cwd;
+    const run = async (config, options) => {
+      const { runTests } = await import("../dist/core/index.js");
+      process.chdir(dir);
+      try {
+        // Copy descriptors, so a non-enumerable `_configFile` comes along.
+        const full = Object.defineProperties({ input: dir, logLevel: "silent", telemetry: { send: false } }, Object.getOwnPropertyDescriptors(config));
+        return await runTests(full, options);
+      } finally {
+        process.chdir(cwd);
+      }
+    };
+    const spec = (id, steps = [{ wait: 1 }]) => JSON.stringify({ specId: id, tests: [{ steps }] });
+    before(function () {
+      cwd = process.cwd();
+      ({ dir, git } = repo());
+      fs.mkdirSync(path.join(dir, "shared"));
+      fs.writeFileSync(path.join(dir, "main.spec.json"), spec("main", [{ includeSteps: "shared/outer.spec.json" }]));
+      fs.writeFileSync(path.join(dir, "other.spec.json"), spec("other"));
+      fs.writeFileSync(path.join(dir, "shared", "outer.spec.json"), spec("outer", [{ includeSteps: "inner.spec.json" }]));
+      fs.writeFileSync(path.join(dir, "shared", "inner.spec.json"), spec("inner"));
+      fs.writeFileSync(path.join(dir, "vars.env"), "A=1\n");
+      git("add", ".");
+      git("commit", "-q", "-m", "base");
+    });
+    after(function () {
+      fs.rmSync(dir, { recursive: true, force: true });
+    });
+
+    it("selects a spec when only the outer file of a nested include changed", async function () {
+      const results = await run({ related: ["shared/outer.spec.json"], input: [path.join(dir, "main.spec.json"), path.join(dir, "other.spec.json")] });
+      assert.deepEqual(results.specs.map((s) => s.specId), ["main"]);
+    });
+
+    it("runs everything when the config's loadVariables file changed", async function () {
+      const results = await run({ related: ["vars.env"], loadVariables: path.join(dir, "vars.env"), dryRun: true });
+      assert.equal(results.affected.all, "config");
+    });
+
+    it("keeps the config file's provenance for a pre-resolved run", async function () {
+      const plan = await run({ dryRun: true });
+      const config = { related: ["cfg.json"], dryRun: true, logLevel: "silent" };
+      Object.defineProperty(config, "_configFile", { value: path.join(dir, "cfg.json") });
+      const results = await run(config, { resolvedTests: plan });
+      assert.equal(results.affected.all, "config");
+    });
   });
 });

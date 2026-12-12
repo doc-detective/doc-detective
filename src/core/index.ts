@@ -1,3 +1,4 @@
+import path from "node:path";
 import { setConfig, applyCiAutoRecordDefault, getAvailableApps } from "./config.js";
 import { detectTests } from "./detectTests.js";
 import { resolveTests } from "./resolveTests.js";
@@ -109,6 +110,9 @@ async function runTests(config: any, options: any = {}) {
 async function runTestsAndReport(config: any, options: any) {
   let resolvedTests: any;
   let results: any;
+  // The config file the caller loaded, read before any merge drops it: a
+  // change to it runs every spec (ADR 01277).
+  const configFile: string | undefined = config?._configFile;
   // An earlier run's public list and hint names don't carry over (ADR 01178).
   beginRunMasking();
 
@@ -205,22 +209,25 @@ async function runTestsAndReport(config: any, options: any) {
     }
   }
 
-  // Shard once, after the filters and before anything provisions the run, so
-  // browser detection, the plan, and the runtime preflight see only this
-  // shard's slice (ADR 01275). The runners reuse this result. The copy keeps
-  // non-enumerable bookkeeping such as `_qualifiedFiles`.
   // Affected selection narrows the filtered specs before sharding, so every
-  // shard deals from the same list (ADR 01277). The loaded config file, which
-  // only the caller's config carries, runs everything when it changed.
+  // shard deals from the same list (ADR 01277). A change to the config file,
+  // or to the env file its `loadVariables` names, runs everything.
+  const runConfig = resolvedTests.config;
+  const configFiles = [configFile, typeof runConfig?.loadVariables === "string" ? path.resolve(runConfig.loadVariables) : undefined];
   const affected: AffectedResult | undefined = affectedSpecs(
-    selectSpecsForRun(resolvedTests.specs, resolvedTests.config),
-    resolvedTests.config,
-    { configFile: config?._configFile }
+    selectSpecsForRun(resolvedTests.specs, runConfig),
+    runConfig,
+    { configFiles: configFiles.filter((file): file is string => typeof file === "string") }
   );
   if (affected) {
     resolvedTests = Object.defineProperties({}, Object.getOwnPropertyDescriptors(resolvedTests));
     resolvedTests.specs = affected.specs;
   }
+
+  // Shard once, after the filters and before anything provisions the run, so
+  // browser detection, the plan, and the runtime preflight see only this
+  // shard's slice (ADR 01275). The runners reuse this result. The copy keeps
+  // non-enumerable bookkeeping such as `_qualifiedFiles`.
 
   let sharded: ShardResult | undefined;
   if (resolvedTests.config?.shard) {
