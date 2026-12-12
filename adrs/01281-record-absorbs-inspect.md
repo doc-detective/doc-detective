@@ -1,5 +1,5 @@
 ---
-status: accepted
+status: "accepted; the command's name is superseded by ADR 01284"
 date: 2026-12-12
 decision-makers: hawkeyexl
 ---
