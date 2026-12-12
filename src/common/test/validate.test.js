@@ -2040,7 +2040,9 @@ import { schemas } from "../dist/index.js";
           for (const object of [{ goTo: url }, { checkLink: { url } }, { httpRequest: url }, { httpRequest: { url } }]) {
             const result = step(object);
             expect(result.valid, `expected invalid: ${JSON.stringify(object)}`).to.be.false;
-            expect(result.errors).to.include('must match pattern "^(https?://|/(?!/)|\\$[A-Za-z0-9_]+|\\$\\$(matrix|with)\\.[A-Za-z0-9_]+)"');
+            // goTo's pattern also takes file:// (ADR 01286).
+            const pattern = object.goTo ? "^(https?://|file://|/(?!/)" : "^(https?://|/(?!/)";
+            expect(result.errors).to.include(`must match pattern "${pattern}|\\$[A-Za-z0-9_]+|\\$\\$(matrix|with)\\.[A-Za-z0-9_]+)"`);
           }
         }
       });
