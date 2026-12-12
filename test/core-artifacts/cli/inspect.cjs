@@ -19,6 +19,8 @@ const output = path.join(dir, "recording.spec.json");
 const URL = "http://localhost:8092/";
 const CHARMAP = "C:\\Windows\\System32\\charmap.exe";
 const HEADING = "Common HTML Elements";
+// Without --input, `ready` lists the one test being built: here, the page's goTo (ADR 01284).
+const READY = { event: "ready", tests: [{ steps: 1 }], test: "Test 1" };
 fs.rmSync(dir, { recursive: true, force: true });
 fs.mkdirSync(dir, { recursive: true });
 
@@ -87,15 +89,15 @@ function inspect(...args) {
 // Opens the test page and checks the ready line.
 async function web() {
   const s = inspect(URL, "--stdio", "-o", output);
-  check(same(await s.next(), { event: "ready" }), "the first line is the ready event");
+  check(same(await s.next(), READY), "the first line is the ready event");
   return s;
 }
 
 const stepCount = async (s) => (await s.ask({ op: "steps" }))?.result?.tests?.[0]?.steps?.length;
 
 // The saved spec runs through the runner and passes.
-const replays = () => {
-  const run = spawnSync(process.execPath, [bin, "run", "--input", output], { encoding: "utf8", timeout: 300000, cwd: dir });
+const replays = (file = output) => {
+  const run = spawnSync(process.execPath, [bin, "run", "--input", file], { encoding: "utf8", timeout: 300000, cwd: dir });
   console.log(run.stdout, run.stderr);
   check(run.status === 0, `the saved spec passes under \`run\` (exit ${run.status})`);
 };
@@ -118,7 +120,7 @@ const cases = {
     );
     check((await stepCount(s)) === 2, "steps holds the goTo and the find");
     const saved = await s.ask({ op: "save" });
-    check(same(saved?.result, { output, steps: 2, variables: [] }), "save writes both steps to `--output`");
+    check(same(saved?.result, { output, steps: 2, added: 2, variables: [] }), "save writes both steps to `--output`");
     check(same(await s.ask({ op: "close" }), { id: 6, ok: true, result: {} }), "close answers {}");
     const { status } = await s.end();
     check(status === 0, `exit code 0 (got ${status})`);
@@ -153,7 +155,7 @@ const cases = {
         id: 1,
         ok: false,
         message:
-          "Couldn't run `dance`: it isn't an operation. Use `start`, `tree`, `query`, `screenshot`, `suggest`, `do`, `steps`, `save`, or `close`.",
+          "Couldn't run `dance`: it isn't an operation. Use `start`, `tree`, `query`, `screenshot`, `suggest`, `do`, `use`, `run`, `step`, `seek`, `breakpoints`, `edit`, `remove`, `steps`, `save`, or `close`.",
       }),
       "an unknown op lists the operations"
     );
@@ -189,7 +191,7 @@ const cases = {
     const s = await web();
     const { status, stdout } = await s.end();
     check(status === 0, `exit code 0 (got ${status})`);
-    check(stdout.trim() === '{"event":"ready"}', "only the ready line is written");
+    check(stdout.trim() === JSON.stringify(READY), "only the ready line is written");
     check(!fs.existsSync(output), "nothing is saved");
   },
   usage() {
@@ -242,17 +244,113 @@ const cases = {
   // An app surface: Character Map's Select button, by its AutomationId.
   async app() {
     const s = inspect("--app", CHARMAP, "--stdio", "-o", output);
-    check(same(await s.next(), { event: "ready" }), "the first line is the ready event");
+    check(same(await s.next(), READY), "the first line is the ready event");
     const ref = (await s.ask({ op: "query", elementText: "Select" }))?.result?.[0]?.ref;
     const suggested = await s.ask({ op: "suggest", ref });
     check(suggested?.result?.locators?.[0]?.rating === "Recommended", "the AutomationId is recommended");
     const done = await s.ask({ op: "do", step: { click: suggested?.result?.locator } });
     check(same(done?.result, { status: "PASS", index: 1 }), "the click runs and is kept after the startSurface");
-    check(same((await s.ask({ op: "save" }))?.result, { output, steps: 2, variables: [] }), "save writes both steps");
+    check(same((await s.ask({ op: "save" }))?.result, { output, steps: 2, added: 2, variables: [] }), "save writes both steps");
     check((await s.end()).status === 0, "exit code 0");
     replays();
   },
+
+  // `--input` over `--stdio` (ADR 01284): nothing runs on open; run to a step,
+  // add one before the next step, step to the end, and save over the file.
+  async inputJson() {
+    const file = writeSpec("checkout.spec.json", JSON.stringify(SPEC(), null, 2));
+    await runAndExtend(inspect("--input", file, "--stdio"), file, { ready: READY_INPUT, total: 4 });
+    const saved = JSON.parse(fs.readFileSync(file, "utf8"));
+    checkSaved(saved, file);
+    replays(file);
+  },
+  // YAML in, `--test` among several tests, and a new `--output` written as YAML.
+  async inputYaml() {
+    const YAML = require("yaml");
+    const spec = SPEC();
+    spec.tests.unshift({ testId: "other", steps: [{ goTo: URL }] });
+    const file = writeSpec("docs.spec.yaml", "# A comment the save drops.\n" + YAML.stringify(spec));
+    const out = path.join(dir, "out.spec.yml");
+    const ready = { event: "ready", tests: [{ testId: "other", steps: 1 }, READY_INPUT.tests[0]], test: "checkout" };
+    await runAndExtend(inspect("--input", file, "--test", "checkout", "--stdio", "-o", out), out, { ready, total: 5 });
+    check(fs.readFileSync(file, "utf8").startsWith("# A comment"), "the --input file is untouched");
+    const saved = YAML.parse(fs.readFileSync(out, "utf8"));
+    check(same(saved.tests[0], { testId: "other", steps: [{ goTo: URL }] }), "the other test is kept as read");
+    checkSaved({ ...saved, tests: saved.tests.slice(1) }, out);
+    replays(out);
+  },
+  // Several tests and no `--test`: `ready` has no test, run control asks for `use`.
+  async inputSeveral() {
+    const spec = SPEC();
+    spec.tests.push({ testId: "cart", steps: [{ goTo: URL }, { find: "Buttons" }] });
+    const file = writeSpec("docs.spec.json", JSON.stringify(spec));
+    const s = inspect("--input", file, "--stdio");
+    const ready = await s.next();
+    check(ready?.test === null && same(ready.tests.map((t) => t.testId), ["checkout", "cart"]), "ready lists both tests and chooses none");
+    check(same(await s.ask({ op: "run" }), { id: 1, ok: false, message: "Couldn't run `run`: choose a test first with `use`." }), "run asks for `use` first");
+    const used = await s.ask({ op: "use", test: "cart" });
+    check(same(used?.result, { steps: spec.tests[1].steps }), "use returns the test's steps");
+    const run = await s.ask({ op: "run" });
+    check(run?.result?.status === "done" && run.result.ran.length === 2, "run runs the chosen test to the end");
+    const bad = await s.ask({ op: "edit", index: 9, step: { wait: 1 } });
+    check(bad?.message === "Couldn't run `edit`: the test has no step 9.", "a bad index is refused");
+    check((await s.end()).status === 0, "exit code 0");
+  },
+  // Each usage and open error, before any browser starts.
+  inputUsage() {
+    const file = writeSpec("docs.spec.json", JSON.stringify(SPEC()));
+    const md = writeSpec("doc.md", "# Doc\n");
+    const missing = path.join(dir, "gone.spec.json");
+    for (const [args, code, line] of [
+      [["--test", "checkout", URL], 2, "Couldn't start recording: `--test` needs `--input`."],
+      [["--input", md, "--stdio"], 2, `Couldn't open \`${md}\`: \`--input\` takes a spec file (.json, .yaml, or .yml).`],
+      [["--input", missing, "--stdio"], 1, `Couldn't open \`${missing}\`: the file doesn't exist.`],
+      [["--input", file, "--test", "ship", "--stdio"], 2, `Couldn't find test \`ship\` in \`${file}\`. Its tests are \`checkout\`.`],
+    ]) {
+      const run = spawnSync(process.execPath, [bin, "inspect", ...args], { input: "", encoding: "utf8", timeout: 120000, cwd: dir });
+      console.log(run.stdout, run.stderr);
+      check(run.status === code, `${args.join(" ")}: exit code ${code} (got ${run.status})`);
+      check(run.stdout === "", `${args.join(" ")}: nothing on stdout`);
+      check(run.stderr.trim() === line, `${args.join(" ")}: says why on stderr`);
+    }
+  },
 };
+
+// The spec the --input cases open: a test that starts with `goTo`, and a spec field to keep.
+const SPEC = () => ({
+  description: "Opened by inspect --input.",
+  tests: [{ testId: "checkout", description: "Find the sections.", steps: [{ goTo: URL }, { find: HEADING }, { find: "Lists" }] }],
+});
+const READY_INPUT = { event: "ready", tests: [{ testId: "checkout", description: "Find the sections.", steps: 3 }], test: "checkout" };
+const writeSpec = (file, text) => {
+  const abs = path.join(dir, file);
+  fs.writeFileSync(abs, text);
+  return abs;
+};
+// The steps the save keeps: the new `find` lands before the step that was next.
+const checkSaved = (saved, file) => {
+  const want = SPEC();
+  want.tests[0].steps.splice(2, 0, { find: "Buttons" });
+  check(same(saved, want), `${file} holds the spec, with the new step before the next one`);
+};
+async function runAndExtend(s, out, { ready, total }) {
+  check(same(await s.next(), ready), "ready lists the tests, and nothing has run");
+  const ran = await s.ask({ op: "run", to: 2 });
+  const { status, next, ran: steps, url, title } = ran?.result ?? {};
+  check(
+    status === "paused" && next === 2 && same(steps, [{ index: 0, status: "PASS" }, { index: 1, status: "PASS" }]) && url === URL && typeof title === "string",
+    "run to 2 runs the goTo and the first find, and pauses"
+  );
+  const done = await s.ask({ op: "do", step: { find: "Buttons" } });
+  check(done?.result?.status === "PASS" && done.result.index === 2, "do keeps the step before the next one");
+  const stepped = await s.ask({ op: "step" });
+  check(stepped?.result?.status === "done" && same(stepped.result.ran, [{ index: 3, status: "PASS" }]), "step runs the last step");
+  const state = (await s.ask({ op: "steps" }))?.result;
+  check(state?.test === "checkout" && state.next === null, "steps names the test, and the run is over");
+  const saved = await s.ask({ op: "save" });
+  check(same(saved?.result, { output: out, steps: total, added: 1, variables: [] }), "save writes the whole spec, with one new step");
+  check((await s.end()).status === 0, "exit code 0");
+}
 
 if (!cases[name]) {
   console.error(`Unknown case '${name}'. Cases: ${Object.keys(cases).join(", ")}`);
