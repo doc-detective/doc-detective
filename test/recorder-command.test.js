@@ -823,6 +823,73 @@ describe("inspect command", function () {
     });
   });
 
+  describe("--input and --test (ADR 01284)", function () {
+    const SPEC = { tests: [{ testId: "login", steps: [{ goTo: "http://a/" }] }, { testId: "cart", steps: [{ wait: 1 }] }] };
+    const write = (name, text) => {
+      const file = path.join(dir, name);
+      fs.writeFileSync(file, text);
+      return file;
+    };
+
+    it("declares -i, --input and -t, --test", function () {
+      const options = buildInspectCommand().options;
+      assert.equal(options.find((o) => o.long === "--input").short, "-i");
+      assert.equal(options.find((o) => o.long === "--test").short, "-t");
+    });
+
+    it("defaults --output to the --input file, and keeps an explicit --output", async function () {
+      const { buildProgram } = await import("../dist/cliProgram.js");
+      const { recordArgv } = await import("../dist/recorder/command.js");
+      const parse = async (args) => {
+        const program = buildProgram({ runTests: () => {} });
+        let argv;
+        program.commands.find((c) => c.name() === "inspect").action((url, _o, c) => (argv = recordArgv(url, c)));
+        await program.parseAsync(["node", "x", "inspect", ...args]);
+        return argv;
+      };
+      assert.equal((await parse(["--input", "a.spec.yaml", "--stdio"])).output, "a.spec.yaml");
+      assert.equal((await parse(["-i", "a.spec.yaml", "-t", "cart", "-o", "b.json", "--stdio"])).output, "b.json");
+      assert.equal((await parse(["-i", "a.spec.yaml", "-o", "recording.spec.json", "--stdio"])).output, "recording.spec.json");
+      assert.equal((await parse(["--stdio"])).output, "recording.spec.json");
+      const argv = await parse(["-i", "a.spec.yaml", "-t", "cart", "--stdio"]);
+      assert.equal(argv.input, "a.spec.yaml");
+      assert.equal(argv.test, "cart");
+    });
+
+    for (const [name, args, message, code] of [
+      ["--test without --input", { url: "http://a/", test: "cart" }, "Couldn't start recording: `--test` needs `--input`.", 2],
+      ["--test without --input over --stdio", { stdio: true, test: "cart" }, "Couldn't start recording: `--test` needs `--input`.", 2],
+      ["an --input that isn't a spec file", { stdio: true, input: "doc.md" }, (d) => `Couldn't open \`${path.join(d, "doc.md")}\`: \`--input\` takes a spec file (.json, .yaml, or .yml).`, 2],
+      ["a missing --input", { stdio: true, input: "gone.spec.json" }, (d) => `Couldn't open \`${path.join(d, "gone.spec.json")}\`: the file doesn't exist.`, 1],
+      ["an --input that isn't JSON", { stdio: true, input: "bad.spec.json", text: "{nope" }, (d) => `Couldn't open \`${path.join(d, "bad.spec.json")}\`: it isn't valid JSON.`, 1],
+      ["a --test the spec doesn't have", { url: "http://a/", input: "docs.spec.json", test: "ship" }, (d) => `Couldn't find test \`ship\` in \`${path.join(d, "docs.spec.json")}\`. Its tests are \`login\`, \`cart\`.`, 2],
+    ])
+      it(`refuses ${name}, before starting anything`, async function () {
+        let started = false;
+        const d = deps(fakeRunner([]), { createEngine: async () => (started = true), runStdio: async () => (started = true) });
+        const { text, ...rest } = args;
+        if (rest.input) {
+          if (text !== undefined) write(rest.input, text);
+          else if (rest.input.endsWith(".spec.json") && rest.input !== "gone.spec.json") write(rest.input, JSON.stringify(SPEC));
+          rest.input = path.join(dir, rest.input);
+        }
+        assert.equal(await runRecording({ output: path.join(dir, "o.json"), ...rest }, d), code);
+        assert.equal(d.state.err, (typeof message === "function" ? message(dir) : message) + "\n");
+        assert.equal(started, false);
+        assert.equal(d.state.opts, null, "no browser");
+      });
+
+    it("hands --stdio the opened spec and the chosen test, with --input allowed", async function () {
+      const input = write("docs.spec.yaml", "tests:\n  - testId: login\n    steps:\n      - goTo: http://a/\n  - testId: cart\n    steps:\n      - wait: 1\n");
+      for (const [test, index] of [["cart", 1], [undefined, null]]) {
+        let handed;
+        const d = deps(fakeRunner([]), { runStdio: async (a) => ((handed = a), 0) });
+        assert.equal(await runRecording({ output: input, stdio: true, input, ...(test ? { test } : {}) }, d), 0);
+        assert.deepEqual(handed.opened, { spec: SPEC, format: "yaml", path: input, test: index });
+      }
+    });
+  });
+
   it("is registered on the CLI", async function () {
     const { execFileSync } = await import("node:child_process");
     const out = execFileSync(process.execPath, ["bin/doc-detective.js", "inspect", "--help"], { encoding: "utf8" });

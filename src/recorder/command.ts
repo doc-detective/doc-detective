@@ -56,8 +56,11 @@ Examples (lines starting with < are requests):
   < {"id":2,"op":"do","step":{"goTo":"https://example.com"}}`;
 
 // The command's options, with global flags written before `inspect` too.
+// With `--input` and no `--output`, saving overwrites the opened file (ADR 01284).
 export function recordArgv(url: string | undefined, command: Command): RecordArgv {
-  return { ...(cliArgv(command) as any), url };
+  const argv = { ...(cliArgv(command) as any), url };
+  if (argv.input && command.getOptionValueSource("output") === "default") argv.output = argv.input;
+  return argv;
 }
 
 // `--platform` on `inspect` (ADR 01272): `startSurface`'s `device.platform`.
@@ -81,10 +84,13 @@ export function buildInspectCommand(): Command {
     )
     .option("--device <name>", "Android emulator or iOS simulator to use, as `startSurface`'s `device.name`. Needs `--app`.")
     .addOption(platformOption())
+    .option("-i, --input <file>", "Spec file to open (.json, .yaml, or .yml). Nothing runs until asked.")
+    .option("-t, --test <testId>", "Test in the `--input` spec to open. Needs `--input`.")
     .addOption(
-      new Option("-o, --output <file>", "File to save the recorded spec to. Must not exist yet.").default(
-        "recording.spec.json"
-      )
+      new Option(
+        "-o, --output <file>",
+        "File to save the spec to. With `--input`, defaults to the `--input` file. Any other file must not exist yet."
+      ).default("recording.spec.json")
     )
     .option("-y, --yes", "Save every recorded step without the review checklist.", false)
     .option("--replay", "Run the saved spec right after recording.", false)

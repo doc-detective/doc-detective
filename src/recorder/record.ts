@@ -10,6 +10,8 @@ import { drainPage, buildSpec, preloadRecorder, checkLocators } from "./session.
 import { eventsToSteps, passwordVariables, variablesNotice, type RecorderEvent } from "./steps.js";
 import type { EditorServer } from "./server.js";
 import type { InspectEngine } from "./inspect/engine.js";
+import type { OpenedTest } from "./inspect/session.js";
+import { readSpecFile, chooseTest } from "./specFile.js";
 import type { HelperEvent } from "./native/events.js";
 import { NO_DESKTOP } from "./native/windows.js";
 import { macosFailureMessage } from "./native/macos.js";
@@ -28,6 +30,10 @@ export interface RecordArgv {
   stdio?: boolean;
   quiet?: boolean;
   json?: boolean;
+  input?: string;
+  test?: string;
+  // Set by runRecording from `--input` and `--test`, for `--stdio`.
+  opened?: OpenedTest;
 }
 
 export type AppTarget = Awaited<ReturnType<InspectEngine["appTarget"]>>;
@@ -587,6 +593,21 @@ async function recordApp(args: RecordArgv & { app: string }, output: string, dep
 }
 
 export async function runRecording(args: RecordArgv, deps: RecordDeps = defaultDeps()): Promise<number> {
+  // `--input` and `--test` (ADR 01284): the spec is read and the test checked before anything starts.
+  if (args.test !== undefined && !args.input) {
+    deps.diag("Couldn't start recording: `--test` needs `--input`.");
+    return 2;
+  }
+  let opened: OpenedTest | undefined;
+  if (args.input) {
+    try {
+      const file = readSpecFile(args.input);
+      opened = { ...file, test: chooseTest(file.spec, file.path, args.test) };
+    } catch (error: any) {
+      deps.diag(error.message);
+      return error.exitCode ?? 1;
+    }
+  }
   if (!args.url && !args.app && !args.stdio) {
     deps.diag("Couldn't start recording: give a URL or `--app`, or use `--stdio`.");
     return 2;
@@ -601,7 +622,7 @@ export async function runRecording(args: RecordArgv, deps: RecordDeps = defaultD
       deps.diag(`Couldn't start recording: \`--stdio\` can't be used with \`${flag}\`.`);
       return 2;
     }
-    return deps.runStdio(args);
+    return deps.runStdio(opened ? { ...args, opened } : args);
   }
   const host = deps.hostPlatform ?? process.platform;
   if (args.app && ((args.platform === "ios" && host !== "darwin") || (!args.platform && host !== "win32" && host !== "darwin"))) {
@@ -613,7 +634,7 @@ export async function runRecording(args: RecordArgv, deps: RecordDeps = defaultD
     deps.diag(`Couldn't save the recording: \`${output}\` already exists. Choose another file with \`--output\`.`);
     return 2;
   };
-  if (fs.existsSync(output)) return exists();
+  if (fs.existsSync(output) && output !== opened?.path) return exists();
 
   const recorded = args.app
     ? await recordApp(args as RecordArgv & { app: string }, output, deps)

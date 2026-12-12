@@ -10,9 +10,15 @@ import { saveProblem } from "../server.js";
 import { eventsToSteps, passwordVariables, type RecorderEvent } from "../steps.js";
 import { validate } from "../../common/src/validate.js";
 import { toEditorErrors } from "../../common/src/editor/model.js";
+import type { OpenedSpec } from "../specFile.js";
 
 export const existsMessage = (output: string) =>
   `Couldn't save the recording: \`${output}\` already exists. Choose another file with \`--output\`.`;
+
+/** A spec opened with `--input`, and the index of the test `--test` chose, or null (ADR 01284). */
+export interface OpenedTest extends OpenedSpec {
+  test: number | null;
+}
 
 export type InspectResponse = { ok: true; result: any } | { ok: false; message: string };
 
