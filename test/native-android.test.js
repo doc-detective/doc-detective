@@ -259,7 +259,7 @@ describe("Android emulator capture", function () {
       const fake = fakeEmulator();
       await assert.rejects(
         start(fake, { serial: "R58M123ABC" }),
-        { message: "Couldn't start recording: recording an app works on Windows and on Android emulators." }
+        { message: "Couldn't start recording: recording an app works on Windows, macOS, Android emulators, and iOS simulators." }
       );
       assert.deepEqual(fake.calls, []);
     });
