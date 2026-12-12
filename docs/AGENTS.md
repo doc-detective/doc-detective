@@ -55,14 +55,16 @@ The setup and teardown specs are in `test-setup/`. The docs preview uses the `--
 
 The examples on the docs-as-tests reference pages live outside `fern/pages`, in two folders that [`.github/workflows/docs-as-tests.yml`](../.github/workflows/docs-as-tests.yml) runs through the Doc Detective Action (ADR 01277):
 
-- `docs-as-tests/examples/<name>/` runs with the shared `docs-as-tests/examples/.doc-detective.json`, split into shards. Put an example here unless it needs its own config.
-- `docs-as-tests/config-examples/<name>/` holds the examples with their own `doc-detective.json`. Each runs in its own Action step in the `docs-as-tests-config` job, so a new folder needs a new step there, in alphabetical order. `test/docs-as-tests-layout.test.js` fails until the steps match the folders. Keep the folder at the same depth as `examples/<name>/`, so relative paths such as `beforeAll` stay `../../../test-setup/…`, and set `"fileTypes": ["markdown"]` unless the example needs custom file types.
+CI runs every file in an example's folder except `prose.*`. Prose is the docs as a reader sees them, with no test statements, so it isn't a test: the detected and inline variants add what detection can't infer.
+
+- `docs-as-tests/examples/<name>/` runs with the shared `docs-as-tests/examples/.doc-detective.json`, split into shards. Its `input` lists every example's files but the prose: `npm run docs:build-docs-as-tests` writes it. Put an example here unless it needs its own config.
+- `docs-as-tests/config-examples/<name>/` holds the examples with their own `doc-detective.json`. Each runs in its own Action step in the `docs-as-tests-config` job, whose `input` lists the folder's files but the prose and the config. A new folder needs a new step there, in alphabetical order. `test/docs-as-tests-layout.test.js` fails until the steps match the folders. Keep the folder at the same depth as `examples/<name>/`, so relative paths such as `beforeAll` stay `../../../test-setup/…`, and set `"fileTypes": ["markdown"]` unless the example needs custom file types.
 
 Both folders feed the same Fern pages (`fern/pages/reference/docs-as-tests/examples/<name>/`). After you change an example, run `npm run docs:build-docs-as-tests`, `npm run docs:check-docs-as-tests`, and `npm run docs:coverage-docs-as-tests -- --check`. To run the examples locally:
 
 ```bash
-npx doc-detective -c docs/docs-as-tests/examples/.doc-detective.json -i docs/docs-as-tests/examples --shard 2/12
-npx doc-detective -c docs/docs-as-tests/config-examples/<name>/doc-detective.json -i docs/docs-as-tests/config-examples/<name>
+npx doc-detective -c docs/docs-as-tests/examples/.doc-detective.json --shard 2/12
+npx doc-detective -c docs/docs-as-tests/config-examples/<name>/doc-detective.json -i <the step's input>
 ```
 
 ## Documentation pages

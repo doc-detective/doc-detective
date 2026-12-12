@@ -159,32 +159,39 @@ the shipped feature undogfooded and the halves unchecked.
    don't change. The Fern pages keep their paths
    (`docs/fern/pages/reference/docs-as-tests/examples/<name>/`): the snippet builder and the
    coverage script read both folders.
-2. **Shared config, sharded.** `docs/docs-as-tests/examples/.doc-detective.json` gains
-   `"fileTypes": ["markdown"]`. A `docs-as-tests` job runs the Action with
-   `config: docs/docs-as-tests/examples/.doc-detective.json`,
-   `input: docs/docs-as-tests/examples`, and `shard: <i>/<n>`. Every file the config detects
-   runs, as it would for a user; the script no longer picks one variant per example.
-3. **Merge.** A `docs-as-tests-merge` job, one leg per OS on `ubuntu-latest`, runs the Action
-   with the same `config` and `input` and `merge_shards: true`. Its exit is the shared suite's
+2. **Prose doesn't run.** A `prose.*` file is the docs as a reader sees them, with no test
+   statements: the reference pages define it that way. It isn't a test. Plain prose often
+   can't pass with detection on. Detection can't infer every step, such as typing a value or
+   opening a page named without a link. The detected and inline variants exist to add
+   those steps. So CI runs every entry of an example folder except `prose.*`, the way a user
+   points Doc Detective at the pages meant as tests. The dry-run check that prose resolves to
+   no tests with detection off stays.
+3. **Shared config, sharded.** `docs/docs-as-tests/examples/.doc-detective.json` gains
+   `"fileTypes": ["markdown"]` and an `input` list: every examples/ folder's entries but
+   `prose.*`, 4,784 paths that resolve to 2,094 specs. That's too long for a command line, so
+   the config holds it, and `npm run docs:build-docs-as-tests` writes it. A `docs-as-tests`
+   job runs the Action with `config` and `shard: <i>/<n>`, and no `input`.
+4. **Merge.** A `docs-as-tests-merge` job, one leg per OS on `ubuntu-latest`, runs the Action
+   with the same `config` and `merge_shards: true`. Its exit is the shared suite's
    verdict. The shard matrix is `{os, shard}` and the merge matrix `{os}`, so the Action pairs
    them by `os`.
-4. **Own configs, one step each.** A `docs-as-tests-config` job runs one Action step per
-   example in `config-examples/`, with `config: <folder>/doc-detective.json` and
-   `input: <folder>`. The steps are dealt round-robin, in folder order, to 4 parts, one leg per
+5. **Own configs, one step each.** A `docs-as-tests-config` job runs one Action step per
+   example in `config-examples/`, with `config: <folder>/doc-detective.json`. Its `input`
+   lists the folder's entries but `prose.*` and the config. The steps are dealt round-robin, in folder order, to 4 parts, one leg per
    part and OS. Step `i` runs when `!cancelled() && matrix.part == (i mod 4) + 1`, so a failing
    step doesn't hide the rest. The 42 own configs that don't set `fileTypes` gain
    `"fileTypes": ["markdown"]`, like the shared one. No shard and no merge: each config is its
    own run. A leg fails when any of its steps fails.
-5. **Action settings.** Every docs-as-tests Action step sets `version: ''` (the linked PR
+6. **Action settings.** Every docs-as-tests Action step sets `version: ''` (the linked PR
    build), `compare_to: 'false'` (no results cache per step), and `android: 'false'`. On
    Windows the job keeps `DOC_DETECTIVE_NO_ANDROID_AUTOINSTALL=1` and the `dd-cache` action.
    The workflow token stays read-only, so the Action logs an info line instead of commenting.
-6. **Shard counts.** 12 shards on Ubuntu and 20 on Windows. In this PR's run 48922846185, an
+7. **Shard counts.** 12 shards on Ubuntu and 20 on Windows. In this PR's run 48922846185, an
    Ubuntu shard job took 421–580 s, 6,224 s in all. A Windows one took 427–676 s, 11,042 s in
    all. Each merge job took about 85 s. All 85 own-config steps in one leg took 2,327 s on
    Ubuntu, and the Windows leg hit its 45 min timeout. A passing own-config step takes about
    15 s on Ubuntu, so 4 parts bring each leg near 8 min.
-7. **The script shrinks.** `checkDocsAsTests.js` keeps its dry-run equivalence check, run in
+8. **The script shrinks.** `checkDocsAsTests.js` keeps its dry-run equivalence check, run in
    `test-docs.yml` as today, over both folders. Inline variants must equal the standalone
    spec, detected variants must agree, and prose must have no tests with detection off. Its
    `--run`, `--shard`, and `--require-platform` modes go, with `selectRunFiles`,
@@ -277,12 +284,12 @@ workflow run. …``
   identity (`runKey`), and the config (`configKey`).
 * Good: about 120 lines of hand-split selector code and the script's run, shard, batch, and
   platform-check code go.
-* Bad: the examples run about 3.3x the specs, because every Markdown, MDX, and YAML variant
-  runs. More shards cover it: about 18 more jobs per docs-as-tests run.
+* Bad: the examples run about 2.3x the specs, because every Markdown, MDX, and YAML variant but
+  the prose runs. More shards cover it: about 18 more jobs per docs-as-tests run.
 * Bad: the `--require-platform windows` check goes. A Windows runner regression that skips
   every Windows context reads as SKIPPED, not FAIL, the same as for a user.
-* Bad: `prose.*` files now run with detection on (242 of them). Any that detect a failing step
-  get fixed in this PR.
+* Neutral: prose doesn't run. In a run with prose, 51 example folders failed on prose alone,
+  by design.
 * Bad: each own-config step pays the Action's own setup. Each of the 4 legs per OS also pays
   a job's setup, about 1 min on Ubuntu and 2 on Windows.
 * Bad: `docs-as-tests.yml` lists 85 steps per OS. A unit test keeps that list equal to the
