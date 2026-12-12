@@ -81,12 +81,12 @@ export function createEventConverter({ find, tree = () => [], surface, now = Dat
     }
     if (event.event === "input") {
       const key = keyOf(event.element);
-      const before = event.before ?? known.get(key)?.length ?? 0;
       // Windows edit controls can end their value with a line break.
       const value = event.password ? "" : event.value.replace(/[\r\n]+$/, "");
-      // A value that only gained that line break, such as a text view's after
-      // Return, is no change, so no step.
+      // The value is already recorded: a key such as Return only added a
+      // trailing line break, as in a macOS text view. No change, so no step.
       if (!event.password && known.get(key) === value) return null;
+      const before = event.before ?? known.get(key)?.length ?? 0;
       if (!event.password) known.set(key, value);
       const locator = await fieldLocator(event.element);
       if (!locator) return null;

@@ -166,7 +166,7 @@ const cases = {
     const typed = test.steps.find((s) => s.type);
     const keys = [].concat(typed?.type?.keys);
     // ADR 01283: Return folds into the step as $ENTER$, and replay presses it.
-    check(/Hello$/.test(keys.at(-2) ?? "") && keys.at(-1) === "$ENTER$", `the typing is one type step ending in Hello and $ENTER$ (${JSON.stringify(keys)})`);
+    check(JSON.stringify(keys.slice(-2)) === JSON.stringify(["Hello", "$ENTER$"]), `the typing is one type step ending in Hello and $ENTER$ (${JSON.stringify(keys)})`);
     const replay = cli(["run", output]);
     check(replay.status === 0, `the saved spec replays and passes (exit ${replay.status})`);
   },

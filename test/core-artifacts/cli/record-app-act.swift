@@ -44,7 +44,7 @@ func click(_ point: CGPoint) {
   }
 }
 
-// A "\n" posts Return (virtual key 36), which the recorder's tap reads by key code.
+// A line feed (U+000A) in the text posts Return (virtual key 36), which the recorder's tap reads by key code.
 func type(_ text: String) {
   for ch in text.utf16 {
     for down in [true, false] {
