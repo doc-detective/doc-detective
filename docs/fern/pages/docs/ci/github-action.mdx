@@ -512,7 +512,7 @@ jobs:
       - run: npx doc-detective@latest --changed
 ```
 
-With no value, `--changed` compares against the pull request's target branch. Outside a pull request, it compares against your remote's default branch, so you can run the same command locally before you push. Files you haven't committed count as changes too. To compare against something else, name it, as in `--changed origin/release`. `--related` with no value does the same as `--changed`.
+With no value, `--changed` compares against the pull request's target branch. Outside a pull request, it compares against your remote's default branch, so you can run the same command locally before you push. Files you haven't committed count as changes too. If your clone doesn't know the remote's default branch (`origin/HEAD` is unset), only uncommitted changes count: run `git remote set-head origin --auto` to set it, or name the base. To compare against something else, name it, as in `--changed origin/release`. `--related` with no value does the same as `--changed`.
 
 A change reaches a spec through any of these:
 

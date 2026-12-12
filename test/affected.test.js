@@ -36,7 +36,7 @@ describe("affected: parseDiff (ADR 01283)", function () {
       "-x",
       "+y",
     ].join("\n");
-    assert.deepEqual([...parseDiff(diff, root)], [[abs("src/a.ts"), [[3, 6], [12, 12]]]]);
+    assert.deepEqual([...parseDiff(diff, root)], [[abs("src/a.ts"), [[3, 6], [12, 12], [10, 10]]]]);
   });
 
   it("marks the lines either side of a pure deletion, and the deleted lines", function () {
@@ -473,7 +473,7 @@ describe("affected: edge cases from review (ADR 01283)", function () {
   it("parseDiff doesn't read an added `++` line as a file header", function () {
     const diff = ["--- a/src/a.ts", "+++ b/src/a.ts", "@@ -1,0 +2,1 @@", "+++ looks like a header", "@@ -9 +10 @@", "-old", "+new"].join("\n");
     const files = parseDiff(diff, root);
-    assert.deepEqual(files.get(abs("src/a.ts")), [[2, 2], [10, 10]]);
+    assert.deepEqual(files.get(abs("src/a.ts")), [[2, 2], [10, 10], [9, 9]]);
     assert.equal(files.size, 1);
   });
 
@@ -887,5 +887,26 @@ describe("affected: third review round (ADR 01283)", function () {
       process.chdir(cwd);
       fs.rmSync(dir, { recursive: true, force: true });
     }
+  });
+});
+
+describe("affected: fourth review round (ADR 01283)", function () {
+  it("parseDiff keeps a replacement's old lines when an earlier insertion moved it", function () {
+    const diff = [
+      "diff --git a/src/a.ts b/src/a.ts",
+      "--- a/src/a.ts",
+      "+++ b/src/a.ts",
+      "@@ -0,0 +1,10 @@",
+      ...Array(10).fill("+x"),
+      "@@ -50 +60 @@",
+      "-old",
+      "+new",
+    ].join("\n");
+    assert.deepEqual(parseDiff(diff, root).get(abs("src/a.ts")), [[1, 10], [60, 60], [50, 50]]);
+  });
+
+  it("uncitedSpecs counts a localhost subdomain with a port as your app", function () {
+    const specs = [{ specId: "s", contentPath: abs("p.md"), tests: [{ steps: [{ goTo: "http://app.localhost:3000/signup" }] }] }];
+    assert.deepEqual(uncitedSpecs(specs, { citationsFor: () => [] }).map((u) => u.reaches), [["goTo"]]);
   });
 });

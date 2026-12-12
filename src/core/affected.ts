@@ -79,9 +79,12 @@ export function parseDiff(text: string, root: string): Changes {
       const start = Number(match[3]);
       const count = newLeft;
       ranges.push(count === 0 ? [Math.max(1, start), start + 1] : [start, start + count - 1]);
-      // A hunk that shrinks the file also keeps its old lines, so a citation
-      // still pinned to deleted lines matches. More may run; none is missed.
-      if (oldLeft > count) ranges.push([Number(match[1]), Number(match[1]) + oldLeft - 1]);
+      // A hunk that removes lines also keeps its old lines, so a citation
+      // still pinned to them matches, even after an earlier insertion moved
+      // them. More may run; none is missed.
+      const old: Range = [Number(match[1]), Number(match[1]) + oldLeft - 1];
+      const last = ranges[ranges.length - 1];
+      if (oldLeft > 0 && !(old[0] >= last[0] && old[1] <= last[1])) ranges.push(old);
     }
   }
   for (const [file, ranges] of files) if (ranges?.length === 0) files.set(file, null);
@@ -429,12 +432,13 @@ function reachesYourApp(value: unknown, origin?: string): boolean {
   if (typeof url !== "string") return Boolean((value as any)?.openApi);
   if (url.includes("$")) return true;
   let host: string;
+  let hostname: string;
   try {
-    host = new URL(url).host;
+    ({ host, hostname } = new URL(url));
   } catch {
     return true; // Relative: resolved against your origin.
   }
-  if (/^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/.test(host) || host.endsWith(".localhost")) return true;
+  if (/^(localhost|127\.0\.0\.1|\[::1\])$/.test(hostname) || hostname.endsWith(".localhost")) return true;
   try {
     return origin !== undefined && new URL(origin).host === host;
   } catch {

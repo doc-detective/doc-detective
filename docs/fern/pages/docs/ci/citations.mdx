@@ -115,6 +115,11 @@ Citations can't hold every link, so pair the fast check with a full one:
          - name: Require citations on new and changed tests
            if: always()
            run: |
+             # With no base to compare against, every spec ran and nothing was checked.
+             if ! jq -e '.affected.uncited' results.json > /dev/null; then
+               echo "Couldn't check citations: fetch the base branch, for example with fetch-depth: 0."
+               exit 1
+             fi
              missing=$(jq -r '[.affected.uncited[]? | select(.changed) | .page] | unique | .[]' results.json)
              if [ -n "$missing" ]; then
                echo "These tests need a citation. See https://docs.doc-detective.com/docs/ci/citations"
