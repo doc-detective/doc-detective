@@ -13,6 +13,8 @@ The Recorder window (ADR 01270) has two tabs. **Steps** hosts `<dd-test-editor>`
 
 - Picking an element and seeing the test happen on different tabs, so a person switches back and
   forth for every step they add by hand.
+- An `annotate` step's annotations show as a JSON box, so changing an outline into a callout
+  or a blur means editing JSON.
 - After a pick, **Inspect** lists 19 actions and their variants in one column, about 1,700 px tall,
   disabled ones included. **Add this step** sits below them, off screen.
 - Locators show as raw JSON, such as `{"elementTestId":"add-to-cart"}`.
@@ -74,9 +76,13 @@ The **Steps** and **Inspect** tabs go away.
 - An empty test shows "No steps yet. Click and type in Chrome, or add a step." In the editor
   outside the Recorder, it shows "No steps yet."
 
-### The action picker, in `<dd-test-editor>`
+### The action picker, `<dd-action-picker>`
 
-**+ Add a step** opens a panel over the steps:
+The picker is its own element, `<dd-action-picker>`, exported from `doc-detective-common/editor`
+beside `<dd-test-editor>`. The editor opens it for **+ Add a step**, and the Recorder's element
+panel opens it for **More actions…**, so both look and work the same.
+
+**+ Add a step** opens it over the steps:
 
 - **Search**, with the placeholder "Search 27 actions, like click, screenshot, or http". Typing
   filters every action by name, key, and description. With no match: "No action matches. Try
@@ -100,6 +106,15 @@ The **Steps** and **Inspect** tabs go away.
   locator. Otherwise it's **Add step**, which adds the step open on its fields, as `addStep()`
   does today. Escape or ✕ closes the panel.
 
+### Lists of annotations, in `<dd-test-editor>`
+
+- A list whose items are objects, such as `annotate`'s `add` and `update`, draws one box per
+  item, each with ✕, then **+ Add an item**. It no longer falls back to a JSON box.
+- An object that takes exactly one of several keys draws a **Type** switch over its fields. An
+  annotation's types are `outline`, `arrow`, `badge`, `callout`, `blur`, and `text`. Switching
+  moves the target to the new key, so a picked element stays picked. The other type keys don't
+  show under **+ Add a field…**.
+
 ### The element panel, in the Recorder
 
 A pick opens a panel over the steps, in place of the Inspect tab:
@@ -111,9 +126,11 @@ A pick opens a panel over the steps, in place of the Inspect tab:
   note from ADR 01270's table, including "N match; uses the first". The recommended locator is
   selected.
 - **Then**: the element's suggested actions as chips. Click, Check it's on the page, Check its
-  text, Screenshot it, Highlight, and for a text field Type. Then **More actions…**, which lists
-  every action and variant from ADR 01270's groups, with search, in the panel. Actions that don't
-  fit the element stay listed, disabled, with their reason.
+  text, Screenshot it, Highlight, and for a text field Type. Then **More actions…**, which opens
+  the action picker titled "More actions". Its categories are ADR 01270's groups, and it lists
+  every action and variant, with search. Actions that don't fit the element stay listed,
+  disabled, with their reason. Its button is **Choose**: the picker closes, and the choice shows
+  as a pressed chip before **More actions…**.
 - **Adds step N**, with the step as one line of JSON. Then **Try it**, which runs the step without
   adding it, and **Run and add**, which runs it and adds it if it passes. A failed run shows the
   runner's message in the footer, and adds nothing.
@@ -147,9 +164,11 @@ picker because they use the same editor.
 
 - `src/common/test/editor.test.js` covers the row number, locator line, and rating, and the
   **⋯** menu's four items. It covers the picker's categories, counts, search, no-match message,
-  and both footer buttons, and `rateLocator()` for every kind.
+  and both footer buttons, and `rateLocator()` for every kind. It covers an annotation list as
+  boxes with a **Type** switch that keeps the target.
 - `test/recorder-page-e2e.test.js` checks that the tabs are gone and that a pick opens the
-  element panel with the ratings. **Run and add** adds the step, the recording row and footer
+  element panel with the ratings. **More actions…** opens `<dd-action-picker>`, and
+  **Choose** sets the panel's step. **Run and add** adds the step, the recording row and footer
   show, and Escape closes a panel.
 - `test/recorder-extension.test.js` still passes with the new rows.
 - Docs: "Record a test" describes the panels in place of the Inspect tab, with new screenshots.
