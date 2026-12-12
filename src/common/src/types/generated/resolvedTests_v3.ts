@@ -17937,6 +17937,10 @@ export interface Config {
    */
   specFilter?: string[];
   /**
+   * Runs one slice of the specs, as `<index>/<total>`, for splitting a run across machines. Specs are sorted by `specId` and dealt out in turn, so each shard runs a different slice and all shards together run every spec once. `beforeAll` and `afterAll` run on every shard that gets specs. A shard that gets none runs neither.
+   */
+  shard?: string;
+  /**
    * Regex patterns (case-insensitive) applied to each test's `testId`. If set, only tests whose `testId` matches at least one pattern are run. Equivalent to `--test` on the CLI. Each entry must contain at least one non-whitespace character.
    */
   testFilter?: string[];
@@ -19330,6 +19334,10 @@ export interface Specification {
    * Why this spec had its outcome. Doc Detective populates it. You never set it yourself.
    */
   resultDescription?: string;
+  /**
+   * The shard that ran this spec, in results that `doc-detective merge` combined. Absent from a single run. System-populated.
+   */
+  shardIndex?: number;
   /**
    * Total time this specification's tests took, in milliseconds: the sum of the per-test durations. A sum rather than a wall-clock span, because this spec's contexts share a concurrent pool with every other spec's. Present only in test results. System-populated.
    */

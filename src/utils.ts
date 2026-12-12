@@ -628,6 +628,8 @@ async function setConfig({
   } else if (config.concurrentRunners === "auto") {
     config.concurrentRunners = true;
   }
+  // The flag's parser already checked the value (ADR 01275).
+  if (typeof args.shard === "string") config.shard = args.shard;
   // Modes that replace the terminal summary on stdout.
   const stdoutReporters: string[] = [];
   if (jsonOnStdout || args.plain || args.quiet || config.logLevel === "silent") {

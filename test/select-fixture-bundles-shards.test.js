@@ -1,126 +1,82 @@
 import assert from "node:assert/strict";
-import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
+import { spawnSync } from "node:child_process";
 import { createRequire } from "node:module";
 
 const require = createRequire(import.meta.url);
-const {
-  listedEntries,
-  selectBundles,
-  selectMatrix,
-  toMatrixEntry,
-  BUNDLES,
-} = require("../scripts/select-fixture-bundles.cjs");
+const { selectLegs, selectMatrix, BUNDLES, OSES } = require("../scripts/select-fixture-bundles.cjs");
 
-// Spec-file shards (ADR 01126): a heavy group can run as several jobs, each
-// taking a slice of the group's spec files. The owning bundle keeps the
-// group dir (so the one-bundle-per-dir guard still holds) and its input is
-// every entry NOT claimed by a shard, read from disk, so a new spec lands in
-// the owner with no edit to the script.
-const ARTIFACTS = path.join(process.cwd(), "test", "core-artifacts");
-const inputs = (entry) => entry.input.split(",");
+// Sharded bundles (ADR 01277): a heavy bundle runs as `--shard i/n` legs over
+// its whole input, then one merge leg per OS. The Action pairs a merge leg
+// with its shards by the matrix minus `shard`, so the two must match exactly.
+const SCRIPT = path.join(process.cwd(), "scripts", "select-fixture-bundles.cjs");
+const key = (l) => `${l.os}|${l.bundle.name}`;
 
-describe("select-fixture-bundles spec-file shards", function () {
-  const shards = BUNDLES.filter((b) => b.shardOf);
-
-  it("names the missing owner when a shard points at no bundle", function () {
-    assert.throws(
-      () => toMatrixEntry({ name: "orphan", dirs: [], shardOf: "nope", specs: ["a.spec.json"] }),
-      /shard orphan: no bundle named "nope"/
-    );
+describe("select-fixture-bundles sharded bundles (ADR 01277)", function () {
+  it("has no hand-made spec-file shards left", function () {
+    assert.ok(!BUNDLES.some((b) => b.shardOf || b.specs), "no bundle claims spec files");
+    assert.ok(!BUNDLES.some((b) => b.name === "recording-2"));
   });
 
-  it("splits the recording group across two jobs", function () {
+  it("runs recording as two shards and one merge leg per OS", function () {
+    const { rest, shards, merges } = selectLegs(["src/core/utils.ts"]);
+    for (const os of OSES) {
+      const mine = shards.filter((l) => l.os === os && l.bundle.name === "recording");
+      assert.deepEqual(mine.map((l) => l.shard), ["1/2", "2/2"]);
+      assert.equal(merges.filter((l) => l.os === os && l.bundle.name === "recording").length, 1);
+    }
+    assert.ok(!rest.some((l) => l.bundle.name === "recording"), "no unsharded recording leg");
+  });
+
+  it("gives every shard the bundle's whole input, equal to its merge leg's bundle", function () {
+    const { shards, merges } = selectLegs(["src/core/utils.ts"], { split: true });
+    const whole = Object.fromEntries(selectMatrix(["src/core/utils.ts"]).map((b) => [b.name, b]));
+    for (const shard of shards) {
+      assert.deepEqual(shard.bundle, whole[shard.bundle.name]);
+      const merge = merges.find((m) => m.os === shard.os && m.bundle.name === shard.bundle.name);
+      assert.deepEqual(merge, { os: shard.os, bundle: shard.bundle });
+    }
+    assert.equal(whole.recording.input, "test/core-artifacts/recording");
+  });
+
+  it("shards general only under --split", function () {
+    const names = (legs) => [...new Set(legs.map(key))].sort();
+    const off = selectLegs(["src/a.ts"], { oses: ["ubuntu-latest"] });
+    assert.ok(off.rest.some((l) => l.bundle.name === "general"));
+    assert.ok(!off.shards.some((l) => l.bundle.name === "general"));
+    const on = selectLegs(["src/a.ts"], { oses: ["ubuntu-latest"], split: true });
+    assert.ok(!on.rest.some((l) => l.bundle.name === "general"));
     assert.deepEqual(
-      shards.map((b) => b.shardOf),
-      ["recording"]
+      on.shards.filter((l) => l.bundle.name === "general").map((l) => l.shard),
+      ["1/2", "2/2"]
     );
+    assert.deepEqual(names(on.merges), ["ubuntu-latest|general", "ubuntu-latest|recording"]);
   });
 
-  for (const shard of shards) {
-    describe(`${shard.name} (shard of ${shard.shardOf})`, function () {
-      const owner = BUNDLES.find((b) => b.name === shard.shardOf);
-      const dir = owner.dirs[0];
-      const full = selectMatrix(["src/core/utils.ts"]);
-      const ownerEntry = full.find((e) => e.name === owner.name);
-      const shardEntry = full.find((e) => e.name === shard.name);
+  it("covers the release grid once: unsharded legs plus merge legs", function () {
+    const { ios, rest, merges } = selectLegs(["src/core/utils.ts"]);
+    const grid = OSES.flatMap((os) => selectMatrix(["src/core/utils.ts"]).map((b) => `${os}|${b.name}`));
+    assert.deepEqual([...ios, ...rest, ...merges].map(key).sort(), grid.sort());
+  });
 
-      it("has an owner with exactly one group dir and owns no dir itself", function () {
-        assert.ok(owner, `no bundle named ${shard.shardOf}`);
-        assert.equal(owner.dirs.length, 1);
-        assert.deepEqual(shard.dirs, []);
-      });
+  it("narrows to the sharded bundle's legs when only its group changes", function () {
+    const { ios, rest, shards, merges } = selectLegs(["test/core-artifacts/recording/x.spec.json"]);
+    assert.deepEqual([...ios, ...rest], []);
+    assert.equal(shards.length, OSES.length * 2);
+    assert.equal(merges.length, OSES.length);
+  });
 
-      it("claims spec files that exist on disk", function () {
-        assert.ok(shard.specs.length > 0);
-        for (const spec of shard.specs)
-          assert.ok(
-            fs.existsSync(path.join(ARTIFACTS, dir, spec)),
-            `${shard.name} claims missing spec ${dir}/${spec}`
-          );
-      });
-
-      it("together with its owner covers the group dir exactly once", function () {
-        const onDisk = fs
-          .readdirSync(path.join(ARTIFACTS, dir))
-          .filter((n) => !n.startsWith(".") && n !== "node_modules")
-          .sort();
-        const covered = [...inputs(ownerEntry), ...inputs(shardEntry)]
-          .map((p) => {
-            assert.ok(p.startsWith(`test/core-artifacts/${dir}/`), p);
-            return p.slice(`test/core-artifacts/${dir}/`.length);
-          })
-          .sort();
-        assert.deepEqual(covered, onDisk);
-        assert.equal(new Set(covered).size, covered.length, "no spec in both jobs");
-        assert.ok(inputs(ownerEntry).length > 0, "owner must keep at least one spec");
-      });
-
-      it("runs with its owner whenever the group is selected", function () {
-        const m = selectMatrix([`test/core-artifacts/${dir}/x.spec.json`]);
-        assert.deepEqual(
-          m.map((e) => e.name),
-          [owner.name, shard.name]
-        );
-        // The name-level selector still reports the owning bundle only.
-        assert.equal(selectBundles([`test/core-artifacts/${dir}/x.spec.json`]), owner.name);
-      });
-
-      describe("with stray entries in the group dir", function () {
-        // A scratch group dir, so the real fixture dir is never touched.
-        let tmp, names;
-        before(function () {
-          tmp = fs.mkdtempSync(path.join(os.tmpdir(), "dd-bundle-shards-"));
-          for (const spec of [...shard.specs, "kept.spec.json"])
-            fs.writeFileSync(path.join(tmp, spec), "{}");
-          fs.writeFileSync(path.join(tmp, ".DS_Store"), "");
-          fs.mkdirSync(path.join(tmp, ".doc-detective"));
-          fs.mkdirSync(path.join(tmp, "node_modules"));
-          fs.writeFileSync(path.join(tmp, "notes.txt"), "not a spec");
-          fs.mkdirSync(path.join(tmp, "nested"));
-          names = listedEntries(tmp, new Set(shard.specs));
-        });
-        after(function () {
-          fs.rmSync(tmp, { recursive: true, force: true });
-        });
-
-        it("skips dotfiles, dot-dirs, node_modules, and claimed specs", function () {
-          for (const n of [".DS_Store", ".doc-detective", "node_modules", ...shard.specs])
-            assert.ok(!names.includes(n), `${n} must not be an input`);
-        });
-
-        it("forwards other entries, which doc-detective filters as dir discovery would", function () {
-          // A non-spec file goes through the same isValidSourceFile filter as a
-          // discovered one, and a subdirectory stays a (recursive) dir input.
-          assert.deepEqual(names, ["kept.spec.json", "nested", "notes.txt"]);
-        });
-      });
-
-      it("does not run when only another group changes", function () {
-        const m = selectMatrix(["test/core-artifacts/http/checkLink.spec.json"]);
-        assert.ok(!m.some((e) => e.name === shard.name || e.name === owner.name));
-      });
-    });
-  }
+  it("emits the shard and merge lists on the command line", function () {
+    const run = (...args) =>
+      JSON.parse(
+        spawnSync(process.execPath, [SCRIPT, ...args], { input: "src/a.ts\n", encoding: "utf8" }).stdout
+      ).include;
+    const shards = run("--legs-shards", "--oses", "ubuntu-latest", "--split");
+    assert.deepEqual(
+      shards.map((l) => `${l.bundle.name} ${l.shard}`),
+      ["general 1/2", "general 2/2", "recording 1/2", "recording 2/2"]
+    );
+    const merges = run("--legs-merges", "--oses", "ubuntu-latest");
+    assert.deepEqual(merges.map(key), ["ubuntu-latest|recording"]);
+  });
 });

@@ -5,6 +5,7 @@ import { loadHeavyDep } from "../dist/runtime/loader.js";
 import assert from "node:assert/strict";
 import path from "node:path";
 import os from "node:os";
+import crypto from "node:crypto";
 import { freezeAllowanceMs } from "./freeze-allowance.js";
 
 const artifactPath = path.resolve("./test/core-artifacts");
@@ -3888,5 +3889,235 @@ describe("Screenshots hide secret values", function () {
     // Inside the 400×80 box at any device pixel ratio, and well below it.
     assert.ok(differing(10, 10, 390, 70) > 0.05, "the secret's box wasn't blurred");
     assert.ok(differing(0, a.height - 100, a.width, a.height) < 0.01, "pixels outside the box changed");
+  });
+});
+
+// ADR 01275: --shard runs one slice of the filtered main specs.
+describe("Sharding a run", function () {
+  this.timeout(120000);
+  let dir;
+  const quiet = { logLevel: "error", telemetry: { send: false }, ...NO_AUTO_CAPTURE };
+  const write = (name, spec) => {
+    const p = path.join(dir, name);
+    fs.writeFileSync(p, JSON.stringify(spec));
+    return p;
+  };
+  const shell = (specId) => ({ specId, tests: [{ testId: `${specId}-test`, steps: [{ runShell: "echo ok" }] }] });
+  const mainIds = (result) => result.specs.map((s) => s.specId).filter((id) => !["setup", "teardown"].includes(id));
+  // The counts; `specKeys`, `specDigests`, `runKey`, and `configKey` are checked on their own.
+  const counts = ({ specKeys, specDigests, runKey, configKey, ...rest }) => rest;
+  // `runKey`: the SHA-256 of the sorted `[key, digest]` pairs.
+  const hashOf = (keys, digests = []) =>
+    crypto
+      .createHash("sha256")
+      .update(JSON.stringify(keys.map((key, i) => [key, digests[i] ?? ""]).sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : a[1] < b[1] ? -1 : a[1] > b[1] ? 1 : 0))))
+      .digest("hex");
+
+  beforeEach(function () {
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), "dd-shard-"));
+  });
+  afterEach(function () {
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+
+  it("runs beforeAll and afterAll on every shard, and each main spec once", async function () {
+    const input = ["a", "b", "c", "d", "e"].map((id) => write(`${id}.spec.json`, shell(id)));
+    const beforeAll = [write("setup.json", shell("setup"))];
+    const afterAll = [write("teardown.json", shell("teardown"))];
+    const seen = [];
+    const keys = [];
+    const digests = [];
+    const runKeys = new Set();
+    const configKeys = new Set();
+    for (const shard of ["1/2", "2/2"]) {
+      const result = await runTests({ ...quiet, input, beforeAll, afterAll, shard });
+      keys.push(...result.shard.specKeys);
+      digests.push(...result.shard.specDigests);
+      runKeys.add(result.shard.runKey);
+      configKeys.add(result.shard.configKey);
+      const ids = result.specs.map((s) => s.specId);
+      assert.equal(ids[0], "setup");
+      assert.equal(ids[ids.length - 1], "teardown");
+      assert.deepEqual(counts(result.shard), { index: Number(shard[0]), total: 2, specs: mainIds(result).length, runSpecs: 5 });
+      seen.push(...mainIds(result));
+    }
+    assert.deepEqual(seen.sort(), ["a", "b", "c", "d", "e"]);
+    // Both shards ran one config, so they share one `configKey` (ADR 01276).
+    assert.equal(configKeys.size, 1);
+    // Each main spec's key once, and one run identity: the hash of them all.
+    const rel = (id) => `${path.relative(process.cwd(), path.join(dir, `${id}.spec.json`)).split(path.sep).join("/")}#${id}`;
+    assert.deepEqual([...keys].sort(), ["a", "b", "c", "d", "e"].map(rel).sort());
+    assert.deepEqual([...runKeys], [hashOf(keys, digests)]);
+  });
+
+  it("applies spec filters before sharding", async function () {
+    const input = ["api-1", "api-2", "api-3", "ui-1"].map((id) => write(`${id}.spec.json`, shell(id)));
+    const result = await runTests({ ...quiet, input, specFilter: ["^api"], shard: "3/3" });
+    assert.deepEqual(counts(result.shard), { index: 3, total: 3, specs: 1, runSpecs: 3 });
+    assert.deepEqual(mainIds(result), ["api-3"]);
+  });
+
+  it("runs nothing on an empty shard, prints the skip line, and exits 0", async function () {
+    const input = [write("a.spec.json", shell("a"))];
+    const beforeAll = [write("setup.json", shell("setup"))];
+    const lines = [];
+    const original = process.stderr.write;
+    process.stderr.write = (chunk, ...rest) => {
+      lines.push(String(chunk));
+      return true;
+    };
+    let result;
+    try {
+      result = await runTests({ ...quiet, input, beforeAll, shard: "2/2" });
+    } finally {
+      process.stderr.write = original;
+    }
+    assert.deepEqual(result.specs, []);
+    assert.deepEqual(counts(result.shard), { index: 2, total: 2, specs: 0, runSpecs: 1 });
+    assert.deepEqual(result.shard.specKeys, []);
+    const full = await runTests({ ...quiet, input, beforeAll, shard: "1/2" });
+    assert.equal(result.shard.runKey, full.shard.runKey);
+    assert.ok(
+      lines.join("").includes("Skipped: shard `2/2` got no specs, because the run has 1 spec for 2 shards."),
+      lines.join("")
+    );
+    const { runExitCode } = await import("../dist/core/utils.js");
+    assert.equal(runExitCode(result, {}), 0);
+  });
+
+  it("still exits 2 when the run is empty before sharding", async function () {
+    const input = [write("a.spec.json", shell("a"))];
+    const result = await runTests({ ...quiet, input, specFilter: ["nothing-matches"], shard: "1/2" });
+    const { runExitCode } = await import("../dist/core/utils.js");
+    assert.equal(runExitCode(result, {}), 2);
+    // Sharded results always carry `shard`, even when filters left nothing.
+    assert.deepEqual(counts(result.shard), { index: 1, total: 2, specs: 0, runSpecs: 0 });
+    assert.deepEqual(result.shard.specKeys, []);
+    assert.equal(result.shard.runKey, hashOf([]));
+  });
+
+  it("leaves `shard` out of an unsharded run", async function () {
+    const input = [write("a.spec.json", shell("a"))];
+    const result = await runTests({ ...quiet, input });
+    assert.equal("shard" in result, false);
+  });
+
+  it("reports the shard in a dry run's plan", async function () {
+    const input = ["a", "b", "c"].map((id) => write(`${id}.spec.json`, shell(id)));
+    const plan = await runTests({ ...quiet, input, shard: "1/2", dryRun: true });
+    assert.deepEqual(counts(plan.shard), { index: 1, total: 2, specs: 2, runSpecs: 3 });
+    assert.deepEqual(plan.specs.map((s) => s.specId), ["a", "c"]);
+  });
+
+  // A spec whose runtime needs include the browser packages. Safari has no
+  // downloadable assets, so even a preflight that sees it installs nothing.
+  const browserSpec = (specId) => ({
+    specId,
+    tests: [
+      {
+        testId: `${specId}-test`,
+        runOn: [{ platforms: ["mac"], browsers: ["safari"] }],
+        steps: [{ goTo: "http://localhost:1" }],
+      },
+    ],
+  });
+
+  it("installs runtime packages only for this shard's specs", async function () {
+    const input = [write("a.spec.json", shell("a")), write("b.spec.json", browserSpec("b"))];
+    const installs = [];
+    const result = await runTests({ ...quiet, input, shard: "1/2" }, { installRuntime: async (packages) => installs.push(packages) });
+    assert.deepEqual(mainIds(result), ["a"]);
+    assert.deepEqual(installs, []);
+  });
+
+  it("installs nothing on an empty shard", async function () {
+    const input = [write("b.spec.json", browserSpec("b"))];
+    const installs = [];
+    const result = await runTests({ ...quiet, input, shard: "2/2" }, { installRuntime: async (packages) => installs.push(packages) });
+    assert.deepEqual(counts(result.shard), { index: 2, total: 2, specs: 0, runSpecs: 1 });
+    assert.deepEqual(installs, []);
+  });
+
+  it("keys two spec files that share a `specId` and a page apart", async function () {
+    const page = path.join(dir, "page.md");
+    fs.writeFileSync(page, "# Page\n");
+    const input = ["one", "two"].map((name) => write(`${name}.spec.json`, { ...shell("same"), contentPath: page }));
+    const keys = [];
+    for (const shard of ["1/2", "2/2"]) keys.push(...(await runTests({ ...quiet, input, shard, dryRun: true })).shard.specKeys);
+    const rel = (name) => `${path.relative(process.cwd(), path.join(dir, name)).split(path.sep).join("/")}#same`;
+    assert.deepEqual(keys.sort(), [rel("one.spec.json"), rel("two.spec.json")]);
+  });
+
+  it("digests each spec's file the same way every time, and a changed step changes `runKey`", async function () {
+    const file = write("a.spec.json", shell("a"));
+    const plan = async () => (await runTests({ ...quiet, input: [file], shard: "1/1", dryRun: true })).shard;
+    const first = await plan();
+    const again = await plan();
+    assert.match(first.specDigests[0], /^[0-9a-f]{64}$/);
+    assert.deepEqual(again.specDigests, first.specDigests);
+    assert.equal(again.runKey, first.runKey);
+    // A Windows checkout of the same file has CRLF line endings and the same digest.
+    fs.writeFileSync(file, JSON.stringify(shell("a"), null, 2).replace(/\n/g, "\r\n"));
+    const crlf = await plan();
+    fs.writeFileSync(file, JSON.stringify(shell("a"), null, 2));
+    assert.deepEqual((await plan()).specDigests, crlf.specDigests);
+    // A changed step keeps the key but changes the digest and the run's identity.
+    fs.writeFileSync(file, JSON.stringify({ specId: "a", tests: [{ testId: "a-test", steps: [{ runShell: "echo changed" }] }] }));
+    const changed = await plan();
+    assert.deepEqual(changed.specKeys, first.specKeys);
+    assert.notEqual(changed.runKey, first.runKey);
+  });
+
+  it("prints no running line when filters leave only a setup spec", async function () {
+    const input = [write("a.spec.json", shell("a"))];
+    const beforeAll = [write("setup.json", shell("setup"))];
+    const lines = [];
+    const original = process.stderr.write;
+    process.stderr.write = (chunk, ...rest) => {
+      lines.push(String(chunk));
+      return true;
+    };
+    let result;
+    try {
+      result = await runTests({ ...quiet, logLevel: "info", input, beforeAll, specFilter: ["^setup$"], shard: "1/2" });
+    } finally {
+      process.stderr.write = original;
+    }
+    assert.equal(result.shard.runSpecs, 0);
+    assert.ok(!lines.join("").includes("Shard `1/2`: running"), lines.join(""));
+  });
+
+  it("keeps a setup-only plan's specs in a dry run, as the run would", async function () {
+    const input = [write("a.spec.json", shell("a"))];
+    const beforeAll = [write("setup.json", shell("setup"))];
+    const plan = await runTests({ ...quiet, input, beforeAll, specFilter: ["^setup$"], shard: "1/2", dryRun: true });
+    assert.deepEqual(counts(plan.shard), { index: 1, total: 2, specs: 0, runSpecs: 0 });
+    assert.deepEqual(plan.specs.map((s) => s.specId), ["setup"]);
+  });
+
+  it("keeps remote specs' tie-break when given pre-resolved tests", async function () {
+    // A caller that resolves in-process and passes the result keeps the
+    // download map, so the tie breaks on the download name, not the copy.
+    const config = { ...quiet, shard: "1/2", dryRun: true };
+    const resolvedConfig = { ...quiet };
+    Object.defineProperty(resolvedConfig, "_remoteFiles", {
+      value: new Map([
+        [path.resolve("/tmp/x9/a.json"), path.resolve("/dl/1111_a.json")],
+        [path.resolve("/tmp/x0/b.json"), path.resolve("/dl/2222_b.json")],
+      ]),
+    });
+    const specs = [
+      { specId: "same", contentPath: "/tmp/x9/a.json", tests: [{ testId: "a", contexts: [] }] },
+      { specId: "same", contentPath: "/tmp/x0/b.json", tests: [{ testId: "b", contexts: [] }] },
+    ];
+    const plan = await runTests(config, { resolvedTests: { config: resolvedConfig, specs } });
+    assert.deepEqual(plan.specs.map((s) => s.tests[0].testId), ["a"]);
+  });
+
+  it("refuses a `shard` index above its total", async function () {
+    const input = [write("a.spec.json", shell("a"))];
+    await assert.rejects(runTests({ ...quiet, input, shard: "5/4" }), {
+      message: "Couldn't start the run: `shard` index 5 is above its total, 4. Set `shard` to a value from `1/4` to `4/4`.",
+    });
   });
 });

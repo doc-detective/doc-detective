@@ -651,7 +651,9 @@ export function transformToSchemaKey({
   } else if (targetSchema === "spec_v3") {
     // Handle spec_v2 to spec_v3 transformation
     const transformedObject: any = {
-      specId: object.id,
+      // A v3 `specId` wins: spec_v2 fills a missing `id` with a random UUID,
+      // and detection's path-derived specId must stay the same on every machine.
+      specId: object.specId ?? object.id,
       description: object.description,
       contentPath: object.file,
     };

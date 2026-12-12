@@ -11,22 +11,23 @@ realities around them.
 - `main` has no classic branch protection. The gate is a repository **ruleset** ("main"), so
   `gh api repos/:owner/:repo/branches/main/protection` answers "Branch not protected" and tells you
   nothing. Read `gh api repos/:owner/:repo/rulesets/13338220` instead. Its blockers are
-  `code_quality` (CodeQL at severity=errors), a `pull_request` rule requiring 1 approving review,
-  and a `required_status_checks` rule naming five contexts: `lint`,
-  `test / Test (ubuntu-latest, node 24, shard 1)`,
-  `test / Test (ubuntu-latest, node 24, shard 2)`,
-  `test / Coverage ratchet (src/common)`, and
-  `test / Coverage ratchet (root, cross-platform)`.
+  `code_quality` (CodeQL at severity=errors) and a `pull_request` rule requiring 1 approving
+  review. A `required_status_checks` rule names six contexts: `lint`,
+  `test / Test (ubuntu-latest, node 24, shard 1)` through `shard 4` (a pull request runs four
+  Ubuntu shards), and `test / Coverage ratchet (src/common)`.
+  `test / Coverage ratchet (root, cross-platform)` runs in the release gate only and isn't
+  required ([ADR 01269](../../adrs/01269-linux-first-pr-gate.md)). On a pull request it shows as
+  skipped.
   `require_code_owner_review` is vacuous, because there's no CODEOWNERS file.
 - **A required check that never reports blocks the PR with nothing failing.** `mergeStateStatus`
   reads `BLOCKED` while every check shown is green, `mergeable` is `MERGEABLE`, and
   `gh pr merge` refuses with "the base branch policy prohibits the merge". That is not a flake and
-  not a stale review. It means one of the five contexts above is absent, not red. PR #729, a
+  not a stale review. It means one of the required contexts above is absent, not red. PR #729, a
   documentation-only change, hit this because `npm-test.yaml` was path-filtered to `src/**` and
   friends, so the four `test / …` contexts never existed.
   [ADR 01103](../../adrs/01103-required-test-contexts-report-on-every-pull-request.md) fixed it.
   The workflow now always runs. When the change set has no code in it, placeholder jobs report
-  those four names. If this signature returns, compare the names the ruleset requires against
+  the required `test / …` names. If this signature returns, compare the names the ruleset requires against
   `gh pr checks <n> --json name,state` before reaching for `--admin`.
 - Some checks look scary but don't block. The `review` check is the "Claude PR Review - Auto"
   workflow. A red `review` never blocks merge. Treat it as a real signal anyway. It fails
@@ -64,7 +65,7 @@ realities around them.
   makes the merge fail instead of merging unreviewed code.
   `--admin` bypasses every rule in the ruleset, not just the approval. So before each use, confirm with
   `gh pr checks <n> --json name,state,workflow`:
-  - each of the five required contexts above has reported and passed, since a green list can hide one
+  - each of the required contexts above has reported and passed, since a green list can hide one
     that never reported;
   - CodeQL (the `code_quality` rule) passed. Two checks are named `Analyze (javascript-typescript)`, so tell
     the CodeQL and Code Quality ones apart by `workflow`.

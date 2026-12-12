@@ -153,6 +153,12 @@ export {
   isTransientProcessInitError,
   matchesFilter,
   selectSpecsForRun,
+  phaseOf,
+  parseShard,
+  selectShard,
+  shardRunKey,
+  shardConfigKey,
+  specFileDigest,
   shouldFailRun,
   runExitCode,
   summarizeSchemaErrors,
@@ -1399,6 +1405,179 @@ function selectSpecsForRun(specs: any[], config: any): any[] {
   return out;
 }
 
+// A spec's run phase. A plan resolved before ADR 01169 still says "beforeAny",
+// which is "beforeAll". Matching is exact, since the runtime only writes these
+// names: any other value (a prototype key such as "__proto__", a differently
+// cased "BEFOREANY") runs as "main".
+const PHASES = ["beforeAll", "main", "afterAll"];
+function phaseOf(spec: any): string {
+  const phase = spec?._phase === "beforeAny" ? "beforeAll" : spec?._phase;
+  return PHASES.includes(phase) ? phase : "main";
+}
+
+// Parse `shard` ("<index>/<total>", ADR 01275). The schema checks the shape of
+// a config value; index ≤ total can only be checked here.
+function parseShard(value: unknown): { index: number; total: number } {
+  const match = typeof value === "string" ? /^([1-9]\d*)\/([1-9]\d*)$/.exec(value) : null;
+  if (!match) {
+    throw new Error(
+      `Couldn't start the run: \`shard\` must be \`<index>/<total>\`, like \`2/4\`, not \`${String(value)}\`.`
+    );
+  }
+  const index = Number(match[1]);
+  const total = Number(match[2]);
+  // Past this, distinct values round to the same number.
+  if (!Number.isSafeInteger(index) || !Number.isSafeInteger(total)) {
+    throw new Error(
+      `Couldn't start the run: \`shard\` must use whole numbers up to ${Number.MAX_SAFE_INTEGER}, not \`${value}\`.`
+    );
+  }
+  if (index > total) {
+    throw new Error(
+      `Couldn't start the run: \`shard\` index ${index} is above its total, ${total}. Set \`shard\` to a value from \`1/${total}\` to \`${total}/${total}\`.`
+    );
+  }
+  return { index, total };
+}
+
+// This shard's slice (ADR 01275). Main-phase specs are sorted by specId, then
+// the spec file's absolute path, then input position, and dealt out round-robin: spec i
+// goes to shard (i mod total) + 1. Setup and teardown specs run on every
+// shard. The result keeps input order. `mainCount` counts this shard's main specs;
+// `runSpecs` counts the whole run's. `remoteFiles` is detection's map from a
+// downloaded spec's per-run copy to its download. The copy's folder is random,
+// so a remote spec sorts by its download's name, which every machine shares.
+function selectShard(
+  specs: any[],
+  shard: { index: number; total: number },
+  remoteFiles?: Map<string, string>
+) {
+  const main = specs
+    .map((spec, position) => ({ spec, position }))
+    .filter(({ spec }) => phaseOf(spec) === "main");
+  // The spec's own file, stamped at detection. `contentPath` can name a page
+  // the spec documents, so it's only the fallback, for specs built in code.
+  const source = (spec: any) => {
+    const file = typeof spec?._specFile === "string" ? spec._specFile : spec?.contentPath;
+    if (typeof file !== "string") return "";
+    const local = path.resolve(file);
+    const download = remoteFiles?.get(local);
+    return download ? path.basename(download) : local;
+  };
+  const compare = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
+  main.sort(
+    (a, b) =>
+      compare(String(a.spec?.specId ?? ""), String(b.spec?.specId ?? "")) ||
+      compare(source(a.spec), source(b.spec)) ||
+      a.position - b.position
+  );
+  const dealt = main.filter((_, i) => i % shard.total === shard.index - 1);
+  const mine = new Set(dealt.map(({ spec }) => spec));
+  // A spec's key is the same on every machine: its source relative to the
+  // working directory, or its download's name, then `#` and its specId.
+  // A specId can hold `#`, so a key isn't split back apart: it's only compared whole.
+  const key = (spec: any) => {
+    const local = source(spec);
+    const rel = path.isAbsolute(local) ? path.relative(process.cwd(), local).split(path.sep).join("/") : local;
+    return `${rel}#${spec?.specId ?? ""}`;
+  };
+  return {
+    specs: specs.filter((spec) => phaseOf(spec) !== "main" || mine.has(spec)),
+    mainCount: mine.size,
+    runSpecs: main.length,
+    specKeys: dealt.map(({ spec }) => key(spec)),
+    specDigests: dealt.map(({ spec }) => digest(spec)),
+    runKey: shardRunKey(
+      main.map(({ spec }) => key(spec)),
+      main.map(({ spec }) => digest(spec))
+    ),
+  };
+}
+
+// A sharded run's `shard` object in its results (ADR 01275).
+export type ShardInfo = {
+  index: number;
+  total: number;
+  specs: number;
+  runSpecs: number;
+  specKeys: string[];
+  specDigests: string[];
+  runKey: string;
+  // The run's config identity (ADR 01276).
+  configKey: string;
+};
+
+// shardSpecs' result: this shard's specs, its `shard` object when sharded, and
+// whether the slice is empty while the run isn't.
+export type ShardResult = { specs: any[]; shard?: ShardInfo; empty?: boolean };
+
+// A spec's content digest, stamped at detection from its file's bytes. A spec
+// with no file has none.
+const digest = (spec: any): string => (typeof spec?._specDigest === "string" ? spec._specDigest : "");
+
+// A sharded run's identity (ADR 01275): the hex SHA-256 of the JSON array of
+// its main specs' `[key, digest]` pairs, sorted. Every shard of one run
+// computes the same value; a changed spec file changes it.
+function shardRunKey(keys: string[], digests: string[] = []): string {
+  const pairs = keys.map((key, i) => [key, digests[i] ?? ""]);
+  const compare = (a: string[], b: string[]) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : a[1] < b[1] ? -1 : a[1] > b[1] ? 1 : 0);
+  return crypto.createHash("sha256").update(JSON.stringify(pairs.sort(compare))).digest("hex");
+}
+
+// Config keys that differ by shard or machine without changing what a spec
+// does, so `shardConfigKey` leaves them out (ADR 01276).
+const SHARD_CONFIG_IGNORED = new Set([
+  "shard", "output", "outputDir", "reporters", "compareTo", "failOn", "exitOnFail", "dryRun",
+  "logLevel", "debug", "telemetry", "hints", "autoUpdate", "cacheDir", "concurrentRunners",
+  "configId", "configPath", "environment",
+]);
+
+// The hex SHA-256 of a run's settled config, keys sorted, without the
+// per-shard keys. Paths at or under `cwd` are written relative to it, with
+// `/`, so checkouts at different paths agree (ADR 01276).
+function shardConfigKey(config: any, cwd: string = process.cwd()): string {
+  const settle = (value: any): any => {
+    if (Array.isArray(value)) return value.map(settle);
+    if (value && typeof value === "object") {
+      return Object.fromEntries(Object.keys(value).sort().map((key) => [key, settle(value[key])]));
+    }
+    if (typeof value === "string" && path.isAbsolute(value)) {
+      const relative = path.relative(cwd, value);
+      if (!relative.startsWith("..") && !path.isAbsolute(relative)) return relative.split(path.sep).join("/") || ".";
+    }
+    return value;
+  };
+  const kept = Object.fromEntries(Object.entries(config ?? {}).filter(([key]) => !SHARD_CONFIG_IGNORED.has(key) && !key.startsWith("_")));
+  return crypto.createHash("sha256").update(JSON.stringify(settle(kept))).digest("hex");
+}
+
+// A spec file's content digest: the hex SHA-256 of its bytes, with a leading
+// BOM dropped and CRLF read as LF, so Windows and Linux checkouts of one file
+// agree. A file that can't be read has none.
+// An empty digest still leaves the file in its key, so `runKey` differs from a
+// readable copy's. With `config`, the failure is logged at debug level.
+// `text` is the file's text as the run parsed it, when the caller has it, so
+// the digest can't describe a later edit; the file is read only without it.
+function specFileDigest(file: string, config?: any, text?: string): string {
+  try {
+    const raw = typeof text === "string" ? text : fs.readFileSync(file, "utf8");
+    const normalized = raw.replace(/^\uFEFF/, "").replace(/\r\n/g, "\n");
+    return crypto.createHash("sha256").update(normalized).digest("hex");
+  } catch (error: any) {
+    if (config) {
+      const causes: Record<string, string> = {
+        ENOENT: "it doesn't exist",
+        EISDIR: "it's a folder, not a file",
+        EACCES: "permission was denied",
+        EPERM: "permission was denied",
+      };
+      const cause = causes[error?.code] ?? "the file system refused to read it";
+      log(config, "debug", `Couldn't read \`${path.resolve(file)}\` for its content digest, so its digest is empty: ${cause}.`);
+    }
+    return "";
+  }
+}
+
 // The exitOnFail gate. Keys on summary.specs.fail — the roll-up equivalent of
 // the fixture gate's per-spec FAIL check (scripts/check-fixture-results.cjs).
 // WARNING/SKIPPED and a zero-spec run (e.g. a filter matching nothing) are not
@@ -1726,7 +1905,8 @@ function runExitCode(results: any, config: any = {}): number {
   if (config.exitOnFail === false) return 0;
   const specs = results?.summary?.specs;
   const tested = specs ? (specs.pass || 0) + (specs.fail || 0) + (specs.warning || 0) : 0;
-  if (tested === 0) return 2;
+  // A shard that got no specs from a non-empty run did its part (ADR 01275).
+  if (tested === 0) return results?.shard?.specs === 0 && results.shard.runSpecs > 0 ? 0 : 2;
   if (!shouldFailRun(results)) return 0;
   const compared = results.comparison?.summary;
   if (config.failOn === "new" && compared) return compared.new > 0 ? 1 : 0;

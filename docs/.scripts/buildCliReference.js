@@ -284,7 +284,7 @@ function installSummary(subcommands) {
 }
 
 function buildPage(data) {
-  const { runFlags, audit, lsp, debug, installSubcommands, configSchema } = data;
+  const { runFlags, audit, lsp, debug, merge, installSubcommands, configSchema } = data;
 
   const negatable = negatableFlags(runFlags);
 
@@ -320,7 +320,7 @@ function buildPage(data) {
     "npx doc-detective [command] [options]",
     "```",
     "",
-    "A bare invocation with no command runs tests; the available commands are `run`, `audit`, `install`, `validate`, `lsp`, `debug`, and `help`. Use `--version` to print the installed version, and `--help` or `-h` to print usage. For one command's usage, add `--help` after it or name it after `help`, including nested commands (for example, `npx doc-detective help install browsers`). The CLI is strict: unknown flags cause an error instead of being ignored.",
+    "A bare invocation with no command runs tests; the available commands are `run`, `audit`, `install`, `validate`, `merge`, `lsp`, `debug`, and `help`. Use `--version` to print the installed version, and `--help` or `-h` to print usage. For one command's usage, add `--help` after it or name it after `help`, including nested commands (for example, `npx doc-detective help install browsers`). The CLI is strict: unknown flags cause an error instead of being ignored.",
     ""
   );
 
@@ -479,6 +479,23 @@ function buildPage(data) {
     ""
   );
 
+  // merge.
+  parts.push(
+    "### merge",
+    "",
+    escapeMdxBraces(merge.describe),
+    "",
+    "Each argument is a results file from a `--shard` run, or a folder whose `.json` files are all read. A folder works on Windows, where the shell doesn't expand `results/*.json`. Before writing anything, `merge` checks that each file is a `--shard` result with an index from `1` to its total and whole-number summary counts. Its spec counts must match its `shard.specKeys`. It checks that every file has the same `shard.total` and `shard.runKey`. `runKey` covers which specs the run has, by file and `specId`, and each spec file's content. It checks that every shard from `1` to the total appears exactly once, that no spec (by its `shard.specKeys` entry) ran in two shards, and that together the shards ran exactly the run's specs. Any problem exits `2` and names the file, shard, or spec. It also checks that every shard ran with the same config (`shard.configKey`), apart from per-shard settings such as `shard`, `output`, and `reporters`.",
+    "",
+    "The merged result has the same shape as a single run's, with `shards` in place of `shard` and a `shardIndex` on each spec. It goes through the same reporters, `--output`, verdict line, and exit codes as a run. It gets its own run folder, holding `testResults.json`, so a later run's `--compare-to` can use it, and automatic screenshot and recording paths are rewritten to point from that folder to each shard's files. `merge` takes `--config`, `--output`, `--output-dir`, `--reporters`, `--fail-on`, `--no-exit-on-fail`, and the global flags, which work as they do in a run.",
+    "",
+    "```bash",
+    "npx doc-detective merge results --output results.json",
+    "npx doc-detective merge results -r junit --output-dir report --fail-on new",
+    "```",
+    ""
+  );
+
   // Exit codes.
   parts.push(
     "## Exit codes",
@@ -487,7 +504,7 @@ function buildPage(data) {
     "",
     "| Code | Meaning |",
     "|------|---------|",
-    "| `0` | No spec failed (with `--fail-on new`, no failure is new), and at least one spec ran |",
+    "| `0` | No spec failed (with `--fail-on new`, no failure is new), and at least one spec ran, or this shard got no specs from a run that has some (`--shard`) |",
     "| `1` | At least one spec failed (with `--fail-on new`, at least one failure is new) |",
     "| `2` | Nothing valid was tested, or the CLI couldn't proceed: a usage error, invalid config, no specs, every spec skipped, an invalid spec, a declined install, or a crash |",
     "| `130`, `143` | Interrupted by `SIGINT` or `SIGTERM` |",
@@ -633,6 +650,8 @@ async function main() {
     options: readOptions(debugCommand, { except: runFlagNames }),
   };
 
+  const merge = { describe: prose(subcommand(program, "merge").description()) };
+
   const auditCommand = subcommand(program, "audit");
   const audit = {
     describe: prose(auditCommand.description()),
@@ -648,6 +667,7 @@ async function main() {
       audit,
       lsp,
       debug,
+      merge,
       installSubcommands,
       configSchema,
     })
