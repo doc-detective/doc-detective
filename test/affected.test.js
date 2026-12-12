@@ -1,0 +1,430 @@
+// Affected-test selection (ADR 01277): `changed` / `related` run only the
+// specs a change reaches, through file references and manni citations.
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { execFileSync, spawnSync } from "node:child_process";
+import {
+  parseDiff,
+  parseLineRange,
+  specDependencies,
+  resolveBase,
+  loadCitations,
+  selectAffected,
+  findChanges,
+} from "../dist/core/affected.js";
+
+const root = path.resolve("/repo");
+const abs = (p) => path.join(root, p);
+
+describe("affected: parseDiff (ADR 01277)", function () {
+  it("reads new-side hunks per file", function () {
+    const diff = [
+      "diff --git a/src/a.ts b/src/a.ts",
+      "--- a/src/a.ts",
+      "+++ b/src/a.ts",
+      "@@ -3,2 +3,4 @@ fn",
+      "@@ -10 +12 @@",
+    ].join("\n");
+    assert.deepEqual([...parseDiff(diff, root)], [[abs("src/a.ts"), [[3, 6], [12, 12]]]]);
+  });
+
+  it("marks the lines either side of a pure deletion", function () {
+    const diff = ["--- a/x.md", "+++ b/x.md", "@@ -5,2 +4,0 @@"].join("\n");
+    assert.deepEqual(parseDiff(diff, root).get(abs("x.md")), [[4, 5]]);
+  });
+
+  it("treats a deleted file, a new file's old side, and a binary file as whole files", function () {
+    const diff = [
+      "diff --git a/gone.ts b/gone.ts",
+      "deleted file mode 100644",
+      "--- a/gone.ts",
+      "+++ /dev/null",
+      "@@ -1,3 +0,0 @@",
+      "diff --git a/img.png b/img.png",
+      "Binary files a/img.png and b/img.png differ",
+    ].join("\n");
+    const files = parseDiff(diff, root);
+    assert.equal(files.get(abs("gone.ts")), null);
+    assert.equal(files.get(abs("img.png")), null);
+  });
+
+  it("counts both sides of a rename", function () {
+    const diff = [
+      "diff --git a/old.md b/new.md",
+      "similarity index 90%",
+      "rename from old.md",
+      "rename to new.md",
+      "--- a/old.md",
+      "+++ b/new.md",
+      "@@ -2 +2 @@",
+    ].join("\n");
+    const files = parseDiff(diff, root);
+    assert.equal(files.get(abs("old.md")), null);
+    assert.deepEqual(files.get(abs("new.md")), [[2, 2]]);
+  });
+
+  it("unquotes paths git quotes", function () {
+    const diff = ['--- "a/my doc.md"', '+++ "b/my doc.md"', "@@ -1 +1 @@"].join("\n");
+    assert.deepEqual(parseDiff(diff, root).get(abs("my doc.md")), [[1, 1]]);
+  });
+});
+
+describe("affected: parseLineRange (ADR 01277)", function () {
+  it("reads a number, a range, and nothing", function () {
+    assert.deepEqual(parseLineRange(7), [7, 7]);
+    assert.deepEqual(parseLineRange("12-31"), [12, 31]);
+    assert.deepEqual(parseLineRange("4"), [4, 4]);
+    assert.equal(parseLineRange(undefined), null);
+    assert.equal(parseLineRange("x"), null);
+  });
+});
+
+describe("affected: specDependencies (ADR 01277)", function () {
+  it("collects every file a resolved spec reads", function () {
+    const spec = {
+      _specFile: abs("specs/a.spec.json"),
+      contentPath: abs("docs/page.md"),
+      openApi: [{ descriptionPath: abs("api.yaml") }],
+      tests: [
+        {
+          before: abs("setup.json"),
+          after: abs("cleanup.json"),
+          contexts: [
+            {
+              steps: [
+                { loadVariables: abs(".env") },
+                { screenshot: abs("shot.png") },
+                { screenshot: { path: abs("shot2.png") } },
+                { wait: 1, location: { line: 1, file: abs("shared/inc.spec.yaml") } },
+                { goTo: "https://example.com" },
+              ],
+            },
+          ],
+        },
+      ],
+    };
+    assert.deepEqual(
+      specDependencies(spec).sort(),
+      [
+        "specs/a.spec.json", "docs/page.md", "api.yaml", "setup.json", "cleanup.json",
+        ".env", "shot.png", "shot2.png", "shared/inc.spec.yaml",
+      ].map(abs).sort()
+    );
+  });
+});
+
+describe("affected: resolveBase (ADR 01277)", function () {
+  const git = (known) => (args) => {
+    if (args[0] === "rev-parse" && args[1] === "--verify") {
+      if (known.includes(args[3].replace(/\^\{commit\}$/, ""))) return "sha";
+      throw new Error("unknown");
+    }
+    if (args[0] === "symbolic-ref") {
+      if (known.includes("origin/HEAD")) return "refs/remotes/origin/main";
+      throw new Error("none");
+    }
+    throw new Error(`unexpected ${args.join(" ")}`);
+  };
+
+  it("uses an explicit ref, and throws when it isn't there", function () {
+    assert.deepEqual(resolveBase({ ref: "v1", env: {}, git: git(["v1"]) }), { base: "v1" });
+    assert.throws(
+      () => resolveBase({ ref: "nosuchref", env: {}, git: git([]) }),
+      /`changed` is `nosuchref`, which isn't a commit, branch, or tag in this repository/
+    );
+  });
+
+  it("finds a GitHub pull request's base", function () {
+    const env = { GITHUB_BASE_REF: "release" };
+    assert.deepEqual(resolveBase({ env, git: git(["origin/release"]) }), { base: "origin/release" });
+  });
+
+  it("finds a GitLab merge request's base", function () {
+    const env = { CI_MERGE_REQUEST_DIFF_BASE_SHA: "abc123" };
+    assert.deepEqual(resolveBase({ env, git: git(["abc123"]) }), { base: "abc123" });
+  });
+
+  it("falls back to the remote's default branch, then HEAD", function () {
+    assert.deepEqual(resolveBase({ env: {}, git: git(["origin/HEAD", "origin/main"]) }), { base: "origin/main" });
+    assert.deepEqual(resolveBase({ env: {}, git: git(["HEAD"]) }), { base: "HEAD" });
+  });
+
+  it("fails open when a detected base isn't in the clone", function () {
+    const env = { GITHUB_BASE_REF: "main" };
+    assert.deepEqual(resolveBase({ env, git: git([]) }), { base: "origin/main", missing: true });
+  });
+});
+
+describe("affected: selectAffected (ADR 01277)", function () {
+  const spec = (id, deps = {}, phase) => ({ specId: id, _specFile: abs(`${id}.spec.json`), ...deps, ...(phase && { _phase: phase }), tests: [{}] });
+  const run = (specs, changed, extra = {}) =>
+    selectAffected(specs, { changed: new Map(changed), configPaths: [], citationsFor: () => [], ...extra });
+
+  it("selects specs whose files changed, and keeps setup when any main spec runs", function () {
+    const specs = [spec("a"), spec("b", { contentPath: abs("docs/b.md") }), spec("setup", {}, "beforeAll")];
+    const out = run(specs, [[abs("docs/b.md"), [[1, 1]]]]);
+    assert.deepEqual(out.specs.map((s) => s.specId), ["b", "setup"]);
+    assert.equal(out.mainCount, 1);
+    assert.equal(out.runSpecs, 2);
+    assert.equal(out.all, null);
+  });
+
+  it("runs nothing, not even setup, when no main spec is affected", function () {
+    const out = run([spec("a"), spec("setup", {}, "beforeAll")], [[abs("README.md"), null]]);
+    assert.deepEqual(out.specs, []);
+    assert.equal(out.mainCount, 0);
+    assert.equal(out.runSpecs, 1);
+  });
+
+  it("runs everything when the config file or a setup spec changed", function () {
+    const specs = [spec("a"), spec("b"), spec("setup", {}, "afterAll")];
+    const byConfig = run(specs, [[abs("cfg.json"), null]], { configPaths: [abs("cfg.json")] });
+    assert.equal(byConfig.all, "config");
+    assert.equal(byConfig.allFile, abs("cfg.json"));
+    assert.equal(byConfig.specs.length, 3);
+    const bySetup = run(specs, [[abs("setup.spec.json"), [[2, 2]]]]);
+    assert.equal(bySetup.all, "setup");
+    assert.equal(bySetup.specs.length, 3);
+  });
+
+  it("selects a page whose citation's source lines changed", function () {
+    const page = abs("docs/p.md");
+    const specs = [spec("p", { contentPath: page }), spec("q", { contentPath: abs("docs/q.md") })];
+    const citationsFor = (file) =>
+      file === page ? [{ file: abs("src/a.ts"), range: [10, 12] }] : [{ file: abs("src/a.ts"), range: [40, 41] }];
+    const out = run(specs, [[abs("src/a.ts"), [[11, 11]]]], { citationsFor });
+    assert.deepEqual(out.specs.map((s) => s.specId), ["p"]);
+  });
+
+  it("matches a bare pin, a whole-file change, and an encrypted source", function () {
+    const specs = [
+      spec("bare", { contentPath: abs("bare.md") }),
+      spec("whole", { contentPath: abs("whole.md") }),
+      spec("enc", { contentPath: abs("enc.md") }),
+      spec("none", { contentPath: abs("none.md") }),
+    ];
+    const cites = {
+      [abs("bare.md")]: [{ file: abs("src/a.ts"), range: null }],
+      [abs("whole.md")]: [{ file: abs("src/b.ts"), range: [1, 2] }],
+      [abs("enc.md")]: [{ encrypted: true }],
+      [abs("none.md")]: [{ file: abs("src/c.ts"), range: [1, 2] }],
+    };
+    const out = run(specs, [[abs("src/a.ts"), [[90, 90]]], [abs("src/b.ts"), null]], { citationsFor: (f) => cites[f] ?? [] });
+    assert.deepEqual(out.specs.map((s) => s.specId), ["bare", "whole", "enc"]);
+    assert.equal(out.encryptedPages, 1);
+  });
+});
+
+describe("affected: loadCitations (ADR 01277)", function () {
+  let dir;
+  beforeEach(function () {
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), "dd-affected-"));
+  });
+  afterEach(function () {
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+
+  it("reads frontmatter citations, resolved from the root", function () {
+    const page = path.join(dir, "docs", "p.md");
+    fs.mkdirSync(path.dirname(page), { recursive: true });
+    fs.writeFileSync(
+      page,
+      "---\ncitations:\n  - id: x\n    source: { file: src/a.ts, lines: 3-4 }\n  - source: { file: '~AQx7Vb2' }\n---\n# P\n"
+    );
+    const citationsFor = loadCitations({ cwd: dir, gitRoot: dir });
+    assert.deepEqual(citationsFor(page), [
+      { file: path.join(dir, "src", "a.ts"), range: [3, 4] },
+      { encrypted: true },
+    ]);
+    assert.deepEqual(citationsFor(path.join(dir, "missing.md")), []);
+  });
+
+  it("reads sidecar manifests that own citations, by path and by join field", function () {
+    fs.mkdirSync(path.join(dir, "docs"), { recursive: true });
+    fs.writeFileSync(path.join(dir, "docs", "a.md"), "# A\n");
+    fs.writeFileSync(path.join(dir, "docs", "b.md"), "---\nid: bee\n---\n# B\n");
+    fs.writeFileSync(
+      path.join(dir, "manni.config.yaml"),
+      [
+        "cite:",
+        "  root: code",
+        "collections:",
+        "  - name: site",
+        '    paths: ["docs/**/*.md"]',
+        "    externalMetadata:",
+        "      - file: ./by-path.yaml",
+        "        keys: [citations]",
+        "      - file: ./by-id.yaml",
+        "        keys: [citations]",
+        "        join: id",
+      ].join("\n")
+    );
+    fs.writeFileSync(path.join(dir, "by-path.yaml"), "docs/a.md:\n  citations:\n    - source: { file: lib/x.ts, lines: 2 }\n");
+    fs.writeFileSync(path.join(dir, "by-id.yaml"), "bee:\n  citations:\n    - source: { file: lib/y.ts }\n");
+    const citationsFor = loadCitations({ cwd: dir, gitRoot: dir });
+    assert.deepEqual(citationsFor(path.join(dir, "docs", "a.md")), [{ file: path.join(dir, "code", "lib", "x.ts"), range: [2, 2] }]);
+    assert.deepEqual(citationsFor(path.join(dir, "docs", "b.md")), [{ file: path.join(dir, "code", "lib", "y.ts"), range: null }]);
+  });
+});
+
+describe("affected: findChanges against a real git repository (ADR 01277)", function () {
+  let dir;
+  const git = (...args) => execFileSync("git", args, { cwd: dir, encoding: "utf8" });
+  before(function () {
+    dir = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), "dd-affected-git-")));
+    git("init", "-q", "-b", "main");
+    git("config", "user.email", "t@example.com");
+    git("config", "user.name", "t");
+    fs.writeFileSync(path.join(dir, "a.txt"), "1\n2\n3\n");
+    fs.writeFileSync(path.join(dir, "b.txt"), "x\n");
+    git("add", ".");
+    git("commit", "-q", "-m", "base");
+    git("checkout", "-q", "-b", "work");
+    fs.writeFileSync(path.join(dir, "a.txt"), "1\nTWO\n3\n");
+    git("commit", "-q", "-am", "change");
+    fs.writeFileSync(path.join(dir, "b.txt"), "y\n");
+    fs.writeFileSync(path.join(dir, "new.txt"), "n\n");
+    fs.mkdirSync(path.join(dir, ".doc-detective", "runs"), { recursive: true });
+    fs.writeFileSync(path.join(dir, ".doc-detective", "runs", "testResults.json"), "{}");
+  });
+  after(function () {
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+
+  it("leaves out Doc Detective's own run output", function () {
+    const out = findChanges({ changed: "main" }, { cwd: dir, env: {} });
+    assert.deepEqual(out.changedFiles, ["a.txt", "b.txt", "new.txt"]);
+  });
+
+  it("diffs committed, unstaged, and untracked changes against the base", function () {
+    const out = findChanges({ changed: "main" }, { cwd: dir, env: {} });
+    assert.equal(out.base, "main");
+    assert.match(out.mergeBase, /^[0-9a-f]{40}$/);
+    assert.deepEqual(out.files.get(path.join(dir, "a.txt")), [[2, 2]]);
+    assert.deepEqual(out.files.get(path.join(dir, "b.txt")), [[1, 1]]);
+    assert.equal(out.files.get(path.join(dir, "new.txt")), null);
+  });
+
+  it("adds related files as whole files, and treats related: true as changed: true", function () {
+    const out = findChanges({ related: ["c.txt"] }, { cwd: dir, env: {} });
+    assert.equal(out.base, null);
+    assert.deepEqual([...out.files], [[path.join(dir, "c.txt"), null]]);
+    const auto = findChanges({ related: true }, { cwd: dir, env: { GITHUB_BASE_REF: "nope" } });
+    assert.equal(auto.fallback, "no-base");
+  });
+
+  it("fails open outside a git repository", function () {
+    const outside = fs.mkdtempSync(path.join(os.tmpdir(), "dd-affected-nogit-"));
+    try {
+      const out = findChanges({ changed: true }, { cwd: outside, env: {} });
+      assert.equal(out.fallback, "no-git");
+    } finally {
+      fs.rmSync(outside, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("affected: runTests end to end (ADR 01277)", function () {
+  this.timeout(60000);
+  let dir;
+  let cwd;
+  const git = (...args) => execFileSync("git", args, { cwd: dir, encoding: "utf8" });
+  const write = (file, text) => {
+    fs.mkdirSync(path.dirname(path.join(dir, file)), { recursive: true });
+    fs.writeFileSync(path.join(dir, file), text);
+  };
+  const waitSpec = (id) => JSON.stringify({ specId: id, tests: [{ testId: `${id}-t`, steps: [{ wait: 1 }] }] });
+  const run = async (config) => {
+    const { runTests } = await import("../dist/core/index.js");
+    process.chdir(dir);
+    try {
+      return await runTests({ input: dir, logLevel: "silent", telemetry: { send: false }, ...config });
+    } finally {
+      process.chdir(cwd);
+    }
+  };
+
+  before(function () {
+    cwd = process.cwd();
+    dir = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), "dd-affected-run-")));
+    git("init", "-q", "-b", "main");
+    git("config", "user.email", "t@example.com");
+    git("config", "user.name", "t");
+    write("a.spec.json", waitSpec("a"));
+    write("b.spec.json", waitSpec("b"));
+    write("src/x.ts", "one\ntwo\nthree\n");
+    write(
+      "cited.md",
+      "---\ncitations:\n  - source: { file: src/x.ts, lines: 2 }\n---\n# Cited\n\n<!-- test {\"testId\":\"cited-t\"} -->\n<!-- step {\"wait\":1} -->\n<!-- test end -->\n"
+    );
+    write("README.txt", "readme\n");
+    git("add", ".");
+    git("commit", "-q", "-m", "base");
+    git("checkout", "-q", "-b", "work");
+  });
+  after(function () {
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+  afterEach(function () {
+    git("checkout", "-q", "--", ".");
+  });
+
+  it("runs only the specs a change reaches, by file and by citation", async function () {
+    write("b.spec.json", waitSpec("b").replace("\"wait\":1", "\"wait\":2"));
+    write("src/x.ts", "one\nTWO\nthree\n");
+    const results = await run({ changed: "main" });
+    assert.deepEqual(results.specs.map((s) => s.specId).sort(), ["b", "cited.md"]);
+    assert.equal(results.affected.base, "main");
+    assert.deepEqual(results.affected.changedFiles, ["b.spec.json", "src/x.ts"]);
+    assert.equal(results.affected.specs, 2);
+    assert.equal(results.affected.runSpecs, 3);
+    assert.equal(results.affected.all, null);
+  });
+
+  it("doesn't select a page whose cited lines didn't change", async function () {
+    write("src/x.ts", "ONE\ntwo\nthree\n");
+    const results = await run({ changed: "main" });
+    assert.deepEqual(results.specs, []);
+    assert.equal(results.affected.specs, 0);
+    const { runExitCode } = await import("../dist/core/utils.js");
+    assert.equal(runExitCode(results, {}), 0);
+  });
+
+  it("selects related files without git, and plans the selection on a dry run", async function () {
+    const results = await run({ related: ["a.spec.json"] });
+    assert.deepEqual(results.specs.map((s) => s.specId), ["a"]);
+    assert.deepEqual(results.affected.relatedFiles, ["a.spec.json"]);
+    assert.equal(results.affected.base, null);
+    const plan = await run({ related: ["a.spec.json"], dryRun: true });
+    assert.deepEqual(plan.specs.map((s) => s.specId), ["a"]);
+    assert.equal(plan.affected.specs, 1);
+  });
+
+  it("CLI: says nothing was affected, exits 0, and doesn't blame the inputs", function () {
+    write("README.txt", "changed\n");
+    const cli = path.join(cwd, "bin", "doc-detective.js");
+    const out = spawnSync(process.execPath, [cli, "--changed", "main"], { cwd: dir, encoding: "utf8" });
+    const text = out.stdout + out.stderr;
+    assert.equal(out.status, 0, text);
+    assert.match(text, /Skipped: no specs are affected by 1 changed file since `main`\./);
+    assert.doesNotMatch(text, /No tests found here/);
+    assert.doesNotMatch(text, /Check that the input paths contain testable content/);
+    assert.match(text, /the change affected none of the specs/);
+  });
+
+  it("CLI: runs everything when the config file changed", function () {
+    write(".doc-detective.json", JSON.stringify({ logLevel: "info" }));
+    const cli = path.join(cwd, "bin", "doc-detective.js");
+    const out = spawnSync(process.execPath, [cli, "--changed", "main"], { cwd: dir, encoding: "utf8" });
+    fs.rmSync(path.join(dir, ".doc-detective.json"));
+    const text = out.stdout + out.stderr;
+    assert.equal(out.status, 0, text);
+    assert.match(text, /Affected: running all 3 specs, because `\.doc-detective\.json` changed\./);
+  });
+
+  it("rejects an explicit ref that isn't there", async function () {
+    await assert.rejects(run({ changed: "nosuchref" }), /`changed` is `nosuchref`, which isn't a commit, branch, or tag/);
+  });
+});

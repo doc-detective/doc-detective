@@ -1,0 +1,354 @@
+// Affected-test selection (ADR 01277). `changed` and `related` narrow a run to
+// the specs a change reaches: through the files a spec reads, and through the
+// manni citations on the pages it tests.
+import fs from "node:fs";
+import path from "node:path";
+import { execFileSync } from "node:child_process";
+import { requireYaml } from "./lazyYaml.js";
+
+// An inclusive line range, 1-based.
+export type Range = [number, number];
+// A changed file's new-side line ranges, or null for the whole file.
+export type Changes = Map<string, Range[] | null>;
+export type Citation = { file: string; range: Range | null } | { encrypted: true };
+export type Git = (args: string[]) => string;
+
+// Windows paths compare case-insensitively.
+const norm = (file: string) => {
+  const resolved = path.resolve(file);
+  return process.platform === "win32" ? resolved.toLowerCase() : resolved;
+};
+
+// A diff path: unquoted, without its `a/` or `b/` prefix. null for /dev/null.
+function diffPath(raw: string): string | null {
+  let value = raw.trim();
+  if (value.startsWith('"')) {
+    try {
+      value = JSON.parse(value);
+    } catch {
+      value = value.slice(1, -1);
+    }
+  }
+  if (value === "/dev/null") return null;
+  return value.replace(/^[ab]\//, "");
+}
+
+// `git diff -U0` → each file's new-side changed lines. Pure deletions mark the
+// lines either side of the gap. A deleted file, a rename's old side, a binary
+// file, and a file with no hunks (such as a mode change) count whole.
+export function parseDiff(text: string, root: string): Changes {
+  const files: Changes = new Map();
+  let oldPath: string | null = null;
+  let current: string | null = null;
+  const whole = (p: string | null) => {
+    if (p) files.set(path.join(root, p), null);
+  };
+  for (const line of text.split(/\r?\n/)) {
+    let match: RegExpExecArray | null;
+    if (line.startsWith("diff --git ")) {
+      oldPath = current = null;
+    } else if (line.startsWith("rename from ")) {
+      whole(line.slice("rename from ".length));
+    } else if (line.startsWith("--- ")) {
+      oldPath = diffPath(line.slice(4));
+    } else if (line.startsWith("+++ ")) {
+      current = diffPath(line.slice(4));
+      if (current === null) whole(oldPath);
+      else if (!files.has(path.join(root, current))) files.set(path.join(root, current), []);
+    } else if ((match = /^Binary files (.+) and (.+) differ$/.exec(line))) {
+      whole(diffPath(match[2]) ?? diffPath(match[1]));
+    } else if (current && (match = /^@@ -\S+ \+(\d+)(?:,(\d+))? @@/.exec(line))) {
+      const ranges = files.get(path.join(root, current));
+      if (!ranges) continue;
+      const start = Number(match[1]);
+      const count = match[2] === undefined ? 1 : Number(match[2]);
+      ranges.push(count === 0 ? [Math.max(1, start), start + 1] : [start, start + count - 1]);
+    }
+  }
+  for (const [file, ranges] of files) if (ranges?.length === 0) files.set(file, null);
+  return files;
+}
+
+// A citation's `lines`: a number or `"a-b"`.
+export function parseLineRange(lines: unknown): Range | null {
+  const match = /^(\d+)(?:-(\d+))?$/.exec(String(lines ?? "").trim());
+  if (!match) return null;
+  return [Number(match[1]), Number(match[2] ?? match[1])];
+}
+
+// Keys whose string value is a file a resolved spec reads. Resolution makes
+// them absolute; a URL or a relative value isn't tracked.
+const PATH_KEYS = new Set(["_specFile", "contentPath", "before", "after", "loadVariables", "descriptionPath", "screenshot"]);
+
+// Every file a resolved spec reads (ADR 01277, behavior 4).
+export function specDependencies(spec: any): string[] {
+  const out = new Set<string>();
+  const add = (value: unknown) => {
+    if (typeof value === "string" && path.isAbsolute(value)) out.add(path.resolve(value));
+  };
+  const walk = (node: any) => {
+    if (Array.isArray(node)) return node.forEach(walk);
+    if (!node || typeof node !== "object") return;
+    for (const [key, value] of Object.entries(node)) {
+      if (PATH_KEYS.has(key)) add(value);
+      if ((key === "screenshot" || key === "includeSteps") && value && typeof value === "object") add((value as any).path);
+      if (key === "location" && value && typeof value === "object") add((value as any).file);
+      if (key === "includeSteps") add(value);
+      if (value && typeof value === "object") walk(value);
+    }
+  };
+  walk(spec);
+  return [...out];
+}
+
+// The base `changed` compares against (ADR 01277, behavior 3). An explicit
+// ref must exist. A detected one that the clone lacks comes back `missing`.
+export function resolveBase({ ref, env, git }: { ref?: string; env: NodeJS.ProcessEnv; git: Git }): { base: string; missing?: true } {
+  const has = (candidate: string) => {
+    try {
+      git(["rev-parse", "--verify", "--quiet", `${candidate}^{commit}`]);
+      return true;
+    } catch {
+      return false;
+    }
+  };
+  if (ref !== undefined) {
+    if (has(ref)) return { base: ref };
+    throw new Error(`Couldn't start the run: \`changed\` is \`${ref}\`, which isn't a commit, branch, or tag in this repository.`);
+  }
+  let candidate: string | undefined;
+  if (env.GITHUB_BASE_REF) candidate = `origin/${env.GITHUB_BASE_REF}`;
+  else if (env.CI_MERGE_REQUEST_DIFF_BASE_SHA) candidate = env.CI_MERGE_REQUEST_DIFF_BASE_SHA;
+  else {
+    try {
+      candidate = git(["symbolic-ref", "--quiet", "refs/remotes/origin/HEAD"]).trim().replace(/^refs\/remotes\//, "");
+    } catch {
+      candidate = undefined;
+    }
+    if (!candidate || !has(candidate)) candidate = "HEAD";
+  }
+  return has(candidate) ? { base: candidate } : { base: candidate, missing: true };
+}
+
+export type FoundChanges = {
+  files: Changes;
+  base: string | null;
+  mergeBase: string | null;
+  changedFiles: string[];
+  relatedFiles: string[];
+  root: string | null;
+  fallback?: "no-git" | "no-base";
+};
+
+const slash = (p: string) => p.split(path.sep).join("/");
+
+// The changed set (ADR 01277, behavior 2): git's changes since the base's
+// merge-base, working tree and untracked files included, plus `related` files.
+export function findChanges(
+  config: { changed?: unknown; related?: unknown },
+  { cwd = process.cwd(), env = process.env, git }: { cwd?: string; env?: NodeJS.ProcessEnv; git?: Git } = {}
+): FoundChanges {
+  const files: Changes = new Map();
+  const out: FoundChanges = { files, base: null, mergeBase: null, changedFiles: [], relatedFiles: [], root: null };
+  const wantsGit = config.changed === true || typeof config.changed === "string" || config.related === true;
+  if (wantsGit) {
+    const run: Git =
+      git ?? ((args) => execFileSync("git", args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }));
+    let root: string | undefined;
+    try {
+      root = path.resolve(run(["rev-parse", "--show-toplevel"]).trim());
+    } catch {
+      out.fallback = "no-git";
+    }
+    if (root) {
+      out.root = root;
+      const resolved = resolveBase({ ref: typeof config.changed === "string" ? config.changed : undefined, env, git: run });
+      out.base = resolved.base;
+      try {
+        if (resolved.missing) throw new Error("missing");
+        out.mergeBase = run(["merge-base", resolved.base, "HEAD"]).trim();
+      } catch {
+        out.fallback = "no-base";
+      }
+      if (out.mergeBase) {
+        const diff = run([
+          "-c", "core.quotePath=false", "diff", "-U0", "--no-color", "--no-ext-diff", "-M",
+          "--src-prefix=a/", "--dst-prefix=b/", out.mergeBase,
+        ]);
+        for (const [file, ranges] of parseDiff(diff, root)) files.set(file, ranges);
+        for (const file of run(["ls-files", "--others", "--exclude-standard", "-z"]).split("\0")) {
+          if (file.trim()) files.set(path.join(root, file), null);
+        }
+        // A run's own output lands in `.doc-detective/` folders, which
+        // detection never reads, so it can't affect a spec.
+        for (const file of [...files.keys()]) {
+          if (path.relative(root, file).split(path.sep).includes(".doc-detective")) files.delete(file);
+        }
+        out.changedFiles = [...files.keys()].map((file) => slash(path.relative(root!, file))).sort();
+      }
+    }
+  }
+  if (Array.isArray(config.related)) {
+    for (const entry of config.related) {
+      if (typeof entry !== "string" || !entry.trim()) continue;
+      const file = path.resolve(cwd, entry.trim());
+      if (!files.has(file)) files.set(file, null);
+      out.relatedFiles.push(slash(path.relative(cwd, file)));
+    }
+    out.relatedFiles.sort();
+  }
+  return out;
+}
+
+// A page's frontmatter as an object, or {}.
+function frontmatter(text: string): any {
+  const match = /^﻿?---\r?\n([\s\S]*?)\r?\n---[ \t]*(?:\r?\n|$)/.exec(text);
+  if (!match) return {};
+  try {
+    const data = requireYaml().parse(match[1]);
+    return data && typeof data === "object" ? data : {};
+  } catch {
+    return {};
+  }
+}
+
+function readYaml(file: string): any {
+  try {
+    return requireYaml().parse(fs.readFileSync(file, "utf8")) ?? {};
+  } catch {
+    return {};
+  }
+}
+
+// The nearest manni.config.yaml from `cwd` up to the git root.
+function findManniConfig(cwd: string, gitRoot?: string): string | undefined {
+  let dir = path.resolve(cwd);
+  const stop = gitRoot ? norm(gitRoot) : undefined;
+  for (;;) {
+    for (const name of ["manni.config.yaml", "manni.config.yml"]) {
+      const candidate = path.join(dir, name);
+      if (fs.existsSync(candidate)) return candidate;
+    }
+    const parent = path.dirname(dir);
+    if (parent === dir || norm(dir) === stop) return undefined;
+    dir = parent;
+  }
+}
+
+// A page → its citations (ADR 01277, behavior 5), read where manni reads them:
+// frontmatter `citations`, and manifests that own `citations`, joined by path
+// or by a frontmatter field. Sources resolve from `cite.root`, else the git root.
+export function loadCitations({ cwd = process.cwd(), gitRoot }: { cwd?: string; gitRoot?: string } = {}) {
+  const configFile = findManniConfig(cwd, gitRoot);
+  const config = configFile ? readYaml(configFile) : {};
+  const configDir = configFile ? path.dirname(configFile) : cwd;
+  const sourceRoot = typeof config?.cite?.root === "string" ? path.resolve(configDir, config.cite.root) : (gitRoot ?? cwd);
+
+  const sidecars = [
+    ...(Array.isArray(config?.collections) ? config.collections.flatMap((c: any) => (Array.isArray(c?.externalMetadata) ? c.externalMetadata : [])) : []),
+    ...(Array.isArray(config?.meta?.sidecars) ? config.meta.sidecars : []),
+  ].filter((s: any) => typeof s?.file === "string" && Array.isArray(s.keys) && s.keys.includes("citations"));
+  const byPath = new Map<string, any[]>();
+  const byField: { field: string; entries: Map<string, any[]> }[] = [];
+  for (const sidecar of sidecars) {
+    const manifest = readYaml(path.resolve(configDir, sidecar.file));
+    const entries = Object.entries(manifest && typeof manifest === "object" ? manifest : {});
+    if (typeof sidecar.join === "string" && sidecar.join !== "path") {
+      byField.push({ field: sidecar.join, entries: new Map(entries.map(([key, value]: [string, any]) => [key, value?.citations ?? []])) });
+    } else {
+      for (const [key, value] of entries as [string, any][]) {
+        if (Array.isArray(value?.citations)) byPath.set(norm(path.resolve(configDir, key)), value.citations);
+      }
+    }
+  }
+
+  const toCitation = (entry: any): Citation | null => {
+    const file = entry?.source?.file;
+    if (typeof file !== "string" || !file) return null;
+    if (file.startsWith("~")) return { encrypted: true };
+    return { file: path.resolve(sourceRoot, file), range: parseLineRange(entry.source.lines) };
+  };
+
+  const cache = new Map<string, Citation[]>();
+  return (page: string): Citation[] => {
+    const key = norm(page);
+    const cached = cache.get(key);
+    if (cached) return cached;
+    let text = "";
+    try {
+      text = fs.readFileSync(page, "utf8");
+    } catch {
+      cache.set(key, []);
+      return [];
+    }
+    const fm = frontmatter(text);
+    const entries = [
+      ...(Array.isArray(fm.citations) ? fm.citations : []),
+      ...(byPath.get(key) ?? []),
+      ...byField.flatMap(({ field, entries: map }) => {
+        const value = fm[field];
+        const found = value === undefined ? undefined : map.get(String(value));
+        return Array.isArray(found) ? found : [];
+      }),
+    ];
+    const citations = entries.map(toCitation).filter((c): c is Citation => c !== null);
+    cache.set(key, citations);
+    return citations;
+  };
+}
+
+const isSetup = (spec: any) => ["beforeAll", "beforeAny", "afterAll"].includes(spec?._phase);
+
+export type Selection = {
+  specs: any[];
+  mainCount: number;
+  runSpecs: number;
+  all: null | "config" | "setup";
+  allFile?: string;
+  encryptedPages: number;
+};
+
+// Which specs a changed set reaches (ADR 01277, behaviors 4–8).
+export function selectAffected(
+  specs: any[],
+  { changed, configPaths, citationsFor }: { changed: Changes; configPaths: string[]; citationsFor: (page: string) => Citation[] }
+): Selection {
+  const changes = new Map([...changed].map(([file, ranges]) => [norm(file), ranges]));
+  const hit = (file: string) => changes.has(norm(file));
+  const main = specs.filter((spec) => !isSetup(spec));
+  const pagesOf = (spec: any) =>
+    [...new Set([spec?.contentPath, ...(spec?.tests ?? []).map((t: any) => t?.contentPath)].filter((p) => typeof p === "string"))];
+  const cited = (citation: Citation) => {
+    if ("encrypted" in citation) return true;
+    if (!hit(citation.file)) return false;
+    const ranges = changes.get(norm(citation.file));
+    if (!ranges || !citation.range) return true;
+    const [start, end] = citation.range;
+    return ranges.some(([a, b]) => a <= end && start <= b);
+  };
+  const encrypted = new Set<string>();
+  for (const spec of main) for (const page of pagesOf(spec)) if (citationsFor(page).some((c) => "encrypted" in c)) encrypted.add(norm(page));
+
+  const runAll = (all: "config" | "setup", allFile: string): Selection => ({
+    specs, mainCount: main.length, runSpecs: main.length, all, allFile, encryptedPages: encrypted.size,
+  });
+  const configFile = configPaths.find(hit);
+  if (configFile) return runAll("config", configFile);
+  for (const spec of specs.filter(isSetup)) {
+    const file = specDependencies(spec).find(hit);
+    if (file) return runAll("setup", file);
+  }
+
+  // ponytail: a citation selects every spec on its page; map claim lines to
+  // test spans if long pages re-run too much.
+  const selected = new Set(
+    main.filter((spec) => specDependencies(spec).some(hit) || pagesOf(spec).some((page) => citationsFor(page).some(cited)))
+  );
+  return {
+    specs: selected.size === 0 ? [] : specs.filter((spec) => isSetup(spec) || selected.has(spec)),
+    mainCount: selected.size,
+    runSpecs: main.length,
+    all: null,
+    encryptedPages: encrypted.size,
+  };
+}

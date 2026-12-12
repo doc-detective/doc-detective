@@ -3,6 +3,7 @@ import { noteContextDone } from "./progress.js";
 import { maskDeep, registerExport } from "./masking.js";
 import { envFlag } from "../envFlag.js";
 import { diag } from "../cliOutput.js";
+import { findChanges, loadCitations, selectAffected } from "./affected.js";
 import { createInterruptHandler } from "./signals.js";
 import fs from "node:fs";
 // webdriverio is loaded lazily via loadHeavyDep at the driverStart() call
@@ -287,6 +288,7 @@ export {
   runSpecs,
   runViaApi,
   shardSpecs,
+  affectedSpecs,
   emptyReport,
   getRunner,
   useEffectiveStep,
@@ -1526,6 +1528,80 @@ function driverSkipDiagnostic({
 // config, the lowest layer, so a project can still turn it off (ADR 01165).
 async function allowUnsafeSteps({ config }: { config: any }) {
   return config.allowUnsafeSteps === true;
+}
+
+// A run's `affected` object in its results (ADR 01277).
+export type AffectedInfo = {
+  base: string | null;
+  mergeBase: string | null;
+  changedFiles: string[];
+  relatedFiles: string[];
+  all: null | "config" | "setup" | "no-base";
+  specs: number;
+  runSpecs: number;
+};
+export type AffectedResult = { specs: any[]; affected: AffectedInfo; empty: boolean };
+
+// The specs `changed` or `related` select from already-filtered specs (ADR
+// 01277), or undefined when neither is set. `empty` means the run has specs
+// but the change reaches none of them.
+function affectedSpecs(specs: any[], config: any, { configFile }: { configFile?: string } = {}): AffectedResult | undefined {
+  const changed = config?.changed === true || typeof config?.changed === "string";
+  if (!changed && config?.related !== true && !Array.isArray(config?.related)) return undefined;
+  const found = findChanges(config);
+  const runSpecs = specs.filter((spec) => phaseOf(spec) === "main").length;
+  const n = (count: number, noun: string) => `${count} ${noun}${count === 1 ? "" : "s"}`;
+  const affected: AffectedInfo = {
+    base: found.fallback ? null : found.base,
+    mergeBase: found.fallback ? null : found.mergeBase,
+    changedFiles: found.changedFiles,
+    relatedFiles: found.relatedFiles,
+    all: null,
+    specs: runSpecs,
+    runSpecs,
+  };
+  // Fail open: no base means every spec runs (behavior 7).
+  if (found.fallback) {
+    const key = changed ? "changed" : "related";
+    log(
+      config,
+      "warning",
+      found.fallback === "no-git"
+        ? `\`${key}\` needs a git repository, and this isn't one. Running all specs.`
+        : `Couldn't find \`${found.base}\` to compare against. Fetch it, for example with \`fetch-depth: 0\`, to run only affected specs. Running all specs.`
+    );
+    return { specs, affected: { ...affected, all: "no-base" }, empty: false };
+  }
+  const selection = selectAffected(specs, {
+    changed: found.files,
+    configPaths: configFile ? [configFile] : [],
+    citationsFor: loadCitations({ gitRoot: found.root ?? undefined }),
+  });
+  affected.all = selection.all;
+  affected.specs = selection.mainCount;
+  if (selection.encryptedPages > 0) {
+    const pages = selection.encryptedPages === 1 ? "1 page cites encrypted sources, so its specs" : `${selection.encryptedPages} pages cite encrypted sources, so their specs`;
+    log(config, "warning", `${pages} always run.`);
+  }
+  const since = found.base ? ` since \`${found.base}\`` : "";
+  const reasons = [
+    found.base !== null ? `${n(found.changedFiles.length, "changed file")}${since}` : "",
+    found.relatedFiles.length > 0 ? n(found.relatedFiles.length, "related file") : "",
+  ].filter(Boolean);
+  const empty = selection.mainCount === 0 && runSpecs > 0;
+  // Not logLevelEnabled: the skip lines survive `-q`, like a verdict.
+  const skip = (text: string) => config.logLevel !== "silent" && diag(text);
+  if (selection.all) {
+    const file = path.relative(process.cwd(), selection.allFile ?? "").split(path.sep).join("/");
+    log(config, "info", `Affected: running all ${n(runSpecs, "spec")}, because \`${file}\` changed.`);
+  } else if (empty && found.files.size === 0 && found.base !== null) {
+    skip(`Skipped: no files changed${since}.`);
+  } else if (empty) {
+    skip(`Skipped: no specs are affected by ${reasons.join(" and ")}.`);
+  } else if (runSpecs > 0) {
+    log(config, "info", `Affected: running ${selection.mainCount} of ${n(runSpecs, "spec")}, for ${reasons.join(" and ")}.`);
+  }
+  return { specs: selection.specs, affected, empty };
 }
 
 // A run that tested nothing still returns a report (ADR 01152), with the
