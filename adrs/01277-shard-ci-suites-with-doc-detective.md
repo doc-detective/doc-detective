@@ -9,8 +9,8 @@ decision-makers: doc-detective maintainers
 ## Context and Problem Statement
 
 Doc Detective 5.14.0 can split a run across machines (`--shard <index>/<total>`,
-[ADR 01275](01275-shard-a-run-across-machines.md)) and combine the pieces into one report and
-one exit code (`doc-detective merge`, [ADR 01276](01276-merge-sharded-results.md)). The GitHub
+[ADR 01275](01275-shard-a-run-across-machines.md)). It can also combine the pieces into one
+report and one exit code (`doc-detective merge`, [ADR 01276](01276-merge-sharded-results.md)). The GitHub
 Action gained `shard`, `merge_shards`, and `shard_group` in v2.5.0 (github-action ADR 01002).
 
 This repo's CI still splits its two big suites by hand:
@@ -50,24 +50,24 @@ Times are the "Run … fixtures" / "Run the docs-as-tests examples" step, from r
 | `general` (unsplit) | 745–980 s | 1205–1405 s | 1721–1731 s |
 
 **Fixtures, pull request** (runs 48805176743, 48802715311, 48716339170, Ubuntu):
-`general` 433–564 s against `general-2` 310–334 s (a 58–64 % share for the larger half);
-`recording` 225–286 s, `recording-2` 220–265 s.
+`general` took 433–564 s against 310–334 s for `general-2`. The larger half's share is 58–64 %.
+`recording` took 225–286 s, and `recording-2` 220–265 s.
 
-**Spec-count balance of `--shard`.** Dealing run 48821145040's specs round-robin by `specId`,
-as `--shard` does, and summing each slice's spec durations (a proxy: concurrent specs overlap,
-so sums exceed wall time):
+**Spec-count balance of `--shard`.** This table deals run 48821145040's specs round-robin by
+`specId`, as `--shard` does, and sums each slice's spec durations. Sums are a proxy: concurrent
+specs overlap, so they exceed wall time.
 
 | Suite (OS) | Today's split | `x/2` | `x/3` |
 |---|---|---|---|
 | `recording` (macOS) | 858 / 517 (62 %) | 483 / 892 (65 %) | 502 / 445 / 428 |
 | `recording` (Windows) | 537 / 346 (61 %) | 307 / 576 (65 %) | 335 / 257 / 291 |
-| `general` (macOS) | — | 2003 / 1363 (59 %) | 1273 / 911 / 1181 |
-| `general` (Windows) | — | 1414 / 977 (59 %) | 874 / 627 / 889 |
+| `general` (macOS) | none | 2003 / 1363 (59 %) | 1273 / 911 / 1181 |
+| `general` (Windows) | none | 1414 / 977 (59 %) | 874 / 627 / 889 |
 
 So two shards balance about as well as today's hand splits.
 
-**Docs as tests** (runs 48805176658 and 48802715353, six shards per OS): Ubuntu 261–393 s per
-shard (1924 s in all), Windows 397–661 s (3002–3171 s in all). Jobs took 5.6–8.3 min on Ubuntu
+**Docs as tests** (runs 48805176658 and 48802715353, six shards per OS): an Ubuntu shard took
+261–393 s, 1924 s in all. A Windows shard took 397–661 s, 3002–3171 s in all. Jobs took 5.6–8.3 min on Ubuntu
 and 8.7–13.1 min on Windows. In Windows shard 5/6, the shared-config runs took 530 s of 661 s;
 its 14 own-config runs took 117 s.
 
@@ -79,28 +79,28 @@ its 14 own-config runs took 117 s.
 today's work. `fileTypes` can't narrow to `.md` alone: `extends` merges the base type's
 extensions. Inputs take paths, not globs.
 
-**Setup.** An Ubuntu job reaches a linked build in about 1 min (checkout 10 s, cache 6 s,
-`npm ci` 9 s, `build:ci` 29 s), which is what a merge job adds after the last shard.
+**Setup.** An Ubuntu job reaches a linked build in about 1 min. Checkout takes 10 s, the
+cache 6 s, `npm ci` 9 s, and `build:ci` 29 s. That's what a merge job adds after the last shard.
 
 ## Considered Options
 
 * **A. The Action everywhere** (chosen). Fixtures and docs as tests both run through the
-  Action (v2.5.0, `version: ''`), the way the docs tell users to run Doc Detective in CI:
-  `shard` legs, then a `merge_shards` leg. Docs-as-tests examples with their own config run as
+  Action (v2.5.0, `version: ''`), the way the docs tell users to run Doc Detective in CI. That
+  means `shard` legs, then a `merge_shards` leg. Docs-as-tests examples with their own config run as
   one Action step per config.
 * **B. Action for fixtures, the docs-as-tests script for docs as tests.** The script would
   pass `--shard` to the shared-config run and keep driving the CLI itself.
 * **C. Linked CLI everywhere.** Jobs would call `doc-detective --shard` directly and upload and
   download artifacts by hand.
-* **D. The Action's reusable `sharded.yml`.** It runs one suite on one OS, with its own setup,
-  and can't build and link the PR, so it can't test the change under review.
+* **D. The Action's reusable `sharded.yml`.** It runs one suite on one OS, with its own setup.
+  It can't build and link the PR, so it can't test the change under review.
 * **E. Keep the hand splits.**
 
 ## Decision Outcome
 
-Chosen option: **A**. CI should run Doc Detective the way a user does, not through a wrapper
-that picks files, batches inputs, and checks skips on its own. The fixtures already run
-through the Action, so their shards do too, and CI exercises the Action's shard upload, its
+Chosen option: **A**. CI should run Doc Detective the way a user does. A wrapper that picks
+files and checks skips on its own isn't how a user runs it. The fixtures already run through
+the Action, so their shards do too. CI then exercises the Action's shard upload, its
 matrix-label pairing, and its merge download. B keeps a script between Doc Detective and the
 docs. C rebuilds the Action's artifact handling in YAML. D can't test the PR's build. E leaves
 the shipped feature undogfooded and the halves unchecked.
@@ -127,8 +127,8 @@ the shipped feature undogfooded and the halves unchecked.
    leg per sharded bundle and OS. It runs on `ubuntu-latest` whatever its `os` label, since
    merging reads JSON only. It checks out, installs, builds, links, runs the Action with
    `merge_shards: true`, and gates the merged results.
-5. **Action pin.** The fixture steps move from v2.2.0 to v2.5.0, with `compare_to: 'false'`:
-   fixtures assert outcomes, not trends, and without it every leg would save results to the
+5. **Action pin.** The fixture steps move from v2.2.0 to v2.5.0, with `compare_to: 'false'`.
+   Fixtures assert outcomes, not trends. Without it, every leg would save results to the
    Actions cache. With `pull-requests: read`, the Action's results comment is skipped with an
    info line. The Android action leg keeps v2.2.0: it tests the lazy KVM path, not sharding.
 6. **Gating** (`scripts/check-fixture-results.cjs`).
@@ -148,8 +148,8 @@ the shipped feature undogfooded and the halves unchecked.
 8. **Artifacts.** The Action uploads each shard's results as
    `doc-detective-shard-<i>-of-<n>-<label>`. The `fixture-output-<bundle>-<os>` upload runs on
    unsharded and merge legs; a merge leg uploads the merged results under that name.
-9. **Debug.** `fixtures-debug.yml` runs a sharded bundle whole and unsharded (it drops the
-   `shard` key), with the full gate, since one shard alone can't meet the require-pass rules.
+9. **Debug.** `fixtures-debug.yml` runs a sharded bundle whole and unsharded, with the full
+   gate. One shard alone can't meet the require-pass rules.
 
 ### Docs as tests
 
@@ -181,11 +181,13 @@ the shipped feature undogfooded and the halves unchecked.
 6. **Shard counts.** From the 3.3x estimate, about 12 shards on Ubuntu and 20 on Windows for
    legs near 8 min. The PR's first run measures the real step times, and the counts land from
    those numbers, recorded here before merge.
-7. **The script shrinks.** `checkDocsAsTests.js` keeps its dry-run equivalence check (inline
-   equals standalone, detected variants agree, prose has no tests with detection off), run in
-   `test-docs.yml` as today, over both folders. Its `--run`, `--shard`, and
-   `--require-platform` modes go, with `selectRunFiles`, `shardExamples`, `parseShard`,
-   `findPlatformContexts`, and the 60-input batching.
+7. **The script shrinks.** `checkDocsAsTests.js` keeps its dry-run equivalence check, run in
+   `test-docs.yml` as today, over both folders. Inline variants must equal the standalone
+   spec, detected variants must agree, and prose must have no tests with detection off. Its
+   `--run`, `--shard`, and `--require-platform` modes go, with `selectRunFiles`,
+   `shardExamples`, `parseShard`, and `findPlatformContexts`. The dry run keeps its batches of
+   60 inputs: it passes about 8,000 files, past the Windows command-line cap. It widens a
+   Markdown-only `fileTypes` to the defaults, so it still compares every format's variant.
 
 ### Interface
 
@@ -202,14 +204,14 @@ checks aren't required.
 |---|---|
 | `fixtures / recording (<os>)` | `fixtures / recording (<os>, shard 1/2)` |
 | `fixtures / recording-2 (<os>)` | `fixtures / recording (<os>, shard 2/2)` |
-| — | `fixtures / recording (<os>, merged)` |
+| none | `fixtures / recording (<os>, merged)` |
 | `fixtures / general (ubuntu-latest)` on a PR | `fixtures / general (ubuntu-latest, shard 1/2)` |
 | `fixtures / general-2 (ubuntu-latest)` on a PR | `fixtures / general (ubuntu-latest, shard 2/2)` |
-| — | `fixtures / general (ubuntu-latest, merged)` on a PR |
+| none | `fixtures / general (ubuntu-latest, merged)` on a PR |
 | `fixtures / general (<os>)` in the release gate | unchanged |
 | `Docs as tests (<os>, shard <i>/6)` | `Docs as tests (<os>, shard <i>/<n>)`, `n` per OS |
-| — | `Docs as tests (<os>, merged)` |
-| — | `Docs as tests (<os>, own configs)` |
+| none | `Docs as tests (<os>, merged)` |
+| none | `Docs as tests (<os>, own configs)` |
 
 #### Selector (`scripts/select-fixture-bundles.cjs`)
 
@@ -242,7 +244,7 @@ $ npx doc-detective -c docs/docs-as-tests/config-examples/capture-autorecord-con
 | When | Stream | Text | Exit |
 |---|---|---|---|
 | Sharded results, empty slice, run had specs | stdout | ``Skipped: shard `2/2` got no specs, because the run has 1 spec.`` | `0` |
-| Sharded results, run had no specs | stderr | existing ``No specs ran — check the --input path. …`` | `1` |
+| Sharded results, run had no specs | stderr | the existing "No specs ran" line | `1` |
 
 Every other message is unchanged. Docs as tests uses no gate script: the Action's exit is the
 verdict, as for a user.
@@ -265,7 +267,7 @@ workflow run. …``
 
 ### Consequences
 
-* Good: CI runs Doc Detective on its own docs examples exactly as the docs tell users to, and
+* Good: CI runs Doc Detective on its own docs examples exactly as the docs tell users to. It
   runs the shipped `--shard`, `merge`, and the Action's shard mode on every PR that touches
   recording, general, or the examples.
 * Good: each sharded suite ends in one verdict per OS that checks completeness, the run
@@ -293,20 +295,20 @@ workflow run. …``
 
 ### Confirmation
 
-* `test/select-fixture-bundles-shards.test.js`, rewritten: `recording` yields two shard legs and
-  one merge leg per OS; each shard's `bundle` equals its merge leg's `bundle`; the shard input is
-  the whole dir; `general` shards only under `--split`; no bundle has `shardOf`.
+* `test/select-fixture-bundles-shards.test.js`, rewritten. `recording` yields two shard legs
+  and one merge leg per OS. Each shard's `bundle` equals its merge leg's `bundle`, and its
+  input is the whole dir. `general` shards only under `--split`. No bundle has `shardOf`.
 * `test/select-fixture-platforms.test.js`: `--split` yields `general` shard legs, not
   `general-2`.
 * `test/check-fixture-results.test.js`: an empty slice of a non-empty run passes with the skip
   line; a sharded run with `runSpecs: 0` fails; unsharded empty results still fail.
-* `test/docs-as-tests-*.test.js`: every folder with a `doc-detective.json` sits in
-  `config-examples/`, none in `examples/`; `docs-as-tests.yml` has one own-config step per
-  `config-examples/` folder on each OS; the equivalence check and the snippet builder cover
+* `test/docs-as-tests-*.test.js`. Every folder with a `doc-detective.json` sits in
+  `config-examples/`, none in `examples/`. `docs-as-tests.yml` has one own-config step per
+  `config-examples/` folder on each OS. The equivalence check and the snippet builder cover
   both folders.
 * `test/select-fixture-bundles.test.js`: `fixtures-debug.yml`'s steps still match the anchor.
-* In CI on this PR: the fixture shard and merge legs pass on Ubuntu; the docs-as-tests shards,
-  merges, and own-config jobs pass on both OSes; the measured step times set the shard counts.
+* In CI on this PR, the fixture shard and merge legs pass on Ubuntu. The docs-as-tests shards,
+  merges, and own-config jobs pass on both OSes. The measured step times set the shard counts.
 
 ### Documentation impact
 
