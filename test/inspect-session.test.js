@@ -742,13 +742,13 @@ describe("inspect session", function () {
     beforeEach(async function () {
       active = 0;
       engine.calls.tabs = [];
-      engine.execute = async (script, surface, frame) => {
+      engine.execute = async (script, surface, frame, args) => {
         engine.calls.execute.push([script, surface, frame]);
         if (script.includes("document.title")) return [TABS[active].url, TABS[active].title];
         if (script.includes("location.href")) return TABS[active].url;
         // Whether two selectors find the same iframe: `iframe#checkout` is `#checkout`, as in a page.
-        const same = /\)\(("(?:[^"\\]|\\.)*"), ("(?:[^"\\]|\\.)*")\);$/.exec(script);
-        if (same) return JSON.parse(same[1]).replace(/^iframe#/, "#") === JSON.parse(same[2]);
+        // The selectors come as arguments, never inside the script.
+        if (script.includes("x === q(b)")) return args[0].replace(/^iframe#/, "#") === args[1];
         const doc = DOCS[JSON.stringify(frame)];
         if (!doc) throw new Error(`Couldn't find frame \`${frame}\`.`);
         return doc();
@@ -854,9 +854,9 @@ describe("inspect session", function () {
       const { execute, find } = engine;
       try {
         // The page read (`return (describePage)();`) sees these documents; other scripts run as before.
-        engine.execute = async (script, surface, frame) => {
+        engine.execute = async (script, surface, frame, args) => {
           const doc = docs[JSON.stringify(frame)];
-          return doc && script.endsWith(")();") ? doc() : execute(script, surface, frame);
+          return doc && script.endsWith(")();") ? doc() : execute(script, surface, frame, args);
         };
         engine.find = async (criteria, surface, frame) => {
           // Both iframes take the same rectangle.
