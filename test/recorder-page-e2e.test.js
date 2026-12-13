@@ -320,7 +320,8 @@ describe("Recorder page end to end", function () {
           case "steps": {
             // Like the real session: with two surfaces, earlier element steps name theirs.
             const steps = list.length < 2 ? kept : kept.map((s) => (s.click && !s.click.surface ? { click: { ...s.click, surface: { app: "charmap" } } } : s));
-            return { ok: true, result: { tests: [{ steps }] } };
+            // The real reply also carries the run state, beside the spec.
+            return { ok: true, result: { tests: [{ steps }], test: "Test 1", next: null, breakpoints: [], results: {} } };
           }
           case "save":
             return { ok: true, result: { output: "/work/inspection.spec.json", steps: r.spec.tests[0].steps.length } };

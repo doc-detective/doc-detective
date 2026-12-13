@@ -408,7 +408,11 @@ async function poll() {
       $("surfaceBox").hidden = false;
       openPanel();
       // Start from what the session kept, such as the `--app` surface's `startSurface`.
-      if (!state.opened) editor.spec = await inspect({ op: "steps" });
+      if (!state.opened) {
+        // The reply carries the run state beside the spec; the spec alone goes in the editor.
+        const { test: _test, next: _next, breakpoints: _breakpoints, results: _results, ...spec } = await inspect({ op: "steps" });
+        editor.spec = spec;
+      }
     }
     // `--input` (ADR 01284): the spec opens on its chosen test, or on "Which test?".
     if (state.opened && !opened) loadOpened(state.opened);
