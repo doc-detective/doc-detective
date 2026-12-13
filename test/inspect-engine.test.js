@@ -186,6 +186,27 @@ describe("inspect engine", function () {
     assert.equal(focus, "A");
   });
 
+  it("waits for a `surface.tab` that hasn't opened yet, as the runner does", async function () {
+    const { deps, runners } = fakeCore();
+    const engine = await createEngine({ headless: true }, deps);
+    await engine.openPage("http://a/");
+    const pages = { A: ["Shop", "http://a/"], B: ["Receipt", "http://a/receipt"] };
+    let focus = "A";
+    let listed = 0;
+    const runner = Object.assign(runners[0], {
+      // The tab opens after the first lookup.
+      getWindowHandles: async () => (listed++ ? ["A", "B"] : ["A"]),
+      getWindowHandle: async () => focus,
+      switchToWindow: async (h) => (focus = h),
+      getTitle: async () => pages[focus][0],
+      getUrl: async () => pages[focus][1],
+    });
+    const { seedWindowLead } = await import("../dist/core/tests/browserSurface.js");
+    seedWindowLead(runner, "A");
+    assert.equal(await engine.inTab({ tab: 1 }, "chrome", () => runner.getTitle()), "Receipt");
+    assert.equal(focus, "A");
+  });
+
   it("still lists tabs, and lands on a known tab, when the focused one closes while listing", async function () {
     const { deps, runners } = fakeCore();
     const engine = await createEngine({ headless: true }, deps);

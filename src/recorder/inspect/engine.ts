@@ -380,9 +380,9 @@ export async function createEngine(
       // Read first: a URL or title matcher switches windows itself.
       const now = await driver.getWindowHandle();
       try {
-        // The runner's rules: within `window` when given, else across the browser.
+        // The runner's rules and wait: within `window` when given, else across the browser.
         const ref = { kind: "browser" as const, ...(window !== undefined ? { window } : {}), tab };
-        const found = await resolveWindowTarget(driver, ref, { maxWaitMs: 0 });
+        const found = await resolveWindowTarget(driver, ref);
         if (!found.ok) throw new Error(`Couldn't find tab \`${typeof tab === "string" ? tab : JSON.stringify(tab)}\`.`);
         await driver.switchToWindow(found.handle);
         return await fn();
