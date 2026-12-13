@@ -299,10 +299,11 @@ export function createInspectSession({
     return s;
   };
 
-  // The `surface.tab` selector a step picks its tab with, if any (ADR 01289).
-  const tabOf = (step: any) => {
+  // The tab a step's `surface.tab` picks, with the `window` it's in when the step names one (ADR 01289).
+  const tabOf = (step: any): { window?: any; tab: any } | undefined => {
     const target = (Object.values(step || {})[0] as any)?.surface;
-    return active?.kind === "browser" && target && typeof target === "object" ? target.tab : undefined;
+    if (active?.kind !== "browser" || !target || typeof target !== "object" || target.tab === undefined) return undefined;
+    return { ...(target.window !== undefined ? { window: target.window } : {}), tab: target.tab };
   };
 
   // The focused window, read without switching; undefined when it can't be read.

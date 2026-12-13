@@ -158,25 +158,31 @@ describe("inspect engine", function () {
     const { deps, runners } = fakeCore();
     const engine = await createEngine({ headless: true }, deps);
     await engine.openPage("http://a/");
-    const pages = { A: ["Shop", "http://a/"], B: ["Receipt", "http://a/receipt"] };
+    const pages = { A: ["Shop", "http://a/"], B: ["Receipt", "http://a/receipt"], C: ["Pay", "http://a/pay"] };
     let focus = "A";
     const runner = Object.assign(runners[0], {
-      getWindowHandles: async () => ["A", "B"],
+      getWindowHandles: async () => ["A", "B", "C"],
       getWindowHandle: async () => focus,
       switchToWindow: async (h) => (focus = h),
       getTitle: async () => pages[focus][0],
       getUrl: async () => pages[focus][1],
     });
-    const { seedWindowLead } = await import("../dist/core/tests/browserSurface.js");
+    const { seedWindowLead, registerOpenedHandle } = await import("../dist/core/tests/browserSurface.js");
     seedWindowLead(runner, "A");
-    assert.equal(await engine.inTab(-1, "chrome", () => runner.getTitle()), "Receipt");
+    registerOpenedHandle(runner, { handle: "B", parentWindow: "A" });
+    registerOpenedHandle(runner, { handle: "C", isWindowLead: true, windowName: "checkout" });
+    assert.equal(await engine.inTab({ tab: 1 }, "chrome", () => runner.getTitle()), "Receipt");
     assert.equal(focus, "A");
     // The title matcher switches windows to read each title, as the runner's does: focus still returns to Shop.
-    assert.equal(await engine.inTab({ title: "Receipt" }, "chrome", () => runner.getTitle()), "Receipt");
+    assert.equal(await engine.inTab({ tab: { title: "Receipt" } }, "chrome", () => runner.getTitle()), "Receipt");
     assert.equal(focus, "A");
-    await assert.rejects(engine.inTab({ title: "Nope" }, "chrome", async () => assert.fail("ran without a tab")), /^Error: Couldn't find tab/);
+    // With `window`, the tab is counted within that window, as the runner counts it.
+    assert.equal(await engine.inTab({ window: "checkout", tab: 0 }, "chrome", () => runner.getTitle()), "Pay");
+    assert.equal(await engine.inTab({ tab: 0 }, "chrome", () => runner.getTitle()), "Shop");
+    assert.equal(focus, "A");
+    await assert.rejects(engine.inTab({ tab: { title: "Nope" } }, "chrome", async () => assert.fail("ran without a tab")), /^Error: Couldn't find tab/);
     // A read that fails still puts focus back.
-    await assert.rejects(engine.inTab(1, "chrome", async () => { throw new Error("read failed"); }), /read failed/);
+    await assert.rejects(engine.inTab({ tab: 1 }, "chrome", async () => { throw new Error("read failed"); }), /read failed/);
     assert.equal(focus, "A");
   });
 

@@ -768,6 +768,8 @@ describe("inspect session", function () {
       { title: "Receipt", url: "http://a/receipt.html?id=7#top" },
     ];
     let active;
+    // The window a check runs in through `inTab`, when its target names one.
+    let inWindow;
     beforeEach(async function () {
       active = 0;
       engine.calls.tabs = [];
@@ -813,16 +815,18 @@ describe("inspect session", function () {
         return { tab, ...TABS[tab] };
       };
       engine.calls.inTab = [];
-      engine.inTab = async (selector, surface, fn) => {
-        engine.calls.inTab.push([selector, surface]);
+      engine.inTab = async (target, surface, fn) => {
+        engine.calls.inTab.push([target, surface]);
+        const selector = target.tab;
         const tab = typeof selector === "number" ? selector : TABS.findIndex((t) => t.title === selector?.title);
         if (!TABS[tab]) throw new Error("Couldn't find tab.");
-        const was = active;
+        const was = [active, inWindow];
         active = tab;
+        inWindow = target.window;
         try {
           return await fn();
         } finally {
-          active = was;
+          [active, inWindow] = was;
         }
       };
       const run = engine.run;
@@ -1102,7 +1106,7 @@ describe("inspect session", function () {
       const second = { browser: "chrome", tab: 1 };
       // From the first tab, into the second tab's password field, in its frame.
       assert.deepEqual((await typed({ surface: second, frame: "#checkout" })).variables, ["PASSWORD"]);
-      assert.deepEqual(engine.calls.inTab, [[1, "chrome"]]);
+      assert.deepEqual(engine.calls.inTab, [[{ tab: 1 }, "chrome"]]);
       assert.deepEqual(engine.calls.find.at(-1), [{ elementId: "otp" }, "chrome", "#checkout"]);
       // Without `surface`, the check reads the tab reads use now, without switching.
       assert.equal(active, 1);
@@ -1117,6 +1121,22 @@ describe("inspect session", function () {
       assert.equal(engine.calls.run.length, ran);
       const { output: file } = await ok({ op: "save" });
       assert.ok(!fs.readFileSync(file, "utf8").includes("123456"));
+    });
+
+    it("checks for a password field in the window and tab a step's `surface` picks, as the runner resolves them", async function () {
+      const { find } = engine;
+      try {
+        // A plain `#pin` in the first window, and a password `#pin` in the window named `checkout`.
+        engine.find = async (criteria, surface, frame) =>
+          criteria.elementId === "pin" ? [{ x: 0, y: 0, width: 40, height: 20, role: "input", ...(inWindow === "checkout" ? { password: { id: "pin", name: "pin" } } : {}) }] : find(criteria, surface, frame);
+        const surface = { browser: "chrome", window: "checkout", tab: 0 };
+        assert.deepEqual((await ok({ op: "do", step: { type: { keys: "4321", elementId: "pin", surface } } })).variables, ["PASSWORD"]);
+        assert.deepEqual(engine.calls.inTab[0], [{ window: "checkout", tab: 0 }, "chrome"]);
+      } finally {
+        engine.find = find;
+      }
+      const { output: file } = await ok({ op: "save" });
+      assert.ok(!fs.readFileSync(file, "utf8").includes("4321"));
     });
 
     it("refuses a `frame` it can't match to a frame in `tree`", async function () {
