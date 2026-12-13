@@ -18,7 +18,8 @@ const PAGES = {
     <form><button type="button" class="btn primary" data-testid="save" onclick="document.title='clicked'">Save draft</button>
     <button type="button" class="btn">Cancel</button><a href="https://example.com/docs">Docs</a></form>`,
   "/fields.html": `<!doctype html><title>Fields</title>
-    <input id="plain" value="hello"><input id="card" autocomplete="cc-number" value="4111111111111111"><input id="cvc" name="cvc" autocomplete="cc-csc">`,
+    <input id="plain" value="hello"><input id="card" autocomplete="cc-number" value="4111111111111111"><input id="cvc" name="cvc" autocomplete="cc-csc">
+    <a id="tab" href="/two.html?n=T" target="_blank">New tab</a>`,
   "/roles.html": `<!doctype html><title>Roles</title>
     <div role="presentation"><span>Decorative wrapper</span></div>
     <div role="button">Pressable</div>`,
@@ -177,6 +178,22 @@ describe("recorder end to end", function () {
     assert.equal(plain.value, "hello");
     assert.equal(card.field, true);
     assert.ok(!("value" in card), "the card number leaked into the pick");
+  });
+
+  it("doesn't wait for a navigation after a click on a target=_blank link", async function () {
+    const { runner, cleanup } = await getRunner({ headless: true });
+    const events = [];
+    try {
+      await runner.url(`${base}/fields.html`);
+      events.push(...(await drainPage(runner)));
+      await (await runner.$("#tab")).click();
+      events.push(...(await drainPage(runner)));
+    } finally {
+      await cleanup();
+    }
+    const click = events.find((e) => e.type === "click");
+    assert.ok(click, "the click wasn't recorded");
+    assert.ok(!click.navigates, "a new-tab link was taken as navigating this page");
   });
 
   it("records typing in a card field as a variable, like a password", async function () {

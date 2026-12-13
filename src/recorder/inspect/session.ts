@@ -133,6 +133,7 @@ export function createInspectSession({
   let shotCount = 0;
   let closed = false;
   let wrote = false;
+  let saving: Promise<void> = Promise.resolve();
 
   // Note surfaces a step started; the newest becomes active.
   const noteStarted = () => {
@@ -274,7 +275,8 @@ export function createInspectSession({
       { type: "navigate", url: String(url), direct: true },
       { type: "input", locator: Object.keys(criteria).length ? criteria : { focused: JSON.stringify(field) }, value: "", password: true, field }
     );
-    return String(eventsToSteps(passwordEvents).at(-1).type.keys).slice(1);
+    const step = eventsToSteps(passwordEvents).at(-1);
+    return step?.type ? String(step.type.keys).slice(1) : null;
   };
 
   const nodeFor = (ref: string) =>
@@ -425,13 +427,15 @@ export function createInspectSession({
       // Not overwritten until this session has saved once: a file that appeared
       // after the start is never overwritten, but a later save rewrites its own,
       // and the opened file is the one to overwrite.
+      // Saves write one at a time, so an overlapping save sees `wrote` from the one before it.
+      const write = saving.then(() => writeSpecFile(output, spec, { overwrite: wrote || output === opened?.path }));
+      saving = write.then(() => { wrote = true; }, () => {});
       try {
-        await writeSpecFile(output, spec, { overwrite: wrote || output === opened?.path });
+        await write;
       } catch (error: any) {
         if (error?.code === "EEXIST") refuse(existsMessage(output));
         throw error;
       }
-      wrote = true;
       const steps = spec.tests.flatMap((t: any) => t?.steps || []).length;
       const added = opened ? tests.flat().filter((e) => e.added).length : steps;
       return { output, steps, added, variables: passwordVariables(spec) };

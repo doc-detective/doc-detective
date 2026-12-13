@@ -217,10 +217,13 @@ export function installRecorder(emit?: (event: any) => void, checked = false): v
   // Whether activating `target` navigates by itself: a real link, or a submit
   // control in a form. A script's own navigation doesn't count.
   const navigates = (target: Element): boolean => {
+    // A link or form that opens a new tab leaves this page where it is.
+    const newTab = (el: Element | null) => (el?.getAttribute("target") || "").toLowerCase() === "_blank";
     const link = target.closest("a[href]");
-    if (link) return !/^\s*(#|javascript:)/i.test(link.getAttribute("href") || "");
+    if (link) return !newTab(link) && !/^\s*(#|javascript:)/i.test(link.getAttribute("href") || "");
     const control: any = target.closest("button,input");
     if (!control || !control.form) return false;
+    if (control.hasAttribute("formtarget") ? control.getAttribute("formtarget").toLowerCase() === "_blank" : newTab(control.form)) return false;
     if (control.tagName === "BUTTON") return (control.getAttribute("type") || "submit").toLowerCase() === "submit";
     return /^(submit|image)$/i.test(control.type);
   };
