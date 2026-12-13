@@ -597,6 +597,12 @@ export function createInspectSession({
       // Looked up before the step runs: typing Enter can leave the page.
       const before = add && "type" in normalized ? await passwordVariable(normalized.type, tabOf(normalized)) : null;
       let variable = before;
+      // When the check found no field, the page the step starts on, read in the step's tab: a recheck
+      // on another page can find another field.
+      const where = tabOf(normalized);
+      const urlNow = async (): Promise<string | undefined> =>
+        ((where ? await engine.inTab(where, active!.name, pageNow).catch(() => ({})) : await pageNow()) as any).url;
+      const startedOn = add && before === undefined && active?.kind === "browser" ? await urlNow() : undefined;
       const result = await engine.run(normalized);
       const ran = result.status === "PASS" || result.status === "WARNING";
       // The runner waits for its field, so a password field can appear after that check: look again.
@@ -608,7 +614,14 @@ export function createInspectSession({
       if (!ran) refuse(`Couldn't run the step. ${sentence(result.description || "It failed")}`);
       // Found neither before nor after (it appeared and was gone, as when Enter left the page): it
       // may have been a password field, so its keys aren't kept.
-      if (add && before === undefined && variable === undefined)
+      // A recheck that isn't a password counts only on the page the step started on: after Enter
+      // left it, the same locator can find a plain field on the next page.
+      const leftPage = async () => {
+        if (active?.kind !== "browser") return false;
+        const after = (await pageNow()).url;
+        return startedOn === undefined || after !== startedOn;
+      };
+      if (add && before === undefined && (variable === undefined || (!variable && (await leftPage()))))
         refuse("Couldn't check the field for a password, so the step ran but wasn't kept. Find the field with `tree`, then type into it.");
       const page = await pageAfter(step);
       if (!add) return { status: result.status, ...page };

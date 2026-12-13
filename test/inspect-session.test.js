@@ -382,6 +382,34 @@ describe("inspect session", function () {
     assert.equal((await ok({ op: "do", step: { type: { keys: "Ada", elementTestId: "save" } } })).variables, undefined);
   });
 
+  it("doesn't keep typing into a field it found only on the page the step went to", async function () {
+    await session.open("http://a/");
+    const { run, execute } = engine;
+    let page = "http://a/";
+    try {
+      engine.execute = async function (script, surface) {
+        if (script.includes("document.title")) return [page, "Page"];
+        if (script.includes("location.href")) return page;
+        return execute.call(this, script, surface);
+      };
+      // The password field appears while the runner waits, Enter leaves the page, and the next
+      // page has a plain field the same locator finds.
+      engine.run = async (step) => {
+        page = "http://a/next";
+        FOUND['{"elementId":"late"}'] = [{ ...SAVE, role: "input" }];
+        return run(step);
+      };
+      assert.equal(
+        await fail({ op: "do", step: { type: { keys: ["s3cret", "$ENTER$"], elementId: "late" } } }),
+        "Couldn't check the field for a password, so the step ran but wasn't kept. Find the field with `tree`, then type into it."
+      );
+      assert.doesNotMatch(JSON.stringify((await ok({ op: "steps" })).tests[0].steps), /s3cret/);
+    } finally {
+      Object.assign(engine, { run, execute });
+      delete FOUND['{"elementId":"late"}'];
+    }
+  });
+
   it("names an app password field's variable the way record does", async function () {
     await ok({ op: "start", surface: { app: "calc.exe" } });
     await ok({ op: "do", step: { type: { keys: "one", elementId: "pin1" } } });
