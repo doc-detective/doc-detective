@@ -1008,3 +1008,40 @@ describe("affected: sixth review round (ADR 01289)", function () {
     assert.deepEqual(specDependencies(spec({ loadState: { path: "state.json" } }), { outputDir: abs("out") }).filter((f) => f.endsWith("state.json")), [abs("out/state.json")]);
   });
 });
+
+describe("affected: a matrix source file selects its spec end to end (ADR 01289)", function () {
+  this.timeout(60000);
+  it("selects a cited spec when only its matrix file's values change", async function () {
+    const dir = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), "dd-affected-matrix-")));
+    const cwd = process.cwd();
+    const git = (...args) => execFileSync("git", args, { cwd: dir, encoding: "utf8" });
+    try {
+      const spec = {
+        specId: "m",
+        tests: [{ runOn: [{ platforms: ["windows", "mac", "linux"], matrix: { page: { file: "data/pages.json" } } }], steps: [{ runShell: "echo $$matrix.page" }] }],
+      };
+      fs.mkdirSync(path.join(dir, "data"));
+      fs.writeFileSync(path.join(dir, "m.spec.json"), JSON.stringify(spec));
+      fs.writeFileSync(path.join(dir, "data", "pages.json"), JSON.stringify(["a.html", "b.html"]));
+      fs.writeFileSync(path.join(dir, "README.md"), "readme\n");
+      pinSpecs(dir, ["m"]);
+      git("init", "-q", "-b", "main");
+      git("config", "user.email", "t@example.com");
+      git("config", "user.name", "t");
+      git("config", "commit.gpgsign", "false");
+      git("add", ".");
+      git("commit", "-q", "-m", "base");
+      const { runTests } = await import("../dist/core/index.js");
+      process.chdir(dir);
+      const plan = () => runTests({ input: dir, changed: "HEAD", dryRun: true, logLevel: "silent", telemetry: { send: false } });
+      fs.writeFileSync(path.join(dir, "README.md"), "edited\n");
+      assert.deepEqual((await plan()).specs.map((s) => s.specId), []);
+      git("checkout", "-q", "--", ".");
+      fs.writeFileSync(path.join(dir, "data", "pages.json"), JSON.stringify(["a.html", "c.html"]));
+      assert.deepEqual((await plan()).specs.map((s) => s.specId), ["m"]);
+    } finally {
+      process.chdir(cwd);
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
