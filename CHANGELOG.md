@@ -1,3 +1,9 @@
+## [5.16.0-recorder.2](https://github.com/doc-detective/doc-detective/compare/v5.16.0-recorder.1...v5.16.0-recorder.2) (2026-12-13)
+
+### Bug Fixes
+
+* **recorder:** don't record a run step's own click when it arrives late ([8bb2e3a](https://github.com/doc-detective/doc-detective/commit/8bb2e3a99d25d88f66cf5e36518073cc437c22fb))
+
 ## [5.16.0-recorder.1](https://github.com/doc-detective/doc-detective/compare/v5.15.0...v5.16.0-recorder.1) (2026-12-13)
 
 ### Features
