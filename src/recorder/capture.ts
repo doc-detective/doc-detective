@@ -170,7 +170,10 @@ export function installRecorder(emit?: (event: any) => void, checked = false): v
   let overlay: HTMLElement | null = null;
   const describe = (el: Element) => {
     const field = isTextField(el);
-    const password = el.tagName === "INPUT" && (el as HTMLInputElement).type === "password";
+    // Leave out the value of a password, card, or one-time-code field, which the pick would otherwise keep.
+    const password =
+      (el.tagName === "INPUT" && (el as HTMLInputElement).type === "password") ||
+      /\b(cc-(number|csc|exp\S*)|one-time-code|(current|new)-password)\b/.test(el.getAttribute("autocomplete") || "");
     const attributes: Record<string, string> = {};
     for (const name of ["id", "name", "class", "data-testid", "aria-label", "role", "placeholder", "title", "alt", "href"]) {
       const value = el.getAttribute(name);

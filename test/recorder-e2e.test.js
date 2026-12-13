@@ -17,6 +17,8 @@ const PAGES = {
   "/three.html": `<!doctype html><title>Three</title>
     <form><button type="button" class="btn primary" data-testid="save" onclick="document.title='clicked'">Save draft</button>
     <button type="button" class="btn">Cancel</button><a href="https://example.com/docs">Docs</a></form>`,
+  "/fields.html": `<!doctype html><title>Fields</title>
+    <input id="plain" value="hello"><input id="card" autocomplete="cc-number" value="4111111111111111">`,
   "/roles.html": `<!doctype html><title>Roles</title>
     <div role="presentation"><span>Decorative wrapper</span></div>
     <div role="button">Pressable</div>`,
@@ -155,6 +157,26 @@ describe("recorder end to end", function () {
     );
     assert.deepEqual(picked.locators[2].locator, { elementClass: ["btn", "primary"] });
     assert.deepEqual(suggestUses(picked).locator, { elementTestId: "save" });
+  });
+
+  it("leaves a card number's value out of a pick", async function () {
+    const { runner, cleanup } = await getRunner({ headless: true });
+    const events = [];
+    try {
+      await runner.url(`${base}/fields.html`);
+      events.push(...(await drainPage(runner)));
+      for (const id of ["plain", "card"]) {
+        await runner.execute("window.__ddRecorder.pick()");
+        await (await runner.$(`#${id}`)).click();
+        events.push(...(await drainPage(runner)));
+      }
+    } finally {
+      await cleanup();
+    }
+    const [plain, card] = events.filter((e) => e.type === "pick").map((e) => e.element);
+    assert.equal(plain.value, "hello");
+    assert.equal(card.field, true);
+    assert.ok(!("value" in card), "the card number leaked into the pick");
   });
 
   it("replaces a field's text, keeps keyboard focus, keeps address-bar visits, and records from document start", async function () {

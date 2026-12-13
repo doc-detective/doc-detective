@@ -32,7 +32,13 @@ const startButton = button("Start recording", "plain", async () => {
   const steps = (document.querySelector("dd-test-editor")?.spec?.tests || []).flatMap((t) => t?.steps || []);
   if (steps.length && !clearAsked) {
     clearAsked = true;
-    document.getElementById("status").textContent = "Click Start recording again to clear the steps in the editor.";
+    const status = document.getElementById("status");
+    status.textContent = "Click Start recording again to clear the steps in the editor.";
+    // The second click only counts soon after; a later Start asks again.
+    setTimeout(() => {
+      clearAsked = false;
+      if (status.textContent.startsWith("Click Start recording again")) status.textContent = "";
+    }, 5000);
     return;
   }
   clearAsked = false;

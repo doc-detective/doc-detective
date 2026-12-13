@@ -27,8 +27,19 @@ public static class Drv {
 $A = [System.Windows.Automation.AutomationElement]
 function Center($el) { $r = $el.Current.BoundingRectangle; @{ x = [int]($r.X + $r.Width / 2); y = [int]($r.Y + $r.Height / 2) } }
 function Find($hwnd, $id) {
-  $A::FromHandle([IntPtr]$hwnd).FindFirst([System.Windows.Automation.TreeScope]::Descendants,
-    [System.Windows.Automation.PropertyCondition]::new($A::AutomationIdProperty, $id))
+  # A runner notification can take the foreground and make UI Automation throw
+  # ElementNotAvailableException for a moment. Raise the window and retry for up to 20 s.
+  for ($i = 0; ; $i++) {
+    try {
+      return $A::FromHandle([IntPtr]$hwnd).FindFirst([System.Windows.Automation.TreeScope]::Descendants,
+        [System.Windows.Automation.PropertyCondition]::new($A::AutomationIdProperty, $id))
+    } catch [System.Windows.Automation.ElementNotAvailableException] {
+      if ($i -ge 40) { throw }
+      [Drv]::SetWindowPos([IntPtr]$hwnd, [IntPtr](-1), 0, 0, 0, 0, 3) | Out-Null
+      [Drv]::SetForegroundWindow([IntPtr]$hwnd) | Out-Null
+      Start-Sleep -Milliseconds 500
+    }
+  }
 }
 
 if ($Mode -ne 'act') { throw "Unknown mode $Mode" }
