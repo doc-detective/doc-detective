@@ -319,9 +319,9 @@ export function createInspectSession({
   const pageAfter = async (step: any) => {
     const page = await pageNow();
     if (tabOf(step) === undefined) return page;
-    const tab = await engine.currentTab(active!.name).catch(() => undefined);
-    if (tab === -1) return {};
-    return tab === undefined ? page : { ...page, tab };
+    // A lookup that fails can't vouch for the page read before it: report neither.
+    const tab = await engine.currentTab(active!.name).catch(() => -1);
+    return tab === -1 ? {} : { ...page, tab };
   };
 
   // A `type` step into a password field keeps a variable, not the password
@@ -592,8 +592,12 @@ export function createInspectSession({
       current = null;
       noteStepSurface(step);
       // Looked up before the step runs: typing Enter can leave the page.
-      const variable = add && "type" in normalized ? await passwordVariable(normalized.type, tabOf(normalized)) : null;
+      let variable = add && "type" in normalized ? await passwordVariable(normalized.type, tabOf(normalized)) : null;
       const result = await engine.run(normalized);
+      // The runner waits for its field, so a password field can appear after that check: look again.
+      // ponytail: a field that appears and is gone again (typing Enter left the page) isn't caught.
+      if (add && !variable && "type" in normalized && (result.status === "PASS" || result.status === "WARNING"))
+        variable = await passwordVariable(normalized.type, tabOf(normalized)).catch(() => null);
       noteStarted();
       noteStepSurface(step);
       // WARNING steps are kept on purpose: screenshot variation and recording staleness warn but still ran.

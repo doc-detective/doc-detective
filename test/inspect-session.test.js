@@ -353,6 +353,24 @@ describe("inspect session", function () {
     assert.deepEqual(await ok({ op: "save" }), { output, steps: 7, added: 7, variables: ["PASSWORD", "CONFIRM_PASSWORD", "PIN_PASSWORD"] });
   });
 
+  it("keeps a variable for a password field that appears only while the step runs", async function () {
+    await session.open("http://a/");
+    const run = engine.run;
+    try {
+      // The runner waits for the field, which the page adds after the check before the step.
+      engine.run = async (step) => {
+        FOUND['{"elementId":"late"}'] = [{ ...SAVE, role: "input", password: { id: "late", name: "password" } }];
+        return run(step);
+      };
+      const reply = await ok({ op: "do", step: { type: { keys: "s3cret", elementId: "late" } } });
+      assert.deepEqual(reply.variables, ["PASSWORD"]);
+      assert.doesNotMatch(JSON.stringify((await ok({ op: "steps" })).tests[0].steps), /s3cret/);
+    } finally {
+      engine.run = run;
+      delete FOUND['{"elementId":"late"}'];
+    }
+  });
+
   it("names an app password field's variable the way record does", async function () {
     await ok({ op: "start", surface: { app: "calc.exe" } });
     await ok({ op: "do", step: { type: { keys: "one", elementId: "pin1" } } });
@@ -1142,6 +1160,11 @@ describe("inspect session", function () {
         });
         // The tab closed: no index, and no page from before.
         engine.currentTab = async () => -1;
+        assert.deepEqual(await ok({ op: "do", step, add: false }), { status: "PASS" });
+        // A lookup that fails can't vouch for the page read before it either.
+        engine.currentTab = async () => {
+          throw new Error("no such window");
+        };
         assert.deepEqual(await ok({ op: "do", step, add: false }), { status: "PASS" });
       } finally {
         Object.assign(engine, { tabs, currentTab });
