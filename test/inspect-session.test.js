@@ -98,6 +98,7 @@ function fakeEngine() {
       fs.writeFileSync(file, "png");
     },
     tabs: async () => [{ tab: 0, title: "A", url: "http://a/", active: true }],
+    currentTab: async () => 0,
     close: async () => calls.closed++,
   };
 }
@@ -745,6 +746,9 @@ describe("inspect session", function () {
         engine.calls.execute.push([script, surface, frame]);
         if (script.includes("document.title")) return [TABS[active].url, TABS[active].title];
         if (script.includes("location.href")) return TABS[active].url;
+        // Whether two selectors find the same iframe: `iframe#checkout` is `#checkout`, as in a page.
+        const same = /\)\(("(?:[^"\\]|\\.)*"), ("(?:[^"\\]|\\.)*")\);$/.exec(script);
+        if (same) return JSON.parse(same[1]).replace(/^iframe#/, "#") === JSON.parse(same[2]);
         const doc = DOCS[JSON.stringify(frame)];
         if (!doc) throw new Error(`Couldn't find frame \`${frame}\`.`);
         return doc();
@@ -769,6 +773,7 @@ describe("inspect session", function () {
         engine.calls.tabs.push(surface);
         return TABS.map((t, tab) => ({ tab, ...t, active: tab === active }));
       };
+      engine.currentTab = async () => active;
       engine.tab = async (selector, surface) => {
         engine.calls.tabs.push([selector, surface]);
         const tab = typeof selector === "number" ? (selector < 0 ? TABS.length + selector : selector) : TABS.findIndex((t) => t.title === selector?.title);
@@ -833,6 +838,37 @@ describe("inspect session", function () {
       assert.deepEqual(engine.calls.execute.slice(-3).map((c) => c[2]), ["#checkout", ["#checkout", "#inner"], "#gone"]);
       // An iframe is one level.
       assert.deepEqual((await ok({ op: "tree", depth: 2 }))[1].children.map((n) => n.children), [[], []]);
+    });
+
+    it("tells sibling iframes with the same bounds apart by which iframe a `frame` finds", async function () {
+      const box = { x: 0, y: 0, width: 100, height: 50 };
+      const button = { x: 1, y: 1, width: 5, height: 5 };
+      const docs = {
+        undefined: () => [
+          node("e1", "iframe", "one", box, { inner: "#one", offset: { x: 0, y: 0 } }),
+          node("e2", "iframe", "two", box, { inner: "#two", offset: { x: 0, y: 0 } }),
+        ],
+        '"#one"': () => [node("e1", "button", "a", button)],
+        '"#two"': () => [node("e1", "button", "b", button)],
+      };
+      const { execute, find } = engine;
+      try {
+        // The page read (`return (describePage)();`) sees these documents; other scripts run as before.
+        engine.execute = async (script, surface, frame) => {
+          const doc = docs[JSON.stringify(frame)];
+          return doc && script.endsWith(")();") ? doc() : execute(script, surface, frame);
+        };
+        engine.find = async (criteria, surface, frame) => {
+          // Both iframes take the same rectangle.
+          if (criteria.selector) return [{ ...box, role: "iframe" }];
+          if (criteria.elementId === "b" && frame === "iframe#two") return [{ ...button, role: "button" }];
+          return [];
+        };
+        const rows = (await ok({ op: "query", elementId: "b", frame: "iframe#two" })).map((m) => [m.element.id, m.element.frame]);
+        assert.deepEqual(rows, [["b", "#two"]]);
+      } finally {
+        Object.assign(engine, { execute, find });
+      }
     });
 
     it("queries inside a `frame` only, and names a frame it can't find as it was sent", async function () {
@@ -940,6 +976,26 @@ describe("inspect session", function () {
       const saved = JSON.parse(fs.readFileSync(file, "utf8")).tests[0].steps;
       assert.deepEqual(saved[1], { type: { keys: "$PASSWORD", elementId: "pw", frame: "#checkout" } });
       assert.ok(!JSON.stringify(saved).includes("s3cret"));
+    });
+
+    it("checks a password field without leaving the tab the step types into", async function () {
+      await ok({ op: "tab", tab: 1 });
+      const tabs = engine.tabs;
+      const ranIn = [];
+      const run = engine.run;
+      try {
+        // Listing tabs switches windows: if the tab closed meanwhile, focus would land on the first tab.
+        engine.tabs = async (surface) => {
+          active = 0;
+          return tabs(surface);
+        };
+        engine.run = async (step) => (ranIn.push(active), run(step));
+        assert.deepEqual((await ok({ op: "do", step: { type: { keys: "s3cret", elementId: "pin" } } })).variables, ["PASSWORD"]);
+      } finally {
+        engine.tabs = tabs;
+        engine.run = run;
+      }
+      assert.deepEqual(ranIn, [1]);
     });
 
     it("follows a step's `surface.tab`, and says which tab it's in", async function () {

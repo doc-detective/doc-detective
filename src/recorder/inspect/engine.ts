@@ -47,6 +47,8 @@ export interface InspectEngine {
   // A browser surface's tabs in creation order, without internal ones such as
   // the Recorder window (ADR 01289). `active` is the tab reads use.
   tabs(surface: string): Promise<{ tab: number; title: string; url: string; active: boolean }[]>;
+  // The index, as `tabs` gives it, of the tab reads use, read without switching windows.
+  currentTab(surface: string): Promise<number>;
   // Makes the tab a step's `surface.tab` selector picks the one reads use; null when none matches.
   tab(selector: any, surface: string): Promise<{ tab: number; title: string; url: string } | null>;
   screenshot(file: string, surface?: string): Promise<void>;
@@ -323,18 +325,30 @@ export async function createEngine(
       const driver = driverFor(surface);
       const list = await tabsOf(driver);
       const now = await driver.getWindowHandle();
-      const out = [];
+      const read = new Map<string, { title: string; url: string }>();
+      let landed = now;
       // Each tab's title and URL are read there; focus comes back after.
       try {
-        for (const [tab, w] of list.entries()) {
+        for (const w of list) {
           await driver.switchToWindow(w.handle);
-          out.push({ tab, title: await driver.getTitle(), url: await driver.getUrl(), active: w.handle === now });
+          read.set(w.handle, { title: await driver.getTitle(), url: await driver.getUrl() });
         }
       } finally {
         // The tab that had focus may have closed meanwhile: land on the first tab, not wherever the loop ended.
-        await driver.switchToWindow(now).catch(() => (list[0] ? driver.switchToWindow(list[0].handle).catch(() => {}) : undefined));
+        await driver.switchToWindow(now).catch(async () => {
+          if (!list[0]) return;
+          landed = list[0].handle;
+          await driver.switchToWindow(landed).catch(() => {});
+        });
       }
-      return out;
+      // Indexes as the runner counts them now, without tabs that closed meanwhile; active is where focus landed.
+      const live = await tabsOf(driver).catch(() => list);
+      return live.flatMap((w, tab) => (read.has(w.handle) ? [{ tab, ...read.get(w.handle)!, active: w.handle === landed }] : []));
+    },
+    currentTab: async (surface) => {
+      const driver = driverFor(surface);
+      const now = await driver.getWindowHandle();
+      return (await tabsOf(driver)).findIndex((w) => w.handle === now);
     },
     tab: async (selector, surface) => {
       const driver = driverFor(surface);

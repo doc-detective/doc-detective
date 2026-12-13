@@ -114,7 +114,7 @@ const shown = (value: any) => (typeof value === "string" ? value : JSON.stringif
 const TAKES_SURFACE = new Set(["find", "click", "type", "upload", "screenshot", "dragAndDrop", "goTo"]);
 
 type Entry = { step: any; surface: EngineSurface | null; added?: boolean };
-type Frame = { x: number; y: number; path: string[]; box?: any };
+type Frame = { x: number; y: number; path: string[] };
 
 export function createInspectSession({
   engine,
@@ -281,7 +281,7 @@ export function createInspectSession({
         const inside = { x: at.x + n.offset.x, y: at.y + n.offset.y };
         delete n.inner;
         delete n.offset;
-        frames.set(frameKey(frameValue(frame)), { ...inside, path: frame, box: n.bounds });
+        frames.set(frameKey(frameValue(frame)), { ...inside, path: frame });
         // A frame that's gone, or can't run scripts yet, shows as an empty iframe.
         n.children = await engine.execute(DESCRIBE, name, frameValue(frame)).catch(() => []);
         await into(n.children, frame, inside);
@@ -327,9 +327,10 @@ export function createInspectSession({
     ).catch(() => null);
     if (!field) return null;
     const url = browser ? await engine.execute("return location.href;", surface.name).catch(() => "") : `app:${surface.name}`;
-    // The same field in another frame or tab is another field.
-    const tab = browser ? (await engine.tabs(surface.name).catch(() => [])).find((t) => t.active)?.tab : undefined;
-    const where = { ...(tab ? { tab } : {}), ...(frame !== undefined ? { frame } : {}) };
+    // The same field in another frame or tab is another field. Read without switching windows,
+    // so the check can't move the step to another tab.
+    const tab = browser ? await engine.currentTab(surface.name).catch(() => undefined) : undefined;
+    const where = { ...(tab !== undefined && tab > 0 ? { tab } : {}), ...(frame !== undefined ? { frame } : {}) };
     passwordEvents.push(
       { type: "navigate", url: String(url), direct: true, ...where },
       { type: "input", locator: Object.keys(criteria).length ? criteria : { focused: JSON.stringify(field) }, value: "", password: true, field, ...where }
@@ -339,22 +340,31 @@ export function createInspectSession({
   };
 
   // A `frame` spelled other than the tree's, such as `iframe#checkout` for `#checkout`: each
-  // level's iframe as the runner's find matches it in its parent, known by its bounds on the page.
-  // Unchanged when it matches no iframe in the tree.
+  // level's iframe is the tree's whose selector finds the same element in the parent document,
+  // CSS or XPath, as the runner's first match. Unchanged when it matches no iframe in the tree.
   const treeFrame = async (frame: any, surface: string, frames: Map<string, Frame>) => {
     if (frame === undefined || frames.has(frameKey(frame))) return frame;
-    let parent = frames.get("")!;
+    let path: string[] = [];
     for (const selector of [frame].flat()) {
-      const [hit] = await engine.find({ selector }, surface, parent.path.length ? frameValue(parent.path) : undefined).catch(() => []);
-      if (!hit) return frame;
-      const box = shift(hit, parent);
-      const inner = [...frames.values()].find(
-        (f) => f.path.length === parent.path.length + 1 && f.path.every((s, i) => i === parent.path.length || s === parent.path[i]) && sameBox(f.box, box)
-      );
+      let inner: Frame | undefined;
+      for (const f of frames.values()) {
+        if (f.path.length !== path.length + 1 || !path.every((s, i) => s === f.path[i])) continue;
+        const same = await engine
+          .execute(
+            `return ((a, b) => { const q = (s) => /^[/(]/.test(s) ? document.evaluate(s, document, null, 9, null).singleNodeValue : document.querySelector(s); const x = q(a); return !!x && x === q(b); })(${JSON.stringify(selector)}, ${JSON.stringify(f.path.at(-1))});`,
+            surface,
+            path.length ? frameValue(path) : undefined
+          )
+          .catch(() => false);
+        if (same === true) {
+          inner = f;
+          break;
+        }
+      }
       if (!inner) return frame;
-      parent = inner;
+      path = inner.path;
     }
-    return frameValue(parent.path);
+    return frameValue(path);
   };
 
   const nodeFor = (ref: string) =>

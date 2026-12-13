@@ -144,6 +144,10 @@ describe("inspect engine", function () {
     assert.equal(focus, "A");
     assert.deepEqual(await engine.tab(-1, "chrome"), { tab: 1, title: "Receipt", url: "http://a/receipt" });
     assert.equal(focus, "B");
+    // The focused tab's index, without switching windows.
+    runner.switchToWindow = async () => assert.fail("currentTab switched windows");
+    assert.equal(await engine.currentTab("chrome"), 1);
+    runner.switchToWindow = async (h) => (focus = h);
     assert.deepEqual(await engine.tab({ title: "Shop" }, "chrome"), { tab: 0, title: "Shop", url: "http://a/" });
     assert.equal(await engine.tab(5, "chrome"), null);
     assert.equal(await engine.tab({ url: "http://127.0.0.1:9/" }, "chrome"), null);
@@ -158,7 +162,7 @@ describe("inspect engine", function () {
     let focus = "B";
     let closed = false;
     const runner = Object.assign(runners[0], {
-      getWindowHandles: async () => ["A", "B"],
+      getWindowHandles: async () => (closed ? ["A"] : ["A", "B"]),
       getWindowHandle: async () => focus,
       switchToWindow: async (h) => {
         if (closed && h === "B") throw new Error("no such window");
@@ -171,7 +175,8 @@ describe("inspect engine", function () {
     const { seedWindowLead } = await import("../dist/core/tests/browserSurface.js");
     seedWindowLead(runner, "A");
     const listed = await engine.tabs("chrome");
-    assert.equal(listed.length, 2);
+    // The list matches where focus ended: the closed tab is gone, and the tab focus landed on is active.
+    assert.deepEqual(listed, [{ tab: 0, title: "Shop", url: "http://a/", active: true }]);
     assert.equal(focus, "A");
   });
 
