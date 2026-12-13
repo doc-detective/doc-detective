@@ -64,14 +64,13 @@ export function eventsToSteps(events: RecorderEvent[]): any[] {
   // its value instead of adding a step.
   let typing: { step: any; field: string; clear: string[] } | null = null;
   // Password variables (ADR 01272): the first field types $PASSWORD, later
-  // ones a name from the field. A field is its locator on one page. Events
-  // before the first navigate share page "", which is one page: every page
-  // load records a navigate first.
-  let page = "";
+  // ones a name from the field. A field is its locator and frame on one page
+  // in one tab. Events before a tab's first navigate share page "", which is
+  // one page: every page load records a navigate first.
   const variables: Record<string, string> = {};
   const taken: Record<string, boolean> = {};
-  const variableFor = (event: { locator: Locator; field?: { id?: string | null; name?: string | null } }) => {
-    const key = page + "\n" + JSON.stringify(event.locator);
+  const variableFor = (event: any) => {
+    const key = JSON.stringify([tabUrl[event.tab || 0] ?? "", event.tab || 0, event.frame ?? null, event.locator]);
     if (variables[key]) return variables[key];
     let base = "PASSWORD";
     if (Object.keys(variables).length) {
@@ -110,7 +109,6 @@ export function eventsToSteps(events: RecorderEvent[]): any[] {
       tabUrl[current.tab] = event.url;
       // A tab's first page load is the click or script that opened it.
       if (opening) continue;
-      page = event.url;
       // Events with neither `navigates` nor `at` (lists recorded before
       // either existed) keep the old rule: any click or Enter is a cause.
       const canCause = cause && (cause.navigates || (cause.navigates == null && cause.at == null));

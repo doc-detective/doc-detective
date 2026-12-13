@@ -318,17 +318,21 @@ export function createInspectSession({
     const criteria: any = {};
     for (const key of FIND_KEYS) if (typed?.[key] !== undefined) criteria[key] = typed[key];
     const browser = surface.kind === "browser";
+    const frame = typed?.frame;
     const field = await (Object.keys(criteria).length
-      ? engine.find(criteria, surface.name).then((hits) => hits[0]?.password)
+      ? engine.find(criteria, surface.name, frame).then((hits) => hits[0]?.password)
       : browser
         ? engine.execute(FOCUSED_PASSWORD, surface.name)
         : Promise.resolve(null)
     ).catch(() => null);
     if (!field) return null;
     const url = browser ? await engine.execute("return location.href;", surface.name).catch(() => "") : `app:${surface.name}`;
+    // The same field in another frame or tab is another field.
+    const tab = browser ? (await engine.tabs(surface.name).catch(() => [])).find((t) => t.active)?.tab : undefined;
+    const where = { ...(tab ? { tab } : {}), ...(frame !== undefined ? { frame } : {}) };
     passwordEvents.push(
-      { type: "navigate", url: String(url), direct: true },
-      { type: "input", locator: Object.keys(criteria).length ? criteria : { focused: JSON.stringify(field) }, value: "", password: true, field }
+      { type: "navigate", url: String(url), direct: true, ...where },
+      { type: "input", locator: Object.keys(criteria).length ? criteria : { focused: JSON.stringify(field) }, value: "", password: true, field, ...where }
     );
     const step = eventsToSteps(passwordEvents).at(-1);
     return step?.type ? String(step.type.keys).slice(1) : null;

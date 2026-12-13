@@ -228,6 +228,26 @@ describe("recorder eventsToSteps", function () {
       assert.deepEqual(keysOf(steps), ["$PASSWORD", "$PASSWORD_2"]);
     });
 
+    it("gives the same locator in another frame or tab its own variable, and reuses each", function () {
+      const at = (event, extra) => ({ ...event, ...extra });
+      const field = () => pw({ elementId: "pw" }, { id: "pw" });
+      const steps = eventsToSteps([
+        nav("http://a/"),
+        field(),
+        click({ elementText: "Next" }),
+        at(field(), { frame: "#login" }),
+        // A second tab on the same page.
+        at(nav("http://a/"), { tab: 1 }),
+        at(field(), { tab: 1 }),
+        click({ elementText: "Back" }),
+        field(),
+        click({ elementText: "Next" }),
+        at(field(), { frame: "#login" }),
+        at(field(), { tab: 1 }),
+      ]);
+      assert.deepEqual(keysOf(steps), ["$PASSWORD", "$PW_PASSWORD", "$PW_PASSWORD_2", "$PASSWORD", "$PW_PASSWORD", "$PW_PASSWORD_2"]);
+    });
+
     it("reuses a field's variable and numbers collisions", function () {
       const steps = eventsToSteps([
         pw({ elementId: "a" }, { id: "a" }),
