@@ -329,7 +329,8 @@ export function createInspectSession({
   // navigate and one password input per field typed into.
   const passwordEvents: RecorderEvent[] = [];
   // A step whose `surface.tab` picks a tab is checked in that tab; one the check can't reach isn't safe to run.
-  const passwordVariable = async (typed: any, inTab?: any): Promise<string | null> => {
+  // `undefined` means the field couldn't be found to check, `null` that it isn't a password field.
+  const passwordVariable = async (typed: any, inTab?: any): Promise<string | null | undefined> => {
     const surface = active as EngineSurface | null;
     const keys = typeof typed === "object" && !Array.isArray(typed) ? typed.keys : typed;
     if (!surface || !hasText(keys)) return null;
@@ -342,12 +343,12 @@ export function createInspectSession({
     const browser = surface.kind === "browser";
     const frame = typed?.frame;
     const field = await (Object.keys(criteria).length
-      ? engine.find(criteria, surface.name, frame).then((hits) => hits[0]?.password)
+      ? engine.find(criteria, surface.name, frame).then((hits) => (hits.length ? hits[0].password || null : undefined))
       : browser
         ? engine.execute(FOCUSED_PASSWORD, surface.name)
         : Promise.resolve(null)
-    ).catch(() => null);
-    if (!field) return null;
+    ).catch(() => undefined);
+    if (!field) return field;
     const url = browser ? await engine.execute("return location.href;", surface.name).catch(() => "") : `app:${surface.name}`;
     // The same field in another frame or tab is another field. Read without switching windows,
     // so the check can't move the step to another tab.
@@ -592,17 +593,21 @@ export function createInspectSession({
       current = null;
       noteStepSurface(step);
       // Looked up before the step runs: typing Enter can leave the page.
-      let variable = add && "type" in normalized ? await passwordVariable(normalized.type, tabOf(normalized)) : null;
+      const before = add && "type" in normalized ? await passwordVariable(normalized.type, tabOf(normalized)) : null;
+      let variable = before;
       const result = await engine.run(normalized);
+      const ran = result.status === "PASS" || result.status === "WARNING";
       // The runner waits for its field, so a password field can appear after that check: look again.
-      // ponytail: a field that appears and is gone again (typing Enter left the page) isn't caught.
-      if (add && !variable && "type" in normalized && (result.status === "PASS" || result.status === "WARNING"))
-        variable = await passwordVariable(normalized.type, tabOf(normalized)).catch(() => null);
+      if (add && !variable && "type" in normalized && ran)
+        variable = await passwordVariable(normalized.type, tabOf(normalized)).catch(() => undefined);
       noteStarted();
       noteStepSurface(step);
       // WARNING steps are kept on purpose: screenshot variation and recording staleness warn but still ran.
-      if (result.status !== "PASS" && result.status !== "WARNING")
-        refuse(`Couldn't run the step. ${sentence(result.description || "It failed")}`);
+      if (!ran) refuse(`Couldn't run the step. ${sentence(result.description || "It failed")}`);
+      // Found neither before nor after (it appeared and was gone, as when Enter left the page): it
+      // may have been a password field, so its keys aren't kept.
+      if (add && before === undefined && variable === undefined)
+        refuse("Couldn't check the field for a password, so the step ran but wasn't kept. Find the field with `tree`, then type into it.");
       const page = await pageAfter(step);
       if (!add) return { status: result.status, ...page };
       if (!variable) return { status: result.status, index: keep({ step, surface: active }, at), ...page };

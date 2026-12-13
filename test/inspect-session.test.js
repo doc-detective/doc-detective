@@ -371,6 +371,17 @@ describe("inspect session", function () {
     }
   });
 
+  it("doesn't keep typing into a field it found neither before nor after the step", async function () {
+    await session.open("http://a/");
+    assert.equal(
+      await fail({ op: "do", step: { type: { keys: "s3cret", elementId: "gone" } } }),
+      "Couldn't check the field for a password, so the step ran but wasn't kept. Find the field with `tree`, then type into it."
+    );
+    assert.doesNotMatch(JSON.stringify((await ok({ op: "steps" })).tests[0].steps), /s3cret/);
+    // A field it found, and found isn't a password field, is kept as typed.
+    assert.equal((await ok({ op: "do", step: { type: { keys: "Ada", elementTestId: "save" } } })).variables, undefined);
+  });
+
   it("names an app password field's variable the way record does", async function () {
     await ok({ op: "start", surface: { app: "calc.exe" } });
     await ok({ op: "do", step: { type: { keys: "one", elementId: "pin1" } } });

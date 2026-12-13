@@ -389,6 +389,7 @@ When the page opens a tab, send `tabs` to see it and `tab` to read it. These req
 | `query` with a `frame` that isn't a selector or a list of them | ``Couldn't run `query`: `frame` takes a selector or a list of them.`` |
 | `query` with a `frame` that `tree` can't match to an iframe, such as an `aria/` selector | ``Couldn't match `frame` `<selector>` to a frame in `tree`. Use the frame as `tree` shows it.`` |
 | A kept `do` of a `type` step whose `surface.tab` matches no open tab | ``Couldn't check the field for a password in the step's tab, so the step wasn't run.`` |
+| A kept `do` of a `type` step whose field isn't there before the step or after it | ``Couldn't check the field for a password, so the step ran but wasn't kept. Find the field with `tree`, then type into it.`` |
 
 To send a batch of requests from a file, put one request per line, without the `<`, and end with `save`. A batch can't read a `ref` from an earlier response, so give `do` steps locator fields such as `elementId`. Get each one from a `query` or `suggest` in an interactive session first. This `requests.jsonl` clicks the **Select** button in Character Map by its automation ID and saves the test:
 
