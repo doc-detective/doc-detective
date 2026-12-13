@@ -372,7 +372,7 @@ A success is `{"id": 1, "ok": true, "result": …}`. A failure is `{"id": 1, "ok
 
 `run`, `step`, `seek`, `breakpoints`, `edit`, `remove`, and a kept `do` or `start` need a test. With several tests, send `use` first. Running the test's own steps doesn't add them again. A step that fails stays the next step. Fix it with `edit` and send `step` to try it again, or `seek` past it.
 
-`surface` names a surface. Without it, `tree`, `query`, `screenshot`, `tabs`, and `tab` read the surface the last step used. Use `start` for app options that `--app` can't set, such as `args`.
+`surface` names a surface. Without it, a request uses the active surface, which the last step chose. A successful `tab` request also makes its browser active, without running a step. Use `start` for app options that `--app` can't set, such as `args`.
 
 With `--input` and no URL or `--app`, no page or app is open at first. Until a step opens one, `tree`, `query`, and `screenshot` fail with ``Couldn't find a surface: start one first.`` Send `step` to run the test's opening `goTo` or `startSurface` step.
 
@@ -387,6 +387,8 @@ When the page opens a tab, send `tabs` to see it and `tab` to read it. These req
 | `tabs` or `tab` on an app surface | ``Couldn't list tabs: `<surface>` isn't a browser.`` |
 | `query` with a `frame` that matches no iframe | ``Couldn't find frame `<selector>`.`` |
 | `query` with a `frame` that isn't a selector or a list of them | ``Couldn't run `query`: `frame` takes a selector or a list of them.`` |
+| `query` with a `frame` that `tree` can't match to an iframe, such as an `aria/` selector | ``Couldn't match `frame` `<selector>` to a frame in `tree`. Use the frame as `tree` shows it.`` |
+| A kept `do` of a `type` step whose `surface.tab` matches no open tab | ``Couldn't check the field for a password in the step's tab, so the step wasn't run.`` |
 
 To send a batch of requests from a file, put one request per line, without the `<`, and end with `save`. A batch can't read a `ref` from an earlier response, so give `do` steps locator fields such as `elementId`. Get each one from a `query` or `suggest` in an interactive session first. This `requests.jsonl` clicks the **Select** button in Character Map by its automation ID and saves the test:
 
