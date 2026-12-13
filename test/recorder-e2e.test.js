@@ -72,7 +72,8 @@ const PAGES = {
     <a id="open" href="/receipt.html?id=7#top" target="_blank">View receipt</a>
     <button id="done" onclick="out.textContent='Done'">Done</button><p id="out"></p>`,
   "/receipt.html": `<!doctype html><title>Receipt</title>
-    <button id="print" onclick="out.textContent='Printed'">Print</button><p id="out"></p>`,
+    <button id="print" onclick="out.textContent='Printed'">Print</button><p id="out"></p>
+    <p id="which"></p><script>which.textContent = "Receipt " + new URLSearchParams(location.search).get("id")</script>`,
   // `inspect --stdio` (ADR 01289): a same-origin iframe, a cross-origin one with a frame
   // of its own, and a link that opens a tab.
   "/shop.html": `<!doctype html><title>Shop</title>
@@ -636,11 +637,14 @@ describe("recorder end to end", function () {
     fs.rmSync(output, { force: true }); // A retry finds the first try's file.
     let runner;
     let failure;
+    // The tab the user closes, and whether the recording's poll has seen it gone.
+    let mine;
+    let closeSeen = false;
     const { clickIn, ready } = inTabs(() => runner);
     const act = async () => {
       const page = await runner.getWindowHandle();
       await ready(page);
-      const { context: mine } = await runner.browsingContextCreate({ type: "tab", background: true });
+      ({ context: mine } = await runner.browsingContextCreate({ type: "tab", background: true }));
       await runner.browsingContextNavigate({ context: mine, url: `${base}/receipt.html?id=1`, wait: "complete" });
       await ready(mine);
       await clickIn(mine, "#print");
@@ -650,9 +654,10 @@ describe("recorder end to end", function () {
       const opened = (await runner.getWindowHandles()).find((h) => h !== page && h !== mine);
       await ready(opened);
       // As the user closes the tab with its close button.
+      closeSeen = false;
       await runner.browsingContextClose({ context: mine });
-      // The recording sees the close at its next poll, before the next click.
-      await new Promise((resolve) => setTimeout(resolve, 500));
+      // The recording marks the close in the poll that finds the tab gone: wait for that poll, before the next click.
+      await runner.waitUntil(async () => closeSeen, { timeout: 10000 });
       await clickIn(opened, "#print");
       await runner.waitUntil(async () => (await runner.getWindowHandle()) === opened, { timeout: 10000 });
     };
@@ -662,6 +667,12 @@ describe("recorder end to end", function () {
         getRunner: async () => {
           const got = await getRunner({ headless: true });
           runner = got.runner;
+          // The recording's poll lists the tabs; one that no longer has the closed tab has marked its close.
+          runner.overwriteCommand("getWindowHandles", async (original) => {
+            const handles = await original();
+            if (mine && !handles.includes(mine)) closeSeen = true;
+            return handles;
+          });
           return got;
         },
         waitForStop: () => act().catch((error) => (failure = error)),
@@ -684,7 +695,8 @@ describe("recorder end to end", function () {
       { closeSurface: { browser: "chrome", tab: { url: `${base}/receipt.html`, index: 1 } } },
       { click: { elementId: "print", surface: receipt } },
     ]);
-    steps.push({ find: { elementText: "Printed", surface: receipt } });
+    // The tab left after the close is the receipt the page opened, `id=7`.
+    steps.push({ find: { elementText: "Printed", surface: receipt } }, { find: { elementText: "Receipt 7", surface: receipt } });
     fs.writeFileSync(output, JSON.stringify(spec));
     const result = await runTests({ input: output, logLevel: "error", output: dir });
     assert.equal(result.summary.specs.fail, 0, JSON.stringify(result.specs, null, 2));
@@ -940,9 +952,11 @@ describe("recorder end to end", function () {
       try {
         await start(runner, "/cross.html");
         await runner.execute("window.__ddRecorder.pick()");
-        // The pick reaches each frame by message.
-        await runner.pause(300);
         await inFrame(runner, ["#xo", "#inner"], async (frame) => {
+          // The pick reaches each frame by message.
+          const picking = () => frame.execute("return !!(window.__ddRecorder && window.__ddRecorder.picking);");
+          for (let tries = 0; tries < 100 && !(await picking()); tries++) await new Promise((resolve) => setTimeout(resolve, 100));
+          assert.equal(await picking(), true, "the inner frame never started picking");
           await (await frame.$("#pay")).click();
           // The pick click didn't reach the page; the next click does, and records.
           assert.equal(await (await frame.$("#out")).getText(), "");

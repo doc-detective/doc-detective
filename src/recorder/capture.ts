@@ -415,6 +415,10 @@ export function installRecorder(emit?: (event: any) => void, checked = false): v
       picking = true;
       down("pick");
     },
+    // Whether this document is picking: a frame starts once the top frame's message reaches it.
+    get picking() {
+      return picking;
+    },
     // The element an event's `ref` names, once; null after this page is gone.
     take(ref: string): Element | null {
       const el = targets.get(ref) || null;
