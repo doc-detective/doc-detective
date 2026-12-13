@@ -38,8 +38,13 @@ const BASE = {
   "src/limits.ts": "export const a = 1;\nexport const timeout = 30;\nexport const b = 2;\n",
   "src/whole.ts": "export const w = 1;\n",
   "src/sidecar.ts": "export const s = 1;\n",
+  "src/pinned.ts": "export const p = 1;\n",
   "manni.config.yaml": "collections:\n  - name: site\n    paths: [\"docs/**/*.md\"]\n    externalMetadata:\n      - file: ./citations.yaml\n        keys: [citations]\n",
-  "citations.yaml": "docs/sidecar.md:\n  citations:\n    - source: { file: src/sidecar.ts, lines: 1 }\n",
+  // The spec files cite an untouched source, so they run only when a change
+  // reaches them. An uncited spec runs on every change.
+  "citations.yaml":
+    "docs/sidecar.md:\n  citations:\n    - source: { file: src/sidecar.ts, lines: 1 }\n" +
+    ["plain", "with-before", "with-env"].map((id) => `docs/${id}.spec.json:\n  citations:\n    - source: { file: src/pinned.ts }\n`).join(""),
   "README.md": "readme\n",
   "config.json": JSON.stringify({ input: "docs", beforeAll: ["shared/setup.spec.json"], telemetry: { send: false }, autoUpdate: false }),
 };
@@ -188,7 +193,9 @@ const cases = {
   "reference-image"() {
     const dir = setup("reference-image");
     const shot = JSON.stringify({ specId: "shot", tests: [{ steps: [{ goTo: "http://localhost:8092" }, { screenshot: { path: "../shared/ref.png" } }] }] });
-    write(dir, { "docs/shot.spec.json": shot, "shared/ref.png": "old" });
+    // Pinned, so only the image change selects it.
+    const pin = "docs/shot.spec.json:\n  citations:\n    - source: { file: src/pinned.ts }\n";
+    write(dir, { "docs/shot.spec.json": shot, "shared/ref.png": "old", "citations.yaml": BASE["citations.yaml"] + pin });
     execFileSync("git", ["add", "."], { cwd: dir });
     execFileSync("git", ["commit", "-q", "-m", "add shot"], { cwd: dir });
     execFileSync("git", ["branch", "-q", "-f", "main"], { cwd: dir });
@@ -280,22 +287,23 @@ const cases = {
     check(same(ids(plan), ["plain", "docs/secret.md"]), `dry-run: planned ${ids(plan)}`);
     check(plan?.affected?.specs === 2 && plan?.affected?.runSpecs === 7, `dry-run: affected is ${JSON.stringify(plan?.affected)}`);
   },
-  // Specs that run commands from pages with no citation are listed, marked by
-  // whether this change touched them, and named in a warning with the fix.
+  // A spec whose page cites nothing runs on every change, even one that
+  // doesn't touch it. It's listed, marked by whether this change touched it,
+  // and named in a warning with the fix.
   uncited() {
     const dir = setup("uncited");
-    write(dir, { "docs/plain.spec.json": spec("plain", { description: "edited" }) });
+    write(dir, { "docs/loose.spec.json": spec("loose") });
+    execFileSync("git", ["add", "."], { cwd: dir });
+    execFileSync("git", ["commit", "-q", "-m", "add loose"], { cwd: dir });
+    execFileSync("git", ["branch", "-q", "-f", "main"], { cwd: dir });
+    write(dir, { "README.md": "edited\n" });
     const r = cli(dir, ["--changed", "main"]);
     check(r.status === 0, `uncited: exited ${r.status}: ${r.out}`);
-    const uncited = (r.results?.affected?.uncited ?? []).map((u) => [u.specId, u.page, u.changed]).sort();
-    const expected = [
-      ["plain", "docs/plain.spec.json", true],
-      ["with-before", "docs/with-before.spec.json", false],
-      ["with-env", "docs/with-env.spec.json", false],
-    ];
-    check(JSON.stringify(uncited) === JSON.stringify(expected), `uncited: listed ${JSON.stringify(uncited)}`);
+    check(same(ids(r.results), ["loose", "docs/secret.md"]), `uncited: ran ${ids(r.results)}`);
+    const uncited = (r.results?.affected?.uncited ?? []).map((u) => [u.specId, u.page, u.changed]);
+    check(JSON.stringify(uncited) === JSON.stringify([["loose", "docs/loose.spec.json", false]]), `uncited: listed ${JSON.stringify(uncited)}`);
     check(
-      /3 specs run commands or reach your app from pages that cite no source code, so `changed` can't tell when that code changes: docs\/plain\.spec\.json, docs\/with-before\.spec\.json, docs\/with-env\.spec\.json\. Cite the code each one exercises, for example with `manni cite add <page>:<line> <file>:<lines>`\./.test(r.out),
+      /1 spec runs commands or reaches your app from a page that cites no source code, so `changed` runs it on every change: docs\/loose\.spec\.json\. Cite the code each one exercises, for example with `manni cite add <page>:<line> <file>:<lines>`, so `changed` can skip it when that code didn't change\./.test(r.out),
       `uncited: no warning: ${r.out}`
     );
   },

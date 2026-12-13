@@ -1593,12 +1593,15 @@ function affectedSpecs(specs: any[], config: any, { configFiles = [] }: { config
   if (uncited.length > 0) {
     const pages = [...new Set(affected.uncited.map((u) => u.page))].sort();
     const shown = pages.slice(0, 5).join(", ") + (pages.length > 5 ? `, and ${pages.length - 5} more` : "");
-    const specsWord = uncited.length === 1 ? "1 spec runs commands or reaches your app from a page" : `${uncited.length} specs run commands or reach your app from pages`;
+    const specsWord =
+      uncited.length === 1
+        ? "1 spec runs commands or reaches your app from a page that cites no source code, so `changed` runs it"
+        : `${uncited.length} specs run commands or reach your app from pages that cite no source code, so \`changed\` runs them`;
     log(
       config,
       "warning",
-      `${specsWord} that cite no source code, so \`changed\` can't tell when that code changes: ${shown}. ` +
-        `Cite the code each one exercises, for example with \`${CITE_COMMAND}\`. See ${CITATIONS_DOCS}.`
+      `${specsWord} on every change: ${shown}. ` +
+        `Cite the code each one exercises, for example with \`${CITE_COMMAND}\`, so \`changed\` can skip it when that code didn't change. See ${CITATIONS_DOCS}.`
     );
   }
   // When every spec runs anyway, the encrypted pages need no warning.

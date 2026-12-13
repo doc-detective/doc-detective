@@ -71,9 +71,15 @@ Citation precision:
 * **G. Diff-hunk overlap with the citation's source lines** (chosen).
 * **H. manni's `classifyCitation`,** where only CHANGED or MISSING citations count.
 
+Uncited specs:
+
+* **I. Select an uncited spec only when a file it reads changed,** and warn that code changes
+  can't reach it.
+* **J. Always run an uncited spec** (chosen). Only a citation lets a spec be skipped.
+
 ## Decision Outcome
 
-Chosen options: **A**, **F**, and **G**.
+Chosen options: **A**, **F**, **G**, and **J**.
 
 **A** covers both links with data that already exists. References come from detection, and claims
 come from citations the author already pins for manni's drift check. **B** duplicates citations
@@ -91,6 +97,12 @@ but makes a bare `--related` a usage error that a Jest user hits first.
 **G** needs only `git diff` and no dependency on manni. **H** is more precise, because code that only
 moved doesn't trigger a run. But it adds an optional dependency and hashing rules to save a few
 minutes. It can replace G later behind the same interface.
+
+**J** skips a spec only when its citations say the change can't reach it. A spec with no citation
+gives no such evidence, so it runs. Under **I**, an uncited spec that drives your app is skipped by
+any code change. That's the silent under-selection the first driver rules out, softened only by a
+warning. J's cost is speed: `--changed` saves time only as pages gain citations. That pulls in the
+same direction as the rollout this feature aims at, where new tests carry citations.
 
 ### Behavior
 
@@ -136,8 +148,10 @@ minutes. It can replace G later behind the same interface.
    Paths that are URLs, or that are built from variables at run time, aren't tracked. Steps that
    reach them run when the spec runs for another reason.
 
-5. **Citations.** A spec is also affected when the page it tests carries a citation whose source is
-   affected. A source is affected when `source.file` is in the changed set. Its `source.lines` must also
+5. **Citations.** A spec whose pages carry no citation is always affected, so it runs on every
+   change. Only a citation lets a spec be skipped. A spec file with no page can carry citations in
+   a manni manifest keyed by its own path. A cited spec is also affected when its page carries a
+   citation whose source is affected. A source is affected when `source.file` is in the changed set. Its `source.lines` must also
    overlap one of that file's changed line ranges, unless there's nothing to compare. That covers a bare
    pin with no lines, a file from `related`, or a deleted file.
    * Citations are read where manni reads them: a page's frontmatter `citations` key, and sidecar
@@ -173,7 +187,8 @@ minutes. It can replace G later behind the same interface.
    all apply the same selection. A dry run reports the `affected` object, so a CI planning step can
    read `affected.specs` before choosing a shard count.
 
-10. **Point out the specs selection can't see.** A spec is *uncited* when its page carries no
+10. **Point out the specs that always run.** Uncited specs run on every change (behavior 5), and
+    citing them is how a run gets faster. A spec is reported as *uncited* when its page carries no
     citation, yet it runs a command (`runShell`, `runCode`, `startSurface`) or opens one of your
     app's URLs (`goTo`, `httpRequest`, `checkLink`). A URL is your app's when it's relative, on
     `localhost`, on the config's `origin`, or built from a variable. An `httpRequest` that takes
@@ -245,7 +260,7 @@ Those changes land in their own repos.
 | Auto-detected base not in the clone | stderr | ``Warning: couldn't find `origin/main` to compare against. Fetch it, for example with `fetch-depth: 0`, to run only affected specs. Running all specs.`` | per results |
 | git can't return the patch | stderr | ``Warning: Couldn't read the changed lines from git (spawnSync git ENOBUFS), so a citation matches any change to its file. More specs may run than the change needs.`` | per results |
 | Encrypted citation sources | stderr | ``Warning: 2 pages cite encrypted sources, so their specs always run.`` | per results |
-| Uncited specs | stderr | ``Warning: 2 specs run commands or reach your app from pages that cite no source code, so `changed` can't tell when that code changes: docs/install.md, docs/signup.md. Cite the code each one exercises, for example with `manni cite add <page>:<line> --source <file>:<lines>`. See https://docs.doc-detective.com/docs/ci/citations.`` Lists five pages, then `and N more`. | per results |
+| Uncited specs | stderr | ``Warning: 2 specs run commands or reach your app from pages that cite no source code, so `changed` runs them on every change: docs/install.md, docs/signup.md. Cite the code each one exercises, for example with `manni cite add <page>:<line> <file>:<lines>`, so `changed` can skip it when that code didn't change. See https://docs.doc-detective.com/docs/ci/citations.`` Lists five pages, then `and N more`. | per results |
 | A named ref, from the flag or config, doesn't resolve | stderr | ``Error: Couldn't start the run: `changed` is `nosuchref`, which isn't a commit, branch, or tag in this repository.`` | `2` |
 | Config `changed` or `related` malformed | stderr | The existing config-validation error. | `2` |
 
@@ -362,9 +377,11 @@ gains the optional `affected` object. No new exports.
 * Good: every uncertain case (no git, shallow clone, encrypted source, config or setup change) runs
   more, and says why.
 * Good: runs without `changed` or `related` are unchanged.
-* Bad: a procedure that depends on product code its page doesn't cite is never selected by a code
-  change. The docs must say plainly that change-based runs are a fast PR gate, not a replacement for
+* Good: an uncited spec is never skipped. A missing citation costs time, not coverage.
+* Bad: a cited procedure that also depends on code its page doesn't cite isn't selected when only
+  that code changes. The docs must say plainly that change-based runs are a fast PR gate, not a replacement for
   full runs on the default branch.
+* Bad: `--changed` saves time only as pages gain citations. A doc set with none runs every spec.
 * Bad: CI checkouts are shallow by default. Until a workflow fetches its base, `--changed` runs
   everything and warns.
 * Bad: selection is per page. A long page with one changed citation re-runs all its specs.
@@ -379,7 +396,8 @@ gains the optional `affected` object. No new exports.
   * Hunk parsing of `git diff -U0`, including renames, deletions, and pure-deletion hunks.
   * Line-range overlap against citation `lines`, in single-line and range forms.
   * Selection from a changed set over fake specs, for each dependency kind in Behavior 4, each
-    run-everything trigger, encrypted sources, and an empty result.
+    run-everything trigger, encrypted sources, and an empty result. An uncited spec runs on a
+    change that doesn't reach it, and a spec file cited through a manifest can skip.
 * Unit, `setConfig`: bare `--changed` and bare `--related` set `true`, a `--changed` value sets the
   string, and a `--related` value splits, trims, and drops empties.
 * Schema, `src/common/test/validate.test.js`: `changed` accepts `true`, `false`, and a ref, and
@@ -402,6 +420,7 @@ gains the optional `affected` object. No new exports.
   * a cited source, with lines that changed and lines that didn't;
   * a bare pin with no `lines`;
   * a sidecar-held citation;
+  * an uncited spec, which runs on a change that doesn't reach it;
   * an encrypted source, in every case;
   * the config file;
   * a setup spec;
@@ -476,3 +495,14 @@ Yes. This adds two config keys, two flags, an Action input pair, and a results o
 * Good: code that only moved doesn't trigger a run.
 * Bad: adds an optional dependency on `@hawkeyexl/manni`, plus its hashing and search rules.
 * Bad: classification reads git history per citation, which is slower on large doc sets.
+
+### I. Select an uncited spec only when its files changed
+
+* Good: `--changed` is fast from day one, with no citations.
+* Bad: a code change skips every uncited spec that drives your app, with only a warning.
+
+### J. Always run an uncited spec
+
+* Good: a missing citation never costs coverage.
+* Good: each citation an author adds makes runs faster, which rewards the rollout.
+* Bad: no speed-up until pages carry citations.

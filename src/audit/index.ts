@@ -70,8 +70,7 @@ export interface AuditReport {
   files: Array<{ path: string; fileType?: string; syntax: string; measured: boolean; items: Item[] }>;
   guidance: Guidance;
   // Specs that reach your app or run commands, and those of them whose pages
-  // cite no source code, which `--changed` can't select on a code change
-  // (ADR 01283).
+  // cite no source code, which `--changed` runs on every change (ADR 01283).
   citations?: { reaching: number; uncited: Uncited[] };
 }
 
@@ -185,7 +184,7 @@ export function renderText(report: AuditReport, { quiet = false } = {}): string 
     lines.push("", "Specs without citations:");
     for (const u of uncited) lines.push(`  ${u.page}  (${u.reaches.join(", ")})`);
     lines.push(
-      "To let `--changed` select a spec when the code it exercises changes, cite that code from its page:",
+      "`--changed` runs these on every change. To let it skip one when the code it exercises didn't change, cite that code from its page:",
       `  ${CITE_COMMAND}`,
       `More: ${CITATIONS_DOCS}`
     );

@@ -18,6 +18,13 @@ import {
 
 const root = path.resolve("/repo");
 const abs = (p) => path.join(root, p);
+// Pin spec files to an untouched source in a manni manifest, so they run only
+// when a change reaches them. An uncited spec always runs.
+const pinSpecs = (dir, ids) => {
+  fs.writeFileSync(path.join(dir, "pinned.ts"), "pinned\n");
+  fs.writeFileSync(path.join(dir, "manni.config.yaml"), "collections:\n  - name: specs\n    externalMetadata:\n      - file: citations.yaml\n        keys: [citations]\n");
+  fs.writeFileSync(path.join(dir, "citations.yaml"), ids.map((id) => `${id}.spec.json:\n  citations:\n    - source: { file: pinned.ts }\n`).join(""));
+};
 
 describe("affected: parseDiff (ADR 01283)", function () {
   it("reads new-side hunks per file", function () {
@@ -174,7 +181,8 @@ describe("affected: resolveBase (ADR 01283)", function () {
 describe("affected: selectAffected (ADR 01283)", function () {
   const spec = (id, deps = {}, phase) => ({ specId: id, _specFile: abs(`${id}.spec.json`), ...deps, ...(phase && { _phase: phase }), tests: [{}] });
   const run = (specs, changed, extra = {}) =>
-    selectAffected(specs, { changed: new Map(changed), configPaths: [], citationsFor: () => [], ...extra });
+    // Every page cites an untouched file, so selection rests on what changed.
+    selectAffected(specs, { changed: new Map(changed), configPaths: [], citationsFor: () => [{ file: abs("src/pinned.ts"), range: null }], ...extra });
 
   it("selects specs whose files changed, and keeps setup when any main spec runs", function () {
     const specs = [spec("a"), spec("b", { contentPath: abs("docs/b.md") }), spec("setup", {}, "beforeAll")];
@@ -388,6 +396,7 @@ describe("affected: runTests end to end (ADR 01283)", function () {
       "---\ncitations:\n  - source: { file: src/x.ts, lines: 2 }\n---\n# Cited\n\n<!-- test {\"testId\":\"cited-t\"} -->\n<!-- step {\"wait\":1} -->\n<!-- test end -->\n"
     );
     write("README.txt", "readme\n");
+    pinSpecs(dir, ["a", "b"]);
     git("add", ".");
     git("commit", "-q", "-m", "base");
     git("checkout", "-q", "-b", "work");
@@ -589,6 +598,7 @@ describe("affected: edge cases from review (ADR 01283)", function () {
       fs.writeFileSync(path.join(dir, "shared", "outer.spec.json"), spec("outer", [{ includeSteps: "inner.spec.json" }]));
       fs.writeFileSync(path.join(dir, "shared", "inner.spec.json"), spec("inner"));
       fs.writeFileSync(path.join(dir, "vars.env"), "A=1\n");
+      pinSpecs(dir, ["main", "other"]);
       git("add", ".");
       git("commit", "-q", "-m", "base");
     });
@@ -689,7 +699,7 @@ describe("affected: uncited specs in a run (ADR 01283)", function () {
       results.affected.uncited.map((u) => [u.specId, u.page, u.reaches, u.changed]).sort(),
       [["new", "new.spec.json", ["runShell"], true], ["old", "old.spec.json", ["runShell"], false]]
     );
-    assert.match(text, /2 specs run commands or reach your app from pages that cite no source code, so `changed` can't tell when that code changes: new\.spec\.json, old\.spec\.json\./);
+    assert.match(text, /2 specs run commands or reach your app from pages that cite no source code, so `changed` runs them on every change: new\.spec\.json, old\.spec\.json\. Cite the code each one exercises, for example with `manni cite add <page>:<line> <file>:<lines>`, so `changed` can skip it when that code didn't change\./);
     assert.match(text, /https:\/\/docs\.doc-detective\.com\/docs\/ci\/citations/);
   });
 });
@@ -824,6 +834,7 @@ describe("affected: second review round (ADR 01283)", function () {
       const spec = (id) => JSON.stringify({ specId: id, tests: [{ steps: [{ wait: 1 }] }] });
       fs.writeFileSync(path.join(dir, "a.spec.json"), spec("a"));
       fs.writeFileSync(path.join(dir, "b.spec.json"), spec("b"));
+      pinSpecs(dir, ["a", "b"]);
       const { runTests } = await import("../dist/core/index.js");
       process.chdir(dir);
       const plan = await runTests({ input: dir, related: ["a.spec.json"], dryRun: true, logLevel: "silent", telemetry: { send: false } });
@@ -908,5 +919,33 @@ describe("affected: fourth review round (ADR 01283)", function () {
   it("uncitedSpecs counts a localhost subdomain with a port as your app", function () {
     const specs = [{ specId: "s", contentPath: abs("p.md"), tests: [{ steps: [{ goTo: "http://app.localhost:3000/signup" }] }] }];
     assert.deepEqual(uncitedSpecs(specs, { citationsFor: () => [] }).map((u) => u.reaches), [["goTo"]]);
+  });
+});
+
+describe("affected: uncited specs always run (ADR 01283, behavior 5)", function () {
+  const citationsFor = (page) => (page === abs("cited.md") ? [{ file: abs("src/a.ts"), range: [1, 5] }] : []);
+  const specs = [
+    { specId: "cited", contentPath: abs("cited.md"), tests: [{ steps: [] }] },
+    { specId: "uncited", contentPath: abs("uncited.md"), tests: [{ steps: [] }] },
+  ];
+  const ids = (out) => out.specs.map((s) => s.specId);
+
+  it("runs an uncited spec even when the change reaches nothing it reads", function () {
+    const out = selectAffected(specs, { changed: new Map([[abs("src/other.ts"), null]]), configPaths: [], citationsFor });
+    assert.deepEqual(ids(out), ["uncited"]);
+    assert.equal(out.mainCount, 1);
+  });
+
+  it("reads a spec file's own citations, so a spec with no page can skip", function () {
+    const specs = [{ specId: "file", _specFile: abs("file.spec.json"), tests: [{ steps: [] }] }];
+    const pinned = (page) => (page === abs("file.spec.json") ? [{ file: abs("src/a.ts"), range: null }] : []);
+    const out = selectAffected(specs, { changed: new Map([[abs("src/other.ts"), null]]), configPaths: [], citationsFor: pinned });
+    assert.deepEqual(ids(out), []);
+    assert.deepEqual(uncitedSpecs([{ ...specs[0], tests: [{ steps: [{ runShell: "x" }] }] }], { citationsFor: pinned }), []);
+  });
+
+  it("skips a cited spec only when neither its citations nor its files changed", function () {
+    const out = selectAffected(specs, { changed: new Map([[abs("src/a.ts"), [[3, 3]]]]), configPaths: [], citationsFor });
+    assert.deepEqual(ids(out), ["cited", "uncited"]);
   });
 });

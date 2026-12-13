@@ -376,8 +376,10 @@ export function selectAffected(
   const changes = new Map([...changed].map(([file, ranges]) => [norm(file), ranges]));
   const hit = (file: string) => changes.has(norm(file));
   const main = specs.filter((spec) => !isSetup(spec));
+  // A spec file with no page can carry citations in a manni manifest, keyed
+  // by its own path.
   const pagesOf = (spec: any) =>
-    [...new Set([spec?.contentPath, ...(spec?.tests ?? []).map((t: any) => t?.contentPath)].filter((p) => typeof p === "string"))];
+    [...new Set([spec?.contentPath, ...(spec?.tests ?? []).map((t: any) => t?.contentPath), spec?._specFile].filter((p) => typeof p === "string"))];
   const cited = (citation: Citation) => {
     if ("encrypted" in citation) return true;
     if (!hit(citation.file)) return false;
@@ -407,8 +409,13 @@ export function selectAffected(
 
   // A citation selects every spec on its page. Mapping claim lines to test
   // spans would narrow this for long pages.
+  // A spec whose pages cite nothing can't be pinned to the code it exercises,
+  // so it always runs: only a citation earns a skip.
   const selected = new Set(
-    main.filter((spec) => specDependencies(spec).some(hit) || pagesOf(spec).some((page) => citationsFor(page).some(cited)))
+    main.filter((spec) => {
+      const citations = pagesOf(spec).flatMap((page) => citationsFor(page));
+      return citations.length === 0 || specDependencies(spec).some(hit) || citations.some(cited);
+    })
   );
   return {
     specs: selected.size === 0 ? [] : specs.filter((spec) => isSetup(spec) || selected.has(spec)),
@@ -469,7 +476,7 @@ export function uncitedSpecs(
     }
     if (reaches.size === 0) continue;
     const pages = [...new Set([spec?.contentPath, ...(spec?.tests ?? []).map((t: any) => t?.contentPath)].filter((p) => typeof p === "string"))];
-    if (pages.some((page) => citationsFor(page).length > 0)) continue;
+    if ([...pages, spec?._specFile].some((page) => typeof page === "string" && citationsFor(page).length > 0)) continue;
     const entry: Uncited = { specId: String(spec?.specId ?? ""), page: pages[0] ?? spec?._specFile ?? "", reaches: [...reaches] };
     if (changes) entry.changed = specDependencies(spec).some((file) => changes.has(norm(file)));
     out.push(entry);
