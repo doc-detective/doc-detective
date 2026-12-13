@@ -1,6 +1,6 @@
 {
   "name": "doc-detective-common",
-  "version": "5.16.0",
+  "version": "5.17.0-inspector-tabs-frames.1",
   "description": "Shared components for Doc Detective projects.",
   "type": "module",
   "files": [

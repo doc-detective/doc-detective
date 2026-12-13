@@ -1,3 +1,16 @@
+## [5.17.0-inspector-tabs-frames.1](https://github.com/doc-detective/doc-detective/compare/v5.16.0...v5.17.0-inspector-tabs-frames.1) (2026-12-13)
+
+### Features
+
+* **extension:** record in iframes and follow tabs the page opens ([b5397bc](https://github.com/doc-detective/doc-detective/commit/b5397bc08bf0263f99222d009f30ef22c151433e))
+* **inspect:** see tabs and iframes over --stdio ([b37632d](https://github.com/doc-detective/doc-detective/commit/b37632df30714531507679495a9d48c9153c8dde))
+* **recorder:** follow tabs the page opens, with `surface` ([0061777](https://github.com/doc-detective/doc-detective/commit/00617777bae24b902b226a602f0fe5e0ccf1ebc2))
+* **recorder:** record and pick inside iframes, with `frame` ([d2d9a12](https://github.com/doc-detective/doc-detective/commit/d2d9a12e68ba15711dee358dcd429719cacbf7ba))
+
+### Bug Fixes
+
+* **recorder:** don't offer `elementAria` inside a cross-origin frame ([7c2e2fe](https://github.com/doc-detective/doc-detective/commit/7c2e2fe227249be03f0874fe8d411c36b473a0fa))
+
 ## [5.16.0](https://github.com/doc-detective/doc-detective/compare/v5.15.0...v5.16.0) (2026-12-13)
 
 ### Features
