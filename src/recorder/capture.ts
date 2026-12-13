@@ -168,12 +168,13 @@ export function installRecorder(emit?: (event: any) => void, checked = false): v
   // events; the next click selects an element and emits a `pick` event.
   let picking = false;
   let overlay: HTMLElement | null = null;
+  // A password, card, or one-time-code field: its value is never kept, and typing in it becomes a variable.
+  const secret = (el: Element) =>
+    (el.tagName === "INPUT" && (el as HTMLInputElement).type === "password") ||
+    /\b(cc-(number|csc|exp\S*)|one-time-code|(current|new)-password)\b/.test(el.getAttribute("autocomplete") || "");
   const describe = (el: Element) => {
     const field = isTextField(el);
-    // Leave out the value of a password, card, or one-time-code field, which the pick would otherwise keep.
-    const password =
-      (el.tagName === "INPUT" && (el as HTMLInputElement).type === "password") ||
-      /\b(cc-(number|csc|exp\S*)|one-time-code|(current|new)-password)\b/.test(el.getAttribute("autocomplete") || "");
+    const password = secret(el);
     const attributes: Record<string, string> = {};
     for (const name of ["id", "name", "class", "data-testid", "aria-label", "role", "placeholder", "title", "alt", "href"]) {
       const value = el.getAttribute(name);
@@ -288,7 +289,7 @@ export function installRecorder(emit?: (event: any) => void, checked = false): v
   const onInput = (e: Event) => {
     const el: any = e.target;
     if (!e.isTrusted || !isTextField(el)) return;
-    const password = el.tagName === "INPUT" && el.type === "password";
+    const password = secret(el);
     const before = (prior.get(el) || "").length;
     // Input without a beforeinput (autofill) starts from the last value seen.
     prior.set(el, textOf(el));

@@ -18,7 +18,7 @@ const PAGES = {
     <form><button type="button" class="btn primary" data-testid="save" onclick="document.title='clicked'">Save draft</button>
     <button type="button" class="btn">Cancel</button><a href="https://example.com/docs">Docs</a></form>`,
   "/fields.html": `<!doctype html><title>Fields</title>
-    <input id="plain" value="hello"><input id="card" autocomplete="cc-number" value="4111111111111111">`,
+    <input id="plain" value="hello"><input id="card" autocomplete="cc-number" value="4111111111111111"><input id="cvc" name="cvc" autocomplete="cc-csc">`,
   "/roles.html": `<!doctype html><title>Roles</title>
     <div role="presentation"><span>Decorative wrapper</span></div>
     <div role="button">Pressable</div>`,
@@ -177,6 +177,23 @@ describe("recorder end to end", function () {
     assert.equal(plain.value, "hello");
     assert.equal(card.field, true);
     assert.ok(!("value" in card), "the card number leaked into the pick");
+  });
+
+  it("records typing in a card field as a variable, like a password", async function () {
+    const { runner, cleanup } = await getRunner({ headless: true });
+    const events = [];
+    try {
+      await runner.url(`${base}/fields.html`);
+      events.push(...(await drainPage(runner)));
+      await (await runner.$("#cvc")).click();
+      await runner.keys(["9", "8", "7"]);
+      events.push(...(await drainPage(runner)));
+    } finally {
+      await cleanup();
+    }
+    assert.ok(!JSON.stringify(events).includes("987"), "the card code leaked into the recording");
+    const typed = events.filter((e) => e.type === "input");
+    assert.ok(typed.length && typed.every((e) => e.password), "the card field wasn't recorded as a secret");
   });
 
   it("replaces a field's text, keeps keyboard focus, keeps address-bar visits, and records from document start", async function () {

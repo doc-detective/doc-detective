@@ -246,7 +246,7 @@ Each step finds its element the most stable way it can. In order, it uses `data-
 
 ## Password fields
 
-Doc Detective never records what you type in a password field, on a page or in an app. The step types an environment variable instead:
+Doc Detective never records what you type in a password field, on a page or in an app. On a page, that includes card number, card code, expiry, and one-time-code fields, which a page marks with `autocomplete`. The step types an environment variable instead:
 
 - The first password field types `$PASSWORD`.
 - Each later password field gets its own variable, named from the field's ID or name. For example, a field with the ID `confirmPassword` types `$CONFIRM_PASSWORD`. The same field always types the same variable.
