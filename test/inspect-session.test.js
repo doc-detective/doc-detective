@@ -871,9 +871,9 @@ describe("inspect session", function () {
         };
         await ok({ op: "tabs" });
         assert.equal(await fail({ op: "suggest", ref: "e1" }), "Couldn't find element `e1`: the screen changed. Call `tree` again.");
-        // Listing that fails after focus moved drops them too.
-        await ok({ op: "tree" });
+        // Listing that fails after focus moved drops them too: the refs are tab B's.
         active = 1;
+        await ok({ op: "tree" });
         engine.tabs = async () => {
           active = 0;
           throw new Error("Couldn't read the tab's title.");
