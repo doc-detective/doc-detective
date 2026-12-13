@@ -482,10 +482,17 @@ describe("recorder end to end", function () {
     let failure;
     // A trusted click in a tab's page over BiDi, as a user's would be, without moving the
     // session: only the recording decides which tab the session is in.
-    const value = async (context, fn) =>
-      (await runner.scriptCallFunction({ functionDeclaration: fn, target: { context }, awaitPromise: false })).result;
+    const value = async (context, fn, ...args) =>
+      (
+        await runner.scriptCallFunction({
+          functionDeclaration: fn,
+          target: { context },
+          awaitPromise: false,
+          arguments: args.map((v) => ({ type: "string", value: v })),
+        })
+      ).result;
     const clickIn = async (context, selector) => {
-      const { sharedId } = await value(context, `() => document.querySelector(${JSON.stringify(selector)})`);
+      const { sharedId } = await value(context, "(s) => document.querySelector(s)", selector);
       await runner.inputPerformActions({
         context,
         actions: [
