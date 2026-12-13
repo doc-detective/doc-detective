@@ -376,12 +376,12 @@ export async function createEngine(
     inTab: async (selector, surface, fn) => {
       const driver = driverFor(surface);
       const { resolveWindowTarget } = await import("../../core/tests/browserSurface.js");
-      const found = await resolveWindowTarget(driver, { kind: "browser", tab: selector }, { maxWaitMs: 0 });
-      if (!found.ok) throw new Error(`Couldn't find tab \`${typeof selector === "string" ? selector : JSON.stringify(selector)}\`.`);
+      // Read first: a URL or title matcher switches windows itself.
       const now = await driver.getWindowHandle();
-      if (found.handle === now) return fn();
-      await driver.switchToWindow(found.handle);
       try {
+        const found = await resolveWindowTarget(driver, { kind: "browser", tab: selector }, { maxWaitMs: 0 });
+        if (!found.ok) throw new Error(`Couldn't find tab \`${typeof selector === "string" ? selector : JSON.stringify(selector)}\`.`);
+        await driver.switchToWindow(found.handle);
         return await fn();
       } finally {
         await driver.switchToWindow(now);

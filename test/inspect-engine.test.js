@@ -171,7 +171,9 @@ describe("inspect engine", function () {
     seedWindowLead(runner, "A");
     assert.equal(await engine.inTab(-1, "chrome", () => runner.getTitle()), "Receipt");
     assert.equal(focus, "A");
-    assert.equal(await engine.inTab({ title: "Shop" }, "chrome", () => runner.getTitle()), "Shop");
+    // The title matcher switches windows to read each title, as the runner's does: focus still returns to Shop.
+    assert.equal(await engine.inTab({ title: "Receipt" }, "chrome", () => runner.getTitle()), "Receipt");
+    assert.equal(focus, "A");
     await assert.rejects(engine.inTab({ title: "Nope" }, "chrome", async () => assert.fail("ran without a tab")), /^Error: Couldn't find tab/);
     // A read that fails still puts focus back.
     await assert.rejects(engine.inTab(1, "chrome", async () => { throw new Error("read failed"); }), /read failed/);
