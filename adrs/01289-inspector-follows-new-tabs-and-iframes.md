@@ -19,7 +19,7 @@ The Inspector never produces either. Recording, picking, and `inspect --stdio` s
 - **A tab the page opens isn't followed.** The click that opens it is recorded. Everything the user then does in the new tab is lost (ADR 01270).
 - **`tree`, `query`, and `suggest` read the top document of the session's current tab.** Iframe content is missing from `tree`. No op lists or chooses a tab. After a `do` step that moves to another tab, later reads silently follow the runner's focus.
 
-Docs that walk a reader through an embedded checkout, a sign-in widget, or a "Open in new tab" link can't be recorded or inspected end to end.
+Some docs walk a reader through an embedded checkout, a sign-in widget, or an "Open in new tab" link. Those can't be recorded or inspected end to end.
 
 ## Decision Drivers
 
@@ -73,7 +73,7 @@ Changed ops:
 
 - **`tree`** descends into iframes. Nodes inside a frame carry `"frame"` with the same value a step would use. `depth` counts the iframe as one level.
 - **`query`** takes an optional `"frame"`, and then searches inside that frame only. Without it, it searches the top document, as now.
-- **`suggest`** returns locators and actions for an element inside a frame with that `frame` already set, and with the tab's `surface` when the tab isn't the first.
+- **`suggest`** returns locators and actions for an element inside a frame with that `frame` already set. When the tab isn't the first, they also carry the tab's `surface`.
 - **`do`** with a step that changes tab (its `surface.tab` resolves to another tab) also moves the inspected tab, so later reads follow the step. The reply adds `"tab":<index>`.
 - The `ready` line is unchanged.
 
@@ -119,17 +119,17 @@ No new CLI flags, config keys, or exit codes. The CLI ladder is unchanged: `doc-
 
 Recorded after implementation, 2026-12-13.
 
-- **Which tabs are followed.** The CLI follows every new tab that opens while it records, including one the user opens: each poll lists the window handles, and a handle can't say who opened it. The extension follows only a tab whose `openerTabId` is the recorded tab or a tab it already follows, through `chrome.tabs.onCreated`, with no permission beyond `tabs`. A tab opened from the browser's own UI isn't followed there.
-- **Tab-following and iframes need the BiDi channel.** Without it, the CLI records only the first tab and its top frame: draining another tab would mean switching the session to it every poll, and the polling fallback installs the capture in the top frame only.
-- **A run step with its own `surface`** (Try it, Run and add, run control) leaves the recorded steps' tab unknown, so the next recorded step names its tab, even when it's the tab before.
-- **`elementAria` inside a cross-origin frame.** The runner's `elementAria` find returns 0 elements there. The recorder never picks it there: the CLI's locator check promotes only a locator the runner's find matches exactly once in the event's frame, and a pick's and `suggest`'s counts are the runner's too. A step the CLI records or `suggest` gives inside a cross-origin frame therefore replays. The extension has no runner to check with, so the capture itself doesn't offer `elementAria` inside a cross-origin frame. An element there whose only name is its `aria-label` gets the next locator, often a CSS path.
+- **Which tabs are followed.** The CLI follows every new tab that opens while it records, including one the user opens. Each poll lists the window handles, and a handle can't say who opened it. The extension follows only a tab whose `openerTabId` is the recorded tab or a tab it already follows. It uses `chrome.tabs.onCreated`, with no permission beyond `tabs`. A tab opened from the browser's own UI isn't followed there.
+- **Tab-following and iframes need the BiDi channel.** Without it, the CLI records only the first tab and its top frame. Draining another tab would mean switching the session to it every poll. The polling fallback also installs the capture in the top frame only.
+- **A run step with its own `surface`** (Try it, Run and add, run control) leaves the recorded steps' tab unknown. So the next recorded step names its tab, even when it's the tab before.
+- **`elementAria` inside a cross-origin frame.** The runner's `elementAria` find returns 0 elements there. The recorder never picks it there. The CLI's locator check promotes only a locator the runner's find matches exactly once in the event's frame. A pick's and `suggest`'s counts are the runner's too. A step the CLI records or `suggest` gives inside a cross-origin frame therefore replays. The extension has no runner to check with, so the capture itself doesn't offer `elementAria` inside a cross-origin frame. An element there whose only name is its `aria-label` gets the next locator, often a CSS path.
 - **The element panel heading** names the innermost frame after the element, as `"Pay" button · in #checkout`. It doesn't name the tab.
 - **The extension's picks** run in the panel's active tab when that tab is recorded or followed, else in the recorded tab. The pick guard keeps only the pick from the tab it was asked of.
 - **The extension's frames.** Every frame runs the content script, and an iframe's capture hands its events to the top frame's, which adds `frame`. Only the top frame sends events to the background, so none is sent twice.
 
 ### Consequences
 
-- Good: embedded checkouts, sign-in widgets, and "open in new tab" flows can be recorded, picked, and inspected, and replay with the runner's existing `frame` and `surface`.
+- Good: embedded checkouts, sign-in widgets, and "open in new tab" flows can be recorded, picked, and inspected. They replay with the runner's existing `frame` and `surface`.
 - Good: an agent can see the same frames and tabs a person sees, through `tree`, `tabs`, and `tab`.
 - Bad: a frame whose element has no id, name, title, or stable `src` gets a CSS-path `frame`, which is fragile. The step's locator rating doesn't cover the `frame` itself.
 - Bad: following tabs adds a `getWindowHandles` call to each poll in the CLI.
