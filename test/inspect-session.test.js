@@ -749,10 +749,17 @@ describe("inspect session", function () {
         if (!doc) throw new Error(`Couldn't find frame \`${frame}\`.`);
         return doc();
       };
-      engine.find = async (criteria, surface, frame) => {
-        engine.calls.find.push([criteria, surface, frame]);
+      engine.find = async (criteria, surface, requested) => {
+        engine.calls.find.push([criteria, surface, requested]);
+        // `iframe#checkout` is another spelling of `#checkout`, as it is in a page, and so on.
+        const frame = JSON.parse(JSON.stringify(requested ?? null).replace(/iframe#(checkout|inner)/g, "#$1")) ?? undefined;
         if (frame !== undefined && !DOCS[JSON.stringify(frame)]) throw new Error("Couldn't find frame `#nope` inside `#checkout`.");
         // Bounds are the frame's own, as the runner's find reports them there.
+        if (/^(iframe)?#checkout$/.test(criteria.selector) && frame === undefined) return [{ x: 10, y: 100, width: 300, height: 200, role: "iframe" }];
+        if (criteria.selector === "iframe#inner" && frame === "#checkout") return [{ x: 3, y: 28, width: 100, height: 50, role: "iframe" }];
+        // A password field inside the frame only, and one on the page.
+        if (criteria.elementId === "pw" && frame === "#checkout") return [{ x: 0, y: 0, width: 40, height: 20, role: "input", password: { id: "pw", name: "pw" } }];
+        if (criteria.elementId === "pin" && frame === undefined) return [{ x: 0, y: 0, width: 40, height: 20, role: "input", password: { id: "pin", name: "pin" } }];
         if (criteria.elementId === "pay" && frame === "#checkout") return [{ x: 0, y: 0, width: 40, height: 20, role: "button" }];
         if (criteria.elementId === "ok" && JSON.stringify(frame) === '["#checkout","#inner"]') return [{ x: 1, y: 1, width: 10, height: 10, role: "button" }];
         if (criteria.elementId === "top" && frame === undefined) return [{ x: 0, y: 0, width: 50, height: 20, role: "button" }];
@@ -830,6 +837,10 @@ describe("inspect session", function () {
       assert.deepEqual(await rows({ elementId: "pay", frame: "#checkout" }), [["e3", "#checkout"]]);
       assert.deepEqual(engine.calls.find.at(-1), [{ elementId: "pay" }, "chrome", "#checkout"]);
       assert.deepEqual(await rows({ elementId: "ok", frame: ["#checkout", "#inner"] }), [["e5", ["#checkout", "#inner"]]]);
+      // A `frame` spelled other than the tree's finds the same iframe, so it returns the same rows.
+      assert.deepEqual(await rows({ elementId: "pay", frame: "iframe#checkout" }), [["e3", "#checkout"]]);
+      assert.deepEqual(engine.calls.find.at(-1), [{ elementId: "pay" }, "chrome", "iframe#checkout"]);
+      assert.deepEqual(await rows({ elementId: "ok", frame: ["iframe#checkout", "iframe#inner"] }), [["e5", ["#checkout", "#inner"]]]);
       assert.deepEqual(await rows({ elementId: "pay" }), []);
       assert.deepEqual(await rows({ elementId: "top" }), [["e1", undefined]]);
       assert.equal(await fail({ op: "query", elementId: "pay", frame: "#nope" }), "Couldn't find frame `#nope`.");

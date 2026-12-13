@@ -176,6 +176,22 @@ describe("inspect engine", function () {
     await assert.rejects(engine.pageSource("nope"), { message: "Couldn't find surface `nope`." });
   });
 
+  it("reads inside a frame without scrolling the page, whose bounds `tree` already read", async function () {
+    const { deps, runners } = fakeCore();
+    const engine = await createEngine({ headless: true }, deps);
+    await engine.openPage("http://localhost:8092/");
+    const [runner] = runners;
+    const scripts = [];
+    const switched = [];
+    const iframe = { getTagName: async () => "iframe" };
+    runner.$$ = async () => [iframe];
+    runner.switchToFrame = async (to) => switched.push(to);
+    runner.execute = async (script) => (scripts.push(script), "ran");
+    assert.equal(await engine.execute("return 1", "chrome", "#checkout"), "ran");
+    assert.deepEqual(scripts, ["return 1"]);
+    assert.deepEqual(switched, [iframe, null]);
+  });
+
   it("says when there's no surface to read", async function () {
     const { deps } = fakeCore();
     const engine = await createEngine({ headless: true }, deps);

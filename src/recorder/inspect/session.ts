@@ -114,6 +114,7 @@ const shown = (value: any) => (typeof value === "string" ? value : JSON.stringif
 const TAKES_SURFACE = new Set(["find", "click", "type", "upload", "screenshot", "dragAndDrop", "goTo"]);
 
 type Entry = { step: any; surface: EngineSurface | null; added?: boolean };
+type Frame = { x: number; y: number; path: string[]; box?: any };
 
 export function createInspectSession({
   engine,
@@ -137,8 +138,9 @@ export function createInspectSession({
   };
   const seen = new Set<string>();
   let active: EngineSurface | null = null;
-  // The latest tree, and where each frame's content starts on the page, by `frameKey`.
-  let current: { surface: EngineSurface; nodes: any[]; frames: Map<string, { x: number; y: number }> } | null = null;
+  // The latest tree, and each frame by `frameKey`: where its content starts on the page, its
+  // selectors, and its iframe's bounds on the page.
+  let current: { surface: EngineSurface; nodes: any[]; frames: Map<string, Frame> } | null = null;
   let shots: string | null = null;
   let shotCount = 0;
   let closed = false;
@@ -254,7 +256,7 @@ export function createInspectSession({
     const surface = surfaceNamed(name);
     if (surface.kind !== "browser" && !["windows", "mac", "android", "ios"].includes(surface.platform))
       refuse(`Couldn't read the element tree: the inspector doesn't read \`${surface.platform}\` apps.`);
-    const frames = new Map([["", { x: 0, y: 0 }]]);
+    const frames = new Map<string, Frame>([["", { x: 0, y: 0, path: [] }]]);
     const nodes =
       surface.kind === "browser"
         ? await readPage(surface.name, frames)
@@ -266,7 +268,7 @@ export function createInspectSession({
   // A page's tree with each iframe's document inside its iframe node (ADR 01289),
   // read through WebDriver, which crosses origins. Nodes inside a frame carry its
   // `frame`, with bounds on the page. Refs run in order over the whole tree.
-  const readPage = async (name: string, frames: Map<string, { x: number; y: number }>) => {
+  const readPage = async (name: string, frames: Map<string, Frame>) => {
     const nodes = await engine.execute(DESCRIBE, name);
     const into = async (list: any[], path: string[], at: { x: number; y: number }) => {
       for (const n of flatten(list) as any[]) {
@@ -279,7 +281,7 @@ export function createInspectSession({
         const inside = { x: at.x + n.offset.x, y: at.y + n.offset.y };
         delete n.inner;
         delete n.offset;
-        frames.set(frameKey(frameValue(frame)), inside);
+        frames.set(frameKey(frameValue(frame)), { ...inside, path: frame, box: n.bounds });
         // A frame that's gone, or can't run scripts yet, shows as an empty iframe.
         n.children = await engine.execute(DESCRIBE, name, frameValue(frame)).catch(() => []);
         await into(n.children, frame, inside);
@@ -330,6 +332,25 @@ export function createInspectSession({
     );
     const step = eventsToSteps(passwordEvents).at(-1);
     return step?.type ? String(step.type.keys).slice(1) : null;
+  };
+
+  // A `frame` spelled other than the tree's, such as `iframe#checkout` for `#checkout`: each
+  // level's iframe as the runner's find matches it in its parent, known by its bounds on the page.
+  // Unchanged when it matches no iframe in the tree.
+  const treeFrame = async (frame: any, surface: string, frames: Map<string, Frame>) => {
+    if (frame === undefined || frames.has(frameKey(frame))) return frame;
+    let parent = frames.get("")!;
+    for (const selector of [frame].flat()) {
+      const [hit] = await engine.find({ selector }, surface, parent.path.length ? frameValue(parent.path) : undefined).catch(() => []);
+      if (!hit) return frame;
+      const box = shift(hit, parent);
+      const inner = [...frames.values()].find(
+        (f) => f.path.length === parent.path.length + 1 && f.path.every((s, i) => i === parent.path.length || s === parent.path[i]) && sameBox(f.box, box)
+      );
+      if (!inner) return frame;
+      parent = inner;
+    }
+    return frameValue(parent.path);
   };
 
   const nodeFor = (ref: string) =>
@@ -408,7 +429,7 @@ export function createInspectSession({
       if (frame !== undefined && !(selector(frame) || (Array.isArray(frame) && frame.length && frame.every(selector))))
         refuse("Couldn't run `query`: `frame` takes a selector or a list of them.");
       const { surface, nodes, frames } = await readTree(request.surface);
-      const key = frameKey(frame);
+      const key = frameKey(await treeFrame(frame, surface.name, frames));
       const all: any[] = flatten(nodes).filter((n: any) => frameKey(n.frame) === key);
       // The runner's find on the live surface (ADR 01271), mapped back to
       // tree nodes by bounds, and role where bounds tie. A match that isn't
@@ -418,7 +439,6 @@ export function createInspectSession({
         throw error;
       });
       // Inside a frame, the find's bounds are the frame's; the tree's are the page's.
-      // ponytail: a `frame` spelled other than the tree's has no offset, so its hits count but return no rows.
       const at = frames.get(key);
       const rows = new Set<any>();
       for (const hit of at ? hits : []) {

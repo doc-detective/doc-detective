@@ -289,7 +289,7 @@ export async function createEngine(
     if (frame === undefined) return fn(driver);
     /* c8 ignore start - a frame needs real Chrome; test/recorder-e2e.test.js enters one. */
     const { enterFrames } = await import("../../core/tests/frames.js");
-    const entered = await enterFrames({ driver, frame, timeout: 0 });
+    const entered = await enterFrames({ driver, frame, timeout: 0, scroll: false });
     if (entered.error !== undefined) throw new Error(entered.error);
     try {
       return await fn(entered.scope);
