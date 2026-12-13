@@ -1173,6 +1173,32 @@ describe("inspect session", function () {
       }
     });
 
+    it("fails a suggestion when listing tabs fails, and drops refs when focus moved meanwhile", async function () {
+      const { driver, tabs } = engine;
+      try {
+        engine.driver = () => ({ getWindowHandle: async () => ["A", "B"][active] });
+        await ok({ op: "tree" });
+        // A failed listing can't say which tab the steps belong in: no suggestion without `surface`.
+        engine.tabs = async () => {
+          throw new Error("Couldn't read the tab's title.");
+        };
+        assert.equal(await fail({ op: "suggest", ref: "e1" }), "Couldn't read the tab's title.");
+        // Focus stayed, so refs still hold.
+        engine.tabs = tabs;
+        assert.equal((await ok({ op: "suggest", ref: "e1" })).locator.elementId, "top");
+        // A listing that fails after moving focus drops them.
+        engine.tabs = async () => {
+          active = 1;
+          throw new Error("Couldn't read the tab's title.");
+        };
+        assert.equal(await fail({ op: "suggest", ref: "e1" }), "Couldn't read the tab's title.");
+        engine.tabs = tabs;
+        assert.equal(await fail({ op: "suggest", ref: "e1" }), "Couldn't find element `e1`: the screen changed. Call `tree` again.");
+      } finally {
+        Object.assign(engine, { driver, tabs });
+      }
+    });
+
     it("leaves out the page when the tab a step moved to is gone, and reads tab and page from the same tab", async function () {
       const { tabs, currentTab } = engine;
       try {

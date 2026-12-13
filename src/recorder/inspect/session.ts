@@ -526,7 +526,8 @@ export function createInspectSession({
         const groups = actionsFor(element, locator, { surface: app ? "app" : "browser", url });
         // With more than one tab, steps name theirs as a recorded step does (ADR 01289): `0` for the
         // first, else by URL without query or hash, and its index when another tab's URL is the same.
-        const tabs = app ? [] : await engine.tabs(surface.name).catch(() => []);
+        // A listing that fails fails the suggestion: without it, steps can't name their tab.
+        const tabs = app ? [] : await engine.tabs(surface.name);
         const tab = tabs.length > 1 ? tabs.find((t) => t.active) : undefined;
         let value: any;
         if (tab) {
