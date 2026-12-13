@@ -240,7 +240,8 @@ export function installRecorder(emit?: (event: any) => void, checked = false): v
   const onMessage = (e: MessageEvent) => {
     const what = e.data && e.data[MSG];
     if (typeof what !== "string") return;
-    e.stopImmediatePropagation(); // The page's own listeners don't see the recorder's messages.
+    // Only messages with the recorder's key are hidden from the page's other listeners; the page's own pass.
+    e.stopImmediatePropagation();
     if (what === "pick" || what === "end") {
       if (!framed || e.source !== window.parent) return;
       if (what === "pick") picking = true;

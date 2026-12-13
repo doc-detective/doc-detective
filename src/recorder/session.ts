@@ -32,6 +32,7 @@ export async function preloadRecorder(
   context?: string | string[]
 ): Promise<boolean> {
   let channel = false;
+  // The live `tabs` array on purpose, not a copy: tabs record.ts pushes later are accepted too.
   const scope = typeof context === "string" ? [context] : context;
   try {
     if (!runner.scriptAddPreloadScript) return false;
