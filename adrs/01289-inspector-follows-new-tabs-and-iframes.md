@@ -84,6 +84,10 @@ Replies on failure:
 | `tab` matches no tab | `{"ok":false,"message":"Couldn't find tab \`<selector>\`. Send \`tabs\` to list them."}` |
 | `tab` or `tabs` on an app surface | `{"ok":false,"message":"Couldn't list tabs: \`<surface>\` isn't a browser."}` |
 | `query` with a `frame` that matches no iframe | `{"ok":false,"message":"Couldn't find frame \`<selector>\`."}` |
+| `tab` without a `tab` field | `{"ok":false,"message":"Couldn't run \`tab\`: give \`tab\`, a tab's index, name, \`url\`, or \`title\`."}` |
+| `query` with a `frame` that isn't a selector or a list of them | `{"ok":false,"message":"Couldn't run \`query\`: \`frame\` takes a selector or a list of them."}` |
+
+Each failure keeps the session open, and `inspect` still exits 0 when stdin ends, as for every other `--stdio` failure.
 
 ### Extension
 
@@ -110,6 +114,18 @@ No new CLI flags, config keys, or exit codes. The CLI ladder is unchanged: `doc-
   { "find": { "elementText": "Thanks for your order", "surface": { "browser": "chrome", "tab": { "url": "http://localhost:8092/receipt.html" } } } }
 ] }] }
 ```
+
+### What shipped beyond or differently from the text above
+
+Recorded after implementation, 2026-12-13.
+
+- **Which tabs are followed.** The CLI follows every new tab that opens while it records, including one the user opens: each poll lists the window handles, and a handle can't say who opened it. The extension follows only a tab whose `openerTabId` is the recorded tab or a tab it already follows, through `chrome.tabs.onCreated`, with no permission beyond `tabs`. A tab opened from the browser's own UI isn't followed there.
+- **Tab-following and iframes need the BiDi channel.** Without it, the CLI records only the first tab and its top frame: draining another tab would mean switching the session to it every poll, and the polling fallback installs the capture in the top frame only.
+- **A run step with its own `surface`** (Try it, Run and add, run control) leaves the recorded steps' tab unknown, so the next recorded step names its tab, even when it's the tab before.
+- **`elementAria` inside a cross-origin frame.** The runner's `elementAria` find returns 0 elements there. The recorder never picks it there: the CLI's locator check promotes only a locator the runner's find matches exactly once in the event's frame, and a pick's and `suggest`'s counts are the runner's too. A step the CLI records or `suggest` gives inside a cross-origin frame therefore replays. The extension has no runner to check with, so there a frame's capture keeps its own choice, which can be `elementAria` for an element whose only name is its `aria-label`. That step doesn't replay until it's changed to another locator.
+- **The element panel heading** names the innermost frame after the element, as `"Pay" button · in #checkout`. It doesn't name the tab.
+- **The extension's picks** run in the panel's active tab when that tab is recorded or followed, else in the recorded tab. The pick guard keeps only the pick from the tab it was asked of.
+- **The extension's frames.** Every frame runs the content script, and an iframe's capture hands its events to the top frame's, which adds `frame`. Only the top frame sends events to the background, so none is sent twice.
 
 ### Consequences
 
