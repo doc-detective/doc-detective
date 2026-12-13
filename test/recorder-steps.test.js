@@ -405,7 +405,7 @@ describe("recorder eventsToSteps", function () {
       );
     });
 
-    it("counts a tab's `index` over the tabs still open, as the runner does, after a tab closes", function () {
+    it("closes a tab that closed with `closeSurface` naming it, then counts later tabs over the ones still open", function () {
       const opens = (text) => ({ ...click({ elementText: text }), navigates: false });
       assert.deepEqual(
         eventsToSteps([
@@ -425,9 +425,18 @@ describe("recorder eventsToSteps", function () {
           { click: { elementText: "One" } },
           { click: { elementText: "Two" } },
           { click: { elementText: "Three" } },
+          // Named as it was before it closed, so replay closes the same tab.
+          { closeSurface: chrome({ url: "http://a/item", index: 1 }) },
           { click: { elementText: "Y", surface: chrome({ url: "http://a/item", index: 1 }) } },
           { click: { elementText: "Z", surface: chrome({ url: "http://a/item", index: 2 }) } },
         ]
+      );
+    });
+
+    it("names the tab of the first step after a `closeSurface`, even the tab it was in before", function () {
+      assert.deepEqual(
+        eventsToSteps([nav("http://a/"), t(nav("http://b/"), 1), t({ type: "close" }, 1), click({ elementText: "A" })]),
+        [{ goTo: "http://a/" }, { closeSurface: chrome({ url: "http://b/" }) }, { click: { elementText: "A", surface: chrome(0) } }]
       );
     });
 
@@ -440,7 +449,11 @@ describe("recorder eventsToSteps", function () {
           t({ type: "close" }, 1),
           t(click({ elementText: "Y" }), 2),
         ]),
-        [{ goTo: "http://a/" }, { click: { elementText: "Y", surface: chrome({ url: "http://a/item" }) } }]
+        [
+          { goTo: "http://a/" },
+          { closeSurface: chrome({ url: "http://a/item", index: 1 }) },
+          { click: { elementText: "Y", surface: chrome({ url: "http://a/item" }) } },
+        ]
       );
     });
 

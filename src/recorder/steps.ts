@@ -31,7 +31,7 @@ export type RecorderEvent = (
   // A step run from the Recorder window chose its own `surface` (ADR 01289),
   // so the next step names its tab even if it's the one before.
   | { type: "surface" }
-  // The event's `tab` closed: later steps count tabs, as the runner does, without it.
+  // The event's `tab` closed: a `closeSurface` step closes it, and later steps count tabs, as the runner does, without it.
   | { type: "close" }
 ) & {
   at?: number;
@@ -112,6 +112,10 @@ export function eventsToSteps(events: RecorderEvent[]): any[] {
   for (const event of events || []) {
     current = { tab: event.tab || 0, url: tabUrl[event.tab || 0] };
     if (event.type === "close") {
+      // Named as it was while open. Closing a tab that isn't open passes, so a tab a click closed replays too.
+      push({ closeSurface: true });
+      cause = null;
+      typing = null;
       closed.push(current.tab);
       delete tabUrl[current.tab];
     } else if (event.type === "navigate") {
@@ -190,8 +194,9 @@ export function eventsToSteps(events: RecorderEvent[]): any[] {
     if (step.type && step.type.keys?.length === 0) continue;
     kept.push(step);
     const at = tabOf.get(step);
-    if (!at || at.tab === inTab) continue;
-    inTab = at.tab;
+    // A `closeSurface` always names its tab, and the runner's focus after it is unknown.
+    if (!at || (at.tab === inTab && !step.closeSurface)) continue;
+    inTab = step.closeSurface ? -1 : at.tab;
     // A `goTo` with `newTab` opens its tab and makes it active.
     if (step.goTo?.newTab) continue;
     const bare = (url?: string) => url?.split(/[?#]/)[0];
@@ -199,6 +204,10 @@ export function eventsToSteps(events: RecorderEvent[]): any[] {
     // The runner takes the first tab whose URL contains this one, by substring: when another does, add the index.
     const shared = Object.entries(at.urls || {}).some(([t, u]) => Number(t) !== at.tab && url !== undefined && typeof u === "string" && u.includes(url));
     const tab = at.tab === 0 ? 0 : url === undefined ? at.index : shared ? { url, index: at.index } : { url };
+    if (step.closeSurface) {
+      step.closeSurface = { browser: "chrome", tab };
+      continue;
+    }
     const action = Object.keys(step).find((k) => k !== "description")!;
     // Only `goTo` is ever a bare string here.
     if (typeof step[action] === "string") step[action] = { url: step[action] };

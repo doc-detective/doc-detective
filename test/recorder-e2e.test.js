@@ -629,6 +629,71 @@ describe("recorder end to end", function () {
     assert.equal(result.summary.specs.pass, 1);
   });
 
+  // ADR 01289: a tab the user closes replays as a `closeSurface` naming it, so later tabs keep their places.
+  it("records closing a tab as `closeSurface`, and replays the saved spec", async function () {
+    const { runRecording } = await import("../dist/recorder/record.js");
+    const output = path.join(dir, "close-tab.spec.json");
+    fs.rmSync(output, { force: true }); // A retry finds the first try's file.
+    let runner;
+    let failure;
+    const { clickIn, ready } = inTabs(() => runner);
+    const act = async () => {
+      const page = await runner.getWindowHandle();
+      await ready(page);
+      const { context: mine } = await runner.browsingContextCreate({ type: "tab", background: true });
+      await runner.browsingContextNavigate({ context: mine, url: `${base}/receipt.html?id=1`, wait: "complete" });
+      await ready(mine);
+      await clickIn(mine, "#print");
+      await runner.waitUntil(async () => (await runner.getWindowHandle()) === mine, { timeout: 10000 });
+      await clickIn(page, "#open");
+      await runner.waitUntil(async () => (await runner.getWindowHandles()).length === 3, { timeout: 10000 });
+      const opened = (await runner.getWindowHandles()).find((h) => h !== page && h !== mine);
+      await ready(opened);
+      // As the user closes the tab with its close button.
+      await runner.browsingContextClose({ context: mine });
+      // The recording sees the close at its next poll, before the next click.
+      await new Promise((resolve) => setTimeout(resolve, 500));
+      await clickIn(opened, "#print");
+      await runner.waitUntil(async () => (await runner.getWindowHandle()) === opened, { timeout: 10000 });
+    };
+    const code = await runRecording(
+      { url: `${base}/opener.html`, output, yes: true, quiet: true },
+      {
+        getRunner: async () => {
+          const got = await getRunner({ headless: true });
+          runner = got.runner;
+          return got;
+        },
+        waitForStop: () => act().catch((error) => (failure = error)),
+        interactive: false,
+        log: () => {},
+        diag: () => {},
+        pollMs: 50,
+      }
+    );
+    if (failure) throw failure;
+    assert.equal(code, 0);
+    const spec = JSON.parse(fs.readFileSync(output, "utf8"));
+    const steps = spec.tests[0].steps;
+    const receipt = { browser: "chrome", tab: { url: `${base}/receipt.html` } };
+    assert.deepEqual(steps, [
+      { goTo: `${base}/opener.html` },
+      { goTo: { url: `${base}/receipt.html?id=1`, newTab: true } },
+      { click: { elementId: "print" } },
+      { click: { elementId: "open", surface: { browser: "chrome", tab: 0 } } },
+      { closeSurface: { browser: "chrome", tab: { url: `${base}/receipt.html`, index: 1 } } },
+      { click: { elementId: "print", surface: receipt } },
+    ]);
+    steps.push({ find: { elementText: "Printed", surface: receipt } });
+    fs.writeFileSync(output, JSON.stringify(spec));
+    const result = await runTests({ input: output, logLevel: "error", output: dir });
+    assert.equal(result.summary.specs.fail, 0, JSON.stringify(result.specs, null, 2));
+    assert.equal(result.summary.specs.pass, 1);
+    // The step closed a tab, rather than finding none to close.
+    const closing = result.specs[0].tests[0].contexts[0].steps.find((s) => s.closeSurface);
+    assert.equal(closing.outputs.closedCount, 1, JSON.stringify(closing));
+  });
+
   // ADR 01289: `inspect --stdio` sees into iframes, lists and switches tabs, and saves a spec that replays.
   it("inspects iframes and tabs over --stdio, and saves a spec that replays", async function () {
     const { runInspect } = await import("../dist/recorder/inspect/run.js");
