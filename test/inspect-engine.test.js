@@ -154,6 +154,30 @@ describe("inspect engine", function () {
     assert.equal(focus, "A");
   });
 
+  it("runs a read in the tab a `surface.tab` selector picks, then puts focus back", async function () {
+    const { deps, runners } = fakeCore();
+    const engine = await createEngine({ headless: true }, deps);
+    await engine.openPage("http://a/");
+    const pages = { A: ["Shop", "http://a/"], B: ["Receipt", "http://a/receipt"] };
+    let focus = "A";
+    const runner = Object.assign(runners[0], {
+      getWindowHandles: async () => ["A", "B"],
+      getWindowHandle: async () => focus,
+      switchToWindow: async (h) => (focus = h),
+      getTitle: async () => pages[focus][0],
+      getUrl: async () => pages[focus][1],
+    });
+    const { seedWindowLead } = await import("../dist/core/tests/browserSurface.js");
+    seedWindowLead(runner, "A");
+    assert.equal(await engine.inTab(-1, "chrome", () => runner.getTitle()), "Receipt");
+    assert.equal(focus, "A");
+    assert.equal(await engine.inTab({ title: "Shop" }, "chrome", () => runner.getTitle()), "Shop");
+    await assert.rejects(engine.inTab({ title: "Nope" }, "chrome", async () => assert.fail("ran without a tab")), /^Error: Couldn't find tab/);
+    // A read that fails still puts focus back.
+    await assert.rejects(engine.inTab(1, "chrome", async () => { throw new Error("read failed"); }), /read failed/);
+    assert.equal(focus, "A");
+  });
+
   it("still lists tabs, and lands on a known tab, when the focused one closes while listing", async function () {
     const { deps, runners } = fakeCore();
     const engine = await createEngine({ headless: true }, deps);

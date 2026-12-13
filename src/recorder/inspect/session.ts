@@ -299,22 +299,44 @@ export function createInspectSession({
     return s;
   };
 
-  // A step whose `surface` picks a tab moves the inspected tab there (ADR 01289): which one.
-  const tabMoved = async (step: any) => {
+  // The `surface.tab` selector a step picks its tab with, if any (ADR 01289).
+  const tabOf = (step: any) => {
     const target = (Object.values(step || {})[0] as any)?.surface;
-    if (active?.kind !== "browser" || !target || typeof target !== "object" || target.tab === undefined) return {};
-    const now = (await engine.tabs(active.name).catch(() => [])).find((t) => t.active);
-    return now ? { tab: now.tab } : {};
+    return active?.kind === "browser" && target && typeof target === "object" ? target.tab : undefined;
+  };
+
+  // The focused window, read without switching; undefined when it can't be read.
+  const focusedHandle = async (name: string) => {
+    try {
+      return await engine.driver(name).getWindowHandle();
+    } catch {
+      return undefined;
+    }
+  };
+
+  // Where a step left the page, and, when its `surface` picks a tab, which one (ADR 01289). Both
+  // come from the focused tab, without switching: when that tab is gone, neither is reported.
+  const pageAfter = async (step: any) => {
+    const page = await pageNow();
+    if (tabOf(step) === undefined) return page;
+    const tab = await engine.currentTab(active!.name).catch(() => undefined);
+    if (tab === -1) return {};
+    return tab === undefined ? page : { ...page, tab };
   };
 
   // A `type` step into a password field keeps a variable, not the password
   // (ADR 01272). Names come from record's own eventsToSteps, fed one
   // navigate and one password input per field typed into.
   const passwordEvents: RecorderEvent[] = [];
-  const passwordVariable = async (typed: any): Promise<string | null> => {
+  // A step whose `surface.tab` picks a tab is checked in that tab; one the check can't reach isn't safe to run.
+  const passwordVariable = async (typed: any, inTab?: any): Promise<string | null> => {
     const surface = active as EngineSurface | null;
     const keys = typeof typed === "object" && !Array.isArray(typed) ? typed.keys : typed;
     if (!surface || !hasText(keys)) return null;
+    if (inTab !== undefined)
+      return engine
+        .inTab(inTab, surface.name, () => passwordVariable(typed))
+        .catch(() => refuse("Couldn't check the field for a password in the step's tab, so the step wasn't run."));
     const criteria: any = {};
     for (const key of FIND_KEYS) if (typed?.[key] !== undefined) criteria[key] = typed[key];
     const browser = surface.kind === "browser";
@@ -453,6 +475,9 @@ export function createInspectSession({
         if (frame !== undefined && /^Couldn't find frame /.test(String(error?.message))) refuse(`Couldn't find frame \`${shown(frame)}\`.`);
         throw error;
       });
+      // The runner found the frame, but rows map to the tree's frames: one the identity check can't place has none.
+      if (!frames.has(key))
+        refuse(`Couldn't match \`frame\` \`${shown(frame)}\` to a frame in \`tree\`. Use the frame as \`tree\` shows it.`);
       // Inside a frame, the find's bounds are the frame's; the tree's are the page's.
       const at = frames.get(key);
       const rows = new Set<any>();
@@ -475,64 +500,70 @@ export function createInspectSession({
     suggest: async ({ ref }) => {
       const node = nodeFor(String(ref));
       const { surface, nodes } = current!;
-      const app = surface.kind === "app";
-      const element: any = app
-        ? { role: node.role, text: node.text || "", locators: appLocators(node, nodes) }
-        : {
-            tag: node.role,
-            text: node.text || "",
-            field: /^(input|textarea|select|textbox|searchbox|combobox)$/.test(node.role || ""),
-            locators: node.locators || [],
-            // Inside an iframe, its steps take `frame` (ADR 01289).
-            ...(node.frame !== undefined ? { frame: node.frame } : {}),
-          };
-      // Each count is what the runner's find matches now (ADR 01271), in the element's frame.
-      for (const l of element.locators) {
-        l.matches = (await engine.find(l.locator, surface.name, node.frame).catch(() => [])).length;
-      }
-      const { locator, locators } = suggestUses(element);
-      const url = app ? undefined : await engine.execute("return location.href;", surface.name);
-      const groups = actionsFor(element, locator, { surface: app ? "app" : "browser", url });
-      // With more than one tab, steps name theirs as a recorded step does (ADR 01289): `0` for the
-      // first, else by URL without query or hash, and its index when another tab's URL is the same.
-      const tabs = app ? [] : await engine.tabs(surface.name).catch(() => []);
-      const tab = tabs.length > 1 ? tabs.find((t) => t.active) : undefined;
-      let value: any;
-      if (tab) {
-        const named = surfaceValue(surface);
-        const bare = (url: string) => url.split(/[?#]/)[0];
-        const url = bare(tab.url);
-        // The runner matches a tab's URL by substring: add the index when another tab's URL contains this one.
-        const shared = tabs.some((t) => t.tab !== tab.tab && t.url.includes(url));
-        value = { ...(typeof named === "string" ? { browser: named } : named), tab: tab.tab === 0 ? 0 : shared ? { url, index: tab.tab } : { url } };
-        for (const a of groups.flatMap((g) => g.actions)) {
-          const [action] = a.step ? Object.keys(a.step) : [];
-          if (!TAKES_SURFACE.has(action)) continue;
-          // Shorthand forms take the object form, which has room for `surface`.
-          const short = typeof a.step[action] === "string" && ({ goTo: "url", screenshot: "path" } as any)[action];
-          const v = short ? { [short]: a.step[action] } : a.step[action];
-          if (v && typeof v === "object") a.step = { [action]: { ...v, surface: value } };
+      // Reads below must all see one tab: when focus moves meanwhile, refs are stale and the suggestion would mix tabs.
+      const before = surface.kind === "browser" ? await focusedHandle(surface.name) : undefined;
+      let failed = false;
+      try {
+        const app = surface.kind === "app";
+        const element: any = app
+          ? { role: node.role, text: node.text || "", locators: appLocators(node, nodes) }
+          : {
+              tag: node.role,
+              text: node.text || "",
+              field: /^(input|textarea|select|textbox|searchbox|combobox)$/.test(node.role || ""),
+              locators: node.locators || [],
+              // Inside an iframe, its steps take `frame` (ADR 01289).
+              ...(node.frame !== undefined ? { frame: node.frame } : {}),
+            };
+        // Each count is what the runner's find matches now (ADR 01271), in the element's frame.
+        for (const l of element.locators) {
+          l.matches = (await engine.find(l.locator, surface.name, node.frame).catch(() => [])).length;
+        }
+        const { locator, locators } = suggestUses(element);
+        const url = app ? undefined : await engine.execute("return location.href;", surface.name);
+        const groups = actionsFor(element, locator, { surface: app ? "app" : "browser", url });
+        // With more than one tab, steps name theirs as a recorded step does (ADR 01289): `0` for the
+        // first, else by URL without query or hash, and its index when another tab's URL is the same.
+        const tabs = app ? [] : await engine.tabs(surface.name).catch(() => []);
+        const tab = tabs.length > 1 ? tabs.find((t) => t.active) : undefined;
+        let value: any;
+        if (tab) {
+          const named = surfaceValue(surface);
+          const bare = (url: string) => url.split(/[?#]/)[0];
+          const url = bare(tab.url);
+          // The runner matches a tab's URL by substring: add the index when another tab's URL contains this one.
+          const shared = tabs.some((t) => t.tab !== tab.tab && t.url.includes(url));
+          value = { ...(typeof named === "string" ? { browser: named } : named), tab: tab.tab === 0 ? 0 : shared ? { url, index: tab.tab } : { url } };
+          for (const a of groups.flatMap((g) => g.actions)) {
+            const [action] = a.step ? Object.keys(a.step) : [];
+            if (!TAKES_SURFACE.has(action)) continue;
+            // Shorthand forms take the object form, which has room for `surface`.
+            const short = typeof a.step[action] === "string" && ({ goTo: "url", screenshot: "path" } as any)[action];
+            const v = short ? { [short]: a.step[action] } : a.step[action];
+            if (v && typeof v === "object") a.step = { [action]: { ...v, surface: value } };
+          }
+        }
+        const framed = (l: any) => l && ({ ...l, ...(node.frame !== undefined ? { frame: node.frame } : {}), ...(value ? { surface: value } : {}) });
+        return { locator: framed(locator), locators: locators.map((l: any) => ({ ...l, locator: framed(l.locator) })), groups };
+      } catch (error) {
+        failed = true;
+        throw error;
+      } finally {
+        if (surface.kind === "browser" && (await focusedHandle(surface.name)) !== before) {
+          current = null;
+          if (!failed) refuse(`Couldn't find element \`${ref}\`: the screen changed. Call \`tree\` again.`);
         }
       }
-      const framed = (l: any) => l && ({ ...l, ...(node.frame !== undefined ? { frame: node.frame } : {}), ...(value ? { surface: value } : {}) });
-      return { locator: framed(locator), locators: locators.map((l: any) => ({ ...l, locator: framed(l.locator) })), groups };
     },
     tabs: async ({ surface }) => {
       const { name } = browserNamed(surface);
       // Read without switching windows; listing lands elsewhere when the focused tab closes.
-      const focused = async () => {
-        try {
-          return await engine.driver(name).getWindowHandle();
-        } catch {
-          return undefined;
-        }
-      };
-      const before = await focused();
+      const before = await focusedHandle(name);
       try {
         return await engine.tabs(name);
       } finally {
         // Reads now see another page, even when listing failed: refs from before are stale.
-        if ((await focused()) !== before) current = null;
+        if ((await focusedHandle(name)) !== before) current = null;
       }
     },
     tab: async ({ tab, surface }) => {
@@ -561,14 +592,14 @@ export function createInspectSession({
       current = null;
       noteStepSurface(step);
       // Looked up before the step runs: typing Enter can leave the page.
-      const variable = add && "type" in normalized ? await passwordVariable(normalized.type) : null;
+      const variable = add && "type" in normalized ? await passwordVariable(normalized.type, tabOf(normalized)) : null;
       const result = await engine.run(normalized);
       noteStarted();
       noteStepSurface(step);
       // WARNING steps are kept on purpose: screenshot variation and recording staleness warn but still ran.
       if (result.status !== "PASS" && result.status !== "WARNING")
         refuse(`Couldn't run the step. ${sentence(result.description || "It failed")}`);
-      const page = { ...(await pageNow()), ...(await tabMoved(step)) };
+      const page = await pageAfter(step);
       if (!add) return { status: result.status, ...page };
       if (!variable) return { status: result.status, index: keep({ step, surface: active }, at), ...page };
       const value = step.type;

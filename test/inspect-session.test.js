@@ -764,6 +764,8 @@ describe("inspect session", function () {
         // A password field inside the frame only, and one on the page.
         if (criteria.elementId === "pw" && frame === "#checkout") return [{ x: 0, y: 0, width: 40, height: 20, role: "input", password: { id: "pw", name: "pw" } }];
         if (criteria.elementId === "pin" && frame === undefined) return [{ x: 0, y: 0, width: 40, height: 20, role: "input", password: { id: "pin", name: "pin" } }];
+        // A password field in the second tab only, on the page and in its frame.
+        if (criteria.elementId === "otp" && active === 1) return [{ x: 0, y: 0, width: 40, height: 20, role: "input", password: { id: "otp", name: "otp" } }];
         if (criteria.elementId === "pay" && frame === "#checkout") return [{ x: 0, y: 0, width: 40, height: 20, role: "button" }];
         if (criteria.elementId === "ok" && JSON.stringify(frame) === '["#checkout","#inner"]') return [{ x: 1, y: 1, width: 10, height: 10, role: "button" }];
         if (criteria.elementId === "top" && frame === undefined) return [{ x: 0, y: 0, width: 50, height: 20, role: "button" }];
@@ -780,6 +782,19 @@ describe("inspect session", function () {
         if (!TABS[tab]) return null;
         active = tab;
         return { tab, ...TABS[tab] };
+      };
+      engine.calls.inTab = [];
+      engine.inTab = async (selector, surface, fn) => {
+        engine.calls.inTab.push([selector, surface]);
+        const tab = typeof selector === "number" ? selector : TABS.findIndex((t) => t.title === selector?.title);
+        if (!TABS[tab]) throw new Error("Couldn't find tab.");
+        const was = active;
+        active = tab;
+        try {
+          return await fn();
+        } finally {
+          active = was;
+        }
       };
       const run = engine.run;
       // A step's `surface.tab` moves the runner's focus, as the runner's own steps do.
@@ -1051,6 +1066,86 @@ describe("inspect session", function () {
         engine.run = run;
       }
       assert.deepEqual(ranIn, [1]);
+    });
+
+    it("checks for a password field in the tab and frame a step's `surface.tab` picks", async function () {
+      const typed = (extra) => ok({ op: "do", step: { type: { keys: "123456", elementId: "otp", ...extra } } });
+      const second = { browser: "chrome", tab: 1 };
+      // From the first tab, into the second tab's password field, in its frame.
+      assert.deepEqual((await typed({ surface: second, frame: "#checkout" })).variables, ["PASSWORD"]);
+      assert.deepEqual(engine.calls.inTab, [[1, "chrome"]]);
+      assert.deepEqual(engine.calls.find.at(-1), [{ elementId: "otp" }, "chrome", "#checkout"]);
+      // Without `surface`, the check reads the tab reads use now, without switching.
+      assert.equal(active, 1);
+      assert.deepEqual((await typed({})).variables, ["OTP_PASSWORD"]);
+      assert.equal(engine.calls.inTab.length, 1);
+      // A tab the check can't find isn't safe: the step doesn't run.
+      const ran = engine.calls.run.length;
+      assert.equal(
+        await fail({ op: "do", step: { type: { keys: "123456", elementId: "otp", surface: { browser: "chrome", tab: { title: "Nope" } } } } }),
+        "Couldn't check the field for a password in the step's tab, so the step wasn't run."
+      );
+      assert.equal(engine.calls.run.length, ran);
+      const { output: file } = await ok({ op: "save" });
+      assert.ok(!fs.readFileSync(file, "utf8").includes("123456"));
+    });
+
+    it("refuses a `frame` it can't match to a frame in `tree`", async function () {
+      const { find } = engine;
+      try {
+        // The runner's find reads `aria/` selectors; the identity check doesn't.
+        engine.find = async (criteria, surface, frame) => find(criteria, surface, frame === "aria/Checkout" ? "#checkout" : frame);
+        assert.equal(
+          await fail({ op: "query", elementId: "pay", frame: "aria/Checkout" }),
+          "Couldn't match `frame` `aria/Checkout` to a frame in `tree`. Use the frame as `tree` shows it."
+        );
+      } finally {
+        engine.find = find;
+      }
+    });
+
+    it("refuses a suggestion when focus moves to another tab while it reads", async function () {
+      const { driver, tabs } = engine;
+      try {
+        engine.driver = () => ({ getWindowHandle: async () => ["A", "B"][active] });
+        await ok({ op: "tree" });
+        // Listing tabs lands focus elsewhere: the focused tab closed meanwhile.
+        engine.tabs = async (surface) => {
+          const list = await tabs(surface);
+          active = 1;
+          return list;
+        };
+        assert.equal(await fail({ op: "suggest", ref: "e1" }), "Couldn't find element `e1`: the screen changed. Call `tree` again.");
+        engine.tabs = tabs;
+        // Its refs are gone too.
+        assert.equal(await fail({ op: "suggest", ref: "e1" }), "Couldn't find element `e1`: the screen changed. Call `tree` again.");
+      } finally {
+        Object.assign(engine, { driver, tabs });
+      }
+    });
+
+    it("leaves out the page when the tab a step moved to is gone, and reads tab and page from the same tab", async function () {
+      const { tabs, currentTab } = engine;
+      try {
+        // Listing switches windows and lands elsewhere; the reply must not.
+        engine.tabs = async (surface) => {
+          const list = await tabs(surface);
+          active = 0;
+          return list.map((t) => ({ ...t, active: t.tab === 0 }));
+        };
+        const step = { find: { elementId: "top", surface: { browser: "chrome", tab: 1 } } };
+        assert.deepEqual(await ok({ op: "do", step, add: false }), {
+          status: "PASS",
+          url: "http://a/receipt.html?id=7#top",
+          title: "Receipt",
+          tab: 1,
+        });
+        // The tab closed: no index, and no page from before.
+        engine.currentTab = async () => -1;
+        assert.deepEqual(await ok({ op: "do", step, add: false }), { status: "PASS" });
+      } finally {
+        Object.assign(engine, { tabs, currentTab });
+      }
     });
 
     it("follows a step's `surface.tab`, and says which tab it's in", async function () {
