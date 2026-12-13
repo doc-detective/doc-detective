@@ -776,6 +776,24 @@ describe("recorder end to end", function () {
       assert.deepEqual(close.frame, ["#xo", "#inner"]);
     });
 
+    it("doesn't choose `elementAria` inside a cross-origin frame, even unchecked, as the extension records", async function () {
+      const { runner, cleanup } = await getRunner({ headless: true });
+      const raw = [];
+      try {
+        await start(runner, "/cross.html");
+        await inFrame(runner, ["#xo", "#inner"], async (frame) => {
+          await (await frame.$("button[aria-label=Close]")).click();
+        });
+        // The capture's own buffer, before the runner checks anything.
+        await runner.waitUntil(async () => (raw.push(...((await runner.execute("return window.__ddRecorder ? window.__ddRecorder.drain() : [];")) || [])), clicks(raw).length === 1), { timeout: 10000 });
+      } finally {
+        await cleanup();
+      }
+      const [close] = clicks(raw);
+      assert.deepEqual(close.frame, ["#xo", "#inner"]);
+      assert.ok(!("elementAria" in close.locator), JSON.stringify(close.locator));
+    });
+
     it("picks inside a frame, reports its `frame`, counts there, and then records again", async function () {
       const { runner, cleanup } = await getRunner({ headless: true });
       const events = [];

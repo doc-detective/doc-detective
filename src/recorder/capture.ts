@@ -131,7 +131,17 @@ export function installRecorder(emit?: (event: any) => void, checked = false): v
       else if (checked || !emit) found.push({ kind: "text", locator: { elementText: text }, matches: 0 });
     }
     const aria = el.getAttribute("aria-label");
-    if (aria) found.push({ kind: "aria", locator: { elementAria: aria }, matches: count(`[aria-label=${quote(aria)}]`) });
+    // ponytail: the runner's `elementAria` finds nothing inside a cross-origin frame, so it isn't
+    // offered there; drop this guard once the runner's find works across origins.
+    let crossOrigin = false;
+    for (let w: Window = window; w !== w.parent && !crossOrigin; w = w.parent) {
+      try {
+        void w.parent.document;
+      } catch {
+        crossOrigin = true;
+      }
+    }
+    if (aria && !crossOrigin) found.push({ kind: "aria", locator: { elementAria: aria }, matches: count(`[aria-label=${quote(aria)}]`) });
     const name = el.getAttribute("name");
     if (name) {
       const selector = `${tag}[name=${quote(name)}]`;
