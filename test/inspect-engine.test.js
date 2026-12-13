@@ -150,6 +150,31 @@ describe("inspect engine", function () {
     assert.equal(focus, "A");
   });
 
+  it("still lists tabs, and lands on a known tab, when the focused one closes while listing", async function () {
+    const { deps, runners } = fakeCore();
+    const engine = await createEngine({ headless: true }, deps);
+    await engine.openPage("http://a/");
+    const pages = { A: ["Shop", "http://a/"], B: ["Receipt", "http://a/receipt"] };
+    let focus = "B";
+    let closed = false;
+    const runner = Object.assign(runners[0], {
+      getWindowHandles: async () => ["A", "B"],
+      getWindowHandle: async () => focus,
+      switchToWindow: async (h) => {
+        if (closed && h === "B") throw new Error("no such window");
+        focus = h;
+        if (h === "B") closed = true; // B closes once it has been read.
+      },
+      getTitle: async () => pages[focus][0],
+      getUrl: async () => pages[focus][1],
+    });
+    const { seedWindowLead } = await import("../dist/core/tests/browserSurface.js");
+    seedWindowLead(runner, "A");
+    const listed = await engine.tabs("chrome");
+    assert.equal(listed.length, 2);
+    assert.equal(focus, "A");
+  });
+
   it("runs a step and turns a thrown error into a FAIL", async function () {
     const { deps } = fakeCore();
     const engine = await createEngine({ headless: true }, deps);

@@ -331,7 +331,8 @@ export async function createEngine(
           out.push({ tab, title: await driver.getTitle(), url: await driver.getUrl(), active: w.handle === now });
         }
       } finally {
-        await driver.switchToWindow(now);
+        // The tab that had focus may have closed meanwhile: land on the first tab, not wherever the loop ended.
+        await driver.switchToWindow(now).catch(() => (list[0] ? driver.switchToWindow(list[0].handle).catch(() => {}) : undefined));
       }
       return out;
     },
