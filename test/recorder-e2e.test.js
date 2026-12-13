@@ -637,9 +637,10 @@ describe("recorder end to end", function () {
     fs.rmSync(output, { force: true }); // A retry finds the first try's file.
     let runner;
     let failure;
-    // The tab the user closes, and whether the recording's poll has seen it gone.
+    // The tab the user closes, and whether the recording has marked its close.
     let mine;
     let closeSeen = false;
+    let goneLists = 0;
     const { clickIn, ready } = inTabs(() => runner);
     const act = async () => {
       const page = await runner.getWindowHandle();
@@ -655,6 +656,7 @@ describe("recorder end to end", function () {
       await ready(opened);
       // As the user closes the tab with its close button.
       closeSeen = false;
+      goneLists = 0;
       await runner.browsingContextClose({ context: mine });
       // The recording marks the close in the poll that finds the tab gone: wait for that poll, before the next click.
       await runner.waitUntil(async () => closeSeen, { timeout: 10000 });
@@ -667,10 +669,13 @@ describe("recorder end to end", function () {
         getRunner: async () => {
           const got = await getRunner({ headless: true });
           runner = got.runner;
-          // The recording's poll lists the tabs; one that no longer has the closed tab has marked its close.
+          // While recording, only the poll's tab follower and its closed-page check list tabs, and the
+          // check runs only after a follower in the same poll. Either way, by the second listing without
+          // the closed tab, a follower has seen it gone and marked its close, synchronously after its
+          // listing returns: `setImmediate` lets that finish first.
           runner.overwriteCommand("getWindowHandles", async (original) => {
             const handles = await original();
-            if (mine && !handles.includes(mine)) closeSeen = true;
+            if (mine && !handles.includes(mine) && ++goneLists === 2) setImmediate(() => (closeSeen = true));
             return handles;
           });
           return got;
