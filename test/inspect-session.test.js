@@ -1012,6 +1012,7 @@ describe("inspect session", function () {
       assert.deepEqual(step("click"), { click: { elementId: "top", surface } });
       assert.deepEqual(step("goTo"), { goTo: { url: "http://a/receipt.html?id=7#top", surface } });
       assert.deepEqual(step("screenshotPage"), { screenshot: { path: "page.png", surface } });
+      assert.deepEqual(step("runBrowserScript"), { runBrowserScript: { script: "return document.title;", surface } });
       assert.equal(step("wait").surface, undefined);
     });
 

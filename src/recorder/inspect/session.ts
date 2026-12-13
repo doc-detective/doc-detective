@@ -111,7 +111,7 @@ const shift = (b: any, at: { x: number; y: number }) => b && { ...b, x: Math.rou
 // A selector as the request sent it, for messages.
 const shown = (value: any) => (typeof value === "string" ? value : JSON.stringify(value));
 // Steps that take `surface`, so a suggested one can name its tab.
-const TAKES_SURFACE = new Set(["find", "click", "type", "upload", "screenshot", "dragAndDrop", "goTo"]);
+const TAKES_SURFACE = new Set(["find", "click", "type", "upload", "screenshot", "dragAndDrop", "goTo", "runBrowserScript"]);
 
 type Entry = { step: any; surface: EngineSurface | null; added?: boolean };
 type Frame = { x: number; y: number; path: string[] };
@@ -541,7 +541,7 @@ export function createInspectSession({
             const [action] = a.step ? Object.keys(a.step) : [];
             if (!TAKES_SURFACE.has(action)) continue;
             // Shorthand forms take the object form, which has room for `surface`.
-            const short = typeof a.step[action] === "string" && ({ goTo: "url", screenshot: "path" } as any)[action];
+            const short = typeof a.step[action] === "string" && ({ goTo: "url", screenshot: "path", runBrowserScript: "script" } as any)[action];
             const v = short ? { [short]: a.step[action] } : a.step[action];
             if (v && typeof v === "object") a.step = { [action]: { ...v, surface: value } };
           }
