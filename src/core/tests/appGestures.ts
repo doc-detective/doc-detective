@@ -213,9 +213,21 @@ function macScrollDeltas(
   }
 }
 
+// A gesture over the window that lands on an open on-screen keyboard is
+// swallowed by it, so the page never moves: hide the keyboard first, as a
+// user would scroll the page rather than the keyboard (ADR 01280).
+async function hideAndroidKeyboard(driver: any): Promise<void> {
+  try {
+    if (typeof driver.isKeyboardShown === "function" && (await driver.isKeyboardShown())) await driver.hideKeyboard();
+  } catch {
+    // A keyboard that won't report or hide leaves the gesture as it was.
+  }
+}
+
 export const APP_GESTURES: Record<string, AppGestureAdapter> = {
   android: {
     async swipe(driver, gesture) {
+      await hideAndroidKeyboard(driver);
       if (gesture.from && gesture.to) {
         const rect = await driver.getWindowRect();
         await performMovement({
@@ -227,11 +239,20 @@ export const APP_GESTURES: Record<string, AppGestureAdapter> = {
         });
         return;
       }
-      const area = await insetWindowArea(driver);
-      await driver.execute("mobile: swipeGesture", {
-        ...area,
-        direction: gesture.direction,
-        percent: gesture.distance ?? DEFAULT_SWIPE_DISTANCE,
+      // Centered on the surface, like iOS: swipeGesture starts at its area's
+      // edge, where a downward swipe hits app chrome such as Chrome's toolbar
+      // (ADR 01280).
+      const rect = await driver.getWindowRect();
+      const points = directionToPoints(
+        gesture.direction as SwipeDirection,
+        gesture.distance ?? DEFAULT_SWIPE_DISTANCE
+      );
+      await performMovement({
+        driver,
+        from: fractionsToPixels(rect, points.from),
+        to: fractionsToPixels(rect, points.to),
+        duration: gesture.duration,
+        pointerType: "touch",
       });
     },
     async longPress(driver, element, durationMs) {
@@ -259,16 +280,29 @@ export const APP_GESTURES: Record<string, AppGestureAdapter> = {
       await driver.execute("mobile: type", { text });
     },
     async scrollStep(driver) {
+      // No keyboard hiding here: closing it can also close transient UI the
+      // find is waiting on, such as Chrome's URL bar in edit mode.
       const area = await insetWindowArea(driver);
       // scrollGesture's direction is the CONTENT direction: scrolling "down"
       // views content further down (the finger moves up). Returns true while
       // the container can still scroll that way.
+      const source = async () => {
+        try {
+          return String(await driver.getPageSource());
+        } catch {
+          return null;
+        }
+      };
+      const before = await source();
       const canScrollMore = await driver.execute("mobile: scrollGesture", {
         ...area,
         direction: "down",
         percent: 0.7,
       });
-      return canScrollMore !== false;
+      if (canScrollMore !== false) return true;
+      // Web content (Chrome, WebViews) scrolls while the gesture reports
+      // false, so the end is where a swipe changes nothing (ADR 01280).
+      return before !== null && (await source()) !== before;
     },
   },
 

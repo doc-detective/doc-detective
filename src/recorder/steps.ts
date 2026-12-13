@@ -1,0 +1,165 @@
+// Turn raw recorder events into Doc Detective v3 steps (ADR 01288).
+//
+// Shared by the `record` CLI command and the browser extension. The extension
+// build serializes this function with `.toString()`, so it must stay
+// self-contained: no imports, no references to module-level helpers.
+
+export type Locator = Record<string, string>;
+
+// Every event may carry `at`, the page's Date.now() when it happened.
+export type RecorderEvent = (
+  // `direct`: the page wasn't opened from another page (address bar, reload,
+  // back/forward), so no recorded click or key caused it.
+  | { type: "navigate"; url: string; direct?: boolean }
+  | { type: "click"; locator: Locator }
+  // `before`: how many characters the field held before this edit. `field`:
+  // a password field's id and name, which name its variable (ADR 01272).
+  | {
+      type: "input";
+      locator: Locator;
+      value: string;
+      password?: boolean;
+      before?: number;
+      field?: { id?: string | null; name?: string | null };
+    }
+  // No locator: the key went to something other than a text field.
+  | { type: "key"; key: string; locator?: Locator }
+  // A drag on an app surface (ADR 01287): the finger's direction, and its
+  // travel as a fraction of the surface.
+  | { type: "swipe"; direction: string; distance: number; surface?: any }
+) & {
+  at?: number;
+  // On a click or Enter: whether its target navigates by itself (a link, a
+  // form submit). Set by the capture alongside `at`.
+  navigates?: boolean;
+  // Becomes the step's `description`.
+  note?: string;
+};
+
+export function eventsToSteps(events: RecorderEvent[]): any[] {
+  const SPECIAL: Record<string, string> = {
+    Enter: "$ENTER$",
+    Tab: "$TAB$",
+    Escape: "$ESCAPE$",
+  };
+  const steps: any[] = [];
+  // A navigate within this long of a click or an Enter that navigates, with
+  // nothing in between, is that interaction's result, so replay doesn't need
+  // its goTo.
+  const CAUSE_MS = 10000;
+  let seenNavigate = false;
+  // The click or Enter that may have caused the next navigate.
+  let cause: { at?: number; navigates?: boolean } | null = null;
+  // The open `type` step, the field it belongs to, and the keys that delete
+  // what the field held first, so later input into the same field replaces
+  // its value instead of adding a step.
+  let typing: { step: any; field: string; clear: string[] } | null = null;
+  // Password variables (ADR 01272): the first field types $PASSWORD, later
+  // ones a name from the field. A field is its locator on one page. Events
+  // before the first navigate share page "", which is one page: every page
+  // load records a navigate first.
+  let page = "";
+  const variables: Record<string, string> = {};
+  const taken: Record<string, boolean> = {};
+  const variableFor = (event: { locator: Locator; field?: { id?: string | null; name?: string | null } }) => {
+    const key = page + "\n" + JSON.stringify(event.locator);
+    if (variables[key]) return variables[key];
+    let base = "PASSWORD";
+    if (Object.keys(variables).length) {
+      const id = String(event.field?.id || "").replace(/^.*:id\//, "");
+      const words = (id && !/^\d+$/.test(id) ? id : String(event.field?.name || ""))
+        .replace(/([a-z0-9])([A-Z])/g, "$1_$2")
+        .replace(/[^A-Za-z0-9]+/g, "_")
+        .replace(/^_+|_+$/g, "")
+        .toUpperCase();
+      if (words) base = words.includes("PASSWORD") ? words : `${words}_PASSWORD`;
+      if (/^\d/.test(base)) base = `FIELD_${base}`;
+    }
+    let name = base;
+    for (let i = 2; taken[name]; i++) name = `${base}_${i}`;
+    taken[name] = true;
+    return (variables[key] = name);
+  };
+
+  for (const event of events || []) {
+    if (event.type === "navigate") {
+      page = event.url;
+      // Events with neither `navigates` nor `at` (lists recorded before
+      // either existed) keep the old rule: any click or Enter is a cause.
+      const canCause = cause && (cause.navigates || (cause.navigates == null && cause.at == null));
+      const caused =
+        canCause && !event.direct && (cause!.at == null || event.at == null || event.at - cause!.at <= CAUSE_MS);
+      if (!seenNavigate || !caused) steps.push({ goTo: event.url });
+      seenNavigate = true;
+      cause = null;
+      typing = null;
+    } else if (event.type === "click") {
+      const click = { click: { ...event.locator } };
+      steps.push(event.note ? { description: event.note, ...click } : click);
+      cause = event;
+      typing = null;
+    } else if (event.type === "input") {
+      const field = JSON.stringify(event.locator);
+      if (!typing || typing.field !== field) {
+        // `type` clicks the field, so the caret can land anywhere: one Delete
+        // and one Backspace per character empties it.
+        const n = event.before || 0;
+        const clear = [...Array(n).fill("$DELETE$"), ...Array(n).fill("$BACKSPACE$")];
+        typing = { step: { type: { ...event.locator } }, field, clear };
+        steps.push(typing.step);
+      }
+      // Typed text with a `$` goes in as separate entries, each `$` alone, so
+      // replay can't read `$HOME$` as a key or `$PATH` as a variable.
+      const text = event.password ? [`$${variableFor(event)}`] : event.value.split(/(\$)/).filter(Boolean);
+      const keys = [...typing.clear, ...text];
+      typing.step.type = { keys: keys.length === 1 ? keys[0] : keys, ...event.locator };
+      cause = null;
+    } else if (event.type === "key" && SPECIAL[event.key]) {
+      const token = SPECIAL[event.key];
+      if (typing && typing.field === JSON.stringify(event.locator)) {
+        typing.step.type.keys = [typing.step.type.keys, token].flat();
+      } else {
+        steps.push({ type: { keys: token, ...event.locator } });
+      }
+      // Enter can submit a form; Tab and Escape don't navigate.
+      cause = event.key === "Enter" ? event : null;
+      typing = null;
+    } else if (event.type === "swipe") {
+      const { direction, distance, surface } = event;
+      steps.push({ swipe: { direction, distance, ...(surface ? { surface } : {}) } });
+      cause = null;
+      typing = null;
+    }
+  }
+  // Input into an empty field that ended empty has nothing to replay.
+  return steps.filter((s) => !(s.type && s.type.keys?.length === 0));
+}
+
+/**
+ * The password variables a spec's `type` steps type, in first-use order
+ * (ADR 01272). Every name the recorder writes contains `PASSWORD`.
+ * Self-contained: the Recorder window gets it with `.toString()`.
+ */
+export function passwordVariables(spec: any): string[] {
+  const names: string[] = [];
+  for (const test of spec?.tests || [])
+    for (const step of test?.steps || [])
+      // `type` may be its keys alone: a string or an array.
+      for (const key of [].concat(
+        (step?.type && typeof step.type === "object" && !Array.isArray(step.type) ? step.type.keys : step?.type) ?? []
+      )) {
+        const m = typeof key === "string" ? /^\$([A-Z0-9_]*PASSWORD[A-Z0-9_]*)$/.exec(key) : null;
+        if (m && !names.includes(m[1])) names.push(m[1]);
+      }
+  return names;
+}
+
+/** What to tell the user about the variables the saved test types. Empty for none. */
+export function variablesNotice(names: string[]): string {
+  if (!names.length) return "";
+  const q = names.map((n) => "`" + n + "`");
+  const list = q.length < 3 ? q.join(" and ") : `${q.slice(0, -1).join(", ")}, and ${q[q.length - 1]}`;
+  return names.length === 1
+    ? `Set ${list} before you run the test. The recording kept no password, so its step types that variable. Set it in your shell or in the project's \`.env\` file.`
+    : `Set ${list} before you run the test. The recording kept no passwords, so their steps type those variables. Set them in your shell or in the project's \`.env\` file.`;
+}
