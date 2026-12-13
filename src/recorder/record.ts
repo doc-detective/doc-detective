@@ -371,7 +371,16 @@ async function recordPage(args: RecordArgv, output: string, deps: RecordDeps, op
     // Sent events are kept before the drain, so a failed drain can't lose them.
     // Each tab's events are checked in that tab, so the session moves to where the user acts.
     // While a step runs, events wait in `sent`: checking one would switch windows or frames under it.
-    const collect = async () => {
+    // Collecting and running a step take turns: a collection under way can switch windows or
+    // frames, so a run waits for it, and a collection waits for a run.
+    let turn: Promise<unknown> = Promise.resolve();
+    const inTurn = <T>(work: () => Promise<T>): Promise<T> => {
+      const mine = turn.then(work, work);
+      turn = mine.catch(() => {});
+      return mine;
+    };
+    const collect = () => inTurn(collectNow);
+    const collectNow = async () => {
       if (running) return;
       await followTabs();
       const batch = sent.splice(0);
@@ -406,8 +415,11 @@ async function recordPage(args: RecordArgv, output: string, deps: RecordDeps, op
         const why = first ? first.message : "It doesn't match the step schema.";
         return { ok: false, message: `Couldn't run the step: it isn't valid. ${why}`, reason: `It isn't valid. ${why}` };
       }
+      return inTurn(() => runNow(checked, getEnvironment));
+    };
+    const runNow = async (checked: any, getEnvironment: () => any): Promise<{ ok: boolean; message?: string; reason?: string }> => {
       // What the user did before the run stays recorded.
-      await collect().catch(() => {});
+      await collectNow().catch(() => {});
       muted = true;
       running = true;
       const from = Date.now();
@@ -433,7 +445,7 @@ async function recordPage(args: RecordArgv, output: string, deps: RecordDeps, op
           current = undefined;
           await focus(back).catch(() => {});
         }
-        await collect().catch(() => {});
+        await collectNow().catch(() => {});
         muted = false;
         // A step that chose its own `surface` leaves the recorded steps' tab unknown.
         if (Object.values(checked.object).some((v: any) => v && typeof v === "object" && "surface" in v)) take([{ type: "surface" }]);

@@ -1047,6 +1047,52 @@ describe("inspect command", function () {
         assert.equal(runner.calls.switched.at(-1), "tab2");
       });
 
+      it("waits for a collection already under way before running a step", async function () {
+        const runner = bidiRunner();
+        let resolveSaved;
+        const order = [];
+        const editor = fakeEditor({ saved: new Promise((r) => (resolveSaved = r)) });
+        const switchToWindow = runner.switchToWindow.bind(runner);
+        let slow = true;
+        runner.switchToWindow = async (handle) => {
+          if (handle === "tab2" && slow) {
+            slow = false;
+            order.push("switch:start");
+            await new Promise((r) => setTimeout(r, 80));
+            const result = await switchToWindow(handle);
+            order.push("switch:end");
+            return result;
+          }
+          return switchToWindow(handle);
+        };
+        const d = deps(runner, {
+          interactive: true,
+          waitForStop: () => new Promise(() => {}),
+          startEditor: async ({ run }) => {
+            setTimeout(async () => {
+              runner.open.add("tab2");
+              await tick();
+              // The poll loop starts checking this event in tab 2, slowly; the run starts meanwhile.
+              runner.bidi.send("tab2", clickOn("Print"));
+              await new Promise((r) => setTimeout(r, 20));
+              assert.deepEqual(await run({ click: "Go" }), { ok: true });
+              resolveSaved(SPEC);
+            }, 30);
+            return editor;
+          },
+        });
+        const getRunner = d.getRunner;
+        d.getRunner = async (o) => ({
+          ...(await getRunner(o)),
+          runStep: async () => {
+            order.push("run");
+            return { status: "PASS" };
+          },
+        });
+        await runRecording({ url: "http://a/", output: path.join(dir, "o.json") }, d);
+        assert.deepEqual(order, ["switch:start", "switch:end", "run"]);
+      });
+
       it("goes back to the first tab when the followed tab closes, and stops when the first tab closes", async function () {
         const runner = bidiRunner();
         let current;
