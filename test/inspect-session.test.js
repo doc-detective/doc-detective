@@ -97,6 +97,8 @@ function fakeEngine() {
       calls.screenshot.push([file, surface]);
       fs.writeFileSync(file, "png");
     },
+    tabs: async () => [{ tab: 0, title: "A", url: "http://a/", active: true }],
+    currentTab: async () => 0,
     close: async () => calls.closed++,
   };
 }
@@ -351,6 +353,35 @@ describe("inspect session", function () {
     assert.deepEqual(await ok({ op: "save" }), { output, steps: 7, added: 7, variables: ["PASSWORD", "CONFIRM_PASSWORD", "PIN_PASSWORD"] });
   });
 
+  it("keeps a variable for a password field that appears only while the step runs", async function () {
+    await session.open("http://a/");
+    const run = engine.run;
+    try {
+      // The runner waits for the field, which the page adds after the check before the step.
+      engine.run = async (step) => {
+        FOUND['{"elementId":"late"}'] = [{ ...SAVE, role: "input", password: { id: "late", name: "password" } }];
+        return run(step);
+      };
+      const reply = await ok({ op: "do", step: { type: { keys: "s3cret", elementId: "late" } } });
+      assert.deepEqual(reply.variables, ["PASSWORD"]);
+      assert.doesNotMatch(JSON.stringify((await ok({ op: "steps" })).tests[0].steps), /s3cret/);
+    } finally {
+      engine.run = run;
+      delete FOUND['{"elementId":"late"}'];
+    }
+  });
+
+  it("doesn't keep typing into a field it found neither before nor after the step", async function () {
+    await session.open("http://a/");
+    assert.equal(
+      await fail({ op: "do", step: { type: { keys: "s3cret", elementId: "gone" } } }),
+      "Couldn't check the field for a password, so the step ran but wasn't kept. Find the field with `tree`, then type into it."
+    );
+    assert.doesNotMatch(JSON.stringify((await ok({ op: "steps" })).tests[0].steps), /s3cret/);
+    // A field it found, and found isn't a password field, is kept as typed.
+    assert.equal((await ok({ op: "do", step: { type: { keys: "Ada", elementTestId: "save" } } })).variables, undefined);
+  });
+
   it("names an app password field's variable the way record does", async function () {
     await ok({ op: "start", surface: { app: "calc.exe" } });
     await ok({ op: "do", step: { type: { keys: "one", elementId: "pin1" } } });
@@ -432,7 +463,7 @@ describe("inspect session", function () {
   it("names the operations when the op is unknown", async function () {
     assert.equal(
       await fail({ op: "dance" }),
-      "Couldn't run `dance`: it isn't an operation. Use `start`, `tree`, `query`, `screenshot`, `suggest`, `do`, `use`, `run`, `step`, `seek`, `breakpoints`, `edit`, `remove`, `steps`, `save`, or `close`."
+      "Couldn't run `dance`: it isn't an operation. Use `start`, `tree`, `query`, `screenshot`, `suggest`, `do`, `tabs`, `tab`, `use`, `run`, `step`, `seek`, `breakpoints`, `edit`, `remove`, `steps`, `save`, or `close`."
     );
   });
 
@@ -709,6 +740,466 @@ describe("inspect session", function () {
         await ok({ op: "start", surface: { app: "calc" }, add: false });
         await ok({ op: "use", test: "b" });
         assert.deepEqual((await ok({ op: "steps" })).results, { 0: "pass" });
+      });
+    });
+  });
+
+  // ADR 01289: tabs and iframes over `--stdio`.
+  describe("tabs and frames", function () {
+    const node = (ref, role, id, bounds, extra = {}) => ({
+      ref, role, name: id, text: role === "iframe" ? null : id, id, testId: null, bounds, children: [],
+      locators: [{ kind: "id", locator: { elementId: id }, matches: 1 }], ...extra,
+    });
+    // Each document as describePage reads it: an iframe carries its `frame` selector and where its content starts.
+    const DOCS = {
+      undefined: () => [
+        node("e1", "button", "top", { x: 0, y: 0, width: 50, height: 20 }),
+        node("e2", "iframe", "checkout", { x: 10, y: 100, width: 300, height: 200 }, { inner: "#checkout", offset: { x: 12, y: 102 } }),
+        node("e3", "iframe", "gone", { x: 0, y: 400, width: 10, height: 10 }, { inner: "#gone", offset: { x: 0, y: 400 } }),
+      ],
+      '"#checkout"': () => [
+        node("e1", "button", "pay", { x: 0, y: 0, width: 40, height: 20 }),
+        node("e2", "iframe", "inner", { x: 3, y: 28, width: 100, height: 50 }, { inner: "#inner", offset: { x: 5, y: 30 } }),
+      ],
+      '["#checkout","#inner"]': () => [node("e1", "button", "ok", { x: 1, y: 1, width: 10, height: 10 })],
+    };
+    const TABS = [
+      { title: "Shop", url: "http://a/" },
+      { title: "Receipt", url: "http://a/receipt.html?id=7#top" },
+    ];
+    let active;
+    beforeEach(async function () {
+      active = 0;
+      engine.calls.tabs = [];
+      engine.execute = async (script, surface, frame, args) => {
+        engine.calls.execute.push([script, surface, frame]);
+        if (script.includes("document.title")) return [TABS[active].url, TABS[active].title];
+        if (script.includes("location.href")) return TABS[active].url;
+        // Whether two selectors find the same iframe: `iframe#checkout` is `#checkout`, as in a page.
+        // The selectors come as arguments, never inside the script.
+        if (script.includes("x === q(b)")) return args[0].replace(/^iframe#/, "#") === args[1];
+        const doc = DOCS[JSON.stringify(frame)];
+        if (!doc) throw new Error(`Couldn't find frame \`${frame}\`.`);
+        return doc();
+      };
+      engine.find = async (criteria, surface, requested) => {
+        engine.calls.find.push([criteria, surface, requested]);
+        // `iframe#checkout` is another spelling of `#checkout`, as it is in a page, and so on.
+        const frame = JSON.parse(JSON.stringify(requested ?? null).replace(/iframe#(checkout|inner)/g, "#$1")) ?? undefined;
+        if (frame !== undefined && !DOCS[JSON.stringify(frame)]) throw new Error("Couldn't find frame `#nope` inside `#checkout`.");
+        // Bounds are the frame's own, as the runner's find reports them there.
+        if (/^(iframe)?#checkout$/.test(criteria.selector) && frame === undefined) return [{ x: 10, y: 100, width: 300, height: 200, role: "iframe" }];
+        if (criteria.selector === "iframe#inner" && frame === "#checkout") return [{ x: 3, y: 28, width: 100, height: 50, role: "iframe" }];
+        // A password field inside the frame only, and one on the page.
+        if (criteria.elementId === "pw" && frame === "#checkout") return [{ x: 0, y: 0, width: 40, height: 20, role: "input", password: { id: "pw", name: "pw" } }];
+        if (criteria.elementId === "pin" && frame === undefined) return [{ x: 0, y: 0, width: 40, height: 20, role: "input", password: { id: "pin", name: "pin" } }];
+        // A password field in the second tab only, on the page and in its frame.
+        if (criteria.elementId === "otp" && active === 1) return [{ x: 0, y: 0, width: 40, height: 20, role: "input", password: { id: "otp", name: "otp" } }];
+        if (criteria.elementId === "pay" && frame === "#checkout") return [{ x: 0, y: 0, width: 40, height: 20, role: "button" }];
+        if (criteria.elementId === "ok" && JSON.stringify(frame) === '["#checkout","#inner"]') return [{ x: 1, y: 1, width: 10, height: 10, role: "button" }];
+        if (criteria.elementId === "top" && frame === undefined) return [{ x: 0, y: 0, width: 50, height: 20, role: "button" }];
+        return [];
+      };
+      engine.tabs = async (surface) => {
+        engine.calls.tabs.push(surface);
+        return TABS.map((t, tab) => ({ tab, ...t, active: tab === active }));
+      };
+      engine.currentTab = async () => active;
+      engine.tab = async (selector, surface) => {
+        engine.calls.tabs.push([selector, surface]);
+        const tab = typeof selector === "number" ? (selector < 0 ? TABS.length + selector : selector) : TABS.findIndex((t) => t.title === selector?.title);
+        if (!TABS[tab]) return null;
+        active = tab;
+        return { tab, ...TABS[tab] };
+      };
+      engine.calls.inTab = [];
+      engine.inTab = async (selector, surface, fn) => {
+        engine.calls.inTab.push([selector, surface]);
+        const tab = typeof selector === "number" ? selector : TABS.findIndex((t) => t.title === selector?.title);
+        if (!TABS[tab]) throw new Error("Couldn't find tab.");
+        const was = active;
+        active = tab;
+        try {
+          return await fn();
+        } finally {
+          active = was;
+        }
+      };
+      const run = engine.run;
+      // A step's `surface.tab` moves the runner's focus, as the runner's own steps do.
+      engine.run = async (step) => {
+        const tab = Object.values(step)[0]?.surface?.tab;
+        if (typeof tab === "number") active = tab;
+        return run(step);
+      };
+      await session.open("http://a/");
+    });
+
+    it("lists the browser's tabs, and makes one the tab reads use", async function () {
+      assert.deepEqual(await ok({ op: "tabs" }), [
+        { tab: 0, title: "Shop", url: "http://a/", active: true },
+        { tab: 1, title: "Receipt", url: "http://a/receipt.html?id=7#top", active: false },
+      ]);
+      await ok({ op: "tree" });
+      assert.deepEqual(await ok({ op: "tab", tab: -1 }), { tab: 1, title: "Receipt", url: "http://a/receipt.html?id=7#top" });
+      assert.deepEqual(engine.calls.tabs.at(-1), [-1, "chrome"]);
+      assert.equal(active, 1);
+      // The view changed, so refs are stale.
+      assert.equal(await fail({ op: "suggest", ref: "e1" }), "Couldn't find element `e1`: the screen changed. Call `tree` again.");
+      assert.deepEqual(await ok({ op: "tab", tab: { title: "Shop" }, surface: "chrome" }), { tab: 0, title: "Shop", url: "http://a/" });
+      // No step runs, and none is kept.
+      assert.equal(engine.calls.run.length, 0);
+      assert.deepEqual((await ok({ op: "steps" })).tests[0].steps, [{ goTo: "http://a/" }]);
+    });
+
+    it("drops refs when `tabs` leaves focus on another tab, and keeps them when it doesn't", async function () {
+      const { driver, tabs } = engine;
+      try {
+        engine.driver = () => ({ getWindowHandle: async () => ["A", "B"][active] });
+        await ok({ op: "tree" });
+        await ok({ op: "tabs" });
+        assert.equal((await ok({ op: "suggest", ref: "e1" })).locator !== undefined, true);
+        // The focused tab closed while listing, and focus landed on another.
+        active = 1;
+        engine.tabs = async (surface) => {
+          active = 0;
+          return tabs(surface);
+        };
+        await ok({ op: "tabs" });
+        assert.equal(await fail({ op: "suggest", ref: "e1" }), "Couldn't find element `e1`: the screen changed. Call `tree` again.");
+        // Listing that fails after focus moved drops them too.
+        await ok({ op: "tree" });
+        active = 1;
+        engine.tabs = async () => {
+          active = 0;
+          throw new Error("Couldn't read the tab's title.");
+        };
+        await fail({ op: "tabs" });
+        assert.equal(await fail({ op: "suggest", ref: "e1" }), "Couldn't find element `e1`: the screen changed. Call `tree` again.");
+      } finally {
+        Object.assign(engine, { driver, tabs });
+      }
+    });
+
+    it("names the selector it couldn't match, and refuses tabs on an app", async function () {
+      await ok({ op: "tree" });
+      assert.equal(await fail({ op: "tab", tab: 7 }), "Couldn't find tab `7`. Send `tabs` to list them.");
+      // Still on the same tab, so its refs still hold.
+      assert.equal((await ok({ op: "suggest", ref: "e1" })).locator.elementId, "top");
+      assert.equal(await fail({ op: "tab", tab: { title: "Nope" } }), 'Couldn\'t find tab `{"title":"Nope"}`. Send `tabs` to list them.');
+      assert.equal(await fail({ op: "tab" }), "Couldn't run `tab`: give `tab`, a tab's index, name, `url`, or `title`.");
+      await ok({ op: "start", surface: { app: "calc.exe" } });
+      assert.equal(await fail({ op: "tabs" }), "Couldn't list tabs: `calc` isn't a browser.");
+      assert.equal(await fail({ op: "tab", tab: 0 }), "Couldn't list tabs: `calc` isn't a browser.");
+      assert.deepEqual((await ok({ op: "tabs", surface: "chrome" })).length, 2);
+    });
+
+    it("reads iframes into the tree, each node with its `frame`, bounds on the page, and refs in order", async function () {
+      const tree = await ok({ op: "tree" });
+      const brief = (n) => [n.ref, n.id, n.frame, n.bounds.x, n.bounds.y, n.children.map(brief)];
+      assert.deepEqual(tree.map(brief), [
+        ["e1", "top", undefined, 0, 0, []],
+        ["e2", "checkout", undefined, 10, 100, [
+          ["e3", "pay", "#checkout", 12, 102, []],
+          ["e4", "inner", "#checkout", 15, 130, [["e5", "ok", ["#checkout", "#inner"], 18, 133, []]]],
+        ]],
+        // A frame it can't read shows as an empty iframe.
+        ["e6", "gone", undefined, 0, 400, []],
+      ]);
+      assert.equal(tree[1].inner, undefined);
+      assert.equal(tree[1].offset, undefined);
+      assert.deepEqual(engine.calls.execute.slice(-3).map((c) => c[2]), ["#checkout", ["#checkout", "#inner"], "#gone"]);
+      // An iframe is one level.
+      assert.deepEqual((await ok({ op: "tree", depth: 2 }))[1].children.map((n) => n.children), [[], []]);
+    });
+
+    it("tells sibling iframes with the same bounds apart by which iframe a `frame` finds", async function () {
+      const box = { x: 0, y: 0, width: 100, height: 50 };
+      const button = { x: 1, y: 1, width: 5, height: 5 };
+      const docs = {
+        undefined: () => [
+          node("e1", "iframe", "one", box, { inner: "#one", offset: { x: 0, y: 0 } }),
+          node("e2", "iframe", "two", box, { inner: "#two", offset: { x: 0, y: 0 } }),
+        ],
+        '"#one"': () => [node("e1", "button", "a", button)],
+        '"#two"': () => [node("e1", "button", "b", button)],
+      };
+      const { execute, find } = engine;
+      try {
+        // The page read (`return (describePage)();`) sees these documents; other scripts run as before.
+        engine.execute = async (script, surface, frame, args) => {
+          const doc = docs[JSON.stringify(frame)];
+          return doc && script.endsWith(")();") ? doc() : execute(script, surface, frame, args);
+        };
+        engine.find = async (criteria, surface, frame) => {
+          // Both iframes take the same rectangle.
+          if (criteria.selector) return [{ ...box, role: "iframe" }];
+          if (criteria.elementId === "b" && frame === "iframe#two") return [{ ...button, role: "button" }];
+          return [];
+        };
+        const rows = (await ok({ op: "query", elementId: "b", frame: "iframe#two" })).map((m) => [m.element.id, m.element.frame]);
+        assert.deepEqual(rows, [["b", "#two"]]);
+      } finally {
+        Object.assign(engine, { execute, find });
+      }
+    });
+
+    it("queries inside a `frame` only, and names a frame it can't find as it was sent", async function () {
+      const rows = async (request) => (await ok({ op: "query", ...request })).map((m) => [m.ref, m.element.frame]);
+      assert.deepEqual(await rows({ elementId: "pay", frame: "#checkout" }), [["e3", "#checkout"]]);
+      assert.deepEqual(engine.calls.find.at(-1), [{ elementId: "pay" }, "chrome", "#checkout"]);
+      assert.deepEqual(await rows({ elementId: "ok", frame: ["#checkout", "#inner"] }), [["e5", ["#checkout", "#inner"]]]);
+      // A `frame` spelled other than the tree's finds the same iframe, so it returns the same rows.
+      assert.deepEqual(await rows({ elementId: "pay", frame: "iframe#checkout" }), [["e3", "#checkout"]]);
+      assert.deepEqual(engine.calls.find.at(-1), [{ elementId: "pay" }, "chrome", "iframe#checkout"]);
+      assert.deepEqual(await rows({ elementId: "ok", frame: ["iframe#checkout", "iframe#inner"] }), [["e5", ["#checkout", "#inner"]]]);
+      assert.deepEqual(await rows({ elementId: "pay" }), []);
+      assert.deepEqual(await rows({ elementId: "top" }), [["e1", undefined]]);
+      assert.equal(await fail({ op: "query", elementId: "pay", frame: "#nope" }), "Couldn't find frame `#nope`.");
+      assert.equal(await fail({ op: "query", elementId: "pay", frame: ["#checkout", "#nope"] }), 'Couldn\'t find frame `["#checkout","#nope"]`.');
+      assert.equal(await fail({ op: "query", elementId: "pay", frame: 3 }), "Couldn't run `query`: `frame` takes a selector or a list of them.");
+    });
+
+    it("resolves a relative XPath `frame` to the tree's iframe, as the runner reads it", async function () {
+      const relative = ".//iframe[@id='checkout']";
+      const checkout = { id: "checkout" };
+      // A page's lookups: `querySelector` throws on XPath, as a browser's does; `evaluate` finds it from `document`.
+      const document = {
+        querySelector: (s) => {
+          if (/^\.\.?\//.test(s)) throw new SyntaxError(`'${s}' is not a valid selector.`);
+          return s === "#checkout" ? checkout : null;
+        },
+        evaluate: (s, from) => ({ singleNodeValue: s === relative && from === document ? checkout : null }),
+      };
+      const { execute, find } = engine;
+      try {
+        // The identity script runs as written, against that page.
+        engine.execute = async (script, surface, frame, args) => {
+          if (!script.includes("x === q(b)")) return execute(script, surface, frame, args);
+          engine.calls.execute.push([script, surface, frame]);
+          return new Function("document", `return (function () { ${script} }).apply(null, arguments[1]);`)(document, args);
+        };
+        engine.find = async (criteria, surface, frame) => find(criteria, surface, frame === relative ? "#checkout" : frame);
+        assert.deepEqual((await ok({ op: "query", elementId: "pay", frame: relative })).map((m) => [m.ref, m.element.frame]), [["e3", "#checkout"]]);
+      } finally {
+        Object.assign(engine, { execute, find });
+      }
+    });
+
+    it("suggests locators and steps with the element's `frame`, and the tab's `surface` when there are tabs", async function () {
+      await ok({ op: "tree" });
+      let { locator, locators, groups } = await ok({ op: "suggest", ref: "e5" });
+      const frame = ["#checkout", "#inner"];
+      // With more than one tab, even the first is named, so a step can't replay in another.
+      const first = { browser: "chrome", tab: 0 };
+      assert.deepEqual(locator, { elementId: "ok", frame, surface: first });
+      assert.deepEqual(locators[0].locator, { elementId: "ok", frame, surface: first });
+      assert.equal(locators[0].matches, 1);
+      assert.deepEqual(engine.calls.find.at(-1), [{ elementId: "ok" }, "chrome", frame]);
+      const step = (id) => groups.flatMap((g) => g.actions).find((a) => a.id === id).step;
+      assert.deepEqual(step("click"), { click: { elementId: "ok", frame, surface: first } });
+      assert.deepEqual(step("goTo"), { goTo: { url: "http://a/", surface: first } });
+      // In the second tab, steps name it by URL, without its query or hash.
+      await ok({ op: "tab", tab: 1 });
+      await ok({ op: "tree" });
+      ({ locator, groups } = await ok({ op: "suggest", ref: "e1" }));
+      const surface = { browser: "chrome", tab: { url: "http://a/receipt.html" } };
+      assert.deepEqual(locator, { elementId: "top", surface });
+      assert.deepEqual(step("click"), { click: { elementId: "top", surface } });
+      assert.deepEqual(step("goTo"), { goTo: { url: "http://a/receipt.html?id=7#top", surface } });
+      assert.deepEqual(step("screenshotPage"), { screenshot: { path: "page.png", surface } });
+      assert.equal(step("wait").surface, undefined);
+    });
+
+    it("adds the tab's `index` when another tab's URL contains this one's, as the runner matches URLs by substring", async function () {
+      const url = TABS[0].url;
+      TABS[0].url = "http://a/receipt.html/print";
+      try {
+        await ok({ op: "tab", tab: 1 });
+        await ok({ op: "tree" });
+        const { locator } = await ok({ op: "suggest", ref: "e1" });
+        assert.deepEqual(locator.surface, { browser: "chrome", tab: { url: "http://a/receipt.html", index: 1 } });
+      } finally {
+        TABS[0].url = url;
+      }
+    });
+
+    it("keeps refs when no tab matches, but drops them when a tab switch fails partway", async function () {
+      await ok({ op: "tree" });
+      const tab = engine.tab;
+      try {
+        engine.tab = async () => null;
+        await fail({ op: "tab", tab: 99 });
+        await ok({ op: "suggest", ref: "e1" });
+        engine.tab = async () => {
+          throw new Error("Couldn't read the tab's title.");
+        };
+        await fail({ op: "tab", tab: 1 });
+        await fail({ op: "suggest", ref: "e1" });
+      } finally {
+        engine.tab = tab;
+      }
+    });
+
+    it("adds the tab's `index` when another tab has the same URL without query or hash", async function () {
+      const url = TABS[0].url;
+      TABS[0].url = "http://a/receipt.html?id=1";
+      try {
+        await ok({ op: "tab", tab: 1 });
+        await ok({ op: "tree" });
+        const { locator } = await ok({ op: "suggest", ref: "e1" });
+        assert.deepEqual(locator.surface, { browser: "chrome", tab: { url: "http://a/receipt.html", index: 1 } });
+      } finally {
+        TABS[0].url = url;
+      }
+    });
+
+    it("types a variable, not the password, into a password field in a frame or another tab", async function () {
+      const typed = async (extra) => (await ok({ op: "do", step: { type: { keys: "s3cret", elementId: "pw", ...extra } } })).variables;
+      // The same URL in both tabs: only the tab tells the fields apart.
+      const url = TABS[1].url;
+      TABS[1].url = TABS[0].url;
+      try {
+        assert.deepEqual(await typed({ frame: "#checkout" }), ["PASSWORD"]);
+        assert.deepEqual(engine.calls.find.find(([c]) => c.elementId === "pw"), [{ elementId: "pw" }, "chrome", "#checkout"]);
+        assert.deepEqual(await typed({ elementId: "pin" }), ["PIN_PASSWORD"]);
+        await ok({ op: "tab", tab: 1 });
+        assert.deepEqual(await typed({ elementId: "pin" }), ["PIN_PASSWORD_2"]);
+        await ok({ op: "tab", tab: 0 });
+        // The same field again keeps its variable.
+        assert.deepEqual(await typed({ frame: "#checkout" }), ["PASSWORD"]);
+      } finally {
+        TABS[1].url = url;
+      }
+      const { output: file } = await ok({ op: "save" });
+      const saved = JSON.parse(fs.readFileSync(file, "utf8")).tests[0].steps;
+      assert.deepEqual(saved[1], { type: { keys: "$PASSWORD", elementId: "pw", frame: "#checkout" } });
+      assert.ok(!JSON.stringify(saved).includes("s3cret"));
+    });
+
+    it("checks a password field without leaving the tab the step types into", async function () {
+      await ok({ op: "tab", tab: 1 });
+      const tabs = engine.tabs;
+      const ranIn = [];
+      const run = engine.run;
+      try {
+        // Listing tabs switches windows: if the tab closed meanwhile, focus would land on the first tab.
+        engine.tabs = async (surface) => {
+          active = 0;
+          return tabs(surface);
+        };
+        engine.run = async (step) => (ranIn.push(active), run(step));
+        assert.deepEqual((await ok({ op: "do", step: { type: { keys: "s3cret", elementId: "pin" } } })).variables, ["PASSWORD"]);
+      } finally {
+        engine.tabs = tabs;
+        engine.run = run;
+      }
+      assert.deepEqual(ranIn, [1]);
+    });
+
+    it("checks for a password field in the tab and frame a step's `surface.tab` picks", async function () {
+      const typed = (extra) => ok({ op: "do", step: { type: { keys: "123456", elementId: "otp", ...extra } } });
+      const second = { browser: "chrome", tab: 1 };
+      // From the first tab, into the second tab's password field, in its frame.
+      assert.deepEqual((await typed({ surface: second, frame: "#checkout" })).variables, ["PASSWORD"]);
+      assert.deepEqual(engine.calls.inTab, [[1, "chrome"]]);
+      assert.deepEqual(engine.calls.find.at(-1), [{ elementId: "otp" }, "chrome", "#checkout"]);
+      // Without `surface`, the check reads the tab reads use now, without switching.
+      assert.equal(active, 1);
+      assert.deepEqual((await typed({})).variables, ["OTP_PASSWORD"]);
+      assert.equal(engine.calls.inTab.length, 1);
+      // A tab the check can't find isn't safe: the step doesn't run.
+      const ran = engine.calls.run.length;
+      assert.equal(
+        await fail({ op: "do", step: { type: { keys: "123456", elementId: "otp", surface: { browser: "chrome", tab: { title: "Nope" } } } } }),
+        "Couldn't check the field for a password in the step's tab, so the step wasn't run."
+      );
+      assert.equal(engine.calls.run.length, ran);
+      const { output: file } = await ok({ op: "save" });
+      assert.ok(!fs.readFileSync(file, "utf8").includes("123456"));
+    });
+
+    it("refuses a `frame` it can't match to a frame in `tree`", async function () {
+      const { find } = engine;
+      try {
+        // The runner's find reads `aria/` selectors; the identity check doesn't.
+        engine.find = async (criteria, surface, frame) => find(criteria, surface, frame === "aria/Checkout" ? "#checkout" : frame);
+        assert.equal(
+          await fail({ op: "query", elementId: "pay", frame: "aria/Checkout" }),
+          "Couldn't match `frame` `aria/Checkout` to a frame in `tree`. Use the frame as `tree` shows it."
+        );
+      } finally {
+        engine.find = find;
+      }
+    });
+
+    it("refuses a suggestion when focus moves to another tab while it reads", async function () {
+      const { driver, tabs } = engine;
+      try {
+        engine.driver = () => ({ getWindowHandle: async () => ["A", "B"][active] });
+        await ok({ op: "tree" });
+        // Listing tabs lands focus elsewhere: the focused tab closed meanwhile.
+        engine.tabs = async (surface) => {
+          const list = await tabs(surface);
+          active = 1;
+          return list;
+        };
+        assert.equal(await fail({ op: "suggest", ref: "e1" }), "Couldn't find element `e1`: the screen changed. Call `tree` again.");
+        engine.tabs = tabs;
+        // Its refs are gone too.
+        assert.equal(await fail({ op: "suggest", ref: "e1" }), "Couldn't find element `e1`: the screen changed. Call `tree` again.");
+      } finally {
+        Object.assign(engine, { driver, tabs });
+      }
+    });
+
+    it("leaves out the page when the tab a step moved to is gone, and reads tab and page from the same tab", async function () {
+      const { tabs, currentTab } = engine;
+      try {
+        // Listing switches windows and lands elsewhere; the reply must not.
+        engine.tabs = async (surface) => {
+          const list = await tabs(surface);
+          active = 0;
+          return list.map((t) => ({ ...t, active: t.tab === 0 }));
+        };
+        const step = { find: { elementId: "top", surface: { browser: "chrome", tab: 1 } } };
+        assert.deepEqual(await ok({ op: "do", step, add: false }), {
+          status: "PASS",
+          url: "http://a/receipt.html?id=7#top",
+          title: "Receipt",
+          tab: 1,
+        });
+        // The tab closed: no index, and no page from before.
+        engine.currentTab = async () => -1;
+        assert.deepEqual(await ok({ op: "do", step, add: false }), { status: "PASS" });
+        // A lookup that fails can't vouch for the page read before it either.
+        engine.currentTab = async () => {
+          throw new Error("no such window");
+        };
+        assert.deepEqual(await ok({ op: "do", step, add: false }), { status: "PASS" });
+      } finally {
+        Object.assign(engine, { tabs, currentTab });
+      }
+    });
+
+    it("follows a step's `surface.tab`, and says which tab it's in", async function () {
+      assert.deepEqual(await ok({ op: "do", step: { find: { elementId: "top", surface: { browser: "chrome", tab: 1 } } } }), {
+        status: "PASS",
+        index: 1,
+        url: "http://a/receipt.html?id=7#top",
+        title: "Receipt",
+        tab: 1,
+      });
+      assert.deepEqual(await ok({ op: "do", step: { wait: 1 }, add: false }), {
+        status: "PASS",
+        url: "http://a/receipt.html?id=7#top",
+        title: "Receipt",
+      });
+      assert.deepEqual(await ok({ op: "do", step: { find: { elementId: "top", surface: { browser: "chrome", tab: 0 } } }, add: false }), {
+        status: "PASS",
+        url: "http://a/",
+        title: "Shop",
+        tab: 0,
       });
     });
   });

@@ -195,6 +195,21 @@ describe("recorder inspector suggestions", function () {
     assert.deepEqual(rec({ role: "Button", locators: [] }), ["find", "click", "screenshot"]);
   });
 
+  // ADR 01289: a pick inside a frame builds steps that enter it.
+  it("puts a picked element's `frame` on the steps that take one", function () {
+    const inFrame = { ...button, frame: ["#outer", "#checkout"] };
+    const actions = actionsFor(inFrame, { elementTestId: "save" }).flatMap((g) => g.actions);
+    const step = (id) => actions.find((a) => a.id === id).step;
+    assert.deepEqual(step("click"), { click: { elementTestId: "save", frame: ["#outer", "#checkout"] } });
+    assert.deepEqual(step("findText"), { find: { elementTestId: "save", elementText: "Save draft", frame: ["#outer", "#checkout"] } });
+    // Actions with no `frame` field can't reach it.
+    for (const id of ["screenshot", "outline", "dragAndDrop"])
+      assert.equal(actions.find((a) => a.id === id).unavailable, "Elements in a frame take `find`, `click`, `type`, or `upload` only.");
+    const steps = actions.filter((a) => a.step).map((a) => a.step);
+    const result = validate({ schemaKey: "spec_v3", object: { tests: [{ steps }] } });
+    assert.equal(result.valid, true, result.errors);
+  });
+
   it("suggests only steps that validate", function () {
     for (const el of [button, field, link, appButton, null]) {
       const loc = el && suggestUses(el).locator;

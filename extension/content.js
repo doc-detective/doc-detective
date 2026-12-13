@@ -1,7 +1,9 @@
 // Installs the shared recorder in pages of the tab being recorded and sends
 // each event to the background worker. A pick outside a recording installs
 // the recorder for that pick only.
-const forward = (event) => chrome.runtime.sendMessage({ type: "dd-event", event });
+// It runs in every frame (ADR 01289). An iframe's recorder hands its events to
+// the top frame's, which adds their `frame`, so only the top frame sends them.
+const forward = (event) => window.top === window && chrome.runtime.sendMessage({ type: "dd-event", event });
 let pickOnly = false;
 
 const start = () => {

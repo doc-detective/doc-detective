@@ -182,6 +182,45 @@
           }
         }
       ]
+    },
+    {
+      "testId": "inspect-tabs",
+      "description": "ADR 01289: `tabs` lists the tab a link opens, `tab` reads it by URL and goes back by index, and `tab` with no match or no selector says why.",
+      "steps": [
+        {
+          "runShell": {
+            "command": "node test/core-artifacts/cli/inspect.cjs tabs",
+            "workingDirectory": "../../..",
+            "timeout": 600000
+          }
+        }
+      ]
+    },
+    {
+      "testId": "inspect-frames",
+      "description": "ADR 01289: `tree` reads into a same-origin and a cross-origin iframe (the 8093 server), and `query` with `frame` searches inside it; a frame that matches nothing, or a `frame` that isn't a selector, says why.",
+      "steps": [
+        {
+          "runShell": {
+            "command": "node test/core-artifacts/cli/inspect.cjs frames",
+            "workingDirectory": "../../..",
+            "timeout": 600000
+          }
+        }
+      ]
+    },
+    {
+      "testId": "inspect-frames-and-tabs",
+      "description": "ADR 01289: steps built in a new tab and in same- and cross-origin iframes keep the tab's `surface` and their `frame`, and the saved spec passes under `run`.",
+      "steps": [
+        {
+          "runShell": {
+            "command": "node test/core-artifacts/cli/inspect.cjs framesAndTabs",
+            "workingDirectory": "../../..",
+            "timeout": 600000
+          }
+        }
+      ]
     }
   ]
 }

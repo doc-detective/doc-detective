@@ -42,10 +42,13 @@ async function enterFrames({
   driver,
   frame,
   timeout = 5000,
+  scroll = true,
 }: {
   driver: any;
   frame?: string | string[];
   timeout?: number;
+  // The inspector reads without scrolling, so bounds it already read stay true.
+  scroll?: boolean;
 }): Promise<Entered | NotEntered> {
   if (frame === undefined) return { scope: driver, timeout, leave: async () => {} };
 
@@ -75,7 +78,7 @@ async function enterFrames({
           }
           // Firefox scrolls the pages around a cross-origin frame too late for
           // a click in it, which then misses. Show the frame first.
-          await scope.execute((el: any) => el.scrollIntoView({ block: "nearest", inline: "nearest" }), element);
+          if (scroll) await scope.execute((el: any) => el.scrollIntoView({ block: "nearest", inline: "nearest" }), element);
           // Classic WebDriver searches and runs scripts in the frame it
           // switched to. A BiDi session does both at the top page, so it needs
           // the frame's handle. It still needs the classic switch to compute an

@@ -50,17 +50,48 @@ const PAGES = {
   // pick click lands while the link's navigation is still pending.
   "/pickrace.html": `<!doctype html><title>Pick race</title><p id="spot" onclick="event.preventDefault()">Spot</p>
     <a href="/two.html?n=R" onclick="__ddRecorder.pick(); spot.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }))">Go</a>`,
+  // Iframes (ADR 01289). The aria button's accessible name is also its twin's, so the
+  // runner's find, run inside the frame, rules `elementAria` out.
+  "/pay.html": `<!doctype html><title>Pay</title>
+    <input id="card"><button id="pay" onclick="out.textContent='Paid '+card.value">Pay</button><p id="out"></p>
+    <button aria-label="Close"><svg width="10" height="10"></svg></button><button>Close</button>`,
+  // One iframe per rung of the frame selector's order: id, name, title, src, CSS path.
+  "/frames.html": `<!doctype html><title>Frames</title><button id="top">Top</button>
+    <iframe id="checkout" src="/pay.html"></iframe>
+    <iframe id="dup" name="widget" src="/pay.html?n"></iframe>
+    <iframe id="dup" title="Help" src="/pay.html?t"></iframe>
+    <iframe src="/pay.html?s"></iframe>
+    <div><iframe src="/pay.html?d"></iframe></div><p><iframe src="/pay.html?d"></iframe></p>`,
+  "/mid.html": `<!doctype html><title>Mid</title><iframe id="inner" src="/pay.html"></iframe>`,
+  "/nest.html": `<!doctype html><title>Nest</title><iframe id="outer" src="/mid.html"></iframe>`,
+  // The frame is on the other origin (localhost vs 127.0.0.1), with a frame of its own.
+  "/cross.html": `<!doctype html><title>Cross</title><iframe id="xo"></iframe>
+    <script>xo.src = location.href.replace("127.0.0.1", "localhost").replace("cross.html", "mid.html")</script>`,
+  // Tabs (ADR 01289): a link that opens a second page in a new tab.
+  "/opener.html": `<!doctype html><title>Opener</title>
+    <a id="open" href="/receipt.html?id=7#top" target="_blank">View receipt</a>
+    <button id="done" onclick="out.textContent='Done'">Done</button><p id="out"></p>`,
+  "/receipt.html": `<!doctype html><title>Receipt</title>
+    <button id="print" onclick="out.textContent='Printed'">Print</button><p id="out"></p>
+    <p id="which"></p><script>which.textContent = "Receipt " + new URLSearchParams(location.search).get("id")</script>`,
+  // `inspect --stdio` (ADR 01289): a same-origin iframe, a cross-origin one with a frame
+  // of its own, and a link that opens a tab.
+  "/shop.html": `<!doctype html><title>Shop</title>
+    <iframe id="checkout" src="/pay.html"></iframe><iframe id="xo"></iframe>
+    <a id="open" href="/receipt.html?id=7#top" target="_blank">View receipt</a>
+    <script>xo.src = location.href.replace("127.0.0.1", "localhost").replace("shop.html", "mid.html")</script>`,
 };
 
 describe("recorder end to end", function () {
   this.timeout(300000);
   this.retries(1);
-  let server, base, getRunner, runTests, drainPage, buildSpec, preloadRecorder, checkLocators, validate, dir;
+  let server, base, getRunner, runTests, drainPage, buildSpec, preloadRecorder, checkLocators, validate, enterFrames, dir;
 
   before(async function () {
     ({ getRunner, runTests } = await import("../dist/core/index.js"));
     ({ drainPage, buildSpec, preloadRecorder, checkLocators } = await import("../dist/recorder/session.js"));
     ({ validate } = await import("../dist/common/src/validate.js"));
+    ({ enterFrames } = await import("../dist/core/tests/frames.js"));
     server = http.createServer((req, res) => {
       const body = PAGES[req.url.split("?")[0]];
       res.writeHead(body ? 200 : 404, { "content-type": "text/html" });
@@ -441,5 +472,509 @@ describe("recorder end to end", function () {
     }
     const click = events.find((e) => e.type === "click").locator;
     assert.deepEqual(click, { elementText: "Act" });
+  });
+
+  // A trusted click in a tab's page over BiDi, as a user's would be, without moving the
+  // session: only the recording decides which tab the session is in (ADR 01289).
+  const inTabs = (current) => {
+    const value = async (context, fn, ...args) =>
+      (
+        await current().scriptCallFunction({
+          functionDeclaration: fn,
+          target: { context },
+          awaitPromise: false,
+          arguments: args.map((v) => ({ type: "string", value: v })),
+        })
+      ).result;
+    const clickIn = async (context, selector) => {
+      const { sharedId } = await value(context, "(s) => document.querySelector(s)", selector);
+      await current().inputPerformActions({
+        context,
+        actions: [
+          {
+            type: "pointer",
+            id: "mouse",
+            parameters: { pointerType: "mouse" },
+            actions: [
+              { type: "pointerMove", x: 0, y: 0, origin: { type: "element", element: { sharedId } } },
+              { type: "pointerDown", button: 0 },
+              { type: "pointerUp", button: 0 },
+            ],
+          },
+        ],
+      });
+    };
+    const ready = (context) => current().waitUntil(async () => (await value(context, "() => !!window.__ddRecorder")).value, { timeout: 10000 });
+    return { clickIn, ready };
+  };
+
+  // ADR 01289: `record` follows a tab the page opens, and its steps there carry `surface`.
+  it("records in a tab a target=_blank link opens, with `surface`, and replays the saved spec", async function () {
+    const { runRecording } = await import("../dist/recorder/record.js");
+    const output = path.join(dir, "tabs.spec.json");
+    fs.rmSync(output, { force: true }); // A retry finds the first try's file.
+    let runner;
+    let failure;
+    const { clickIn, ready } = inTabs(() => runner);
+    const act = async () => {
+      const page = await runner.getWindowHandle();
+      await ready(page);
+      await clickIn(page, "#open");
+      await runner.waitUntil(async () => (await runner.getWindowHandles()).length === 2, { timeout: 10000 });
+      const tab = (await runner.getWindowHandles()).find((h) => h !== page);
+      // The recording installs its capture in the new tab.
+      await ready(tab);
+      await clickIn(tab, "#print");
+      // The recording moves the session to the tab the user acts in.
+      await runner.waitUntil(async () => (await runner.getWindowHandle()) === tab, { timeout: 10000 });
+      await clickIn(page, "#done");
+      await runner.waitUntil(async () => (await runner.getWindowHandle()) === page, { timeout: 10000 });
+    };
+    const code = await runRecording(
+      { url: `${base}/opener.html`, output, yes: true, quiet: true },
+      {
+        getRunner: async () => {
+          const got = await getRunner({ headless: true });
+          runner = got.runner;
+          return got;
+        },
+        // A failed act stops the recording and fails the test after it, rather than
+        // rejecting where nothing awaits it, which left the recording running forever.
+        waitForStop: () => act().catch((error) => (failure = error)),
+        interactive: false,
+        log: () => {},
+        diag: () => {},
+        pollMs: 50,
+      }
+    );
+    if (failure) throw failure;
+    assert.equal(code, 0);
+    const spec = JSON.parse(fs.readFileSync(output, "utf8"));
+    const steps = spec.tests[0].steps;
+    assert.deepEqual(steps, [
+      { goTo: `${base}/opener.html` },
+      { click: { elementId: "open" } },
+      { click: { elementId: "print", surface: { browser: "chrome", tab: { url: `${base}/receipt.html` } } } },
+      { click: { elementId: "done", surface: { browser: "chrome", tab: 0 } } },
+    ]);
+    steps.push(
+      { find: { elementText: "Done" } },
+      { find: { elementText: "Printed", surface: { browser: "chrome", tab: { url: `${base}/receipt.html` } } } }
+    );
+    fs.writeFileSync(output, JSON.stringify(spec));
+    const result = await runTests({ input: output, logLevel: "error", output: dir });
+    assert.equal(result.summary.specs.fail, 0, JSON.stringify(result.specs, null, 2));
+    assert.equal(result.summary.specs.pass, 1);
+  });
+
+  // ADR 01289: a tab the user opens replays as a `goTo` with `newTab`, and tabs whose URLs
+  // differ only in their query are told apart by `index`.
+  it("records a tab the user opened, and tabs that share a URL, and replays the saved spec", async function () {
+    const { runRecording } = await import("../dist/recorder/record.js");
+    const output = path.join(dir, "user-tab.spec.json");
+    fs.rmSync(output, { force: true }); // A retry finds the first try's file.
+    let runner;
+    let failure;
+    const { clickIn, ready } = inTabs(() => runner);
+    const act = async () => {
+      const page = await runner.getWindowHandle();
+      await ready(page);
+      // As the user opens a tab from the tab bar and goes to a page.
+      const { context: mine } = await runner.browsingContextCreate({ type: "tab", background: true });
+      await runner.browsingContextNavigate({ context: mine, url: `${base}/receipt.html?id=1`, wait: "complete" });
+      await ready(mine);
+      await clickIn(mine, "#print");
+      await runner.waitUntil(async () => (await runner.getWindowHandle()) === mine, { timeout: 10000 });
+      // The page opens a tab whose URL differs only in its query.
+      await clickIn(page, "#open");
+      await runner.waitUntil(async () => (await runner.getWindowHandles()).length === 3, { timeout: 10000 });
+      const opened = (await runner.getWindowHandles()).find((h) => h !== page && h !== mine);
+      await ready(opened);
+      await clickIn(opened, "#print");
+      await runner.waitUntil(async () => (await runner.getWindowHandle()) === opened, { timeout: 10000 });
+    };
+    const code = await runRecording(
+      { url: `${base}/opener.html`, output, yes: true, quiet: true },
+      {
+        getRunner: async () => {
+          const got = await getRunner({ headless: true });
+          runner = got.runner;
+          return got;
+        },
+        waitForStop: () => act().catch((error) => (failure = error)),
+        interactive: false,
+        log: () => {},
+        diag: () => {},
+        pollMs: 50,
+      }
+    );
+    if (failure) throw failure;
+    assert.equal(code, 0);
+    const spec = JSON.parse(fs.readFileSync(output, "utf8"));
+    const steps = spec.tests[0].steps;
+    const receipt = (index) => ({ browser: "chrome", tab: { url: `${base}/receipt.html`, index } });
+    assert.deepEqual(steps, [
+      { goTo: `${base}/opener.html` },
+      { goTo: { url: `${base}/receipt.html?id=1`, newTab: true } },
+      { click: { elementId: "print" } },
+      { click: { elementId: "open", surface: { browser: "chrome", tab: 0 } } },
+      { click: { elementId: "print", surface: receipt(2) } },
+    ]);
+    steps.push(
+      { find: { elementText: "Printed", surface: receipt(1) } },
+      { find: { elementText: "Printed", surface: receipt(2) } }
+    );
+    fs.writeFileSync(output, JSON.stringify(spec));
+    const result = await runTests({ input: output, logLevel: "error", output: dir });
+    assert.equal(result.summary.specs.fail, 0, JSON.stringify(result.specs, null, 2));
+    assert.equal(result.summary.specs.pass, 1);
+  });
+
+  // ADR 01289: a tab the user closes replays as a `closeSurface` naming it, so later tabs keep their places.
+  it("records closing a tab as `closeSurface`, and replays the saved spec", async function () {
+    const { runRecording } = await import("../dist/recorder/record.js");
+    const output = path.join(dir, "close-tab.spec.json");
+    fs.rmSync(output, { force: true }); // A retry finds the first try's file.
+    let runner;
+    let failure;
+    // The tab the user closes, and whether the recording's poll has seen it gone.
+    let mine;
+    let closeSeen = false;
+    const { clickIn, ready } = inTabs(() => runner);
+    const act = async () => {
+      const page = await runner.getWindowHandle();
+      await ready(page);
+      ({ context: mine } = await runner.browsingContextCreate({ type: "tab", background: true }));
+      await runner.browsingContextNavigate({ context: mine, url: `${base}/receipt.html?id=1`, wait: "complete" });
+      await ready(mine);
+      await clickIn(mine, "#print");
+      await runner.waitUntil(async () => (await runner.getWindowHandle()) === mine, { timeout: 10000 });
+      await clickIn(page, "#open");
+      await runner.waitUntil(async () => (await runner.getWindowHandles()).length === 3, { timeout: 10000 });
+      const opened = (await runner.getWindowHandles()).find((h) => h !== page && h !== mine);
+      await ready(opened);
+      // As the user closes the tab with its close button.
+      closeSeen = false;
+      await runner.browsingContextClose({ context: mine });
+      // The recording marks the close in the poll that finds the tab gone: wait for that poll, before the next click.
+      await runner.waitUntil(async () => closeSeen, { timeout: 10000 });
+      await clickIn(opened, "#print");
+      await runner.waitUntil(async () => (await runner.getWindowHandle()) === opened, { timeout: 10000 });
+    };
+    const code = await runRecording(
+      { url: `${base}/opener.html`, output, yes: true, quiet: true },
+      {
+        getRunner: async () => {
+          const got = await getRunner({ headless: true });
+          runner = got.runner;
+          // The recording's poll lists the tabs; one that no longer has the closed tab has marked its close.
+          runner.overwriteCommand("getWindowHandles", async (original) => {
+            const handles = await original();
+            if (mine && !handles.includes(mine)) closeSeen = true;
+            return handles;
+          });
+          return got;
+        },
+        waitForStop: () => act().catch((error) => (failure = error)),
+        interactive: false,
+        log: () => {},
+        diag: () => {},
+        pollMs: 50,
+      }
+    );
+    if (failure) throw failure;
+    assert.equal(code, 0);
+    const spec = JSON.parse(fs.readFileSync(output, "utf8"));
+    const steps = spec.tests[0].steps;
+    const receipt = { browser: "chrome", tab: { url: `${base}/receipt.html` } };
+    assert.deepEqual(steps, [
+      { goTo: `${base}/opener.html` },
+      { goTo: { url: `${base}/receipt.html?id=1`, newTab: true } },
+      { click: { elementId: "print" } },
+      { click: { elementId: "open", surface: { browser: "chrome", tab: 0 } } },
+      { closeSurface: { browser: "chrome", tab: { url: `${base}/receipt.html`, index: 1 } } },
+      { click: { elementId: "print", surface: receipt } },
+    ]);
+    // The tab left after the close is the receipt the page opened, `id=7`.
+    steps.push({ find: { elementText: "Printed", surface: receipt } }, { find: { elementText: "Receipt 7", surface: receipt } });
+    fs.writeFileSync(output, JSON.stringify(spec));
+    const result = await runTests({ input: output, logLevel: "error", output: dir });
+    assert.equal(result.summary.specs.fail, 0, JSON.stringify(result.specs, null, 2));
+    assert.equal(result.summary.specs.pass, 1);
+    // The step closed a tab, rather than finding none to close.
+    const closing = result.specs[0].tests[0].contexts[0].steps.find((s) => s.closeSurface);
+    assert.equal(closing.outputs.closedCount, 1, JSON.stringify(closing));
+  });
+
+  // ADR 01289: `inspect --stdio` sees into iframes, lists and switches tabs, and saves a spec that replays.
+  it("inspects iframes and tabs over --stdio, and saves a spec that replays", async function () {
+    const { runInspect } = await import("../dist/recorder/inspect/run.js");
+    const { createEngine } = await import("../dist/recorder/inspect/engine.js");
+    const { PassThrough } = await import("node:stream");
+    const readline = await import("node:readline");
+    const output = path.join(dir, "inspect-tabs.spec.json");
+    fs.rmSync(output, { force: true }); // A retry finds the first try's file.
+    const stdin = new PassThrough();
+    const stdout = new PassThrough();
+    const replies = readline.createInterface({ input: stdout })[Symbol.asyncIterator]();
+    const next = async () => JSON.parse((await replies.next()).value);
+    let id = 0;
+    const send = async (request) => {
+      stdin.write(JSON.stringify({ id: ++id, ...request }) + "\n");
+      const reply = await next();
+      assert.equal(reply.id, id);
+      return reply;
+    };
+    const ok = async (request) => {
+      const reply = await send(request);
+      assert.equal(reply.ok, true, JSON.stringify(reply));
+      return reply.result;
+    };
+    const done = runInspect(
+      { url: `${base}/shop.html`, output, quiet: true },
+      { createEngine, stdin, stdout, stderr: new PassThrough(), diag: () => {} }
+    );
+    try {
+      assert.equal((await next()).event, "ready");
+      const flat = (nodes) => nodes.flatMap((n) => [n, ...flat(n.children)]);
+      // A frame loads after the page: read until both frames show their Pay button.
+      let nodes = [];
+      const pays = () => flat(nodes).filter((n) => n.id === "pay");
+      for (let tries = 0; tries < 50 && pays().length < 2; tries++) {
+        if (tries) await new Promise((r) => setTimeout(r, 200));
+        nodes = await ok({ op: "tree" });
+      }
+      assert.deepEqual(pays().map((n) => n.frame), ["#checkout", ["#xo", "#inner"]]);
+      const frame = flat(nodes).find((n) => n.id === "checkout");
+      assert.equal(frame.role, "iframe");
+      assert.equal(frame.frame, undefined);
+      assert.ok(pays()[0].bounds.x >= frame.bounds.x && pays()[0].bounds.y >= frame.bounds.y, "frame bounds are on the page");
+      // `query` searches inside the frame it's given, cross-origin too.
+      const [row] = await ok({ op: "query", elementId: "pay", frame: "#checkout" });
+      assert.deepEqual([row.ref, row.matches, row.element.frame], [pays()[0].ref, 1, "#checkout"]);
+      const [cross] = await ok({ op: "query", elementId: "pay", frame: ["#xo", "#inner"] });
+      assert.deepEqual(cross.element.frame, ["#xo", "#inner"]);
+      assert.deepEqual(await ok({ op: "query", elementId: "pay" }), []);
+      assert.equal((await send({ op: "query", elementId: "pay", frame: "#nope" })).message, "Couldn't find frame `#nope`.");
+      // `suggest` gives steps with the element's `frame`.
+      const { locator, groups } = await ok({ op: "suggest", ref: row.ref });
+      assert.deepEqual(locator, { elementId: "pay", frame: "#checkout" });
+      const action = (id) => groups.flatMap((g) => g.actions).find((a) => a.id === id).step;
+      assert.deepEqual(action("click"), { click: { elementId: "pay", frame: "#checkout" } });
+      await ok({ op: "do", step: { type: { keys: "4242", elementId: "card", frame: "#checkout" } } });
+      await ok({ op: "do", step: action("click") });
+      await ok({ op: "do", step: { find: { elementText: "Paid 4242", frame: "#checkout" } } });
+      // A click opens a tab; `tabs` lists it, and `tab` makes it the one reads use.
+      await ok({ op: "do", step: { click: { elementId: "open" } } });
+      let tabs;
+      for (let tries = 0; tries < 50 && tabs?.length !== 2; tries++) {
+        if (tries) await new Promise((r) => setTimeout(r, 200));
+        tabs = await ok({ op: "tabs" });
+      }
+      assert.deepEqual(tabs.map((t) => [t.tab, t.title, t.active]), [[0, "Shop", true], [1, "Receipt", false]]);
+      assert.deepEqual(await ok({ op: "tab", tab: 1 }), { tab: 1, title: "Receipt", url: `${base}/receipt.html?id=7#top` });
+      const print = flat(await ok({ op: "tree" })).find((n) => n.id === "print");
+      // Past the first tab, suggested steps name their tab by URL.
+      const suggested = await ok({ op: "suggest", ref: print.ref });
+      const click = suggested.groups.flatMap((g) => g.actions).find((a) => a.id === "click").step;
+      const surface = { browser: "chrome", tab: { url: `${base}/receipt.html` } };
+      assert.deepEqual(click, { click: { elementId: "print", surface } });
+      await ok({ op: "do", step: click });
+      await ok({ op: "do", step: { find: { elementText: "Printed" } } });
+      // A step's `surface.tab` moves the inspected tab, and the reply says where.
+      const back = await ok({ op: "do", step: { find: { elementId: "open", surface: { browser: "chrome", tab: 0 } } } });
+      assert.deepEqual([back.tab, back.title], [0, "Shop"]);
+      assert.equal((await send({ op: "tab", tab: { title: "Nope" } })).message, 'Couldn\'t find tab `{"title":"Nope"}`. Send `tabs` to list them.');
+      // The tree names each frame as a recording does ("names each frame by id, ..." below).
+      await ok({ op: "do", step: { goTo: `${base}/frames.html` }, add: false });
+      for (let tries = 0; tries < 50 && pays().length < 6; tries++) {
+        if (tries) await new Promise((r) => setTimeout(r, 200));
+        nodes = await ok({ op: "tree" });
+      }
+      assert.deepEqual(pays().map((n) => n.frame), [
+        "#checkout",
+        'iframe[name="widget"]',
+        'iframe[title="Help"]',
+        'iframe[src="/pay.html?s"]',
+        "div > iframe",
+        "p > iframe",
+      ]);
+      await ok({ op: "save" });
+      await ok({ op: "close" });
+      assert.equal(await done, 0);
+    } finally {
+      stdin.end();
+      await done.catch(() => {});
+    }
+    const spec = JSON.parse(fs.readFileSync(output, "utf8"));
+    assert.equal(validate({ schemaKey: "spec_v3", object: spec }).valid, true);
+    const result = await runTests({ input: output, logLevel: "error", output: dir });
+    assert.equal(result.summary.specs.fail, 0, JSON.stringify(result.specs, null, 2));
+    assert.equal(result.summary.specs.pass, 1);
+  });
+
+  // ADR 01289: the capture runs in every frame, and the top frame records what
+  // happens inside one with its `frame`.
+  describe("inside iframes", function () {
+    // Acts inside `frame` as a user would, then comes back to the top page.
+    const inFrame = async (runner, frame, act) => {
+      const entered = await enterFrames({ driver: runner, frame, timeout: 10000 });
+      assert.equal(entered.error, undefined, entered.error);
+      try {
+        await act(entered.scope);
+      } finally {
+        await entered.leave();
+      }
+    };
+    // Drains until `done` holds for what's recorded: a frame's events arrive a moment later.
+    const drainUntil = async (runner, events, done) => {
+      await runner.waitUntil(async () => (events.push(...(await drainPage(runner))), done(events)), { timeout: 10000 });
+      return events;
+    };
+    const start = async (runner, page) => {
+      // Scoped to the page's window, as the CLI scopes it: its frames must still record.
+      await preloadRecorder(runner, undefined, await runner.getWindowHandle());
+      await runner.url(`${base}${page}`);
+    };
+    const clicks = (events) => events.filter((e) => e.type === "click");
+
+    it("records a click and typing in a same-origin iframe with `frame`, and replays them", async function () {
+      const { runner, cleanup } = await getRunner({ headless: true });
+      const events = [];
+      try {
+        await start(runner, "/frames.html");
+        await inFrame(runner, "#checkout", async (frame) => {
+          await (await frame.$("#card")).setValue("4242");
+          await (await frame.$("#pay")).click();
+        });
+        await drainUntil(runner, events, (e) => clicks(e).length === 1);
+      } finally {
+        await cleanup();
+      }
+      assert.ok(!events.some((e) => "ref" in e || "candidates" in e), "internal fields leaked");
+      const spec = buildSpec(events, `${base}/frames.html`);
+      assert.deepEqual(spec.tests[0].steps, [
+        { goTo: `${base}/frames.html` },
+        { type: { keys: "4242", elementId: "card", frame: "#checkout" } },
+        { click: { elementId: "pay", frame: "#checkout" } },
+      ]);
+      assert.equal(validate({ schemaKey: "spec_v3", object: spec }).valid, true);
+      spec.tests[0].steps.push({ find: { elementText: "Paid 4242", frame: "#checkout" } });
+      const file = path.join(dir, "frames.spec.json");
+      fs.writeFileSync(file, JSON.stringify(spec));
+      const result = await runTests({ input: file, logLevel: "error", output: dir });
+      assert.equal(result.summary.specs.fail, 0, JSON.stringify(result.specs, null, 2));
+      assert.equal(result.summary.specs.pass, 1);
+    });
+
+    it("names each frame by id, then name, title, src, and CSS path", async function () {
+      const { runner, cleanup } = await getRunner({ headless: true });
+      const events = [];
+      // Each iframe by position, so the test doesn't assume the selector it checks,
+      // and the `frame` its click should record.
+      const expected = [
+        ["body > iframe:nth-of-type(1)", "#checkout"],
+        ["body > iframe:nth-of-type(2)", 'iframe[name="widget"]'],
+        ["body > iframe:nth-of-type(3)", 'iframe[title="Help"]'],
+        ["body > iframe:nth-of-type(4)", 'iframe[src="/pay.html?s"]'],
+        ["body > p > iframe", "p > iframe"],
+      ];
+      try {
+        await start(runner, "/frames.html");
+        for (const [n, [position]] of expected.entries()) {
+          await inFrame(runner, position, async (frame) => (await frame.$("#pay")).click());
+          await drainUntil(runner, events, (e) => clicks(e).length === n + 1);
+        }
+      } finally {
+        await cleanup();
+      }
+      assert.deepEqual(
+        clicks(events).map((e) => e.frame),
+        expected.map(([, frame]) => frame)
+      );
+    });
+
+    it("records a nested frame as a list, outer to inner", async function () {
+      const { runner, cleanup } = await getRunner({ headless: true });
+      const events = [];
+      try {
+        await start(runner, "/nest.html");
+        await inFrame(runner, ["#outer", "#inner"], async (frame) => (await frame.$("#pay")).click());
+        await drainUntil(runner, events, (e) => clicks(e).length === 1);
+      } finally {
+        await cleanup();
+      }
+      assert.deepEqual(clicks(events)[0].frame, ["#outer", "#inner"]);
+    });
+
+    it("records inside a cross-origin frame and its own frame, checking locators there", async function () {
+      const { runner, cleanup } = await getRunner({ headless: true });
+      const events = [];
+      try {
+        await start(runner, "/cross.html");
+        await inFrame(runner, ["#xo", "#inner"], async (frame) => {
+          await (await frame.$("#pay")).click();
+          await (await frame.$("button[aria-label=Close]")).click();
+        });
+        await drainUntil(runner, events, (e) => clicks(e).length === 2);
+      } finally {
+        await cleanup();
+      }
+      const [pay, close] = clicks(events);
+      assert.deepEqual(pay.frame, ["#xo", "#inner"]);
+      assert.deepEqual(pay.locator, { elementId: "pay" });
+      // Checked with the runner's find inside the frame, which doesn't find it by `elementAria`.
+      assert.ok(!("elementAria" in close.locator), JSON.stringify(close.locator));
+      assert.deepEqual(close.frame, ["#xo", "#inner"]);
+    });
+
+    it("doesn't choose `elementAria` inside a cross-origin frame, even unchecked, as the extension records", async function () {
+      const { runner, cleanup } = await getRunner({ headless: true });
+      const raw = [];
+      try {
+        await start(runner, "/cross.html");
+        await inFrame(runner, ["#xo", "#inner"], async (frame) => {
+          await (await frame.$("button[aria-label=Close]")).click();
+        });
+        // The capture's own buffer, before the runner checks anything.
+        await runner.waitUntil(async () => (raw.push(...((await runner.execute("return window.__ddRecorder ? window.__ddRecorder.drain() : [];")) || [])), clicks(raw).length === 1), { timeout: 10000 });
+      } finally {
+        await cleanup();
+      }
+      const [close] = clicks(raw);
+      assert.deepEqual(close.frame, ["#xo", "#inner"]);
+      assert.ok(!("elementAria" in close.locator), JSON.stringify(close.locator));
+    });
+
+    it("picks inside a frame, reports its `frame`, counts there, and then records again", async function () {
+      const { runner, cleanup } = await getRunner({ headless: true });
+      const events = [];
+      try {
+        await start(runner, "/cross.html");
+        await runner.execute("window.__ddRecorder.pick()");
+        await inFrame(runner, ["#xo", "#inner"], async (frame) => {
+          // The pick reaches each frame by message.
+          const picking = () => frame.execute("return !!(window.__ddRecorder && window.__ddRecorder.picking);");
+          for (let tries = 0; tries < 100 && !(await picking()); tries++) await new Promise((resolve) => setTimeout(resolve, 100));
+          assert.equal(await picking(), true, "the inner frame never started picking");
+          await (await frame.$("#pay")).click();
+          // The pick click didn't reach the page; the next click does, and records.
+          assert.equal(await (await frame.$("#out")).getText(), "");
+          await (await frame.$("#pay")).click();
+          assert.equal(await (await frame.$("#out")).getText(), "Paid");
+        });
+        await drainUntil(runner, events, (e) => clicks(e).length === 1);
+      } finally {
+        await cleanup();
+      }
+      const pick = events.find((e) => e.type === "pick");
+      assert.ok(pick, JSON.stringify(events));
+      assert.deepEqual(pick.element.frame, ["#xo", "#inner"]);
+      // The runner's count inside the frame: the top page has no `#pay`.
+      assert.equal(pick.element.locators.find((l) => l.kind === "id").matches, 1, "not counted inside the frame");
+      assert.deepEqual(clicks(events)[0].frame, ["#xo", "#inner"]);
+      assert.ok(!("ref" in pick), "internal fields leaked");
+      assert.deepEqual(events.filter((e) => e.type !== "navigate").map((e) => e.type), ["pick", "click"]);
+    });
   });
 });

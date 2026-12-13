@@ -228,6 +228,26 @@ describe("recorder eventsToSteps", function () {
       assert.deepEqual(keysOf(steps), ["$PASSWORD", "$PASSWORD_2"]);
     });
 
+    it("gives the same locator in another frame or tab its own variable, and reuses each", function () {
+      const at = (event, extra) => ({ ...event, ...extra });
+      const field = () => pw({ elementId: "pw" }, { id: "pw" });
+      const steps = eventsToSteps([
+        nav("http://a/"),
+        field(),
+        click({ elementText: "Next" }),
+        at(field(), { frame: "#login" }),
+        // A second tab on the same page.
+        at(nav("http://a/"), { tab: 1 }),
+        at(field(), { tab: 1 }),
+        click({ elementText: "Back" }),
+        field(),
+        click({ elementText: "Next" }),
+        at(field(), { frame: "#login" }),
+        at(field(), { tab: 1 }),
+      ]);
+      assert.deepEqual(keysOf(steps), ["$PASSWORD", "$PW_PASSWORD", "$PW_PASSWORD_2", "$PASSWORD", "$PW_PASSWORD", "$PW_PASSWORD_2"]);
+    });
+
     it("reuses a field's variable and numbers collisions", function () {
       const steps = eventsToSteps([
         pw({ elementId: "a" }, { id: "a" }),
@@ -268,6 +288,334 @@ describe("recorder eventsToSteps", function () {
         { swipe: { direction: "left", distance: 0.5, surface: { app: "chrome" } } },
       ]
     );
+  });
+
+  // ADR 01289: an event from inside an iframe carries `frame`, and so does its step.
+  it("puts an event's `frame` next to its step's locator", function () {
+    const f = (event, frame) => ({ ...event, frame });
+    const q = { elementId: "q" };
+    assert.deepEqual(
+      eventsToSteps([
+        f(click({ elementText: "Pay" }), "#checkout"),
+        f(input(q, "a"), ["#outer", "#inner"]),
+        f(input(q, "ab"), ["#outer", "#inner"]),
+        // The same locator in another frame is another field.
+        f(input(q, "x"), "#other"),
+        f(key("Enter", q), "#other"),
+      ]),
+      [
+        { click: { elementText: "Pay", frame: "#checkout" } },
+        { type: { keys: "ab", elementId: "q", frame: ["#outer", "#inner"] } },
+        { type: { keys: ["x", "$ENTER$"], elementId: "q", frame: "#other" } },
+      ]
+    );
+  });
+
+  // ADR 01289: an event's `tab` is the tab it happened in; absent is the first tab.
+  describe("tabs", function () {
+    const t = (event, tab) => ({ ...event, tab });
+    const chrome = (tab) => ({ browser: "chrome", tab });
+
+    it("gives the first step in another tab that tab's URL, without query or hash, and none to the steps after it", function () {
+      const steps = eventsToSteps([
+        nav("http://a/"),
+        { ...click({ elementText: "Open" }), navigates: false },
+        // The new tab's own page load is the click's result, not a goTo.
+        t(nav("http://a/receipt.html?id=7#top"), 1),
+        t(click({ elementText: "Print" }), 1),
+        t(input({ elementId: "note" }, "hi"), 1),
+      ]);
+      assert.deepEqual(steps, [
+        { goTo: "http://a/" },
+        { click: { elementText: "Open" } },
+        { click: { elementText: "Print", surface: chrome({ url: "http://a/receipt.html" }) } },
+        { type: { keys: "hi", elementId: "note" } },
+      ]);
+    });
+
+    it("gives a step back in the first tab `tab: 0`, and a later visit to the other tab its URL again", function () {
+      assert.deepEqual(
+        eventsToSteps([
+          nav("http://a/"),
+          t(nav("http://b/"), 1),
+          t(click({ elementText: "B" }), 1),
+          input({ elementId: "q" }, "x"),
+          key("Enter", { elementId: "q" }),
+          t(key("Escape"), 1),
+        ]),
+        [
+          { goTo: "http://a/" },
+          { click: { elementText: "B", surface: chrome({ url: "http://b/" }) } },
+          { type: { keys: ["x", "$ENTER$"], elementId: "q", surface: chrome(0) } },
+          { type: { keys: "$ESCAPE$", surface: chrome({ url: "http://b/" }) } },
+        ]
+      );
+    });
+
+    it("records an address-bar goTo in a followed tab with that tab's `surface`", function () {
+      assert.deepEqual(
+        eventsToSteps([
+          nav("http://a/"),
+          t(nav("http://b/"), 1),
+          t({ ...nav("http://c/?q=1"), direct: true }, 1),
+          t(click({ elementText: "C" }), 1),
+        ]),
+        [
+          { goTo: "http://a/" },
+          { goTo: { url: "http://c/?q=1", surface: chrome({ url: "http://b/" }) } },
+          { click: { elementText: "C" } },
+        ]
+      );
+    });
+
+    it("adds the tab's `index` when another tab has the same URL without query or hash", function () {
+      assert.deepEqual(
+        eventsToSteps([
+          nav("http://a/"),
+          { ...click({ elementText: "One" }), navigates: false },
+          t(nav("http://a/item?id=1"), 1),
+          { ...click({ elementText: "Two" }), navigates: false },
+          t(nav("http://a/item?id=2"), 2),
+          t(click({ elementText: "X" }), 1),
+          t(click({ elementText: "Y" }), 2),
+        ]),
+        [
+          { goTo: "http://a/" },
+          { click: { elementText: "One" } },
+          { click: { elementText: "Two" } },
+          { click: { elementText: "X", surface: chrome({ url: "http://a/item", index: 1 }) } },
+          { click: { elementText: "Y", surface: chrome({ url: "http://a/item", index: 2 }) } },
+        ]
+      );
+    });
+
+    it("adds the tab's `index` when another tab's URL contains this one's, as the runner matches URLs by substring", function () {
+      assert.deepEqual(
+        eventsToSteps([
+          nav("http://a/item/details"),
+          { ...click({ elementText: "Two" }), navigates: false },
+          t(nav("http://a/item?id=2"), 1),
+          t(click({ elementText: "Y" }), 1),
+        ]),
+        [
+          { goTo: "http://a/item/details" },
+          { click: { elementText: "Two" } },
+          { click: { elementText: "Y", surface: chrome({ url: "http://a/item", index: 1 }) } },
+        ]
+      );
+    });
+
+    it("closes a tab that closed with `closeSurface` naming it, then counts later tabs over the ones still open", function () {
+      const opens = (text) => ({ ...click({ elementText: text }), navigates: false });
+      assert.deepEqual(
+        eventsToSteps([
+          nav("http://a/"),
+          opens("One"),
+          t(nav("http://a/item?id=1"), 1),
+          opens("Two"),
+          t(nav("http://a/item?id=2"), 2),
+          opens("Three"),
+          t(nav("http://a/item?id=3"), 3),
+          t({ type: "close" }, 1),
+          t(click({ elementText: "Y" }), 2),
+          t(click({ elementText: "Z" }), 3),
+        ]),
+        [
+          { goTo: "http://a/" },
+          { click: { elementText: "One" } },
+          { click: { elementText: "Two" } },
+          { click: { elementText: "Three" } },
+          // Named as it was before it closed, so replay closes the same tab.
+          { closeSurface: chrome({ url: "http://a/item", index: 1 }) },
+          { click: { elementText: "Y", surface: chrome({ url: "http://a/item", index: 1 }) } },
+          { click: { elementText: "Z", surface: chrome({ url: "http://a/item", index: 2 }) } },
+        ]
+      );
+    });
+
+    it("records no `closeSurface` for a tab its own page closed, so replay can't close another", function () {
+      const opens = (text) => ({ ...click({ elementText: text }), navigates: false });
+      assert.deepEqual(
+        eventsToSteps([
+          nav("http://a/"),
+          opens("One"),
+          t(nav("http://a/item?id=1"), 1),
+          opens("Two"),
+          t(nav("http://a/item?id=2"), 2),
+          // A "Close" button in tab 1 calls `window.close()`.
+          t(click({ elementText: "Close" }), 1),
+          t({ type: "closing" }, 1),
+          t({ type: "close" }, 1),
+          t(click({ elementText: "Y" }), 2),
+        ]),
+        [
+          { goTo: "http://a/" },
+          { click: { elementText: "One" } },
+          { click: { elementText: "Two" } },
+          { click: { elementText: "Close", surface: chrome({ url: "http://a/item", index: 1 }) } },
+          // Replay's click closes it too, so tab 2 is the only `/item` tab left: its URL is enough.
+          { click: { elementText: "Y", surface: chrome({ url: "http://a/item" }) } },
+        ]
+      );
+    });
+
+    it("records a `closeSurface` when the browser refused the page's `window.close()` and the user closed the tab later", function () {
+      const closeOf = (events) => eventsToSteps(events).filter((s) => s.closeSurface);
+      const at = (event, ms) => ({ ...event, at: ms });
+      const opened = [nav("http://a/"), t(nav("http://b/"), 1)];
+      // Another event from the tab came between: the page stayed open.
+      assert.deepEqual(
+        closeOf([...opened, t(at({ type: "closing" }, 1000), 1), t(at(click({ elementText: "B" }), 1100), 1), t(at({ type: "close" }, 1200), 1)]),
+        [{ closeSurface: chrome({ url: "http://b/" }) }]
+      );
+      // The close came long after.
+      assert.deepEqual(closeOf([...opened, t(at({ type: "closing" }, 1000), 1), t(at({ type: "close" }, 6000), 1)]), [
+        { closeSurface: chrome({ url: "http://b/" }) },
+      ]);
+      // Right after: the page closed it.
+      assert.deepEqual(closeOf([...opened, t(at({ type: "closing" }, 1000), 1), t(at({ type: "close" }, 1300), 1)]), []);
+    });
+
+    it("names the tab of the first step after a `closeSurface`, even the tab it was in before", function () {
+      assert.deepEqual(
+        eventsToSteps([nav("http://a/"), t(nav("http://b/"), 1), t({ type: "close" }, 1), click({ elementText: "A" })]),
+        [{ goTo: "http://a/" }, { closeSurface: chrome({ url: "http://b/" }) }, { click: { elementText: "A", surface: chrome(0) } }]
+      );
+    });
+
+    it("ignores a closed tab's URL when it tells tabs apart", function () {
+      assert.deepEqual(
+        eventsToSteps([
+          nav("http://a/"),
+          t(nav("http://a/item?id=1"), 1),
+          t(nav("http://a/item?id=2"), 2),
+          t({ type: "close" }, 1),
+          t(click({ elementText: "Y" }), 2),
+        ]),
+        [
+          { goTo: "http://a/" },
+          { closeSurface: chrome({ url: "http://a/item", index: 1 }) },
+          { click: { elementText: "Y", surface: chrome({ url: "http://a/item" }) } },
+        ]
+      );
+    });
+
+    it("opens a tab the user opened with a `goTo` in a new tab, and names no tab on it or after it", function () {
+      assert.deepEqual(
+        eventsToSteps([
+          nav("http://a/"),
+          t({ ...nav("http://b/?q=1"), newTab: true }, 1),
+          t(click({ elementText: "B" }), 1),
+          click({ elementText: "A" }),
+        ]),
+        [
+          { goTo: "http://a/" },
+          { goTo: { url: "http://b/?q=1", newTab: true } },
+          { click: { elementText: "B" } },
+          { click: { elementText: "A", surface: chrome(0) } },
+        ]
+      );
+    });
+
+    it("moves the `surface` of a step it drops to the next step", function () {
+      assert.deepEqual(
+        eventsToSteps([
+          nav("http://a/"),
+          t(nav("http://b/"), 1),
+          // Input into an empty field that ended empty has no step.
+          t(input({ elementId: "q" }, ""), 1),
+          t(click({ elementText: "B" }), 1),
+        ]),
+        [{ goTo: "http://a/" }, { click: { elementText: "B", surface: chrome({ url: "http://b/" }) } }]
+      );
+    });
+
+    it("gives the step after a `surface` event its tab's `surface`, even in the same tab", function () {
+      // The Recorder window ran a step with its own `surface`, so the active tab is unknown.
+      assert.deepEqual(
+        eventsToSteps([nav("http://a/"), click({ elementText: "A" }), { type: "surface" }, click({ elementText: "B" }), click({ elementText: "C" })]),
+        [
+          { goTo: "http://a/" },
+          { click: { elementText: "A" } },
+          { click: { elementText: "B", surface: chrome(0) } },
+          { click: { elementText: "C" } },
+        ]
+      );
+    });
+
+    it("starts a new `type` step after a `surface` event, so it names its tab", function () {
+      const q = { elementId: "q" };
+      assert.deepEqual(
+        eventsToSteps([nav("http://a/"), input(q, "a"), { type: "surface" }, { ...input(q, "ab"), before: 1 }]),
+        [
+          { goTo: "http://a/" },
+          { type: { keys: "a", elementId: "q" } },
+          { type: { keys: ["$DELETE$", "$BACKSPACE$", "ab"], elementId: "q", surface: chrome(0) } },
+        ]
+      );
+    });
+
+    it("leaves a tab no step opened out of later tabs' indexes", function () {
+      const opens = (text) => ({ ...click({ elementText: text }), navigates: false });
+      assert.deepEqual(
+        eventsToSteps([
+          nav("http://a/"),
+          // Tab 1 is a blank tab from the tab bar that never navigates.
+          opens("One"),
+          t(nav("http://a/item?id=1"), 2),
+          opens("Two"),
+          t(nav("http://a/item?id=2"), 3),
+          t(click({ elementText: "Y" }), 3),
+        ]).slice(-1),
+        [{ click: { elementText: "Y", surface: chrome({ url: "http://a/item", index: 2 }) } }]
+      );
+    });
+
+    it("records no `closeSurface` for a tab no step opened", function () {
+      const opens = (text) => ({ ...click({ elementText: text }), navigates: false });
+      assert.deepEqual(
+        eventsToSteps([
+          nav("http://a/"),
+          t({ type: "close" }, 1),
+          opens("One"),
+          t(nav("http://a/item?id=1"), 2),
+          t({ type: "close" }, 2),
+          click({ elementText: "A" }),
+        ]),
+        [
+          { goTo: "http://a/" },
+          { click: { elementText: "One" } },
+          { closeSurface: chrome({ url: "http://a/item" }) },
+          { click: { elementText: "A", surface: chrome(0) } },
+        ]
+      );
+    });
+
+    it("makes steps the schema accepts", async function () {
+      const { validate } = await import("../dist/common/src/validate.js");
+      const spec = {
+        tests: [
+          {
+            steps: eventsToSteps([
+              nav("http://a/"),
+              t(nav("http://b/"), 1),
+              t(click({ elementText: "B" }), 1),
+              click({ elementText: "A" }),
+              t(input({ elementId: "q" }, "x"), 1),
+              key("Escape"),
+              t({ ...nav("http://c/"), direct: true }, 1),
+              t({ ...nav("http://c/?n=2"), newTab: true }, 2),
+              t(click({ elementText: "C" }), 2),
+              { ...click({ elementText: "Open" }), navigates: false },
+              t(nav("http://c/?n=3"), 3),
+              t(click({ elementText: "D" }), 3),
+            ]),
+          },
+        ],
+      };
+      const result = validate({ schemaKey: "spec_v3", object: spec });
+      assert.equal(result.valid, true, JSON.stringify(result.errors));
+    });
   });
 
   it("is self-contained so the extension build can serialize it", function () {

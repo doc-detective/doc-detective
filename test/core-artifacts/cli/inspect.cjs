@@ -155,7 +155,7 @@ const cases = {
         id: 1,
         ok: false,
         message:
-          "Couldn't run `dance`: it isn't an operation. Use `start`, `tree`, `query`, `screenshot`, `suggest`, `do`, `use`, `run`, `step`, `seek`, `breakpoints`, `edit`, `remove`, `steps`, `save`, or `close`.",
+          "Couldn't run `dance`: it isn't an operation. Use `start`, `tree`, `query`, `screenshot`, `suggest`, `do`, `tabs`, `tab`, `use`, `run`, `step`, `seek`, `breakpoints`, `edit`, `remove`, `steps`, `save`, or `close`.",
       }),
       "an unknown op lists the operations"
     );
@@ -331,7 +331,105 @@ const cases = {
       check(run.stderr.trim() === line, `${args.join(" ")}: says why on stderr`);
     }
   },
+
+  // Tabs (ADR 01289): `tabs` lists the tab a link opens, `tab` reads it, and a
+  // selector that matches no tab, or no selector, says why.
+  async tabs() {
+    const s = await opened("multi-tab.html");
+    check((await s.ask({ op: "do", step: { click: { elementId: "open-link" } } }))?.ok, "the link opens a tab");
+    const tabs = await until(async () => (await s.ask({ op: "tabs" }))?.result, (t) => t?.length === 2);
+    check(
+      same(tabs?.map((t) => [t.tab, t.active]), [[0, true], [1, false]]) && tabs[1].url === `${URL}multi-tab-child.html?page=linked`,
+      "tabs lists both tabs in the order they opened"
+    );
+    const tab = await s.ask({ op: "tab", tab: { url: `${URL}multi-tab-child.html` } });
+    check(same(tab?.result, { tab: 1, title: "Child linked", url: `${URL}multi-tab-child.html?page=linked` }), "tab chooses the new tab by URL");
+    const found = await s.ask({ op: "query", elementText: "PAGE linked" });
+    check(found?.result?.[0]?.matches === 1, "query reads the chosen tab");
+    check(same((await s.ask({ op: "tabs" }))?.result?.map((t) => t.active), [false, true]), "tabs marks the chosen tab active");
+    check(same((await s.ask({ op: "tab", tab: 0 }))?.result?.tab, 0), "tab 0 goes back to the first tab");
+    check(
+      (await s.ask({ op: "tab", tab: { title: "Nope" } }))?.message === 'Couldn\'t find tab `{"title":"Nope"}`. Send `tabs` to list them.',
+      "a tab that matches nothing says to send `tabs`"
+    );
+    check(
+      (await s.ask({ op: "tab" }))?.message === "Couldn't run `tab`: give `tab`, a tab's index, name, `url`, or `title`.",
+      "tab without a selector says what it takes"
+    );
+    check((await s.end()).status === 0, "exit code 0");
+  },
+  // Frames (ADR 01289): `tree` reads into a same-origin and a cross-origin
+  // iframe, and `query` searches inside the `frame` it's given.
+  async frames() {
+    const s = await opened("iframe-parent.html");
+    // A frame loads after the page: read until both frames show their Pay button.
+    let pays = [];
+    await until(
+      async () => (pays = flat((await s.ask({ op: "tree" }))?.result ?? []).filter((n) => n.id === "pay" && n.frame)),
+      (p) => p.length === 2
+    );
+    check(same(pays.map((n) => n.frame), ["#checkout", "#other-origin"]), "tree reads into the same-origin and the cross-origin iframe");
+    const [same1] = (await s.ask({ op: "query", elementId: "pay", frame: "#checkout" }))?.result ?? [];
+    check(same1?.matches === 1 && same1.element.frame === "#checkout", "query finds the button inside the same-origin frame");
+    const [cross] = (await s.ask({ op: "query", elementText: "Pay in the frame", frame: "#other-origin" }))?.result ?? [];
+    check(cross?.matches === 1 && cross.element.frame === "#other-origin", "query finds the button inside the cross-origin frame");
+    const inner = ["#other-origin", 'iframe[name="inner"]'];
+    const [nested] = (await s.ask({ op: "query", elementId: "confirm", frame: inner }))?.result ?? [];
+    check(nested?.matches === 1 && same(nested.element.frame, inner), "query finds the button inside the nested frame");
+    check(same((await s.ask({ op: "query", elementId: "pay", frame: inner }))?.result, []), "query in a frame searches that frame only");
+    check((await s.ask({ op: "query", elementId: "pay", frame: "#nope" }))?.message === "Couldn't find frame `#nope`.", "a frame that matches nothing says so");
+    check(
+      (await s.ask({ op: "query", elementId: "pay", frame: 5 }))?.message === "Couldn't run `query`: `frame` takes a selector or a list of them.",
+      "a `frame` that isn't a selector says what it takes"
+    );
+    check((await s.end()).status === 0, "exit code 0");
+  },
+  // A spec built in a frame and a tab: its steps carry `frame` and the tab's
+  // `surface`, and it passes under `run`.
+  async framesAndTabs() {
+    const s = await opened("multi-tab.html");
+    check((await s.ask({ op: "do", step: { click: { elementId: "open-link" } } }))?.ok, "the link opens a tab");
+    await until(async () => (await s.ask({ op: "tabs" }))?.result, (t) => t?.length === 2);
+    check((await s.ask({ op: "tab", tab: 1 }))?.ok, "tab chooses the new tab");
+    const ref = (await s.ask({ op: "query", elementText: "PAGE linked" }))?.result?.[0]?.ref;
+    const groups = (await s.ask({ op: "suggest", ref }))?.result?.groups ?? [];
+    const find = groups.flatMap((g) => g.actions).find((a) => a.step?.find)?.step;
+    const surface = { browser: "chrome", tab: { url: `${URL}multi-tab-child.html` } };
+    check(same(find?.find?.surface, surface), "suggest names the tab by URL, without its query");
+    check((await s.ask({ op: "do", step: find }))?.result?.status === "PASS", "the suggested step runs in the tab");
+    for (const step of [
+      { goTo: `${URL}iframe-parent.html` },
+      { type: { keys: "4242", elementId: "card", frame: "#checkout" } },
+      { find: { elementText: "Card 4242", frame: "#checkout" } },
+      { click: { elementText: "Pay in the frame", frame: "#other-origin" } },
+      { find: { elementText: "Paid in the frame", frame: "#other-origin" } },
+    ])
+      check((await s.ask({ op: "do", step }))?.result?.status === "PASS", `${Object.keys(step)[0]} runs`);
+    const saved = await s.ask({ op: "save" });
+    check(saved?.result?.steps === 8, "save writes every step");
+    check((await s.end()).status === 0, "exit code 0");
+    const steps = JSON.parse(fs.readFileSync(output, "utf8")).tests[0].steps;
+    check(same(steps[2].find.surface, surface) && steps[4].type.frame === "#checkout", "the saved steps keep `surface` and `frame`");
+    replays();
+  },
 };
+
+// Opens a test page by its file name; the ready line comes first.
+async function opened(file) {
+  const s = inspect(URL + file, "--stdio", "-o", output);
+  check(same(await s.next(), READY), "the first line is the ready event");
+  return s;
+}
+const flat = (nodes) => nodes.flatMap((n) => [n, ...flat(n.children || [])]);
+// Reads until `done` holds or 10 seconds pass, for frames and tabs that load after the page.
+async function until(read, done) {
+  let value;
+  for (let tries = 0; tries < 50; tries++) {
+    if (tries) await new Promise((r) => setTimeout(r, 200));
+    if (done((value = await read()))) break;
+  }
+  return value;
+}
 
 // The spec the --input cases open: a test that starts with `goTo`, and a spec field to keep.
 const SPEC = () => ({

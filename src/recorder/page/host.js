@@ -394,6 +394,7 @@ editor.addEventListener("change", () => {
 // Set once the save lands: the server closes, so polling and saving stop.
 let saved = false;
 let treeTimer;
+let noticeId = 0;
 const events = [];
 async function poll() {
   if (saved) return;
@@ -427,6 +428,11 @@ async function poll() {
     }
     const nav = state.events.filter((e) => e.type === "navigate").at(-1);
     if (nav) url = nav.url;
+    // Which tab is recorded, said once as it changes (ADR 01289).
+    if (state.notice && state.notice.id !== noticeId) {
+      noticeId = state.notice.id;
+      status(state.notice.text);
+    }
     // Recorded steps go to the insertion point; they already happened on the page.
     if (!choosing) {
       const steps = eventsToSteps(events);
@@ -537,7 +543,9 @@ function render() {
   $("panel").hidden = !panelOpen;
   document.body.classList.toggle("panel-open", panelOpen);
   $("element").innerHTML = element
-    ? `${element.text ? `“${esc(element.text.slice(0, 60))}” ` : ""}<code>${esc(element.tag || element.role || "element")}</code>`
+    ? `${element.text ? `“${esc(element.text.slice(0, 60))}” ` : ""}<code>${esc(element.tag || element.role || "element")}</code>` +
+      // Inside an iframe (ADR 01289): the innermost frame. Its steps carry the whole `frame`.
+      (element.frame ? ` · in <code>${esc([element.frame].flat().pop())}</code>` : "")
     : "";
   $("element").parentElement.hidden = !element;
   $("pickAgain").hidden = !element;

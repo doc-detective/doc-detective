@@ -224,7 +224,7 @@ The Doc Detective Recorder extension lives in the `extension/` folder of the [Do
 
 1. Open `chrome://extensions`, turn on **Developer mode**, and click **Load unpacked**. Select the `extension` folder.
 1. Go to the page where your procedure begins, and click the Doc Detective Recorder icon. The Recorder opens in the browser's side panel.
-1. Click **Start recording**, then follow your procedure. Steps appear in the side panel as you go. The extension keeps recording when a click opens another page in the same tab. If the side panel says it couldn't start recording on this page, the tab was open before you loaded the extension. Reload the page, then click **Start recording** again.
+1. Click **Start recording**, then follow your procedure. Steps appear in the side panel as you go. The extension keeps recording when a click opens another page in the same tab, and it records inside iframes. When the page opens a new tab, the extension follows it, as in [Iframes and new tabs](#iframes-and-new-tabs). If the side panel says it couldn't start recording on this page, the tab was open before you loaded the extension. Reload the page, then click **Start recording** again.
 1. Click **Stop**. Edit the steps, or add more by picking elements, the same way as in the [Recorder window](#add-steps-by-picking-elements). **Pick element** works whether or not you're recording.
 1. Click **Save test** to download `recording.spec.json`.
 
@@ -244,6 +244,50 @@ The Doc Detective Recorder extension lives in the `extension/` folder of the [Do
 
 Each step finds its element the most stable way it can. In order, it uses `data-testid`, a unique `id`, the visible text of a link or button, or the `aria-label`. Otherwise it uses a CSS selector. See [`click`](/docs/actions/click) for how each one matches.
 
+## Iframes and new tabs
+
+Embedded checkouts, sign-in widgets, and "Open in new tab" links record like the rest of the page.
+
+### Iframes
+
+Doc Detective records clicks and typing inside an iframe, even when the iframe shows a page from another site. Each step gets a [`frame`](/docs/actions/find#elements-inside-an-iframe) that names the iframe, so the test reaches the element there. For nested iframes, `frame` is a list, outermost first. **Pick element** works inside iframes too, and the element panel names the innermost iframe after the element, such as **"Pay" button · in #checkout**. The steps it adds carry the whole `frame`.
+
+`frame` names each iframe by its `id`. Without a unique `id`, it uses the `name`, `title`, or `src` of the iframe, and otherwise a CSS path. A CSS path breaks when the page's layout changes, so give the iframe an `id` if you can.
+
+### New tabs
+
+When a click opens a new tab, such as a link with `target="_blank"`, recording follows it. Recording continues in whichever tab you act in, and the Recorder window's status line says where: `Recording in a new tab: <title>.` or `Recording in the first tab.`
+
+The first step in a new tab gets a [`surface`](/docs/actions/goto#tabs-windows-and-browsers) that picks the tab by its URL, without the query or hash. When another tab has the same URL, such as `/item?id=1` and `/item?id=2`, the `surface` also picks the tab by its `index`, in the order the tabs opened. The first step back in the starting tab picks it with `"tab": 0`. Later steps in the same tab don't repeat it, because a step's `surface` stays active for the steps after it. On the command line, closing a tab you followed records a [`closeSurface`](/docs/actions/closesurface) step that closes the same tab, so later steps find their tabs. A tab the page closes itself gets no `closeSurface`, because replaying the step that closed it closes it again. Closing the starting tab stops the recording.
+
+Here's a recording that types a card number in an iframe, pays, and checks the receipt that opens in a new tab:
+
+```json title="checkout.spec.json"
+{
+  "tests": [
+    {
+      "steps": [
+        { "goTo": "https://example.com/shop" },
+        { "type": { "keys": "4242", "elementId": "card", "frame": "#checkout" } },
+        { "click": { "elementText": "Pay", "frame": "#checkout" } },
+        { "click": "View receipt" },
+        {
+          "find": {
+            "elementText": "Thanks for your order",
+            "surface": { "browser": "chrome", "tab": { "url": "https://example.com/receipt" } }
+          }
+        }
+      ]
+    }
+  ]
+}
+```
+
+These limits apply:
+
+- On the command line, recording in iframes and new tabs needs Doc Detective's event channel to Chrome. If `inspect` warns `Couldn't open the event channel to Chrome, so a form that submits to another site may lose its last click.`, it records only the starting tab, and nothing inside its iframes.
+- The command line follows every tab that opens while it records, including one you open yourself. The first page of a tab you open becomes a `goTo` step with `"newTab": true`, so the test opens that tab too. The extension follows only tabs that the recorded page opens. A tab you open from the browser's own menu or tab bar isn't recorded.
+
 ## Password fields
 
 Doc Detective never records what you type in a password field, on a page or in an app. On a page, that includes card number, card code, expiry, and one-time-code fields, which a page marks with `autocomplete`. The step types an environment variable instead:
@@ -261,7 +305,7 @@ When the test runs, Doc Detective replaces each variable with its environment va
 
 If a variable isn't set, the step types its name literally, and the test fails.
 
-Recordings don't include hovering, dragging, choices in drop-down lists, or anything inside an iframe. Add those steps by hand.
+Recordings don't include hovering, dragging, or choices in drop-down lists. Add those steps by hand.
 
 ## Build a test from an agent
 
@@ -307,11 +351,13 @@ A success is `{"id": 1, "ok": true, "result": …}`. A failure is `{"id": 1, "ok
 
 | Op | Request fields | Result |
 |---|---|---|
-| `tree` | `surface` and `depth`, both optional | The elements on screen, nested, each with a `ref` such as `e12`. |
-| `query` | `surface` (optional), and at least one of [`find`](/docs/actions/find)'s locator fields: `elementText`, `elementId`, `elementTestId`, `elementAria`, `elementClass`, `selector` | `[{ ref, matches, element }]`. Text in `/slashes/` is a regular expression. |
-| `suggest` | `ref` | `{ locator, locators, groups }`: the recommended locator, every locator with its rating and match count, and the steps you can run on the element. |
+| `tree` | `surface` and `depth`, both optional | The elements on screen, nested, each with a `ref` such as `e12`. On a page, each iframe holds its own elements, and they carry the `frame` a step needs to reach them. An iframe counts as one `depth` level. |
+| `query` | `surface` and `frame`, both optional, and at least one of [`find`](/docs/actions/find)'s locator fields: `elementText`, `elementId`, `elementTestId`, `elementAria`, `elementClass`, `selector` | `[{ ref, matches, element }]`. Text in `/slashes/` is a regular expression. With `frame`, the selector of an iframe or a list of them for nested iframes, it searches inside that iframe only. |
+| `suggest` | `ref` | `{ locator, locators, groups }`: the recommended locator, every locator with its rating and match count, and the steps you can run on the element. They carry the element's `frame`, and when more than one tab is open, the tab's `surface`, as a recorded step names it. |
 | `screenshot` | `surface` (optional) | `{ "path" }`, the absolute path to a PNG. `close` deletes it. |
-| `do` | `step`, and optional `at` and `add` (default `true`) | `{ status, index, url, title }`. The step runs, and joins the test if it passes: at index `at`, or else before the next step during a run, or at the end. `url` and `title` say where a page step left the page. `status` is `"PASS"`, or `"WARNING"` for a step that ran with a warning, such as screenshot variation. The test keeps both. With `"add": false`, the step runs but isn't kept. |
+| `tabs` | `surface` (optional) | `[{ tab, title, url, active }]`: the browser's tabs, in the order they opened. `active` marks the tab that `tree`, `query`, `suggest`, and `screenshot` read. |
+| `tab` | `tab`, and `surface` (optional) | `{ tab, title, url }`. Reads that tab from now on. `tab` takes what a step's `surface.tab` takes: an index, `-1` for the newest tab, a name, `{"url": …}`, or `{"title": …}`. Runs no step and keeps none. |
+| `do` | `step`, and optional `at` and `add` (default `true`) | `{ status, index, url, title }`. The step runs, and joins the test if it passes: at index `at`, or else before the next step during a run, or at the end. `url` and `title` say where a page step left the page. `status` is `"PASS"`, or `"WARNING"` for a step that ran with a warning, such as screenshot variation. The test keeps both. With `"add": false`, the step runs but isn't kept. When the step's `surface` picks a tab, later reads follow it, and the result adds that `tab`. |
 | `start` | `surface`: a [`startSurface`](/docs/actions/startsurface) value, and `add` | `{ "name" }`. Starts an app or browser and keeps the step. |
 | `use` | `test`: a `testId` or "Test N" | `{ "steps" }`, the test's steps. Chooses the test to run and add steps to. Runs nothing. |
 | `run` | `to` (optional) | `{ status, next, ran }`. Runs from the next step until a breakpoint, a failure, the end, or step `to`. `status` is `"paused"`, `"failed"`, or `"done"`. `ran` lists each step's `index` and `status`, and a failed step's `message`. |
@@ -326,11 +372,24 @@ A success is `{"id": 1, "ok": true, "result": …}`. A failure is `{"id": 1, "ok
 
 `run`, `step`, `seek`, `breakpoints`, `edit`, `remove`, and a kept `do` or `start` need a test. With several tests, send `use` first. Running the test's own steps doesn't add them again. A step that fails stays the next step. Fix it with `edit` and send `step` to try it again, or `seek` past it.
 
-`surface` names a surface. Without it, `tree`, `query`, and `screenshot` read the surface the last step used. Use `start` for app options that `--app` can't set, such as `args`.
+`surface` names a surface. Without it, a request uses the active surface, which the last step chose. A successful `tab` request also makes its browser active, without running a step. Use `start` for app options that `--app` can't set, such as `args`.
 
 With `--input` and no URL or `--app`, no page or app is open at first. Until a step opens one, `tree`, `query`, and `screenshot` fail with ``Couldn't find a surface: start one first.`` Send `step` to run the test's opening `goTo` or `startSurface` step.
 
-A `ref` lasts until the next `tree` or `query`, on any surface, or until a step runs or a surface starts. Use refs from your latest `tree` or `query` only. An old `ref` gets ``Couldn't find element `e4`: the screen changed. Call `tree` again.``
+A `ref` lasts until the next `tree` or `query`, on any surface, or until a step runs, a surface starts, or `tab` changes tabs. Use refs from your latest `tree` or `query` only. An old `ref` gets ``Couldn't find element `e4`: the screen changed. Call `tree` again.``
+
+When the page opens a tab, send `tabs` to see it and `tab` to read it. These requests fail, and the session stays open:
+
+| Case | `message` |
+|---|---|
+| `tab` matches no tab | ``Couldn't find tab `<selector>`. Send `tabs` to list them.`` |
+| `tab` has no `tab` field | ``Couldn't run `tab`: give `tab`, a tab's index, name, `url`, or `title`.`` |
+| `tabs` or `tab` on an app surface | ``Couldn't list tabs: `<surface>` isn't a browser.`` |
+| `query` with a `frame` that matches no iframe | ``Couldn't find frame `<selector>`.`` |
+| `query` with a `frame` that isn't a selector or a list of them | ``Couldn't run `query`: `frame` takes a selector or a list of them.`` |
+| `query` with a `frame` that `tree` can't match to an iframe, such as an `aria/` selector | ``Couldn't match `frame` `<selector>` to a frame in `tree`. Use the frame as `tree` shows it.`` |
+| A kept `do` of a `type` step whose `surface.tab` matches no open tab | ``Couldn't check the field for a password in the step's tab, so the step wasn't run.`` |
+| A kept `do` of a `type` step whose field isn't there before the step or after it | ``Couldn't check the field for a password, so the step ran but wasn't kept. Find the field with `tree`, then type into it.`` |
 
 To send a batch of requests from a file, put one request per line, without the `<`, and end with `save`. A batch can't read a `ref` from an earlier response, so give `do` steps locator fields such as `elementId`. Get each one from a `query` or `suggest` in an interactive session first. This `requests.jsonl` clicks the **Select** button in Character Map by its automation ID and saves the test:
 

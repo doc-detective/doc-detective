@@ -18,7 +18,8 @@
   },
   "icons": { "128": "icons/128x128.png" },
   "content_scripts": [
-    { "matches": ["<all_urls>"], "js": ["generated/recorder.js", "content.js"], "run_at": "document_idle" }
+    { "matches": ["<all_urls>"], "js": ["generated/recorder.js", "content.js"], "run_at": "document_idle",
+      "all_frames": true, "match_origin_as_fallback": true }
   ],
   "browser_specific_settings": {
     "gecko": { "id": "{6285a9b3-5204-4d30-9620-0e87f1e9a171}" }

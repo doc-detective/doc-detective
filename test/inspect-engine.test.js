@@ -120,6 +120,144 @@ describe("inspect engine", function () {
     assert.equal(result.description, `Couldn't open browser surface "firefox" (firefox). The inspector opens Chrome only.`);
   });
 
+  // ADR 01289: `tabs` and `tab` use the runner's tab registry and selectors.
+  it("lists a browser's tabs without internal ones, and focuses one by the runner's selectors", async function () {
+    const { deps, runners } = fakeCore();
+    const engine = await createEngine({ headless: true }, deps);
+    await engine.openPage("http://a/");
+    const pages = { A: ["Shop", "http://a/"], R: ["Recorder", "http://127.0.0.1:9/"], B: ["Receipt", "http://a/receipt"] };
+    let focus = "A";
+    const runner = Object.assign(runners[0], {
+      getWindowHandles: async () => ["A", "R", "B"],
+      getWindowHandle: async () => focus,
+      switchToWindow: async (h) => (focus = h),
+      getTitle: async () => pages[focus][0],
+      getUrl: async () => pages[focus][1],
+    });
+    const { seedWindowLead, registerOpenedHandle } = await import("../dist/core/tests/browserSurface.js");
+    seedWindowLead(runner, "A");
+    registerOpenedHandle(runner, { handle: "R", internal: true });
+    assert.deepEqual(await engine.tabs("chrome"), [
+      { tab: 0, title: "Shop", url: "http://a/", active: true },
+      { tab: 1, title: "Receipt", url: "http://a/receipt", active: false },
+    ]);
+    assert.equal(focus, "A");
+    assert.deepEqual(await engine.tab(-1, "chrome"), { tab: 1, title: "Receipt", url: "http://a/receipt" });
+    assert.equal(focus, "B");
+    // The focused tab's index, without switching windows.
+    runner.switchToWindow = async () => assert.fail("currentTab switched windows");
+    assert.equal(await engine.currentTab("chrome"), 1);
+    runner.switchToWindow = async (h) => (focus = h);
+    assert.deepEqual(await engine.tab({ title: "Shop" }, "chrome"), { tab: 0, title: "Shop", url: "http://a/" });
+    assert.equal(await engine.tab(5, "chrome"), null);
+    assert.equal(await engine.tab({ url: "http://127.0.0.1:9/" }, "chrome"), null);
+    assert.equal(focus, "A");
+  });
+
+  it("runs a read in the tab a `surface.tab` selector picks, then puts focus back", async function () {
+    const { deps, runners } = fakeCore();
+    const engine = await createEngine({ headless: true }, deps);
+    await engine.openPage("http://a/");
+    const pages = { A: ["Shop", "http://a/"], B: ["Receipt", "http://a/receipt"] };
+    let focus = "A";
+    const runner = Object.assign(runners[0], {
+      getWindowHandles: async () => ["A", "B"],
+      getWindowHandle: async () => focus,
+      switchToWindow: async (h) => (focus = h),
+      getTitle: async () => pages[focus][0],
+      getUrl: async () => pages[focus][1],
+    });
+    const { seedWindowLead } = await import("../dist/core/tests/browserSurface.js");
+    seedWindowLead(runner, "A");
+    assert.equal(await engine.inTab(-1, "chrome", () => runner.getTitle()), "Receipt");
+    assert.equal(focus, "A");
+    assert.equal(await engine.inTab({ title: "Shop" }, "chrome", () => runner.getTitle()), "Shop");
+    await assert.rejects(engine.inTab({ title: "Nope" }, "chrome", async () => assert.fail("ran without a tab")), /^Error: Couldn't find tab/);
+    // A read that fails still puts focus back.
+    await assert.rejects(engine.inTab(1, "chrome", async () => { throw new Error("read failed"); }), /read failed/);
+    assert.equal(focus, "A");
+  });
+
+  it("still lists tabs, and lands on a known tab, when the focused one closes while listing", async function () {
+    const { deps, runners } = fakeCore();
+    const engine = await createEngine({ headless: true }, deps);
+    await engine.openPage("http://a/");
+    const pages = { A: ["Shop", "http://a/"], B: ["Receipt", "http://a/receipt"] };
+    let focus = "B";
+    let closed = false;
+    const runner = Object.assign(runners[0], {
+      getWindowHandles: async () => (closed ? ["A"] : ["A", "B"]),
+      getWindowHandle: async () => focus,
+      switchToWindow: async (h) => {
+        if (closed && h === "B") throw new Error("no such window");
+        focus = h;
+        if (h === "B") closed = true; // B closes once it has been read.
+      },
+      getTitle: async () => pages[focus][0],
+      getUrl: async () => pages[focus][1],
+    });
+    const { seedWindowLead } = await import("../dist/core/tests/browserSurface.js");
+    seedWindowLead(runner, "A");
+    const listed = await engine.tabs("chrome");
+    // The list matches where focus ended: the closed tab is gone, and the tab focus landed on is active.
+    assert.deepEqual(listed, [{ tab: 0, title: "Shop", url: "http://a/", active: true }]);
+    assert.equal(focus, "A");
+  });
+
+  it("lands on a tab still open, and marks the one focus is on, when the first tab closes too", async function () {
+    const { deps, runners } = fakeCore();
+    const engine = await createEngine({ headless: true }, deps);
+    await engine.openPage("http://a/");
+    const pages = { A: ["Shop", "http://a/"], B: ["Receipt", "http://a/receipt"], C: ["Help", "http://a/help"] };
+    let focus = "B";
+    let handles = ["A", "B", "C"];
+    const runner = Object.assign(runners[0], {
+      getWindowHandles: async () => handles,
+      getWindowHandle: async () => focus,
+      switchToWindow: async (h) => {
+        if (!handles.includes(h)) throw new Error("no such window");
+        focus = h;
+        if (h === "C") handles = ["C"]; // A and B close once C has focus.
+      },
+      getTitle: async () => pages[focus][0],
+      getUrl: async () => pages[focus][1],
+    });
+    const { seedWindowLead } = await import("../dist/core/tests/browserSurface.js");
+    seedWindowLead(runner, "A");
+    assert.deepEqual(await engine.tabs("chrome"), [{ tab: 0, title: "Help", url: "http://a/help", active: true }]);
+    assert.equal(focus, "C");
+  });
+
+  it("skips a tab that closes between focusing it and reading it, and rethrows other read errors", async function () {
+    const { deps, runners } = fakeCore();
+    const engine = await createEngine({ headless: true }, deps);
+    await engine.openPage("http://a/");
+    const pages = { A: ["Shop", "http://a/"], C: ["Help", "http://a/help"] };
+    let focus = "A";
+    let handles = ["A", "B", "C"];
+    const runner = Object.assign(runners[0], {
+      getWindowHandles: async () => handles,
+      getWindowHandle: async () => focus,
+      switchToWindow: async (h) => (focus = h),
+      getTitle: async () => {
+        // B closes right after focus reaches it.
+        if (focus === "B") { handles = ["A", "C"]; throw new Error("no such window"); }
+        return pages[focus][0];
+      },
+      getUrl: async () => pages[focus][1],
+    });
+    const { seedWindowLead } = await import("../dist/core/tests/browserSurface.js");
+    seedWindowLead(runner, "A");
+    assert.deepEqual(await engine.tabs("chrome"), [
+      { tab: 0, title: "Shop", url: "http://a/", active: true },
+      { tab: 1, title: "Help", url: "http://a/help", active: false },
+    ]);
+    assert.equal(focus, "A");
+    // A read error on a tab that's still open isn't swallowed.
+    runner.getUrl = async () => { throw new Error("driver went away"); };
+    await assert.rejects(engine.tabs("chrome"), /driver went away/);
+  });
+
   it("runs a step and turns a thrown error into a FAIL", async function () {
     const { deps } = fakeCore();
     const engine = await createEngine({ headless: true }, deps);
@@ -144,6 +282,22 @@ describe("inspect engine", function () {
     assert.match(calls.appShot, /a\.png$/);
     assert.match(calls.browserShot, /b\.png$/);
     await assert.rejects(engine.pageSource("nope"), { message: "Couldn't find surface `nope`." });
+  });
+
+  it("reads inside a frame without scrolling the page, whose bounds `tree` already read", async function () {
+    const { deps, runners } = fakeCore();
+    const engine = await createEngine({ headless: true }, deps);
+    await engine.openPage("http://localhost:8092/");
+    const [runner] = runners;
+    const scripts = [];
+    const switched = [];
+    const iframe = { getTagName: async () => "iframe" };
+    runner.$$ = async () => [iframe];
+    runner.switchToFrame = async (to) => switched.push(to);
+    runner.execute = async (script) => (scripts.push(script), "ran");
+    assert.equal(await engine.execute("return 1", "chrome", "#checkout"), "ran");
+    assert.deepEqual(scripts, ["return 1"]);
+    assert.deepEqual(switched, [iframe, null]);
   });
 
   it("says when there's no surface to read", async function () {
