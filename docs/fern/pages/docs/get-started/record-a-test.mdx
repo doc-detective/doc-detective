@@ -258,7 +258,7 @@ Doc Detective records clicks and typing inside an iframe, even when the iframe s
 
 When a click opens a new tab, such as a link with `target="_blank"`, recording follows it. Recording continues in whichever tab you act in, and the Recorder window's status line says where: `Recording in a new tab: <title>.` or `Recording in the first tab.`
 
-The first step in a new tab gets a [`surface`](/docs/actions/goto#tabs-windows-and-browsers) that picks the tab by its URL, without the query or hash. When another tab has the same URL, such as `/item?id=1` and `/item?id=2`, the `surface` also picks the tab by its `index`, in the order the tabs opened. The first step back in the starting tab picks it with `"tab": 0`. Later steps in the same tab don't repeat it, because a step's `surface` stays active for the steps after it. Closing a tab you followed records nothing. Closing the starting tab stops the recording.
+The first step in a new tab gets a [`surface`](/docs/actions/goto#tabs-windows-and-browsers) that picks the tab by its URL, without the query or hash. When another tab has the same URL, such as `/item?id=1` and `/item?id=2`, the `surface` also picks the tab by its `index`, in the order the tabs opened. The first step back in the starting tab picks it with `"tab": 0`. Later steps in the same tab don't repeat it, because a step's `surface` stays active for the steps after it. On the command line, closing a tab you followed records a [`closeSurface`](/docs/actions/closesurface) step that closes the same tab, so later steps find their tabs. Closing the starting tab stops the recording.
 
 Here's a recording that types a card number in an iframe, pays, and checks the receipt that opens in a new tab:
 
