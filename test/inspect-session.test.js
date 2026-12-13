@@ -876,6 +876,36 @@ describe("inspect session", function () {
       assert.equal(step("wait").surface, undefined);
     });
 
+    it("adds the tab's `index` when another tab's URL contains this one's, as the runner matches URLs by substring", async function () {
+      const url = TABS[0].url;
+      TABS[0].url = "http://a/receipt.html/print";
+      try {
+        await ok({ op: "tab", tab: 1 });
+        await ok({ op: "tree" });
+        const { locator } = await ok({ op: "suggest", ref: "e1" });
+        assert.deepEqual(locator.surface, { browser: "chrome", tab: { url: "http://a/receipt.html", index: 1 } });
+      } finally {
+        TABS[0].url = url;
+      }
+    });
+
+    it("keeps refs when no tab matches, but drops them when a tab switch fails partway", async function () {
+      await ok({ op: "tree" });
+      const tab = engine.tab;
+      try {
+        engine.tab = async () => null;
+        await fail({ op: "tab", tab: 99 });
+        await ok({ op: "suggest", ref: "e1" });
+        engine.tab = async () => {
+          throw new Error("Couldn't read the tab's title.");
+        };
+        await fail({ op: "tab", tab: 1 });
+        await fail({ op: "suggest", ref: "e1" });
+      } finally {
+        engine.tab = tab;
+      }
+    });
+
     it("adds the tab's `index` when another tab has the same URL without query or hash", async function () {
       const url = TABS[0].url;
       TABS[0].url = "http://a/receipt.html?id=1";

@@ -389,6 +389,22 @@ describe("recorder eventsToSteps", function () {
       );
     });
 
+    it("adds the tab's `index` when another tab's URL contains this one's, as the runner matches URLs by substring", function () {
+      assert.deepEqual(
+        eventsToSteps([
+          nav("http://a/item/details"),
+          { ...click({ elementText: "Two" }), navigates: false },
+          t(nav("http://a/item?id=2"), 1),
+          t(click({ elementText: "Y" }), 1),
+        ]),
+        [
+          { goTo: "http://a/item/details" },
+          { click: { elementText: "Two" } },
+          { click: { elementText: "Y", surface: chrome({ url: "http://a/item", index: 1 }) } },
+        ]
+      );
+    });
+
     it("opens a tab the user opened with a `goTo` in a new tab, and names no tab on it or after it", function () {
       assert.deepEqual(
         eventsToSteps([

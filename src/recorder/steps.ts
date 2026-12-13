@@ -188,8 +188,8 @@ export function eventsToSteps(events: RecorderEvent[]): any[] {
     if (step.goTo?.newTab) continue;
     const bare = (url?: string) => url?.split(/[?#]/)[0];
     const url = bare(at.url);
-    // The runner takes the first tab whose URL matches: when another has the same one, add the index.
-    const shared = Object.entries(at.urls || {}).some(([t, u]) => Number(t) !== at.tab && bare(u) === url);
+    // The runner takes the first tab whose URL contains this one, by substring: when another does, add the index.
+    const shared = Object.entries(at.urls || {}).some(([t, u]) => Number(t) !== at.tab && url !== undefined && typeof u === "string" && u.includes(url));
     const tab = at.tab === 0 ? 0 : url === undefined ? at.tab : shared ? { url, index: at.tab } : { url };
     const action = Object.keys(step).find((k) => k !== "description")!;
     // Only `goTo` is ever a bare string here.

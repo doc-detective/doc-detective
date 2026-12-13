@@ -491,7 +491,8 @@ export function createInspectSession({
         const named = surfaceValue(surface);
         const bare = (url: string) => url.split(/[?#]/)[0];
         const url = bare(tab.url);
-        const shared = tabs.some((t) => t.tab !== tab.tab && bare(t.url) === url);
+        // The runner matches a tab's URL by substring: add the index when another tab's URL contains this one.
+        const shared = tabs.some((t) => t.tab !== tab.tab && t.url.includes(url));
         value = { ...(typeof named === "string" ? { browser: named } : named), tab: tab.tab === 0 ? 0 : shared ? { url, index: tab.tab } : { url } };
         for (const a of groups.flatMap((g) => g.actions)) {
           const [action] = a.step ? Object.keys(a.step) : [];
@@ -509,7 +510,14 @@ export function createInspectSession({
     tab: async ({ tab, surface }) => {
       const target = browserNamed(surface);
       if (tab === undefined) refuse("Couldn't run `tab`: give `tab`, a tab's index, name, `url`, or `title`.");
-      const found = await engine.tab(tab, target.name);
+      let found;
+      try {
+        found = await engine.tab(tab, target.name);
+      } catch (error) {
+        // The switch may have happened before the failure: refs from before can't be trusted.
+        current = null;
+        throw error;
+      }
       if (!found) refuse(`Couldn't find tab \`${shown(tab)}\`. Send \`tabs\` to list them.`);
       // Reads now see another page: refs from before are stale.
       current = null;
