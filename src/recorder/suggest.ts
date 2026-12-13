@@ -15,6 +15,8 @@ export interface PickedElement {
   href?: string;
   field?: boolean;
   attributes?: Record<string, string>;
+  /** Inside an iframe (ADR 01289): the `frame` its steps take. */
+  frame?: string | string[];
   locators: { kind: string; locator: Record<string, any>; matches: number }[];
 }
 
@@ -78,6 +80,9 @@ export function actionsFor(
     (element.field ||
       /^(edit|textbox|searchbox)$|textfield|textview|edittext|searchfield/i.test(element.role || ""))
   );
+  // Inside an iframe (ADR 01289), only these steps can reach the element.
+  const FRAMED = /^(find|click|type|upload)$/;
+  const frame = element && element.frame;
   const BROWSER_ONLY = /^(goTo|checkLink|runBrowserScript|saveCookie|loadCookie|mockRequest|saveState|loadState|upload|dragAndDrop)$/;
   const text = ((element && element.text) || "").trim();
   const slug =
@@ -167,8 +172,10 @@ export function actionsFor(
       if (app && BROWSER_ONLY.test(id)) out.unavailable = "Browser pages only.";
       else if (flags.el && !element) out.unavailable = "Pick an element first.";
       else if (typeof built === "string") out.unavailable = built;
+      else if (frame && flags.el && !FRAMED.test(action) && action !== "checkLink")
+        out.unavailable = "Elements in a frame take `find`, `click`, `type`, or `upload` only.";
       else {
-        out.step = built;
+        out.step = built && frame && flags.el && action !== "checkLink" ? { [action]: { ...built[action], frame } } : built;
         if (flags.rec) out.recommended = true;
         if (flags.needs) out.needs = flags.needs;
       }

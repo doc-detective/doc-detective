@@ -34,6 +34,9 @@ export type RecorderEvent = (
   navigates?: boolean;
   // Becomes the step's `description`.
   note?: string;
+  // Inside an iframe (ADR 01289): the iframe selectors from outer to inner, as
+  // the runner's `frame` takes them. The step carries it next to its locator.
+  frame?: string | string[];
 };
 
 export function eventsToSteps(events: RecorderEvent[]): any[] {
@@ -81,6 +84,9 @@ export function eventsToSteps(events: RecorderEvent[]): any[] {
     return (variables[key] = name);
   };
 
+  // An event's locator, with its `frame` when it happened inside an iframe.
+  const where = (event: any) => event.locator && (event.frame ? { ...event.locator, frame: event.frame } : event.locator);
+
   for (const event of events || []) {
     if (event.type === "navigate") {
       page = event.url;
@@ -94,32 +100,32 @@ export function eventsToSteps(events: RecorderEvent[]): any[] {
       cause = null;
       typing = null;
     } else if (event.type === "click") {
-      const click = { click: { ...event.locator } };
+      const click = { click: { ...where(event) } };
       steps.push(event.note ? { description: event.note, ...click } : click);
       cause = event;
       typing = null;
     } else if (event.type === "input") {
-      const field = JSON.stringify(event.locator);
+      const field = JSON.stringify(where(event));
       if (!typing || typing.field !== field) {
         // `type` clicks the field, so the caret can land anywhere: one Delete
         // and one Backspace per character empties it.
         const n = event.before || 0;
         const clear = [...Array(n).fill("$DELETE$"), ...Array(n).fill("$BACKSPACE$")];
-        typing = { step: { type: { ...event.locator } }, field, clear };
+        typing = { step: { type: { ...where(event) } }, field, clear };
         steps.push(typing.step);
       }
       // Typed text with a `$` goes in as separate entries, each `$` alone, so
       // replay can't read `$HOME$` as a key or `$PATH` as a variable.
       const text = event.password ? [`$${variableFor(event)}`] : event.value.split(/(\$)/).filter(Boolean);
       const keys = [...typing.clear, ...text];
-      typing.step.type = { keys: keys.length === 1 ? keys[0] : keys, ...event.locator };
+      typing.step.type = { keys: keys.length === 1 ? keys[0] : keys, ...where(event) };
       cause = null;
     } else if (event.type === "key" && SPECIAL[event.key]) {
       const token = SPECIAL[event.key];
-      if (typing && typing.field === JSON.stringify(event.locator)) {
+      if (typing && typing.field === JSON.stringify(where(event))) {
         typing.step.type.keys = [typing.step.type.keys, token].flat();
       } else {
-        steps.push({ type: { keys: token, ...event.locator } });
+        steps.push({ type: { keys: token, ...where(event) } });
       }
       // Enter can submit a form; Tab and Escape don't navigate.
       cause = event.key === "Enter" ? event : null;

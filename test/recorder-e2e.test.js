@@ -50,17 +50,35 @@ const PAGES = {
   // pick click lands while the link's navigation is still pending.
   "/pickrace.html": `<!doctype html><title>Pick race</title><p id="spot" onclick="event.preventDefault()">Spot</p>
     <a href="/two.html?n=R" onclick="__ddRecorder.pick(); spot.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }))">Go</a>`,
+  // Iframes (ADR 01289). The aria button's accessible name is also its twin's, so the
+  // runner's find, run inside the frame, rules `elementAria` out.
+  "/pay.html": `<!doctype html><title>Pay</title>
+    <input id="card"><button id="pay" onclick="out.textContent='Paid '+card.value">Pay</button><p id="out"></p>
+    <button aria-label="Close"><svg width="10" height="10"></svg></button><button>Close</button>`,
+  // One iframe per rung of the frame selector's order: id, name, title, src, CSS path.
+  "/frames.html": `<!doctype html><title>Frames</title><button id="top">Top</button>
+    <iframe id="checkout" src="/pay.html"></iframe>
+    <iframe id="dup" name="widget" src="/pay.html?n"></iframe>
+    <iframe id="dup" title="Help" src="/pay.html?t"></iframe>
+    <iframe src="/pay.html?s"></iframe>
+    <div><iframe src="/pay.html?d"></iframe></div><p><iframe src="/pay.html?d"></iframe></p>`,
+  "/mid.html": `<!doctype html><title>Mid</title><iframe id="inner" src="/pay.html"></iframe>`,
+  "/nest.html": `<!doctype html><title>Nest</title><iframe id="outer" src="/mid.html"></iframe>`,
+  // The frame is on the other origin (localhost vs 127.0.0.1), with a frame of its own.
+  "/cross.html": `<!doctype html><title>Cross</title><iframe id="xo"></iframe>
+    <script>xo.src = location.href.replace("127.0.0.1", "localhost").replace("cross.html", "mid.html")</script>`,
 };
 
 describe("recorder end to end", function () {
   this.timeout(300000);
   this.retries(1);
-  let server, base, getRunner, runTests, drainPage, buildSpec, preloadRecorder, checkLocators, validate, dir;
+  let server, base, getRunner, runTests, drainPage, buildSpec, preloadRecorder, checkLocators, validate, enterFrames, dir;
 
   before(async function () {
     ({ getRunner, runTests } = await import("../dist/core/index.js"));
     ({ drainPage, buildSpec, preloadRecorder, checkLocators } = await import("../dist/recorder/session.js"));
     ({ validate } = await import("../dist/common/src/validate.js"));
+    ({ enterFrames } = await import("../dist/core/tests/frames.js"));
     server = http.createServer((req, res) => {
       const body = PAGES[req.url.split("?")[0]];
       res.writeHead(body ? 200 : 404, { "content-type": "text/html" });
@@ -441,5 +459,150 @@ describe("recorder end to end", function () {
     }
     const click = events.find((e) => e.type === "click").locator;
     assert.deepEqual(click, { elementText: "Act" });
+  });
+
+  // ADR 01289: the capture runs in every frame, and the top frame records what
+  // happens inside one with its `frame`.
+  describe("inside iframes", function () {
+    // Acts inside `frame` as a user would, then comes back to the top page.
+    const inFrame = async (runner, frame, act) => {
+      const entered = await enterFrames({ driver: runner, frame, timeout: 10000 });
+      assert.equal(entered.error, undefined, entered.error);
+      try {
+        await act(entered.scope);
+      } finally {
+        await entered.leave();
+      }
+    };
+    // Drains until `done` holds for what's recorded: a frame's events arrive a moment later.
+    const drainUntil = async (runner, events, done) => {
+      await runner.waitUntil(async () => (events.push(...(await drainPage(runner))), done(events)), { timeout: 10000 });
+      return events;
+    };
+    const start = async (runner, page) => {
+      // Scoped to the page's window, as the CLI scopes it: its frames must still record.
+      await preloadRecorder(runner, undefined, await runner.getWindowHandle());
+      await runner.url(`${base}${page}`);
+    };
+    const clicks = (events) => events.filter((e) => e.type === "click");
+
+    it("records a click and typing in a same-origin iframe with `frame`, and replays them", async function () {
+      const { runner, cleanup } = await getRunner({ headless: true });
+      const events = [];
+      try {
+        await start(runner, "/frames.html");
+        await inFrame(runner, "#checkout", async (frame) => {
+          await (await frame.$("#card")).setValue("4242");
+          await (await frame.$("#pay")).click();
+        });
+        await drainUntil(runner, events, (e) => clicks(e).length === 1);
+      } finally {
+        await cleanup();
+      }
+      assert.ok(!events.some((e) => "ref" in e || "candidates" in e), "internal fields leaked");
+      const spec = buildSpec(events, `${base}/frames.html`);
+      assert.deepEqual(spec.tests[0].steps, [
+        { goTo: `${base}/frames.html` },
+        { type: { keys: "4242", elementId: "card", frame: "#checkout" } },
+        { click: { elementId: "pay", frame: "#checkout" } },
+      ]);
+      assert.equal(validate({ schemaKey: "spec_v3", object: spec }).valid, true);
+      spec.tests[0].steps.push({ find: { elementText: "Paid 4242", frame: "#checkout" } });
+      const file = path.join(dir, "frames.spec.json");
+      fs.writeFileSync(file, JSON.stringify(spec));
+      const result = await runTests({ input: file, logLevel: "error", output: dir });
+      assert.equal(result.summary.specs.fail, 0, JSON.stringify(result.specs, null, 2));
+      assert.equal(result.summary.specs.pass, 1);
+    });
+
+    it("names each frame by id, then name, title, src, and CSS path", async function () {
+      const { runner, cleanup } = await getRunner({ headless: true });
+      const events = [];
+      // Each iframe by position, so the test doesn't assume the selector it checks,
+      // and the `frame` its click should record.
+      const expected = [
+        ["body > iframe:nth-of-type(1)", "#checkout"],
+        ["body > iframe:nth-of-type(2)", 'iframe[name="widget"]'],
+        ["body > iframe:nth-of-type(3)", 'iframe[title="Help"]'],
+        ["body > iframe:nth-of-type(4)", 'iframe[src="/pay.html?s"]'],
+        ["body > p > iframe", "p > iframe"],
+      ];
+      try {
+        await start(runner, "/frames.html");
+        for (const [n, [position]] of expected.entries()) {
+          await inFrame(runner, position, async (frame) => (await frame.$("#pay")).click());
+          await drainUntil(runner, events, (e) => clicks(e).length === n + 1);
+        }
+      } finally {
+        await cleanup();
+      }
+      assert.deepEqual(
+        clicks(events).map((e) => e.frame),
+        expected.map(([, frame]) => frame)
+      );
+    });
+
+    it("records a nested frame as a list, outer to inner", async function () {
+      const { runner, cleanup } = await getRunner({ headless: true });
+      const events = [];
+      try {
+        await start(runner, "/nest.html");
+        await inFrame(runner, ["#outer", "#inner"], async (frame) => (await frame.$("#pay")).click());
+        await drainUntil(runner, events, (e) => clicks(e).length === 1);
+      } finally {
+        await cleanup();
+      }
+      assert.deepEqual(clicks(events)[0].frame, ["#outer", "#inner"]);
+    });
+
+    it("records inside a cross-origin frame and its own frame, checking locators there", async function () {
+      const { runner, cleanup } = await getRunner({ headless: true });
+      const events = [];
+      try {
+        await start(runner, "/cross.html");
+        await inFrame(runner, ["#xo", "#inner"], async (frame) => {
+          await (await frame.$("#pay")).click();
+          await (await frame.$("button[aria-label=Close]")).click();
+        });
+        await drainUntil(runner, events, (e) => clicks(e).length === 2);
+      } finally {
+        await cleanup();
+      }
+      const [pay, close] = clicks(events);
+      assert.deepEqual(pay.frame, ["#xo", "#inner"]);
+      assert.deepEqual(pay.locator, { elementId: "pay" });
+      // Checked with the runner's find inside the frame, which doesn't find it by `elementAria`.
+      assert.ok(!("elementAria" in close.locator), JSON.stringify(close.locator));
+      assert.deepEqual(close.frame, ["#xo", "#inner"]);
+    });
+
+    it("picks inside a frame, reports its `frame`, counts there, and then records again", async function () {
+      const { runner, cleanup } = await getRunner({ headless: true });
+      const events = [];
+      try {
+        await start(runner, "/cross.html");
+        await runner.execute("window.__ddRecorder.pick()");
+        // The pick reaches each frame by message.
+        await runner.pause(300);
+        await inFrame(runner, ["#xo", "#inner"], async (frame) => {
+          await (await frame.$("#pay")).click();
+          // The pick click didn't reach the page; the next click does, and records.
+          assert.equal(await (await frame.$("#out")).getText(), "");
+          await (await frame.$("#pay")).click();
+          assert.equal(await (await frame.$("#out")).getText(), "Paid");
+        });
+        await drainUntil(runner, events, (e) => clicks(e).length === 1);
+      } finally {
+        await cleanup();
+      }
+      const pick = events.find((e) => e.type === "pick");
+      assert.ok(pick, JSON.stringify(events));
+      assert.deepEqual(pick.element.frame, ["#xo", "#inner"]);
+      // The runner's count inside the frame: the top page has no `#pay`.
+      assert.equal(pick.element.locators.find((l) => l.kind === "id").matches, 1, "not counted inside the frame");
+      assert.deepEqual(clicks(events)[0].frame, ["#xo", "#inner"]);
+      assert.ok(!("ref" in pick), "internal fields leaked");
+      assert.deepEqual(events.filter((e) => e.type !== "navigate").map((e) => e.type), ["pick", "click"]);
+    });
   });
 });

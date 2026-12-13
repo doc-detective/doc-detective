@@ -270,6 +270,27 @@ describe("recorder eventsToSteps", function () {
     );
   });
 
+  // ADR 01289: an event from inside an iframe carries `frame`, and so does its step.
+  it("puts an event's `frame` next to its step's locator", function () {
+    const f = (event, frame) => ({ ...event, frame });
+    const q = { elementId: "q" };
+    assert.deepEqual(
+      eventsToSteps([
+        f(click({ elementText: "Pay" }), "#checkout"),
+        f(input(q, "a"), ["#outer", "#inner"]),
+        f(input(q, "ab"), ["#outer", "#inner"]),
+        // The same locator in another frame is another field.
+        f(input(q, "x"), "#other"),
+        f(key("Enter", q), "#other"),
+      ]),
+      [
+        { click: { elementText: "Pay", frame: "#checkout" } },
+        { type: { keys: "ab", elementId: "q", frame: ["#outer", "#inner"] } },
+        { type: { keys: ["x", "$ENTER$"], elementId: "q", frame: "#other" } },
+      ]
+    );
+  });
+
   it("is self-contained so the extension build can serialize it", function () {
     const revived = new Function(`return (${eventsToSteps.toString()})`)();
     assert.deepEqual(revived([nav("http://a/")]), [{ goTo: "http://a/" }]);

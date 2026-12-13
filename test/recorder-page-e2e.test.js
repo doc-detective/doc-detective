@@ -252,6 +252,31 @@ describe("Recorder page end to end", function () {
     }
   });
 
+  // ADR 01289: the heading names the frame, and the added step enters it.
+  it("names the frame of a pick inside an iframe and adds its step with `frame`", async function () {
+    const editor = await startEditorServer({ output: "/work/recording.spec.json" });
+    const { runner, cleanup } = await getRunner({ headless: true });
+    const until = (fn) => runner.waitUntil(fn, { timeout: 30000, timeoutMsg: `Timed out waiting for: ${fn.toString()}` });
+    try {
+      await runner.url(editor.url);
+      await until(() => runner.execute(() => !!customElements.get("dd-test-editor")));
+      await (await runner.$("#pick")).click();
+      await until(async () => editor.takePickRequest());
+      const locators = [{ kind: "text", locator: { elementText: "Pay" }, matches: 1 }];
+      editor.addEvents([{ type: "pick", element: { tag: "button", text: "Pay", frame: ["#shop", "#checkout"], locators } }]);
+      await until(() => runner.execute(() => !document.getElementById("panel").hidden));
+      assert.equal(await (await runner.$("#element")).getText(), "“Pay” button · in #checkout");
+      await (await runner.$("#add")).click();
+      await until(() => runner.execute(() => document.querySelector("dd-test-editor").spec.tests[0].steps.length === 1));
+      assert.deepEqual(await runner.execute(() => document.querySelector("dd-test-editor").spec.tests[0].steps[0]), {
+        click: { elementText: "Pay", frame: ["#shop", "#checkout"] },
+      });
+    } finally {
+      await cleanup();
+      await editor.close();
+    }
+  });
+
   it("inspects an app surface: lists surfaces, picks from the screenshot and the tree, runs and adds steps, and saves", async function () {
     // A fake inspect session (ADR 01271) with canned answers.
     const requests = [];

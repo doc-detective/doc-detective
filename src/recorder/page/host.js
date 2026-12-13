@@ -533,7 +533,9 @@ function render() {
   $("panel").hidden = !panelOpen;
   document.body.classList.toggle("panel-open", panelOpen);
   $("element").innerHTML = element
-    ? `${element.text ? `“${esc(element.text.slice(0, 60))}” ` : ""}<code>${esc(element.tag || element.role || "element")}</code>`
+    ? `${element.text ? `“${esc(element.text.slice(0, 60))}” ` : ""}<code>${esc(element.tag || element.role || "element")}</code>` +
+      // Inside an iframe (ADR 01289): the innermost frame. Its steps carry the whole `frame`.
+      (element.frame ? ` · in <code>${esc([element.frame].flat().pop())}</code>` : "")
     : "";
   $("element").parentElement.hidden = !element;
   $("pickAgain").hidden = !element;
