@@ -755,6 +755,43 @@ describe("inspect command", function () {
       assert.deepEqual(editor.events, [EVENTS[1]]);
     });
 
+    it("doesn't record a run's own click that reaches it after the run ends", async function () {
+      const runner = windowRunner([[EVENTS[1]]]);
+      // The step's click is stamped during the run, but only comes in on a later drain, as a late BiDi message does.
+      let late = null;
+      let lateClick = null;
+      const execute = runner.execute;
+      runner.execute = async (script) => {
+        if (late && script.startsWith("return window.__ddRecorder ?")) return [late, (late = null)][0];
+        return execute(script);
+      };
+      let resolveSaved;
+      const editor = fakeEditor({ saved: new Promise((r) => (resolveSaved = r)) });
+      const d = deps(runner, {
+        interactive: true,
+        waitForStop: () => new Promise(() => {}),
+        startEditor: async ({ run }) => {
+          setTimeout(async () => {
+            assert.deepEqual(await run({ click: "Run" }), { ok: true });
+            late = lateClick;
+            setTimeout(() => resolveSaved(SPEC), 150);
+          }, 30);
+          return editor;
+        },
+      });
+      const getRunner = d.getRunner;
+      d.getRunner = async (o) => ({
+        ...(await getRunner(o)),
+        runStep: async () => {
+          lateClick = [{ type: "click", locator: { elementText: "Run" }, at: Date.now() }];
+          return { status: "PASS" };
+        },
+      });
+      await runRecording({ url: "http://a/", output: path.join(dir, "o.json") }, d);
+      assert.equal(late, null, "the late click was drained");
+      assert.deepEqual(editor.events, [EVENTS[1]]);
+    });
+
     it("holds a step the window asks for as it loads until the runner is back on the page (ADR 01284)", async function () {
       // `--input` runs the test's opening goTo as soon as the window's page loads, which can be
       // before the runner leaves the Recorder window. Nothing may run or be read there.

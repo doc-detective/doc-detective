@@ -277,8 +277,12 @@ async function recordPage(args: RecordArgv, output: string, deps: RecordDeps, op
     let windowOpened: Promise<unknown> = Promise.resolve();
     // With `--input`, the URL's own page load isn't a step: the test has its own (ADR 01284).
     let skipNavigate = !!(opened && args.url);
+    // When each run happened: an event the page stamped (`at`) during a run is the step's own,
+    // even if it reaches us after the run's last drain, as a late BiDi message can.
+    const runs: [number, number][] = [];
     const take = (batch: any[]) => {
       if (muted) return;
+      batch = batch.filter((e) => !(typeof e?.at === "number" && runs.some(([from, to]) => e.at >= from && e.at <= to)));
       // Chrome's blank page, where `--input` with no URL starts, is no step.
       batch = batch.filter((e) => !(e?.type === "navigate" && /^about:/.test(e.url)));
       const at = skipNavigate ? batch.findIndex((e) => e?.type === "navigate") : -1;
@@ -316,6 +320,7 @@ async function recordPage(args: RecordArgv, output: string, deps: RecordDeps, op
       // What the user did before the run stays recorded.
       await collect().catch(() => {});
       muted = true;
+      const from = Date.now();
       try {
         const result = await runStep!({ config: { environment: getEnvironment() }, context: { platform: ({ win32: "windows", darwin: "mac" } as any)[process.platform] ?? process.platform }, step: checked.object, driver: runner });
         if (result?.status === "PASS" || result?.status === "WARNING") return { ok: true };
@@ -325,8 +330,8 @@ async function recordPage(args: RecordArgv, output: string, deps: RecordDeps, op
         const why = sentence(error?.message || "the runner stopped");
         return { ok: false, message: `Couldn't run the step: ${why}`, reason: why.charAt(0).toUpperCase() + why.slice(1) };
       } finally {
-        // ponytail: an event the step causes that arrives after this drain (a slow
-        // page's late BiDi event) is recorded, and a user's click during the run is dropped.
+        // A user's click during the run is dropped with the step's own.
+        runs.push([from, Date.now()]);
         await collect().catch(() => {});
         muted = false;
       }
