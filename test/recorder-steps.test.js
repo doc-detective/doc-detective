@@ -526,6 +526,54 @@ describe("recorder eventsToSteps", function () {
       );
     });
 
+    it("starts a new `type` step after a `surface` event, so it names its tab", function () {
+      const q = { elementId: "q" };
+      assert.deepEqual(
+        eventsToSteps([nav("http://a/"), input(q, "a"), { type: "surface" }, { ...input(q, "ab"), before: 1 }]),
+        [
+          { goTo: "http://a/" },
+          { type: { keys: "a", elementId: "q" } },
+          { type: { keys: ["$DELETE$", "$BACKSPACE$", "ab"], elementId: "q", surface: chrome(0) } },
+        ]
+      );
+    });
+
+    it("leaves a tab no step opened out of later tabs' indexes", function () {
+      const opens = (text) => ({ ...click({ elementText: text }), navigates: false });
+      assert.deepEqual(
+        eventsToSteps([
+          nav("http://a/"),
+          // Tab 1 is a blank tab from the tab bar that never navigates.
+          opens("One"),
+          t(nav("http://a/item?id=1"), 2),
+          opens("Two"),
+          t(nav("http://a/item?id=2"), 3),
+          t(click({ elementText: "Y" }), 3),
+        ]).slice(-1),
+        [{ click: { elementText: "Y", surface: chrome({ url: "http://a/item", index: 2 }) } }]
+      );
+    });
+
+    it("records no `closeSurface` for a tab no step opened", function () {
+      const opens = (text) => ({ ...click({ elementText: text }), navigates: false });
+      assert.deepEqual(
+        eventsToSteps([
+          nav("http://a/"),
+          t({ type: "close" }, 1),
+          opens("One"),
+          t(nav("http://a/item?id=1"), 2),
+          t({ type: "close" }, 2),
+          click({ elementText: "A" }),
+        ]),
+        [
+          { goTo: "http://a/" },
+          { click: { elementText: "One" } },
+          { closeSurface: chrome({ url: "http://a/item" }) },
+          { click: { elementText: "A", surface: chrome(0) } },
+        ]
+      );
+    });
+
     it("makes steps the schema accepts", async function () {
       const { validate } = await import("../dist/common/src/validate.js");
       const spec = {

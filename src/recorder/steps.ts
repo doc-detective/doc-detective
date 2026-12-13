@@ -101,10 +101,12 @@ export function eventsToSteps(events: RecorderEvent[]): any[] {
   // is the tab's position among the tabs still open, as the runner counts them.
   const tabOf = new Map<any, { tab: number; index: number; url?: string; urls?: Record<number, string> }>();
   const tabUrl: Record<number, string> = {};
-  const closed: number[] = [];
+  // Tabs replay has open: the first, and each one a step opens (its first page load follows a
+  // recorded click or script, or a `goTo` with `newTab`). A blank tab that never loads a page isn't one.
+  const open: number[] = [0];
   let current: { tab: number; url?: string } = { tab: 0 };
   const push = (step: any) =>
-    (tabOf.set(step, { ...current, index: current.tab - closed.filter((c) => c < current.tab).length, urls: { ...tabUrl } }), steps.push(step));
+    (tabOf.set(step, { ...current, index: open.filter((o) => o < current.tab).length, urls: { ...tabUrl } }), steps.push(step));
   // Where a `surface` event was: the active tab is unknown from there.
   const UNKNOWN = {};
   // A field is its locator in one tab.
@@ -121,14 +123,16 @@ export function eventsToSteps(events: RecorderEvent[]): any[] {
     if (event.type === "close") {
       // The page closed it: a `closeSurface` could close another tab with the same URL. Any other
       // close is the user's, from the browser, and replays as a `closeSurface` named as the tab was.
-      if (!selfClosed.has(current.tab)) push({ closeSurface: true });
+      // A tab no step opened has nothing to close on replay.
+      if (!selfClosed.has(current.tab) && open.includes(current.tab)) push({ closeSurface: true });
       cause = null;
       typing = null;
-      closed.push(current.tab);
+      if (open.includes(current.tab)) open.splice(open.indexOf(current.tab), 1);
       delete tabUrl[current.tab];
     } else if (event.type === "navigate") {
       const opening = current.tab > 0 && current.url === undefined;
       tabUrl[current.tab] = event.url;
+      if (opening) open.push(current.tab);
       // A tab the user opened replays as a `goTo` that opens a new tab.
       if (opening && event.newTab) {
         push({ goTo: { url: event.url, newTab: true } });
@@ -186,6 +190,8 @@ export function eventsToSteps(events: RecorderEvent[]): any[] {
       typing = null;
     } else if (event.type === "surface") {
       steps.push(UNKNOWN);
+      // The next edit is a new step, so it can name its tab.
+      typing = null;
     }
   }
   // The first step in another tab selects it with `surface`, which stays
