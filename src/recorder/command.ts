@@ -18,22 +18,38 @@ Agent protocol (--stdio):
   the session open.
 
   {"op":"tree","depth":3}           Elements on screen, nested, each with a
-                                    \`ref\` such as \`e12\`.
+                                    \`ref\` such as \`e12\`. On a page, iframes
+                                    hold their own elements, which carry the
+                                    \`frame\` a step needs to reach them.
   {"op":"query","elementText":"Go"} Elements the runner's \`find\` matches, as
                                     \`ref\`, \`matches\`, and \`element\`. Also
                                     takes elementAria, elementId,
                                     elementTestId, elementClass, or selector.
                                     Text in /slashes/ is a regular expression.
+                                    Add "frame":"#checkout", or a list for
+                                    nested iframes, to search inside one.
   {"op":"suggest","ref":"e12"}      Locators for an element, rated best first,
                                     each with its match count, and the steps
                                     you can run on it: \`locator\`, \`locators\`,
-                                    and \`groups\`.
+                                    and \`groups\`. They carry the element's
+                                    \`frame\`, and past the first tab, the
+                                    tab's \`surface\`.
   {"op":"do","step":{...},"at":3}   Run a step, and keep it if it passes, at
                                     index \`at\`, or else before the next step
                                     during a run, or at the end. Returns
                                     \`status\`, \`index\`, and on a page \`url\`
                                     and \`title\`. Add "add":false to try a
-                                    step without keeping it.
+                                    step without keeping it. A step whose
+                                    \`surface\` picks a tab moves reads there,
+                                    and also returns \`tab\`.
+  {"op":"tabs"}                     The browser's tabs, in the order they
+                                    opened: each one's \`tab\` index, \`title\`,
+                                    \`url\`, and \`active\`, the tab reads use.
+  {"op":"tab","tab":1}              Read this tab from now on. Takes what a
+                                    step's \`surface.tab\` takes: an index, -1
+                                    for the newest, a name, {"url":...}, or
+                                    {"title":...}. Runs and keeps no step.
+                                    Returns its \`tab\`, \`title\`, and \`url\`.
   {"op":"screenshot"}               Save a PNG and return its \`path\`. \`close\`
                                     deletes it.
   {"op":"start","surface":{...}}    Start an app or browser, as a
@@ -73,10 +89,11 @@ Agent protocol (--stdio):
 
   Step indexes start at 0. \`run\`, \`step\`, \`seek\`, \`breakpoints\`, \`edit\`,
   \`remove\`, and a kept \`do\` or \`start\` need a test: with several, send
-  \`use\` first. Steps that run aren't kept again. \`tree\`, \`query\`, and
-  \`screenshot\` take "surface", a surface's name, and default to the surface
-  the last step used. A \`ref\` lasts until the next \`tree\` or \`query\`, on
-  any surface, or until a step runs or a surface starts: use refs from your
+  \`use\` first. Steps that run aren't kept again. \`tree\`, \`query\`,
+  \`screenshot\`, \`tabs\`, and \`tab\` take "surface", a surface's name, and
+  default to the surface the last step used. A \`ref\` lasts until the next
+  \`tree\` or \`query\`, on any surface, or until a step runs, a surface
+  starts, or \`tab\` changes tabs: use refs from your
   latest \`tree\` or \`query\`. Typing into a password field keeps a variable
   such as \`$PASSWORD\`, not the value. \`do\` and \`save\` list it in
   \`variables\`. With no URL or --app, open a surface with \`start\` or a step.

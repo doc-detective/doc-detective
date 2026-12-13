@@ -155,7 +155,7 @@ const cases = {
         id: 1,
         ok: false,
         message:
-          "Couldn't run `dance`: it isn't an operation. Use `start`, `tree`, `query`, `screenshot`, `suggest`, `do`, `use`, `run`, `step`, `seek`, `breakpoints`, `edit`, `remove`, `steps`, `save`, or `close`.",
+          "Couldn't run `dance`: it isn't an operation. Use `start`, `tree`, `query`, `screenshot`, `suggest`, `do`, `tabs`, `tab`, `use`, `run`, `step`, `seek`, `breakpoints`, `edit`, `remove`, `steps`, `save`, or `close`.",
       }),
       "an unknown op lists the operations"
     );

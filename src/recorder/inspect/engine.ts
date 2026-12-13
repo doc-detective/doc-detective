@@ -37,12 +37,18 @@ export interface InspectEngine {
   run(step: any): Promise<StepResult>;
   // `surface` names a surface; omitted means the active one (ADR 01081).
   pageSource(surface?: string): Promise<string>;
-  execute(script: string, surface?: string): Promise<any>;
+  // `frame` runs it inside that iframe, as a step's `frame` reaches one (ADR 01289).
+  execute(script: string, surface?: string, frame?: string | string[]): Promise<any>;
   // The surface's WebdriverIO driver, for code that needs the runner's own find.
   driver(surface?: string): any;
   // Every element the runner's find matches for these criteria on the named
-  // surface, with its bounds and role (ADR 01271).
-  find(criteria: any, surface: string): Promise<FoundElement[]>;
+  // surface, with its bounds and role (ADR 01271). Inside `frame`, bounds are the frame's.
+  find(criteria: any, surface: string, frame?: string | string[]): Promise<FoundElement[]>;
+  // A browser surface's tabs in creation order, without internal ones such as
+  // the Recorder window (ADR 01289). `active` is the tab reads use.
+  tabs(surface: string): Promise<{ tab: number; title: string; url: string; active: boolean }[]>;
+  // Makes the tab a step's `surface.tab` selector picks the one reads use; null when none matches.
+  tab(selector: any, surface: string): Promise<{ tab: number; title: string; url: string } | null>;
   screenshot(file: string, surface?: string): Promise<void>;
   // What a recorder watches on an app surface (ADR 01272): the emulator's
   // serial on Android, the top-level window handles on Windows.
@@ -278,6 +284,26 @@ export async function createEngine(
     return handle.kind === "app" ? appSession.surfaces.get(handle.name).driver : browsers.sessions.get(handle.name)!.driver;
   };
 
+  // Runs `fn` with the page, or inside `frame` the way a step's `frame` enters it (ADR 01289).
+  const within = async <T>(driver: any, frame: string | string[] | undefined, fn: (scope: any) => Promise<T>): Promise<T> => {
+    if (frame === undefined) return fn(driver);
+    /* c8 ignore start - a frame needs real Chrome; test/recorder-e2e.test.js enters one. */
+    const { enterFrames } = await import("../../core/tests/frames.js");
+    const entered = await enterFrames({ driver, frame, timeout: 0 });
+    if (entered.error !== undefined) throw new Error(entered.error);
+    try {
+      return await fn(entered.scope);
+    } finally {
+      await entered.leave();
+    }
+    /* c8 ignore stop */
+  };
+
+  const tabsOf = async (driver: any) => {
+    const { syncHandles, userTabs } = await import("../../core/tests/browserSurface.js");
+    return userTabs(await syncHandles(driver));
+  };
+
   return {
     surfaces: () => started.filter(live),
     start: async (surface) => {
@@ -291,11 +317,37 @@ export async function createEngine(
     },
     run,
     pageSource: async (surface) => driverFor(surface).getPageSource(),
-    execute: async (script, surface) => driverFor(surface).execute(script),
+    execute: async (script, surface, frame) => within(driverFor(surface), frame, (scope) => scope.execute(script)),
     driver: driverFor,
-    /* c8 ignore start - real drivers; test/inspect-page-e2e.test.js runs it in Chrome. */
-    find: async (criteria, surface) => {
+    tabs: async (surface) => {
       const driver = driverFor(surface);
+      const list = await tabsOf(driver);
+      const now = await driver.getWindowHandle();
+      const out = [];
+      // Each tab's title and URL are read there; focus comes back after.
+      try {
+        for (const [tab, w] of list.entries()) {
+          await driver.switchToWindow(w.handle);
+          out.push({ tab, title: await driver.getTitle(), url: await driver.getUrl(), active: w.handle === now });
+        }
+      } finally {
+        await driver.switchToWindow(now);
+      }
+      return out;
+    },
+    tab: async (selector, surface) => {
+      const driver = driverFor(surface);
+      const { resolveWindowTarget } = await import("../../core/tests/browserSurface.js");
+      // The runner's own matcher, without its wait for a tab that hasn't opened yet.
+      const found = await resolveWindowTarget(driver, { kind: "browser", tab: selector }, { maxWaitMs: 0 });
+      if (!found.ok) return null;
+      await driver.switchToWindow(found.handle);
+      const tab = (await tabsOf(driver)).findIndex((w) => w.handle === found.handle);
+      return { tab, title: await driver.getTitle(), url: await driver.getUrl() };
+    },
+    /* c8 ignore start - real drivers; test/inspect-page-e2e.test.js runs it in Chrome. */
+    // Inside a frame, the runner's find runs there, and bounds are the frame's.
+    find: async (criteria, surface, frame) => within(driverFor(surface), frame, async (driver) => {
       const app = appSession?.surfaces.get(surface);
       let elements: any[];
       if (app) {
@@ -350,7 +402,7 @@ export async function createEngine(
         }
       }
       return found;
-    },
+    }),
     /* c8 ignore stop */
     screenshot: async (file, surface) => {
       const target = path.resolve(file);

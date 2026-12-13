@@ -1117,6 +1117,11 @@ describe("inspect command", function () {
       assert.match(out, /doc-detective inspect --input checkout\.spec\.json --stdio/);
       assert.match(out, /-i, --input <file>/);
       assert.match(out, /-t, --test <testId>/);
+      // ADR 01289: tabs, and frames in `tree` and `query`.
+      assert.match(out, /\{"op":"tabs"\}/);
+      assert.match(out, /\{"op":"tab","tab":1\}/);
+      assert.match(out, /"frame":"#checkout"/);
+      assert.match(out, /iframes/);
     });
   });
 

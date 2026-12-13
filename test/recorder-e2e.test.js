@@ -73,6 +73,12 @@ const PAGES = {
     <button id="done" onclick="out.textContent='Done'">Done</button><p id="out"></p>`,
   "/receipt.html": `<!doctype html><title>Receipt</title>
     <button id="print" onclick="out.textContent='Printed'">Print</button><p id="out"></p>`,
+  // `inspect --stdio` (ADR 01289): a same-origin iframe, a cross-origin one with a frame
+  // of its own, and a link that opens a tab.
+  "/shop.html": `<!doctype html><title>Shop</title>
+    <iframe id="checkout" src="/pay.html"></iframe><iframe id="xo"></iframe>
+    <a id="open" href="/receipt.html?id=7#top" target="_blank">View receipt</a>
+    <script>xo.src = location.href.replace("127.0.0.1", "localhost").replace("shop.html", "mid.html")</script>`,
 };
 
 describe("recorder end to end", function () {
@@ -539,6 +545,113 @@ describe("recorder end to end", function () {
       { find: { elementText: "Printed", surface: { browser: "chrome", tab: { url: `${base}/receipt.html` } } } }
     );
     fs.writeFileSync(output, JSON.stringify(spec));
+    const result = await runTests({ input: output, logLevel: "error", output: dir });
+    assert.equal(result.summary.specs.fail, 0, JSON.stringify(result.specs, null, 2));
+    assert.equal(result.summary.specs.pass, 1);
+  });
+
+  // ADR 01289: `inspect --stdio` sees into iframes, lists and switches tabs, and saves a spec that replays.
+  it("inspects iframes and tabs over --stdio, and saves a spec that replays", async function () {
+    const { runInspect } = await import("../dist/recorder/inspect/run.js");
+    const { createEngine } = await import("../dist/recorder/inspect/engine.js");
+    const { PassThrough } = await import("node:stream");
+    const readline = await import("node:readline");
+    const output = path.join(dir, "inspect-tabs.spec.json");
+    fs.rmSync(output, { force: true }); // A retry finds the first try's file.
+    const stdin = new PassThrough();
+    const stdout = new PassThrough();
+    const replies = readline.createInterface({ input: stdout })[Symbol.asyncIterator]();
+    const next = async () => JSON.parse((await replies.next()).value);
+    let id = 0;
+    const send = async (request) => {
+      stdin.write(JSON.stringify({ id: ++id, ...request }) + "\n");
+      const reply = await next();
+      assert.equal(reply.id, id);
+      return reply;
+    };
+    const ok = async (request) => {
+      const reply = await send(request);
+      assert.equal(reply.ok, true, JSON.stringify(reply));
+      return reply.result;
+    };
+    const done = runInspect(
+      { url: `${base}/shop.html`, output, quiet: true },
+      { createEngine, stdin, stdout, stderr: new PassThrough(), diag: () => {} }
+    );
+    try {
+      assert.equal((await next()).event, "ready");
+      const flat = (nodes) => nodes.flatMap((n) => [n, ...flat(n.children)]);
+      // A frame loads after the page: read until both frames show their Pay button.
+      let nodes = [];
+      const pays = () => flat(nodes).filter((n) => n.id === "pay");
+      for (let tries = 0; tries < 50 && pays().length < 2; tries++) {
+        if (tries) await new Promise((r) => setTimeout(r, 200));
+        nodes = await ok({ op: "tree" });
+      }
+      assert.deepEqual(pays().map((n) => n.frame), ["#checkout", ["#xo", "#inner"]]);
+      const frame = flat(nodes).find((n) => n.id === "checkout");
+      assert.equal(frame.role, "iframe");
+      assert.equal(frame.frame, undefined);
+      assert.ok(pays()[0].bounds.x >= frame.bounds.x && pays()[0].bounds.y >= frame.bounds.y, "frame bounds are on the page");
+      // `query` searches inside the frame it's given, cross-origin too.
+      const [row] = await ok({ op: "query", elementId: "pay", frame: "#checkout" });
+      assert.deepEqual([row.ref, row.matches, row.element.frame], [pays()[0].ref, 1, "#checkout"]);
+      const [cross] = await ok({ op: "query", elementId: "pay", frame: ["#xo", "#inner"] });
+      assert.deepEqual(cross.element.frame, ["#xo", "#inner"]);
+      assert.deepEqual(await ok({ op: "query", elementId: "pay" }), []);
+      assert.equal((await send({ op: "query", elementId: "pay", frame: "#nope" })).message, "Couldn't find frame `#nope`.");
+      // `suggest` gives steps with the element's `frame`.
+      const { locator, groups } = await ok({ op: "suggest", ref: row.ref });
+      assert.deepEqual(locator, { elementId: "pay", frame: "#checkout" });
+      const action = (id) => groups.flatMap((g) => g.actions).find((a) => a.id === id).step;
+      assert.deepEqual(action("click"), { click: { elementId: "pay", frame: "#checkout" } });
+      await ok({ op: "do", step: { type: { keys: "4242", elementId: "card", frame: "#checkout" } } });
+      await ok({ op: "do", step: action("click") });
+      await ok({ op: "do", step: { find: { elementText: "Paid 4242", frame: "#checkout" } } });
+      // A click opens a tab; `tabs` lists it, and `tab` makes it the one reads use.
+      await ok({ op: "do", step: { click: { elementId: "open" } } });
+      let tabs;
+      for (let tries = 0; tries < 50 && tabs?.length !== 2; tries++) {
+        if (tries) await new Promise((r) => setTimeout(r, 200));
+        tabs = await ok({ op: "tabs" });
+      }
+      assert.deepEqual(tabs.map((t) => [t.tab, t.title, t.active]), [[0, "Shop", true], [1, "Receipt", false]]);
+      assert.deepEqual(await ok({ op: "tab", tab: 1 }), { tab: 1, title: "Receipt", url: `${base}/receipt.html?id=7#top` });
+      const print = flat(await ok({ op: "tree" })).find((n) => n.id === "print");
+      // Past the first tab, suggested steps name their tab by URL.
+      const suggested = await ok({ op: "suggest", ref: print.ref });
+      const click = suggested.groups.flatMap((g) => g.actions).find((a) => a.id === "click").step;
+      const surface = { browser: "chrome", tab: { url: `${base}/receipt.html` } };
+      assert.deepEqual(click, { click: { elementId: "print", surface } });
+      await ok({ op: "do", step: click });
+      await ok({ op: "do", step: { find: { elementText: "Printed" } } });
+      // A step's `surface.tab` moves the inspected tab, and the reply says where.
+      const back = await ok({ op: "do", step: { find: { elementId: "open", surface: { browser: "chrome", tab: 0 } } } });
+      assert.deepEqual([back.tab, back.title], [0, "Shop"]);
+      assert.equal((await send({ op: "tab", tab: { title: "Nope" } })).message, 'Couldn\'t find tab `{"title":"Nope"}`. Send `tabs` to list them.');
+      // The tree names each frame as a recording does ("names each frame by id, ..." below).
+      await ok({ op: "do", step: { goTo: `${base}/frames.html` }, add: false });
+      for (let tries = 0; tries < 50 && pays().length < 6; tries++) {
+        if (tries) await new Promise((r) => setTimeout(r, 200));
+        nodes = await ok({ op: "tree" });
+      }
+      assert.deepEqual(pays().map((n) => n.frame), [
+        "#checkout",
+        'iframe[name="widget"]',
+        'iframe[title="Help"]',
+        'iframe[src="/pay.html?s"]',
+        "div > iframe",
+        "p > iframe",
+      ]);
+      await ok({ op: "save" });
+      await ok({ op: "close" });
+      assert.equal(await done, 0);
+    } finally {
+      stdin.end();
+      await done.catch(() => {});
+    }
+    const spec = JSON.parse(fs.readFileSync(output, "utf8"));
+    assert.equal(validate({ schemaKey: "spec_v3", object: spec }).valid, true);
     const result = await runTests({ input: output, logLevel: "error", output: dir });
     assert.equal(result.summary.specs.fail, 0, JSON.stringify(result.specs, null, 2));
     assert.equal(result.summary.specs.pass, 1);

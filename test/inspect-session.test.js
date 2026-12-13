@@ -97,6 +97,7 @@ function fakeEngine() {
       calls.screenshot.push([file, surface]);
       fs.writeFileSync(file, "png");
     },
+    tabs: async () => [{ tab: 0, title: "A", url: "http://a/", active: true }],
     close: async () => calls.closed++,
   };
 }
@@ -432,7 +433,7 @@ describe("inspect session", function () {
   it("names the operations when the op is unknown", async function () {
     assert.equal(
       await fail({ op: "dance" }),
-      "Couldn't run `dance`: it isn't an operation. Use `start`, `tree`, `query`, `screenshot`, `suggest`, `do`, `use`, `run`, `step`, `seek`, `breakpoints`, `edit`, `remove`, `steps`, `save`, or `close`."
+      "Couldn't run `dance`: it isn't an operation. Use `start`, `tree`, `query`, `screenshot`, `suggest`, `do`, `tabs`, `tab`, `use`, `run`, `step`, `seek`, `breakpoints`, `edit`, `remove`, `steps`, `save`, or `close`."
     );
   });
 
@@ -709,6 +710,172 @@ describe("inspect session", function () {
         await ok({ op: "start", surface: { app: "calc" }, add: false });
         await ok({ op: "use", test: "b" });
         assert.deepEqual((await ok({ op: "steps" })).results, { 0: "pass" });
+      });
+    });
+  });
+
+  // ADR 01289: tabs and iframes over `--stdio`.
+  describe("tabs and frames", function () {
+    const node = (ref, role, id, bounds, extra = {}) => ({
+      ref, role, name: id, text: role === "iframe" ? null : id, id, testId: null, bounds, children: [],
+      locators: [{ kind: "id", locator: { elementId: id }, matches: 1 }], ...extra,
+    });
+    // Each document as describePage reads it: an iframe carries its `frame` selector and where its content starts.
+    const DOCS = {
+      undefined: () => [
+        node("e1", "button", "top", { x: 0, y: 0, width: 50, height: 20 }),
+        node("e2", "iframe", "checkout", { x: 10, y: 100, width: 300, height: 200 }, { inner: "#checkout", offset: { x: 12, y: 102 } }),
+        node("e3", "iframe", "gone", { x: 0, y: 400, width: 10, height: 10 }, { inner: "#gone", offset: { x: 0, y: 400 } }),
+      ],
+      '"#checkout"': () => [
+        node("e1", "button", "pay", { x: 0, y: 0, width: 40, height: 20 }),
+        node("e2", "iframe", "inner", { x: 3, y: 28, width: 100, height: 50 }, { inner: "#inner", offset: { x: 5, y: 30 } }),
+      ],
+      '["#checkout","#inner"]': () => [node("e1", "button", "ok", { x: 1, y: 1, width: 10, height: 10 })],
+    };
+    const TABS = [
+      { title: "Shop", url: "http://a/" },
+      { title: "Receipt", url: "http://a/receipt.html?id=7#top" },
+    ];
+    let active;
+    beforeEach(async function () {
+      active = 0;
+      engine.calls.tabs = [];
+      engine.execute = async (script, surface, frame) => {
+        engine.calls.execute.push([script, surface, frame]);
+        if (script.includes("document.title")) return [TABS[active].url, TABS[active].title];
+        if (script.includes("location.href")) return TABS[active].url;
+        const doc = DOCS[JSON.stringify(frame)];
+        if (!doc) throw new Error(`Couldn't find frame \`${frame}\`.`);
+        return doc();
+      };
+      engine.find = async (criteria, surface, frame) => {
+        engine.calls.find.push([criteria, surface, frame]);
+        if (frame !== undefined && !DOCS[JSON.stringify(frame)]) throw new Error("Couldn't find frame `#nope` inside `#checkout`.");
+        // Bounds are the frame's own, as the runner's find reports them there.
+        if (criteria.elementId === "pay" && frame === "#checkout") return [{ x: 0, y: 0, width: 40, height: 20, role: "button" }];
+        if (criteria.elementId === "ok" && JSON.stringify(frame) === '["#checkout","#inner"]') return [{ x: 1, y: 1, width: 10, height: 10, role: "button" }];
+        if (criteria.elementId === "top" && frame === undefined) return [{ x: 0, y: 0, width: 50, height: 20, role: "button" }];
+        return [];
+      };
+      engine.tabs = async (surface) => {
+        engine.calls.tabs.push(surface);
+        return TABS.map((t, tab) => ({ tab, ...t, active: tab === active }));
+      };
+      engine.tab = async (selector, surface) => {
+        engine.calls.tabs.push([selector, surface]);
+        const tab = typeof selector === "number" ? (selector < 0 ? TABS.length + selector : selector) : TABS.findIndex((t) => t.title === selector?.title);
+        if (!TABS[tab]) return null;
+        active = tab;
+        return { tab, ...TABS[tab] };
+      };
+      const run = engine.run;
+      // A step's `surface.tab` moves the runner's focus, as the runner's own steps do.
+      engine.run = async (step) => {
+        const tab = Object.values(step)[0]?.surface?.tab;
+        if (typeof tab === "number") active = tab;
+        return run(step);
+      };
+      await session.open("http://a/");
+    });
+
+    it("lists the browser's tabs, and makes one the tab reads use", async function () {
+      assert.deepEqual(await ok({ op: "tabs" }), [
+        { tab: 0, title: "Shop", url: "http://a/", active: true },
+        { tab: 1, title: "Receipt", url: "http://a/receipt.html?id=7#top", active: false },
+      ]);
+      await ok({ op: "tree" });
+      assert.deepEqual(await ok({ op: "tab", tab: -1 }), { tab: 1, title: "Receipt", url: "http://a/receipt.html?id=7#top" });
+      assert.deepEqual(engine.calls.tabs.at(-1), [-1, "chrome"]);
+      assert.equal(active, 1);
+      // The view changed, so refs are stale.
+      assert.equal(await fail({ op: "suggest", ref: "e1" }), "Couldn't find element `e1`: the screen changed. Call `tree` again.");
+      assert.deepEqual(await ok({ op: "tab", tab: { title: "Shop" }, surface: "chrome" }), { tab: 0, title: "Shop", url: "http://a/" });
+      // No step runs, and none is kept.
+      assert.equal(engine.calls.run.length, 0);
+      assert.deepEqual((await ok({ op: "steps" })).tests[0].steps, [{ goTo: "http://a/" }]);
+    });
+
+    it("names the selector it couldn't match, and refuses tabs on an app", async function () {
+      assert.equal(await fail({ op: "tab", tab: 7 }), "Couldn't find tab `7`. Send `tabs` to list them.");
+      assert.equal(await fail({ op: "tab", tab: { title: "Nope" } }), 'Couldn\'t find tab `{"title":"Nope"}`. Send `tabs` to list them.');
+      assert.equal(await fail({ op: "tab" }), "Couldn't run `tab`: give `tab`, a tab's index, name, `url`, or `title`.");
+      await ok({ op: "start", surface: { app: "calc.exe" } });
+      assert.equal(await fail({ op: "tabs" }), "Couldn't list tabs: `calc` isn't a browser.");
+      assert.equal(await fail({ op: "tab", tab: 0 }), "Couldn't list tabs: `calc` isn't a browser.");
+      assert.deepEqual((await ok({ op: "tabs", surface: "chrome" })).length, 2);
+    });
+
+    it("reads iframes into the tree, each node with its `frame`, bounds on the page, and refs in order", async function () {
+      const tree = await ok({ op: "tree" });
+      const brief = (n) => [n.ref, n.id, n.frame, n.bounds.x, n.bounds.y, n.children.map(brief)];
+      assert.deepEqual(tree.map(brief), [
+        ["e1", "top", undefined, 0, 0, []],
+        ["e2", "checkout", undefined, 10, 100, [
+          ["e3", "pay", "#checkout", 12, 102, []],
+          ["e4", "inner", "#checkout", 15, 130, [["e5", "ok", ["#checkout", "#inner"], 18, 133, []]]],
+        ]],
+        // A frame it can't read shows as an empty iframe.
+        ["e6", "gone", undefined, 0, 400, []],
+      ]);
+      assert.equal(tree[1].inner, undefined);
+      assert.equal(tree[1].offset, undefined);
+      assert.deepEqual(engine.calls.execute.slice(-3).map((c) => c[2]), ["#checkout", ["#checkout", "#inner"], "#gone"]);
+      // An iframe is one level.
+      assert.deepEqual((await ok({ op: "tree", depth: 2 }))[1].children.map((n) => n.children), [[], []]);
+    });
+
+    it("queries inside a `frame` only, and names a frame it can't find as it was sent", async function () {
+      const rows = async (request) => (await ok({ op: "query", ...request })).map((m) => [m.ref, m.element.frame]);
+      assert.deepEqual(await rows({ elementId: "pay", frame: "#checkout" }), [["e3", "#checkout"]]);
+      assert.deepEqual(engine.calls.find.at(-1), [{ elementId: "pay" }, "chrome", "#checkout"]);
+      assert.deepEqual(await rows({ elementId: "ok", frame: ["#checkout", "#inner"] }), [["e5", ["#checkout", "#inner"]]]);
+      assert.deepEqual(await rows({ elementId: "pay" }), []);
+      assert.deepEqual(await rows({ elementId: "top" }), [["e1", undefined]]);
+      assert.equal(await fail({ op: "query", elementId: "pay", frame: "#nope" }), "Couldn't find frame `#nope`.");
+      assert.equal(await fail({ op: "query", elementId: "pay", frame: ["#checkout", "#nope"] }), 'Couldn\'t find frame `["#checkout","#nope"]`.');
+      assert.equal(await fail({ op: "query", elementId: "pay", frame: 3 }), "Couldn't run `query`: `frame` takes a selector or a list of them.");
+    });
+
+    it("suggests locators and steps with the element's `frame`, and the tab's `surface` past the first tab", async function () {
+      await ok({ op: "tree" });
+      let { locator, locators, groups } = await ok({ op: "suggest", ref: "e5" });
+      const frame = ["#checkout", "#inner"];
+      assert.deepEqual(locator, { elementId: "ok", frame });
+      assert.deepEqual(locators[0].locator, { elementId: "ok", frame });
+      assert.equal(locators[0].matches, 1);
+      assert.deepEqual(engine.calls.find.at(-1), [{ elementId: "ok" }, "chrome", frame]);
+      const step = (id) => groups.flatMap((g) => g.actions).find((a) => a.id === id).step;
+      assert.deepEqual(step("click"), { click: { elementId: "ok", frame } });
+      assert.deepEqual(step("goTo"), { goTo: "http://a/" });
+      // In the second tab, steps name it by URL, without its query or hash.
+      await ok({ op: "tab", tab: 1 });
+      await ok({ op: "tree" });
+      ({ groups } = await ok({ op: "suggest", ref: "e1" }));
+      const surface = { browser: "chrome", tab: { url: "http://a/receipt.html" } };
+      assert.deepEqual(step("click"), { click: { elementId: "top", surface } });
+      assert.deepEqual(step("goTo"), { goTo: { url: "http://a/receipt.html?id=7#top", surface } });
+      assert.equal(step("wait").surface, undefined);
+    });
+
+    it("follows a step's `surface.tab`, and says which tab it's in", async function () {
+      assert.deepEqual(await ok({ op: "do", step: { find: { elementId: "top", surface: { browser: "chrome", tab: 1 } } } }), {
+        status: "PASS",
+        index: 1,
+        url: "http://a/receipt.html?id=7#top",
+        title: "Receipt",
+        tab: 1,
+      });
+      assert.deepEqual(await ok({ op: "do", step: { wait: 1 }, add: false }), {
+        status: "PASS",
+        url: "http://a/receipt.html?id=7#top",
+        title: "Receipt",
+      });
+      assert.deepEqual(await ok({ op: "do", step: { find: { elementId: "top", surface: { browser: "chrome", tab: 0 } } }, add: false }), {
+        status: "PASS",
+        url: "http://a/",
+        title: "Shop",
+        tab: 0,
       });
     });
   });

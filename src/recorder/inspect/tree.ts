@@ -149,6 +149,16 @@ export function describePage(): any[] {
     }
     return parts.join(" > ");
   };
+  // Same as capture.ts's `frameSelector`, so the tree's `frame` is the one a
+  // recorded step takes (ADR 01289). Both run serialized in the page, so
+  // neither can import the other; test/recorder-e2e.test.js checks they agree.
+  const frameSelector = (f: Element): string => {
+    const tag = f.tagName.toLowerCase();
+    const tries = [f.id ? `#${CSS.escape(f.id)}` : ""].concat(
+      ["name", "title", "src"].map((a) => (f.getAttribute(a) ? `${tag}[${a}=${quote(f.getAttribute(a)!)}]` : ""))
+    );
+    return tries.find((t) => t && count(t) === 1) || cssPath(f);
+  };
   const candidates = (el: Element) => {
     const found: { kind: string; locator: Record<string, any>; matches: number }[] = [];
     const tag = el.tagName.toLowerCase();
@@ -200,11 +210,36 @@ export function describePage(): any[] {
   const walk = (el: Element): any[] => {
     // No client rects means display: none here or above.
     if (!el.getClientRects().length) return [];
-    const ownText = Array.from(el.childNodes).some((c) => c.nodeType === 3 && /\S/.test(c.textContent || ""));
-    const keep = (el.matches(INTERACTIVE) || ownText) && getComputedStyle(el).visibility !== "hidden";
+    const style = getComputedStyle(el);
+    const iframe = /^i?frame$/i.test(el.tagName);
+    const ownText = !iframe && Array.from(el.childNodes).some((c) => c.nodeType === 3 && /\S/.test(c.textContent || ""));
+    const keep = (iframe || el.matches(INTERACTIVE) || ownText) && style.visibility !== "hidden";
     if (!keep) return Array.from(el.children).flatMap(walk);
-    const text = normalize(el.textContent || "").slice(0, 200);
     const r = el.getBoundingClientRect();
+    if (iframe) {
+      // The caller reads the frame's own document through WebDriver, which
+      // crosses origins: `inner` is the `frame` that enters it, and `offset`
+      // where its content starts on this page.
+      return [
+        {
+          ref: `e${++next}`,
+          role: "iframe",
+          name: accessibleName(el, ""),
+          text: null,
+          id: el.id || null,
+          testId: el.getAttribute("data-testid") || null,
+          bounds: { x: Math.round(r.x), y: Math.round(r.y), width: Math.round(r.width), height: Math.round(r.height) },
+          children: [],
+          locators: candidates(el),
+          inner: frameSelector(el),
+          offset: {
+            x: r.x + el.clientLeft + (parseFloat(style.paddingLeft) || 0),
+            y: r.y + el.clientTop + (parseFloat(style.paddingTop) || 0),
+          },
+        },
+      ];
+    }
+    const text = normalize(el.textContent || "").slice(0, 200);
     const node = {
       ref: `e${++next}`,
       role: el.getAttribute("role") || el.tagName.toLowerCase(),

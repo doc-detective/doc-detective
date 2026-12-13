@@ -120,6 +120,36 @@ describe("inspect engine", function () {
     assert.equal(result.description, `Couldn't open browser surface "firefox" (firefox). The inspector opens Chrome only.`);
   });
 
+  // ADR 01289: `tabs` and `tab` use the runner's tab registry and selectors.
+  it("lists a browser's tabs without internal ones, and focuses one by the runner's selectors", async function () {
+    const { deps, runners } = fakeCore();
+    const engine = await createEngine({ headless: true }, deps);
+    await engine.openPage("http://a/");
+    const pages = { A: ["Shop", "http://a/"], R: ["Recorder", "http://127.0.0.1:9/"], B: ["Receipt", "http://a/receipt"] };
+    let focus = "A";
+    const runner = Object.assign(runners[0], {
+      getWindowHandles: async () => ["A", "R", "B"],
+      getWindowHandle: async () => focus,
+      switchToWindow: async (h) => (focus = h),
+      getTitle: async () => pages[focus][0],
+      getUrl: async () => pages[focus][1],
+    });
+    const { seedWindowLead, registerOpenedHandle } = await import("../dist/core/tests/browserSurface.js");
+    seedWindowLead(runner, "A");
+    registerOpenedHandle(runner, { handle: "R", internal: true });
+    assert.deepEqual(await engine.tabs("chrome"), [
+      { tab: 0, title: "Shop", url: "http://a/", active: true },
+      { tab: 1, title: "Receipt", url: "http://a/receipt", active: false },
+    ]);
+    assert.equal(focus, "A");
+    assert.deepEqual(await engine.tab(-1, "chrome"), { tab: 1, title: "Receipt", url: "http://a/receipt" });
+    assert.equal(focus, "B");
+    assert.deepEqual(await engine.tab({ title: "Shop" }, "chrome"), { tab: 0, title: "Shop", url: "http://a/" });
+    assert.equal(await engine.tab(5, "chrome"), null);
+    assert.equal(await engine.tab({ url: "http://127.0.0.1:9/" }, "chrome"), null);
+    assert.equal(focus, "A");
+  });
+
   it("runs a step and turns a thrown error into a FAIL", async function () {
     const { deps } = fakeCore();
     const engine = await createEngine({ headless: true }, deps);
