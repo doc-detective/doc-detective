@@ -1117,6 +1117,38 @@ describe("inspect command", function () {
         assert.deepEqual(runner.calls.switched.slice(-2), ["tab2", "page"]);
         assert.equal(current, "page");
       });
+
+      it("marks a closed tab, so a later step's `index` counts the tabs still open", async function () {
+        const runner = bidiRunner();
+        const editor = fakeEditor({ draft: SPEC });
+        const nav = (url) => ({ type: "navigate", url });
+        let closedAt;
+        const d = deps(runner, {
+          interactive: true,
+          startEditor: async () => editor,
+          waitForStop: async () => {
+            await tick();
+            for (const [i, tab] of ["tab2", "tab3", "tab4"].entries()) {
+              runner.open.add(tab);
+              await tick();
+              runner.bidi.send(tab, nav(`http://a/item?id=${i}`));
+              await tick();
+            }
+            runner.open.delete("tab2");
+            closedAt = runner.calls.switched.length;
+            await tick();
+            runner.bidi.send("tab4", clickOn("Z"));
+            await tick();
+          },
+        });
+        assert.equal(await runRecording({ url: "http://a/", output: path.join(dir, "o.json") }, d), 0);
+        assert.deepEqual(editor.events.slice(-2), [{ type: "close", tab: 1 }, { ...clickOn("Z"), tab: 3 }]);
+        assert.ok(!runner.calls.switched.slice(closedAt).includes("tab2"), "never focuses the closed tab");
+        const { eventsToSteps } = await import("../dist/recorder/steps.js");
+        assert.deepEqual(eventsToSteps(editor.events).at(-1), {
+          click: { elementText: "Z", surface: { browser: "chrome", tab: { url: "http://a/item", index: 2 } } },
+        });
+      });
     });
 
     it("saves the editor's draft when Enter ends the recording", async function () {

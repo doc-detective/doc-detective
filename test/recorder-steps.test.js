@@ -405,6 +405,45 @@ describe("recorder eventsToSteps", function () {
       );
     });
 
+    it("counts a tab's `index` over the tabs still open, as the runner does, after a tab closes", function () {
+      const opens = (text) => ({ ...click({ elementText: text }), navigates: false });
+      assert.deepEqual(
+        eventsToSteps([
+          nav("http://a/"),
+          opens("One"),
+          t(nav("http://a/item?id=1"), 1),
+          opens("Two"),
+          t(nav("http://a/item?id=2"), 2),
+          opens("Three"),
+          t(nav("http://a/item?id=3"), 3),
+          t({ type: "close" }, 1),
+          t(click({ elementText: "Y" }), 2),
+          t(click({ elementText: "Z" }), 3),
+        ]),
+        [
+          { goTo: "http://a/" },
+          { click: { elementText: "One" } },
+          { click: { elementText: "Two" } },
+          { click: { elementText: "Three" } },
+          { click: { elementText: "Y", surface: chrome({ url: "http://a/item", index: 1 }) } },
+          { click: { elementText: "Z", surface: chrome({ url: "http://a/item", index: 2 }) } },
+        ]
+      );
+    });
+
+    it("ignores a closed tab's URL when it tells tabs apart", function () {
+      assert.deepEqual(
+        eventsToSteps([
+          nav("http://a/"),
+          t(nav("http://a/item?id=1"), 1),
+          t(nav("http://a/item?id=2"), 2),
+          t({ type: "close" }, 1),
+          t(click({ elementText: "Y" }), 2),
+        ]),
+        [{ goTo: "http://a/" }, { click: { elementText: "Y", surface: chrome({ url: "http://a/item" }) } }]
+      );
+    });
+
     it("opens a tab the user opened with a `goTo` in a new tab, and names no tab on it or after it", function () {
       assert.deepEqual(
         eventsToSteps([

@@ -31,6 +31,8 @@ export type RecorderEvent = (
   // A step run from the Recorder window chose its own `surface` (ADR 01289),
   // so the next step names its tab even if it's the one before.
   | { type: "surface" }
+  // The event's `tab` closed: later steps count tabs, as the runner does, without it.
+  | { type: "close" }
 ) & {
   at?: number;
   // On a click or Enter: whether its target navigates by itself (a link, a
@@ -42,7 +44,7 @@ export type RecorderEvent = (
   // the runner's `frame` takes them. The step carries it next to its locator.
   frame?: string | string[];
   // The tab it happened in (ADR 01289): an index in the order the recording
-  // first saw each tab, kept when a tab closes. Absent is the first tab.
+  // first saw each tab, kept when a tab closes (a `close` event marks it). Absent is the first tab.
   tab?: number;
 };
 
@@ -94,11 +96,14 @@ export function eventsToSteps(events: RecorderEvent[]): any[] {
   const where = (event: any) => event.locator && (event.frame ? { ...event.locator, frame: event.frame } : event.locator);
   // Tabs (ADR 01289): each step's tab, and the URL that tab showed then, for
   // the `surface` added once the steps are built.
-  // `urls` is every tab's URL then, to tell tabs whose URLs look the same apart.
-  const tabOf = new Map<any, { tab: number; url?: string; urls?: Record<number, string> }>();
+  // `urls` is every open tab's URL then, to tell tabs whose URLs look the same apart. `index`
+  // is the tab's position among the tabs still open, as the runner counts them.
+  const tabOf = new Map<any, { tab: number; index: number; url?: string; urls?: Record<number, string> }>();
   const tabUrl: Record<number, string> = {};
+  const closed: number[] = [];
   let current: { tab: number; url?: string } = { tab: 0 };
-  const push = (step: any) => (tabOf.set(step, { ...current, urls: { ...tabUrl } }), steps.push(step));
+  const push = (step: any) =>
+    (tabOf.set(step, { ...current, index: current.tab - closed.filter((c) => c < current.tab).length, urls: { ...tabUrl } }), steps.push(step));
   // Where a `surface` event was: the active tab is unknown from there.
   const UNKNOWN = {};
   // A field is its locator in one tab.
@@ -106,7 +111,10 @@ export function eventsToSteps(events: RecorderEvent[]): any[] {
 
   for (const event of events || []) {
     current = { tab: event.tab || 0, url: tabUrl[event.tab || 0] };
-    if (event.type === "navigate") {
+    if (event.type === "close") {
+      closed.push(current.tab);
+      delete tabUrl[current.tab];
+    } else if (event.type === "navigate") {
       const opening = current.tab > 0 && current.url === undefined;
       tabUrl[current.tab] = event.url;
       // A tab the user opened replays as a `goTo` that opens a new tab.
@@ -190,7 +198,7 @@ export function eventsToSteps(events: RecorderEvent[]): any[] {
     const url = bare(at.url);
     // The runner takes the first tab whose URL contains this one, by substring: when another does, add the index.
     const shared = Object.entries(at.urls || {}).some(([t, u]) => Number(t) !== at.tab && url !== undefined && typeof u === "string" && u.includes(url));
-    const tab = at.tab === 0 ? 0 : url === undefined ? at.tab : shared ? { url, index: at.tab } : { url };
+    const tab = at.tab === 0 ? 0 : url === undefined ? at.index : shared ? { url, index: at.index } : { url };
     const action = Object.keys(step).find((k) => k !== "description")!;
     // Only `goTo` is ever a bare string here.
     if (typeof step[action] === "string") step[action] = { url: step[action] };

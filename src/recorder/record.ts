@@ -315,6 +315,7 @@ async function recordPage(args: RecordArgv, output: string, deps: RecordDeps, op
     };
     // Follow each tab the page opens. ponytail: needs the BiDi channel; without it only the
     // first tab records, since draining another tab would mean switching to it every poll.
+    const gone = new Set<string>();
     const followTabs = async () => {
       if (!channel || !pageContext) return;
       const live: string[] = await runner.getWindowHandles();
@@ -325,6 +326,12 @@ async function recordPage(args: RecordArgv, output: string, deps: RecordDeps, op
         if (tabs.includes(handle) || internal.has(handle)) continue;
         tabs.push(handle);
         await followTab(runner, handle).catch(() => {});
+      }
+      // A tab that closed is marked once, after its own events, so later steps count tabs as the runner does.
+      for (const [tab, handle] of tabs.entries()) {
+        if (live.includes(handle) || gone.has(handle)) continue;
+        gone.add(handle);
+        sent.push({ type: "close", tab });
       }
       // A closed tab records nothing; the session waits in the first tab.
       if (current && !live.includes(current)) {
@@ -355,7 +362,9 @@ async function recordPage(args: RecordArgv, output: string, deps: RecordDeps, op
     // even if it reaches us after the run's last drain, as a late BiDi message can.
     const runs: [number, number][] = [];
     const take = (batch: any[]) => {
-      if (muted) return;
+      // A tab a run closed stays closed when the test replays, so its mark is kept.
+      if (muted) batch = batch.filter((e) => e?.type === "close");
+      if (!batch.length) return;
       batch = batch.filter((e) => !(typeof e?.at === "number" && runs.some(([from, to]) => e.at >= from && e.at <= to)));
       // Chrome's blank page, where `--input` with no URL starts, is no step.
       batch = batch.filter((e) => !(e?.type === "navigate" && /^about:/.test(e.url)));
@@ -389,7 +398,7 @@ async function recordPage(args: RecordArgv, output: string, deps: RecordDeps, op
         const tab = batch[0].tab ?? 0;
         const end = batch.findIndex((e) => (e.tab ?? 0) !== tab);
         const group = batch.splice(0, end < 0 ? batch.length : end);
-        await focus(tabs[tab]).catch(() => {});
+        if (!gone.has(tabs[tab])) await focus(tabs[tab]).catch(() => {});
         await announce(group);
         take(await checkLocators(runner, group).catch(() => group));
       }
