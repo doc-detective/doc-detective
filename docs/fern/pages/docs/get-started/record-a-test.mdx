@@ -286,7 +286,7 @@ Here's a recording that types a card number in an iframe, pays, and checks the r
 These limits apply:
 
 - On the command line, recording in iframes and new tabs needs Doc Detective's event channel to Chrome. If `inspect` warns `Couldn't open the event channel to Chrome, so a form that submits to another site may lose its last click.`, it records only the starting tab, and nothing inside its iframes.
-- The command line follows every tab that opens while it records, including one you open yourself. The extension follows only tabs that the recorded page opens. A tab you open from the browser's own menu or tab bar isn't recorded.
+- The command line follows every tab that opens while it records, including one you open yourself. The first page of a tab you open becomes a `goTo` step with `"newTab": true`, so the test opens that tab too. The extension follows only tabs that the recorded page opens. A tab you open from the browser's own menu or tab bar isn't recorded.
 
 ## Password fields
 

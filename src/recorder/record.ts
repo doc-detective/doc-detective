@@ -279,17 +279,37 @@ async function recordPage(args: RecordArgv, output: string, deps: RecordDeps, op
     // index. The Recorder window opens in the same session, and is never one of them.
     const pageContext: string | undefined = await runner.getWindowHandle?.().catch(() => undefined);
     const tabs: string[] = pageContext ? [pageContext] : [];
+    // Tabs the user opened, not the page: BiDi gives them no `originalOpener`. Their first page
+    // is marked `newTab`, so it replays as a `goTo` that opens a tab. A browser that doesn't
+    // report `originalOpener` marks none.
+    const userOpened = new Set<string>();
+    if (runner.sessionSubscribe && runner.on)
+      await runner
+        .sessionSubscribe({ events: ["browsingContext.contextCreated"] })
+        .then(() =>
+          runner.on("browsingContext.contextCreated", (info: any) => {
+            if (info && !info.parent && info.originalOpener === null) userOpened.add(info.context);
+          })
+        )
+        .catch(() => {});
     const stamp = (events: any[], context?: string) => {
       const index = context ? tabs.indexOf(context) : 0;
       if (index > 0) for (const event of events) event.tab = index;
+      // A new tab's blank page is no step (`take`), so the mark goes on its first real page.
+      const first = index > 0 && userOpened.has(context!) ? events.find((e) => e?.type === "navigate" && !/^about:/.test(e.url)) : undefined;
+      if (first) {
+        first.newTab = true;
+        userOpened.delete(context!);
+      }
       return events;
     };
     const channel = await preloadRecorder(runner, (event, context) => sent.push(...stamp([event], context)), tabs);
     // The session's window: the tab the user last acted in, so locator checks, picks, and
-    // runs happen there.
+    // runs happen there. Never changed while a step runs, so a run's tab stays its own.
     let current = pageContext;
+    let running = false;
     const focus = async (handle: string | undefined) => {
-      if (!handle || handle === current) return;
+      if (running || !handle || handle === current) return;
       await runner.switchToWindow(handle);
       current = handle;
     };
@@ -350,10 +370,13 @@ async function recordPage(args: RecordArgv, output: string, deps: RecordDeps, op
     // The page may be gone by now, so locators it can't check keep the capture's choice.
     // Sent events are kept before the drain, so a failed drain can't lose them.
     // Each tab's events are checked in that tab, so the session moves to where the user acts.
+    // While a step runs, events wait in `sent`: checking one would switch windows or frames under it.
     const collect = async () => {
+      if (running) return;
       await followTabs();
       const batch = sent.splice(0);
       while (batch.length) {
+        if (running) return void sent.unshift(...batch);
         const tab = batch[0].tab ?? 0;
         const end = batch.findIndex((e) => (e.tab ?? 0) !== tab);
         const group = batch.splice(0, end < 0 ? batch.length : end);
@@ -361,6 +384,7 @@ async function recordPage(args: RecordArgv, output: string, deps: RecordDeps, op
         await announce(group);
         take(await checkLocators(runner, group).catch(() => group));
       }
+      if (running) return;
       const drained = stamp(await drainPage(runner), current);
       await announce(drained);
       take(drained);
@@ -385,6 +409,7 @@ async function recordPage(args: RecordArgv, output: string, deps: RecordDeps, op
       // What the user did before the run stays recorded.
       await collect().catch(() => {});
       muted = true;
+      running = true;
       const from = Date.now();
       try {
         const result = await runStep!({ config: { environment: getEnvironment() }, context: { platform: ({ win32: "windows", darwin: "mac" } as any)[process.platform] ?? process.platform }, step: checked.object, driver: runner });
@@ -397,6 +422,7 @@ async function recordPage(args: RecordArgv, output: string, deps: RecordDeps, op
       } finally {
         // A user's click during the run is dropped with the step's own.
         runs.push([from, Date.now()]);
+        running = false;
         // A step's `surface` may have moved the session to another tab: recording follows it
         // there. Anywhere else, such as the Recorder window, it goes back to the recorded tab.
         const now: string | undefined = await runner.getWindowHandle?.().catch(() => undefined);

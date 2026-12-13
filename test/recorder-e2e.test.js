@@ -473,18 +473,12 @@ describe("recorder end to end", function () {
     assert.deepEqual(click, { elementText: "Act" });
   });
 
-  // ADR 01289: `record` follows a tab the page opens, and its steps there carry `surface`.
-  it("records in a tab a target=_blank link opens, with `surface`, and replays the saved spec", async function () {
-    const { runRecording } = await import("../dist/recorder/record.js");
-    const output = path.join(dir, "tabs.spec.json");
-    fs.rmSync(output, { force: true }); // A retry finds the first try's file.
-    let runner;
-    let failure;
-    // A trusted click in a tab's page over BiDi, as a user's would be, without moving the
-    // session: only the recording decides which tab the session is in.
+  // A trusted click in a tab's page over BiDi, as a user's would be, without moving the
+  // session: only the recording decides which tab the session is in (ADR 01289).
+  const inTabs = (current) => {
     const value = async (context, fn, ...args) =>
       (
-        await runner.scriptCallFunction({
+        await current().scriptCallFunction({
           functionDeclaration: fn,
           target: { context },
           awaitPromise: false,
@@ -493,7 +487,7 @@ describe("recorder end to end", function () {
       ).result;
     const clickIn = async (context, selector) => {
       const { sharedId } = await value(context, "(s) => document.querySelector(s)", selector);
-      await runner.inputPerformActions({
+      await current().inputPerformActions({
         context,
         actions: [
           {
@@ -509,7 +503,18 @@ describe("recorder end to end", function () {
         ],
       });
     };
-    const ready = (context) => runner.waitUntil(async () => (await value(context, "() => !!window.__ddRecorder")).value, { timeout: 10000 });
+    const ready = (context) => current().waitUntil(async () => (await value(context, "() => !!window.__ddRecorder")).value, { timeout: 10000 });
+    return { clickIn, ready };
+  };
+
+  // ADR 01289: `record` follows a tab the page opens, and its steps there carry `surface`.
+  it("records in a tab a target=_blank link opens, with `surface`, and replays the saved spec", async function () {
+    const { runRecording } = await import("../dist/recorder/record.js");
+    const output = path.join(dir, "tabs.spec.json");
+    fs.rmSync(output, { force: true }); // A retry finds the first try's file.
+    let runner;
+    let failure;
+    const { clickIn, ready } = inTabs(() => runner);
     const act = async () => {
       const page = await runner.getWindowHandle();
       await ready(page);
@@ -554,6 +559,69 @@ describe("recorder end to end", function () {
     steps.push(
       { find: { elementText: "Done" } },
       { find: { elementText: "Printed", surface: { browser: "chrome", tab: { url: `${base}/receipt.html` } } } }
+    );
+    fs.writeFileSync(output, JSON.stringify(spec));
+    const result = await runTests({ input: output, logLevel: "error", output: dir });
+    assert.equal(result.summary.specs.fail, 0, JSON.stringify(result.specs, null, 2));
+    assert.equal(result.summary.specs.pass, 1);
+  });
+
+  // ADR 01289: a tab the user opens replays as a `goTo` with `newTab`, and tabs whose URLs
+  // differ only in their query are told apart by `index`.
+  it("records a tab the user opened, and tabs that share a URL, and replays the saved spec", async function () {
+    const { runRecording } = await import("../dist/recorder/record.js");
+    const output = path.join(dir, "user-tab.spec.json");
+    fs.rmSync(output, { force: true }); // A retry finds the first try's file.
+    let runner;
+    let failure;
+    const { clickIn, ready } = inTabs(() => runner);
+    const act = async () => {
+      const page = await runner.getWindowHandle();
+      await ready(page);
+      // As the user opens a tab from the tab bar and goes to a page.
+      const { context: mine } = await runner.browsingContextCreate({ type: "tab", background: true });
+      await runner.browsingContextNavigate({ context: mine, url: `${base}/receipt.html?id=1`, wait: "complete" });
+      await ready(mine);
+      await clickIn(mine, "#print");
+      await runner.waitUntil(async () => (await runner.getWindowHandle()) === mine, { timeout: 10000 });
+      // The page opens a tab whose URL differs only in its query.
+      await clickIn(page, "#open");
+      await runner.waitUntil(async () => (await runner.getWindowHandles()).length === 3, { timeout: 10000 });
+      const opened = (await runner.getWindowHandles()).find((h) => h !== page && h !== mine);
+      await ready(opened);
+      await clickIn(opened, "#print");
+      await runner.waitUntil(async () => (await runner.getWindowHandle()) === opened, { timeout: 10000 });
+    };
+    const code = await runRecording(
+      { url: `${base}/opener.html`, output, yes: true, quiet: true },
+      {
+        getRunner: async () => {
+          const got = await getRunner({ headless: true });
+          runner = got.runner;
+          return got;
+        },
+        waitForStop: () => act().catch((error) => (failure = error)),
+        interactive: false,
+        log: () => {},
+        diag: () => {},
+        pollMs: 50,
+      }
+    );
+    if (failure) throw failure;
+    assert.equal(code, 0);
+    const spec = JSON.parse(fs.readFileSync(output, "utf8"));
+    const steps = spec.tests[0].steps;
+    const receipt = (index) => ({ browser: "chrome", tab: { url: `${base}/receipt.html`, index } });
+    assert.deepEqual(steps, [
+      { goTo: `${base}/opener.html` },
+      { goTo: { url: `${base}/receipt.html?id=1`, newTab: true } },
+      { click: { elementId: "print" } },
+      { click: { elementId: "open", surface: { browser: "chrome", tab: 0 } } },
+      { click: { elementId: "print", surface: receipt(2) } },
+    ]);
+    steps.push(
+      { find: { elementText: "Printed", surface: receipt(1) } },
+      { find: { elementText: "Printed", surface: receipt(2) } }
     );
     fs.writeFileSync(output, JSON.stringify(spec));
     const result = await runTests({ input: output, logLevel: "error", output: dir });
