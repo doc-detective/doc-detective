@@ -808,6 +808,26 @@ describe("inspect session", function () {
       assert.deepEqual((await ok({ op: "steps" })).tests[0].steps, [{ goTo: "http://a/" }]);
     });
 
+    it("drops refs when `tabs` leaves focus on another tab, and keeps them when it doesn't", async function () {
+      const { driver, tabs } = engine;
+      try {
+        engine.driver = () => ({ getWindowHandle: async () => ["A", "B"][active] });
+        await ok({ op: "tree" });
+        await ok({ op: "tabs" });
+        assert.equal((await ok({ op: "suggest", ref: "e1" })).locator !== undefined, true);
+        // The focused tab closed while listing, and focus landed on another.
+        active = 1;
+        engine.tabs = async (surface) => {
+          active = 0;
+          return tabs(surface);
+        };
+        await ok({ op: "tabs" });
+        assert.equal(await fail({ op: "suggest", ref: "e1" }), "Couldn't find element `e1`: the screen changed. Call `tree` again.");
+      } finally {
+        Object.assign(engine, { driver, tabs });
+      }
+    });
+
     it("names the selector it couldn't match, and refuses tabs on an app", async function () {
       await ok({ op: "tree" });
       assert.equal(await fail({ op: "tab", tab: 7 }), "Couldn't find tab `7`. Send `tabs` to list them.");

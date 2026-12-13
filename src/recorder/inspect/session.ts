@@ -517,7 +517,22 @@ export function createInspectSession({
       const framed = (l: any) => l && ({ ...l, ...(node.frame !== undefined ? { frame: node.frame } : {}), ...(value ? { surface: value } : {}) });
       return { locator: framed(locator), locators: locators.map((l: any) => ({ ...l, locator: framed(l.locator) })), groups };
     },
-    tabs: async ({ surface }) => engine.tabs(browserNamed(surface).name),
+    tabs: async ({ surface }) => {
+      const { name } = browserNamed(surface);
+      // Read without switching windows; listing lands elsewhere when the focused tab closes.
+      const focused = async () => {
+        try {
+          return await engine.driver(name).getWindowHandle();
+        } catch {
+          return undefined;
+        }
+      };
+      const before = await focused();
+      const list = await engine.tabs(name);
+      // Reads now see another page: refs from before are stale.
+      if ((await focused()) !== before) current = null;
+      return list;
+    },
     tab: async ({ tab, surface }) => {
       const target = browserNamed(surface);
       if (tab === undefined) refuse("Couldn't run `tab`: give `tab`, a tab's index, name, `url`, or `title`.");
