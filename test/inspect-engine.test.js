@@ -180,6 +180,30 @@ describe("inspect engine", function () {
     assert.equal(focus, "A");
   });
 
+  it("lands on a tab still open, and marks the one focus is on, when the first tab closes too", async function () {
+    const { deps, runners } = fakeCore();
+    const engine = await createEngine({ headless: true }, deps);
+    await engine.openPage("http://a/");
+    const pages = { A: ["Shop", "http://a/"], B: ["Receipt", "http://a/receipt"], C: ["Help", "http://a/help"] };
+    let focus = "B";
+    let handles = ["A", "B", "C"];
+    const runner = Object.assign(runners[0], {
+      getWindowHandles: async () => handles,
+      getWindowHandle: async () => focus,
+      switchToWindow: async (h) => {
+        if (!handles.includes(h)) throw new Error("no such window");
+        focus = h;
+        if (h === "C") handles = ["C"]; // A and B close once C has focus.
+      },
+      getTitle: async () => pages[focus][0],
+      getUrl: async () => pages[focus][1],
+    });
+    const { seedWindowLead } = await import("../dist/core/tests/browserSurface.js");
+    seedWindowLead(runner, "A");
+    assert.deepEqual(await engine.tabs("chrome"), [{ tab: 0, title: "Help", url: "http://a/help", active: true }]);
+    assert.equal(focus, "C");
+  });
+
   it("skips a tab that closes between focusing it and reading it, and rethrows other read errors", async function () {
     const { deps, runners } = fakeCore();
     const engine = await createEngine({ headless: true }, deps);

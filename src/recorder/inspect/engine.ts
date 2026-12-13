@@ -327,7 +327,7 @@ export async function createEngine(
       const list = await tabsOf(driver);
       const now = await driver.getWindowHandle();
       const read = new Map<string, { title: string; url: string }>();
-      let landed = now;
+      let landed: string | undefined;
       // Each tab's title and URL are read there; focus comes back after.
       try {
         for (const w of list) {
@@ -340,12 +340,17 @@ export async function createEngine(
           }
         }
       } finally {
-        // The tab that had focus may have closed meanwhile: land on the first tab, not wherever the loop ended.
-        await driver.switchToWindow(now).catch(async () => {
-          if (!list[0]) return;
-          landed = list[0].handle;
-          await driver.switchToWindow(landed).catch(() => {});
-        });
+        try {
+          await driver.switchToWindow(now);
+          landed = now;
+        } catch {
+          // The tab that had focus closed meanwhile: land on the first tab still open, and
+          // mark whichever tab focus is really on.
+          for (const w of await tabsOf(driver).catch(() => [])) {
+            if (await driver.switchToWindow(w.handle).then(() => true, () => false)) break;
+          }
+          landed = await driver.getWindowHandle().catch(() => undefined);
+        }
       }
       // Indexes as the runner counts them now, without tabs that closed meanwhile; active is where focus landed.
       const live = await tabsOf(driver).catch(() => list);
