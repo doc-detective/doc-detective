@@ -47,7 +47,7 @@ describe("recorder extension build", function () {
         },
       },
       runtime: { onMessage: { addListener: (fn) => (listener = fn) } },
-      tabs: { sendMessage: async () => {} },
+      tabs: { sendMessage: async () => {}, onCreated: { addListener() {} } },
       sidePanel: { setPanelBehavior: async () => {} },
     };
     const ctx = vm.createContext({ chrome, console: { error() {} } });
@@ -66,6 +66,7 @@ describe("recorder extension build", function () {
   // `writeGate`: a promise every storage write waits on.
   function loadBackground({ store = { tabId: null, events: [] }, tabMessage = async () => ({ ok: true }), get, failWrites = 0, writeGate, failWriteAt } = {}) {
     let listener;
+    let onCreated;
     const chrome = {
       storage: {
         session: {
@@ -78,14 +79,77 @@ describe("recorder extension build", function () {
         },
       },
       runtime: { onMessage: { addListener: (fn) => (listener = fn) } },
-      tabs: { sendMessage: tabMessage },
+      tabs: { sendMessage: tabMessage, onCreated: { addListener: (fn) => (onCreated = fn) } },
       sidePanel: { setPanelBehavior: async () => {} },
     };
     vm.runInContext(fs.readFileSync("extension/background.js", "utf8"), vm.createContext({ chrome, console: { error() {} } }));
     const send = (message, tabId = 7) =>
       new Promise((resolve) => listener(message, { tab: { id: tabId } }, (r) => resolve(JSON.parse(JSON.stringify(r ?? null)))));
-    return { send, store: () => store };
+    // A new tab, as chrome.tabs.onCreated reports it; resolves once it's saved.
+    const created = async (tab) => (await onCreated(tab), send({ type: "dd-get" }));
+    return { send, created, store: () => store };
   }
+
+  // ADR 01289: a tab the recorded tab opens is followed, as in the CLI.
+  it("follows a tab the recorded tab opens, and stamps its events with the tab's index", async function () {
+    const bg = loadBackground();
+    await bg.send({ type: "dd-start", tabId: 7 });
+    await bg.created({ id: 8, openerTabId: 7 });
+    await bg.created({ id: 9 }); // Opened from the browser's own UI: not followed.
+    await bg.created({ id: 10, openerTabId: 8 }); // Opened by a followed tab.
+    assert.deepEqual(await bg.send({ type: "dd-status" }, 8), { recordingThisTab: true });
+    assert.deepEqual(await bg.send({ type: "dd-status" }, 9), { recordingThisTab: false });
+    await bg.send({ type: "dd-event", event: { type: "navigate", url: "http://a/" } }, 7);
+    await bg.send({ type: "dd-event", event: { type: "navigate", url: "http://a/r?x=1" } }, 8);
+    await bg.send({ type: "dd-event", event: { type: "click", locator: { elementText: "Ok" } } }, 8);
+    await bg.send({ type: "dd-event", event: { type: "click", locator: { elementText: "No" } } }, 9);
+    await bg.send({ type: "dd-event", event: { type: "click", locator: { elementText: "Deep" } } }, 10);
+    await bg.send({ type: "dd-event", event: { type: "click", locator: { elementText: "Back" } } }, 7);
+    const { events } = await bg.send({ type: "dd-get" });
+    assert.deepEqual(events.map((e) => e.tab), [undefined, 1, 1, 2, undefined]);
+    // The side panel builds steps with the same `surface` the CLI emits.
+    const ctx = vm.createContext({});
+    vm.runInContext(fs.readFileSync(out, "utf8"), ctx);
+    assert.deepEqual(JSON.parse(JSON.stringify(ctx.eventsToSteps(events))), [
+      { goTo: "http://a/" },
+      { click: { elementText: "Ok", surface: { browser: "chrome", tab: { url: "http://a/r" } } } },
+      { click: { elementText: "Deep", surface: { browser: "chrome", tab: 2 } } },
+      { click: { elementText: "Back", surface: { browser: "chrome", tab: 0 } } },
+    ]);
+  });
+
+  it("follows no tab when nothing records, and forgets followed tabs on Start", async function () {
+    const bg = loadBackground();
+    assert.deepEqual((await bg.created({ id: 8, openerTabId: 7 })).tabs, []);
+    await bg.send({ type: "dd-start", tabId: 7 });
+    await bg.created({ id: 8, openerTabId: 7 });
+    await bg.send({ type: "dd-start", tabId: 7 });
+    assert.deepEqual(await bg.send({ type: "dd-status" }, 8), { recordingThisTab: false });
+  });
+
+  it("stops the capture in followed tabs too", async function () {
+    const sent = [];
+    const bg = loadBackground({ tabMessage: async (tabId, m) => (sent.push([tabId, m.type]), { ok: true }) });
+    await bg.send({ type: "dd-start", tabId: 7 });
+    await bg.created({ id: 8, openerTabId: 7 });
+    await bg.send({ type: "dd-stop" });
+    assert.deepEqual(sent, [[7, "dd-start"], [7, "dd-stop"], [8, "dd-stop"]]);
+  });
+
+  it("picks in a followed tab when it's the active one, and keeps only its pick", async function () {
+    const sent = [];
+    const bg = loadBackground({ tabMessage: async (tabId, m) => (sent.push([tabId, m.type]), { ok: true }) });
+    await bg.send({ type: "dd-start", tabId: 7 });
+    await bg.created({ id: 8, openerTabId: 7 });
+    await bg.send({ type: "dd-pick", tabId: 8 });
+    await bg.send({ type: "dd-event", event: { type: "pick", element: { tag: "a" } } }, 7);
+    assert.equal((await bg.send({ type: "dd-get" })).pick, null);
+    await bg.send({ type: "dd-event", event: { type: "pick", element: { tag: "b" } } }, 8);
+    assert.deepEqual((await bg.send({ type: "dd-get" })).pick.element, { tag: "b" });
+    // An active tab that isn't recorded still picks in the recorded tab.
+    await bg.send({ type: "dd-pick", tabId: 9 });
+    assert.deepEqual(sent.at(-1), [7, "dd-pick"]);
+  });
 
   it("doesn't start recording a tab whose page has no recorder, and says to reload it", async function () {
     const bg = loadBackground({
@@ -112,7 +176,7 @@ describe("recorder extension build", function () {
     assert.deepEqual(await bg.send({ type: "dd-event", event: { type: "click" } }), { error: STORAGE_ERROR });
     assert.deepEqual(await bg.send({ type: "dd-stop" }), { error: STORAGE_ERROR });
     assert.deepEqual(await bg.send({ type: "dd-stop" }), null);
-    assert.deepEqual(await bg.send({ type: "dd-get" }), { tabId: null, events: [], pick: null });
+    assert.deepEqual(await bg.send({ type: "dd-get" }), { tabId: null, tabs: [], events: [], pick: null });
   });
 
   it("keeps a pick only from the tab it was asked of", async function () {
@@ -168,7 +232,7 @@ describe("recorder extension build", function () {
     // Only the first write succeeds.
     const bg = loadBackground({ store: { tabId: null, events: [], pick: null }, failWriteAt: 2 });
     assert.deepEqual(await bg.send({ type: "dd-start", tabId: 7 }), {});
-    assert.deepEqual(JSON.parse(JSON.stringify(bg.store())), { tabId: 7, events: [], pick: null });
+    assert.deepEqual(JSON.parse(JSON.stringify(bg.store())), { tabId: 7, tabs: [], events: [], pick: null });
   });
 
   it("starts recording when the page's recorder answers", async function () {
@@ -221,6 +285,36 @@ describe("recorder extension build", function () {
     listener({ type: "dd-start" }, {}, (r) => (reply = r));
     assert.equal(started, 1);
     assert.deepEqual(JSON.parse(JSON.stringify(reply)), { ok: true });
+  });
+
+  // ADR 01289: the capture runs in every frame, and an iframe's capture hands
+  // its events to the top frame's, so only the top frame sends them.
+  it("content script sends events from the top frame only", function () {
+    for (const framed of [false, true]) {
+      let listener;
+      let emit;
+      const sent = [];
+      const window = {};
+      window.top = framed ? {} : window;
+      const chrome = {
+        runtime: { onMessage: { addListener: (fn) => (listener = fn) }, sendMessage: async (m) => (sent.push(m.type), {}) },
+      };
+      vm.runInContext(
+        fs.readFileSync("extension/content.js", "utf8"),
+        vm.createContext({ chrome, installRecorder: (fn) => (emit = fn), window })
+      );
+      listener({ type: "dd-start" }, {}, () => {});
+      emit({ type: "click" });
+      assert.deepEqual(sent.filter((t) => t === "dd-event"), framed ? [] : ["dd-event"], framed ? "iframe" : "top");
+    }
+  });
+
+  it("runs the content script in every frame, cross-origin and about:blank ones included", function () {
+    const manifest = JSON.parse(fs.readFileSync("extension/manifest.json", "utf8"));
+    assert.equal(manifest.content_scripts[0].all_frames, true);
+    assert.equal(manifest.content_scripts[0].match_origin_as_fallback, true);
+    // Following tabs needs no permission beyond `tabs`: no webNavigation.
+    assert.deepEqual(manifest.permissions, ["storage", "tabs", "sidePanel"]);
   });
 
   // panel.js in a VM: `sendMessage` answers chrome.runtime.sendMessage.
