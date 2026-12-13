@@ -9,8 +9,9 @@ export type Locator = Record<string, string>;
 // Every event may carry `at`, the page's Date.now() when it happened.
 export type RecorderEvent = (
   // `direct`: the page wasn't opened from another page (address bar, reload,
-  // back/forward), so no recorded click or key caused it.
-  | { type: "navigate"; url: string; direct?: boolean }
+  // back/forward), so no recorded click or key caused it. `newTab`: the first
+  // page of a tab the user opened, not one a recorded click or script opened.
+  | { type: "navigate"; url: string; direct?: boolean; newTab?: boolean }
   | { type: "click"; locator: Locator }
   // `before`: how many characters the field held before this edit. `field`:
   // a password field's id and name, which name its variable (ADR 01272).
@@ -93,10 +94,11 @@ export function eventsToSteps(events: RecorderEvent[]): any[] {
   const where = (event: any) => event.locator && (event.frame ? { ...event.locator, frame: event.frame } : event.locator);
   // Tabs (ADR 01289): each step's tab, and the URL that tab showed then, for
   // the `surface` added once the steps are built.
-  const tabOf = new Map<any, { tab: number; url?: string }>();
+  // `urls` is every tab's URL then, to tell tabs whose URLs look the same apart.
+  const tabOf = new Map<any, { tab: number; url?: string; urls?: Record<number, string> }>();
   const tabUrl: Record<number, string> = {};
   let current: { tab: number; url?: string } = { tab: 0 };
-  const push = (step: any) => (tabOf.set(step, current), steps.push(step));
+  const push = (step: any) => (tabOf.set(step, { ...current, urls: { ...tabUrl } }), steps.push(step));
   // Where a `surface` event was: the active tab is unknown from there.
   const UNKNOWN = {};
   // A field is its locator in one tab.
@@ -107,7 +109,15 @@ export function eventsToSteps(events: RecorderEvent[]): any[] {
     if (event.type === "navigate") {
       const opening = current.tab > 0 && current.url === undefined;
       tabUrl[current.tab] = event.url;
-      // A tab's first page load is the click or script that opened it.
+      // A tab the user opened replays as a `goTo` that opens a new tab.
+      if (opening && event.newTab) {
+        push({ goTo: { url: event.url, newTab: true } });
+        seenNavigate = true;
+        cause = null;
+        typing = null;
+        continue;
+      }
+      // Any other tab's first page load is the click or script that opened it.
       if (opening) continue;
       // Events with neither `navigates` nor `at` (lists recorded before
       // either existed) keep the old rule: any click or Enter is a cause.
@@ -174,7 +184,13 @@ export function eventsToSteps(events: RecorderEvent[]): any[] {
     const at = tabOf.get(step);
     if (!at || at.tab === inTab) continue;
     inTab = at.tab;
-    const tab = at.tab === 0 ? 0 : at.url === undefined ? at.tab : { url: at.url.split(/[?#]/)[0] };
+    // A `goTo` with `newTab` opens its tab and makes it active.
+    if (step.goTo?.newTab) continue;
+    const bare = (url?: string) => url?.split(/[?#]/)[0];
+    const url = bare(at.url);
+    // The runner takes the first tab whose URL matches: when another has the same one, add the index.
+    const shared = Object.entries(at.urls || {}).some(([t, u]) => Number(t) !== at.tab && bare(u) === url);
+    const tab = at.tab === 0 ? 0 : url === undefined ? at.tab : shared ? { url, index: at.tab } : { url };
     const action = Object.keys(step).find((k) => k !== "description")!;
     // Only `goTo` is ever a bare string here.
     if (typeof step[action] === "string") step[action] = { url: step[action] };

@@ -482,29 +482,37 @@ export function createInspectSession({
       const { locator, locators } = suggestUses(element);
       const url = app ? undefined : await engine.execute("return location.href;", surface.name);
       const groups = actionsFor(element, locator, { surface: app ? "app" : "browser", url });
-      // Past the first tab, steps name it as a recorded step does: by URL, without query or hash (ADR 01289).
-      const tab = app ? undefined : (await engine.tabs(surface.name).catch(() => [])).find((t) => t.active);
-      if (tab && tab.tab > 0) {
+      // With more than one tab, steps name theirs as a recorded step does (ADR 01289): `0` for the
+      // first, else by URL without query or hash, and its index when another tab's URL is the same.
+      const tabs = app ? [] : await engine.tabs(surface.name).catch(() => []);
+      const tab = tabs.length > 1 ? tabs.find((t) => t.active) : undefined;
+      let value: any;
+      if (tab) {
         const named = surfaceValue(surface);
-        const value = { ...(typeof named === "string" ? { browser: named } : named), tab: { url: tab.url.split(/[?#]/)[0] } };
+        const bare = (url: string) => url.split(/[?#]/)[0];
+        const url = bare(tab.url);
+        const shared = tabs.some((t) => t.tab !== tab.tab && bare(t.url) === url);
+        value = { ...(typeof named === "string" ? { browser: named } : named), tab: tab.tab === 0 ? 0 : shared ? { url, index: tab.tab } : { url } };
         for (const a of groups.flatMap((g) => g.actions)) {
           const [action] = a.step ? Object.keys(a.step) : [];
           if (!TAKES_SURFACE.has(action)) continue;
-          const v = typeof a.step[action] === "string" && action === "goTo" ? { url: a.step.goTo } : a.step[action];
+          // Shorthand forms take the object form, which has room for `surface`.
+          const short = typeof a.step[action] === "string" && ({ goTo: "url", screenshot: "path" } as any)[action];
+          const v = short ? { [short]: a.step[action] } : a.step[action];
           if (v && typeof v === "object") a.step = { [action]: { ...v, surface: value } };
         }
       }
-      const framed = (l: any) => (node.frame === undefined ? l : { ...l, frame: node.frame });
+      const framed = (l: any) => l && ({ ...l, ...(node.frame !== undefined ? { frame: node.frame } : {}), ...(value ? { surface: value } : {}) });
       return { locator: framed(locator), locators: locators.map((l: any) => ({ ...l, locator: framed(l.locator) })), groups };
     },
     tabs: async ({ surface }) => engine.tabs(browserNamed(surface).name),
     tab: async ({ tab, surface }) => {
       const target = browserNamed(surface);
       if (tab === undefined) refuse("Couldn't run `tab`: give `tab`, a tab's index, name, `url`, or `title`.");
-      // Reads now see another page: refs from before are stale.
-      current = null;
       const found = await engine.tab(tab, target.name);
       if (!found) refuse(`Couldn't find tab \`${shown(tab)}\`. Send \`tabs\` to list them.`);
+      // Reads now see another page: refs from before are stale.
+      current = null;
       active = target;
       return found;
     },

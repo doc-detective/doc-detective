@@ -368,6 +368,44 @@ describe("recorder eventsToSteps", function () {
       );
     });
 
+    it("adds the tab's `index` when another tab has the same URL without query or hash", function () {
+      assert.deepEqual(
+        eventsToSteps([
+          nav("http://a/"),
+          { ...click({ elementText: "One" }), navigates: false },
+          t(nav("http://a/item?id=1"), 1),
+          { ...click({ elementText: "Two" }), navigates: false },
+          t(nav("http://a/item?id=2"), 2),
+          t(click({ elementText: "X" }), 1),
+          t(click({ elementText: "Y" }), 2),
+        ]),
+        [
+          { goTo: "http://a/" },
+          { click: { elementText: "One" } },
+          { click: { elementText: "Two" } },
+          { click: { elementText: "X", surface: chrome({ url: "http://a/item", index: 1 }) } },
+          { click: { elementText: "Y", surface: chrome({ url: "http://a/item", index: 2 }) } },
+        ]
+      );
+    });
+
+    it("opens a tab the user opened with a `goTo` in a new tab, and names no tab on it or after it", function () {
+      assert.deepEqual(
+        eventsToSteps([
+          nav("http://a/"),
+          t({ ...nav("http://b/?q=1"), newTab: true }, 1),
+          t(click({ elementText: "B" }), 1),
+          click({ elementText: "A" }),
+        ]),
+        [
+          { goTo: "http://a/" },
+          { goTo: { url: "http://b/?q=1", newTab: true } },
+          { click: { elementText: "B" } },
+          { click: { elementText: "A", surface: chrome(0) } },
+        ]
+      );
+    });
+
     it("moves the `surface` of a step it drops to the next step", function () {
       assert.deepEqual(
         eventsToSteps([
@@ -407,6 +445,11 @@ describe("recorder eventsToSteps", function () {
               t(input({ elementId: "q" }, "x"), 1),
               key("Escape"),
               t({ ...nav("http://c/"), direct: true }, 1),
+              t({ ...nav("http://c/?n=2"), newTab: true }, 2),
+              t(click({ elementText: "C" }), 2),
+              { ...click({ elementText: "Open" }), navigates: false },
+              t(nav("http://c/?n=3"), 3),
+              t(click({ elementText: "D" }), 3),
             ]),
           },
         ],

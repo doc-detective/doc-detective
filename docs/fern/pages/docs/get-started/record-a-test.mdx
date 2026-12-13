@@ -258,7 +258,7 @@ Doc Detective records clicks and typing inside an iframe, even when the iframe s
 
 When a click opens a new tab, such as a link with `target="_blank"`, recording follows it. Recording continues in whichever tab you act in, and the Recorder window's status line says where: `Recording in a new tab: <title>.` or `Recording in the first tab.`
 
-The first step in a new tab gets a [`surface`](/docs/actions/goto#tabs-windows-and-browsers) that picks the tab by its URL, without the query or hash. The first step back in the starting tab picks it with `"tab": 0`. Later steps in the same tab don't repeat it, because a step's `surface` stays active for the steps after it. Closing a tab you followed records nothing. Closing the starting tab stops the recording.
+The first step in a new tab gets a [`surface`](/docs/actions/goto#tabs-windows-and-browsers) that picks the tab by its URL, without the query or hash. When another tab has the same URL, such as `/item?id=1` and `/item?id=2`, the `surface` also picks the tab by its `index`, in the order the tabs opened. The first step back in the starting tab picks it with `"tab": 0`. Later steps in the same tab don't repeat it, because a step's `surface` stays active for the steps after it. Closing a tab you followed records nothing. Closing the starting tab stops the recording.
 
 Here's a recording that types a card number in an iframe, pays, and checks the receipt that opens in a new tab:
 
@@ -353,7 +353,7 @@ A success is `{"id": 1, "ok": true, "result": …}`. A failure is `{"id": 1, "ok
 |---|---|---|
 | `tree` | `surface` and `depth`, both optional | The elements on screen, nested, each with a `ref` such as `e12`. On a page, each iframe holds its own elements, and they carry the `frame` a step needs to reach them. An iframe counts as one `depth` level. |
 | `query` | `surface` and `frame`, both optional, and at least one of [`find`](/docs/actions/find)'s locator fields: `elementText`, `elementId`, `elementTestId`, `elementAria`, `elementClass`, `selector` | `[{ ref, matches, element }]`. Text in `/slashes/` is a regular expression. With `frame`, the selector of an iframe or a list of them for nested iframes, it searches inside that iframe only. |
-| `suggest` | `ref` | `{ locator, locators, groups }`: the recommended locator, every locator with its rating and match count, and the steps you can run on the element. They carry the element's `frame`, and in any tab but the first, the tab's `surface`. |
+| `suggest` | `ref` | `{ locator, locators, groups }`: the recommended locator, every locator with its rating and match count, and the steps you can run on the element. They carry the element's `frame`, and when more than one tab is open, the tab's `surface`, as a recorded step names it. |
 | `screenshot` | `surface` (optional) | `{ "path" }`, the absolute path to a PNG. `close` deletes it. |
 | `tabs` | `surface` (optional) | `[{ tab, title, url, active }]`: the browser's tabs, in the order they opened. `active` marks the tab that `tree`, `query`, `suggest`, and `screenshot` read. |
 | `tab` | `tab`, and `surface` (optional) | `{ tab, title, url }`. Reads that tab from now on. `tab` takes what a step's `surface.tab` takes: an index, `-1` for the newest tab, a name, `{"url": …}`, or `{"title": …}`. Runs no step and keeps none. |

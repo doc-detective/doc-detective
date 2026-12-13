@@ -804,7 +804,10 @@ describe("inspect session", function () {
     });
 
     it("names the selector it couldn't match, and refuses tabs on an app", async function () {
+      await ok({ op: "tree" });
       assert.equal(await fail({ op: "tab", tab: 7 }), "Couldn't find tab `7`. Send `tabs` to list them.");
+      // Still on the same tab, so its refs still hold.
+      assert.equal((await ok({ op: "suggest", ref: "e1" })).locator.elementId, "top");
       assert.equal(await fail({ op: "tab", tab: { title: "Nope" } }), 'Couldn\'t find tab `{"title":"Nope"}`. Send `tabs` to list them.');
       assert.equal(await fail({ op: "tab" }), "Couldn't run `tab`: give `tab`, a tab's index, name, `url`, or `title`.");
       await ok({ op: "start", surface: { app: "calc.exe" } });
@@ -848,25 +851,65 @@ describe("inspect session", function () {
       assert.equal(await fail({ op: "query", elementId: "pay", frame: 3 }), "Couldn't run `query`: `frame` takes a selector or a list of them.");
     });
 
-    it("suggests locators and steps with the element's `frame`, and the tab's `surface` past the first tab", async function () {
+    it("suggests locators and steps with the element's `frame`, and the tab's `surface` when there are tabs", async function () {
       await ok({ op: "tree" });
       let { locator, locators, groups } = await ok({ op: "suggest", ref: "e5" });
       const frame = ["#checkout", "#inner"];
-      assert.deepEqual(locator, { elementId: "ok", frame });
-      assert.deepEqual(locators[0].locator, { elementId: "ok", frame });
+      // With more than one tab, even the first is named, so a step can't replay in another.
+      const first = { browser: "chrome", tab: 0 };
+      assert.deepEqual(locator, { elementId: "ok", frame, surface: first });
+      assert.deepEqual(locators[0].locator, { elementId: "ok", frame, surface: first });
       assert.equal(locators[0].matches, 1);
       assert.deepEqual(engine.calls.find.at(-1), [{ elementId: "ok" }, "chrome", frame]);
       const step = (id) => groups.flatMap((g) => g.actions).find((a) => a.id === id).step;
-      assert.deepEqual(step("click"), { click: { elementId: "ok", frame } });
-      assert.deepEqual(step("goTo"), { goTo: "http://a/" });
+      assert.deepEqual(step("click"), { click: { elementId: "ok", frame, surface: first } });
+      assert.deepEqual(step("goTo"), { goTo: { url: "http://a/", surface: first } });
       // In the second tab, steps name it by URL, without its query or hash.
       await ok({ op: "tab", tab: 1 });
       await ok({ op: "tree" });
-      ({ groups } = await ok({ op: "suggest", ref: "e1" }));
+      ({ locator, groups } = await ok({ op: "suggest", ref: "e1" }));
       const surface = { browser: "chrome", tab: { url: "http://a/receipt.html" } };
+      assert.deepEqual(locator, { elementId: "top", surface });
       assert.deepEqual(step("click"), { click: { elementId: "top", surface } });
       assert.deepEqual(step("goTo"), { goTo: { url: "http://a/receipt.html?id=7#top", surface } });
+      assert.deepEqual(step("screenshotPage"), { screenshot: { path: "page.png", surface } });
       assert.equal(step("wait").surface, undefined);
+    });
+
+    it("adds the tab's `index` when another tab has the same URL without query or hash", async function () {
+      const url = TABS[0].url;
+      TABS[0].url = "http://a/receipt.html?id=1";
+      try {
+        await ok({ op: "tab", tab: 1 });
+        await ok({ op: "tree" });
+        const { locator } = await ok({ op: "suggest", ref: "e1" });
+        assert.deepEqual(locator.surface, { browser: "chrome", tab: { url: "http://a/receipt.html", index: 1 } });
+      } finally {
+        TABS[0].url = url;
+      }
+    });
+
+    it("types a variable, not the password, into a password field in a frame or another tab", async function () {
+      const typed = async (extra) => (await ok({ op: "do", step: { type: { keys: "s3cret", elementId: "pw", ...extra } } })).variables;
+      // The same URL in both tabs: only the tab tells the fields apart.
+      const url = TABS[1].url;
+      TABS[1].url = TABS[0].url;
+      try {
+        assert.deepEqual(await typed({ frame: "#checkout" }), ["PASSWORD"]);
+        assert.deepEqual(engine.calls.find.find(([c]) => c.elementId === "pw"), [{ elementId: "pw" }, "chrome", "#checkout"]);
+        assert.deepEqual(await typed({ elementId: "pin" }), ["PIN_PASSWORD"]);
+        await ok({ op: "tab", tab: 1 });
+        assert.deepEqual(await typed({ elementId: "pin" }), ["PIN_PASSWORD_2"]);
+        await ok({ op: "tab", tab: 0 });
+        // The same field again keeps its variable.
+        assert.deepEqual(await typed({ frame: "#checkout" }), ["PASSWORD"]);
+      } finally {
+        TABS[1].url = url;
+      }
+      const { output: file } = await ok({ op: "save" });
+      const saved = JSON.parse(fs.readFileSync(file, "utf8")).tests[0].steps;
+      assert.deepEqual(saved[1], { type: { keys: "$PASSWORD", elementId: "pw", frame: "#checkout" } });
+      assert.ok(!JSON.stringify(saved).includes("s3cret"));
     });
 
     it("follows a step's `surface.tab`, and says which tab it's in", async function () {
