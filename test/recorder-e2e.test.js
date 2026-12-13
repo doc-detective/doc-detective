@@ -1,0 +1,445 @@
+// End-to-end: capture real interactions in Chrome, convert them, validate the
+// spec, and replay it through the runner (ADR 01288).
+import assert from "node:assert/strict";
+import http from "node:http";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+
+const PAGES = {
+  "/one.html": `<!doctype html><title>One</title>
+    <label for="agree">Agree</label><input type="checkbox" id="agree">
+    <input id="name"><input type="password" name="pw">
+    <button data-testid="go" onclick="if(agree.checked)location='/two.html?n='+encodeURIComponent(document.getElementById('name').value)">Go</button>`,
+  "/two.html": `<!doctype html><title>Two</title>
+    <p id="out"></p><a href="/one.html">Back home</a>
+    <script>out.textContent='Hi '+new URLSearchParams(location.search).get('n')</script>`,
+  "/three.html": `<!doctype html><title>Three</title>
+    <form><button type="button" class="btn primary" data-testid="save" onclick="document.title='clicked'">Save draft</button>
+    <button type="button" class="btn">Cancel</button><a href="https://example.com/docs">Docs</a></form>`,
+  "/fields.html": `<!doctype html><title>Fields</title>
+    <input id="plain" value="hello"><input id="card" autocomplete="cc-number" value="4111111111111111"><input id="cvc" name="cvc" autocomplete="cc-csc">
+    <a id="tab" href="/two.html?n=T" target="_blank">New tab</a>`,
+  "/roles.html": `<!doctype html><title>Roles</title>
+    <div role="presentation"><span>Decorative wrapper</span></div>
+    <div role="button">Pressable</div>`,
+  "/cancel.html": `<!doctype html><title>Cancel</title>
+    <form onsubmit="event.preventDefault()"><input id="f"></form>
+    <form><input id="g"><input id="h"></form>
+    <form><input id="k"><input type="image" alt="Go" disabled></form>
+    <form><input id="m"><fieldset disabled><button>Send</button></fieldset></form>
+    <a href="/two.html" onclick="event.preventDefault(); setTimeout(() => (location = '/two.html?n=T'), 50)">Stay</a>`,
+  "/literal.html": `<!doctype html><title>Literal</title>
+    <input id="t" oninput="echo.textContent='T='+this.value"><p id="echo"></p>`,
+  // Posts to the other origin (localhost vs 127.0.0.1) of the same server.
+  "/post.html": `<!doctype html><title>Post</title>
+    <form method="post" id="f"><button>Send</button></form>
+    <script>f.action = location.href.replace("127.0.0.1", "localhost").replace("post.html", "two.html?n=P")</script>`,
+  "/edit.html": `<!doctype html><title>Edit</title>
+    <input id="q" value="old" oninput="echo.textContent='Q='+this.value"><p id="echo"></p>
+    <button id="close">Close</button>`,
+  "/finder.html": `<!doctype html><title>Finder</title>
+    <p hidden>Delete</p><button>Delete</button>
+    <button style="text-transform:uppercase">save</button>
+    <button aria-label="Close"><svg width="10" height="10"></svg></button><button>Close</button>`,
+  // Clicking Act removes its test-ID twin, so the test ID only looks unique afterward.
+  "/twin.html": `<!doctype html><title>Twin</title>
+    <button data-testid="act" onclick="document.getElementById('other').remove()">Act</button>
+    <button data-testid="act" id="other">Other</button>`,
+  // The link turns picking on and sets off a click the page cancels, as a
+  // pick click lands while the link's navigation is still pending.
+  "/pickrace.html": `<!doctype html><title>Pick race</title><p id="spot" onclick="event.preventDefault()">Spot</p>
+    <a href="/two.html?n=R" onclick="__ddRecorder.pick(); spot.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }))">Go</a>`,
+};
+
+describe("recorder end to end", function () {
+  this.timeout(300000);
+  this.retries(1);
+  let server, base, getRunner, runTests, drainPage, buildSpec, preloadRecorder, checkLocators, validate, dir;
+
+  before(async function () {
+    ({ getRunner, runTests } = await import("../dist/core/index.js"));
+    ({ drainPage, buildSpec, preloadRecorder, checkLocators } = await import("../dist/recorder/session.js"));
+    ({ validate } = await import("../dist/common/src/validate.js"));
+    server = http.createServer((req, res) => {
+      const body = PAGES[req.url.split("?")[0]];
+      res.writeHead(body ? 200 : 404, { "content-type": "text/html" });
+      res.end(body || "");
+    });
+    await new Promise((r) => server.listen(0, "127.0.0.1", r));
+    base = `http://127.0.0.1:${server.address().port}`;
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), "dd-recorder-"));
+  });
+
+  after(function () {
+    server?.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+
+  it("records clicks and typing across a navigation and replays them", async function () {
+    const { runner, cleanup } = await getRunner({ headless: true });
+    const events = [];
+    try {
+      await runner.url(`${base}/one.html`);
+      events.push(...(await drainPage(runner)));
+      await (await runner.$("label")).click();
+      await (await runner.$("#name")).setValue("Ada");
+      await (await runner.$("input[name=pw]")).setValue("s3cret");
+      await (await runner.$("[data-testid=go]")).click();
+      await runner.waitUntil(async () => (await runner.getUrl()).includes("two.html"));
+      events.push(...(await drainPage(runner)));
+      await (await runner.$("a")).click();
+      await runner.waitUntil(async () => (await runner.getUrl()).includes("one.html"));
+      events.push(...(await drainPage(runner)));
+    } finally {
+      await cleanup();
+    }
+
+    assert.ok(!JSON.stringify(events).includes("s3cret"), "password value leaked");
+    // A password field's id and name name its variable (ADR 01272).
+    assert.deepEqual(events.find((e) => e.password).field, { id: null, name: "pw" });
+    const spec = buildSpec(events, `${base}/one.html`);
+    assert.deepEqual(spec.tests[0].steps, [
+      { goTo: `${base}/one.html` },
+      { click: { elementText: "Agree" } },
+      { type: { keys: "Ada", elementId: "name" } },
+      { type: { keys: "$PASSWORD", selector: 'input[name="pw"]' } },
+      { click: { elementTestId: "go" } },
+      // Go navigates from its script, not as a link or submit, so its page
+      // keeps a goTo; the link click's page doesn't.
+      { goTo: `${base}/two.html?n=Ada` },
+      { click: { elementText: "Back home" } },
+    ]);
+    assert.equal(validate({ schemaKey: "spec_v3", object: spec }).valid, true);
+
+    // Replay, after asserting where the Go click landed.
+    spec.tests[0].steps.splice(5, 0, { find: "Hi Ada" });
+    const file = path.join(dir, "recording.spec.json");
+    fs.writeFileSync(file, JSON.stringify(spec));
+    const result = await runTests({ input: file, logLevel: "error", output: dir });
+    assert.equal(result.summary.specs.fail, 0, JSON.stringify(result.specs, null, 2));
+    assert.equal(result.summary.specs.pass, 1);
+  });
+
+  it("picks an element for the inspector without clicking it", async function () {
+    const { suggestUses } = await import("../dist/recorder/suggest.js");
+    const { runner, cleanup } = await getRunner({ headless: true });
+    let events = [];
+    try {
+      await runner.url(`${base}/three.html`);
+      events.push(...(await drainPage(runner)));
+      await runner.execute("window.__ddRecorder.pick()");
+      await (await runner.$("[data-testid=save]")).click();
+      assert.equal(await runner.getTitle(), "Three", "the pick click reached the page");
+      events.push(...(await drainPage(runner)));
+      // After a pick, clicks record again.
+      await (await runner.$("[data-testid=save]")).click();
+      assert.equal(await runner.getTitle(), "clicked");
+      events.push(...(await drainPage(runner)));
+    } finally {
+      await cleanup();
+    }
+    assert.deepEqual(
+      events.map((e) => e.type),
+      ["navigate", "pick", "click"]
+    );
+    const picked = events[1].element;
+    assert.equal(picked.tag, "button");
+    assert.equal(picked.text, "Save draft");
+    assert.equal(picked.field, false);
+    assert.deepEqual(
+      picked.locators.map((l) => [l.kind, l.matches]),
+      [
+        ["testId", 1],
+        ["text", 1],
+        ["class", 1],
+        ["css", 1],
+      ]
+    );
+    assert.deepEqual(picked.locators[2].locator, { elementClass: ["btn", "primary"] });
+    assert.deepEqual(suggestUses(picked).locator, { elementTestId: "save" });
+  });
+
+  it("leaves a card number's value out of a pick", async function () {
+    const { runner, cleanup } = await getRunner({ headless: true });
+    const events = [];
+    try {
+      await runner.url(`${base}/fields.html`);
+      events.push(...(await drainPage(runner)));
+      for (const id of ["plain", "card"]) {
+        await runner.execute("window.__ddRecorder.pick()");
+        await (await runner.$(`#${id}`)).click();
+        events.push(...(await drainPage(runner)));
+      }
+    } finally {
+      await cleanup();
+    }
+    const [plain, card] = events.filter((e) => e.type === "pick").map((e) => e.element);
+    assert.equal(plain.value, "hello");
+    assert.equal(card.field, true);
+    assert.ok(!("value" in card), "the card number leaked into the pick");
+  });
+
+  it("doesn't wait for a navigation after a click on a target=_blank link", async function () {
+    const { runner, cleanup } = await getRunner({ headless: true });
+    const events = [];
+    try {
+      await runner.url(`${base}/fields.html`);
+      events.push(...(await drainPage(runner)));
+      await (await runner.$("#tab")).click();
+      events.push(...(await drainPage(runner)));
+    } finally {
+      await cleanup();
+    }
+    const click = events.find((e) => e.type === "click");
+    assert.ok(click, "the click wasn't recorded");
+    assert.ok(!click.navigates, "a new-tab link was taken as navigating this page");
+  });
+
+  it("records typing in a card field as a variable, like a password", async function () {
+    const { runner, cleanup } = await getRunner({ headless: true });
+    const events = [];
+    try {
+      await runner.url(`${base}/fields.html`);
+      events.push(...(await drainPage(runner)));
+      await (await runner.$("#cvc")).click();
+      await runner.keys(["9", "8", "7"]);
+      events.push(...(await drainPage(runner)));
+    } finally {
+      await cleanup();
+    }
+    assert.ok(!JSON.stringify(events).includes("987"), "the card code leaked into the recording");
+    const typed = events.filter((e) => e.type === "input");
+    assert.ok(typed.length && typed.every((e) => e.password), "the card field wasn't recorded as a secret");
+  });
+
+  it("replaces a field's text, keeps keyboard focus, keeps address-bar visits, and records from document start", async function () {
+    const { runner, cleanup } = await getRunner({ headless: true });
+    let events;
+    try {
+      await preloadRecorder(runner);
+      await runner.url(`${base}/edit.html`);
+      // Select the pre-filled `old` and type over it.
+      await runner.execute(() => {
+        const q = document.getElementById("q");
+        q.focus();
+        q.select();
+      });
+      await runner.keys("new");
+      // Escape on a button: replay must press it, not click the button.
+      await runner.execute(() => document.getElementById("close").focus());
+      await runner.keys("");
+      // Address-bar visit after interacting, then a click on the new page
+      // with no poll in between.
+      await runner.url(`${base}/two.html?n=Bo`);
+      await (await runner.$("a")).click();
+      await runner.waitUntil(async () => (await runner.getUrl()).includes("one.html"));
+      events = await drainPage(runner);
+    } finally {
+      await cleanup();
+    }
+
+    const spec = buildSpec(events, `${base}/edit.html`);
+    const clear = ["$DELETE$", "$DELETE$", "$DELETE$", "$BACKSPACE$", "$BACKSPACE$", "$BACKSPACE$"];
+    assert.deepEqual(spec.tests[0].steps, [
+      { goTo: `${base}/edit.html` },
+      { type: { keys: [...clear, "new"], elementId: "q" } },
+      { type: { keys: "$ESCAPE$" } },
+      { goTo: `${base}/two.html?n=Bo` },
+      { click: { elementText: "Back home" } },
+    ]);
+
+    spec.tests[0].steps.splice(2, 0, { find: "Q=new" });
+    spec.tests[0].steps.splice(5, 0, { find: "Hi Bo" });
+    const file = path.join(dir, "edit.spec.json");
+    fs.writeFileSync(file, JSON.stringify(spec));
+    const result = await runTests({ input: file, logLevel: "error", output: dir });
+    assert.equal(result.summary.specs.fail, 0, JSON.stringify(result.specs, null, 2));
+    assert.equal(result.summary.specs.pass, 1);
+  });
+
+  it("doesn't let a click during a pick cancel a pending navigating click", async function () {
+    const { runner, cleanup } = await getRunner({ headless: true });
+    let events;
+    try {
+      await preloadRecorder(runner);
+      await runner.url(`${base}/pickrace.html`);
+      await (await runner.$("a")).click();
+      await runner.waitUntil(async () => (await runner.getUrl()).includes("n=R"));
+      events = await drainPage(runner);
+    } finally {
+      await cleanup();
+    }
+    const click = events.find((e) => e.type === "click");
+    assert.equal(click.navigates, true, JSON.stringify(click));
+  });
+
+  it("keeps the goTo of a redirect after a link click or submit the page canceled", async function () {
+    const { runner, cleanup } = await getRunner({ headless: true });
+    let events;
+    try {
+      await preloadRecorder(runner);
+      await runner.url(`${base}/cancel.html`);
+      await (await runner.$("#f")).click();
+      await runner.keys(["x", ""]);
+      // Two text fields and no submit button: Enter doesn't submit.
+      await (await runner.$("#g")).click();
+      await runner.keys(["y", ""]);
+      // Its default button is a disabled image input: Enter doesn't submit.
+      await (await runner.$("#k")).click();
+      await runner.keys(["z", ""]);
+      // Its default button is disabled by its fieldset.
+      await (await runner.$("#m")).click();
+      await runner.keys(["w", ""]);
+      await (await runner.$("a")).click();
+      await runner.waitUntil(async () => (await runner.getUrl()).includes("n=T"));
+      events = await drainPage(runner);
+    } finally {
+      await cleanup();
+    }
+    const key = events.find((e) => e.type === "key");
+    const click = events.find((e) => e.type === "click");
+    assert.equal(key.navigates, false, JSON.stringify(key));
+    const enterG = events.find((e) => e.type === "key" && e.locator?.elementId === "g");
+    assert.equal(enterG.navigates, false, JSON.stringify(enterG));
+    const enterK = events.find((e) => e.type === "key" && e.locator?.elementId === "k");
+    assert.equal(enterK.navigates, false, JSON.stringify(enterK));
+    const enterM = events.find((e) => e.type === "key" && e.locator?.elementId === "m");
+    assert.equal(enterM.navigates, false, JSON.stringify(enterM));
+    assert.equal(click.navigates, false, JSON.stringify(click));
+    assert.deepEqual(buildSpec(events, `${base}/cancel.html`).tests[0].steps.slice(-2), [
+      { click: { elementText: "Stay" } },
+      { goTo: `${base}/two.html?n=T` },
+    ]);
+  });
+
+  it("replays typed text that looks like a key token as text", async function () {
+    const { runner, cleanup } = await getRunner({ headless: true });
+    let events;
+    try {
+      await runner.url(`${base}/literal.html`);
+      await drainPage(runner);
+      await (await runner.$("#t")).setValue("$HOME$");
+      events = [{ type: "navigate", url: `${base}/literal.html` }, ...(await drainPage(runner))];
+    } finally {
+      await cleanup();
+    }
+    const spec = buildSpec(events, `${base}/literal.html`);
+    spec.tests[0].steps.push({ find: "T=$HOME$" });
+    const file = path.join(dir, "literal.spec.json");
+    fs.writeFileSync(file, JSON.stringify(spec));
+    const result = await runTests({ input: file, logLevel: "error", output: dir });
+    assert.equal(result.summary.specs.fail, 0, JSON.stringify(result.specs, null, 2));
+  });
+
+  it("keeps a form submit that posts to another origin before a poll", async function () {
+    const { runner, cleanup } = await getRunner({ headless: true });
+    const events = [];
+    try {
+      await preloadRecorder(runner, (event) => events.push(event));
+      await runner.url(`${base}/post.html`);
+      await (await runner.$("button")).click();
+      await runner.waitUntil(async () => (await runner.getUrl()).includes("localhost"));
+      events.push(...(await drainPage(runner)));
+    } finally {
+      await cleanup();
+    }
+    assert.deepEqual(buildSpec(events, `${base}/post.html`).tests[0].steps, [
+      { goTo: `${base}/post.html` },
+      { click: { elementText: "Send" } },
+    ]);
+  });
+
+  it("locates by text only for interactive roles", async function () {
+    const { runner, cleanup } = await getRunner({ headless: true });
+    const events = [];
+    try {
+      await runner.url(`${base}/roles.html`);
+      events.push(...(await drainPage(runner)));
+      await (await runner.$("span")).click();
+      await (await runner.$("[role=button]")).click();
+      events.push(...(await drainPage(runner)));
+    } finally {
+      await cleanup();
+    }
+    const clicks = events.filter((e) => e.type === "click").map((e) => e.locator);
+    assert.equal(clicks.length, 2);
+    assert.ok(!("elementText" in clicks[0]), JSON.stringify(clicks[0]));
+    assert.deepEqual(clicks[1], { elementText: "Pressable" });
+  });
+
+  // ADR 01288: the runner's find decides, where the page's own count disagrees.
+  it("chooses each locator with the runner's find", async function () {
+    const { runner, cleanup } = await getRunner({ headless: true });
+    const events = [];
+    try {
+      await runner.url(`${base}/finder.html`);
+      events.push(...(await drainPage(runner)));
+      for (const n of [1, 2, 3]) await (await runner.$(`button:nth-of-type(${n})`)).click();
+      events.push(...(await drainPage(runner)));
+    } finally {
+      await cleanup();
+    }
+    const clicks = events.filter((e) => e.type === "click").map((e) => e.locator);
+    // A hidden twin doesn't count: the runner reads rendered text.
+    assert.deepEqual(clicks[0], { elementText: "Delete" });
+    // `text-transform` text is what the runner matches.
+    assert.deepEqual(clicks[1], { elementText: "SAVE" });
+    // The other button's accessible name is also "Close", so elementAria would find two.
+    assert.ok(!("elementAria" in clicks[2]), JSON.stringify(clicks[2]));
+    assert.ok(!events.some((e) => "ref" in e || "candidates" in e), "internal fields leaked");
+  });
+
+  // ADR 01270: a pick's match counts are what the runner's find counts.
+  it("counts a pick's matches with the runner's find", async function () {
+    const { runner, cleanup } = await getRunner({ headless: true });
+    const picks = [];
+    try {
+      await runner.url(`${base}/finder.html`);
+      await drainPage(runner);
+      for (const n of [1, 3]) {
+        await runner.execute("window.__ddRecorder.pick()");
+        await (await runner.$(`button:nth-of-type(${n})`)).click();
+        picks.push(...(await drainPage(runner)).filter((e) => e.type === "pick"));
+      }
+    } finally {
+      await cleanup();
+    }
+    const count = (pick, kind) => pick.element.locators.find((l) => l.kind === kind).matches;
+    assert.equal(count(picks[0], "text"), 1, "the hidden twin counted");
+    assert.equal(count(picks[1], "aria"), 2, "the other accessible name didn't count");
+    assert.ok(!picks.some((e) => "ref" in e), "internal fields leaked");
+  });
+
+  it("checks locators of events sent over the BiDi channel too", async function () {
+    const { runner, cleanup } = await getRunner({ headless: true });
+    const sent = [];
+    let events;
+    try {
+      await preloadRecorder(runner, (event) => sent.push(event));
+      await runner.url(`${base}/finder.html`);
+      await (await runner.$("button[aria-label=Close]")).click();
+      await runner.waitUntil(async () => sent.some((e) => e.type === "click"));
+      events = await checkLocators(runner, sent);
+    } finally {
+      await cleanup();
+    }
+    const click = events.find((e) => e.type === "click").locator;
+    assert.ok(!("elementAria" in click), JSON.stringify(click));
+  });
+
+  it("doesn't promote a locator that matched two elements when clicked", async function () {
+    const { runner, cleanup } = await getRunner({ headless: true });
+    const events = [];
+    try {
+      await runner.url(`${base}/twin.html`);
+      events.push(...(await drainPage(runner)));
+      await (await runner.$("button=Act")).click();
+      events.push(...(await drainPage(runner)));
+    } finally {
+      await cleanup();
+    }
+    const click = events.find((e) => e.type === "click").locator;
+    assert.deepEqual(click, { elementText: "Act" });
+  });
+});

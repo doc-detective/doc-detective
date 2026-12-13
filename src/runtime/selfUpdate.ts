@@ -25,8 +25,8 @@ export interface SelfUpdateDeps {
 // Read when a debug line is logged, not at import, so importing has no side effects.
 const defaultLogger: Logger = (msg, level = "info") => {
   if (level === "debug" && !isDebugRequested()) return;
-  if (level === "error" || level === "warning") console.error(msg);
-  else console.log(msg);
+  // Every level goes to stderr: stdout carries command results only (ADR 01146).
+  console.error(msg);
 };
 
 const REGISTRY_URL = "https://registry.npmjs.org/doc-detective";

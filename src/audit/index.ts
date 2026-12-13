@@ -210,7 +210,15 @@ export async function runAudit(args: Record<string, any>): Promise<void> {
       content,
       fileType,
       filePath: file,
-      steps: (testsByFile.get(file) ?? []).flatMap((test) => test.steps ?? []),
+      // An included step counts where its `includeSteps` statement is (ADR 01267).
+      // One without a statement on this page has no place on it: its offsets
+      // are another file's.
+      steps: (testsByFile.get(file) ?? []).flatMap((test) =>
+        (test.steps ?? []).map((step: any) => {
+          const location = step._includedAt ?? step.location;
+          return { ...step, location: location?.file && path.resolve(location.file) !== file ? undefined : location };
+        })
+      ),
       tests: testsByFile.get(file) ?? [],
       index,
       origin: config.origin,

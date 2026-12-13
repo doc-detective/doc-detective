@@ -56,6 +56,8 @@ export interface ToolchainDeps {
   logger?: Logger;
   // How long to wait for another process's install of the same tool.
   lockWaitMs?: number;
+  // Moves the verified install into place. Injected so tests can simulate a Windows lock.
+  rename?: (from: string, to: string) => void;
 }
 
 export interface ToolchainOptions {
@@ -154,6 +156,7 @@ function contextFor(tool: ToolchainName, options: ToolchainOptions): Context {
       run: deps.run ?? runCommand,
       logger: deps.logger ?? noopLogger,
       lockWaitMs: deps.lockWaitMs ?? 10 * 60_000,
+      rename: deps.rename ?? fs.renameSync,
     },
   };
 }
@@ -279,6 +282,19 @@ async function runs(ctx: Context, l: Layout, extra: Toolchain | undefined): Prom
   }
 }
 
+const LOCK_RETRY_DELAYS_MS = [100, 200, 300, 500, 900];
+
+async function renameWhenUnlocked(rename: (from: string, to: string) => void, from: string, to: string): Promise<void> {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return rename(from, to);
+    } catch (error: any) {
+      if (attempt >= LOCK_RETRY_DELAYS_MS.length || !["EPERM", "EBUSY", "EACCES"].includes(error?.code)) throw error;
+      await new Promise((resolve) => setTimeout(resolve, LOCK_RETRY_DELAYS_MS[attempt]));
+    }
+  }
+}
+
 function quarantine(dir: string): string {
   const broken = `${dir}.broken-${Date.now()}`;
   try {
@@ -386,8 +402,10 @@ async function install(ctx: Context, extra: Toolchain | undefined): Promise<Tool
       );
     }
     fs.writeFileSync(path.join(root, STAMP), fingerprint(assets));
-    fs.rmSync(dir, { recursive: true, force: true });
-    fs.renameSync(root, dir);
+    // Windows briefly locks files a process just ran (antivirus, the
+    // indexer), and the verify step just ran these, so retry for ~2 s.
+    fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+    await renameWhenUnlocked(ctx.deps.rename, root, dir);
     try {
       const record = readInstalledRecord({ cacheDir: ctx.cacheDir });
       record.tools = record.tools ?? {};

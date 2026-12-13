@@ -65,6 +65,7 @@ annotate | unknown | Optional. No description provided. | —
 saveState | unknown | Optional. No description provided. | —
 loadState | unknown | Optional. No description provided. | —
 upload | unknown | Optional. No description provided. | —
+includeSteps | unknown | Optional. No description provided. | —
 
 ## Examples
 
@@ -347,6 +348,25 @@ upload | unknown | Optional. No description provided. | —
 ```json
 {
   "saveState": "auth.json"
+}
+```
+
+```json
+{
+  "includeSteps": "shared/sign-in.spec.yaml"
+}
+```
+
+```json
+{
+  "description": "Sign in as an admin.",
+  "includeSteps": {
+    "path": "shared/auth.spec.yaml",
+    "testId": "sign-in",
+    "with": {
+      "user": "admin"
+    }
+  }
 }
 ```
 

@@ -1091,6 +1091,8 @@ describe("debug/provenance", function () {
     expect(collectCliOverrides({ spec: "," }).map((o) => o.flag)).to.not.include(
       "spec"
     );
+    expect(collectCliOverrides({ shard: "2/4" }).find((o) => o.flag === "shard")?.configKey).to.equal("shard");
+    expect(collectCliOverrides({}).map((o) => o.flag)).to.not.include("shard");
     // concurrent-runners: "" / "true" / positive int override; "abc"/"0" don't.
     for (const v of ["", "true", "TRUE", "4"]) {
       expect(

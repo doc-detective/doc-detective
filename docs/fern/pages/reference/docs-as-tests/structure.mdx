@@ -175,6 +175,61 @@ A cleanup step can have its own `if` and read the test's steps through `$$steps.
 
 A field holds a path or a list of steps, not both. When the process is killed, neither cleanup steps nor an [`afterAll`](#create-and-look-up-users) spec runs. To clear data a killed run left behind, delete it at the start of the next run, such as in a `beforeAll` spec.
 
+### Reuse steps from another test
+
+An [`includeSteps`](/docs/actions/includesteps) step puts another test's steps in its place, anywhere in a test. Name a spec file with one test:
+
+<Markdown src="examples/structure-include-steps/_variants.mdx" />
+
+The included spec:
+
+```json title="open-cookies.spec.json"
+{
+  "tests": [
+    {
+      "testId": "open-cookies",
+      "description": "Open the cookies page. Other tests include these steps.",
+      "steps": [
+        {
+          "goTo": "http://localhost:8092/cookies"
+        }
+      ]
+    }
+  ]
+}
+```
+
+When the file has more than one test, name one with `testId`. `with` gives values to the `$$with.<key>` references in the included steps, so one shared test serves several uses:
+
+<Markdown src="examples/structure-include-steps-with/_variants.mdx" />
+
+The included spec, with two tests:
+
+```json title="session.spec.json"
+{
+  "tests": [
+    {
+      "testId": "set-session",
+      "description": "Set the named cookie. `with` gives its name and value.",
+      "steps": [
+        {
+          "goTo": "http://localhost:8092/cookies/set/$$with.name/$$with.value"
+        }
+      ]
+    },
+    {
+      "testId": "open-cookies",
+      "description": "Open the cookies page.",
+      "steps": [
+        {
+          "goTo": "http://localhost:8092/cookies"
+        }
+      ]
+    }
+  ]
+}
+```
+
 ### What detection finds
 
 Detection adds a `checkLink` step for the link, after the sign-in steps. Code spans aren't detected, so the detected variants carry `goTo` and `find` statements, and they still open the page with detection off.

@@ -1,5 +1,5 @@
 // Reports which authoring features the docs-as-tests reference examples in
-// docs-as-tests/examples/ don't show yet.
+// docs-as-tests/examples/ and docs-as-tests/config-examples/ don't show yet.
 //
 // It walks the v3 schemas for every field a user can write: spec, test,
 // context, and step fields, each action and its options, routing, and
@@ -22,7 +22,7 @@
 const fs = require("fs");
 const path = require("path");
 const YAML = require("yaml");
-const { groupByConfig, dryRun, listExampleFiles, examplesDir } = require("./checkDocsAsTests.js");
+const { groupByConfig, dryRun, listExampleFiles, exampleOf, examplesDir } = require("./checkDocsAsTests.js");
 
 const schemasDir = path.resolve(__dirname, "../../src/common/src/schemas/src_schemas");
 const featuresFile = path.join(__dirname, "docs-as-tests-features.yaml");
@@ -455,7 +455,6 @@ function corpusUsage(boundaries, problems) {
   const files = listExampleFiles().filter((f) => !path.basename(f).startsWith("_") && fs.statSync(f).isFile());
   // Usage is kept per example, so the feature index can name who uses each field.
   const usageByExample = {};
-  const exampleOf = (file) => path.relative(examplesDir, path.resolve(file)).split(path.sep)[0];
   const usageOf = (file) => (usageByExample[exampleOf(file)] ||= {});
 
   for (const file of files.filter((f) => /^standalone\.spec\.(json|ya?ml)$/.test(path.basename(f)))) {
@@ -485,7 +484,10 @@ function corpusUsage(boundaries, problems) {
 
   for (const file of files.filter((f) => path.basename(f) === "doc-detective.json")) {
     try {
-      collectUsage(JSON.parse(fs.readFileSync(file, "utf8")), "config", boundaries, usageOf(file));
+      const config = JSON.parse(fs.readFileSync(file, "utf8"));
+      // `"fileTypes": ["markdown"]` only narrows the CI run (ADR 01277); the example doesn't show it.
+      if (JSON.stringify(config.fileTypes) === '["markdown"]') delete config.fileTypes;
+      collectUsage(config, "config", boundaries, usageOf(file));
     } catch (error) {
       problems.push(`Couldn't parse ${file}: ${error.message}`);
     }

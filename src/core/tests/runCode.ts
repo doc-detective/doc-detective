@@ -1,6 +1,7 @@
 import { validate } from "../../common/src/validate.js";
 import { spawnCommand, log, invalidStepMessage } from "../utils.js";
 import { runShell, TIMED_OUT } from "./runShell.js";
+import { shellKind, surfaceName } from "./liveShell.js";
 import { buildConditionContext, evaluateImplicitAssertions } from "../routing.js";
 import {
   BUILT_IN_LANGUAGES,
@@ -186,6 +187,51 @@ async function runCode({
     return result;
   }
 
+  // A live shell surface (ADR 01265). Bash code in an sh shell, or PowerShell
+  // code in a PowerShell shell, runs inside that shell, so what it changes
+  // stays. Other languages run their commands in the shell below.
+  const liveKind =
+    code.surface === undefined
+      ? null
+      : shellKind(
+          processRegistry?.get(surfaceName(code.surface))
+            ?.command ?? ""
+        );
+  // A built-in language a config overrides runs through its own commands.
+  const override = config?.codeLanguages?.[language.name];
+  const overridden = override?.run !== undefined || override?.compile !== undefined;
+  if (
+    !overridden &&
+    ((language.name === "bash" && liveKind === "sh") ||
+      (language.name === "powershell" && liveKind === "powershell"))
+  ) {
+    const liveStep: any = {
+      command: language.name,
+      surface: code.surface,
+      exitCodes: code.exitCodes,
+      timeout: code.timeout,
+      maxVariation: code.maxVariation,
+      overwrite: code.overwrite,
+    };
+    if (code.workingDirectory !== undefined) liveStep.workingDirectory = code.workingDirectory;
+    if (code.stdio !== undefined) liveStep.stdio = code.stdio;
+    if (code.path !== undefined)
+      liveStep.path = code.directory && !path.isAbsolute(code.path) ? path.join(code.directory, code.path) : code.path;
+    const live = await runShell({
+      config,
+      step: { runShell: liveStep },
+      driver,
+      processRegistry,
+      env,
+      liveScript: { script: code.code, args: code.args, extension: liveKind === "sh" ? ".sh" : ".ps1" },
+    });
+    result.status = live.status;
+    result.description = live.description;
+    result.outputs = { ...live.outputs };
+    if (live.assertions !== undefined) result.assertions = live.assertions;
+    return result;
+  }
+
   // Find each tool the language needs (ADR 01260). Downloads happen here,
   // before runShell, so they don't count toward the step's `timeout`.
   // TypeScript runs on this Node.
@@ -280,11 +326,16 @@ async function runCode({
     fs.writeFileSync(values.file, source.code);
     log(config, "debug", `Wrote the ${language.name} code to ${values.file}`);
 
-    const shellOptions = {
-      shell,
-      timeout: code.timeout,
-      workingDirectory: code.workingDirectory,
-    };
+    // With `surface`, the commands run in that live shell, where PowerShell
+    // needs `&` before a quoted program path.
+    const shellOptions: any =
+      code.surface === undefined
+        ? { shell, timeout: code.timeout, workingDirectory: code.workingDirectory }
+        : { surface: code.surface, timeout: code.timeout, workingDirectory: code.workingDirectory };
+    // Only a template that starts with a program path (a placeholder or a
+    // quoted path) gets it,
+    // so a custom one that calls a cmdlet still parses.
+    const call = (template: string) => (liveKind === "powershell" && /^["'{]/.test(template) ? "& " : "");
 
     let compiled: any;
     if (language.compile) {
@@ -293,10 +344,12 @@ async function runCode({
         step: {
           runShell: {
             ...shellOptions,
-            command: expandCommand(language.compile, values, platform),
+            command: call(language.compile) + expandCommand(language.compile, values, platform),
             exitCodes: [0],
           },
         },
+        driver,
+        processRegistry,
         env: shellEnv,
       });
       if (compileResult.status !== "PASS") {
@@ -329,7 +382,7 @@ async function runCode({
     // `path` absolute; a relative one (programmatic runStep) joins `directory`.
     const runShellOptions: any = {
       ...shellOptions,
-      command: expandCommand(language.run, values, platform),
+      command: call(language.run) + expandCommand(language.run, values, platform),
       args: code.args,
       exitCodes: code.exitCodes,
       maxVariation: code.maxVariation,

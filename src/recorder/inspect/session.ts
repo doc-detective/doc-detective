@@ -1,0 +1,491 @@
+// The inspector's session core (ADR 01271): one request handler behind both
+// front ends, the `--stdio` protocol and the Recorder window's `/api/inspect`.
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import type { InspectEngine, EngineSurface } from "./engine.js";
+import { parsePageSource, describePage, flatten, findRef, appLocators, LOCATOR_KEYS, type InspectNode } from "./tree.js";
+import { suggestUses, actionsFor } from "../suggest.js";
+import { saveProblem } from "../server.js";
+import { eventsToSteps, passwordVariables, type RecorderEvent } from "../steps.js";
+import { validate } from "../../common/src/validate.js";
+import { toEditorErrors } from "../../common/src/editor/model.js";
+import { testChoices, chooseTest, writeSpecFile, type OpenedSpec } from "../specFile.js";
+import { createRunControl, openingSteps, type RunControl } from "../runControl.js";
+
+export const existsMessage = (output: string) =>
+  `Couldn't save the recording: \`${output}\` already exists. Choose another file with \`--output\`.`;
+
+/** A spec opened with `--input`, and the index of the test `--test` chose, or null (ADR 01284). */
+export interface OpenedTest extends OpenedSpec {
+  test: number | null;
+}
+
+export type InspectResponse = { ok: true; result: any } | { ok: false; message: string };
+
+export interface InspectSession {
+  handle(request: any): Promise<InspectResponse>;
+  // Opens Chrome on a page; the page joins the test as a `goTo` step, unless a spec was opened.
+  open(url: string): Promise<InspectResponse>;
+  // The open surfaces, for the Recorder window's list. Not a protocol op.
+  surfaces(): EngineSurface[];
+  // `ready`'s fields: the spec's tests, and the chosen test's `testId` or label, or null (ADR 01284).
+  ready(): { tests: any[]; test: string | null };
+  // Whether a step is a `startSurface` for the surface `--app` started (`start` with `add: false`),
+  // which an opened test's opening run counts as already run (ADR 01284).
+  alreadyOpen(step: any): boolean;
+}
+
+// A `device` value as its platform and name.
+const deviceOf = (device: any) => (typeof device === "string" ? { name: device } : device && typeof device === "object" ? device : {});
+
+/** Whether `step` would start the surface `started` already is: same app, surface name, and, where the step gives them, device platform and name. */
+export function startsSameSurface(step: any, started: { surface: any; name: string }): boolean {
+  const value = step?.startSurface;
+  if (!value || typeof value !== "object" || Array.isArray(value) || typeof value.app !== "string") return false;
+  if (value.app.trim() !== String(started.surface.app).trim()) return false;
+  // Without a `name`, the same app gets the same default name `--app`'s surface got.
+  if (value.name !== undefined && String(value.name).trim() !== started.name) return false;
+  const want = deviceOf(value.device);
+  const have = deviceOf(started.surface.device);
+  if (want.platform !== undefined && want.platform !== have.platform) return false;
+  if (want.name !== undefined && want.name !== have.name) return false;
+  return true;
+}
+
+// The `find` locator fields `query` takes.
+const QUERY_KEYS = ["elementText", "elementId", "elementTestId", "elementAria", "elementClass", "selector"];
+
+// The locator fields a `type` step finds its field by.
+const FIND_KEYS = [...QUERY_KEYS, "elementAttribute"];
+// The focused element's id and name when it's a password field, as capture.ts names it.
+const FOCUSED_PASSWORD = `const e = document.activeElement;
+return e && e.tagName === "INPUT" && e.type === "password" ? { id: e.id || null, name: e.name || e.getAttribute("aria-label") || null } : null;`;
+// `$ENTER$` and `$NAME` aren't typed text; everything else is.
+const isText = (key: unknown) => typeof key === "string" && !/^\$\w+\$?$/.test(key);
+const hasText = (keys: unknown) => ([] as unknown[]).concat(keys ?? []).some(isText);
+// The keys with their typed text replaced by one `$<variable>`, as record writes them.
+function masked(keys: any, variable: string) {
+  const out: any[] = [];
+  for (const key of [].concat(keys)) {
+    if (!isText(key)) out.push(key);
+    else if (!out.includes(`$${variable}`)) out.push(`$${variable}`);
+  }
+  return out.length === 1 ? out[0] : out;
+}
+
+const OPS = ["start", "tree", "query", "screenshot", "suggest", "do", "use", "run", "step", "seek", "breakpoints", "edit", "remove", "steps", "save", "close"];
+const DESCRIBE = `return (${describePage.toString()})();`;
+
+class Refusal extends Error {}
+const refuse = (message: string): never => {
+  throw new Refusal(message);
+};
+const sentence = (text: string) => String(text).trim().replace(/\.?$/, ".");
+
+// A `/pattern/` the runner's find would throw on is a usage error here.
+function checkPattern(wanted: unknown) {
+  for (const value of Array.isArray(wanted) ? wanted : [wanted]) {
+    const m = typeof value === "string" ? /^\/(.+)\/$/.exec(value) : null;
+    if (!m) continue;
+    try {
+      new RegExp(m[1]);
+    } catch {
+      refuse(`Couldn't read \`${value}\` as a regular expression.`);
+    }
+  }
+}
+
+const sameBox = (b: any, f: any) => !!b && b.x === f.x && b.y === f.y && b.width === f.width && b.height === f.height;
+
+// Tree nodes without the fields that only feed `suggest`.
+function bare(node: any, depth = Infinity): any {
+  const { locators: _l, children, ...rest } = node;
+  return { ...rest, children: depth > 1 ? children.map((c: any) => bare(c, depth - 1)) : [] };
+}
+
+type Entry = { step: any; surface: EngineSurface | null; added?: boolean };
+
+export function createInspectSession({
+  engine,
+  output,
+  opened,
+}: {
+  engine: InspectEngine;
+  output: string;
+  opened?: OpenedTest;
+}): InspectSession {
+  output = path.resolve(output);
+  // Each test's steps. Without `--input`, the one test being built (ADR 01284).
+  const tests: Entry[][] = opened ? (opened.spec.tests || []).map((t: any) => (t.steps || []).map((step: any) => ({ step, surface: null }))) : [[]];
+  let chosen: number | null = opened ? opened.test : 0;
+  const kept = () => tests[chosen as number];
+  const needTest = (op: string) => {
+    if (chosen === null) refuse(`Couldn't run \`${op}\`: choose a test first with \`use\`.`);
+  };
+  const checkIndex = (op: string, index: unknown, last: number) => {
+    if (!Number.isInteger(index) || (index as number) < 0 || (index as number) > last) refuse(`Couldn't run \`${op}\`: the test has no step ${index}.`);
+  };
+  const seen = new Set<string>();
+  let active: EngineSurface | null = null;
+  let current: { surface: EngineSurface; nodes: any[] } | null = null;
+  let shots: string | null = null;
+  let shotCount = 0;
+  let closed = false;
+  let wrote = false;
+  let saving: Promise<void> = Promise.resolve();
+
+  // Note surfaces a step started; the newest becomes active.
+  const noteStarted = () => {
+    for (const s of engine.surfaces()) {
+      const key = `${s.kind}:${s.name}`;
+      if (!seen.has(key)) {
+        seen.add(key);
+        active = s;
+      }
+    }
+  };
+
+  const surfaceNamed = (name?: string): EngineSurface => {
+    if (name === undefined) return active ?? refuse("Couldn't find a surface: start one first.");
+    return engine.surfaces().find((s) => s.name === name) ?? refuse(`Couldn't find surface \`${name}\`.`);
+  };
+
+  // A step's own `surface` makes that surface active, as it does in a test.
+  const noteStepSurface = (step: any) => {
+    const value = Object.values(step || {})[0] as any;
+    const target = value && typeof value === "object" ? value.surface : undefined;
+    if (target === undefined) return;
+    const name = typeof target === "string" ? target : target.app ?? target.name ?? target.browser;
+    active = engine.surfaces().find((s) => s.name === name) ?? active;
+  };
+
+  // Browser surfaces are Chrome: the inspector opens Chrome only.
+  const surfaceValue = (s: EngineSurface) => (s.kind === "app" ? { app: s.name } : s.name === "chrome" ? "chrome" : { browser: "chrome", name: s.name });
+
+  const buildSpec = () => {
+    // Every surface the session has seen, closed ones too: once a second
+    // surface joined, earlier steps keep the tag that says where they ran,
+    // and the Recorder window copies those tags onto its steps (ADR 01271).
+    const tag = seen.size > 1;
+    const stepsOf = (entries: Entry[]) =>
+      entries.map(({ step, surface }) => {
+        const [action] = Object.keys(step);
+        const value = step[action];
+        const targets = value && typeof value === "object" && !Array.isArray(value) && LOCATOR_KEYS.some((k) => k in value);
+        if (!tag || !targets || !surface || "surface" in value) return step;
+        return { [action]: { ...value, surface: surfaceValue(surface) } };
+      });
+    if (!opened) return { tests: [{ steps: stepsOf(tests[0]) }] };
+    // The whole spec as read, with each test's steps as they are now.
+    const spec = structuredClone(opened.spec);
+    spec.tests.forEach((t: any, i: number) => (t.steps = stepsOf(tests[i])));
+    return spec;
+  };
+  const choices = () => testChoices(buildSpec());
+  const chosenLabel = () => (chosen === null ? null : choices()[chosen].label);
+
+  // A `goTo` that names no surface opens Chrome when no browser is open, as a URL argument does.
+  // The step is kept as written.
+  const inBrowser = (normalized: any) => {
+    const go = normalized.goTo;
+    if (!go || typeof go !== "object" || go.surface !== undefined) return normalized;
+    if (engine.surfaces().some((s) => s.kind === "browser")) return normalized;
+    return { ...normalized, goTo: { ...go, surface: "chrome" } };
+  };
+
+  // Run control (ADR 01284) runs the chosen test's steps without keeping them, as `do` with "add":false does.
+  // The surface `--app` started for an opened test (`start` with `add: false`).
+  let started: { surface: any; name: string } | null = null;
+  const alreadyOpen = (step: any) => !!started && startsSameSurface(step, started);
+  // An opening step that starts that surface again counts as already run (ADR 01284).
+  const skipped = (step: any, index: number) => alreadyOpen(step) && index < openingSteps(kept().map((e) => e.step));
+  const runStep = async (step: any, index: number) => {
+    if (skipped(step, index)) return { status: "PASS" };
+    const normalized = inBrowser(validStep(step));
+    current = null;
+    noteStepSurface(step);
+    const result = await engine.run(normalized);
+    noteStarted();
+    noteStepSurface(step);
+    return { status: result.status, message: result.description };
+  };
+  const newControl = () => {
+    const made = createRunControl({ steps: () => kept().map((e) => e.step), runStep });
+    // Leading steps that already happened show as passed, with the step after them next.
+    let done = 0;
+    while (chosen !== null && done < kept().length && skipped(kept()[done].step, done)) done++;
+    if (done) made.ranAlready(done);
+    return made;
+  };
+  let control: RunControl = newControl();
+  // A kept step goes to `at`, or to the insertion point: before the next step during a run, else at the end.
+  const keep = (entry: Entry, at = control.insertionIndex()) => {
+    kept().splice(at, 0, { ...entry, added: true });
+    control.inserted(at, { ran: true });
+    return at;
+  };
+
+  // On a page, where a step left it, so an agent can tell whether it navigated.
+  const pageNow = async () => {
+    if (active?.kind !== "browser") return {};
+    const [url, title] = await engine.execute("return [location.href, document.title];", active.name).catch(() => []);
+    return typeof url === "string" ? { url, title: title ?? "" } : {};
+  };
+
+  const validStep = (step: any) => {
+    const result = validate({ schemaKey: "step_v3", object: step, structuredErrors: true });
+    if (result.valid) return result.object;
+    const [first] = toEditorErrors(result.errorObjects || []);
+    return refuse(`Couldn't run the step: it isn't valid. ${sentence(first ? first.message : "It doesn't match the step schema")}`);
+  };
+
+  const readTree = async (name?: string) => {
+    const surface = surfaceNamed(name);
+    if (surface.kind !== "browser" && !["windows", "mac", "android", "ios"].includes(surface.platform))
+      refuse(`Couldn't read the element tree: the inspector doesn't read \`${surface.platform}\` apps.`);
+    const nodes =
+      surface.kind === "browser"
+        ? await engine.execute(DESCRIBE, surface.name)
+        : parsePageSource(await engine.pageSource(surface.name), surface.platform as any);
+    current = { surface, nodes };
+    return current;
+  };
+
+  // A `type` step into a password field keeps a variable, not the password
+  // (ADR 01272). Names come from record's own eventsToSteps, fed one
+  // navigate and one password input per field typed into.
+  const passwordEvents: RecorderEvent[] = [];
+  const passwordVariable = async (typed: any): Promise<string | null> => {
+    const surface = active as EngineSurface | null;
+    const keys = typeof typed === "object" && !Array.isArray(typed) ? typed.keys : typed;
+    if (!surface || !hasText(keys)) return null;
+    const criteria: any = {};
+    for (const key of FIND_KEYS) if (typed?.[key] !== undefined) criteria[key] = typed[key];
+    const browser = surface.kind === "browser";
+    const field = await (Object.keys(criteria).length
+      ? engine.find(criteria, surface.name).then((hits) => hits[0]?.password)
+      : browser
+        ? engine.execute(FOCUSED_PASSWORD, surface.name)
+        : Promise.resolve(null)
+    ).catch(() => null);
+    if (!field) return null;
+    const url = browser ? await engine.execute("return location.href;", surface.name).catch(() => "") : `app:${surface.name}`;
+    passwordEvents.push(
+      { type: "navigate", url: String(url), direct: true },
+      { type: "input", locator: Object.keys(criteria).length ? criteria : { focused: JSON.stringify(field) }, value: "", password: true, field }
+    );
+    const step = eventsToSteps(passwordEvents).at(-1);
+    return step?.type ? String(step.type.keys).slice(1) : null;
+  };
+
+  const nodeFor = (ref: string) =>
+    (current && (findRef(current.nodes, ref) as any)) ?? refuse(`Couldn't find element \`${ref}\`: the screen changed. Call \`tree\` again.`);
+
+  const ops: Record<string, (r: any) => Promise<any>> = {
+    start: async ({ surface, add = true }) => {
+      if (add) needTest("start");
+      const step = { startSurface: surface };
+      const normalized = validStep(step);
+      current = null;
+      const result = await engine.start(normalized.startSurface);
+      noteStarted();
+      if (result.status !== "PASS") refuse(result.description);
+      if (add) keep({ step, surface: null });
+      else if (result.name) {
+        started = { surface: normalized.startSurface, name: result.name };
+        control = newControl();
+      }
+      return { name: result.name };
+    },
+    use: async ({ test }) => {
+      const index = choices().findIndex((c) => c.label === test);
+      // chooseTest words the error, naming the spec's tests.
+      if (index < 0) chooseTest(buildSpec(), opened?.path ?? output, String(test));
+      chosen = index;
+      control = newControl();
+      return { steps: kept().map((e) => e.step) };
+    },
+    run: async ({ to }) => {
+      needTest("run");
+      return { ...(await control.run(to === undefined ? {} : { to })), ...(await pageNow()) };
+    },
+    step: async () => {
+      needTest("step");
+      return { ...(await control.step()), ...(await pageNow()) };
+    },
+    seek: async ({ index }) => {
+      needTest("seek");
+      control.seek(index ?? null);
+      return { next: control.state().next };
+    },
+    breakpoints: async ({ set }) => {
+      needTest("breakpoints");
+      return { breakpoints: control.setBreakpoints(set ?? []) };
+    },
+    edit: async ({ index, step }) => {
+      needTest("edit");
+      checkIndex("edit", index, kept().length - 1);
+      validStep(step);
+      kept()[index] = { ...kept()[index], step };
+      return { index };
+    },
+    remove: async ({ index }) => {
+      needTest("remove");
+      checkIndex("remove", index, kept().length - 1);
+      kept().splice(index, 1);
+      control.removed(index);
+      return { steps: kept().length };
+    },
+    tree: async ({ surface, depth }) => {
+      const { nodes } = await readTree(surface);
+      return nodes.map((n: any) => bare(n, depth ?? Infinity));
+    },
+    query: async (request) => {
+      const criteria: any = {};
+      for (const key of QUERY_KEYS) if (request[key] !== undefined) criteria[key] = request[key];
+      // With no field, every node would "match"; `tree` already lists them.
+      if (!Object.keys(criteria).length)
+        refuse(`Couldn't run \`query\`: give at least one of ${QUERY_KEYS.slice(0, -1).map((k) => `\`${k}\``).join(", ")}, or \`${QUERY_KEYS.at(-1)}\`.`);
+      checkPattern(criteria.elementText);
+      checkPattern(criteria.elementAria);
+      const { surface, nodes } = await readTree(request.surface);
+      const all: any[] = flatten(nodes);
+      // The runner's find on the live surface (ADR 01271), mapped back to
+      // tree nodes by bounds, and role where bounds tie. A match that isn't
+      // a tree node (a bare wrapper) counts but returns no row.
+      const hits = await engine.find(criteria, surface.name);
+      const rows = new Set<any>();
+      for (const hit of hits) {
+        const boxed = all.filter((n) => sameBox(n.bounds, hit));
+        const node = boxed.find((n) => n.role === hit.role) ?? (surface.kind === "app" ? boxed[0] : undefined);
+        if (node) rows.add(node);
+      }
+      return all
+        .filter((n) => rows.has(n))
+        .map(({ locators: _l, children: _c, ...element }) => ({ ref: element.ref, matches: hits.length, element }));
+    },
+    screenshot: async ({ surface }) => {
+      const target = surfaceNamed(surface);
+      shots ??= await fs.promises.mkdtemp(path.join(await fs.promises.realpath(os.tmpdir()), "dd-inspect-"));
+      const file = path.join(shots, `screenshot-${++shotCount}.png`);
+      await engine.screenshot(file, target.name);
+      return { path: file };
+    },
+    suggest: async ({ ref }) => {
+      const node = nodeFor(String(ref));
+      const { surface, nodes } = current!;
+      const app = surface.kind === "app";
+      const element: any = app
+        ? { role: node.role, text: node.text || "", locators: appLocators(node, nodes) }
+        : {
+            tag: node.role,
+            text: node.text || "",
+            field: /^(input|textarea|select|textbox|searchbox|combobox)$/.test(node.role || ""),
+            locators: node.locators || [],
+          };
+      // Each count is what the runner's find matches now (ADR 01271).
+      for (const l of element.locators) {
+        l.matches = (await engine.find(l.locator, surface.name).catch(() => [])).length;
+      }
+      const { locator, locators } = suggestUses(element);
+      const url = app ? undefined : await engine.execute("return location.href;", surface.name);
+      return { locator, locators, groups: actionsFor(element, locator, { surface: app ? "app" : "browser", url }) };
+    },
+    do: async ({ step, add = true, at }) => {
+      if (add) {
+        needTest("do");
+        if (at !== undefined) checkIndex("do", at, kept().length);
+      }
+      const normalized = inBrowser(validStep(step));
+      current = null;
+      noteStepSurface(step);
+      // Looked up before the step runs: typing Enter can leave the page.
+      const variable = add && "type" in normalized ? await passwordVariable(normalized.type) : null;
+      const result = await engine.run(normalized);
+      noteStarted();
+      noteStepSurface(step);
+      // WARNING steps are kept on purpose: screenshot variation and recording staleness warn but still ran.
+      if (result.status !== "PASS" && result.status !== "WARNING")
+        refuse(`Couldn't run the step. ${sentence(result.description || "It failed")}`);
+      const page = await pageNow();
+      if (!add) return { status: result.status, ...page };
+      if (!variable) return { status: result.status, index: keep({ step, surface: active }, at), ...page };
+      const value = step.type;
+      const keys = typeof value === "object" && !Array.isArray(value) ? { ...value, keys: masked(value.keys, variable) } : masked(value, variable);
+      const index = keep({ step: { ...step, type: keys }, surface: active }, at);
+      return { status: result.status, index, ...page, variables: [variable] };
+    },
+    steps: async () => {
+      const { next, breakpoints, results } = control.state();
+      return { ...buildSpec(), test: chosenLabel(), next, breakpoints, results };
+    },
+    save: async ({ spec }) => {
+      spec ??= buildSpec();
+      const problem = saveProblem(spec);
+      if (problem) refuse(problem);
+      // Not overwritten until this session has saved once: a file that appeared
+      // after the start is never overwritten, but a later save rewrites its own,
+      // and the opened file is the one to overwrite.
+      // Saves write one at a time, so an overlapping save sees `wrote` from the one before it.
+      const write = saving.then(() => writeSpecFile(output, spec, { overwrite: wrote || output === opened?.path }));
+      saving = write.then(() => { wrote = true; }, () => {});
+      try {
+        await write;
+      } catch (error: any) {
+        if (error?.code === "EEXIST") refuse(existsMessage(output));
+        throw error;
+      }
+      const steps = spec.tests.flatMap((t: any) => t?.steps || []).length;
+      const added = opened ? tests.flat().filter((e) => e.added).length : steps;
+      return { output, steps, added, variables: passwordVariables(spec) };
+    },
+    close: async () => {
+      if (closed) return {};
+      closed = true;
+      await engine.close();
+      if (shots) await fs.promises.rm(shots, { recursive: true, force: true });
+      return {};
+    },
+  };
+
+  const answer = async (fn: () => Promise<any>): Promise<InspectResponse> => {
+    try {
+      return { ok: true, result: await fn() };
+    } catch (error: any) {
+      const message = String(error?.message ?? error);
+      return { ok: false, message: error instanceof Refusal || /^Couldn't /.test(message) ? message : `Couldn't finish the request: ${sentence(message)}` };
+    }
+  };
+
+  return {
+    surfaces: () => engine.surfaces().map(({ name, kind, platform }) => ({ name, kind, platform })),
+    handle: (request) => {
+      const op = request?.op;
+      if (!OPS.includes(op))
+        return Promise.resolve({
+          ok: false,
+          message: `Couldn't run \`${op}\`: it isn't an operation. Use ${OPS.slice(0, -1).map((o) => `\`${o}\``).join(", ")}, or \`${OPS.at(-1)}\`.`,
+        });
+      return answer(() => ops[op](request));
+    },
+    open: (url) =>
+      answer(async () => {
+        current = null;
+        const result = await engine.openPage(url);
+        noteStarted();
+        if (result.status !== "PASS") refuse(result.description);
+        // An opened test has its own steps; the page only opens.
+        if (!opened) keep({ step: { goTo: url }, surface: null });
+        return { name: result.name };
+      }),
+    // Run state only when a step already counts as run: `--app` started the test's own surface (ADR 01284).
+    ready: () => {
+      const { next, results } = control.state();
+      // Only an opened test: a new one's URL and `--app` steps are kept as already run, which `ready` doesn't report.
+      const ran = opened && Object.keys(results).length ? { next, results } : {};
+      return { tests: choices().map(({ index: _i, label: _l, ...rest }) => rest), test: chosenLabel(), ...ran };
+    },
+    alreadyOpen,
+  };
+}

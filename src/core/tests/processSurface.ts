@@ -186,7 +186,8 @@ async function startBackgroundProcessSurface({
 
     // Register before awaiting readiness so the run-end sweep can kill the
     // process even if it never becomes ready.
-    const entry: any = { name, bg };
+    // `command` tells a live shell's family (ADR 01265).
+    const entry: any = { name, bg, command: descriptor.command };
     processRegistry.set(name, entry);
 
     try {

@@ -51,10 +51,10 @@ Repo-wide rules (TDD, fixtures, commit conventions) live in [../CLAUDE.md](../CL
   timed out`, a truncated `.webm` (`Read error at pos. 37`), or, worst, two runs silently producing
   byte-identical videos. Both keys are now per-process (ADR 01076). If you see these symptoms
   anyway, check for a concurrent run *before* suspecting Chrome. Reproduce with nothing else
-  running, and compare against the `fixtures / recording` and `recording-2`
-  `(windows-latest|macos-latest)` CI jobs, which exercise the browser engine headed on the same
-  managed Chrome build. The two jobs split the group's specs between them (ADR 01126); the
-  claimed list is in [select-fixture-bundles.cjs](../scripts/select-fixture-bundles.cjs).
+  running, and compare against the `fixtures / recording (windows-latest|macos-latest, shard 1/2)`
+  and `shard 2/2` CI jobs, which exercise the browser engine headed on the same managed Chrome
+  build. `--shard` deals the group's specs between them, and the `merged` job holds the whole
+  run's results (ADR 01277).
 - **Killed runs leave debris.** Killing mocha mid-flight orphans its test server and can leave
   stray artifacts: modified root `image.png`/`reference.png` baselines, `screenshot-boolean.png`,
   `rec-perm-*.gif`, and scratch files under `test/core-artifacts/`. Scope-check and restore these
@@ -121,8 +121,46 @@ in `src/core/utils.ts`) keeps it safe:
   That cascades into hundreds of unrelated browser failures. Set it on the specific concurrent pass
   only.
 
+## What a pull request runs (ADR 01269)
+
+The PR gate runs a Linux-first slice. The release gate (`release.yml`) runs everything before it
+publishes: every OS, every test file, every fixture leg, and both coverage ratchets. See
+[ADR 01269](../adrs/01269-linux-first-pr-gate.md).
+
+- **Platforms.** Ubuntu always. Add a platform with a PR label. Adding or removing one re-runs the
+  gate:
+
+  | Label | Adds |
+  |---|---|
+  | `ci:windows` | Windows mocha cells and fixture legs |
+  | `ci:macos` | macOS mocha cells and fixture legs |
+  | `ci:ios` | macOS, plus the iOS fixture legs |
+  | `ci:android` | the Android KVM fixture legs |
+  | `ci:all-os` | all of the above |
+
+  A changed path whose name contains a platform word opts in on its own, for example
+  `appWindows.ts`, `iosSimulator.ts`, `apps-android/`, or a `.ps1` file. The words are in
+  `PLATFORMS` in [scripts/select-test-matrix.cjs](../scripts/select-test-matrix.cjs). If you know
+  your change affects a platform and the path doesn't say so, add the label. Otherwise the
+  regression surfaces in the release run after merge and blocks the publish.
+- **Test files.** [scripts/select-tests.cjs](../scripts/select-tests.cjs) runs the `test/*.test.js`
+  files that import a changed `src/**/*.ts`, followed through `dist/`. It adds every test that
+  spawns the CLI or names a `dist` file. A change anywhere else (helpers, servers, fixtures,
+  `src/common`, JSON, scripts, workflows, package files) runs every test. So does a change that
+  reaches `test/hooks.js`, which most core files do. A new test that reaches product code through a
+  path string, not an import, is invisible to it. Give the string a `dist/…` path, or accept that
+  the release run catches it.
+- **Shards and legs.** Ubuntu node 24 runs 4 mocha shards on a PR (2 at release). The `general`
+  fixture bundle runs as two legs on a PR.
+- **A full run on demand.** Run the `Test` workflow by `workflow_dispatch` on your branch.
+
 ## Coverage ratchets
 
+- **The root ratchet runs in the release gate only** ([ADR 01269](../adrs/01269-linux-first-pr-gate.md)).
+  A PR runs Linux-only, selected tests without coverage, so it can't produce the union. A coverage
+  drop therefore fails the release run after merge. It blocks every release on that branch until
+  it's fixed. To fix it, read the `root-coverage` artifact of the failed release run. Add
+  tests for the uncovered lines, or re-baseline per the rules below, and land the fix as a new PR.
 - **Root coverage gates on the cross-platform union** of the full matrix, not a single OS. That matrix
   is 3 OS on node 24, plus ubuntu on node 26. Each matrix cell uploads pruned raw V8 coverage; a `coverage-merge` job merges and
   reports (see `.github/workflows/test.yml`, `scripts/prune-coverage.cjs`,
@@ -149,6 +187,12 @@ in `src/core/utils.ts`) keeps it safe:
 `gh run view --job <id> --log`, or `gh run view <run-id> --log-failed` to jump straight to the
 failed steps. Pipe to `tail` for the end. Most of the entries below were misdiagnosable
 from config alone.
+
+**Check the PR head before you rerun an npm-test run.** [npm-test.yaml](../.github/workflows/npm-test.yaml)
+puts every run of a branch in one concurrency group, `test-<head_ref>`, with
+`cancel-in-progress: true`. Rerunning a run from an older head takes that group and cancels the
+current head's run. Compare the run's `headSha` (`gh run view <runId> --json headSha`) with
+`gh pr view <n> --json headRefOid` first. When they differ, rerun the current head's run instead.
 
 Known flake signatures and dispositions:
 
@@ -180,6 +224,7 @@ Known flake signatures and dispositions:
 | `fixtures / recording (macos-latest)` fails `recording-autorecord-defaults/headless-firefox` with `its MP4 exists under runDir`, and the nested run's context passed | **Root-caused, fixed.** Two nested runs recorded the screen at once, each with its own `"display"` mutex. On GitHub's macOS runners, FFmpeg gets frames for at most one of two AVFoundation screen captures that overlap. The other never creates its `.mkv`, ignores `q`, and is killed after 15 s, so the automatic recording reports `SKIPPED` with `couldn't save the automatic recording` and `No such file or directory`. In a repro, one of the two was lost in 10 of 10 overlapping pairs, and none in 20 serial runs. When `headed-firefox` lost instead, its case accepted the skip and the job passed | The tests that record the screen now hold the outer run's `"display"`. If it returns, read the case's `autoRecording:` line, which names the result and the reason, and look for another screen recording in the same seconds |
 | A `fixtures / general (windows-latest)` leg exits 1 with no results file. The log ends in `TypeError: Cannot set properties of undefined (setting 'readable') at WindowsPtyAgent._cleanUpProcess`, thrown from a timer. About 1 s earlier, a `tty` step SKIPPED with `PTY could not be created on this platform: Unsupported fd type: UNKNOWN` | node-pty's `WindowsPtyAgent` constructor threw before assigning `_inSocket`. Its conout worker still ran the process, and the orphan's deferred cleanup crashed the run. `guardOrphanedPtyAgentCleanup` in [src/core/ptyWatchdog.ts](../src/core/ptyWatchdog.ts) stubs the missing socket so that cleanup finishes | Should no longer recur. If it does, check that `spawnPtyBackgroundCommand` still guards the prototype, since the node-pty package layout may have changed. Then check whether the agent's cleanup reads another field the constructor sets late |
 | A `fixtures / general` leg fails `sessions/totp` (`totp-shape-and-same-window`) with `bad codes: <a> <b>`: two different 6-digit codes | **Root-caused, fixed.** The `codes` step started with under 3 s left in the 30 s window, so `waitForFreshTotpWindow()` slept until the boundary. Timers run on a monotonic clock and `Date.now()` on the wall clock, so the timer woke a millisecond before the wall clock crossed. Code A came from the old window, and B waited again and came from the new one. Seen in release run 47475805597. The wait now loops until 3 s or more remain | If it reappears, compute which windows the two codes belong to (the secret is the public RFC 6238 one). Adjacent windows alone don't prove the wait returned early. A runner stall of 3 s or more between the two evaluations does the same. Compare the step's start time in the debug log with the window boundary. Suspect `waitForFreshTotpWindow()` in `src/core/totp.ts` only when the step started with under 3 s left and no stall shows. Don't loosen the fixture to accept adjacent codes |
+| `fixtures / toolchains (windows-latest)` fails with `EPERM: operation not permitted, rename '...\dd-toolchains\tools\<tool>\<version>.tmp-<pid>-<ms>\a0\<tool>' -> '...\<tool>\<version>'`, a different toolchain (`go`, `php`, …) each time | **Fixed.** Windows briefly locks files a process just ran (antivirus, the indexer). The install's verify step runs the new binary just before the install moves the folder into place, and that move had no retry. `installToolchain` in [src/runtime/toolchains.ts](../src/runtime/toolchains.ts) now retries the move on `EPERM`, `EBUSY`, or `EACCES` for about 2 s, and the `rmSync` before it uses `maxRetries` | If it reappears, the lock outlasted the retry. Rerun the job once the run completes. If it recurs, lengthen `LOCK_RETRY_DELAYS_MS` rather than adding a sleep before the move |
 
 ## CI environment reference
 
@@ -198,6 +243,9 @@ Known flake signatures and dispositions:
   there. `apps-ios` still restores and prebuilds (ADR 01116), so it covers a run that finds a build.
   The leg's gate sets `DD_FIXTURES_REQUIRE_PASS_SPECS=ios-wda-first-use`, so that spec must PASS. A
   skip of it fails the job, even when other specs in the bundle pass.
+- **Agents use the Android emulator only, never a physical device.** The maintainer's phone may be
+  plugged in. Target every `adb` command with `-s emulator-NNNN`, and leave any serial that isn't
+  `emulator-*` alone: no shell, input, install, or settings changes.
 - **Android AVD home must be pinned.** `avdmanager` and the `emulator` binary resolve the AVD
   directory from different env vars on hosted runners; the shared `androidAvdHome()` helper in
   `src/runtime/androidInstaller.ts` pins `ANDROID_AVD_HOME` for both. Symptom of a regression:

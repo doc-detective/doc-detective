@@ -6,7 +6,7 @@
 
 import crypto from "node:crypto";
 import path from "node:path";
-import { log, logLevelEnabled } from "./utils.js";
+import { andList, log, logLevelEnabled } from "./utils.js";
 import { generateSpecId, noteInvalidSpec } from "./detectTests.js";
 import { contentHash } from "../common/src/textUtils.js";
 import { loadDescription } from "./openapi.js";
@@ -367,6 +367,17 @@ async function resolveTest({ config, spec, test }: { config: any; spec: any; tes
     contexts: [] as any[],
   };
   delete resolvedTest.steps;
+
+  // Only `includeSteps` fills `$$with` (ADR 01267). Detection drops a test
+  // the run includes elsewhere, so this one has no values.
+  const withKeys = [...matrixReferences(test.steps, "with")];
+  if (withKeys.length) {
+    const named = andList(withKeys.map((key) => `\`$$with.${key}\``));
+    const verb = withKeys.length > 1 ? "have" : "has";
+    const error: any = new Error(`${named} ${verb} no value. Only steps that \`includeSteps\` adds can use \`$$with\`.`);
+    error.invalidSpec = true;
+    throw error;
+  }
 
   let testContexts: any[];
   try {
