@@ -180,6 +180,36 @@ describe("inspect engine", function () {
     assert.equal(focus, "A");
   });
 
+  it("skips a tab that closes between focusing it and reading it, and rethrows other read errors", async function () {
+    const { deps, runners } = fakeCore();
+    const engine = await createEngine({ headless: true }, deps);
+    await engine.openPage("http://a/");
+    const pages = { A: ["Shop", "http://a/"], C: ["Help", "http://a/help"] };
+    let focus = "A";
+    let handles = ["A", "B", "C"];
+    const runner = Object.assign(runners[0], {
+      getWindowHandles: async () => handles,
+      getWindowHandle: async () => focus,
+      switchToWindow: async (h) => (focus = h),
+      getTitle: async () => {
+        // B closes right after focus reaches it.
+        if (focus === "B") { handles = ["A", "C"]; throw new Error("no such window"); }
+        return pages[focus][0];
+      },
+      getUrl: async () => pages[focus][1],
+    });
+    const { seedWindowLead } = await import("../dist/core/tests/browserSurface.js");
+    seedWindowLead(runner, "A");
+    assert.deepEqual(await engine.tabs("chrome"), [
+      { tab: 0, title: "Shop", url: "http://a/", active: true },
+      { tab: 1, title: "Help", url: "http://a/help", active: false },
+    ]);
+    assert.equal(focus, "A");
+    // A read error on a tab that's still open isn't swallowed.
+    runner.getUrl = async () => { throw new Error("driver went away"); };
+    await assert.rejects(engine.tabs("chrome"), /driver went away/);
+  });
+
   it("runs a step and turns a thrown error into a FAIL", async function () {
     const { deps } = fakeCore();
     const engine = await createEngine({ headless: true }, deps);

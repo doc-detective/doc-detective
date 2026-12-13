@@ -331,8 +331,13 @@ export async function createEngine(
       // Each tab's title and URL are read there; focus comes back after.
       try {
         for (const w of list) {
-          await driver.switchToWindow(w.handle);
-          read.set(w.handle, { title: await driver.getTitle(), url: await driver.getUrl() });
+          try {
+            await driver.switchToWindow(w.handle);
+            read.set(w.handle, { title: await driver.getTitle(), url: await driver.getUrl() });
+          } catch (error) {
+            // A tab that closed mid-read drops out of the list; any other error still fails `tabs`.
+            if ((await driver.getWindowHandles()).includes(w.handle)) throw error;
+          }
         }
       } finally {
         // The tab that had focus may have closed meanwhile: land on the first tab, not wherever the loop ended.
