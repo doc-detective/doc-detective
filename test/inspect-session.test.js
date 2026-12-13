@@ -887,6 +887,32 @@ describe("inspect session", function () {
       assert.equal(await fail({ op: "query", elementId: "pay", frame: 3 }), "Couldn't run `query`: `frame` takes a selector or a list of them.");
     });
 
+    it("resolves a relative XPath `frame` to the tree's iframe, as the runner reads it", async function () {
+      const relative = ".//iframe[@id='checkout']";
+      const checkout = { id: "checkout" };
+      // A page's lookups: `querySelector` throws on XPath, as a browser's does; `evaluate` finds it from `document`.
+      const document = {
+        querySelector: (s) => {
+          if (/^\.\.?\//.test(s)) throw new SyntaxError(`'${s}' is not a valid selector.`);
+          return s === "#checkout" ? checkout : null;
+        },
+        evaluate: (s, from) => ({ singleNodeValue: s === relative && from === document ? checkout : null }),
+      };
+      const { execute, find } = engine;
+      try {
+        // The identity script runs as written, against that page.
+        engine.execute = async (script, surface, frame, args) => {
+          if (!script.includes("x === q(b)")) return execute(script, surface, frame, args);
+          engine.calls.execute.push([script, surface, frame]);
+          return new Function("document", `return (function () { ${script} }).apply(null, arguments[1]);`)(document, args);
+        };
+        engine.find = async (criteria, surface, frame) => find(criteria, surface, frame === relative ? "#checkout" : frame);
+        assert.deepEqual((await ok({ op: "query", elementId: "pay", frame: relative })).map((m) => [m.ref, m.element.frame]), [["e3", "#checkout"]]);
+      } finally {
+        Object.assign(engine, { execute, find });
+      }
+    });
+
     it("suggests locators and steps with the element's `frame`, and the tab's `surface` when there are tabs", async function () {
       await ok({ op: "tree" });
       let { locator, locators, groups } = await ok({ op: "suggest", ref: "e5" });

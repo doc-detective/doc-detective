@@ -351,7 +351,7 @@ export function createInspectSession({
         if (f.path.length !== path.length + 1 || !path.every((s, i) => s === f.path[i])) continue;
         const same = await engine
           .execute(
-            "const [a, b] = arguments; const q = (s) => /^[/(]/.test(s) ? document.evaluate(s, document, null, 9, null).singleNodeValue : document.querySelector(s); const x = q(a); return !!x && x === q(b);",
+            "const [a, b] = arguments; const q = (s) => /^([/(]|\\.\\.?\\/)/.test(s) ? document.evaluate(s, document, null, 9, null).singleNodeValue : document.querySelector(s); const x = q(a); return !!x && x === q(b);",
             surface,
             path.length ? frameValue(path) : undefined,
             [selector, f.path.at(-1)]
