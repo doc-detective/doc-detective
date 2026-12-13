@@ -479,6 +479,7 @@ describe("recorder end to end", function () {
     const output = path.join(dir, "tabs.spec.json");
     fs.rmSync(output, { force: true }); // A retry finds the first try's file.
     let runner;
+    let failure;
     // A trusted click in a tab's page over BiDi, as a user's would be, without moving the
     // session: only the recording decides which tab the session is in.
     const value = async (context, fn) =>
@@ -524,13 +525,16 @@ describe("recorder end to end", function () {
           runner = got.runner;
           return got;
         },
-        waitForStop: () => act(),
+        // A failed act stops the recording and fails the test after it, rather than
+        // rejecting where nothing awaits it, which left the recording running forever.
+        waitForStop: () => act().catch((error) => (failure = error)),
         interactive: false,
         log: () => {},
         diag: () => {},
         pollMs: 50,
       }
     );
+    if (failure) throw failure;
     assert.equal(code, 0);
     const spec = JSON.parse(fs.readFileSync(output, "utf8"));
     const steps = spec.tests[0].steps;
