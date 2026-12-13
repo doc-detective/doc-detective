@@ -134,6 +134,13 @@ describe("recorder editor server", function () {
     assert.equal((await (await api("/api/state")).json()).recording, false);
   });
 
+  it("reports each notice once, with a new id (ADR 01289)", async function () {
+    assert.equal((await (await api("/api/state")).json()).notice, null);
+    editor.notice("Recording in a new tab: Receipt.");
+    editor.notice("Recording in the first tab.");
+    assert.deepEqual((await (await api("/api/state")).json()).notice, { id: 2, text: "Recording in the first tab." });
+  });
+
   it("queues a pick request until taken", async function () {
     assert.equal(editor.takePickRequest(), false);
     assert.equal((await api("/api/pick", { body: {} })).status, 200);

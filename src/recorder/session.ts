@@ -19,24 +19,27 @@ const CHANNEL = "doc-detective-recorder";
  * origin between polls isn't lost with the first origin's sessionStorage.
  * Returns whether that channel is open.
  *
- * `context` is the recorded page's window: the capture runs only there and in
- * its iframes (a preload scoped to a window covers the window's frames), and
- * only the top frame's messages count, so clicks in the Recorder window
- * (ADR 01270, same Chrome session) never become steps.
+ * `context` is the recorded page's window, or a list of the windows recorded,
+ * which may grow (`followTab`): the capture runs only there and in their
+ * iframes (a preload scoped to a window covers the window's frames), and only
+ * their top frames' messages count, so clicks in the Recorder window
+ * (ADR 01270, same Chrome session) never become steps. `onEvent` gets the
+ * window each event came from.
  */
 export async function preloadRecorder(
   runner: any,
-  onEvent?: (event: RecorderEvent) => void,
-  context?: string
+  onEvent?: (event: RecorderEvent, context?: string) => void,
+  context?: string | string[]
 ): Promise<boolean> {
   let channel = false;
+  const scope = typeof context === "string" ? [context] : context;
   try {
     if (!runner.scriptAddPreloadScript) return false;
     if (onEvent) {
       try {
         await runner.sessionSubscribe({ events: ["script.message"] });
         runner.on("script.message", (message: any) => {
-          if (context && message?.source?.context && message.source.context !== context) return;
+          if (scope && message?.source?.context && !scope.includes(message.source.context)) return;
           if (message?.channel !== CHANNEL || message.data?.type !== "string") return;
           // A page script can post on this channel too: skip what isn't JSON rather than throw.
           let event;
@@ -45,7 +48,7 @@ export async function preloadRecorder(
           } catch {
             return;
           }
-          onEvent(event);
+          onEvent(event, message?.source?.context);
         });
         channel = true;
       } catch {
@@ -54,14 +57,36 @@ export async function preloadRecorder(
     }
     await runner.scriptAddPreloadScript({
       functionDeclaration: PRELOAD,
-      ...(context ? { contexts: [context] } : {}),
-      ...(channel ? { arguments: [{ type: "channel", value: { channel: CHANNEL } }] } : {}),
+      ...(scope ? { contexts: [...scope] } : {}),
+      ...(channel ? { arguments: [CHANNEL_ARG] } : {}),
     });
     return channel;
   } catch {
     // No BiDi: polling installs the capture instead.
     return false;
   }
+}
+
+const CHANNEL_ARG = { type: "channel", value: { channel: CHANNEL } };
+
+/**
+ * Record in a tab the page opened (ADR 01289), over `preloadRecorder`'s
+ * channel: the capture for each document the tab loads from now on, and for
+ * the one it shows now, in every frame. Add the tab to `preloadRecorder`'s
+ * list first, so its events count.
+ */
+export async function followTab(runner: any, context: string): Promise<void> {
+  await runner.scriptAddPreloadScript({ functionDeclaration: PRELOAD, contexts: [context], arguments: [CHANNEL_ARG] });
+  // A document that loaded before the preload doesn't have it. One that loads
+  // after does, and the capture installs only once, so nothing is missed.
+  const tree = await runner.browsingContextGetTree?.({ root: context }).catch(() => null);
+  const all: string[] = [];
+  const walk = (info: any) => (all.push(info.context), (info.children || []).forEach(walk));
+  (tree?.contexts ?? [{ context }]).forEach(walk);
+  for (const target of all)
+    await runner
+      .scriptCallFunction({ functionDeclaration: PRELOAD, arguments: [CHANNEL_ARG], target: { context: target }, awaitPromise: false })
+      .catch(() => {});
 }
 
 /**

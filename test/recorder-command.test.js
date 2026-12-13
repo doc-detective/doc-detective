@@ -678,10 +678,11 @@ describe("inspect command", function () {
       return runner;
     }
     function fakeEditor({ saved, draft = null, picks = 0 } = {}) {
-      const ed = { events: [], closed: false, pickRequests: picks };
+      const ed = { events: [], closed: false, pickRequests: picks, notices: [] };
       return Object.assign(ed, {
         url: "http://127.0.0.1:1/?token=t",
         addEvents: (e) => ed.events.push(...e),
+        notice: (text) => ed.notices.push(text),
         takePickRequest: () => (ed.pickRequests > 0 ? (ed.pickRequests--, true) : false),
         stop: () => (ed.stopped = true),
         draft: () => draft,
@@ -881,6 +882,122 @@ describe("inspect command", function () {
       });
       await runRecording({ url: "http://a/", output: path.join(dir, "o.json") }, d);
       assert.ok(editor.events.some((e) => e.type === "pick"), JSON.stringify(editor.events));
+    });
+
+    describe("tabs the page opens (ADR 01289)", function () {
+      // A Chrome with BiDi: preloads, calls, and a message channel whose messages name their window.
+      function bidiRunner(batches = []) {
+        const runner = windowRunner(batches);
+        const bidi = { preloads: [], calls: [] };
+        let handler;
+        runner.scriptAddPreloadScript = async (p) => bidi.preloads.push(p);
+        runner.scriptCallFunction = async (p) => bidi.calls.push(p);
+        runner.sessionSubscribe = async () => {};
+        runner.on = (_name, fn) => (handler = fn);
+        runner.getTitle = async () => ({ tab2: "Receipt" })[await runner.getWindowHandle()] ?? "Shop";
+        // A closed window can't run scripts.
+        const execute = runner.execute;
+        runner.execute = async (script) => {
+          if (!runner.open.has(await runner.getWindowHandle()) && !/availWidth/.test(script)) throw new Error("no such window");
+          return execute(script);
+        };
+        bidi.send = (context, event) =>
+          handler({ channel: "doc-detective-recorder", source: { context }, data: { type: "string", value: JSON.stringify(event) } });
+        runner.bidi = bidi;
+        return runner;
+      }
+      const tick = () => new Promise((r) => setTimeout(r, 40));
+      const clickOn = (text) => ({ type: "click", locator: { elementText: text } });
+
+      it("follows a new tab, never the Recorder window, and says in the window where it records", async function () {
+        const runner = bidiRunner();
+        const editor = fakeEditor({ draft: SPEC });
+        const d = deps(runner, {
+          interactive: true,
+          startEditor: async () => editor,
+          waitForStop: async () => {
+            await tick();
+            runner.bidi.send("recorder", clickOn("Save"));
+            runner.bidi.send("page", clickOn("Open"));
+            runner.open.add("tab2");
+            await tick();
+            runner.bidi.send("tab2", clickOn("Print"));
+            await tick();
+            runner.bidi.send("page", clickOn("Back"));
+            await tick();
+          },
+        });
+        assert.equal(await runRecording({ url: "http://a/", output: path.join(dir, "o.json") }, d), 0);
+        assert.deepEqual(editor.events, [clickOn("Open"), { ...clickOn("Print"), tab: 1 }, clickOn("Back")]);
+        assert.deepEqual(runner.bidi.preloads.map((p) => p.contexts), [["page"], ["tab2"]]);
+        assert.deepEqual(runner.bidi.calls.map((c) => c.target.context), ["tab2"], "the tab's open page gets the capture too");
+        assert.deepEqual(editor.notices, ["Recording in a new tab: Receipt.", "Recording in the first tab."]);
+        assert.ok(runner.calls.switched.includes("tab2"), "the session moves to the tab the user acts in");
+        assert.equal(runner.state.surfaces.windows.find((w) => w.handle === "recorder")?.internal, true);
+      });
+
+      it("after a run, records in the tab the run moved to, and never stays in the Recorder window", async function () {
+        const runner = bidiRunner();
+        let resolveSaved;
+        const editor = fakeEditor({ saved: new Promise((r) => (resolveSaved = r)) });
+        const after = [];
+        const d = deps(runner, {
+          interactive: true,
+          waitForStop: () => new Promise(() => {}),
+          startEditor: async ({ run }) => {
+            setTimeout(async () => {
+              assert.deepEqual(await run({ click: "Open" }), { ok: true });
+              after.push(await runner.getWindowHandle());
+              assert.deepEqual(await run({ click: "Odd" }), { ok: true });
+              after.push(await runner.getWindowHandle());
+              // A step with its own `surface` leaves the active tab unknown to the recorded steps.
+              assert.deepEqual(editor.events, []);
+              assert.deepEqual(await run({ click: { elementText: "Back", surface: { browser: "chrome", tab: 0 } } }), { ok: true });
+              assert.deepEqual(editor.events, [{ type: "surface" }]);
+              resolveSaved(SPEC);
+            }, 30);
+            return editor;
+          },
+        });
+        const getRunner = d.getRunner;
+        d.getRunner = async (o) => ({
+          ...(await getRunner(o)),
+          runStep: async ({ step }) => {
+            if (step.click === "Open") runner.open.add("tab2"), await runner.switchToWindow("tab2");
+            else if (step.click === "Odd") await runner.switchToWindow("recorder");
+            else await runner.switchToWindow("page");
+            return { status: "PASS" };
+          },
+        });
+        await runRecording({ url: "http://a/", output: path.join(dir, "o.json") }, d);
+        assert.deepEqual(after, ["tab2", "tab2"]);
+        assert.ok(runner.bidi.preloads.some((p) => p.contexts?.[0] === "tab2"), "the run's tab is followed");
+      });
+
+      it("goes back to the first tab when the followed tab closes, and stops when the first tab closes", async function () {
+        const runner = bidiRunner();
+        let current;
+        const d = deps(runner, {
+          interactive: true,
+          startEditor: async () => fakeEditor({ draft: SPEC }),
+          waitForStop: () =>
+            new Promise(async () => {
+              await tick();
+              runner.open.add("tab2");
+              await tick();
+              runner.bidi.send("tab2", clickOn("Print"));
+              await tick();
+              runner.open.delete("tab2");
+              await tick();
+              current = await runner.getWindowHandle();
+              runner.open.add("tab3");
+              runner.open.delete("page");
+            }),
+        });
+        assert.equal(await runRecording({ url: "http://a/", output: path.join(dir, "o.json") }, d), 0);
+        assert.deepEqual(runner.calls.switched.slice(-2), ["tab2", "page"]);
+        assert.equal(current, "page");
+      });
     });
 
     it("saves the editor's draft when Enter ends the recording", async function () {

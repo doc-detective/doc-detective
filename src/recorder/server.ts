@@ -42,6 +42,8 @@ export interface EditorServer {
   takePickRequest(): boolean;
   /** Marks the recording stopped, so the page stops showing it as live. */
   stop(): void;
+  /** A status line for the page to show once, such as which tab is recorded (ADR 01289). */
+  notice(text: string): void;
   draft(): any;
   saved: Promise<any>;
   close(): Promise<void>;
@@ -87,6 +89,7 @@ export async function startEditorServer({
   let pickRequested = false;
   let draft: any = null;
   let live = true; // Until the record loop stops.
+  let notice: { id: number; text: string } | null = null;
   let resolveSaved!: (spec: any) => void;
   const saved = new Promise<any>((r) => (resolveSaved = r));
   // Each page file is read once per server, without blocking (editor.js is large).
@@ -170,7 +173,7 @@ export async function startEditorServer({
           200,
           inspect
             ? { mode: "inspect", ...since, pick, output, recording: !!recording && live, surfaces: inspect.surfaces(), ...page }
-            : { mode: "record", ...since, pick, output, recording: live, run: !!run, ...page }
+            : { mode: "record", ...since, pick, output, recording: live, run: !!run, notice, ...page }
         );
       }
       case "/api/run":
@@ -224,6 +227,9 @@ export async function startEditorServer({
     },
     stop() {
       live = false;
+    },
+    notice(text) {
+      notice = { id: (notice?.id ?? 0) + 1, text };
     },
     draft: () => draft,
     saved,

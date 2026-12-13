@@ -27,6 +27,9 @@ export type RecorderEvent = (
   // A drag on an app surface (ADR 01287): the finger's direction, and its
   // travel as a fraction of the surface.
   | { type: "swipe"; direction: string; distance: number; surface?: any }
+  // A step run from the Recorder window chose its own `surface` (ADR 01289),
+  // so the next step names its tab even if it's the one before.
+  | { type: "surface" }
 ) & {
   at?: number;
   // On a click or Enter: whether its target navigates by itself (a link, a
@@ -37,6 +40,9 @@ export type RecorderEvent = (
   // Inside an iframe (ADR 01289): the iframe selectors from outer to inner, as
   // the runner's `frame` takes them. The step carries it next to its locator.
   frame?: string | string[];
+  // The tab it happened in (ADR 01289): an index in the order the recording
+  // first saw each tab, kept when a tab closes. Absent is the first tab.
+  tab?: number;
 };
 
 export function eventsToSteps(events: RecorderEvent[]): any[] {
@@ -86,33 +92,48 @@ export function eventsToSteps(events: RecorderEvent[]): any[] {
 
   // An event's locator, with its `frame` when it happened inside an iframe.
   const where = (event: any) => event.locator && (event.frame ? { ...event.locator, frame: event.frame } : event.locator);
+  // Tabs (ADR 01289): each step's tab, and the URL that tab showed then, for
+  // the `surface` added once the steps are built.
+  const tabOf = new Map<any, { tab: number; url?: string }>();
+  const tabUrl: Record<number, string> = {};
+  let current: { tab: number; url?: string } = { tab: 0 };
+  const push = (step: any) => (tabOf.set(step, current), steps.push(step));
+  // Where a `surface` event was: the active tab is unknown from there.
+  const UNKNOWN = {};
+  // A field is its locator in one tab.
+  const fieldOf = (event: any) => JSON.stringify(where(event)) + "@" + (event.tab || 0);
 
   for (const event of events || []) {
+    current = { tab: event.tab || 0, url: tabUrl[event.tab || 0] };
     if (event.type === "navigate") {
+      const opening = current.tab > 0 && current.url === undefined;
+      tabUrl[current.tab] = event.url;
+      // A tab's first page load is the click or script that opened it.
+      if (opening) continue;
       page = event.url;
       // Events with neither `navigates` nor `at` (lists recorded before
       // either existed) keep the old rule: any click or Enter is a cause.
       const canCause = cause && (cause.navigates || (cause.navigates == null && cause.at == null));
       const caused =
         canCause && !event.direct && (cause!.at == null || event.at == null || event.at - cause!.at <= CAUSE_MS);
-      if (!seenNavigate || !caused) steps.push({ goTo: event.url });
+      if (!seenNavigate || !caused) push({ goTo: event.url });
       seenNavigate = true;
       cause = null;
       typing = null;
     } else if (event.type === "click") {
       const click = { click: { ...where(event) } };
-      steps.push(event.note ? { description: event.note, ...click } : click);
+      push(event.note ? { description: event.note, ...click } : click);
       cause = event;
       typing = null;
     } else if (event.type === "input") {
-      const field = JSON.stringify(where(event));
+      const field = fieldOf(event);
       if (!typing || typing.field !== field) {
         // `type` clicks the field, so the caret can land anywhere: one Delete
         // and one Backspace per character empties it.
         const n = event.before || 0;
         const clear = [...Array(n).fill("$DELETE$"), ...Array(n).fill("$BACKSPACE$")];
         typing = { step: { type: { ...where(event) } }, field, clear };
-        steps.push(typing.step);
+        push(typing.step);
       }
       // Typed text with a `$` goes in as separate entries, each `$` alone, so
       // replay can't read `$HOME$` as a key or `$PATH` as a variable.
@@ -122,10 +143,10 @@ export function eventsToSteps(events: RecorderEvent[]): any[] {
       cause = null;
     } else if (event.type === "key" && SPECIAL[event.key]) {
       const token = SPECIAL[event.key];
-      if (typing && typing.field === JSON.stringify(where(event))) {
+      if (typing && typing.field === fieldOf(event)) {
         typing.step.type.keys = [typing.step.type.keys, token].flat();
       } else {
-        steps.push({ type: { keys: token, ...where(event) } });
+        push({ type: { keys: token, ...where(event) } });
       }
       // Enter can submit a form; Tab and Escape don't navigate.
       cause = event.key === "Enter" ? event : null;
@@ -135,10 +156,33 @@ export function eventsToSteps(events: RecorderEvent[]): any[] {
       steps.push({ swipe: { direction, distance, ...(surface ? { surface } : {}) } });
       cause = null;
       typing = null;
+    } else if (event.type === "surface") {
+      steps.push(UNKNOWN);
     }
   }
-  // Input into an empty field that ended empty has nothing to replay.
-  return steps.filter((s) => !(s.type && s.type.keys?.length === 0));
+  // The first step in another tab selects it with `surface`, which stays
+  // active for the steps after it: by URL, without query or hash, or `0` for
+  // the first tab. `record` drives Chrome only (ADR 01288).
+  const kept: any[] = [];
+  let inTab = 0;
+  for (const step of steps) {
+    if (step === UNKNOWN) {
+      inTab = -1;
+      continue;
+    }
+    // Input into an empty field that ended empty has nothing to replay.
+    if (step.type && step.type.keys?.length === 0) continue;
+    kept.push(step);
+    const at = tabOf.get(step);
+    if (!at || at.tab === inTab) continue;
+    inTab = at.tab;
+    const tab = at.tab === 0 ? 0 : at.url === undefined ? at.tab : { url: at.url.split(/[?#]/)[0] };
+    const action = Object.keys(step).find((k) => k !== "description")!;
+    // Only `goTo` is ever a bare string here.
+    if (typeof step[action] === "string") step[action] = { url: step[action] };
+    step[action].surface = { browser: "chrome", tab };
+  }
+  return kept;
 }
 
 /**

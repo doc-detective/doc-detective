@@ -291,6 +291,111 @@ describe("recorder eventsToSteps", function () {
     );
   });
 
+  // ADR 01289: an event's `tab` is the tab it happened in; absent is the first tab.
+  describe("tabs", function () {
+    const t = (event, tab) => ({ ...event, tab });
+    const chrome = (tab) => ({ browser: "chrome", tab });
+
+    it("gives the first step in another tab that tab's URL, without query or hash, and none to the steps after it", function () {
+      const steps = eventsToSteps([
+        nav("http://a/"),
+        { ...click({ elementText: "Open" }), navigates: false },
+        // The new tab's own page load is the click's result, not a goTo.
+        t(nav("http://a/receipt.html?id=7#top"), 1),
+        t(click({ elementText: "Print" }), 1),
+        t(input({ elementId: "note" }, "hi"), 1),
+      ]);
+      assert.deepEqual(steps, [
+        { goTo: "http://a/" },
+        { click: { elementText: "Open" } },
+        { click: { elementText: "Print", surface: chrome({ url: "http://a/receipt.html" }) } },
+        { type: { keys: "hi", elementId: "note" } },
+      ]);
+    });
+
+    it("gives a step back in the first tab `tab: 0`, and a later visit to the other tab its URL again", function () {
+      assert.deepEqual(
+        eventsToSteps([
+          nav("http://a/"),
+          t(nav("http://b/"), 1),
+          t(click({ elementText: "B" }), 1),
+          input({ elementId: "q" }, "x"),
+          key("Enter", { elementId: "q" }),
+          t(key("Escape"), 1),
+        ]),
+        [
+          { goTo: "http://a/" },
+          { click: { elementText: "B", surface: chrome({ url: "http://b/" }) } },
+          { type: { keys: ["x", "$ENTER$"], elementId: "q", surface: chrome(0) } },
+          { type: { keys: "$ESCAPE$", surface: chrome({ url: "http://b/" }) } },
+        ]
+      );
+    });
+
+    it("records an address-bar goTo in a followed tab with that tab's `surface`", function () {
+      assert.deepEqual(
+        eventsToSteps([
+          nav("http://a/"),
+          t(nav("http://b/"), 1),
+          t({ ...nav("http://c/?q=1"), direct: true }, 1),
+          t(click({ elementText: "C" }), 1),
+        ]),
+        [
+          { goTo: "http://a/" },
+          { goTo: { url: "http://c/?q=1", surface: chrome({ url: "http://b/" }) } },
+          { click: { elementText: "C" } },
+        ]
+      );
+    });
+
+    it("moves the `surface` of a step it drops to the next step", function () {
+      assert.deepEqual(
+        eventsToSteps([
+          nav("http://a/"),
+          t(nav("http://b/"), 1),
+          // Input into an empty field that ended empty has no step.
+          t(input({ elementId: "q" }, ""), 1),
+          t(click({ elementText: "B" }), 1),
+        ]),
+        [{ goTo: "http://a/" }, { click: { elementText: "B", surface: chrome({ url: "http://b/" }) } }]
+      );
+    });
+
+    it("gives the step after a `surface` event its tab's `surface`, even in the same tab", function () {
+      // The Recorder window ran a step with its own `surface`, so the active tab is unknown.
+      assert.deepEqual(
+        eventsToSteps([nav("http://a/"), click({ elementText: "A" }), { type: "surface" }, click({ elementText: "B" }), click({ elementText: "C" })]),
+        [
+          { goTo: "http://a/" },
+          { click: { elementText: "A" } },
+          { click: { elementText: "B", surface: chrome(0) } },
+          { click: { elementText: "C" } },
+        ]
+      );
+    });
+
+    it("makes steps the schema accepts", async function () {
+      const { validate } = await import("../dist/common/src/validate.js");
+      const spec = {
+        tests: [
+          {
+            steps: eventsToSteps([
+              nav("http://a/"),
+              t(nav("http://b/"), 1),
+              t(click({ elementText: "B" }), 1),
+              click({ elementText: "A" }),
+              t(input({ elementId: "q" }, "x"), 1),
+              key("Escape"),
+              t({ ...nav("http://c/"), direct: true }, 1),
+            ]),
+          },
+        ],
+      };
+      const result = validate({ schemaKey: "spec_v3", object: spec });
+      assert.equal(result.valid, true, JSON.stringify(result.errors));
+    });
+  });
+
   it("is self-contained so the extension build can serialize it", function () {
     const revived = new Function(`return (${eventsToSteps.toString()})`)();
     assert.deepEqual(revived([nav("http://a/")]), [{ goTo: "http://a/" }]);

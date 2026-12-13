@@ -67,6 +67,12 @@ const PAGES = {
   // The frame is on the other origin (localhost vs 127.0.0.1), with a frame of its own.
   "/cross.html": `<!doctype html><title>Cross</title><iframe id="xo"></iframe>
     <script>xo.src = location.href.replace("127.0.0.1", "localhost").replace("cross.html", "mid.html")</script>`,
+  // Tabs (ADR 01289): a link that opens a second page in a new tab.
+  "/opener.html": `<!doctype html><title>Opener</title>
+    <a id="open" href="/receipt.html?id=7#top" target="_blank">View receipt</a>
+    <button id="done" onclick="out.textContent='Done'">Done</button><p id="out"></p>`,
+  "/receipt.html": `<!doctype html><title>Receipt</title>
+    <button id="print" onclick="out.textContent='Printed'">Print</button><p id="out"></p>`,
 };
 
 describe("recorder end to end", function () {
@@ -459,6 +465,83 @@ describe("recorder end to end", function () {
     }
     const click = events.find((e) => e.type === "click").locator;
     assert.deepEqual(click, { elementText: "Act" });
+  });
+
+  // ADR 01289: `record` follows a tab the page opens, and its steps there carry `surface`.
+  it("records in a tab a target=_blank link opens, with `surface`, and replays the saved spec", async function () {
+    const { runRecording } = await import("../dist/recorder/record.js");
+    const output = path.join(dir, "tabs.spec.json");
+    fs.rmSync(output, { force: true }); // A retry finds the first try's file.
+    let runner;
+    // A trusted click in a tab's page over BiDi, as a user's would be, without moving the
+    // session: only the recording decides which tab the session is in.
+    const value = async (context, fn) =>
+      (await runner.scriptCallFunction({ functionDeclaration: fn, target: { context }, awaitPromise: false })).result;
+    const clickIn = async (context, selector) => {
+      const { sharedId } = await value(context, `() => document.querySelector(${JSON.stringify(selector)})`);
+      await runner.inputPerformActions({
+        context,
+        actions: [
+          {
+            type: "pointer",
+            id: "mouse",
+            parameters: { pointerType: "mouse" },
+            actions: [
+              { type: "pointerMove", x: 0, y: 0, origin: { type: "element", element: { sharedId } } },
+              { type: "pointerDown", button: 0 },
+              { type: "pointerUp", button: 0 },
+            ],
+          },
+        ],
+      });
+    };
+    const ready = (context) => runner.waitUntil(async () => (await value(context, "() => !!window.__ddRecorder")).value, { timeout: 10000 });
+    const act = async () => {
+      const page = await runner.getWindowHandle();
+      await ready(page);
+      await clickIn(page, "#open");
+      await runner.waitUntil(async () => (await runner.getWindowHandles()).length === 2, { timeout: 10000 });
+      const tab = (await runner.getWindowHandles()).find((h) => h !== page);
+      // The recording installs its capture in the new tab.
+      await ready(tab);
+      await clickIn(tab, "#print");
+      // The recording moves the session to the tab the user acts in.
+      await runner.waitUntil(async () => (await runner.getWindowHandle()) === tab, { timeout: 10000 });
+      await clickIn(page, "#done");
+      await runner.waitUntil(async () => (await runner.getWindowHandle()) === page, { timeout: 10000 });
+    };
+    const code = await runRecording(
+      { url: `${base}/opener.html`, output, yes: true, quiet: true },
+      {
+        getRunner: async () => {
+          const got = await getRunner({ headless: true });
+          runner = got.runner;
+          return got;
+        },
+        waitForStop: () => act(),
+        interactive: false,
+        log: () => {},
+        diag: () => {},
+        pollMs: 50,
+      }
+    );
+    assert.equal(code, 0);
+    const spec = JSON.parse(fs.readFileSync(output, "utf8"));
+    const steps = spec.tests[0].steps;
+    assert.deepEqual(steps, [
+      { goTo: `${base}/opener.html` },
+      { click: { elementId: "open" } },
+      { click: { elementId: "print", surface: { browser: "chrome", tab: { url: `${base}/receipt.html` } } } },
+      { click: { elementId: "done", surface: { browser: "chrome", tab: 0 } } },
+    ]);
+    steps.push(
+      { find: { elementText: "Done" } },
+      { find: { elementText: "Printed", surface: { browser: "chrome", tab: { url: `${base}/receipt.html` } } } }
+    );
+    fs.writeFileSync(output, JSON.stringify(spec));
+    const result = await runTests({ input: output, logLevel: "error", output: dir });
+    assert.equal(result.summary.specs.fail, 0, JSON.stringify(result.specs, null, 2));
+    assert.equal(result.summary.specs.pass, 1);
   });
 
   // ADR 01289: the capture runs in every frame, and the top frame records what
