@@ -403,6 +403,13 @@ export function installRecorder(emit?: (event: any) => void, checked = false): v
   const onPageHide = () => pending.forEach((flush) => flush());
   window.addEventListener("pagehide", onPageHide);
   window.addEventListener("message", onMessage, true);
+  // The page closing its own tab: replay's same action closes it too, so the close is no step of its own.
+  const nativeClose = window.close;
+  if (!framed)
+    window.close = function () {
+      push({ type: "closing" });
+      return nativeClose.call(window);
+    };
   w.__ddRecorder = {
     pick() {
       picking = true;
@@ -435,6 +442,7 @@ export function installRecorder(emit?: (event: any) => void, checked = false): v
       document.removeEventListener("submit", onSubmit, true);
       window.removeEventListener("pagehide", onPageHide);
       window.removeEventListener("message", onMessage, true);
+      if (!framed) window.close = nativeClose;
       delete w.__ddRecorder;
     },
   };

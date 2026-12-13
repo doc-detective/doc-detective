@@ -331,7 +331,7 @@ async function recordPage(args: RecordArgv, output: string, deps: RecordDeps, op
       for (const [tab, handle] of tabs.entries()) {
         if (live.includes(handle) || gone.has(handle)) continue;
         gone.add(handle);
-        sent.push({ type: "close", tab });
+        sent.push({ type: "close", tab, at: Date.now() });
       }
       // A closed tab records nothing; the session waits in the first tab.
       if (current && !live.includes(current)) {

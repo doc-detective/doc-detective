@@ -433,6 +433,32 @@ describe("recorder eventsToSteps", function () {
       );
     });
 
+    it("records no `closeSurface` for a tab its own page closed, so replay can't close another", function () {
+      const opens = (text) => ({ ...click({ elementText: text }), navigates: false });
+      assert.deepEqual(
+        eventsToSteps([
+          nav("http://a/"),
+          opens("One"),
+          t(nav("http://a/item?id=1"), 1),
+          opens("Two"),
+          t(nav("http://a/item?id=2"), 2),
+          // A "Close" button in tab 1 calls `window.close()`.
+          t(click({ elementText: "Close" }), 1),
+          t({ type: "closing" }, 1),
+          t({ type: "close" }, 1),
+          t(click({ elementText: "Y" }), 2),
+        ]),
+        [
+          { goTo: "http://a/" },
+          { click: { elementText: "One" } },
+          { click: { elementText: "Two" } },
+          { click: { elementText: "Close", surface: chrome({ url: "http://a/item", index: 1 }) } },
+          // Replay's click closes it too, so tab 2 is the only `/item` tab left: its URL is enough.
+          { click: { elementText: "Y", surface: chrome({ url: "http://a/item" }) } },
+        ]
+      );
+    });
+
     it("names the tab of the first step after a `closeSurface`, even the tab it was in before", function () {
       assert.deepEqual(
         eventsToSteps([nav("http://a/"), t(nav("http://b/"), 1), t({ type: "close" }, 1), click({ elementText: "A" })]),

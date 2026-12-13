@@ -528,10 +528,12 @@ export function createInspectSession({
         }
       };
       const before = await focused();
-      const list = await engine.tabs(name);
-      // Reads now see another page: refs from before are stale.
-      if ((await focused()) !== before) current = null;
-      return list;
+      try {
+        return await engine.tabs(name);
+      } finally {
+        // Reads now see another page, even when listing failed: refs from before are stale.
+        if ((await focused()) !== before) current = null;
+      }
     },
     tab: async ({ tab, surface }) => {
       const target = browserNamed(surface);

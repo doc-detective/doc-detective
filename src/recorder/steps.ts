@@ -33,6 +33,7 @@ export type RecorderEvent = (
   | { type: "surface" }
   // The event's `tab` closed: a `closeSurface` step closes it, and later steps count tabs, as the runner does, without it.
   | { type: "close" }
+  | { type: "closing" }
 ) & {
   at?: number;
   // On a click or Enter: whether its target navigates by itself (a link, a
@@ -109,11 +110,18 @@ export function eventsToSteps(events: RecorderEvent[]): any[] {
   // A field is its locator in one tab.
   const fieldOf = (event: any) => JSON.stringify(where(event)) + "@" + (event.tab || 0);
 
+  // Tabs whose page called `window.close()`: replay's same action closes them too.
+  const selfClosed = new Set<number>();
   for (const event of events || []) {
     current = { tab: event.tab || 0, url: tabUrl[event.tab || 0] };
+    if (event.type === "closing") {
+      selfClosed.add(current.tab);
+      continue;
+    }
     if (event.type === "close") {
-      // Named as it was while open. Closing a tab that isn't open passes, so a tab a click closed replays too.
-      push({ closeSurface: true });
+      // The page closed it: a `closeSurface` could close another tab with the same URL. Any other
+      // close is the user's, from the browser, and replays as a `closeSurface` named as the tab was.
+      if (!selfClosed.has(current.tab)) push({ closeSurface: true });
       cause = null;
       typing = null;
       closed.push(current.tab);

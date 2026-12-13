@@ -1142,7 +1142,10 @@ describe("inspect command", function () {
           },
         });
         assert.equal(await runRecording({ url: "http://a/", output: path.join(dir, "o.json") }, d), 0);
-        assert.deepEqual(editor.events.slice(-2), [{ type: "close", tab: 1 }, { ...clickOn("Z"), tab: 3 }]);
+        const [close, after] = editor.events.slice(-2);
+        // The close carries when it was seen, so a close right after a recorded action reads as the page's.
+        assert.equal(typeof close.at, "number");
+        assert.deepEqual([{ ...close, at: undefined }, after], [{ type: "close", tab: 1, at: undefined }, { ...clickOn("Z"), tab: 3 }]);
         assert.ok(!runner.calls.switched.slice(closedAt).includes("tab2"), "never focuses the closed tab");
         const { eventsToSteps } = await import("../dist/recorder/steps.js");
         assert.deepEqual(eventsToSteps(editor.events).at(-1), {
