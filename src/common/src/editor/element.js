@@ -99,7 +99,7 @@ summary { cursor: pointer; color: var(--_muted); margin-bottom: 6px; }
 .add { width: auto; }
 /* Run control (ADR 01284): drawn only when the host sets debug. */
 .runbar { display: flex; gap: 6px; margin: 12px 0 0; }
-.runbar button { min-height: 32px; border: 1px solid var(--_control-border); background: var(--_bg); border-radius: 8px; font: inherit; padding: 2px 12px; cursor: pointer; color: inherit; }
+.runbar button { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; border: 1px solid var(--_control-border); background: var(--_bg); border-radius: 8px; font: inherit; padding: 2px 12px; cursor: pointer; color: inherit; }
 .runbar button:first-child:not(:disabled) { background: var(--_accent); border-color: var(--_accent); color: var(--_on-accent); font-weight: 600; }
 button.num { width: 22px; height: 22px; border: 0; border-radius: 50%; padding: 0; background: none; text-align: center; cursor: pointer; }
 button.num:hover { background: color-mix(in srgb, var(--_fragile) 20%, transparent); }
@@ -166,6 +166,18 @@ function h(tag, attrs, ...kids) {
     else el.setAttribute(k, v === true ? "" : String(v));
   }
   return el;
+}
+
+// Run toolbar icons: filled 16 px shapes, decorative beside each button's word.
+const ICONS = { run: "M5 3l9 5-9 5z", step: "M3 3l8 5-8 5zM12 3h2v10h-2z", pause: "M4 3h3v10H4zM9 3h3v10H9z", stop: "M4 4h8v8H4z" };
+function icon(name) {
+  const ns = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(ns, "svg");
+  for (const [k, v] of Object.entries({ "data-icon": name, "aria-hidden": "true", width: 14, height: 14, viewBox: "0 0 16 16", fill: "currentColor" })) svg.setAttribute(k, v);
+  const path = document.createElementNS(ns, "path");
+  path.setAttribute("d", ICONS[name]);
+  svg.append(path);
+  return svg;
 }
 
 const segs = (p) => p.split("/").slice(1).map((s) => s.replace(/~1/g, "/").replace(/~0/g, "~"));
@@ -369,7 +381,7 @@ class TestEditor extends HTMLElement {
   /** The run toolbar: Run (Continue while a run is underway), Step, Pause, and Stop. */
   #runbar() {
     const { next = null, running = false } = this.#debug;
-    const button = (label, action, disabled) => h("button", { type: "button", disabled, onclick: () => this.#request(action) }, label);
+    const button = (label, action, disabled) => h("button", { type: "button", disabled, onclick: () => this.#request(action) }, icon(action), label);
     return h(
       "div",
       { class: "runbar", role: "toolbar", "aria-label": "Run" },
