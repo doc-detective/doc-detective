@@ -214,6 +214,35 @@ const cases = {
     }
     check(same(ids(plan), ["shot", "docs/secret.md"]), `reference-image: planned ${ids(plan)}`);
   },
+  // A changed file that a pinned spec's `checkFile` glob matches selects it;
+  // a file the glob doesn't match doesn't. Dry runs, so no step runs.
+  "checkfile-glob"() {
+    const dir = setup("checkfile-glob");
+    const globSpec = JSON.stringify({ specId: "glob", tests: [{ steps: [{ checkFile: { path: "../out/*.txt" } }] }] });
+    const pin = "docs/glob.spec.json:\n  citations:\n    - source: { file: src/pinned.ts }\n";
+    write(dir, { "docs/glob.spec.json": globSpec, "out/report.txt": "ready", "out/notes.md": "a", "citations.yaml": BASE["citations.yaml"] + pin });
+    execFileSync("git", ["add", "."], { cwd: dir });
+    execFileSync("git", ["commit", "-q", "-m", "add glob"], { cwd: dir });
+    execFileSync("git", ["branch", "-q", "-f", "main"], { cwd: dir });
+    const plan = (files) => {
+      write(dir, files);
+      const r = spawnSync(process.execPath, [CLI, "--changed", "main", "--dry-run", "-c", "config.json"], {
+        cwd: dir,
+        encoding: "utf8",
+        env: { ...process.env, NO_COLOR: "1", GITHUB_BASE_REF: "" },
+      });
+      execFileSync("git", ["checkout", "-q", "--", "."], { cwd: dir });
+      try {
+        return JSON.parse(r.stdout);
+      } catch {
+        return null;
+      }
+    };
+    const matched = plan({ "out/report.txt": "broken" });
+    check(same(ids(matched), ["glob", "docs/secret.md"]), `checkfile-glob: planned ${ids(matched)} for a matching file`);
+    const missed = plan({ "out/notes.md": "b" });
+    check(same(ids(missed), ["docs/secret.md"]), `checkfile-glob: planned ${ids(missed)} for a file the glob doesn't match`);
+  },
   // Bare `--related` finds the changes as bare `--changed` does: here, with no
   // pull request and no remote, uncommitted changes against HEAD.
   "related-bare"() {

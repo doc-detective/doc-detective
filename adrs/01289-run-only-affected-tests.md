@@ -143,14 +143,19 @@ same direction as the rollout this feature aims at, where new tests carry citati
    * the `bodyPath` and `harPath` files its `mockRequest` steps serve;
    * reference images that its screenshot steps compare against, and `elementImage` files its
      steps find elements by;
-   * every file in its `includeSteps` chain, outer files as well as inner ones.
+   * every file in its `includeSteps` chain, outer files as well as inner ones;
+   * the files its `loadState` and `loadCookie` steps load, and the `{ file }` sources of its
+     `matrix` values;
+   * the file a `checkFile` step checks. When the step's `path` is a glob, any changed file the
+     glob matches counts.
 
    Paths that are URLs, or that are built from variables at run time, aren't tracked. Steps that
    reach them run when the spec runs for another reason.
 
 5. **Citations.** A spec whose pages carry no citation is always affected, so it runs on every
    change. Only a citation lets a spec be skipped. A spec file with no page can carry citations in
-   a manni manifest keyed by its own path. A cited spec is also affected when its page carries a
+   a manni manifest keyed by its own path. A spec that tests a page takes its citations from the
+   page alone. A cited spec is also affected when its page carries a
    citation whose source is affected. A source is affected when `source.file` is in the changed set. Its `source.lines` must also
    overlap one of that file's changed line ranges, unless there's nothing to compare. That covers a bare
    pin with no lines, a file from `related`, or a deleted file.

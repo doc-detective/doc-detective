@@ -949,3 +949,43 @@ describe("affected: uncited specs always run (ADR 01289, behavior 5)", function 
     assert.deepEqual(ids(out), ["cited", "uncited"]);
   });
 });
+
+describe("affected: fifth review round (ADR 01289)", function () {
+  const pinned = () => [{ file: abs("src/pinned.ts"), range: null }];
+  const select = (spec, changedFile, citationsFor = pinned) =>
+    selectAffected([spec], { changed: new Map([[changedFile, null]]), configPaths: [], citationsFor }).specs.map((s) => s.specId);
+
+  it("specDependencies includes matrix sources, loadState and loadCookie files, and checkFile paths", function () {
+    const spec = {
+      tests: [
+        {
+          runOn: [{ matrix: { users: { file: abs("data/users.json") } } }],
+          steps: [
+            { loadState: { path: abs("fixtures/auth.json") } },
+            { loadCookie: { path: abs("fixtures/cookies.txt") } },
+            { loadCookie: { variable: "COOKIE" } },
+            { checkFile: abs("out/a.txt") },
+            { checkFile: { path: abs("out/b.txt") } },
+          ],
+        },
+      ],
+    };
+    assert.deepEqual(
+      specDependencies(spec).sort(),
+      ["data/users.json", "fixtures/auth.json", "fixtures/cookies.txt", "out/a.txt", "out/b.txt"].map(abs).sort()
+    );
+  });
+
+  it("selects a cited spec when a file its checkFile glob matches changed", function () {
+    const spec = { specId: "glob", _specFile: abs("g.spec.json"), tests: [{ steps: [{ checkFile: { path: abs("out/*.txt") } }] }] };
+    assert.deepEqual(select(spec, abs("out/report.txt")), ["glob"]);
+    assert.deepEqual(select(spec, abs("other/report.txt")), []);
+  });
+
+  it("uses a spec file's citation only when the spec has no page", function () {
+    const spec = { specId: "paged", _specFile: abs("t/a.spec.json"), contentPath: abs("docs/a.md"), tests: [{ steps: [{ runShell: "x" }] }] };
+    const fileOnly = (page) => (page === abs("t/a.spec.json") ? pinned() : []);
+    assert.deepEqual(select(spec, abs("src/unrelated.ts"), fileOnly), ["paged"]);
+    assert.deepEqual(uncitedSpecs([spec], { citationsFor: fileOnly }).map((u) => u.specId), ["paged"]);
+  });
+});

@@ -147,6 +147,18 @@
       ]
     },
     {
+      "testId": "checkfile-glob",
+      "description": "A changed file that a cited spec's checkFile glob matches selects that spec, in a dry run.",
+      "steps": [
+        {
+          "runShell": {
+            "command": "node test/core-artifacts/cli/affected.cjs checkfile-glob",
+            "workingDirectory": "../../.."
+          }
+        }
+      ]
+    },
+    {
       "testId": "related-bare",
       "description": "Bare `--related` finds changes as bare `--changed` does.",
       "steps": [

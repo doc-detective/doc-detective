@@ -113,9 +113,11 @@ export function specDependencies(spec: any): string[] {
     if (!node || typeof node !== "object") return;
     for (const [key, value] of Object.entries(node)) {
       if (PATH_KEYS.has(key)) add(value);
-      if ((key === "screenshot" || key === "includeSteps" || key === "elementImage") && value && typeof value === "object") add((value as any).path);
+      if (["screenshot", "includeSteps", "elementImage", "checkFile", "loadState", "loadCookie"].includes(key) && value && typeof value === "object") add((value as any).path);
       if (key === "location" && value && typeof value === "object") add((value as any).file);
-      if (key === "includeSteps") add(value);
+      if (key === "includeSteps" || key === "checkFile") add(value);
+      // A matrix `{ file }` source is a file the spec reads (ADR 01241).
+      if (key === "matrix" && value && typeof value === "object") for (const source of Object.values(value)) add((source as any)?.file);
       // Every file an includeSteps chain read, stamped at detection.
       if (key === "_includedFiles" && Array.isArray(value)) value.forEach(add);
       if (value && typeof value === "object") walk(value);
@@ -123,6 +125,24 @@ export function specDependencies(spec: any): string[] {
   };
   walk(spec);
   return [...out];
+}
+
+// Whether a changed set (normalized paths) holds a dependency: the file
+// itself, or, for a glob such as a `checkFile` pattern, a file it matches.
+function touched(dep: string, changed: Set<string>): boolean {
+  if (changed.has(norm(dep))) return true;
+  if (!/[*?[{]/.test(dep)) return false;
+  const pattern = slash(norm(dep));
+  for (const file of changed) if (path.matchesGlob(slash(file), pattern)) return true;
+  return false;
+}
+
+// The pages whose citations pin a spec: the pages it tests, or, for a spec
+// file with no page, the spec file itself, cited in a manni manifest keyed by
+// its path.
+function pagesOf(spec: any): string[] {
+  const pages = [...new Set([spec?.contentPath, ...(spec?.tests ?? []).map((t: any) => t?.contentPath)].filter((p) => typeof p === "string"))];
+  return pages.length > 0 ? pages : typeof spec?._specFile === "string" ? [spec._specFile] : [];
 }
 
 // The base `changed` compares against (ADR 01289, behavior 3). An explicit
@@ -375,11 +395,9 @@ export function selectAffected(
 ): Selection {
   const changes = new Map([...changed].map(([file, ranges]) => [norm(file), ranges]));
   const hit = (file: string) => changes.has(norm(file));
+  const keys = new Set(changes.keys());
+  const reads = (spec: any) => specDependencies(spec).find((dep) => touched(dep, keys));
   const main = specs.filter((spec) => !isSetup(spec));
-  // A spec file with no page can carry citations in a manni manifest, keyed
-  // by its own path.
-  const pagesOf = (spec: any) =>
-    [...new Set([spec?.contentPath, ...(spec?.tests ?? []).map((t: any) => t?.contentPath), spec?._specFile].filter((p) => typeof p === "string"))];
   const cited = (citation: Citation) => {
     if ("encrypted" in citation) return true;
     if (!hit(citation.file)) return false;
@@ -397,7 +415,7 @@ export function selectAffected(
   const configFile = configPaths.find(hit);
   if (configFile) return runAll("config", configFile);
   for (const spec of specs.filter(isSetup)) {
-    const file = specDependencies(spec).find(hit);
+    const file = reads(spec);
     if (file) return runAll("setup", file);
     // A setup page's citations count too. An encrypted one can't be matched,
     // so it counts as changed, as it does on a main page.
@@ -414,7 +432,7 @@ export function selectAffected(
   const selected = new Set(
     main.filter((spec) => {
       const citations = pagesOf(spec).flatMap((page) => citationsFor(page));
-      return citations.length === 0 || specDependencies(spec).some(hit) || citations.some(cited);
+      return citations.length === 0 || reads(spec) !== undefined || citations.some(cited);
     })
   );
   return {
@@ -475,10 +493,10 @@ export function uncitedSpecs(
       for (const key of URL_STEPS) if (step && key in step && reachesYourApp(step[key], origin)) reaches.add(key);
     }
     if (reaches.size === 0) continue;
-    const pages = [...new Set([spec?.contentPath, ...(spec?.tests ?? []).map((t: any) => t?.contentPath)].filter((p) => typeof p === "string"))];
-    if ([...pages, spec?._specFile].some((page) => typeof page === "string" && citationsFor(page).length > 0)) continue;
-    const entry: Uncited = { specId: String(spec?.specId ?? ""), page: pages[0] ?? spec?._specFile ?? "", reaches: [...reaches] };
-    if (changes) entry.changed = specDependencies(spec).some((file) => changes.has(norm(file)));
+    const pages = pagesOf(spec);
+    if (pages.some((page) => citationsFor(page).length > 0)) continue;
+    const entry: Uncited = { specId: String(spec?.specId ?? ""), page: pages[0] ?? "", reaches: [...reaches] };
+    if (changes) entry.changed = specDependencies(spec).some((dep) => touched(dep, changes));
     out.push(entry);
   }
   return out;
