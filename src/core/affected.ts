@@ -103,7 +103,7 @@ export function parseLineRange(lines: unknown): Range | null {
 const PATH_KEYS = new Set(["_specFile", "contentPath", "before", "after", "loadVariables", "descriptionPath", "screenshot", "bodyPath", "harPath", "elementImage"]);
 
 // Every file a resolved spec reads (ADR 01289, behavior 4).
-export function specDependencies(spec: any): string[] {
+export function specDependencies(spec: any, { outputDir }: { outputDir?: string } = {}): string[] {
   const out = new Set<string>();
   const add = (value: unknown) => {
     if (typeof value === "string" && path.isAbsolute(value)) out.add(path.resolve(value));
@@ -113,7 +113,13 @@ export function specDependencies(spec: any): string[] {
     if (!node || typeof node !== "object") return;
     for (const [key, value] of Object.entries(node)) {
       if (PATH_KEYS.has(key)) add(value);
-      if (["screenshot", "includeSteps", "elementImage", "checkFile", "loadState", "loadCookie"].includes(key) && value && typeof value === "object") add((value as any).path);
+      if (["screenshot", "includeSteps", "elementImage", "checkFile"].includes(key) && value && typeof value === "object") add((value as any).path);
+      // Detection leaves a state file's relative `path` with no `directory`
+      // for the run, which reads it from `outputDir`, as here.
+      if ((key === "loadState" || key === "loadCookie") && typeof (value as any)?.path === "string") {
+        const { path: file, directory } = value as any;
+        add(path.resolve(directory || outputDir || process.cwd(), file));
+      }
       if (key === "location" && value && typeof value === "object") add((value as any).file);
       if (key === "includeSteps" || key === "checkFile") add(value);
       // A matrix `{ file }` source is a file the spec reads (ADR 01241).
@@ -131,7 +137,6 @@ export function specDependencies(spec: any): string[] {
 // itself, or, for a glob such as a `checkFile` pattern, a file it matches.
 function touched(dep: string, changed: Set<string>): boolean {
   if (changed.has(norm(dep))) return true;
-  if (!/[*?[{]/.test(dep)) return false;
   const pattern = slash(norm(dep));
   for (const file of changed) if (path.matchesGlob(slash(file), pattern)) return true;
   return false;
@@ -391,12 +396,12 @@ export type Selection = {
 // Which specs a changed set reaches (ADR 01289, behaviors 4–8).
 export function selectAffected(
   specs: any[],
-  { changed, configPaths, citationsFor }: { changed: Changes; configPaths: string[]; citationsFor: (page: string) => Citation[] }
+  { changed, configPaths, citationsFor, outputDir }: { changed: Changes; configPaths: string[]; citationsFor: (page: string) => Citation[]; outputDir?: string }
 ): Selection {
   const changes = new Map([...changed].map(([file, ranges]) => [norm(file), ranges]));
   const hit = (file: string) => changes.has(norm(file));
   const keys = new Set(changes.keys());
-  const reads = (spec: any) => specDependencies(spec).find((dep) => touched(dep, keys));
+  const reads = (spec: any) => specDependencies(spec, { outputDir }).find((dep) => touched(dep, keys));
   const main = specs.filter((spec) => !isSetup(spec));
   const cited = (citation: Citation) => {
     if ("encrypted" in citation) return true;
@@ -477,7 +482,7 @@ export type Uncited = { specId: string; page: string; reaches: string[]; changed
 // citation at all. `--changed` can't see when that code changes (ADR 01289).
 export function uncitedSpecs(
   specs: any[],
-  { citationsFor, origin, changed }: { citationsFor: (page: string) => Citation[]; origin?: string; changed?: Changes }
+  { citationsFor, origin, changed, outputDir }: { citationsFor: (page: string) => Citation[]; origin?: string; changed?: Changes; outputDir?: string }
 ): Uncited[] {
   const changes = changed ? new Set([...changed.keys()].map(norm)) : undefined;
   const out: Uncited[] = [];
@@ -496,7 +501,7 @@ export function uncitedSpecs(
     const pages = pagesOf(spec);
     if (pages.some((page) => citationsFor(page).length > 0)) continue;
     const entry: Uncited = { specId: String(spec?.specId ?? ""), page: pages[0] ?? "", reaches: [...reaches] };
-    if (changes) entry.changed = specDependencies(spec).some((dep) => touched(dep, changes));
+    if (changes) entry.changed = specDependencies(spec, { outputDir }).some((dep) => touched(dep, changes));
     out.push(entry);
   }
   return out;

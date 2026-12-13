@@ -989,3 +989,22 @@ describe("affected: fifth review round (ADR 01289)", function () {
     assert.deepEqual(uncitedSpecs([spec], { citationsFor: fileOnly }).map((u) => u.specId), ["paged"]);
   });
 });
+
+describe("affected: sixth review round (ADR 01289)", function () {
+  const pinned = () => [{ file: abs("src/pinned.ts"), range: null }];
+  const select = (spec, changedFile, extra = {}) =>
+    selectAffected([spec], { changed: new Map([[changedFile, null]]), configPaths: [], citationsFor: pinned, ...extra }).specs.map((s) => s.specId);
+
+  it("matches a checkFile extglob", function () {
+    const spec = { specId: "ext", _specFile: abs("e.spec.json"), tests: [{ steps: [{ checkFile: { path: abs("out/@(a|b).txt") } }] }] };
+    assert.deepEqual(select(spec, abs("out/a.txt")), ["ext"]);
+    assert.deepEqual(select(spec, abs("out/c.txt")), []);
+  });
+
+  it("resolves a relative loadState or loadCookie path against outputDir, as the run does", function () {
+    const spec = (step) => ({ specId: "s", _specFile: abs("s.spec.json"), tests: [{ steps: [step] }] });
+    assert.deepEqual(select(spec({ loadState: { path: "state.json" } }), abs("out/state.json"), { outputDir: abs("out") }), ["s"]);
+    assert.deepEqual(select(spec({ loadCookie: { path: "c.txt" } }), path.resolve("c.txt")), ["s"]);
+    assert.deepEqual(specDependencies(spec({ loadState: { path: "state.json" } }), { outputDir: abs("out") }).filter((f) => f.endsWith("state.json")), [abs("out/state.json")]);
+  });
+});

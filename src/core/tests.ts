@@ -1584,11 +1584,11 @@ function affectedSpecs(specs: any[], config: any, { configFiles = [] }: { config
     );
   }
   const citationsFor = loadCitations({ gitRoot: found.root ?? undefined });
-  const selection = selectAffected(specs, { changed: found.files, configPaths: configFiles, citationsFor });
+  const selection = selectAffected(specs, { changed: found.files, configPaths: configFiles, citationsFor, outputDir: config?.outputDir });
   affected.all = selection.all;
   affected.specs = selection.mainCount;
   const relative = (file: string) => path.relative(process.cwd(), file).split(path.sep).join("/");
-  const uncited = uncitedSpecs(specs, { citationsFor, origin: config?.origin, changed: found.files });
+  const uncited = uncitedSpecs(specs, { citationsFor, origin: config?.origin, changed: found.files, outputDir: config?.outputDir });
   affected.uncited = uncited.map((u) => ({ ...u, page: relative(u.page), changed: u.changed === true }));
   if (uncited.length > 0) {
     const pages = [...new Set(affected.uncited.map((u) => u.page))].sort();

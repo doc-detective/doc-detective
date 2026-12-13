@@ -145,7 +145,8 @@ same direction as the rollout this feature aims at, where new tests carry citati
      steps find elements by;
    * every file in its `includeSteps` chain, outer files as well as inner ones;
    * the files its `loadState` and `loadCookie` steps load, and the `{ file }` sources of its
-     `matrix` values;
+     `matrix` values. A relative state file with no `directory` resolves against `outputDir`, as
+     the run reads it;
    * the file a `checkFile` step checks. When the step's `path` is a glob, any changed file the
      glob matches counts.
 
