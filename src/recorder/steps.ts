@@ -112,19 +112,24 @@ export function eventsToSteps(events: RecorderEvent[]): any[] {
   // A field is its locator in one tab.
   const fieldOf = (event: any) => JSON.stringify(where(event)) + "@" + (event.tab || 0);
 
-  // Tabs whose page called `window.close()`: replay's same action closes them too.
-  const selfClosed = new Set<number>();
+  // Tabs whose page called `window.close()`, and when: replay's same action closes them too. The
+  // browser can refuse that call, so it counts only when the tab's `close` follows within a second,
+  // with no event from the tab between. Without both times, it counts.
+  const closing = new Map<number, number | undefined>();
   for (const event of events || []) {
     current = { tab: event.tab || 0, url: tabUrl[event.tab || 0] };
     if (event.type === "closing") {
-      selfClosed.add(current.tab);
+      closing.set(current.tab, event.at);
       continue;
     }
+    if (event.type !== "close") closing.delete(current.tab);
     if (event.type === "close") {
+      const asked = closing.get(current.tab);
+      const selfClosed = closing.has(current.tab) && (asked === undefined || event.at === undefined || event.at - asked < 1000);
       // The page closed it: a `closeSurface` could close another tab with the same URL. Any other
       // close is the user's, from the browser, and replays as a `closeSurface` named as the tab was.
       // A tab no step opened has nothing to close on replay.
-      if (!selfClosed.has(current.tab) && open.includes(current.tab)) push({ closeSurface: true });
+      if (!selfClosed && open.includes(current.tab)) push({ closeSurface: true });
       cause = null;
       typing = null;
       if (open.includes(current.tab)) open.splice(open.indexOf(current.tab), 1);

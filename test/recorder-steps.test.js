@@ -459,6 +459,23 @@ describe("recorder eventsToSteps", function () {
       );
     });
 
+    it("records a `closeSurface` when the browser refused the page's `window.close()` and the user closed the tab later", function () {
+      const closeOf = (events) => eventsToSteps(events).filter((s) => s.closeSurface);
+      const at = (event, ms) => ({ ...event, at: ms });
+      const opened = [nav("http://a/"), t(nav("http://b/"), 1)];
+      // Another event from the tab came between: the page stayed open.
+      assert.deepEqual(
+        closeOf([...opened, t(at({ type: "closing" }, 1000), 1), t(at(click({ elementText: "B" }), 1100), 1), t(at({ type: "close" }, 1200), 1)]),
+        [{ closeSurface: chrome({ url: "http://b/" }) }]
+      );
+      // The close came long after.
+      assert.deepEqual(closeOf([...opened, t(at({ type: "closing" }, 1000), 1), t(at({ type: "close" }, 6000), 1)]), [
+        { closeSurface: chrome({ url: "http://b/" }) },
+      ]);
+      // Right after: the page closed it.
+      assert.deepEqual(closeOf([...opened, t(at({ type: "closing" }, 1000), 1), t(at({ type: "close" }, 1300), 1)]), []);
+    });
+
     it("names the tab of the first step after a `closeSurface`, even the tab it was in before", function () {
       assert.deepEqual(
         eventsToSteps([nav("http://a/"), t(nav("http://b/"), 1), t({ type: "close" }, 1), click({ elementText: "A" })]),
