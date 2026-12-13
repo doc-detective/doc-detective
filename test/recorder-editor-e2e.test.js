@@ -209,6 +209,8 @@ describe("test editor end to end", function () {
       assert.deepEqual(await inEditor((el) => el.spec.tests[0].steps.map((s) => Object.keys(s)[0])), ["goTo", "goTo", "click", "wait"]);
       await inEditor((el, root) => root.querySelectorAll("button.more")[3].click());
       await runner.keys(["Escape"]);
+      // The popover's toggle event, which returns focus, fires after Escape.
+      await runner.waitUntil(() => inEditor((el, root) => !root.querySelector(":popover-open") && !!root.activeElement), { timeout: 5000 }).catch(() => {});
       assert.deepEqual(
         await inEditor((el, root) => ({ open: !!root.querySelector(":popover-open"), focused: root.activeElement?.getAttribute("aria-label") })),
         { open: false, focused: "Step 4 options" }
