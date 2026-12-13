@@ -1,0 +1,148 @@
+---
+status: accepted
+date: 2026-12-13
+decision-makers: hawkeyexl
+---
+
+# The Inspector follows new tabs and sees into iframes
+
+## Context and Problem Statement
+
+The runner already drives both pieces:
+
+- `frame` puts a `find`, `click`, `type`, or `upload` step inside an iframe, nested ones included (ADR 01255).
+- A browser `surface` with a `tab` selector moves a step to another tab, including a tab the page opened itself (`target="_blank"`, `window.open`).
+
+The Inspector never produces either. Recording, picking, and `inspect --stdio` see only the top document of the tab they started on:
+
+- **Recording installs the capture in the top frame only.** A click or typing inside an iframe records nothing, and a pick can't land there (ADR 01288: "iframes … aren't recorded").
+- **A tab the page opens isn't followed.** The click that opens it is recorded. Everything the user then does in the new tab is lost (ADR 01270).
+- **`tree`, `query`, and `suggest` read the top document of the session's current tab.** Iframe content is missing from `tree`. No op lists or chooses a tab. After a `do` step that moves to another tab, later reads silently follow the runner's focus.
+
+Docs that walk a reader through an embedded checkout, a sign-in widget, or a "Open in new tab" link can't be recorded or inspected end to end.
+
+## Decision Drivers
+
+- Produce steps the runner already replays. No new step fields.
+- Same output from the CLI window, `--stdio`, and the extension, as far as each can see.
+- Never record the Recorder window itself (ADR 01270).
+- Locators inside a frame are rated and counted the same way as on the page (ADR 01270).
+- Keep a person's view and an agent's view the same: what a person can click, an agent can find.
+
+## Considered Options
+
+- **A. Follow tabs and frames in the Inspector, emitting `surface.tab` and `frame`** (chosen).
+- **B. Frames only.** Smaller, but a "new tab" walkthrough still can't be recorded.
+- **C. Record a new tab as a separate test.** Splits one task across tests and loses the step order.
+
+## Decision Outcome
+
+Chosen option: **A**.
+
+### Recording (CLI window and `--stdio` sessions)
+
+- **The capture runs in every frame,** same- and cross-origin. Each frame's capture rates its locators in its own document, as the top frame does today.
+- **An event from inside a frame carries `frame`:** the iframe selectors from the outer frame to the inner one, as the runner's `frame` takes them. For each level, the first of these that matches exactly one iframe in its parent document is used:
+  1. `#id`
+  2. `iframe[name="…"]`
+  3. `iframe[title="…"]`
+  4. `iframe[src="…"]`, with the URL exactly as written in the attribute
+  5. a CSS path
+
+  One frame gives a string. Nested frames give a list.
+- **A tab the page opens is followed.** When the recorded tab opens a new tab or window, the capture is installed there, and recording continues in whichever tab the user acts in. The Recorder window is never followed: it's registered as internal, as the video recorder's tab is (`startRecording.ts`).
+- **The first step in a different tab carries `surface`:** `{ "browser": "chrome", "tab": { "url": "<the tab's URL, query and hash removed>" } }`. A step back in the first tab carries `{ "browser": "chrome", "tab": 0 }`. Later steps in the same tab carry none: a `surface` stays active for the steps after it.
+- **A `goTo` the user types into a followed tab's address bar** is recorded with that tab's `surface`, like any other step there.
+- **Closing a followed tab** records nothing. The next step in another tab carries its `surface`.
+
+### Picking
+
+- Pick mode runs in every frame and every followed tab. The element panel's heading names the frame and tab when there is one: `Picked "Pay" button · in #checkout` or `· in tab "Receipt"`.
+- The step the panel adds carries the same `frame` and `surface` that recording would give it.
+
+### `inspect --stdio`
+
+New ops:
+
+| Request | Reply `result` | Effect |
+|---|---|---|
+| `{"op":"tabs"}` | `[{"tab":0,"title":"Shop","url":"https://…/","active":true}, …]` | Lists the browser surface's tabs in creation order. The Recorder window isn't listed. |
+| `{"op":"tab","tab":1}` | `{"tab":1,"title":"…","url":"…"}` | Makes that tab the one `tree`, `query`, `suggest`, and `screenshot` read. Runs no step, adds no step. `tab` takes the same selectors as a step's `surface.tab`: an index, `-1`, a name, or `{"url":…}` / `{"title":…}`. |
+
+Changed ops:
+
+- **`tree`** descends into iframes. Nodes inside a frame carry `"frame"` with the same value a step would use. `depth` counts the iframe as one level.
+- **`query`** takes an optional `"frame"`, and then searches inside that frame only. Without it, it searches the top document, as now.
+- **`suggest`** returns locators and actions for an element inside a frame with that `frame` already set, and with the tab's `surface` when the tab isn't the first.
+- **`do`** with a step that changes tab (its `surface.tab` resolves to another tab) also moves the inspected tab, so later reads follow the step. The reply adds `"tab":<index>`.
+- The `ready` line is unchanged.
+
+Replies on failure:
+
+| Case | Reply |
+|---|---|
+| `tab` matches no tab | `{"ok":false,"message":"Couldn't find tab \`<selector>\`. Send \`tabs\` to list them."}` |
+| `tab` or `tabs` on an app surface | `{"ok":false,"message":"Couldn't list tabs: \`<surface>\` isn't a browser."}` |
+| `query` with a `frame` that matches no iframe | `{"ok":false,"message":"Couldn't find frame \`<selector>\`."}` |
+
+### Extension
+
+- Content scripts run in all frames (`"all_frames": true`, `"match_origin_as_fallback": true`), with the same `frame` output.
+- A tab opened by the recorded tab (`openerTabId`) is followed, as in the CLI. A tab the user opens from the browser's own UI isn't.
+
+### Messages (Recorder window status line)
+
+| When | Status |
+|---|---|
+| The page opens a tab and the user acts in it | `Recording in a new tab: <title>.` |
+| The user returns to the first tab | `Recording in the first tab.` |
+
+No new CLI flags, config keys, or exit codes. The CLI ladder is unchanged: `doc-detective inspect <url>`, `--input`, `--test`, `--app`, and `--stdio` behave as before, and also see frames and follow tabs.
+
+### Output, for a walkthrough that types in an iframe and opens a receipt tab
+
+```json
+{ "tests": [{ "steps": [
+  { "goTo": "http://localhost:8092/shop.html" },
+  { "type": { "keys": "4242", "elementId": "card", "frame": "#checkout" } },
+  { "click": { "elementText": "Pay", "frame": "#checkout" } },
+  { "click": "View receipt" },
+  { "find": { "elementText": "Thanks for your order", "surface": { "browser": "chrome", "tab": { "url": "http://localhost:8092/receipt.html" } } } }
+] }] }
+```
+
+### Consequences
+
+- Good: embedded checkouts, sign-in widgets, and "open in new tab" flows can be recorded, picked, and inspected, and replay with the runner's existing `frame` and `surface`.
+- Good: an agent can see the same frames and tabs a person sees, through `tree`, `tabs`, and `tab`.
+- Bad: a frame whose element has no id, name, title, or stable `src` gets a CSS-path `frame`, which is fragile. The step's locator rating doesn't cover the `frame` itself.
+- Bad: following tabs adds a `getWindowHandles` call to each poll in the CLI.
+- Neutral: shadow DOM, drag, hover, and `<select>` changes stay unrecorded (ADR 01288).
+
+### Confirmation
+
+- Unit tests:
+  - frame-selector choice, in order, with each fallback
+  - `surface` emitted on a tab change and not on the steps after it
+  - `tabs` and `tab` replies and their errors
+  - `tree` nodes and `query` inside a frame
+- Recorder e2e tests on a fixture page with a same-origin iframe, a cross-origin iframe with a nested frame, and a `target="_blank"` link. The test records, saves, and replays the spec through the runner.
+- Feature fixtures in `test/core-artifacts/cli/`, `runOn`-gated like the existing `cli-inspect` ones: `--stdio` `tabs`, `tab`, `tree` into a frame, and a saved spec that replays.
+- Docs: `record-a-test.mdx` and the `inspect --stdio` help text cover frames, tabs, `tabs`, and `tab`. The agent-tools `doc-detective-inspect` skill learns `tabs`, `tab`, and `frame`.
+
+## Pros and Cons of the Options
+
+### A. Tabs and frames
+
+- Good: the steps match what the runner already replays.
+- Bad: the most work: the frame mapping, tab following, and two new `--stdio` ops.
+
+### B. Frames only
+
+- Good: half the change.
+- Bad: "open in new tab" docs still can't be recorded, and agents still can't see other tabs.
+
+### C. A new tab as a new test
+
+- Good: no `surface` on steps.
+- Bad: one task split across tests, with order lost between them, and no runner support for continuing a session across tests.
