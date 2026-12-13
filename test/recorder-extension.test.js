@@ -115,6 +115,15 @@ describe("recorder extension build", function () {
     assert.deepEqual(await bg.send({ type: "dd-get" }), { tabId: null, events: [], pick: null });
   });
 
+  it("keeps a pick only from the tab it was asked of", async function () {
+    const bg = loadBackground({ tabMessage: async () => ({}) });
+    await bg.send({ type: "dd-pick", tabId: 5 });
+    await bg.send({ type: "dd-event", event: { type: "pick", element: { tag: "a" } } }, 9);
+    assert.equal((await bg.send({ type: "dd-get" })).pick, null);
+    await bg.send({ type: "dd-event", event: { type: "pick", element: { tag: "b" } } }, 5);
+    assert.deepEqual((await bg.send({ type: "dd-get" })).pick.element, { tag: "b" });
+  });
+
   it("keeps the last recording when Start fails", async function () {
     const bg = loadBackground({
       store: { tabId: null, events: [{ type: "click" }] },

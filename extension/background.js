@@ -29,8 +29,9 @@ chrome.runtime.onMessage.addListener((message, sender, reply) => {
         return { recordingThisTab: state.tabId !== null && state.tabId === sender.tab?.id };
       }
       case "dd-event":
+        // A pick counts only from the tab it was asked of.
         if (message.event.type === "pick")
-          await update((s) => ({ pick: { id: (s.pick?.id || 0) + 1, element: message.event.element } }));
+          await update((s) => (s.pickTab === sender.tab?.id ? { pick: { id: (s.pick?.id || 0) + 1, element: message.event.element } } : {}));
         // Check the owner against the state the append writes to: a Start for
         // another tab may have landed since this message arrived.
         else await update((s) => (s.tabId === sender.tab?.id ? { events: [...s.events, message.event] } : {}));
@@ -60,8 +61,9 @@ chrome.runtime.onMessage.addListener((message, sender, reply) => {
       case "dd-pick": {
         // Pick in the tab being recorded, or else the panel's active tab.
         await queue;
-        const state = await get();
-        await chrome.tabs.sendMessage(state.tabId ?? message.tabId, { type: "dd-pick" }).catch(() => {});
+        const pickTab = (await get()).tabId ?? message.tabId;
+        await update(() => ({ pickTab }));
+        await chrome.tabs.sendMessage(pickTab, { type: "dd-pick" }).catch(() => {});
         return;
       }
       case "dd-get":
