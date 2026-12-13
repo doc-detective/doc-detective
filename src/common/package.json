@@ -1,6 +1,6 @@
 {
   "name": "doc-detective-common",
-  "version": "5.16.0-recorder.2",
+  "version": "5.16.0",
   "description": "Shared components for Doc Detective projects.",
   "type": "module",
   "files": [
