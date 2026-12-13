@@ -1,3 +1,9 @@
+## [5.16.1](https://github.com/doc-detective/doc-detective/compare/v5.16.0...v5.16.1) (2026-12-13)
+
+### Bug Fixes
+
+* **inspect:** let Save test save an `--app` session in the Recorder window ([730a487](https://github.com/doc-detective/doc-detective/commit/730a487b0b607ab6966c96d7ca64d3cb30201236))
+
 ## [5.16.0](https://github.com/doc-detective/doc-detective/compare/v5.15.0...v5.16.0) (2026-12-13)
 
 ### Features
