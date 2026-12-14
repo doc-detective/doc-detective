@@ -8,6 +8,7 @@ Repo-wide guidance for AI agents. Package-specific rules live alongside the code
 - [test/AGENTS.md](test/AGENTS.md): testing environment gotchas, fixture concurrency, coverage ratchets, and the CI flake-triage playbook.
 - [docs/AGENTS.md](docs/AGENTS.md): docs-site authoring conventions (Fern, MDX, Vale) and the user-impact lens.
 - [docs/maintenance/](docs/maintenance/): maintainer operations. Merge gating, release recovery, branch promotion, lockfile regeneration.
+- [REVIEW.md](REVIEW.md): what reviewers flag, what they skip, and how findings are reported. Read it before opening a PR.
 - [docs/content-strategy/](docs/content-strategy/): audiences, personas, CUJs, and the information architecture that govern every documentation change. Consult it before writing docs (see ["Documentation content strategy"](#documentation-content-strategy-required)).
 
 ## Environment setup (required)

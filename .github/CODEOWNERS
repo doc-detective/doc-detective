@@ -1,0 +1,24 @@
+# High-blast-radius paths: a change here always needs a maintainer's review.
+# The `main` ruleset requires code-owner review, so these lines are what make
+# that rule bite. Phase 3 of docs/design/review-practices-plan.md widens this to
+# every path except the low-risk ones.
+
+# CI and release: a bad change skips gates or publishes a broken package.
+/.github/workflows/                 @hawkeyexl @jstjoe
+/.github/actions/                   @hawkeyexl @jstjoe
+/.github/CODEOWNERS                 @hawkeyexl @jstjoe
+/.releaserc.json                    @hawkeyexl @jstjoe
+/scripts/                           @hawkeyexl @jstjoe
+/package.json                       @hawkeyexl @jstjoe
+/src/common/package.json            @hawkeyexl @jstjoe
+
+# Installers and entry points: run on every user's machine.
+/bin/                               @hawkeyexl @jstjoe
+/src/runtime/                       @hawkeyexl @jstjoe
+
+# Public contract: what config files and specs validate against.
+/src/common/src/schemas/            @hawkeyexl @jstjoe
+
+# Telemetry: what leaves a user's machine.
+/src/core/telem.ts                  @hawkeyexl @jstjoe
+/src/core/telemLite.ts              @hawkeyexl @jstjoe

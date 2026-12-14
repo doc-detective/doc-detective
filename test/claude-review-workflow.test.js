@@ -68,6 +68,37 @@ describe("Claude PR review workflow", function () {
     assert.match(allowed, /claude\[bot\]/);
   });
 
+  describe("review prompt (review-practices Phase 1)", function () {
+    let prompt;
+    before(function () {
+      prompt = String(runClaude.with.prompt ?? "");
+    });
+
+    it("has no checks copied from another project", function () {
+      // The original prompt asked about Supabase RLS and checkSession, neither
+      // of which exists in this repo.
+      assert.doesNotMatch(prompt, /supabase|checkSession|return_to/i);
+    });
+
+    it("defers review rules to REVIEW.md and CLAUDE.md", function () {
+      assert.match(prompt, /REVIEW\.md/);
+      assert.match(prompt, /CLAUDE\.md/);
+    });
+
+    it("never submits an APPROVE review", function () {
+      // An agent's approval never stands in for a person's.
+      assert.doesNotMatch(prompt, /event\s*=\s*APPROVE/);
+      assert.match(prompt, /never submit `APPROVE`/i);
+    });
+
+    it("tags @Promptless only for Important findings", function () {
+      // Promptless answers an @Promptless tag with a fix push, which triggers
+      // the next review. Tagging it for nits or pre-existing bugs loops.
+      assert.match(prompt, /at least one \*\*Important\*\* finding[^.]*`@Promptless`/);
+      assert.match(prompt, /only \*\*Nit\*\* or \*\*Pre-existing\*\* findings[^.]*do not write `@Promptless`/);
+    });
+  });
+
   it("keeps tracking comments enabled", function () {
     // track_progress is what surfaces review progress on the PR. The fix
     // trims what that mode pulls in, rather than turning the mode off.
