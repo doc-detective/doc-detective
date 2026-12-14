@@ -1,0 +1,54 @@
+{
+  "openapi": "3.0.3",
+  "info": { "title": "Widget echo API (ADR 01292 fixture)", "version": "0.0.1" },
+  "servers": [{ "url": "http://localhost:8093" }],
+  "paths": {
+    "/api/widgets": {
+      "post": {
+        "operationId": "createWidget",
+        "requestBody": {
+          "content": { "application/json": { "schema": { "$ref": "./schemas.json#/Widget" } } }
+        },
+        "responses": {
+          "200": {
+            "description": "The echoed widget.",
+            "content": { "application/json": { "schema": { "$ref": "./schemas.json#/Widget" } } }
+          }
+        }
+      }
+    },
+    "/api/strict-widgets": {
+      "post": {
+        "operationId": "createWidgetStrict",
+        "responses": {
+          "200": {
+            "description": "A stored widget, with an `id` the echo API doesn't send.",
+            "content": { "application/json": { "schema": { "$ref": "./schemas.json#/StoredWidget" } } }
+          }
+        }
+      }
+    },
+    "/api/widget-defaults": {
+      "get": {
+        "operationId": "getWidgetDefaults",
+        "responses": {
+          "200": {
+            "description": "A widget. Each field has a schema `default`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["count", "label"],
+                  "properties": {
+                    "count": { "type": "integer", "default": 7 },
+                    "label": { "type": "string", "default": "widget" }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

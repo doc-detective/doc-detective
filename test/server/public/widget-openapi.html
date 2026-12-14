@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Widget OpenAPI fixtures</title>
+    <!-- ADR 01292. The descriptions are on this page's origin (8092), under
+         widget-openapi/, and $ref a second file there; every API call goes to
+         the 8093 echo API. test/core-artifacts/widget/widget-openapi.spec.json
+         drives each embed by id. -->
+    <script type="module" src="/widget/doc-detective-widget.js"></script>
+  </head>
+  <body>
+    <h1>Widget OpenAPI fixtures</h1>
+
+    <h2>An operationId from the openapi attribute</h2>
+    <doc-detective-run id="w-attr" openapi="widget-openapi/echo.openapi.json" confirm-writes="false">
+      <script type="application/json">
+        {
+          "tests": [
+            {
+              "steps": [
+                {
+                  "httpRequest": {
+                    "openApi": { "operationId": "createWidget" },
+                    "request": { "body": { "name": "bolt", "count": 2 } },
+                    "response": { "body": { "name": "bolt" } }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      </script>
+    </doc-detective-run>
+
+    <h2>The spec's openApi, with the string shorthand and by name</h2>
+    <doc-detective-run id="w-spec" confirm-writes="false">
+      <script type="application/json">
+        {
+          "openApi": [{ "name": "echo", "descriptionPath": "/widget-openapi/echo.openapi.json" }],
+          "tests": [
+            {
+              "steps": [
+                {
+                  "httpRequest": {
+                    "openApi": "createWidget",
+                    "request": { "body": { "name": "nut", "count": 3 } }
+                  }
+                },
+                {
+                  "httpRequest": {
+                    "openApi": { "name": "echo", "operationId": "createWidget" },
+                    "request": { "body": { "name": "washer", "count": 4 } },
+                    "response": { "body": { "count": 4 } }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      </script>
+    </doc-detective-run>
+
+    <h2>A mock response from schema defaults</h2>
+    <doc-detective-run id="w-mock">
+      <script type="application/json">
+        {
+          "tests": [
+            {
+              "steps": [
+                {
+                  "httpRequest": {
+                    "openApi": {
+                      "descriptionPath": "/widget-openapi/echo.openapi.json",
+                      "operationId": "getWidgetDefaults",
+                      "mockResponse": true
+                    },
+                    "response": {
+                      "schema": {
+                        "type": "object",
+                        "required": ["count", "label"],
+                        "properties": { "count": { "const": 7 }, "label": { "const": "widget" } }
+                      }
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      </script>
+    </doc-detective-run>
+
+    <h2>A response that doesn't match the OpenAPI schema</h2>
+    <doc-detective-run id="w-schema-fail" openapi="widget-openapi/echo.openapi.json" confirm-writes="false">
+      <script type="application/json">
+        {
+          "tests": [
+            {
+              "steps": [
+                {
+                  "httpRequest": {
+                    "openApi": { "operationId": "createWidgetStrict" },
+                    "request": { "body": { "name": "bolt" } }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      </script>
+    </doc-detective-run>
+
+    <h2>A description that isn't there</h2>
+    <doc-detective-run id="w-unreachable" openapi="widget-openapi/missing.openapi.json" confirm-writes="false">
+      <script type="application/json">
+        {
+          "tests": [
+            {
+              "steps": [
+                {
+                  "httpRequest": {
+                    "openApi": { "operationId": "createWidget" },
+                    "request": { "body": { "name": "bolt", "count": 2 } }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      </script>
+    </doc-detective-run>
+  </body>
+</html>

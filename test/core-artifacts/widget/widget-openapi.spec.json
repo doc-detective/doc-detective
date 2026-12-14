@@ -1,0 +1,226 @@
+{
+  "specId": "widget-openapi",
+  "description": "OpenAPI-backed httpRequest steps in the <doc-detective-run> widget (ADR 01292). Each test drives one embed on test/server/public/widget-openapi.html (8092). The descriptions are served from 8092 and $ref a second file; the API calls go to the 8093 echo API. Needs the widget build in dist/widget.",
+  "runOn": [
+    {
+      "platforms": [
+        "windows",
+        "mac",
+        "linux"
+      ],
+      "browsers": [
+        {
+          "name": "chrome",
+          "headless": true
+        },
+        {
+          "name": "firefox",
+          "headless": true
+        }
+      ]
+    }
+  ],
+  "tests": [
+    {
+      "testId": "widget-openapi-attribute",
+      "description": "An operationId resolves against the description the openapi attribute adds; its remote $ref schemas validate the request and the response.",
+      "steps": [
+        {
+          "goTo": "http://localhost:8092/widget-openapi.html"
+        },
+        {
+          "description": "The w-attr element upgrades and waits for the reader.",
+          "find": {
+            "selector": "#w-attr[status=\"idle\"]",
+            "timeout": 15000
+          }
+        },
+        {
+          "description": "Start the w-attr run.",
+          "click": {
+            "selector": ">>>#w-attr button.dd-run"
+          }
+        },
+        {
+          "description": "w-attr ends PASS.",
+          "find": {
+            "selector": "#w-attr[status=\"PASS\"]",
+            "timeout": 30000
+          }
+        },
+        {
+          "description": "Step results: PASS.",
+          "runBrowserScript": {
+            "script": "return [...document.querySelector('#w-attr').shadowRoot.querySelectorAll('.dd-step')].map((r) => r.getAttribute('data-result')).join(',')",
+            "output": "/^PASS$/"
+          }
+        },
+        {
+          "description": "Both OpenAPI schema checks ran.",
+          "runBrowserScript": {
+            "script": "return document.querySelector('#w-attr').shadowRoot.querySelector('.dd-step .dd-desc').textContent",
+            "output": "/Request body matched the OpenAPI schema\\..*Response data matched the OpenAPI schema\\./"
+          }
+        }
+      ]
+    },
+    {
+      "testId": "widget-openapi-spec-level",
+      "description": "The spec's openApi array, with the string shorthand and with the definition's name.",
+      "steps": [
+        {
+          "goTo": "http://localhost:8092/widget-openapi.html"
+        },
+        {
+          "description": "The w-spec element upgrades and waits for the reader.",
+          "find": {
+            "selector": "#w-spec[status=\"idle\"]",
+            "timeout": 15000
+          }
+        },
+        {
+          "description": "Start the w-spec run.",
+          "click": {
+            "selector": ">>>#w-spec button.dd-run"
+          }
+        },
+        {
+          "description": "w-spec ends PASS.",
+          "find": {
+            "selector": "#w-spec[status=\"PASS\"]",
+            "timeout": 30000
+          }
+        },
+        {
+          "description": "Step results: PASS,PASS.",
+          "runBrowserScript": {
+            "script": "return [...document.querySelector('#w-spec').shadowRoot.querySelectorAll('.dd-step')].map((r) => r.getAttribute('data-result')).join(',')",
+            "output": "/^PASS,PASS$/"
+          }
+        }
+      ]
+    },
+    {
+      "testId": "widget-openapi-mock-defaults",
+      "description": "mockResponse builds the response from the schema defaults, with no request.",
+      "steps": [
+        {
+          "goTo": "http://localhost:8092/widget-openapi.html"
+        },
+        {
+          "description": "The w-mock element upgrades and waits for the reader.",
+          "find": {
+            "selector": "#w-mock[status=\"idle\"]",
+            "timeout": 15000
+          }
+        },
+        {
+          "description": "Start the w-mock run.",
+          "click": {
+            "selector": ">>>#w-mock button.dd-run"
+          }
+        },
+        {
+          "description": "w-mock ends PASS.",
+          "find": {
+            "selector": "#w-mock[status=\"PASS\"]",
+            "timeout": 30000
+          }
+        },
+        {
+          "description": "Step results: PASS.",
+          "runBrowserScript": {
+            "script": "return [...document.querySelector('#w-mock').shadowRoot.querySelectorAll('.dd-step')].map((r) => r.getAttribute('data-result')).join(',')",
+            "output": "/^PASS$/"
+          }
+        }
+      ]
+    },
+    {
+      "testId": "widget-openapi-schema-fail",
+      "description": "A response that doesn't match the OpenAPI response schema FAILs the step. The fixture itself passes.",
+      "steps": [
+        {
+          "goTo": "http://localhost:8092/widget-openapi.html"
+        },
+        {
+          "description": "The w-schema-fail element upgrades and waits for the reader.",
+          "find": {
+            "selector": "#w-schema-fail[status=\"idle\"]",
+            "timeout": 15000
+          }
+        },
+        {
+          "description": "Start the w-schema-fail run.",
+          "click": {
+            "selector": ">>>#w-schema-fail button.dd-run"
+          }
+        },
+        {
+          "description": "w-schema-fail ends FAIL.",
+          "find": {
+            "selector": "#w-schema-fail[status=\"FAIL\"]",
+            "timeout": 30000
+          }
+        },
+        {
+          "description": "Step results: FAIL.",
+          "runBrowserScript": {
+            "script": "return [...document.querySelector('#w-schema-fail').shadowRoot.querySelectorAll('.dd-step')].map((r) => r.getAttribute('data-result')).join(',')",
+            "output": "/^FAIL$/"
+          }
+        },
+        {
+          "description": "The step says the response didn't match the schema.",
+          "runBrowserScript": {
+            "script": "return document.querySelector('#w-schema-fail').shadowRoot.querySelector('.dd-step .dd-desc').textContent",
+            "output": "/didn't match the OpenAPI schema/"
+          }
+        }
+      ]
+    },
+    {
+      "testId": "widget-openapi-unreachable",
+      "description": "A description that doesn't load is left out, so the step FAILs: no definition has the operation. The fixture itself passes.",
+      "steps": [
+        {
+          "goTo": "http://localhost:8092/widget-openapi.html"
+        },
+        {
+          "description": "The w-unreachable element upgrades and waits for the reader.",
+          "find": {
+            "selector": "#w-unreachable[status=\"idle\"]",
+            "timeout": 15000
+          }
+        },
+        {
+          "description": "Start the w-unreachable run.",
+          "click": {
+            "selector": ">>>#w-unreachable button.dd-run"
+          }
+        },
+        {
+          "description": "w-unreachable ends FAIL.",
+          "find": {
+            "selector": "#w-unreachable[status=\"FAIL\"]",
+            "timeout": 30000
+          }
+        },
+        {
+          "description": "Step results: FAIL.",
+          "runBrowserScript": {
+            "script": "return [...document.querySelector('#w-unreachable').shadowRoot.querySelectorAll('.dd-step')].map((r) => r.getAttribute('data-result')).join(',')",
+            "output": "/^FAIL$/"
+          }
+        },
+        {
+          "description": "The step says no definition was found.",
+          "runBrowserScript": {
+            "script": "return document.querySelector('#w-unreachable').shadowRoot.querySelector('.dd-step .dd-desc').textContent",
+            "output": "/^OpenAPI definition not found\\.$/"
+          }
+        }
+      ]
+    }
+  ]
+}
