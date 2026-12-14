@@ -56,6 +56,10 @@ realities around them.
   bot. Everything else is Low or Medium, and the bot's approval is enough. Every tier needs `all-checks`,
   which fails if any check on the head commit failed, not just a required one. That makes `vale` a blocker too. After re-running a failed
   check, re-run `all-checks` too.
+- **Merge queue** ([ADR 01293](../../adrs/01293-merge-queue.md)). Once the queue is on, `gh pr merge <n> --merge`
+  adds an approved PR to the queue instead of merging it. The queue runs `lint`, the Ubuntu test shards, and
+  `all-checks` on the merged result, then merges. Fixtures don't re-run there. `--admin` still merges
+  directly and skips the queue.
 - **What counts as approval.** An `APPROVED` review from the Claude review bot (`claude[bot]`, the "Claude
   PR Review - Auto" workflow) on the PR's current head. It approves only a maintainer's PR with no open
   **Important** finding, and never submits `CHANGES_REQUESTED`. A step in the workflow dismisses any bot

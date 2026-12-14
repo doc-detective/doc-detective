@@ -13,6 +13,9 @@ name: All checks
 on:
   pull_request:
     types: [opened, reopened, synchronize, ready_for_review]
+  # Required, so it must report on the queue's commit too (ADR 01293). There it
+  # waits only for what runs in the queue.
+  merge_group:
 
 permissions:
   checks: read
@@ -21,7 +24,7 @@ permissions:
 
 # A newer push makes this run moot.
 concurrency:
-  group: all-checks-${{ github.event.pull_request.number }}
+  group: all-checks-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -36,4 +39,4 @@ jobs:
       - name: Wait for every other check to pass
         env:
           GH_TOKEN: ${{ github.token }}
-        run: node scripts/all-checks.cjs "${{ github.repository }}" "${{ github.event.pull_request.head.sha }}"
+        run: node scripts/all-checks.cjs "${{ github.repository }}" "${{ github.event.pull_request.head.sha || github.event.merge_group.head_sha }}"
