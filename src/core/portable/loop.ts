@@ -282,8 +282,12 @@ async function runStepLoop(steps: any[], hooks: StepLoopHooks): Promise<{ stoppe
     // its FAIL still counts in the rollup.
     if (decision.action === "stop" && !step._fromAfter) {
       stopped = true;
-      stopReason =
-        report.result === "FAIL" ? "Skipped: a prior step failed." : "Skipped: a prior step stopped execution (routing).";
+      // An abort that ended a retry is the cause, whatever the result.
+      stopReason = hooks.aborted?.()
+        ? "Skipped: the run was stopped."
+        : report.result === "FAIL"
+          ? "Skipped: a prior step failed."
+          : "Skipped: a prior step stopped execution (routing).";
       i++;
     } else if (decision.action === "goToStep") {
       const target = indexByStepId.get(decision.stepId);

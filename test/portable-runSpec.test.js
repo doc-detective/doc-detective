@@ -260,6 +260,31 @@ describe("runSpec (portable)", function () {
     assert.equal(report.tests[0].steps[0].result, "FAIL");
   });
 
+  it("names the abort, not routing, as why later steps skip after a stopped retry", async function () {
+    const controller = new AbortController();
+    const host = fakeHost(() => {
+      controller.abort();
+      return ok({});
+    });
+    const report = await runSpec(
+      {
+        tests: [
+          {
+            steps: [
+              { httpRequest: "https://api.test/a", onPass: [{ retry: { limit: 3, delay: 20 } }] },
+              { httpRequest: "https://api.test/b" },
+            ],
+          },
+        ],
+      },
+      { host, signal: controller.signal }
+    );
+    const [first, second] = report.tests[0].steps;
+    assert.equal(first.result, "PASS");
+    assert.equal(second.result, "SKIPPED");
+    assert.equal(second.resultDescription, "Skipped: the run was stopped.");
+  });
+
   it("loads OpenAPI descriptions into its own entries, not the caller's config", async function () {
     const loads = [];
     const host = {
