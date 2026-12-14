@@ -93,6 +93,25 @@ The element takes these attributes:
 | `title` | Heading the widget shows above the procedure. |
 | `confirm-writes` | Set to `"false"` to run write requests without asking the reader first. By default the widget asks. |
 
+## OpenAPI operations
+
+A step can name an operation from your OpenAPI description instead of spelling out the request, as in the CLI. The widget fetches the description, finds the operation, and checks the request and response against its schemas. To learn how OpenAPI steps work, see [Test HTTP and APIs](/docs/test-docs/http-and-api).
+
+Give the widget a description in any of these ways:
+
+- **The `openapi` attribute.** It adds a description for the whole embed, under the name `openapi`. A relative URL resolves against the page.
+
+  ```html
+  <doc-detective-run src="/specs/orders.spec.json" openapi="https://api.example.com/openapi.json"></doc-detective-run>
+  ```
+
+- **The spec's or a test's `openApi` array.** The widget reads these just as the CLI does. A test's entry replaces a spec's entry with the same `name`.
+- **A step's `openApi.descriptionPath`.** It names the description for that step alone.
+
+A relative `descriptionPath` resolves against the spec's `src` URL, or against the page for an inline spec. The widget fetches the description, and every file its `$ref`s point to, without the reader's cookies. JSON and YAML both work. The server that hosts them must allow your docs origin, the same as your API. A description on your docs site needs no extra setup.
+
+If a description in the attribute or an `openApi` array doesn't load, the widget leaves it out, as the CLI does. A step that needs it fails, for example with `OpenAPI definition not found.` If a step's own `descriptionPath` doesn't load, the run stops. The widget shows the reason, such as `the server returned 404 Not Found`.
+
 ## What readers see
 
 - **Inputs.** The widget shows a field for each variable the spec uses, such as `$API_KEY` and `$ORDER_ID` above, unless a step sets it through `variables`. `$CUSTOMER_ID` gets no field, because the first step sets it.
@@ -147,7 +166,7 @@ This test polls a job until it's ready, then gets the result once the job report
 - **Your API must allow your docs origin.** The browser blocks the request otherwise, and the widget can't tell a blocked request from an unreachable server. See [Make your API widget-ready](/docs/test-docs/widget-ready-api).
 - **Response headers must be exposed.** A response-header assertion sees only the headers your API lists in `Access-Control-Expose-Headers`.
 - **Some request headers can't be set.** Browsers don't let a page set headers such as `Cookie`, `Host`, or `User-Agent`.
-- **No files or OpenAPI descriptions from disk.** `httpRequest` steps that save a response to `path` or load an OpenAPI description from a file don't work the same way as in the CLI. Steps that need an OpenAPI description are `SKIPPED`.
+- **No files or OpenAPI descriptions from disk.** `httpRequest` steps that save a response to `path` don't work the same way as in the CLI. OpenAPI descriptions load from URLs only, as described in [OpenAPI operations](#openapi-operations).
 
 ## Next steps
 
