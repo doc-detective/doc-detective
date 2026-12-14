@@ -386,6 +386,21 @@ describe("recorder eventsToSteps", function () {
       ]);
     });
 
+    it("counts blank tabs the page opened, and not blank tabs the user opened, in a later tab's `index`", function () {
+      const at = (event, ms) => ({ ...event, at: ms });
+      const blank = (opens, tab, ms) => [at({ ...click({ elementText: opens }), navigates: false }, ms), t(at(nav("about:blank"), ms + 50), tab)];
+      const typed = (tab) => t(at({ ...nav("http://c/"), direct: true }, 5000), tab);
+      // Clicks open blank tabs A and B; only B gets an address-bar visit. Replay has A open too.
+      assert.deepEqual(eventsToSteps([at(nav("http://a/"), 0), ...blank("A", 1, 100), ...blank("B", 2, 200), typed(2)]).at(-1), {
+        goTo: { url: "http://c/", surface: chrome(2) },
+      });
+      // A blank tab the user opened has no step that opens it on replay.
+      const user = t(at({ ...nav("about:blank"), newTab: true }, 100), 1);
+      assert.deepEqual(eventsToSteps([at(nav("http://a/"), 0), user, ...blank("B", 2, 200), typed(2)]).at(-1), {
+        goTo: { url: "http://c/", surface: chrome(1) },
+      });
+    });
+
     it("ties a click's navigation to its own tab, when another tab navigates on its own first", function () {
       const at = (event, ms) => ({ ...event, at: ms });
       assert.deepEqual(

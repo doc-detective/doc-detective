@@ -10,7 +10,8 @@ export type Locator = Record<string, string>;
 export type RecorderEvent = (
   // `direct`: the page wasn't opened from another page (address bar, reload,
   // back/forward), so no recorded click or key caused it. `newTab`: the first
-  // page of a tab the user opened, not one a recorded click or script opened.
+  // page of a tab the user opened, not one a recorded click or script opened, and
+  // that tab's blank page before it.
   | { type: "navigate"; url: string; direct?: boolean; newTab?: boolean }
   | { type: "click"; locator: Locator }
   // `before`: how many characters the field held before this edit. `field`:
@@ -103,7 +104,8 @@ export function eventsToSteps(events: RecorderEvent[]): any[] {
   const tabOf = new Map<any, { tab: number; index: number; url?: string; urls?: Record<number, string> }>();
   const tabUrl: Record<number, string> = {};
   // Tabs replay has open: the first, and each one a step opens (its first page load follows a
-  // recorded click or script, or a `goTo` with `newTab`). A blank tab that never loads a page isn't one.
+  // recorded click or script, or a `goTo` with `newTab`). A blank tab the page opened is one, since
+  // replay's same step opens it. A blank tab the user opened (`newTab`) that never loads a page isn't.
   const open: number[] = [0];
   let current: { tab: number; url?: string } = { tab: 0 };
   const push = (step: any) =>
@@ -142,10 +144,11 @@ export function eventsToSteps(events: RecorderEvent[]): any[] {
       // A tab's blank first page is no step: note when it showed, to tell the opening action's
       // own load from one the user starts later from the address bar.
       if (!(current.tab in blankAt)) blankAt[current.tab] = event.at;
+      if (!event.newTab && !open.includes(current.tab)) open.push(current.tab);
     } else if (event.type === "navigate") {
       const opening = current.tab > 0 && current.url === undefined;
       tabUrl[current.tab] = event.url;
-      if (opening) open.push(current.tab);
+      if (opening && !open.includes(current.tab)) open.push(current.tab);
       // A tab the user opened replays as a `goTo` that opens a new tab.
       if (opening && event.newTab) {
         push({ goTo: { url: event.url, newTab: true } });

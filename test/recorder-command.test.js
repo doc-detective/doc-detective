@@ -991,11 +991,14 @@ describe("inspect command", function () {
             runner.bidi.created("tab2", null);
             runner.open.add("tab2");
             await tick();
+            // Its blank page is the user's too: no step opens it on replay.
+            runner.bidi.send("tab2", nav("about:blank"));
             runner.bidi.send("tab2", nav("http://b/"));
             runner.bidi.send("tab2", clickOn("Print"));
             runner.bidi.created("tab3", "page");
             runner.open.add("tab3");
             await tick();
+            runner.bidi.send("tab3", nav("about:blank"));
             runner.bidi.send("tab3", nav("http://c/"));
             // A later page in the user's tab is no new tab.
             runner.bidi.send("tab2", nav("http://b/2"));
@@ -1004,8 +1007,10 @@ describe("inspect command", function () {
         });
         assert.equal(await runRecording({ url: "http://a/", output: path.join(dir, "o.json") }, d), 0);
         assert.deepEqual(editor.events, [
+          { ...nav("about:blank"), tab: 1, newTab: true },
           { ...nav("http://b/"), tab: 1, newTab: true },
           { ...clickOn("Print"), tab: 1 },
+          { ...nav("about:blank"), tab: 2 },
           { ...nav("http://c/"), tab: 2 },
           { ...nav("http://b/2"), tab: 1 },
         ]);

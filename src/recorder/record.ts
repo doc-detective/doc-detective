@@ -302,8 +302,11 @@ async function recordPage(args: RecordArgv, output: string, deps: RecordDeps, op
     const stamp = (events: any[], context?: string) => {
       const index = context ? tabs.indexOf(context) : 0;
       if (index > 0) for (const event of events) event.tab = index;
-      // A new tab's blank page is no step (`take`), so the mark goes on its first real page.
-      const first = index > 0 && userOpened.has(context!) ? events.find((e) => e?.type === "navigate" && !/^about:/.test(e.url)) : undefined;
+      // A new tab's blank page is no step, so the mark goes on its first real page. Its blank page
+      // gets it too: no step opens the tab on replay, so it has no place in later `index` values.
+      const user = index > 0 && userOpened.has(context!);
+      if (user) for (const e of events) if (e?.type === "navigate" && /^about:/.test(e.url)) e.newTab = true;
+      const first = user ? events.find((e) => e?.type === "navigate" && !/^about:/.test(e.url)) : undefined;
       if (first) {
         first.newTab = true;
         userOpened.delete(context!);
