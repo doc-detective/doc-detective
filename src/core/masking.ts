@@ -12,7 +12,9 @@
 
 import { getHost } from "./portable/host.js";
 
-const SECRET_NAME =/TOKEN|SECRET|PASSWORD|API_KEY|PRIVATE_KEY|CREDENTIAL/i;
+// Narrower than the widget's SECRET_WORDS (src/widget/helpers.ts), which only
+// picks password fields; this one decides which exports CLI output masks.
+const SECRET_NAME = /TOKEN|SECRET|PASSWORD|API_KEY|PRIVATE_KEY|CREDENTIAL/i;
 const MIN_LENGTH = 4;
 // In UTF-8 bytes. Shorter base64 needles would match inside unrelated image data.
 const MIN_BASE64_LENGTH = 7;
