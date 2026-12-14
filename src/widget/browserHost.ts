@@ -55,7 +55,9 @@ export function createBrowserHost({
     env,
     async http(req: HttpRequestConfig): Promise<HttpResponse> {
       const headers: Record<string, string> = { ...req.headers };
-      let body = req.data;
+      const method = (req.method ?? "GET").toUpperCase();
+      // fetch() throws on a body with GET or HEAD; axios's browser adapter drops it.
+      let body = method === "GET" || method === "HEAD" ? undefined : req.data;
       if (body !== undefined && body !== null && typeof body === "object") {
         body = JSON.stringify(body);
         if (!Object.keys(headers).some((key) => key.toLowerCase() === "content-type")) headers["content-type"] = "application/json";
@@ -63,7 +65,7 @@ export function createBrowserHost({
       let res: Response;
       try {
         res = await fetch(withParams(req.url, req.params), {
-          method: (req.method ?? "GET").toUpperCase(),
+          method,
           headers,
           body,
           credentials: "omit",

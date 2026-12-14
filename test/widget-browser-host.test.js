@@ -52,6 +52,19 @@ describe("widget browser host", function () {
     assert.equal(calls[1].init.headers["content-type"], undefined);
   });
 
+  it("sends no body or JSON content type on GET and HEAD, as axios's browser adapter does", async function () {
+    // fetch() throws on a GET with a body, and the normalized step always
+    // carries `body: {}`; a content type would also force a CORS preflight.
+    const { fetch, calls } = fakeFetch();
+    const host = createBrowserHost({ fetch });
+    await host.http({ url: "http://x/", method: "get", data: {} });
+    await host.http({ url: "http://x/", method: "HEAD", data: { a: 1 } });
+    for (const call of calls) {
+      assert.equal(call.init.body, undefined);
+      assert.equal(call.init.headers["content-type"], undefined);
+    }
+  });
+
   it("parses a JSON response, else returns the text, with lower-cased header keys", async function () {
     let body = '{"ok":true}';
     const { fetch } = fakeFetch(() => new Response(body, { status: 201, statusText: "Created", headers: { "X-Thing": "y" } }));
