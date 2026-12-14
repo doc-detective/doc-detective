@@ -320,10 +320,13 @@ export class DocDetectiveRun extends Base {
     const confirm = this.getAttribute("confirm-writes") !== "false";
     let runner: typeof import("./runner.js");
     let writes: Array<{ method: string; url: string }> = [];
+    // One snapshot of the inputs, taken before anything awaits, so the run
+    // sends exactly what the confirmation showed.
+    const inputs: Record<string, string> = Object.fromEntries(this.#inputs.map((input) => [input.name, input.value]));
     try {
       runner = await import("./runner.js");
       // Secret inputs stay as `$NAME`, so the prompt never shows them.
-      const shown = Object.fromEntries(this.#inputs.filter((input) => !isSecretName(input.name)).map((input) => [input.name, input.value]));
+      const shown = Object.fromEntries(Object.entries(inputs).filter(([name]) => !isSecretName(name)));
       if (confirm) writes = writeSteps(this.#spec, await this.#methodOf(runner, config, baseUrl), shown);
     } catch (err: any) {
       this.#fail(because("Couldn't finish the run", err));
@@ -342,7 +345,7 @@ export class DocDetectiveRun extends Base {
       row.dataset.result = "";
     }
     try {
-      const env = Object.fromEntries(this.#inputs.map((input) => [input.name, input.value]));
+      const env: Record<string, string | undefined> = { ...inputs };
       this.#runEnv = env;
       const report = await runner.runSpec(this.#spec, { host: runner.createBrowserHost({ env, baseUrl }), config, onEvent: (event) => this.#onEvent(event) });
       const counts = report.tests.flatMap((t) => t.steps).reduce((acc: Record<string, number>, s) => ({ ...acc, [s.result]: (acc[s.result] ?? 0) + 1 }), {});
