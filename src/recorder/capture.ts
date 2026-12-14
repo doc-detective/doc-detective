@@ -383,9 +383,11 @@ export function installRecorder(emit?: (event: any) => void, checked = false): v
     }
     if (e.key === "Enter") lastActivation = Date.now();
     // Outside a text field, replay presses the key wherever focus is: a
-    // located `type` step would click the element first.
+    // located `type` step would click the element first. Inside an iframe, the
+    // step needs a locator to carry its `frame`, so the focused element goes with it.
     const target: any = e.target instanceof Element ? e.target : null;
-    const event: any = isTextField(target) ? { type: "key", key: e.key, ...locate(target) } : { type: "key", key: e.key };
+    const event: any =
+      isTextField(target) || (framed && target) ? { type: "key", key: e.key, ...locate(target) } : { type: "key", key: e.key };
     // Enter submits a field's form, or activates a focused link or submit button.
     if (e.key === "Enter")
       event.navigates = !!target && (isTextField(target) ? submitsOnEnter(target) : navigates(target));

@@ -872,6 +872,28 @@ describe("recorder end to end", function () {
       assert.equal(result.summary.specs.pass, 1);
     });
 
+    it("records a key pressed inside an iframe with the focused element and its `frame`, and replays it", async function () {
+      const { runner, cleanup } = await getRunner({ headless: true });
+      const events = [];
+      try {
+        await start(runner, "/frames.html");
+        await inFrame(runner, "#checkout", async (frame) => {
+          await frame.execute(() => document.getElementById("pay").focus());
+          await runner.keys("Tab");
+        });
+        await drainUntil(runner, events, (e) => e.some((x) => x.type === "key"));
+      } finally {
+        await cleanup();
+      }
+      const spec = buildSpec(events, `${base}/frames.html`);
+      // Without a locator, `frame` has nothing to go with, and the key would land wherever replay has focus.
+      assert.deepEqual(spec.tests[0].steps, [{ goTo: `${base}/frames.html` }, { type: { keys: "$TAB$", elementId: "pay", frame: "#checkout" } }]);
+      const file = path.join(dir, "frame-key.spec.json");
+      fs.writeFileSync(file, JSON.stringify(spec));
+      const result = await runTests({ input: file, logLevel: "error", output: dir });
+      assert.equal(result.summary.specs.fail, 0, JSON.stringify(result.specs, null, 2));
+    });
+
     it("names each frame by id, then name, title, src, and CSS path", async function () {
       const { runner, cleanup } = await getRunner({ headless: true });
       const events = [];
