@@ -11,6 +11,7 @@ const STYLE = `
 h3 { margin: 0 0 8px; font-size: 1.05em; }
 form { display: grid; gap: 6px; margin-bottom: 8px; }
 label { display: grid; grid-template-columns: minmax(8em, max-content) 1fr; gap: 8px; align-items: center; font-family: var(--dd-mono, ui-monospace, monospace); font-size: .9em; }
+.dd-hint { grid-column: 2; font-family: var(--dd-font, system-ui, sans-serif); color: var(--dd-muted, #59636e); }
 input { font: inherit; padding: 4px 6px; border: 1px solid var(--dd-border, #d0d7de); border-radius: 4px; background: inherit; color: inherit; }
 button { font: inherit; cursor: pointer; border-radius: 6px; padding: 4px 12px; border: 1px solid var(--dd-accent, #0969da); background: transparent; color: var(--dd-accent, #0969da); }
 button.dd-run { background: var(--dd-accent, #0969da); color: var(--dd-accent-fg, #fff); }
@@ -49,6 +50,7 @@ export class DocDetectiveRun extends Base {
   #spec: any;
   #root!: ShadowRoot;
   #inputs: HTMLInputElement[] = [];
+  #fields: Array<{ name: string; description?: string; default?: any }> = [];
   #rows: HTMLLIElement[][] = [];
   #button!: HTMLButtonElement;
   #status!: HTMLParagraphElement;
@@ -83,7 +85,34 @@ export class DocDetectiveRun extends Base {
       if (!src || !/\.ya?ml(\?|#|$)/i.test(src)) throw err;
       this.#spec = (await import("yaml")).parse(text);
     }
+    if (this.#spec && typeof this.#spec === "object" && "arazzo" in this.#spec) await this.#fromArazzo(this.#spec, src);
     this.#render();
+  }
+
+  // An Arazzo document runs as the spec it translates to (ADR 01293): the
+  // `workflow` attribute picks one workflow (and what it dependsOn), and the
+  // workflow inputs become the form's fields.
+  async #fromArazzo(doc: any, src: string | null) {
+    const { arazzoToSpec, arazzoNeedsDescriptions } = await import("../core/portable/arazzo.js");
+    const base = new URL(src ?? "", location.href);
+    const absolute = (url: string) => new URL(url, base).href;
+    const workflowId = this.getAttribute("workflow") ?? undefined;
+    // An unknown workflow fails translation before anything loads.
+    if (workflowId && !doc.workflows?.some((wf: any) => wf.workflowId === workflowId)) arazzoToSpec(doc, { workflowId });
+    let descriptions: Record<string, any> | undefined;
+    if (arazzoNeedsDescriptions(doc)) {
+      const { createBrowserHost } = await import("./browserHost.js");
+      const openApi = createBrowserHost({ env: {} }).openApi;
+      if (!openApi) throw new Error("this page can't load the OpenAPI descriptions the Arazzo document needs.");
+      descriptions = {};
+      for (const s of doc.sourceDescriptions ?? []) {
+        if ((s.type ?? "openapi") === "openapi") descriptions[s.name] = await openApi.loadDescription(absolute(s.url));
+      }
+    }
+    const { spec, inputs } = arazzoToSpec(doc, { workflowId, descriptions });
+    for (const entry of spec.openApi ?? []) entry.descriptionPath = absolute(entry.descriptionPath);
+    this.#spec = spec;
+    this.#fields = inputs;
   }
 
   #render() {
@@ -94,10 +123,19 @@ export class DocDetectiveRun extends Base {
       event.preventDefault();
       this.run().catch(() => {});
     });
-    this.#inputs = collectVariables(spec).map((name) => {
+    const fields = [...this.#fields];
+    for (const name of collectVariables(spec)) if (!fields.some((f) => f.name === name)) fields.push({ name });
+    this.#inputs = fields.map(({ name, description, default: value }) => {
       const secret = isSecretName(name);
       const input = el("input", { className: "dd-input", name, type: secret ? "password" : "text", autocomplete: "off", spellcheck: false });
-      form.append(el("label", {}, name, input));
+      if (value !== undefined) input.value = String(value);
+      const label = el("label", {}, name, input);
+      if (description) {
+        const hint = el("span", { className: "dd-hint", id: `dd-hint-${name}`, textContent: description });
+        input.setAttribute("aria-describedby", hint.id);
+        label.append(hint);
+      }
+      form.append(label);
       return input;
     });
     this.#button = el("button", { className: "dd-run", type: "submit", textContent: "Run" });

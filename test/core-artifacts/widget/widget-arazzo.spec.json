@@ -1,0 +1,250 @@
+{
+  "specId": "widget-arazzo",
+  "description": "The <doc-detective-run> widget runs an Arazzo document (ADR 01293). Each test drives one embed on test/server/public/widget-arazzo.html (8092), which loads widget-arazzo/orders.arazzo.yaml; its operations call the 8093 API cross-origin. Needs the widget build in dist/widget, and a browser host that loads OpenAPI descriptions.",
+  "runOn": [
+    {
+      "platforms": [
+        "windows",
+        "mac",
+        "linux"
+      ],
+      "browsers": [
+        {
+          "name": "chrome",
+          "headless": true
+        },
+        {
+          "name": "firefox",
+          "headless": true
+        }
+      ]
+    }
+  ],
+  "tests": [
+    {
+      "testId": "widget-arazzo-inputs",
+      "description": "The workflow inputs become the form's fields, with a default prefilled and each description as a hint.",
+      "steps": [
+        {
+          "goTo": "http://localhost:8092/widget-arazzo.html"
+        },
+        {
+          "description": "The a-one element loads the Arazzo document and waits for the reader.",
+          "find": {
+            "selector": "#a-one[status=\"idle\"]",
+            "timeout": 15000
+          }
+        },
+        {
+          "description": "orderId and item get fields; the chained step output doesn't.",
+          "runBrowserScript": {
+            "script": "return [...document.querySelector('#a-one').shadowRoot.querySelectorAll('input.dd-input')].map((i) => `${i.name}=${i.value}`).join(',')",
+            "output": "/^orderId=ord-42,item=$/"
+          }
+        },
+        {
+          "description": "Each input's description is its hint.",
+          "runBrowserScript": {
+            "script": "const root = document.querySelector('#a-one').shadowRoot; return [...root.querySelectorAll('input.dd-input')].map((i) => root.getElementById(i.getAttribute('aria-describedby')).textContent).join('|')",
+            "output": "/^The id the new order gets\\.\\|What to order\\.$/"
+          }
+        }
+      ]
+    },
+    {
+      "testId": "widget-arazzo-workflow",
+      "description": "workflow=\"create-order\" runs that workflow only: the reader's input reaches the request, and the first step's output builds the second step's URL.",
+      "steps": [
+        {
+          "goTo": "http://localhost:8092/widget-arazzo.html"
+        },
+        {
+          "description": "The a-one element loads the Arazzo document and waits for the reader.",
+          "find": {
+            "selector": "#a-one[status=\"idle\"]",
+            "timeout": 15000
+          }
+        },
+        {
+          "description": "Two steps, none run yet.",
+          "runBrowserScript": {
+            "script": "return [...document.querySelector('#a-one').shadowRoot.querySelectorAll('.dd-step')].map((r) => r.getAttribute('data-result')).join(',')",
+            "output": "/^,$/"
+          }
+        },
+        {
+          "description": "Fill the item input.",
+          "type": {
+            "keys": "gadget",
+            "selector": ">>>#a-one input.dd-input[name=\"item\"]"
+          }
+        },
+        {
+          "description": "Start the a-one run.",
+          "click": {
+            "selector": ">>>#a-one button.dd-run"
+          }
+        },
+        {
+          "description": "a-one ends PASS.",
+          "find": {
+            "selector": "#a-one[status=\"PASS\"]",
+            "timeout": 30000
+          }
+        },
+        {
+          "description": "Both steps pass.",
+          "runBrowserScript": {
+            "script": "return [...document.querySelector('#a-one').shadowRoot.querySelectorAll('.dd-step')].map((r) => r.getAttribute('data-result')).join(',')",
+            "output": "/^PASS,PASS$/"
+          }
+        }
+      ]
+    },
+    {
+      "testId": "widget-arazzo-negative",
+      "description": "A successCriteria that expects a 404 passes on a 404.",
+      "steps": [
+        {
+          "goTo": "http://localhost:8092/widget-arazzo.html"
+        },
+        {
+          "description": "The a-negative element loads the Arazzo document and waits for the reader.",
+          "find": {
+            "selector": "#a-negative[status=\"idle\"]",
+            "timeout": 15000
+          }
+        },
+        {
+          "description": "Start the a-negative run.",
+          "click": {
+            "selector": ">>>#a-negative button.dd-run"
+          }
+        },
+        {
+          "description": "a-negative ends PASS.",
+          "find": {
+            "selector": "#a-negative[status=\"PASS\"]",
+            "timeout": 30000
+          }
+        },
+        {
+          "description": "The step passes.",
+          "runBrowserScript": {
+            "script": "return [...document.querySelector('#a-negative').shadowRoot.querySelectorAll('.dd-step')].map((r) => r.getAttribute('data-result')).join(',')",
+            "output": "/^PASS$/"
+          }
+        }
+      ]
+    },
+    {
+      "testId": "widget-arazzo-expected-fail",
+      "description": "A successCriteria the response doesn't meet fails the step. The fixture itself passes.",
+      "steps": [
+        {
+          "goTo": "http://localhost:8092/widget-arazzo.html"
+        },
+        {
+          "description": "The a-fail element loads the Arazzo document and waits for the reader.",
+          "find": {
+            "selector": "#a-fail[status=\"idle\"]",
+            "timeout": 15000
+          }
+        },
+        {
+          "description": "Start the a-fail run.",
+          "click": {
+            "selector": ">>>#a-fail button.dd-run"
+          }
+        },
+        {
+          "description": "a-fail ends FAIL.",
+          "find": {
+            "selector": "#a-fail[status=\"FAIL\"]",
+            "timeout": 30000
+          }
+        },
+        {
+          "description": "The step fails.",
+          "runBrowserScript": {
+            "script": "return [...document.querySelector('#a-fail').shadowRoot.querySelectorAll('.dd-step')].map((r) => r.getAttribute('data-result')).join(',')",
+            "output": "/^FAIL$/"
+          }
+        }
+      ]
+    },
+    {
+      "testId": "widget-arazzo-unknown-workflow",
+      "description": "A workflow attribute that names no workflow shows an error instead of a form.",
+      "steps": [
+        {
+          "goTo": "http://localhost:8092/widget-arazzo.html"
+        },
+        {
+          "description": "a-unknown shows the error.",
+          "find": {
+            "selector": "#a-unknown[status=\"error\"]",
+            "timeout": 15000
+          }
+        },
+        {
+          "description": "The error names the workflow.",
+          "runBrowserScript": {
+            "script": "return document.querySelector('#a-unknown').shadowRoot.querySelector('.dd-status').textContent",
+            "output": "/nope/"
+          }
+        }
+      ]
+    },
+    {
+      "testId": "widget-arazzo-all",
+      "description": "Without workflow, every workflow runs in order: create-order, missing-order, then wrong-status, which fails.",
+      "steps": [
+        {
+          "goTo": "http://localhost:8092/widget-arazzo.html"
+        },
+        {
+          "description": "The a-all element loads the Arazzo document and waits for the reader.",
+          "find": {
+            "selector": "#a-all[status=\"idle\"]",
+            "timeout": 15000
+          }
+        },
+        {
+          "description": "Four steps from three workflows.",
+          "runBrowserScript": {
+            "script": "return [...document.querySelector('#a-all').shadowRoot.querySelectorAll('.dd-step')].map((r) => r.getAttribute('data-result')).join(',')",
+            "output": "/^,,,$/"
+          }
+        },
+        {
+          "description": "Fill the item input.",
+          "type": {
+            "keys": "gadget",
+            "selector": ">>>#a-all input.dd-input[name=\"item\"]"
+          }
+        },
+        {
+          "description": "Start the a-all run.",
+          "click": {
+            "selector": ">>>#a-all button.dd-run"
+          }
+        },
+        {
+          "description": "a-all ends FAIL.",
+          "find": {
+            "selector": "#a-all[status=\"FAIL\"]",
+            "timeout": 30000
+          }
+        },
+        {
+          "description": "The first three pass; wrong-status fails.",
+          "runBrowserScript": {
+            "script": "return [...document.querySelector('#a-all').shadowRoot.querySelectorAll('.dd-step')].map((r) => r.getAttribute('data-result')).join(',')",
+            "output": "/^PASS,PASS,PASS,FAIL$/"
+          }
+        }
+      ]
+    }
+  ]
+}

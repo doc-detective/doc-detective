@@ -1,0 +1,70 @@
+# Served to the <doc-detective-run> Arazzo fixtures (ADR 01293). The page is on
+# 8092; every request goes to the 8093 echo server.
+arazzo: 1.0.0
+info:
+  title: Order workflows
+  version: 0.0.1
+sourceDescriptions:
+  - name: orders
+    url: ./orders.openapi.json
+    type: openapi
+workflows:
+  - workflowId: create-order
+    summary: Create an order, then read it back by the id the first step returned.
+    inputs:
+      type: object
+      properties:
+        orderId:
+          type: string
+          description: The id the new order gets.
+          default: ord-42
+        item:
+          type: string
+          description: What to order.
+    steps:
+      - stepId: create
+        operationId: createOrder
+        requestBody:
+          contentType: application/json
+          payload:
+            id: $inputs.orderId
+            item: $inputs.item
+            status: created
+        successCriteria:
+          - condition: $statusCode == 200
+          - condition: $response.body#/item == $inputs.item
+        outputs:
+          id: $response.body#/id
+      - stepId: fetch
+        operationId: getOrder
+        parameters:
+          - name: id
+            in: path
+            value: $steps.create.outputs.id
+        successCriteria:
+          - condition: $statusCode == 200
+          - context: $response.header.X-Echo-Path
+            condition: ^.api.orders.ord-42$
+            type: regex
+  - workflowId: missing-order
+    summary: A negative test. The expected 404 passes.
+    steps:
+      - stepId: missing
+        operationId: getStatus
+        parameters:
+          - name: code
+            in: path
+            value: "404"
+        successCriteria:
+          - condition: $statusCode == 404
+  - workflowId: wrong-status
+    summary: An expected failure. The criterion wants 200; the server answers 500.
+    steps:
+      - stepId: broken
+        operationId: getStatus
+        parameters:
+          - name: code
+            in: path
+            value: "500"
+        successCriteria:
+          - condition: $statusCode == 200

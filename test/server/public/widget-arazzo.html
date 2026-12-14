@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Widget Arazzo fixtures</title>
+    <!-- ADR 01293. Each embed loads widget-arazzo/orders.arazzo.yaml; the page
+         is on 8092 and the API on 8093. Driven by
+         test/core-artifacts/widget/widget-arazzo.spec.json. -->
+    <script type="module" src="/widget/doc-detective-widget.js"></script>
+  </head>
+  <body>
+    <h1>Widget Arazzo fixtures</h1>
+
+    <h2>One workflow, chosen by id</h2>
+    <doc-detective-run id="a-one" src="/widget-arazzo/orders.arazzo.yaml" workflow="create-order" confirm-writes="false"></doc-detective-run>
+
+    <h2>A negative test</h2>
+    <doc-detective-run id="a-negative" src="/widget-arazzo/orders.arazzo.yaml" workflow="missing-order"></doc-detective-run>
+
+    <h2>An expected failure</h2>
+    <doc-detective-run id="a-fail" src="/widget-arazzo/orders.arazzo.yaml" workflow="wrong-status"></doc-detective-run>
+
+    <h2>An unknown workflow</h2>
+    <doc-detective-run id="a-unknown" src="/widget-arazzo/orders.arazzo.yaml" workflow="nope"></doc-detective-run>
+
+    <h2>All workflows</h2>
+    <doc-detective-run id="a-all" src="/widget-arazzo/orders.arazzo.yaml" confirm-writes="false"></doc-detective-run>
+  </body>
+</html>
