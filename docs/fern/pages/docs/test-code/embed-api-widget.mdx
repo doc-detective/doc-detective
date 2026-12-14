@@ -180,6 +180,8 @@ The widget loads the OpenAPI descriptions the document lists in `sourceDescripti
 - **No `before` or `after` steps.** A test with `before` or `after` steps doesn't run in the widget. The widget shows an error that names the test instead.
 - **No `$$platform`.** A condition that reads `$$platform` is false in the widget, because a browser page has no platform to report.
 - **Your API must allow your docs origin.** The browser blocks the request otherwise, and the widget can't tell a blocked request from an unreachable server. See [Make your API widget-ready](/docs/test-docs/widget-ready-api).
+- **`checkLink` needs the same permission.** A `checkLink` step can read a page's status only when that site allows your docs origin. Most sites don't, so a `checkLink` to a typical web page fails in the widget even when the link works.
+- **One run at a time.** When a page has several widgets, a run waits until the run before it finishes.
 - **Response headers must be exposed.** A response-header assertion sees only the headers your API lists in `Access-Control-Expose-Headers`.
 - **Some request headers can't be set.** Browsers don't let a page set headers such as `Cookie`, `Host`, or `User-Agent`.
 - **No files or OpenAPI descriptions from disk.** `httpRequest` steps that save a response to `path` don't work the same way as in the CLI. OpenAPI descriptions load from URLs only, as described in [OpenAPI operations](#openapi-operations).

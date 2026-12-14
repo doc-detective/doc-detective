@@ -15,6 +15,8 @@ import type { ImplicitAssertionSpec } from "../../routing.js";
 
 export { checkLink };
 
+// Node host only. Most of these are forbidden headers that fetch() drops in a
+// browser, so a browser host sends none of them (see `checkLink` below).
 const DEFAULT_HEADERS: Record<string, string> = {
   "User-Agent":
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
