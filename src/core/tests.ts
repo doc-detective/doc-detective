@@ -3,6 +3,7 @@ import { noteContextDone } from "./progress.js";
 import { maskDeep } from "./masking.js";
 import { getHost } from "./portable/host.js";
 import { prepareStep, finishStep, PORTABLE_REGISTRY, useEffectiveStep } from "./portable/pipeline.js";
+import { runStepLoop, prepareSteps, visitStamper, scopeGuardPasses, scopeGuardWarning } from "./portable/loop.js";
 import { envFlag } from "../envFlag.js";
 import { diag } from "../cliOutput.js";
 import { createInterruptHandler } from "./signals.js";
@@ -228,18 +229,14 @@ import {
   APPIUM_WATCHDOG_IMPORT,
 } from "./appiumReuse.js";
 import type { Server as AppiumServer } from "./appiumReuse.js";
-import { contentHash } from "../common/src/textUtils.js";
 import { resolveExpression } from "./expressions.js";
 import {
   evaluateGuard,
-  guardReferencesSteps,
   guardReferencesEnv,
-  resolveStepRouting,
   resolveTestRouting,
-  computeRetryDelay,
   buildConditionContext,
 } from "./routing.js";
-import type { RoutingDecision, StepRoutingStatus } from "./routing.js";
+import type { StepRoutingStatus } from "./routing.js";
 import {
   getEnvironment,
   getAvailableApps,
@@ -1911,18 +1908,13 @@ async function runSpecs({ resolvedTests, sharded: presharded }: { resolvedTests:
     // `if` is byte-identical (no evaluation, `specGuardSkip` stays false).
     let specGuardSkip = false;
     if (spec.if) {
-      if (guardReferencesSteps(spec.if)) {
-        log(
-          config,
-          "warning",
-          `Spec '${spec.specId}': 'if' references '$$steps.*', which is not available at spec scope — the guard will always fail closed (the spec is always skipped). Use '$$steps.*' only in step-level 'if'.`
-        );
-      }
-      const guardPassed = await evaluateGuard(
-        spec.if,
-        buildConditionContext({ platform })
-      );
-      specGuardSkip = !guardPassed;
+      specGuardSkip = !(await scopeGuardPasses({
+        scope: "Spec",
+        id: spec.specId,
+        guard: spec.if,
+        platform,
+        warn: (message) => log(config, "warning", message),
+      }));
     }
     const specReport: any = {
       specId: spec.specId,
@@ -3893,23 +3885,14 @@ async function prepareTestPreflight({
   let testGuardSkip = false;
   let deferredGuard = false;
   if (!specGuardSkip && test.if) {
-    if (guardReferencesSteps(test.if)) {
-      log(
-        config,
-        "warning",
-        `Test '${test.testId}': 'if' references '$$steps.*', which is not available at test scope — the guard will always fail closed (the test is always skipped). Use '$$steps.*' only in step-level 'if'.`
-      );
-    }
     // A guard that reads `$VAR` waits for the test to start (the flat pool's
     // runJob), so it sees variables earlier phases set (ADR 01264).
+    const warning = scopeGuardWarning("Test", test.testId, test.if);
+    if (warning) log(config, "warning", warning);
     if (deferEnvGuard && guardReferencesEnv(test.if)) {
       deferredGuard = true;
     } else {
-      const guardPassed = await evaluateGuard(
-        test.if,
-        buildConditionContext({ platform })
-      );
-      testGuardSkip = !guardPassed;
+      testGuardSkip = !(await evaluateGuard(test.if, buildConditionContext({ platform })));
     }
   }
   // Preflight: a `record` step that reuses a recording `name` while one is still
@@ -4143,34 +4126,6 @@ function resolveAutoScreenshot({
   test: any;
 }): boolean | undefined {
   return test?.autoScreenshot ?? spec?.autoScreenshot ?? config?.autoScreenshot;
-}
-
-/**
- * Resolve the `onSkip` routing decision for a REACHED-but-skipped step
- * (unsafe-blocked or guard-`if`-false). Default onSkip is continue, so an
- * unrouted step resolves to `{ action: "continue" }` — keeping today's behavior.
- * The selector context has no own `$$outputs.*` (the step didn't run) but can
- * read prior steps via `$$steps.<id>.outputs.*`.
- *
- * `stop` and `goToStep` are the meaningful decisions for a skipped step; the
- * caller applies them. `continue` is the no-op default, and `retry` is
- * meaningless for a step that never ran (there is nothing to re-run) — both
- * leave execution flowing. (A step whose action returned SKIPPED — e.g.
- * `wait: false` — goes through the normal retry loop, where its onSkip `retry`
- * re-runs it.) `skipRetry` is passed so a `retry` entry is
- * treated as a non-match and a later `goToStep`/`stop` entry can apply.
- */
-async function resolveStepSkipRouting(
-  step: any,
-  platform: string | undefined,
-  stepOutputsById: Record<string, any>
-): Promise<RoutingDecision> {
-  return await resolveStepRouting({
-    status: "SKIPPED",
-    step,
-    context: buildConditionContext({ platform, steps: stepOutputsById }),
-    skipRetry: true,
-  });
 }
 
 // Effective autoRecord setting for a test: same precedence as autoScreenshot
@@ -5607,60 +5562,13 @@ async function runContext({
       test?.annotationDefaults,
     ]);
 
-    // Iterates steps
-    let stepExecutionFailed = false;
-    // The reason recorded on steps skipped after execution stopped. Defaults to
-    // the failure wording (the only way execution stopped before routing); a
-    // non-failure routing `stop` (e.g. onPass/onSkip stop) overwrites it with an
-    // accurate message so a passing step's stop isn't mislabeled as a failure.
-    let stopReason = "Skipped: a prior step failed.";
-    const usedStepIds = new Set(
-      context.steps.map((s: any) => s.stepId).filter(Boolean)
-    );
-    // Pre-assign stepIds for every step BEFORE the loop. `goToStep` routing
-    // needs a stepId -> index map up front so a jump can target a not-yet-run
-    // step. Safe because the same derivation + order-preserving de-dup is used
-    // as the (previous) in-loop assignment, and `contentHash` excludes `stepId`
-    // (stepId is in detectTests' HASH_EXCLUDED_KEYS) — so existing specs get
-    // byte-identical ids. Derived from the test ID and a hash of the step's
-    // authored definition so the same step keeps the same ID (and any
-    // `screenshot: true` default filename) across runs. Sanitized because the
-    // ID doubles as a screenshot filename; identical steps in one test get an
-    // ordinal suffix.
-    for (const step of context.steps as any[]) {
-      if (!step.stepId) {
-        const baseId = sanitizeFilesystemName(
-          `${test.testId}~s${contentHash(step)}`,
-          `step-${randomUUID()}`
-        );
-        let stepId = baseId;
-        let suffix = 2;
-        while (usedStepIds.has(stepId)) {
-          stepId = `${baseId}-${suffix++}`;
-        }
-        step.stepId = stepId;
-      }
-      usedStepIds.add(step.stepId);
-      // After the ID, which hashes the authored step: steps that never run
-      // still report their effective form (ADR 01167).
-      useEffectiveStep(step);
-      placeCapturePaths(step, config);
-    }
-    // Map each stepId to its index for `goToStep` jumps (first occurrence wins,
-    // so a duplicated stepId routes to the earliest one).
-    const indexByStepId = new Map<string, number>();
-    context.steps.forEach((s: any, idx: number) => {
-      if (s.stepId && !indexByStepId.has(s.stepId)) {
-        indexByStepId.set(s.stepId, idx);
-      }
-    });
-    // Tracks how many times each stepId's report has been produced, so a step
-    // re-run by a backward `goToStep` jump can record its visit number.
-    const visitCountById = new Map<string, number>();
-    // Push a step report, stamping `visit` (1-based count of times this stepId
-    // has been recorded) once a goToStep loop produces more than one. Additive:
-    // a single-visit report omits `visit` and stays byte-identical (mirrors
-    // `attempts`). Used for EVERY step-report push — ran, skipped, routing
+    // Stable stepIds and effective steps before the loop (ADR 01291), then the
+    // Node-only capture paths.
+    prepareSteps(context.steps, test.testId);
+    for (const step of context.steps as any[]) placeCapturePaths(step, config);
+    const visits = visitStamper();
+    // Push a step report, stamping `visit` once a goToStep loop records a step
+    // more than once. Used for EVERY step-report push — ran, skipped, routing
     // failures, and the end-of-context recording stops — so re-visited steps
     // are stamped consistently.
     pushStepReport = (rep: any) => {
@@ -5676,11 +5584,7 @@ async function runContext({
         });
         return;
       }
-      if (rep.stepId) {
-        const n = (visitCountById.get(rep.stepId) ?? 0) + 1;
-        visitCountById.set(rep.stepId, n);
-        if (n > 1) rep.visit = n;
-      }
+      visits.stamp(rep);
       // The internal cleanup marker (`_fromAfter`) is non-enumerable, so a
       // `{...step}` report spread already drops it; delete defensively here so
       // it can never leak into a report through any push site.
@@ -5702,126 +5606,32 @@ async function runContext({
       clog("error", reason);
       const last = contextReport.steps.pop();
       if (!last) return;
-      if (last.stepId) visitCountById.set(last.stepId, (visitCountById.get(last.stepId) ?? 1) - 1);
+      visits.unstamp(last.stepId);
       pushStepReport({
         ...last,
         result: "FAIL",
         resultDescription: [last.resultDescription, reason].filter(Boolean).join(" "),
       });
     };
-    const missingStepReason = (stepId: string) =>
-      `Couldn't route to step \`${stepId}\`: no step has that \`stepId\`.`;
-    // Per-step outputs accumulator: maps each completed step's stepId to its
-    // computed `outputs` bag, so later steps' guard `if` conditions can read a
-    // prior step's outputs via `$$steps.<stepId>.outputs.*`. Additive
-    // bookkeeping local to this context — it does not change any existing path.
-    const stepOutputsById: Record<string, any> = {};
-    // Apply an onSkip routing decision for a reached-but-skipped step (unsafe or
-    // guard-`if` false). Returns true when it JUMPED (goToStep moved the cursor)
-    // so the caller `continue`s without `i++`; returns false otherwise (the
-    // caller advances normally). `stop` and an unknown-target `goToStep` both
-    // fail-safe to stopping execution.
-    const applySkipRouting = (decision: RoutingDecision): boolean => {
-      if (decision.action === "stop") {
-        stepExecutionFailed = true;
-        stopReason =
-          "Skipped: a prior step stopped execution (routing).";
-        return false;
-      }
-      if (decision.action === "goToStep") {
-        const target = indexByStepId.get(decision.stepId);
-        if (target === undefined) {
-          // An unknown target is a routing misconfiguration. Fail the skipped
-          // step that routed, so the verdict reflects it — mirrors the run-path.
-          failRoutedStep(missingStepReason(decision.stepId));
-          stepExecutionFailed = true;
-          stopReason = `Skipped: routing \`goToStep\` target \`${decision.stepId}\` doesn't exist.`;
-          return false;
-        }
-        i = target; // JUMP (no stepExecutionFailed — flow != verdict)
-        return true;
-      }
-      // continue / retry (no-op for a never-run step): advance normally.
-      return false;
-    };
-    // Indexed loop (not for…of) so `goToStep` routing can move the cursor.
-    // `totalVisits` + `MAX_TOTAL_VISITS` is a fail-safe against a goToStep loop:
-    // linear execution can never reach the cap, but a backward jump that never
-    // makes progress would, and we stop rather than hang.
-    let i = 0;
-    let totalVisits = 0;
-    const MAX_TOTAL_VISITS = context.steps.length * 1000 + 1000;
-    while (i < context.steps.length) {
-      const stepIndex = i; // keep this name (autoScreenshot reads it)
-      const step = context.steps[i];
-
-      totalVisits++;
-      if (totalVisits > MAX_TOTAL_VISITS) {
-        // Surface the runaway as a FAIL so the verdict reflects the abnormal
-        // termination — a force-terminated goToStep cycle must not report green.
-        failRoutedStep(
-          `Couldn't finish the context: routing ran more than ${MAX_TOTAL_VISITS} steps. Check \`goToStep\` for a loop.`
-        );
-        stepExecutionFailed = true;
-        break;
-      }
-
-      if (logLevelEnabled(config, "debug")) clog("debug", `STEP:\n${JSON.stringify(step, null, 2)}`);
-
-      if (step.unsafe && runnerDetails.allowUnsafeSteps === false) {
-        clog(
-          "warning",
-          `Skipped: unsafe step \`${step.stepId}\` in test \`${test.testId}\`, context \`${context.contextId}\`.`
-        );
-        // Mark as skipped
-        const stepReport = {
-          ...step,
-          result: "SKIPPED",
-          resultDescription: "Skipped: unsafe steps aren't allowed. Pass `--allow-unsafe` to run them.",
-        };
-        pushStepReport(stepReport);
-        // onSkip fires only for a REACHED step. The unsafe check precedes the
-        // `stepExecutionFailed` gate below, so an unsafe step DOWNSTREAM of a
-        // prior stop reaches here too — but it is not reached, so its onSkip
-        // must NOT fire (the `!stepExecutionFailed` guard). For a genuinely
-        // reached unsafe-skip, onSkip runs (default continue; `stop` halts the
-        // test; `goToStep` jumps). The unsafe gate also precedes the cleanup
-        // (`_fromAfter`) exception below, so an unsafe cleanup step is still
-        // skipped — the safety gate wins over the hard-route.
-        if (!stepExecutionFailed) {
-          const decision = await resolveStepSkipRouting(
-            step,
-            context.platform,
-            stepOutputsById
-          );
-          const jumped = applySkipRouting(decision);
-          if (jumped) continue; // goToStep moved the cursor — don't i++
-        }
-        i++;
-        continue;
-      }
-
-      // Skip remaining steps once execution has stopped (downstream of a prior
-      // failure or a routing `stop`). These steps are NOT reached, so no routing
-      // fires for them, and the reason reflects why execution stopped.
-      // EXCEPTION: cleanup (`_fromAfter`) steps are hard-routed — they run after
-      // the test no matter what stopped execution, so they're not skipped here.
-      if (stepExecutionFailed && !step._fromAfter) {
-        const stepReport = {
-          ...step,
-          result: "SKIPPED",
-          resultDescription: stopReason,
-        };
-        pushStepReport(stepReport);
-        i++;
-        continue;
-      }
-      // A cleanup step that drives the stuck browser would queue behind its
-      // navigation (ADR 01252). Cleanup on a process, an app, or a healthy
-      // session still runs.
-      const navigationStuck = () =>
-        sessionDrivers(browserSessions, driver).some((d: any) => d?.state?.navigationTimedOut);
-      if (
+    // A cleanup step that drives the stuck browser would queue behind its
+    // navigation (ADR 01252). Cleanup on a process, an app, or a healthy
+    // session still runs.
+    const navigationStuck = () =>
+      sessionDrivers(browserSessions, driver).some((d: any) => d?.state?.navigationTimedOut);
+    // The shared step loop (ADR 01291): guards, the unsafe gate, routing,
+    // retries, and `goToStep`. The hooks add what only Node has.
+    await runStepLoop(context.steps, {
+      platform: context.platform,
+      allowUnsafe: runnerDetails.allowUnsafeSteps !== false,
+      unsafeDescription: "Skipped: unsafe steps aren't allowed. Pass `--allow-unsafe` to run them.",
+      push: pushStepReport,
+      failRouted: failRoutedStep,
+      onStepStart: (step) => {
+        if (logLevelEnabled(config, "debug")) clog("debug", `STEP:\n${JSON.stringify(step, null, 2)}`);
+      },
+      onUnsafeSkip: (step) =>
+        clog("warning", `Skipped: unsafe step \`${step.stepId}\` in test \`${test.testId}\`, context \`${context.contextId}\`.`),
+      blockedReason: (step) =>
         step._fromAfter &&
         navigationStuck() &&
         cleanupBlockedByStuckNavigation({
@@ -5832,72 +5642,16 @@ async function runContext({
           processRegistry,
           surfaceTracker,
         })
-      ) {
-        pushStepReport({
-          ...step,
-          result: "SKIPPED",
-          resultDescription: "Skipped: the browser is stuck on a navigation that outlived `timeout`.",
-        });
-        i++;
-        continue;
-      }
-
-      // Step-level guard `if`: evaluated BEFORE the action runs. The guard sees
-      // `$$platform` and prior steps' outputs via `$$steps.<stepId>.outputs.*`
-      // (the current step's own `$$outputs.*` is NOT available — it hasn't run
-      // yet). `if` is `string | string[]` (array = AND, all must be truthy) and
-      // fails CLOSED (an unresolvable `$$` -> false). When the guard is not all
-      // true the step is SKIPPED: the action is NOT run, and this does NOT trip
-      // `stepExecutionFailed`, so later steps still run.
-      if (step.if) {
-        const guardContext = buildConditionContext({
-          platform: context.platform,
-          steps: stepOutputsById,
-        });
-        const guardPassed = await evaluateGuard(step.if, guardContext);
-        if (!guardPassed) {
-          const stepReport = {
-            ...step,
-            result: "SKIPPED",
-            resultDescription: "Skipped: guard `if` condition not met.",
-          };
-          pushStepReport(stepReport);
-          // Reached-but-skipped: the onSkip handler fires (default continue;
-          // `stop` halts; `goToStep` jumps). This branch is already past the
-          // `stepExecutionFailed` gate above, so it is unreachable when stopped;
-          // the `!stepExecutionFailed` guard keeps the "not reached -> no
-          // routing" invariant explicit and robust if the branch order ever
-          // changes.
-          if (!stepExecutionFailed) {
-            const decision = await resolveStepSkipRouting(
-              step,
-              context.platform,
-              stepOutputsById
-            );
-            const jumped = applySkipRouting(decision);
-            if (jumped) continue; // goToStep moved the cursor — don't i++
-          }
-          i++;
-          continue;
-        }
-      }
-
-      // Set meta values
-      metaValues.specs[spec.specId].tests[test.testId].contexts[
-        context.contextId
-      ].steps[step.stepId] = {};
-
-      // Run the step once: execute it, normalize the result, and build the
-      // step report. Used by the initial run and each retry attempt.
-      // Surface-less steps act on the ACTIVE browser surface (Phase 4) —
-      // re-resolved per attempt, since a step can change the active session.
-      // The `?? driver` fallback matters when every session has been explicitly
-      // closed: `driver` is then deleted, but it still carries
-      // `state.sessionRegistry`, so a later goTo can re-open a browser through
-      // it. Surface-less browser steps in that (pathological) state fail on the
-      // dead session — acceptable; the run closed its own browser mid-test.
-      const runStepOnce = async () => {
-        const stepStart = Date.now();
+          ? "Skipped: the browser is stuck on a navigation that outlived `timeout`."
+          : undefined,
+      beforeRun: (step) => {
+        metaValues.specs[spec.specId].tests[test.testId].contexts[context.contextId].steps[step.stepId] = {};
+      },
+      // Surface-less steps act on the ACTIVE browser surface, re-resolved per
+      // attempt, since a step can change the active session. The `?? driver`
+      // fallback keeps `state.sessionRegistry` reachable after every session
+      // closed, so a later goTo can re-open a browser through it.
+      runStep: async (step) => {
         const r = await runStep({
           config: config,
           context: context,
@@ -5914,196 +5668,69 @@ async function runContext({
           appSession: appSession,
           surfaceTracker: surfaceTracker,
         });
-        if (logLevelEnabled(config, "debug")) clog(
-          "debug",
-          `RESULT: ${r.status}\n${JSON.stringify(r, null, 2)}`
-        );
-        r.result = r.status;
-        r.resultDescription = r.description;
-        delete r.status;
-        delete r.description;
-        // Stamp AFTER the spread: `step` may carry an authored `duration`
-        // input (a click's press duration, an annotation's display duration),
-        // and `r` is the runStep result — neither may clobber the timing.
-        // On retry the loop below discards this report wholesale, so the
-        // surviving value is the FINAL attempt's, per ADR 01083.
-        return {
-          ...step,
-          ...r,
-          startedAt: new Date(stepStart).toISOString(),
-          durationMs: Date.now() - stepStart,
-        } as any;
-      };
-
-      // Run the step, then resolve routing. A `retry` decision re-runs the step
-      // (up to `limit` retries — so `limit + 1` total runs — waiting `delay`
-      // with `fixed`/`exponential`
-      // backoff) until the result no longer routes `retry` or the limit is hit;
-      // once exhausted, routing is re-resolved with retry entries skipped to get
-      // the terminal action (so `onFail:[{retry},{continue}]` = "retry then
-      // continue"; `onFail:[{retry}]` = "retry then the default stop"). Each
-      // attempt re-runs the whole step (assertions included), so a transient
-      // failure can recover to PASS. flow != verdict: routing only chooses flow;
-      // the step's reported result is the final attempt's.
-      let stepReport = await runStepOnce();
-      let attempts = 1;
-      let routingDecision: RoutingDecision;
-      while (true) {
-        // Record this attempt's outputs so the routing selector can read the
-        // step's own `$$steps.<id>.outputs.*` (and so the FINAL value lands in
-        // the accumulator for later steps). Reached only for steps that ran.
-        if (step.stepId) {
-          stepOutputsById[step.stepId] = { outputs: stepReport.outputs ?? {} };
-        }
-        const routingContext = buildConditionContext({
-          platform: context.platform,
-          outputs: stepReport.outputs,
-          steps: stepOutputsById,
-        });
-        routingDecision = await resolveStepRouting({
-          status: stepReport.result,
-          step,
-          context: routingContext,
-        });
-        if (routingDecision.action !== "retry" || navigationStuck()) break;
-        if (attempts > routingDecision.limit) {
-          // Retries exhausted: re-resolve ignoring retry entries to get the
-          // terminal action (a later entry, or the status default).
-          routingDecision = await resolveStepRouting({
-            status: stepReport.result,
-            step,
-            context: routingContext,
-            skipRetry: true,
-          });
-          break;
-        }
-        const waitMs = computeRetryDelay(
-          routingDecision.delay,
-          routingDecision.backoff,
-          attempts - 1
-        );
-        if (waitMs > 0) await new Promise((r) => setTimeout(r, waitMs));
-        clog(
-          "debug",
-          `Retrying step (attempt ${attempts + 1}, limit ${routingDecision.limit})`
-        );
-        attempts++;
-        stepReport = await runStepOnce();
-      }
-      // Record the total run count when the step was retried (additive — absent
-      // for an un-retried step, so its report is byte-identical).
-      if (attempts > 1) stepReport.attempts = attempts;
+        if (logLevelEnabled(config, "debug")) clog("debug", `RESULT: ${r.status}\n${JSON.stringify(r, null, 2)}`);
+        return r;
+      },
+      onRetry: (_step, _index, attempt, limit) => clog("debug", `Retrying step (attempt ${attempt}, limit ${limit})`),
       // A navigation that outlived its `timeout` leaves the session stuck, and
       // any later step would queue behind it (ADR 01252). Stop the test
       // whatever the routing said, so the context retries on a fresh session.
-      if (navigationStuck()) routingDecision = { action: "stop", scope: "test" };
-
-      // Capture a post-step screenshot for autoScreenshot runs (final attempt
-      // only). Applies to every step that drove a browser, native app, or
-      // device, from the surface it drove (ADR 01177, DA1b; explicit
-      // `screenshot` steps already produce an image); failed steps are
-      // captured too — the failure frame is often the most useful. A capture
-      // failure logs a warning, never fails.
-      // Note: the filename derives from `stepIndex`, so a backward `goToStep`
-      // re-visit of the same step overwrites the prior visit's image
-      // (latest-visit-wins) — acceptable; the report's `visit` marks re-runs.
-      // The synthetic autoRecord step isn't counted, so the first authored
-      // step is `01-…`.
-      const autoScreenshotDriver = activeDriver(browserSessions) ?? driver;
-      const shotSurface = autoScreenshotEnabled
-        ? autoScreenshotSurface({
-            step,
+      forceStop: navigationStuck,
+      afterRun: async (step, stepIndex, stepReport) => {
+        // A post-step screenshot for autoScreenshot runs (final attempt only),
+        // from the surface the step drove (ADR 01177). Failed steps too: the
+        // failure frame is often the most useful. A capture failure only warns.
+        // The filename derives from `stepIndex`, so a `goToStep` re-visit
+        // overwrites the prior image; the report's `visit` marks re-runs. The
+        // synthetic autoRecord step isn't counted.
+        const autoScreenshotDriver = activeDriver(browserSessions) ?? driver;
+        const shotSurface = autoScreenshotEnabled
+          ? autoScreenshotSurface({
+              step,
+              driver: autoScreenshotDriver,
+              appSession,
+              processRegistry,
+              surfaceTracker,
+            })
+          : null;
+        if (shotSurface) {
+          const synthetic = context.steps.filter(isSyntheticAutoRecordStart).length;
+          const capturedPath = await captureAutoScreenshot({
+            config,
             driver: autoScreenshotDriver,
+            spec,
+            test,
+            context,
+            step,
+            stepIndex: stepIndex - synthetic,
+            stepCount: context.steps.length - synthetic,
+            surface: shotSurface.surface,
             appSession,
             processRegistry,
             surfaceTracker,
-          })
-        : null;
-      if (shotSurface) {
-        const synthetic = context.steps.filter(isSyntheticAutoRecordStart).length;
-        const capturedPath = await captureAutoScreenshot({
-          config,
-          driver: autoScreenshotDriver,
-          spec,
-          test,
-          context,
-          step,
-          stepIndex: stepIndex - synthetic,
-          stepCount: context.steps.length - synthetic,
-          surface: shotSurface.surface,
-          appSession,
-          processRegistry,
-          surfaceTracker,
-        });
-        if (capturedPath) stepReport.autoScreenshotPath = capturedPath;
-      }
-
-      // Recording checkpoints (ADR 01075): while a checkpoint-enabled
-      // recording is active, capture a compare-only screenshot per handle
-      // after every step (final attempt only, same placement rationale as
-      // autoScreenshot — retry frames would poison the staged captures).
-      // The record step's own post-step capture is the opening bookend.
-      // The host is the ACTIVE session's driver — the same driver runStep
-      // pushed the handle onto — falling back to the app session's host for
-      // app-only contexts (which skip capture inside the helper: no browser
-      // driver to capture with).
-      // Recordings live per SESSION, so sweep every live session driver the
-      // way stopAllRecordings does — not just the active one. A span started
-      // on a second browser surface keeps its handle on that session's
-      // driver; checking only the active session would silently capture
-      // nothing for it. Each driver is both the host (whose recordings we
-      // read) and the capture source, so a checkpoint always photographs the
-      // surface its own recording is filming.
-      for (const checkpointDriver of sessionDrivers(browserSessions, driver)) {
-        await captureRecordingCheckpoints({
-          config,
-          driver: checkpointDriver,
-          recordingHost: checkpointDriver,
-          step,
-          stepStatus: stepReport.result,
-          stepIndex,
-          stepCount: context.steps.length,
-          testId: test.testId,
-          appSession,
-        });
-      }
-
-      pushStepReport(stepReport);
-
-      // Apply the terminal routing decision. `continue` runs the next step; a
-      // `stop` halts the remaining steps in this context (the step schema
-      // allows only `stop: "test"`, ADR 01168);
-      // `goToStep` jumps the cursor to the target step. flow != verdict: a
-      // FAILed step routed `continue`/`goToStep` still leaves the test FAILed
-      // via rollUpResults. EXCEPTION: a cleanup (`_fromAfter`) step never stops
-      // execution — cleanup is best-effort and must not cascade-skip later
-      // cleanup steps; its FAIL still counts in the rollup so failures surface.
-      if (routingDecision.action === "stop" && !step._fromAfter) {
-        stepExecutionFailed = true;
-        // Name the failure when a FAIL stops the test (the
-        // default onFail:stop); otherwise record that routing stopped it.
-        stopReason =
-          stepReport.result === "FAIL"
-            ? "Skipped: a prior step failed."
-            : "Skipped: a prior step stopped execution (routing).";
-        i++;
-      } else if (routingDecision.action === "goToStep") {
-        const target = indexByStepId.get(routingDecision.stepId);
-        if (target === undefined) {
-          // An unknown target is a routing misconfiguration (e.g. a typo'd
-          // stepId). Fail the step that routed so it can't silently report
-          // green, then stop the rest of the context.
-          failRoutedStep(missingStepReason(routingDecision.stepId));
-          stepExecutionFailed = true;
-          stopReason = `Skipped: routing \`goToStep\` target \`${routingDecision.stepId}\` doesn't exist.`;
-          i++;
-        } else {
-          i = target; // JUMP (no stepExecutionFailed — flow != verdict)
+          });
+          if (capturedPath) stepReport.autoScreenshotPath = capturedPath;
         }
-      } else {
-        i++; // continue
-      }
-    }
+        // Recording checkpoints (ADR 01075): a compare-only screenshot per
+        // handle after every step, final attempt only. Recordings live per
+        // SESSION, so sweep every live session driver, not just the active one;
+        // each driver is both the host whose recordings are read and the
+        // capture source.
+        for (const checkpointDriver of sessionDrivers(browserSessions, driver)) {
+          await captureRecordingCheckpoints({
+            config,
+            driver: checkpointDriver,
+            recordingHost: checkpointDriver,
+            step,
+            stepStatus: stepReport.result,
+            stepIndex,
+            stepCount: context.steps.length,
+            testId: test.testId,
+            appSession,
+          });
+        }
+      },
+    });
 
     // Stop every recording still active at the end of the context (the
     // synthetic autoRecord capture plus any explicit record steps the author

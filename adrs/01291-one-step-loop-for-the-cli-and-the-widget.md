@@ -1,0 +1,96 @@
+---
+status: accepted
+date: 2026-12-14
+decision-makers: hawkeyexl
+---
+
+# One step loop for the CLI and the widget
+
+## Context and Problem Statement
+
+[ADR 01290](01290-embeddable-web-widget-and-portable-core.md) shared the per-step pipeline between
+the CLI and the browser widget, but not the loop around it. The CLI's `runContext` in
+`src/core/tests.ts` owned step `if`, the `unsafe` gate, `$$steps.<id>.outputs`, onPass, onFail,
+onWarning, and onSkip routing, retries, `goToStep`, and skip-after-stop. The portable `runSpec` had
+its own shorter copy. That copy ignored test and spec `if` and the `unsafe` gate, never fired
+`onSkip` for a guard-skipped step, generated no stepIds, and sent `step-end` events with no
+`step-start` for skipped steps.
+
+How does a browser-hosted run get the CLI's control flow without a second copy that drifts?
+
+## Decision Drivers
+
+- **One behavior.** A spec routes the same way in CI and on a docs page.
+- **The CLI loses nothing.** Driver, recording, screenshot, and stuck-navigation handling stay
+  exactly as they are.
+- **The core stays browser-safe** (`test/portable-browser-bundle.test.js`).
+- **A reader is safe by default.** A page shouldn't run an `unsafe` step for a reader.
+
+## Considered Options
+
+1. Extract the loop into `src/core/portable/loop.ts`, with hooks for what only a host has.
+2. Keep two loops, and copy each fix into both.
+3. Run the CLI's `runContext` in the browser behind shims.
+
+## Decision Outcome
+
+Chosen option: **1, one loop with hooks**.
+
+- `runStepLoop(steps, hooks)` runs the step `if` guard, the `unsafe` gate, `$$steps` outputs,
+  routing with retries and `goToStep`, the `goToStep` visit cap, and skip-after-stop. It renames a
+  step's `status` and `description` to `result` and `resultDescription` and stamps `startedAt` and
+  `durationMs`.
+- Hooks supply the rest: `runStep` (one attempt), `push` and `failRouted` (reports),
+  `onStepStart`, `onRetry`, `aborted`, `blockedReason`, `beforeRun`, `forceStop`, and `afterRun`.
+  The CLI's hooks keep its debug logs, `metaValues`, the stuck-navigation stop (ADR 01252),
+  autoScreenshot, and recording checkpoints.
+- `prepareSteps` gives every step its stable ID, `<testId>~s<hash of the authored step>`, and makes
+  it effective (ADR 01167). `visitStamper` stamps `visit`. `scopeGuardPasses` and
+  `scopeGuardWarning` evaluate a spec's or test's `if`. The CLI and `runSpec` use all four.
+- `runSpec` supports spec and test `if`. A test its `if` skips reports `SKIPPED` with the same
+  reason as a CLI context and no steps. `$$platform` is unset in the browser, so a condition on it
+  fails closed.
+- **Unsafe default:** `runSpec` runs `unsafe` steps only when `config.allowUnsafeSteps` is `true`,
+  the CLI's own rule. The widget passes no such config, so its unsafe steps are always `SKIPPED`.
+- Events: every visit to a step emits `step-start`, including skipped steps. A retry emits
+  `step-retry` with the attempt number and limit. A routing failure re-emits `step-end` for the step
+  that routed. A guard-skipped test's `test-end` carries its `resultDescription`.
+- The widget shows `N attempts` and `visit N` on a row, and fills a guard-skipped test's rows as
+  `SKIPPED` with the reason. A step that a jump skips over keeps an empty row.
+
+Out of scope: test-level routing between tests (`goToTest`, `runRoutedSpec`). The inspector keeps
+its own breakpoint-driven run control; it already shares `runStep`.
+
+### Consequences
+
+- Good, because routing, guards, and retries have one implementation, and a parity test proves the
+  CLI and `runSpec` agree step by step.
+- Good, because a widget spec gets the same stepIds as the same spec in the CLI.
+- Bad, because `runContext` now reads through a hook object, so following a step's path means
+  reading two files.
+
+### Confirmation
+
+- `test/portable-loop-parity.test.js` runs one spec through `runTests` and through `runSpec` and
+  asserts identical tests and steps (results, descriptions, stepIds, `attempts`, `visit`) for step
+  `if`, retries, `goToStep` loops and jumps, onPass, onFail, onSkip, unknown targets, `unsafe`, and
+  test `if`.
+- `test/portable-runSpec.test.js` covers the events and the unsafe config switch.
+- `test/core-artifacts/widget/widget-flow.spec.json` drives `test/server/public/widget-flow.html` in
+  headless Chrome and Firefox.
+- The routing, guard, core, inspect, HTTP, and widget suites pass unchanged.
+
+## Pros and Cons of the Options
+
+### One loop with hooks
+
+- Good, because there's nothing to keep in sync.
+- Neutral, because the hook list is long; each hook is a place the CLI did Node-only work.
+
+### Two loops
+
+- Bad, because the copy had already drifted in five ways before it shipped.
+
+### `runContext` in the browser
+
+- Bad, because it imports WebDriver, Appium, and `node:*` throughout.

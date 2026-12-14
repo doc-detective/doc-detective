@@ -1,13 +1,13 @@
-// The portable step loop: runs a spec's tests in any host, through the same
-// per-step pipeline as the CLI's runStep. Hosts without a browser, shell, or
-// app driver run the PORTABLE_ACTIONS and skip the rest.
+// Runs a spec's tests in any host, through the same step loop (loop.ts) and
+// per-step pipeline as the CLI. Hosts without a browser, shell, or app driver
+// run the PORTABLE_ACTIONS and skip the rest.
 import { validate } from "../../common/src/validate.js";
 import { stepActions } from "../../common/src/stepActions.js";
+import { contentHash } from "../../common/src/textUtils.js";
 import { getHost, setHost, type Host } from "./host.js";
-import { rollUpResults } from "./helpers.js";
+import { log, rollUpResults } from "./helpers.js";
 import { prepareStep, finishStep, PORTABLE_ACTIONS, PORTABLE_REGISTRY, portableActionOf } from "./pipeline.js";
-import { buildConditionContext, evaluateGuard, resolveStepRouting, computeRetryDelay } from "../routing.js";
-import type { RoutingDecision } from "../routing.js";
+import { runStepLoop, prepareSteps, visitStamper, scopeGuardPasses } from "./loop.js";
 
 export { runSpec, PORTABLE_ACTIONS };
 
@@ -20,21 +20,27 @@ export interface StepResult {
   resultDescription: string;
   outputs?: any;
   assertions?: any[];
+  attempts?: number;
+  visit?: number;
   [action: string]: any;
 }
 
 export interface SpecReport {
+  specId?: string;
   result: Result;
-  tests: Array<{ testId?: string; description?: string; result: string; steps: StepResult[] }>;
+  tests: Array<{ testId?: string; description?: string; result: string; resultDescription?: string; steps: StepResult[] }>;
 }
 
 export type RunEvent =
   | { type: "test-start"; testIndex: number; test: any }
   | { type: "step-start"; testIndex: number; stepIndex: number; step: any }
+  | { type: "step-retry"; testIndex: number; stepIndex: number; attempt: number; limit: number }
   | { type: "step-end"; testIndex: number; stepIndex: number; result: StepResult }
-  | { type: "test-end"; testIndex: number; result: Result }
+  | { type: "test-end"; testIndex: number; result: Result; resultDescription?: string }
   | { type: "done"; report: SpecReport };
 
+// `config.allowUnsafeSteps: true` runs unsafe steps, as in the CLI. Without it
+// they're SKIPPED: a page shouldn't run them for a reader by default.
 async function runSpec(
   spec: any,
   opts: { host: Host; config?: any; signal?: AbortSignal; onEvent?(e: RunEvent): void }
@@ -43,6 +49,12 @@ async function runSpec(
   const emit = (event: RunEvent) => opts.onEvent?.(event);
   const validation = validate({ schemaKey: "spec_v3", object: spec });
   if (!validation.valid) throw new Error(`Invalid spec: ${validation.errors}`);
+  // The authored spec, not the validated one: a generated stepId hashes the
+  // step as authored, as the CLI's does, and the loop makes each step effective.
+  // A JSON copy, as the CLI reads it, so steps a caller shares between tests
+  // stay apart.
+  const resolved = JSON.parse(JSON.stringify(spec));
+  const specId: string = resolved.specId || `spec~${contentHash(resolved)}`;
 
   // Variables and logs reach the shared helpers through the active host.
   // ponytail: one active host per process; concurrent runSpec calls with
@@ -50,15 +62,29 @@ async function runSpec(
   const previousHost = getHost();
   setHost(host);
   try {
+    const warn = (message: string) => log(config, "warning", message);
+    const specSkipped =
+      resolved.if !== undefined && !(await scopeGuardPasses({ scope: "Spec", id: specId, guard: resolved.if, warn }));
     const tests: SpecReport["tests"] = [];
-    for (const [testIndex, test] of (validation.object.tests ?? []).entries()) {
+    for (const [testIndex, test] of (resolved.tests ?? []).entries()) {
+      const testId: string = test.testId || `${specId}~${contentHash(test)}`;
       emit({ type: "test-start", testIndex, test });
-      const steps = await runTestSteps(test, testIndex, { host, config, signal, emit });
+      let skipReason: string | undefined;
+      if (specSkipped) skipReason = "Skipped: spec guard `if` condition not met.";
+      else if (test.if !== undefined && !(await scopeGuardPasses({ scope: "Test", id: testId, guard: test.if, warn }))) {
+        skipReason = "Skipped: test guard `if` condition not met.";
+      }
+      if (skipReason) {
+        tests.push({ testId, description: test.description, result: "SKIPPED", resultDescription: skipReason, steps: [] });
+        emit({ type: "test-end", testIndex, result: "SKIPPED", resultDescription: skipReason });
+        continue;
+      }
+      const steps = await runTestSteps(test, testId, testIndex, { host, config, signal, emit });
       const result = rollUpResults(steps) as Result;
-      tests.push({ testId: test.testId, description: test.description, result, steps });
+      tests.push({ testId, description: test.description, result, steps });
       emit({ type: "test-end", testIndex, result });
     }
-    const report: SpecReport = { result: rollUpResults(tests) as Result, tests };
+    const report: SpecReport = { specId, result: rollUpResults(tests) as Result, tests };
     emit({ type: "done", report });
     return report;
   } finally {
@@ -66,116 +92,58 @@ async function runSpec(
   }
 }
 
-// The CLI's per-step loop (runContext in tests.ts), minus drivers: guards,
-// `$$steps` outputs, routing with retries, and skip-after-stop.
 async function runTestSteps(
   test: any,
+  testId: string,
   testIndex: number,
   { host, config, signal, emit }: { host: Host; config: any; signal?: AbortSignal; emit: (e: RunEvent) => void }
 ): Promise<StepResult[]> {
   const steps: any[] = test.steps ?? [];
+  prepareSteps(steps, testId);
   const reports: StepResult[] = [];
-  const stepOutputsById: Record<string, any> = {};
-  const indexByStepId = new Map<string, number>();
-  steps.forEach((step, index) => step.stepId && indexByStepId.set(step.stepId, index));
-  let stopReason = "";
-  const push = (stepIndex: number, report: StepResult) => {
+  const indexes: number[] = [];
+  const visits = visitStamper();
+  let current = 0;
+  const push = (report: StepResult, stepIndex = current) => {
+    visits.stamp(report);
     reports.push(report);
+    indexes.push(stepIndex);
     emit({ type: "step-end", testIndex, stepIndex, result: report });
   };
-  let i = 0;
-  let visits = 0;
-  const maxVisits = steps.length * 1000 + 1000;
-  while (i < steps.length) {
-    const stepIndex = i;
-    const step = steps[i];
-    if (!stopReason && signal?.aborted) stopReason = "Skipped: the run was stopped.";
-    if (!stopReason && ++visits > maxVisits) {
-      stopReason = `Skipped: routing ran more than ${maxVisits} steps. Check \`goToStep\` for a loop.`;
-    }
-    if (stopReason) {
-      push(stepIndex, { ...step, result: "SKIPPED", resultDescription: stopReason });
-      i++;
-      continue;
-    }
-    emit({ type: "step-start", testIndex, stepIndex, step });
-    if (step.if) {
-      const guardPassed = await evaluateGuard(step.if, buildConditionContext({ steps: stepOutputsById }));
-      if (!guardPassed) {
-        push(stepIndex, { ...step, result: "SKIPPED", resultDescription: "Skipped: guard `if` condition not met." });
-        i++;
-        continue;
+  await runStepLoop(steps, {
+    allowUnsafe: config.allowUnsafeSteps === true,
+    unsafeDescription: "Skipped: unsafe steps aren't allowed. Set `allowUnsafeSteps` in the config to run them.",
+    push,
+    // The step that routed goes FAIL; its row gets a second step-end.
+    failRouted: (reason) => {
+      const last = reports.pop();
+      const stepIndex = indexes.pop();
+      if (!last) return;
+      visits.unstamp(last.stepId);
+      push({ ...last, result: "FAIL", resultDescription: [last.resultDescription, reason].filter(Boolean).join(" ") }, stepIndex);
+    },
+    onStepStart: (step, stepIndex) => {
+      current = stepIndex;
+      emit({ type: "step-start", testIndex, stepIndex, step });
+    },
+    aborted: () => Boolean(signal?.aborted),
+    onRetry: (_step, stepIndex, attempt, limit) => emit({ type: "step-retry", testIndex, stepIndex, attempt, limit }),
+    runStep: async (step) => {
+      const action = portableActionOf(step);
+      if (!action) {
+        const name = stepActions.find((key) => key in step) ?? "This step";
+        return { status: "SKIPPED", description: `${name} isn't available in the ${host.name} host.` };
       }
-    }
-    const action = portableActionOf(step);
-    if (!action) {
-      const name = stepActions.find((key) => key in step) ?? "This step";
-      push(stepIndex, { ...step, result: "SKIPPED", resultDescription: `${name} isn't available in the ${host.name} host.` });
-      i++;
-      continue;
-    }
-
-    const runOnce = async (): Promise<StepResult> => {
       // Each attempt starts from the authored step, as the CLI's retries do.
       const attempt = prepareStep(structuredClone(step));
-      const startedAt = Date.now();
       const actionResult = await PORTABLE_REGISTRY[action]({
         config,
         step: attempt,
         host,
         openApiDefinitions: config.integrations?.openApi,
       });
-      const r = await finishStep({ config, step: attempt, actionResult, host });
-      const { status, description, ...rest } = r;
-      return {
-        ...attempt,
-        ...rest,
-        result: status,
-        resultDescription: description,
-        startedAt: new Date(startedAt).toISOString(),
-        durationMs: Date.now() - startedAt,
-      };
-    };
-
-    let report = await runOnce();
-    let attempts = 1;
-    let decision: RoutingDecision;
-    while (true) {
-      if (step.stepId) stepOutputsById[step.stepId] = { outputs: report.outputs ?? {} };
-      const context = buildConditionContext({ outputs: report.outputs, steps: stepOutputsById });
-      decision = await resolveStepRouting({ status: report.result as any, step, context });
-      if (decision.action !== "retry") break;
-      if (attempts > decision.limit) {
-        decision = await resolveStepRouting({ status: report.result as any, step, context, skipRetry: true });
-        break;
-      }
-      const waitMs = computeRetryDelay(decision.delay, decision.backoff, attempts - 1);
-      if (waitMs > 0) await new Promise((resolve) => setTimeout(resolve, waitMs));
-      attempts++;
-      report = await runOnce();
-    }
-    if (attempts > 1) report.attempts = attempts;
-    push(stepIndex, report);
-
-    if (decision.action === "stop") {
-      stopReason =
-        report.result === "FAIL" ? "Skipped: a prior step failed." : "Skipped: a prior step stopped execution (routing).";
-      i++;
-    } else if (decision.action === "goToStep") {
-      const target = indexByStepId.get(decision.stepId);
-      if (target === undefined) {
-        report.result = "FAIL";
-        report.resultDescription = [report.resultDescription, `Couldn't route to step \`${decision.stepId}\`: no step has that \`stepId\`.`]
-          .filter(Boolean)
-          .join(" ");
-        stopReason = `Skipped: routing \`goToStep\` target \`${decision.stepId}\` doesn't exist.`;
-        i++;
-      } else {
-        i = target;
-      }
-    } else {
-      i++;
-    }
-  }
+      return { ...attempt, ...(await finishStep({ config, step: attempt, actionResult, host })) };
+    },
+  });
   return reports;
 }

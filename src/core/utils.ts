@@ -41,6 +41,7 @@ import {
   replaceEnvs,
   calculateFractionalDifference,
   setInvalidStepMessage,
+  sanitizeFilesystemName,
 } from "./portable/helpers.js";
 
 export { loadAxios };
@@ -2039,19 +2040,6 @@ function cleanTemp() {
  */
 function hasVariable(value: unknown): boolean {
   return typeof value === "string" && /\$[A-Za-z0-9_]/.test(value);
-}
-
-// Replace characters that are invalid in filenames on Windows (and often
-// problematic on other platforms) with `_`. Keeps dots, hyphens, and
-// alphanumerics untouched so names stay recognizable. Also rejects leading
-// dots that could turn the file into a traversal segment.
-function sanitizeFilesystemName(name: string, fallback: string): string {
-  if (!name || name === "." || name === "..") return fallback;
-  // Control chars 0x00-0x1f + Windows reserved: < > : " / \ | ? *
-  const cleaned = name.replace(/[\x00-\x1f<>:"/\\|?*]/g, "_");
-  // After replacement, guard against all-dots or empty results.
-  if (!cleaned || /^\.+$/.test(cleaned)) return fallback;
-  return cleaned;
 }
 
 // Derive a safe on-disk filename from a URL. URL-derived strings can contain

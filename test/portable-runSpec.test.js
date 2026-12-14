@@ -128,6 +128,49 @@ describe("runSpec (portable)", function () {
     assert.equal(getHost(), before);
   });
 
+  it("starts every step it ends, retries with step-retry, and names why a guarded test skipped (ADR 01291)", async function () {
+    const events = [];
+    const report = await runSpec(
+      {
+        tests: [
+          { if: "$GATE == on", steps: [{ wait: 1 }] },
+          {
+            steps: [
+              { wait: false, onSkip: [{ retry: { limit: 1 } }] },
+              { checkLink: "https://api.test/", if: "$$steps.nothing.outputs.x == 1" },
+              { httpRequest: { url: "https://api.test/a", statusCodes: [204] } },
+              { wait: 1 },
+            ],
+          },
+        ],
+      },
+      { host: fakeHost(() => ok({})), onEvent: (e) => events.push(e) }
+    );
+    assert.deepEqual(report.tests[0], {
+      testId: report.tests[0].testId,
+      description: undefined,
+      result: "SKIPPED",
+      resultDescription: "Skipped: test guard `if` condition not met.",
+      steps: [],
+    });
+    assert.deepEqual(
+      events.filter((e) => e.testIndex === 1 && e.type.startsWith("step")).map((e) => `${e.type}:${e.stepIndex}`),
+      ["step-start:0", "step-retry:0", "step-end:0", "step-start:1", "step-end:1", "step-start:2", "step-end:2", "step-start:3", "step-end:3"]
+    );
+    assert.deepEqual(report.tests[1].steps.map((s) => s.result), ["SKIPPED", "SKIPPED", "FAIL", "SKIPPED"]);
+    assert.ok(report.tests[1].steps.every((s) => /~s[0-9a-f]{8}$/.test(s.stepId)));
+  });
+
+  it("skips an unsafe step unless the config allows unsafe steps", async function () {
+    const spec = { tests: [{ steps: [{ wait: 1, unsafe: true }] }] };
+    const host = fakeHost(() => ok({}));
+    const [skipped] = (await runSpec(spec, { host })).tests[0].steps;
+    assert.equal(skipped.result, "SKIPPED");
+    assert.match(skipped.resultDescription, /unsafe steps aren't allowed/);
+    const [ran] = (await runSpec(spec, { host, config: { allowUnsafeSteps: true } })).tests[0].steps;
+    assert.equal(ran.result, "PASS");
+  });
+
   it("stops before the next step once the signal aborts", async function () {
     const controller = new AbortController();
     const host = fakeHost(() => {

@@ -17,7 +17,21 @@ export {
   calculateFractionalDifference,
   invalidStepMessage,
   setInvalidStepMessage,
+  sanitizeFilesystemName,
 };
+
+// Replace characters that are invalid in filenames on Windows (and often
+// problematic on other platforms) with `_`. Keeps dots, hyphens, and
+// alphanumerics untouched so names stay recognizable. Also rejects leading
+// dots that could turn the file into a traversal segment.
+function sanitizeFilesystemName(name: string, fallback: string): string {
+  if (!name || name === "." || name === "..") return fallback;
+  // Control chars 0x00-0x1f + Windows reserved: < > : " / \ | ? *
+  const cleaned = name.replace(/[\x00-\x1f<>:"/\\|?*]/g, "_");
+  // After replacement, guard against all-dots or empty results.
+  if (!cleaned || /^\.+$/.test(cleaned)) return fallback;
+  return cleaned;
+}
 
 // What an action reports when its step doesn't validate (ADR 01195). The Node
 // runner registers its schema-aware summary; a host without the bundled
