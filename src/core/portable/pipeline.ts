@@ -13,7 +13,7 @@ import { checkLink } from "./actions/checkLink.js";
 import { wait } from "./actions/wait.js";
 import { loadVariables } from "./actions/loadVariables.js";
 
-export { prepareStep, useEffectiveStep, PORTABLE_ACTIONS, PORTABLE_REGISTRY, portableActionOf, finishStep };
+export { prepareStep, useEffectiveStep, portableActionOf, finishStep };
 
 export type PortableActionArgs = {
   config: any;
@@ -25,14 +25,14 @@ export type PortableActionArgs = {
 
 // One entry per action the portable core runs. A host runs any of these; the
 // Node runner keeps its own handlers for the rest.
-const PORTABLE_REGISTRY: Record<string, (args: PortableActionArgs) => Promise<any>> = {
+export const PORTABLE_REGISTRY: Record<string, (args: PortableActionArgs) => Promise<any>> = {
   httpRequest: ({ config, step, host, openApiDefinitions }) =>
     httpRequest({ config, step, host, openApiDefinitions }),
   checkLink: ({ config, step, host }) => checkLink({ config, step, host }),
   wait: ({ step, driver }) => wait({ step, driver }),
   loadVariables: ({ step, host }) => loadVariables({ step, host }),
 };
-const PORTABLE_ACTIONS: string[] = Object.keys(PORTABLE_REGISTRY);
+export const PORTABLE_ACTIONS: string[] = Object.keys(PORTABLE_REGISTRY);
 
 function portableActionOf(step: any): string | undefined {
   return PORTABLE_ACTIONS.find((action) => typeof step?.[action] !== "undefined");

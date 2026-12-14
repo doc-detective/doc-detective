@@ -229,7 +229,6 @@ import {
   APPIUM_WATCHDOG_IMPORT,
 } from "./appiumReuse.js";
 import type { Server as AppiumServer } from "./appiumReuse.js";
-import { resolveExpression } from "./expressions.js";
 import {
   evaluateGuard,
   guardReferencesEnv,

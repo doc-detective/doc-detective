@@ -9,7 +9,7 @@ import { diag } from "../cliOutput.js";
 import { registerEnvFile } from "./masking.js";
 import { setHost, type Host } from "./portable/host.js";
 
-export { nodeHost, loadAxios, loadEnvs };
+export { loadAxios, loadEnvs };
 
 // axios (~70 modules with its deps) loads on first use rather than at CLI
 // startup (see test/startup-modules.test.js). Cached, so hot paths pay the
@@ -47,7 +47,7 @@ async function loadEnvs(envsFile: string, { override = true }: { override?: bool
 // openapi.ts imports utils.ts, so it loads on first use.
 const openApiModule = () => import("./openapi.js");
 
-const nodeHost: Host = {
+export const nodeHost: Host = {
   name: "node",
   env: process.env,
   http: async (request) => (await loadAxios()).request(request) as any,
