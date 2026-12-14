@@ -1,8 +1,8 @@
 # Multi-host runner (web widget first)
 
-- **Status:** **proposed**. Nothing is implemented yet.
+- **Status:** **in progress**. Phases 0–2 are built ([ADR 01290](../../adrs/01290-embeddable-web-widget-and-portable-core.md)).
 - **Date:** 2026-12-14.
-- **Owners:** doc-detective maintainers.
+- **Owners:** the Doc Detective maintainers.
 - **Personas / CUJs:** Diego, for [D2 · Test API requests and responses](../content-strategy/cujs.md)
   and [D3 · Generate API tests from an OpenAPI spec](../content-strategy/cujs.md). Diego also owns
   [D4 · Embed a runnable procedure for my readers](../content-strategy/cujs.md). Wren
