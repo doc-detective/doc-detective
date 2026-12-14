@@ -66,11 +66,11 @@ function parseDotenv(src: string): Record<string, string> {
     const m = line.match(/^\s*(?:export\s+)?([\w.-]+)\s*(?:=|:\s)\s*(.*)$/);
     if (!m) continue;
     let value = m[2]!.trim();
-    const quote = value[0];
-    const end = quote && "'\"`".includes(quote) ? value.indexOf(quote, 1) : -1;
-    if (end > 0) {
-      value = value.slice(1, end);
-      if (quote === '"') value = value.replace(/\\n/g, "\n").replace(/\\r/g, "\r");
+    // A backslash-escaped quote doesn't close the value, and stays in it, as in dotenv.
+    const quoted = value.match(/^(["'`])((?:\\.|(?!\1)[^\\])*)\1/);
+    if (quoted) {
+      value = quoted[2]!;
+      if (quoted[1] === '"') value = value.replace(/\\n/g, "\n").replace(/\\r/g, "\r");
     } else {
       value = value.split("#")[0]!.trim();
     }

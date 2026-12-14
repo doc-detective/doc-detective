@@ -380,6 +380,10 @@ describe("runSpec (portable)", function () {
       "EMPTY=",
       "COLON: form",
       "DOTTED.KEY-1=ok",
+      'ESC_D="pre\\"post" # c',
+      "ESC_S='it\\'s'",
+      "ESC_B=`a\\`b`",
+      'TRAIL="x" # "y"',
       "",
     ].join("\r\n");
     assert.deepEqual(parseDotenv(text), dotenv.parse(text));
