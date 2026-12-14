@@ -283,14 +283,21 @@ async function recordPage(args: RecordArgv, output: string, deps: RecordDeps, op
     // is marked `newTab`, so it replays as a `goTo` that opens a tab. A browser that doesn't
     // report `originalOpener` marks none.
     const userOpened = new Set<string>();
+    // When the browser closed each tab, from BiDi: a poll finds a closed tab gone only later, and
+    // a late time would make a page's own `window.close()` read as the user's. Without BiDi, the
+    // poll's time stands in.
+    const closedAt = new Map<string, number>();
     if (runner.sessionSubscribe && runner.on)
       await runner
-        .sessionSubscribe({ events: ["browsingContext.contextCreated"] })
-        .then(() =>
+        .sessionSubscribe({ events: ["browsingContext.contextCreated", "browsingContext.contextDestroyed"] })
+        .then(() => {
           runner.on("browsingContext.contextCreated", (info: any) => {
             if (info && !info.parent && info.originalOpener === null) userOpened.add(info.context);
-          })
-        )
+          });
+          runner.on("browsingContext.contextDestroyed", (info: any) => {
+            if (info && !info.parent && !closedAt.has(info.context)) closedAt.set(info.context, Date.now());
+          });
+        })
         .catch(() => {});
     const stamp = (events: any[], context?: string) => {
       const index = context ? tabs.indexOf(context) : 0;
@@ -331,7 +338,7 @@ async function recordPage(args: RecordArgv, output: string, deps: RecordDeps, op
       for (const [tab, handle] of tabs.entries()) {
         if (live.includes(handle) || gone.has(handle)) continue;
         gone.add(handle);
-        sent.push({ type: "close", tab, at: Date.now() });
+        sent.push({ type: "close", tab, at: closedAt.get(handle) ?? Date.now() });
       }
       // A closed tab records nothing; the session waits in the first tab.
       if (current && !live.includes(current)) {

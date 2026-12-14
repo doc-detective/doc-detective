@@ -906,6 +906,8 @@ describe("inspect command", function () {
         // A new tab: `originalOpener` is the window that opened it, or null when the user did.
         bidi.created = (context, originalOpener) =>
           handlers["browsingContext.contextCreated"]?.({ context, parent: null, originalOpener, url: "about:blank" });
+        // The browser reports a tab closed, before a poll finds it gone.
+        bidi.destroyed = (context) => handlers["browsingContext.contextDestroyed"]?.({ context, parent: null, url: "http://a/" });
         runner.bidi = bidi;
         return runner;
       }
@@ -1176,6 +1178,32 @@ describe("inspect command", function () {
         assert.deepEqual(eventsToSteps(editor.events).at(-1), {
           click: { elementText: "Z", surface: { browser: "chrome", tab: { url: "http://a/item", index: 2 } } },
         });
+      });
+
+      it("stamps a closed tab with when the browser closed it, not when a poll found it gone", async function () {
+        const runner = bidiRunner();
+        const editor = fakeEditor({ draft: SPEC });
+        const d = deps(runner, {
+          interactive: true,
+          startEditor: async () => editor,
+          waitForStop: async () => {
+            await tick();
+            runner.open.add("tab2");
+            await tick();
+            runner.bidi.send("tab2", { type: "navigate", url: "http://a/item", at: Date.now() });
+            await tick();
+            // The page closes its own tab; the poll finds it gone only after a slow collection.
+            runner.bidi.send("tab2", { type: "closing", at: Date.now() });
+            runner.bidi.destroyed("tab2");
+            await new Promise((r) => setTimeout(r, 1500));
+            runner.open.delete("tab2");
+            await tick();
+          },
+        });
+        assert.equal(await runRecording({ url: "http://a/", output: path.join(dir, "o.json") }, d), 0);
+        const { eventsToSteps } = await import("../dist/recorder/steps.js");
+        // The page's own close: no `closeSurface`, which could close another tab with the same URL.
+        assert.deepEqual(eventsToSteps([{ type: "navigate", url: "http://a/" }, ...editor.events]).filter((s) => s.closeSurface), []);
       });
     });
 
