@@ -29,6 +29,8 @@ import {
 import { diag } from "../cliOutput.js";
 import { loadHerettoContent, createApiClient, createRestApiClient, findScenario, getResourceDependencies, DEFAULT_SCENARIO_NAME } from "./integrations/heretto.js";
 import { requireYaml } from "./lazyYaml.js";
+import { arazzoToSpec, arazzoNeedsDescriptions, isArazzo } from "./portable/arazzo.js";
+import { nodeHost } from "./nodeHost.js";
 import { expandIncludes, remapLocations, realpath } from "./includes.js";
 import { expandIncludeSteps, stepLocations, testKey } from "./includeSteps.js";
 import { matrixReferences } from "../common/src/matrix.js";
@@ -199,6 +201,34 @@ function skipInvalidSpec(config: any, file: string, message: string, validation:
   if (!config._strictSpecs) log(config, "warning", `${message}\n${summary}`);
 }
 
+// An Arazzo document (top-level `arazzo` key) runs as the spec it translates
+// to (ADR 01293). Its sourceDescriptions load only when the translation needs
+// them (operationPath, path parameters). An input's `default` applies when the
+// variable isn't set. Returns null, noted as an invalid spec, when it can't
+// translate.
+async function arazzoFileToSpec(config: any, source: string, doc: any): Promise<any> {
+  try {
+    let descriptions: Record<string, any> | undefined;
+    if (arazzoNeedsDescriptions(doc)) {
+      descriptions = {};
+      for (const s of doc.sourceDescriptions ?? []) {
+        if ((s.type ?? "openapi") !== "openapi") continue;
+        const where = /^https?:\/\//i.test(s.url) ? s.url : path.resolve(path.dirname(source), s.url);
+        descriptions[s.name] = await nodeHost.openApi!.loadDescription(where);
+      }
+    }
+    const { spec, inputs } = arazzoToSpec(doc, { descriptions });
+    for (const input of inputs) {
+      if (input.default !== undefined && process.env[input.name] === undefined) process.env[input.name] = String(input.default);
+    }
+    return spec;
+  } catch (error: any) {
+    noteInvalidSpec(config, source, error.message);
+    if (!config._strictSpecs) log(config, "warning", `${source} is an Arazzo document that can't run. Skipping.\n${error.message}`);
+    return null;
+  }
+}
+
 async function isValidSourceFile({ config, files, source, allowedExtensions }: { config: any; files: Set<string>; source: string; allowedExtensions: Set<string> }) {
   log(config, "debug", `validation: ${source}`);
   const allowed = allowedExtensions;
@@ -239,6 +269,10 @@ async function isValidSourceFile({ config, files, source, allowedExtensions }: {
         `${source} isn't a valid test specification. Skipping.`
       );
       return false;
+    }
+    if (isArazzo(content)) {
+      content = await arazzoFileToSpec(config, source, content);
+      if (!content) return false;
     }
     const validation = validate({
       schemaKey: "spec_v3",
@@ -897,6 +931,10 @@ async function parseTests({ config, files }: { config: any; files: string[] }) {
         } catch (err: any) {
           diag(`Failed to read/parse ${file}: ${err.message}`);
           content = await readFile({ fileURLOrPath: file });
+        }
+        if (isArazzo(content)) {
+          content = await arazzoFileToSpec(config, file, content);
+          if (!content) return null;
         }
       }
     } else {

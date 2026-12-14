@@ -1,0 +1,87 @@
+# An Arazzo document that runs as a spec (ADR 01293): `doc-detective --input`
+# translates it, then the runner sends each step against the echo server (8092).
+arazzo: 1.0.0
+info:
+  title: Order workflows (Arazzo)
+  version: 0.0.1
+sourceDescriptions:
+  - name: orders
+    url: ./arazzo-orders.openapi.json
+    type: openapi
+workflows:
+  - workflowId: create-order
+    summary: Create an order, then read it back by the id the first step returned.
+    inputs:
+      type: object
+      properties:
+        orderId:
+          type: string
+          description: The id the new order gets.
+          default: ord-42
+        item:
+          type: string
+          default: widget
+    steps:
+      - stepId: create
+        operationId: createOrder
+        requestBody:
+          contentType: application/json
+          payload:
+            id: $inputs.orderId
+            item: $inputs.item
+            status: created
+        successCriteria:
+          - condition: $statusCode == 200
+          - condition: $response.body#/status == 'created'
+        outputs:
+          id: $response.body#/id
+      - stepId: fetch
+        operationId: getOrder
+        parameters:
+          - name: id
+            in: path
+            value: $steps.create.outputs.id
+          - name: X-Test
+            in: header
+            value: "order {$steps.create.outputs.id}"
+        successCriteria:
+          - condition: $statusCode == 200
+          - context: $response.header.X-Echo-Path
+            condition: ^.api.orders.ord-42$
+            type: regex
+          - condition: $response.header.X-Echo-Test == 'order ord-42'
+    outputs:
+      orderId: $steps.create.outputs.id
+  - workflowId: order-lifecycle
+    summary: Ship the order the create-order workflow made, retrying once on failure.
+    dependsOn:
+      - create-order
+    steps:
+      - stepId: ship
+        operationId: updateOrder
+        parameters:
+          - name: id
+            in: path
+            value: $workflows.create-order.outputs.orderId
+        requestBody:
+          contentType: application/json
+          payload:
+            status: shipped
+        successCriteria:
+          - condition: $response.body#/status == 'shipped'
+        onFailure:
+          - name: tryAgain
+            type: retry
+            retryAfter: 0.1
+            retryLimit: 1
+  - workflowId: missing-order
+    summary: A negative test. The expected 404 passes.
+    steps:
+      - stepId: missing
+        operationId: getStatus
+        parameters:
+          - name: code
+            in: path
+            value: "404"
+        successCriteria:
+          - condition: $statusCode == 404

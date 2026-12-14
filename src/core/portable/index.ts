@@ -6,3 +6,5 @@ export { runSpec, PORTABLE_ACTIONS } from "./runSpec.js";
 export type { RunEvent, StepResult, SpecReport } from "./runSpec.js";
 export { prepareStep, finishStep, PORTABLE_REGISTRY, portableActionOf } from "./pipeline.js";
 export { replaceEnvs } from "./helpers.js";
+export { arazzoToSpec, arazzoNeedsDescriptions, isArazzo, ArazzoTranslationError } from "./arazzo.js";
+export type { ArazzoTranslation, ArazzoInput, ArazzoOutput } from "./arazzo.js";
