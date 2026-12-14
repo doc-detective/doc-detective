@@ -1,7 +1,7 @@
 # Plan: adopt the Claude Code team's review practices
 
 Source: "How the Claude Code team does code review" (claude.dev blog, 2026-10-15).
-Status: **decisions recorded 2026-12-14**. Phase 1 implemented (ADR 01290); Phase 1 item 6 is a ruleset change a maintainer applies in GitHub settings. See [Decisions](#decisions).
+Status: **decisions recorded 2026-12-14**. Phase 1 implemented (ADR 01290), Phase 2 implemented (ADR 01291), except the formatter hook in item 10: the repo has no formatter; Phase 1 item 6 is a ruleset change a maintainer applies in GitHub settings. See [Decisions](#decisions).
 
 Goal (from the post): least human review time per PR **without** raising revert or incident rates.
 

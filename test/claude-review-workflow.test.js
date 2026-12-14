@@ -124,6 +124,41 @@ describe("Claude PR review workflow", function () {
     });
   });
 
+  describe("verification and convergence (review-practices Phase 2)", function () {
+    let prompt;
+    let contextStep;
+    before(function () {
+      prompt = String(runClaude.with.prompt ?? "");
+      contextStep = workflow.jobs.review.steps.find((s) => s.id === "ctx");
+    });
+
+    it("computes the round, last reviewed commit, and effort before the review", function () {
+      assert.ok(contextStep, "a step with id ctx must run scripts/review-context.cjs");
+      assert.match(String(contextStep.run), /scripts\/review-context\.cjs/);
+      const steps = workflow.jobs.review.steps;
+      assert.ok(steps.indexOf(contextStep) < steps.indexOf(runClaude));
+      for (const out of ["round", "last_sha", "effort", "findings_file"]) {
+        assert.match(prompt, new RegExp(`steps\\.ctx\\.outputs\\.${out}`), `prompt must use ${out}`);
+      }
+    });
+
+    it("lets the reviewer launch finder and verifier subagents", function () {
+      assert.match(String(runClaude.with.claude_args), /--allowedTools "[^"]*\bTask\b/);
+      assert.match(prompt, /finder/i);
+      assert.match(prompt, /verif/i);
+    });
+
+    it("caps rounds: from round 4 it asks the author to step back", function () {
+      assert.match(prompt, /round 4 or later/i);
+      assert.match(prompt, /step back/i);
+    });
+
+    it("re-reviews only the new diff and never repeats a finding", function () {
+      assert.match(prompt, /git diff \$\{\{ steps\.ctx\.outputs\.last_sha \}\}/);
+      assert.match(prompt, /don't repeat/i);
+    });
+  });
+
   it("keeps tracking comments enabled", function () {
     // track_progress is what surfaces review progress on the PR. The fix
     // trims what that mode pulls in, rather than turning the mode off.

@@ -24,6 +24,18 @@ jobs:
           token: ${{ secrets.GITHUB_TOKEN }}
           persist-credentials: false
 
+      # Round, last reviewed commit, earlier findings, and effort for this
+      # review (ADR 01291). Read-only GitHub API calls.
+      - name: Compute review context
+        id: ctx
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: >-
+          node scripts/review-context.cjs
+          "${{ github.repository }}"
+          "${{ github.event.pull_request.number }}"
+          "${{ runner.temp }}/prior-findings.md"
+
       - name: Create MCP config
         run: |
           cat > /tmp/mcp-config.json << 'EOF'
@@ -97,6 +109,37 @@ jobs:
             CLAUDE.md and the nearest AGENTS.md hold the repo's conventions; flag code that breaks
             one of them, and flag a line in them that this change made stale.
 
+            REVIEW CONTEXT
+            ROUND: ${{ steps.ctx.outputs.round }}
+            LAST REVIEWED COMMIT: ${{ steps.ctx.outputs.last_sha }}
+            EFFORT: ${{ steps.ctx.outputs.effort }}
+            EARLIER FINDINGS: read ${{ steps.ctx.outputs.findings_file }}
+
+            Scope. On round 1, review the whole diff. From round 2, review only what changed since
+            the last reviewed commit: `git diff ${{ steps.ctx.outputs.last_sha }} ${{ github.event.pull_request.head.sha }}`.
+            If that command fails (the branch was rewritten), review the whole diff and say so.
+            Don't repeat a finding listed in the earlier findings file, whether or not it was fixed.
+            Report a bug class once, listing every place it occurs.
+
+            Round cap. On round 4 or later, post only **Important** findings introduced since the
+            last reviewed commit. Open the summary by asking the author to step back and reconsider
+            the approach, since several rounds haven't converged, and don't tag `@Promptless`.
+
+            Method, by EFFORT:
+            - light: review the diff yourself in one pass. No subagents.
+            - standard: launch 3 finder subagents in parallel with the Task tool, one lens each:
+              (1) correctness and error handling, (2) contracts: schemas, config and CLI behavior,
+              cross-platform paths and quoting, (3) tests, fixtures, docs and ADRs against the code.
+              Then launch 1 verifier subagent with every candidate finding.
+            - deep: as standard plus a 4th finder for async code, state, and resource cleanup,
+              then launch 3 verifier subagents independently, each with every candidate.
+            Give each subagent REVIEW.md's rules and the exact diff command for this round. Each
+            finder returns candidates with file:line, tag, and the evidence. A verifier tries to
+            disprove each candidate by reading the code, and answers confirmed or rejected with
+            file:line evidence. Post a finding only if a majority of verifiers confirm it (with 1
+            verifier, it must confirm). Drop findings that are style-only, cleanup-only, or only
+            diagnostic. On light, apply the same test to your own findings before posting.
+
             You MUST submit a proper GitHub Pull Request Review, with every finding as an inline
             comment so it becomes a thread the author must resolve. Flow:
             1. mcp__github__pull_request_read with method get_diff — load exact changed lines before commenting.
@@ -115,10 +158,11 @@ jobs:
             review body (e.g. address the summary to "@Promptless" so it picks up your feedback).
             If it has only **Nit** or **Pre-existing** findings, or none, do not write `@Promptless` anywhere in
             the review or its comments, so Promptless doesn't push again for findings it doesn't need to fix.
+            The round cap overrides this: from round 4, never tag `@Promptless`; a person takes over.
 
             Prefer the pending-review flow over create_issue_comment / inline_comment tools — we want a single cohesive review on the PR, not scattered comments.
           claude_args: |
-            --model claude-sonnet-4-6
+            --model ${{ steps.ctx.outputs.model }}
             --max-turns 100
             --mcp-config /tmp/mcp-config.json
-            --allowedTools "Bash(git diff:*),Bash(git log:*),Bash(git blame:*),Read,Glob,Grep,mcp__github__pull_request_read,mcp__github__pull_request_review_write,mcp__github__add_comment_to_pending_review,mcp__github__issue_read,mcp__context7__resolve-library-id,mcp__context7__query-docs"
+            --allowedTools "Task,Agent,Bash(git diff:*),Bash(git log:*),Bash(git blame:*),Read,Glob,Grep,mcp__github__pull_request_read,mcp__github__pull_request_review_write,mcp__github__add_comment_to_pending_review,mcp__github__issue_read,mcp__context7__resolve-library-id,mcp__context7__query-docs"

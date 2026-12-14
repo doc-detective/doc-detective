@@ -54,6 +54,10 @@ Don't raise:
 - Don't repeat a finding from an earlier review on this PR. On a later round, review only what
   changed since the last reviewed commit, and say so.
 - Don't block on large edge-case trees the author has deferred to a linked issue.
+- From the 4th round on a PR, post only new **Important** findings and ask the author to step back
+  and reconsider the approach. Rounds that keep finding things mean the design is the problem.
+- Security findings come from a separate review and are tagged **Security**. Treat them like
+  **Important**.
 
 ## Summary format
 
