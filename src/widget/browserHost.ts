@@ -1,0 +1,96 @@
+// The browser Host: a fetch-based stand-in for the axios calls the Node host
+// makes. It covers the axios behavior the portable core relies on, per the
+// multi-host-runner contract.
+import type { Host, HttpRequestConfig, HttpResponse } from "../core/portable/index.js";
+
+// axios's query-value encoding: encodeURIComponent, then a few characters kept readable.
+const encode = (value: string) =>
+  encodeURIComponent(value).replace(/%3A/gi, ":").replace(/%24/g, "$").replace(/%2C/gi, ",").replace(/%20/g, "+");
+
+const isPlainObject = (value: any) => value !== null && typeof value === "object" && !(value instanceof Date) && !Array.isArray(value);
+
+/**
+ * `params` as axios's default serializer writes them: arrays of plain values as
+ * `key[]=a&key[]=b`, other arrays and objects as bracketed paths (`a[b]`,
+ * `a[0][b]`), dates as ISO strings, and null or undefined left out.
+ */
+export function serializeParams(params: Record<string, any>): string {
+  const pairs: string[] = [];
+  const visit = (key: string, value: any) => {
+    if (value === null || value === undefined) return;
+    if (Array.isArray(value)) {
+      const flat = value.every((item) => !isPlainObject(item) && !Array.isArray(item));
+      value.forEach((item, i) => visit(flat ? `${key}[]` : `${key}[${i}]`, item));
+    } else if (isPlainObject(value)) {
+      for (const [sub, item] of Object.entries(value)) visit(`${key}[${sub}]`, item);
+    } else {
+      pairs.push(`${encodeURIComponent(key)}=${encode(value instanceof Date ? value.toISOString() : String(value))}`);
+    }
+  };
+  for (const [key, value] of Object.entries(params)) visit(key, value);
+  return pairs.join("&");
+}
+
+function withParams(url: string, params?: Record<string, any>): string {
+  const query = params ? serializeParams(params) : "";
+  if (!query) return url;
+  const bare = url.split("#")[0];
+  return bare + (bare.includes("?") ? "&" : "?") + query;
+}
+
+const failure = (message: string, code: string, response?: HttpResponse) =>
+  Object.assign(new Error(message), { code }, response ? { response } : {});
+
+/**
+ * `maxRedirects` is ignored: fetch follows redirects itself and can't cap them
+ * (only "follow", "error" or "manual"), so a browser run follows up to the
+ * browser's own limit.
+ */
+export function createBrowserHost({
+  fetch = globalThis.fetch,
+  env = {},
+}: { fetch?: typeof globalThis.fetch; env?: Record<string, string | undefined> } = {}): Host {
+  return {
+    name: "browser",
+    env,
+    async http(req: HttpRequestConfig): Promise<HttpResponse> {
+      const headers: Record<string, string> = { ...req.headers };
+      let body = req.data;
+      if (body !== undefined && body !== null && typeof body === "object") {
+        body = JSON.stringify(body);
+        if (!Object.keys(headers).some((key) => key.toLowerCase() === "content-type")) headers["content-type"] = "application/json";
+      }
+      let res: Response;
+      try {
+        res = await fetch(withParams(req.url, req.params), {
+          method: (req.method ?? "GET").toUpperCase(),
+          headers,
+          body,
+          credentials: "omit",
+          signal: req.timeout ? AbortSignal.timeout(req.timeout) : undefined,
+        });
+      } catch (err: any) {
+        if (err?.name === "TimeoutError" || err?.name === "AbortError")
+          throw failure(`timeout of ${req.timeout}ms exceeded`, "ECONNABORTED");
+        throw failure(
+          `Network Error: the request to ${req.url} was blocked (often CORS: the server must allow this page's origin) or the server was unreachable.`,
+          "ERR_NETWORK"
+        );
+      }
+      const text = await res.text();
+      let data: any = text;
+      try {
+        data = JSON.parse(text);
+      } catch {}
+      const response: HttpResponse = {
+        status: res.status,
+        statusText: res.statusText,
+        headers: Object.fromEntries([...res.headers].map(([key, value]) => [key.toLowerCase(), value])),
+        data,
+      };
+      const ok = req.validateStatus ?? ((status: number) => status >= 200 && status < 300);
+      if (!ok(res.status)) throw failure(`Request failed with status code ${res.status}`, Math.floor(res.status / 100) === 4 ? "ERR_BAD_REQUEST" : "ERR_BAD_RESPONSE", response);
+      return response;
+    },
+  };
+}
