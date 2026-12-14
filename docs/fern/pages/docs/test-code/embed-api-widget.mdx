@@ -107,9 +107,43 @@ The element takes these attributes:
 - **Writes ask first.** A request with any method but `GET`, `HEAD`, or `OPTIONS` waits for the reader to confirm, unless the embed sets `confirm-writes="false"`.
 - **Typed values stay on the page.** The widget keeps input values in memory and masks them where it shows requests and results.
 
+## Conditions and routing
+
+The widget runs a spec's steps the way the CLI does. The [conditions and routing](/reference/docs-as-tests/data-control-flow) you test in CI work the same on the page:
+
+- **`if` on a step, test, or spec.** A step whose `if` is false shows as `SKIPPED`, and the steps after it still run. A test whose `if` is false shows every row as `SKIPPED`. A step's `if` can read an earlier step's results through `$$steps.<stepId>.outputs`.
+- **Routing on a step's result.** `onPass`, `onFail`, `onWarning`, and `onSkip` can `continue`, `stop` the test, `retry` the step, or jump with `goToStep`. See [step routing](/reference/schemas/step-routing) for every option.
+- **Retries.** A retried step's row shows how many attempts it took, such as `3 attempts`, and the result of the last one.
+- **Jumps.** A step that `goToStep` jumps over keeps an empty row. A step that a jump runs again shows its latest result and which visit it was, such as `visit 2`. A failed step still fails the run, even when its routing goes on to another step.
+
+This test polls a job until it's ready, then gets the result once the job reports `done`:
+
+```json
+{
+  "tests": [
+    {
+      "steps": [
+        {
+          "stepId": "ready",
+          "httpRequest": { "url": "https://api.example.com/jobs/$JOB_ID", "statusCodes": [200] },
+          "onFail": [{ "retry": { "limit": 5, "delay": 1000 } }]
+        },
+        {
+          "if": "$$steps.ready.outputs.response.body.state == done",
+          "httpRequest": { "url": "https://api.example.com/jobs/$JOB_ID/result" }
+        }
+      ]
+    }
+  ]
+}
+```
+
+**Unsafe steps don't run.** The widget skips every step marked `unsafe: true` and shows why. A reader can't review what such a step does before selecting **Run**. The CLI skips them too, unless you allow them with `allowUnsafeSteps`.
+
 ## Limits
 
 - **Network steps only.** The widget runs `httpRequest`, `checkLink`, `wait`, and `loadVariables`. Any other step, such as `goTo` or `runShell`, shows as `SKIPPED` with a reason like "runShell isn't available in the browser host". The rest of the spec still runs, so one spec can serve both CI and the page.
+- **No `$$platform`.** A condition that reads `$$platform` is false in the widget, because a browser page has no platform to report.
 - **Your API must allow your docs origin.** The browser blocks the request otherwise, and the widget can't tell a blocked request from an unreachable server. See [Make your API widget-ready](/docs/test-docs/widget-ready-api).
 - **Response headers must be exposed.** A response-header assertion sees only the headers your API lists in `Access-Control-Expose-Headers`.
 - **Some request headers can't be set.** Browsers don't let a page set headers such as `Cookie`, `Host`, or `User-Agent`.
