@@ -119,11 +119,14 @@ export function arazzoToSpec(
   const outputs: ArazzoOutput[] = [];
   // Each variable name, and the Arazzo name it came from: two names that
   // normalize to one variable would share its value.
-  const owners = new Map<string, string>();
-  const claim = (variable: string, name: string) => {
+  // The kind tags the owner, so an input and an output with one dotted name
+  // still collide.
+  const owners = new Map<string, { kind: string; name: string }>();
+  const claim = (variable: string, name: string, kind: "input" | "step output" | "workflow output") => {
     const owner = owners.get(variable);
-    if (owner === undefined) owners.set(variable, name);
-    else if (owner !== name) problems.push(`\`${owner}\` and \`${name}\` both become the variable \`${variable}\`. Rename one.`);
+    if (owner === undefined) owners.set(variable, { kind, name });
+    else if (owner.kind !== kind || owner.name !== name)
+      problems.push(`\`${owner.name}\` and \`${name}\` both become the variable \`${variable}\`. Rename one.`);
     return variable;
   };
   const tests = ordered.map((wf) => {
@@ -178,7 +181,7 @@ export function arazzoToSpec(
     const schema = resolveRef(doc, wf.inputs);
     for (const [name, prop] of Object.entries<any>(schema?.properties ?? {})) {
       const p = resolveRef(doc, prop);
-      const input: ArazzoInput = { name: claim(varName(name), name), required: (schema.required ?? []).includes(name), workflowId: wfId };
+      const input: ArazzoInput = { name: claim(varName(name), name, "input"), required: (schema.required ?? []).includes(name), workflowId: wfId };
       if (p?.description) input.description = p.description;
       if (p?.default !== undefined) input.default = p.default;
       if (!inputs.some((i) => i.name === input.name)) inputs.push(input);
@@ -293,7 +296,7 @@ export function arazzoToSpec(
       // step.outputs → variables.
       for (const [name, expr] of Object.entries<any>(s.outputs ?? {})) {
         const translated = token(String(expr), "variable", at);
-        const variable = claim(varName(wfId, s.stepId, name), `${wfId}.${s.stepId}.${name}`);
+        const variable = claim(varName(wfId, s.stepId, name), `${wfId}.${s.stepId}.${name}`, "step output");
         (step.variables ??= {})[variable] = translated;
         outputExpr.set(`${s.stepId}.${name}`, translated);
       }
@@ -308,7 +311,7 @@ export function arazzoToSpec(
 
     // workflow.outputs → variables, on the step that produces the value.
     for (const [name, expr] of Object.entries<any>(wf.outputs ?? {})) {
-      const variable = claim(varName(wfId, name), `${wfId}.${name}`);
+      const variable = claim(varName(wfId, name), `${wfId}.${name}`, "workflow output");
       const m = String(expr).match(/^\$steps\.([^.]+)\.outputs\.(.+)$/);
       const owner = m && steps.find((step: any) => step.stepId === m[1]);
       if (m && owner && outputExpr.has(`${m[1]}.${m[2]}`)) (owner.variables ??= {})[variable] = outputExpr.get(`${m[1]}.${m[2]}`);

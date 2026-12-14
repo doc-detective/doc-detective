@@ -411,6 +411,9 @@ describe("Arazzo translator", function () {
       { workflowId: "a", steps: [{ stepId: "b_c", operationId: "x", outputs: { d: "$statusCode" } }] },
     ];
     unsupported(() => arazzoToSpec(doc(outputs)), /both become the variable `a_b_c_d`/);
+    // An input and an output with the same dotted name are still two names.
+    const dotted = { type: "object", properties: { "w.s.o": { type: "string" } } };
+    unsupported(() => arazzoToSpec(doc([{ workflowId: "w", inputs: dotted, steps: [{ stepId: "s", operationId: "x", outputs: { o: "$statusCode" } }] }])), /both become the variable `w_s_o`/);
     // The same input in two workflows is one variable.
     const shared = { type: "object", properties: { id: { type: "string" } } };
     const { inputs: listed } = arazzoToSpec(doc([{ workflowId: "a", inputs: shared, steps: [{ stepId: "s", operationId: "x" }] }, { workflowId: "b", inputs: shared, steps: [{ stepId: "s", operationId: "x" }] }]));
