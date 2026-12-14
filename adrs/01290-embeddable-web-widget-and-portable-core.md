@@ -158,7 +158,7 @@ first Run click. A page with a widget the reader never runs never downloads the 
 - **`runSpec` and the widget:** [test/portable-runSpec.test.js](../test/portable-runSpec.test.js)
   covers SKIPPED unsupported actions, SKIPPED after FAIL, rollups, `variables` export, and abort.
   [test/widget-browser-host.test.js](../test/widget-browser-host.test.js) covers the fetch transport's
-  axios parity, and [test/widget-helpers.test.js](../test/widget-helpers.test.js) covers input
+  axios parity. [test/widget-helpers.test.js](../test/widget-helpers.test.js) covers input
   detection, secret masking, and Copy as curl.
 - **Test server CORS:** [test/server-cors.test.js](../test/server-cors.test.js) checks the CORS and
   expose headers on `/api/*` and `/status/*`, the 204 preflight, and `/widget/`.

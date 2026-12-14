@@ -12,7 +12,7 @@ decision-makers: hawkeyexl
 the CLI and the browser widget, but not the loop around it. The CLI's `runContext` in
 `src/core/tests.ts` owned step `if`, the `unsafe` gate, `$$steps.<id>.outputs`, onPass, onFail,
 onWarning, and onSkip routing, retries, `goToStep`, and skip-after-stop. The portable `runSpec` had
-its own shorter copy. That copy ignored test and spec `if` and the `unsafe` gate, never fired
+its own shorter copy. That copy ignored test and spec `if` and the `unsafe` gate. It never fired
 `onSkip` for a guard-skipped step, generated no stepIds, and sent `step-end` events with no
 `step-start` for skipped steps.
 
@@ -71,8 +71,8 @@ its own breakpoint-driven run control; it already shares `runStep`.
 
 ### Confirmation
 
-- `test/portable-loop-parity.test.js` runs one spec through `runTests` and through `runSpec` and
-  asserts identical tests and steps (results, descriptions, stepIds, `attempts`, `visit`) for step
+- `test/portable-loop-parity.test.js` runs one spec through `runTests` and through `runSpec`. It
+  asserts identical tests and steps (results, descriptions, stepIds, `attempts`, `visit`). It covers step
   `if`, retries, `goToStep` loops and jumps, onPass, onFail, onSkip, unknown targets, `unsafe`, and
   test `if`.
 - `test/portable-runSpec.test.js` covers the events and the unsafe config switch.

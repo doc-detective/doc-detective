@@ -55,25 +55,25 @@ Chosen option: **A**.
   names the URL and the cause: the HTTP status, or a blocked or unreachable request.
 - `runSpec` gathers each test's definitions through `openApiDefinitionsFor`
   (`src/core/portable/openapiDefinitions.ts`) the way the CLI does. That's the config integrations
-  (loaded, with failures dropped), then the spec's and the test's arrays (a later `name` replaces
-  an earlier one), then the config integrations again. A description that won't load is logged and
+  (loaded, with failures dropped), then the spec's and the test's arrays, then the config
+  integrations again. A later `name` replaces an earlier one. A description that won't load is logged and
   left out, so the step FAILs with the CLI's message. Each description loads once per run.
 - The element's `openapi` attribute adds one config integration, named `openapi`, resolved against
   the page.
 - The widget build stubs what's Node-only, explicitly. `fs`, which the parser's file resolver
   imports, becomes a stub that throws. In the parser's modules, `Buffer` becomes a shim that
-  reports nothing is a Buffer: the browser host reads text, so the binary parser and the http
+  reports nothing is a Buffer. The browser host reads text, so the binary parser and the http
   resolver's own read never run.
 
 ### Consequences
 
 - Good, because an OpenAPI spec runs in the widget with the CLI's results: the parity test runs the
   same specs both ways.
-- Good, because the runner chunk didn't grow: json-schema-faker (about 16 kB gzipped) and the ref
-  parser with js-yaml (about 32 kB gzipped) are lazy chunks that load on the first OpenAPI step.
+- Good, because the runner chunk didn't grow. json-schema-faker (about 16 kB gzipped) and the ref
+  parser with js-yaml (about 32 kB gzipped) are lazy chunks. They load on the first OpenAPI step.
 - Neutral, because a step's own `descriptionPath` that doesn't load throws, as in the CLI, where
   it crashes the context. In the widget, the run stops and shows the reason.
-- Bad, because the parser can't be capped in a browser: fetch follows redirects itself, and there's
+- Bad, because the parser can't be capped in a browser. Fetch follows redirects itself. There's
   no size limit or timeout beyond the browser's.
 
 ### Confirmation
