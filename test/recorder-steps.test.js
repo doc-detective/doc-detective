@@ -513,6 +513,10 @@ describe("recorder eventsToSteps", function () {
       ]);
       // Right after: the page closed it.
       assert.deepEqual(closeOf([...opened, t(at({ type: "closing" }, 1000), 1), t(at({ type: "close" }, 1300), 1)]), []);
+      // The browser closed the tab before the call: the call didn't close it.
+      assert.deepEqual(closeOf([...opened, t(at({ type: "closing" }, 1000), 1), t(at({ type: "close" }, 900), 1)]), [
+        { closeSurface: chrome({ url: "http://b/" }) },
+      ]);
     });
 
     it("names the tab of the first step after a `closeSurface`, even the tab it was in before", function () {

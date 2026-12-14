@@ -459,6 +459,36 @@ describe("recorder end to end", function () {
     assert.ok(!("elementAria" in click), JSON.stringify(click));
   });
 
+  // ADR 01289: only a `window.close()` the browser accepted is the page's own close.
+  it("reports a page's `window.close()` only when the browser accepts it", async function () {
+    const { runner, cleanup } = await getRunner({ headless: true });
+    const sent = [];
+    try {
+      await preloadRecorder(runner, (event, context) => sent.push({ ...event, context }));
+      await runner.url(`${base}/finder.html`);
+      await runner.url(`${base}/two.html?n=1`);
+      const page = await runner.getWindowHandle();
+      await runner.waitUntil(async () => sent.some((e) => e.type === "navigate" && /two\.html/.test(e.url)), { timeout: 10000 });
+      // A tab with more than one page in its history, not opened by a script: the browser refuses.
+      await runner.execute("window.close();");
+      await new Promise((r) => setTimeout(r, 500));
+      assert.deepEqual(await runner.getWindowHandles(), [page], "the browser refused the close");
+      assert.deepEqual(sent.filter((e) => e.type === "closing"), []);
+      // A tab the page opened: the browser closes it.
+      await runner.execute("window.open('/receipt.html?id=1');");
+      await runner.waitUntil(async () => (await runner.getWindowHandles()).length === 2, { timeout: 10000 });
+      const opened = (await runner.getWindowHandles()).find((h) => h !== page);
+      await runner.waitUntil(async () => sent.some((e) => e.type === "navigate" && e.context === opened), { timeout: 10000 });
+      await runner.switchToWindow(opened);
+      await runner.execute("window.close();");
+      await runner.waitUntil(async () => sent.some((e) => e.type === "closing"), { timeout: 10000 });
+      assert.deepEqual(sent.filter((e) => e.type === "closing").map((e) => e.context), [opened]);
+      await runner.switchToWindow(page);
+    } finally {
+      await cleanup();
+    }
+  });
+
   it("doesn't promote a locator that matched two elements when clicked", async function () {
     const { runner, cleanup } = await getRunner({ headless: true });
     const events = [];

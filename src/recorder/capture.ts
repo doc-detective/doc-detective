@@ -410,8 +410,12 @@ export function installRecorder(emit?: (event: any) => void, checked = false): v
   const nativeClose = window.close;
   if (!framed)
     window.close = function () {
-      push({ type: "closing" });
-      return nativeClose.call(window);
+      // Stamped at the call, but reported only once the browser accepted it: it can refuse, and
+      // a refused call leaves the tab open for the user to close.
+      const at = Date.now();
+      const result = nativeClose.call(window);
+      if (window.closed) push({ type: "closing", at });
+      return result;
     };
   w.__ddRecorder = {
     pick() {
