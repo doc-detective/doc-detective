@@ -130,7 +130,8 @@ transport needs neither, and it covers the common case: a docs site documenting 
   same-origin cookies already belong to the page that embeds the widget.
 - **No autorun.** Nothing runs on page load. The reader starts every run.
 - **Write confirmation.** A step whose method isn't `GET`, `HEAD`, or `OPTIONS` waits for the
-  reader to confirm it, unless the embed sets `confirm-writes="false"`.
+  reader to confirm it, unless the embed sets `confirm-writes="false"`. So does a step whose whole
+  `httpRequest` is a variable, which can hold any request.
 - **Secret masking.** Values typed into the inputs stay in memory. The widget masks them where it
   displays requests and results, and never writes them into URLs or logs.
 

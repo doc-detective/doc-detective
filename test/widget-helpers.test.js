@@ -134,6 +134,11 @@ describe("widget helpers", function () {
     assert.deepEqual(writeSteps(spec), [{ method: "POST", url: "http://x/" }]);
   });
 
+  it("asks about a whole-request variable, since it can hold a write", function () {
+    const spec = { tests: [{ steps: [{ httpRequest: "$REQUEST" }, { httpRequest: "http://x/$PATH" }] }] };
+    assert.deepEqual(writeSteps(spec), [{ method: "", url: "$REQUEST" }]);
+  });
+
   it("asks about an OpenAPI step by its operation's method, and about one it can't resolve", function () {
     const spec = {
       tests: [

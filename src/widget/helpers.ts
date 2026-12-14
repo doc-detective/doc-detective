@@ -1,6 +1,7 @@
 // Pure helpers for the <doc-detective-run> element: no DOM, so they unit-test in Node.
 import { serializeParams } from "./browserHost.js";
 import { parseHeaders } from "../core/portable/helpers.js";
+import { isWholeVariable } from "../common/src/normalize/helpers.js";
 
 // A `$VAR` reference, as the runner substitutes it, but not a `$$meta.value`.
 const VARIABLE = /(?<!\$)\$([A-Za-z0-9_]+)/g;
@@ -117,6 +118,8 @@ export function writeSteps(
   for (const test of spec?.tests ?? []) {
     for (const step of test?.steps ?? []) {
       const req = step?.httpRequest;
+      // A whole-variable request can hold any request, a write included.
+      if (isWholeVariable(req)) writes.push({ method: "", url: req });
       if (!req || typeof req === "string") continue;
       const url = req.url ?? (typeof req.openApi === "string" ? req.openApi : req.openApi?.operationId);
       const method = (req.openApi ? methodOf(req, test) ?? "" : String(req.method ?? "get")).toUpperCase();
