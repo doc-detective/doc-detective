@@ -4,10 +4,12 @@
 - **Date:** 2026-12-14.
 - **Owners:** doc-detective maintainers.
 - **Personas / CUJs:** Diego, for [D2 · Test API requests and responses](../content-strategy/cujs.md)
-  and [D3 · Generate API tests from an OpenAPI spec](../content-strategy/cujs.md). Wren
-[W1 · Stand up doc testing for my docs](../content-strategy/cujs.md) also benefits, because the widget
-gives a docs site testing with nothing to install. The widget also brings in an audience the
-content strategy doesn't cover yet, the **docs reader** (see [§11](#11-open-questions)).
+  and [D3 · Generate API tests from an OpenAPI spec](../content-strategy/cujs.md). Diego also owns
+  [D4 · Embed a runnable procedure for my readers](../content-strategy/cujs.md). Wren
+  [W1 · Stand up doc testing for my docs](../content-strategy/cujs.md) also benefits, because the
+  widget gives a docs site testing with nothing to install. The widget's end user is
+  [Rosa, the docs reader](../content-strategy/personas.md), for R1–R3 in
+  [`cujs.md`](../content-strategy/cujs.md) (see [§11](#11-open-questions)).
 
 > Roadmap/design doc (per `CLAUDE.md`: *roadmaps and design → `docs/design/`*). Each phase ships
 > with its own ADR and docs change. The ADR is authoritative once it lands.
@@ -318,8 +320,12 @@ lifecycle. Extract it gradually behind the registry, not as one large rewrite.
 
 ## 11. Open questions
 
-1. **Docs reader persona.** The widget's end user is a docs *reader*, not one of the five personas.
-   Should the content strategy add one, or treat the reader as part of Wren's and Diego's outcome?
+1. **Docs reader persona.** *Resolved:* the content strategy adds the docs reader as a sixth,
+   indirect audience and the persona [Rosa](../content-strategy/personas.md). Her journeys are R1
+   (run an embedded procedure), R2 (try the API with her own key, safely), and R3 (act on a failing
+   step). The site owner's side is D4 (embed a runnable procedure). Reader content lives first in the
+   widget's own text, then on the owner's page, then on one reader page at `/run-widget`. See the
+   "Docs readers" section of [`information-architecture.md`](../content-strategy/information-architecture.md).
 2. **Hosted pipe ownership.** Who runs it, what does it cost, and is it free for open-source docs?
 3. **Results reporting.** Should widget runs report anywhere (to the site owner, or as signals
    about docs health), or stay local to the reader? This raises privacy questions.
