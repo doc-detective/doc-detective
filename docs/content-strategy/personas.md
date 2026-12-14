@@ -1,7 +1,7 @@
 # Personas
 
-Five concrete personas, one per audience. Each writing task should be anchored to the persona(s) it
-serves. Names are chosen so the Critical User Journey codes are mnemonic (W / D / P / A / C). See
+Six concrete personas, one per audience. Each writing task should be anchored to the persona(s) it
+serves. Names are chosen so the Critical User Journey codes are mnemonic (W / D / P / A / C / R). See
 `cujs.md` for the end-to-end journeys each persona must complete.
 
 ---
@@ -109,3 +109,42 @@ high proficiency but low context on the project's multi-repo layout.
 **How he uses Doc Detective:** follows the local-development guide and picks the standard or
 substantial contribution flow. He consults the per-repo guides and content templates, then works
 through the review process.
+
+---
+
+## Rosa, Docs Reader (indirect persona)
+
+Rosa is a backend developer at a company that's integrating Acme's payments API. She's reading
+Acme's API docs, which embed a `<doc-detective-run>` widget beside the "Create a refund" procedure.
+She has never heard of Doc Detective, and she won't go looking for it. Acme's docs team, a Diego,
+put the widget there for her.
+
+**Goal:** confirm that the documented procedure works, with her own test key, before she writes code
+against it.
+
+**Pains:**
+- Docs examples that don't run as written, and no quick way to tell whether the docs or she is wrong.
+- Setting up an API client, environment variables, and auth just to try one call.
+- Being asked to paste a key into a web page with no word on where the key goes.
+- A failure that says only "Network Error". She can't tell whether her key is wrong, the API is
+  down, or the browser blocked the request.
+
+**Context:** she arrives from a search result or a link in Acme's own guide, and she may not be signed
+in to anything. She reads the page, fills in the inputs form, and selects **Run**. Then she reads one
+row per step, each marked `PASS`, `FAIL`, `WARNING`, or `SKIPPED`. She opens the request and response
+on a step that fails. She copies a step as curl to retry it in her terminal or reuse it in her code.
+When a step writes data, the widget lists the requests and asks her to confirm before it sends
+them. Today the widget runs Doc Detective specs made of network steps. Arazzo workflows, OpenAPI
+operations, and conditions and routing between steps are being added. The procedures she runs will
+get longer and branch. That makes knowing *which* step failed, and why, matter more.
+
+**Quote:** "Before I put my key in that box, tell me where it goes. And if it fails, tell me whether
+it's me or you."
+
+**Success signals:**
+- She runs the procedure on the page and sees every step pass with her own values, in under a minute.
+- She knows before she types that her key stays in her browser and goes only to the API shown in
+  each step.
+- When a step fails, she can tell which input was wrong. Or she can tell that the API blocked the
+  request, and that the site owner needs to fix it.
+- She leaves with a working curl command and doesn't file a support ticket.
