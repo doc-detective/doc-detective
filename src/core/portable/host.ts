@@ -1,0 +1,67 @@
+// The capabilities a host gives the portable core (docs/design/multi-host-runner.md).
+// The core never imports Node: it reaches the network, files, and the variable
+// store only through the active host.
+
+export interface HttpRequestConfig {
+  url: string;
+  method?: string;
+  headers?: Record<string, string>;
+  params?: Record<string, any>;
+  data?: any;
+  timeout?: number;
+  maxRedirects?: number;
+  validateStatus?: (status: number) => boolean;
+}
+
+export interface HttpResponse {
+  status: number;
+  statusText: string;
+  headers: Record<string, string>;
+  data: any;
+}
+
+// `http` behaves like axios: it resolves when validateStatus(status) is true,
+// otherwise it rejects with an Error that has `.response`. A timeout rejects
+// with code "ECONNABORTED"; a network or CORS failure with "ERR_NETWORK" and
+// no `.response`.
+export interface Host {
+  name: string;
+  env: Record<string, string | undefined>;
+  http(req: HttpRequestConfig): Promise<HttpResponse>;
+  log?(level: string, message: string): void;
+  files?: {
+    exists(p: string): boolean;
+    read(p: string): string;
+    write(p: string, data: string): Promise<void>;
+    mkdirp(dir: string): void;
+    dirname(p: string): string;
+    resolve(...p: string[]): string;
+  };
+  openApi?: {
+    loadDescription(path: string): Promise<any>;
+    getOperation(definition: any, operationId: string, responseCode?: string, exampleKey?: string, statusCode?: string): any;
+  };
+  hmacSha1?(key: Uint8Array, message: Uint8Array): Uint8Array | Promise<Uint8Array>;
+  // Not in the v1 contract: loads a dotenv file into `env` the way the host
+  // always has. Node keeps dotenv's own parser through it; without it,
+  // loadVariables parses the file it reads through `files`.
+  loadEnvFile?(path: string): Promise<{ status: string; description: string }>;
+}
+
+const defaultHost: Host = {
+  name: "default",
+  env: (globalThis as any).process?.env ?? {},
+  http: async () => {
+    throw new Error("no http transport");
+  },
+};
+
+let current: Host = defaultHost;
+
+export function getHost(): Host {
+  return current;
+}
+
+export function setHost(host: Host): void {
+  current = host;
+}

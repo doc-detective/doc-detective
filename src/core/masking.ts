@@ -10,7 +10,9 @@
 // runners share it, and it's append-only: a value handed to a step stays
 // maskable for the life of the process. Prior art: PR #647's secrets.ts.
 
-const SECRET_NAME = /TOKEN|SECRET|PASSWORD|API_KEY|PRIVATE_KEY|CREDENTIAL/i;
+import { getHost } from "./portable/host.js";
+
+const SECRET_NAME =/TOKEN|SECRET|PASSWORD|API_KEY|PRIVATE_KEY|CREDENTIAL/i;
 const MIN_LENGTH = 4;
 // In UTF-8 bytes. Shorter base64 needles would match inside unrelated image data.
 const MIN_BASE64_LENGTH = 7;
@@ -18,6 +20,37 @@ const NOT_SECRET = new Set(["true", "false", "null"]);
 // `Basic <token>`: the token is decoded, so a short password inside it still masks.
 // Global, for String.prototype.replace only; never use it with .test() or .exec().
 const BASIC_AUTH = /(\bBasic\s+)([A-Za-z0-9+/_-]+={0,2})/gi;
+
+// Byte helpers instead of Buffer, so masking runs in any host. They match
+// Buffer's base64: standard alphabet out; standard or URL-safe in, with any
+// trailing partial byte dropped.
+const B64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+function toBase64(bytes: Uint8Array): string {
+  let out = "";
+  for (let i = 0; i < bytes.length; i += 3) {
+    const n = (bytes[i] << 16) | ((bytes[i + 1] ?? 0) << 8) | (bytes[i + 2] ?? 0);
+    out += B64[(n >> 18) & 63] + B64[(n >> 12) & 63];
+    out += i + 1 < bytes.length ? B64[(n >> 6) & 63] : "=";
+    out += i + 2 < bytes.length ? B64[n & 63] : "=";
+  }
+  return out;
+}
+function fromBase64(text: string): Uint8Array {
+  const out: number[] = [];
+  let bits = 0;
+  let value = 0;
+  for (const ch of text.replace(/=+$/, "")) {
+    const digit = ch === "-" ? 62 : ch === "_" ? 63 : B64.indexOf(ch);
+    if (digit < 0) continue;
+    value = (value << 6) | digit;
+    bits += 6;
+    if (bits >= 8) {
+      bits -= 8;
+      out.push((value >> bits) & 0xff);
+    }
+  }
+  return Uint8Array.from(out);
+}
 
 export {
   registerEnvValue,
@@ -71,7 +104,10 @@ function registerEnvValues(record: Record<string, unknown> | null | undefined): 
 // What dotenv parsed from a `.env` or `loadVariables` file. When the file
 // doesn't override, the run uses the value already set, so register that, and
 // the file's value too when it differs.
-function registerEnvFile(parsed: Record<string, string> | null | undefined, env: NodeJS.ProcessEnv = process.env): void {
+function registerEnvFile(
+  parsed: Record<string, string> | null | undefined,
+  env: Record<string, string | undefined> = getHost().env
+): void {
   for (const [name, value] of Object.entries(parsed ?? {})) {
     registerEnvValue(name, env[name]);
     registerEnvValue(name, value);
@@ -102,7 +138,7 @@ function registerExport(name: string, value: unknown): void {
 
 // The union of `publicVariables` across the config, every spec, and every test.
 // Names match the way the platform's environment does: case-insensitive on Windows.
-function setPublicVariables(list: unknown, platform: NodeJS.Platform = process.platform): void {
+function setPublicVariables(list: unknown, platform: string | undefined = (globalThis as any).process?.platform): void {
   const flags = platform === "win32" ? "i" : "";
   publicMatchers = (Array.isArray(list) ? list : [])
     .filter((entry): entry is string => typeof entry === "string" && entry.trim().length > 0)
@@ -129,11 +165,13 @@ function htmlEscape(value: string): string {
 // The base64 characters that depend only on the value's own bytes, with the
 // value starting at each of the three byte alignments inside a longer blob.
 function base64Needles(value: string): string[] {
-  const bytes = Buffer.from(value, "utf8");
+  const bytes = new TextEncoder().encode(value);
   if (bytes.length < MIN_BASE64_LENGTH) return [];
   const out: string[] = [];
   for (const offset of [0, 1, 2]) {
-    const encoded = Buffer.concat([Buffer.alloc(offset), bytes]).toString("base64").replace(/=+$/, "");
+    const padded = new Uint8Array(offset + bytes.length);
+    padded.set(bytes, offset);
+    const encoded = toBase64(padded).replace(/=+$/, "");
     const start = Math.ceil((offset * 8) / 6);
     const end = Math.floor(((offset + bytes.length) * 8) / 6);
     const needle = encoded.slice(start, end);
@@ -200,7 +238,7 @@ function rebuild(): void {
 function maskBasicAuth(text: string): string {
   if (!/basic\s/i.test(text)) return text;
   return text.replace(BASIC_AUTH, (match, prefix: string, token: string) => {
-    const decoded = Buffer.from(token, "base64").toString("utf8");
+    const decoded = new TextDecoder().decode(fromBase64(token));
     const secret = secrets.find(({ value }) => decoded.includes(value));
     if (!secret) return match;
     for (const name of secret.names) hits.add(name);
@@ -236,7 +274,8 @@ function maskDeep<T>(value: T): T {
 function deepMask(value: unknown, seen: WeakMap<object, unknown>): unknown {
   if (typeof value === "string") return maskString(value);
   if (value === null || typeof value !== "object") return value;
-  if (Buffer.isBuffer(value) || ArrayBuffer.isView(value) || value instanceof Date || value instanceof RegExp) {
+  // A Buffer is a Uint8Array, so isView covers it.
+  if (ArrayBuffer.isView(value) || value instanceof Date || value instanceof RegExp) {
     return value;
   }
   if (seen.has(value)) return seen.get(value);

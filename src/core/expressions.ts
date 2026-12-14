@@ -1,4 +1,4 @@
-import { log } from "./utils.js";
+import { log } from "./portable/helpers.js";
 // const { JSONPath } = require("jsonpath-plus");
 // const xpath = require("xpath");
 // const { DOMParser } = require("xmldom");
@@ -475,14 +475,15 @@ async function evaluateExpression(expression: string, context: any): Promise<any
         // an invalid query) its runtime leaks jq's own exit code (3) into
         // process.exitCode as a side effect. A handled bad query must never
         // redden the caller's exit code, so snapshot and restore it.
-        const prevExitCode = process.exitCode;
+        const proc = (globalThis as any).process;
+        const prevExitCode = proc?.exitCode;
         try {
           return loadedJq.json(json, query);
         } catch (error: any) {
           throw Object.assign(error, { rethrow: true });
         } finally {
-          if (process.exitCode !== prevExitCode) {
-            process.exitCode = prevExitCode;
+          if (proc && proc.exitCode !== prevExitCode) {
+            proc.exitCode = prevExitCode;
           }
         }
       },
