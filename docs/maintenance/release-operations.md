@@ -51,10 +51,10 @@ realities around them.
   the approval gate. `--delete-branch` prints a harmless "failed to delete local branch" when the
   branch is checked out in another worktree; the remote branch still gets deleted.
 - **What counts as approval.** A review from the Claude review bot (`claude[bot]`, the "Claude PR Review -
-  Auto" workflow) counts when it's on the PR's current head and is `COMMENTED` with 0 **Important** findings
-  in its summary. Since [ADR 01290](../../adrs/01290-review-guidance-and-no-bot-approvals.md) the bot never
-  submits `APPROVED` or `CHANGES_REQUESTED`; older reviews count if `APPROVED`, or `COMMENTED` with nothing
-  marked blocking. That review, or the maintainer's own approval, is what this file calls a qualifying review.
+  Auto" workflow) counts when it's on the PR's current head. It must be `COMMENTED`, with 0 **Important**
+  findings in its summary. Since [ADR 01290](../../adrs/01290-review-guidance-and-no-bot-approvals.md) the bot never
+  submits `APPROVED` or `CHANGES_REQUESTED`. Older reviews count if `APPROVED`, or `COMMENTED` with
+  nothing marked blocking. That review, or the maintainer's own approval, is what this file calls a qualifying review.
   - Every push sets the layers above it back to unreviewed, so requiring a fresh clean review on every
     layer at once can take several rounds.
   - Check that the review's `commit_id` matches the head SHA:

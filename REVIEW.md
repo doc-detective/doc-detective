@@ -16,7 +16,7 @@ The rules here come from what reviewers flagged, and authors fixed, across recen
 | CI (`.github/workflows/**`, `scripts/*fixture*`, `scripts/test-matrix.cjs`) | A gate is skipped or misroutes, a required context stops reporting, or a fixture bundle blows its Windows time budget. |
 | Fixtures (`test/core-artifacts/**`) | A spec can FAIL in CI: missing `runOn` gate, or it lands in no bundle (zero-spec). |
 | Tests (`test/**`) | A test passes by coincidence: fakes that don't match the real shape, wall-clock timing, an unasserted fallback. |
-| Docs (`docs/**`), ADRs (`adrs/**`) | It lies: a claim the code doesn't back, a reference page not regenerated, an ADR that contradicts the code or is missing for a behavior change. |
+| Docs (`docs/**`), ADRs (`adrs/**`) | It lies: a claim the code doesn't back, or a reference page not regenerated. Or an ADR contradicts the code, or is missing for a behavior change. |
 | User-facing messages | A raw Node or git error reaches the user, or the message misstates what happened. |
 | Async code | A floating promise, leaked handle or window, or sync I/O on a server path. |
 
@@ -57,6 +57,6 @@ Don't raise:
 
 ## Summary format
 
-The review body opens with the count, for example "2 Important, 1 Nit, 0 Pre-existing", then one
-line per finding with its file:line link. If there's nothing to fix, say "Nothing to fix" plainly
+The review body opens with the count, for example "2 Important, 1 Nit, 0 Pre-existing". Then it
+lists one line per finding with its file:line link. If there's nothing to fix, say "Nothing to fix" plainly
 and stop. Don't pad it with praise or a recap of the diff.

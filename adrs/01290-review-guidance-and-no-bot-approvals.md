@@ -11,17 +11,16 @@ decision-makers: [hawkeyexl]
 The "Claude PR Review - Auto" workflow
 ([.github/workflows/claude-pr-review.yml](../.github/workflows/claude-pr-review.yml)) reviews every
 non-draft PR. Its prompt was copied from another project. It asked about Supabase RLS policies and
-`checkSession` redirects, neither of which exists in this repo, and it said nothing about what
-actually breaks here: schemas that stop validating, fixtures that FAIL, CI gates that get skipped.
+`checkSession` redirects, and neither exists in this repo. It said nothing about what actually
+breaks here: schemas that stop validating, fixtures that FAIL, CI gates that get skipped.
 It could also submit `APPROVE`, so a bot's approval could stand where a person's belongs.
 
 The `main` ruleset requires code-owner review, but the repo has no `CODEOWNERS` file, so that rule
 has never applied. There is no PR template, so nothing asks an author how a change was tested or
 how to undo it.
 
-This is Phase 1 of [docs/design/review-practices-plan.md](../docs/design/review-practices-plan.md),
-which adapts the practices in the Claude Code team's post "How the Claude Code team does code
-review" (2026-10-15).
+This is Phase 1 of the [review-practices plan](../docs/design/review-practices-plan.md).
+That plan adapts the practices in "How the Claude Code team does code review" (2026-10-15).
 
 ## Decision Drivers
 
@@ -41,18 +40,19 @@ review" (2026-10-15).
 
 Chosen: **A**.
 
-* [REVIEW.md](../REVIEW.md) defines failure per area, paths to skip, the tags **Important**, **Nit**,
-  and **Pre-existing**, a nit cap, the file:line evidence rule, and a summary that opens with the count.
+* [REVIEW.md](../REVIEW.md) defines failure per area and the paths to skip. It sets the tags
+  **Important**, **Nit**, and **Pre-existing**, a nit cap, and the file:line evidence rule. The
+  summary opens with the count.
 * The workflow prompt points at `REVIEW.md` and `CLAUDE.md`, asks for a root-cause check on bug
   fixes, and always submits `COMMENT`. It never submits `APPROVE`, and never `REQUEST_CHANGES`
   either: a bot's `CHANGES_REQUESTED` stays in `reviewDecision` until an `APPROVED` review or a
   dismissal clears it, and a later `COMMENTED` review doesn't. With no bot approvals it would never
-  clear. **Important** findings gate the merge as unresolved threads instead (the ruleset's
-  `required_review_thread_resolution`), and the summary's count tells a reader whether the review is
-  clean.
-* The workflow allows the GitHub MCP server's current PR tools (`pull_request_read`,
-  `pull_request_review_write`, `add_comment_to_pending_review`). The server renamed its old ones, and
-  under those names the bot never posted an inline comment: 31 reviews on PR #1183 and no inline
+  clear. **Important** findings gate the merge as unresolved threads instead. The
+  ruleset's `required_review_thread_resolution` enforces that. The summary's count tells a reader
+  whether the review is clean.
+* The workflow allows the GitHub MCP server's current PR tools: `pull_request_read`,
+  `pull_request_review_write`, and `add_comment_to_pending_review`. The server renamed its old ones.
+  Under those names the bot never posted an inline comment: 31 reviews on PR #1183, and no inline
   comments. Without inline comments no finding became a thread that could gate the merge.
 * `@Promptless` is tagged only for **Important** findings (narrowed from "Blocking or Important",
   since **Blocking** is gone).
