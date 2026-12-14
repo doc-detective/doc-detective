@@ -57,6 +57,20 @@ describe("portable openapi", function () {
     });
   });
 
+  it("resolves a redirected $ref document's own relative $refs where the redirect ended", async function () {
+    const files = {
+      "http://x.test/desc.json": JSON.stringify({ openapi: "3.0.3", components: { schemas: { M: { $ref: "alias/model.json" } } } }),
+      "http://x.test/v2/model.json": JSON.stringify({ type: "object", properties: { child: { $ref: "./child.json" } } }),
+      "http://x.test/v2/child.json": JSON.stringify({ type: "string" }),
+    };
+    const definition = await portable.loadDescriptionFromUrl("http://x.test/desc.json", async (url) => {
+      if (url === "http://x.test/alias/model.json") return { text: files["http://x.test/v2/model.json"], url: "http://x.test/v2/model.json" };
+      if (!(url in files)) throw new Error(`no ${url}`);
+      return files[url];
+    });
+    assert.deepEqual(definition.components.schemas.M, { type: "object", properties: { child: { type: "string" } } });
+  });
+
   it("names the URL and the cause when a description isn't an object or isn't valid", async function () {
     await assert.rejects(portable.loadDescriptionFromUrl("http://x.test/a.json", async () => "[1]"), {
       message: "Couldn't read http://x.test/a.json: it's empty or isn't a JSON or YAML object.",

@@ -71,9 +71,36 @@ async function loadDescriptionFromUrl(url: string, readText: (url: string) => Pr
       // The parser's own guard refuses private addresses; a browser page's
       // fetch is already bound by the browser's rules (CORS), so readText is
       // the only gate.
-      http: { safeUrlResolver: false, read: async (file: { url: string }) => (await read(file.url)).text },
+      http: { safeUrlResolver: false, read: async (file: { url: string }) => {
+        const got = await read(file.url);
+        if (got.url === file.url) return got.text;
+        // The parser resolves this document's $refs against the URL it asked
+        // for, so make the relative ones absolute against where it ended.
+        let doc: any;
+        try {
+          doc = JSON.parse(got.text);
+        } catch {
+          try {
+            doc = (await import("yaml")).parse(got.text);
+          } catch {
+            return got.text;
+          }
+        }
+        return rebaseRefs(doc, got.url);
+      } },
     },
   } as any);
+}
+
+function rebaseRefs(node: any, base: string): any {
+  if (Array.isArray(node)) return node.map((item) => rebaseRefs(item, base));
+  if (!node || typeof node !== "object") return node;
+  return Object.fromEntries(
+    Object.entries(node).map(([key, value]) => [
+      key,
+      key === "$ref" && typeof value === "string" && !value.startsWith("#") ? new URL(value, base).href : rebaseRefs(value, base),
+    ])
+  );
 }
 
 /**
