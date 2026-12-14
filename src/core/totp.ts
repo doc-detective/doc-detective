@@ -12,8 +12,11 @@ export function totp(secret: string, now: number = Date.now()): string {
   }
   const key = Uint8Array.from(bits.match(/.{8}/g)!.map((b) => parseInt(b, 2)));
 
+  const steps = BigInt(Math.floor(now / STEP_MS));
+  // setBigUint64 wraps a negative counter; RFC 6238 counts from the epoch.
+  if (steps < 0n || steps > 0xffffffffffffffffn) throw new RangeError("Couldn't generate a TOTP code: the time is out of range.");
   const counter = new Uint8Array(8);
-  new DataView(counter.buffer).setBigUint64(0, BigInt(Math.floor(now / STEP_MS)));
+  new DataView(counter.buffer).setBigUint64(0, steps);
   const hmac = hmacSha1(key, counter);
   const offset = hmac[hmac.length - 1]! & 0x0f;
   const code = new DataView(hmac.buffer).getUint32(offset);

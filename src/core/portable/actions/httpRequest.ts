@@ -179,10 +179,11 @@ async function httpRequest({
         step.httpRequest.statusCodes || []
       );
     } else if (!step.httpRequest.statusCodes) {
+      // A `2XX` range stands for every success code.
       step.httpRequest.statusCodes = Object.keys(
         operation.definition.responses
       ).filter((code: any) => code.startsWith("2"))
-       .map((code: string) => Number(code));
+       .flatMap((code: string) => (/^2XX$/i.test(code) ? Array.from({ length: 100 }, (_, i) => 200 + i) : [Number(code)]));
     }
   }
 
@@ -327,7 +328,10 @@ async function httpRequest({
         headers: response.headers,
       };
       result.status = "FAIL";
-      result.description = `Request to ${step.httpRequest.url} failed: no response received.`;
+      // A host's own network diagnostic (the browser's names CORS) is already
+      // safe to show; anything else gets a redacted URL.
+      const hostMessage = response.error?.code === "ERR_NETWORK" && /^Couldn't /.test(String(response.error?.message)) ? response.error.message : undefined;
+      result.description = hostMessage ?? `Request to ${redactUrlForOutput(step.httpRequest.url)} failed: no response received.`;
       return result;
     }
     result.outputs.response = {
@@ -716,11 +720,11 @@ function fieldExistsAtPath(obj: any, path: string) {
       current = current[arrayIndex];
     } else {
       // Object property access
-      // Use 'in' operator to check existence (works for null/undefined values)
+      // An own field, set even to null; not an inherited member like `toString`.
       if (
         typeof current !== "object" ||
         current === null ||
-        !(segment in current)
+        !Object.hasOwn(current, segment)
       ) {
         return false;
       }
@@ -734,6 +738,9 @@ function fieldExistsAtPath(obj: any, path: string) {
 function arrayExistsInArray(expected: any, actual: any): any {
   let status = "PASS";
   let description = "";
+  if (!Array.isArray(actual)) {
+    return { result: { status: "FAIL", description: `Expected an array, but the response had ${JSON.stringify(actual)}.` } };
+  }
   for (let i = 0; i < expected.length; i++) {
     if (Array.isArray(expected[i])) {
       // Array
@@ -786,7 +793,7 @@ function arrayExistsInArray(expected: any, actual: any): any {
             expected[i]
           )}' isn't present in expected array.`;
       }
-    } else if (typeof expected[i] === "object") {
+    } else if (expected[i] !== null && typeof expected[i] === "object") {
       // Object
       //// Check if any objects in actual
       const keys = Object.keys(expected[i]);
@@ -795,10 +802,11 @@ function arrayExistsInArray(expected: any, actual: any): any {
         (value: any) =>
           // Is an object
           typeof value === "object" &&
+          value !== null &&
           // Is not an array
           !Array.isArray(value) &&
           // Contains all the specified keys
-          keys.every((key) => value.hasOwnProperty(key))
+          keys.every((key) => Object.hasOwn(value, key))
       );
       objectKeyMatches.forEach((object: any) => {
         const objectMatchResult = objectExistsInObject(expected[i], object);
@@ -872,13 +880,17 @@ function findUnexpectedKeys(expected: any, actual: any, prefix = ""): string[] {
 function objectExistsInObject(expected: any, actual: any): any {
   let status = "PASS";
   let description = "";
+  // The root compares two arrays by index here, so only the shape must agree.
+  if (actual === null || typeof actual !== "object" || Array.isArray(actual) !== Array.isArray(expected)) {
+    return { result: { status: "FAIL", description: `Expected ${Array.isArray(expected) ? "an array" : "an object"}, but the response had ${JSON.stringify(actual)}.` } };
+  }
   Object.keys(expected).forEach((key) => {
-    if (!actual.hasOwnProperty(key)) {
+    if (!Object.hasOwn(actual, key)) {
       // Key doesn't exist in actual
       description =
         description + `The '${key}' key didn't exist in returned JSON. `;
       status = "FAIL";
-    } else if (typeof expected[key] === "object") {
+    } else if (expected[key] !== null && typeof expected[key] === "object") {
       if (Array.isArray(expected[key])) {
         // Punt to array comparison function
         const compResult = arrayExistsInArray(expected[key], actual[key]);

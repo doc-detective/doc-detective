@@ -56,24 +56,25 @@ function loadFromFiles(host: Host, file: string) {
   return { status: "PASS", description: "Envs set." };
 }
 
-// dotenv's line grammar (dotenv/lib/main.js `parse`, BSD-2-Clause): `KEY=value`
-// or `export KEY=value`, optionally quoted, `#` comments, and `\n` expanded in
-// double quotes.
-const LINE =
-  /(?:^|^)\s*(?:export\s+)?([\w.-]+)(?:\s*=\s*?|:\s+?)(\s*'(?:\\'|[^'])*'|\s*"(?:\\"|[^"])*"|\s*`(?:\\`|[^`])*`|[^#\r\n]+)?\s*(?:#.*)?(?:$|$)/gm;
+// A dotenv file, line by line: `KEY=value`, `export KEY=value`, or
+// `KEY: value`. A value can be quoted in ', ", or `, and a double-quoted one
+// expands `\n` and `\r`. An unquoted value ends at `#`. ponytail: one line per
+// value; a quoted value that spans lines needs the host's own `loadEnvFile`.
 function parseDotenv(src: string): Record<string, string> {
   const obj: Record<string, string> = {};
-  const lines = src.replace(/\r\n?/gm, "\n");
-  let match;
-  while ((match = LINE.exec(lines)) != null) {
-    const key = match[1];
-    let value = (match[2] || "").trim();
-    const maybeQuote = value[0];
-    value = value.replace(/^(['"`])([\s\S]*)\1$/gm, "$2");
-    if (maybeQuote === '"') {
-      value = value.replace(/\\n/g, "\n").replace(/\\r/g, "\r");
+  for (const line of src.split(/\r\n?|\n/)) {
+    const m = line.match(/^\s*(?:export\s+)?([\w.-]+)\s*(?:=|:\s)\s*(.*)$/);
+    if (!m) continue;
+    let value = m[2]!.trim();
+    const quote = value[0];
+    const end = quote && "'\"`".includes(quote) ? value.indexOf(quote, 1) : -1;
+    if (end > 0) {
+      value = value.slice(1, end);
+      if (quote === '"') value = value.replace(/\\n/g, "\n").replace(/\\r/g, "\r");
+    } else {
+      value = value.split("#")[0]!.trim();
     }
-    obj[key] = value;
+    obj[m[1]!] = value;
   }
   return obj;
 }

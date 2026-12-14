@@ -96,6 +96,12 @@ describe("masking", function () {
       assert.equal(maskString(header), "Authorization: Basic ***PASS***");
     });
 
+    it("keeps a leading U+FEFF when it decodes a Basic token", function () {
+      registerEnvValue("BOM_PASS", "\uFEFFabc");
+      const header = `Authorization: Basic ${b64("\uFEFFabc:pw")}`;
+      assert.equal(maskString(header), "Authorization: Basic ***BOM_PASS***");
+    });
+
     it("leaves a Basic token that holds no secret", function () {
       registerEnvValue("PASS", "hunter");
       const header = `Authorization: Basic ${b64("admin:other")}`;

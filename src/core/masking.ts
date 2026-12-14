@@ -238,7 +238,8 @@ function rebuild(): void {
 function maskBasicAuth(text: string): string {
   if (!/basic\s/i.test(text)) return text;
   return text.replace(BASIC_AUTH, (match, prefix: string, token: string) => {
-    const decoded = new TextDecoder().decode(fromBase64(token));
+    // ignoreBOM keeps a leading U+FEFF, which a secret may start with.
+    const decoded = new TextDecoder("utf-8", { ignoreBOM: true }).decode(fromBase64(token));
     const secret = secrets.find(({ value }) => decoded.includes(value));
     if (!secret) return match;
     for (const name of secret.names) hits.add(name);

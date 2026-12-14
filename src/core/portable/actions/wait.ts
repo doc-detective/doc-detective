@@ -3,6 +3,8 @@ import { invalidStepMessage } from "../helpers.js";
 
 export { wait };
 
+const MAX_TIMER_MS = 2 ** 31 - 1;
+
 // Wait for a specified duration
 // Uses driver.pause() when a driver is available for proper browser synchronization
 async function wait({ config, step, driver }: { config?: any; step: any; driver?: any }) {
@@ -40,7 +42,10 @@ async function wait({ config, step, driver }: { config?: any; step: any; driver?
     if (driver) {
       await driver.pause(duration);
     } else {
-      await new Promise((r) => setTimeout(r, duration));
+      // One timer holds at most 2^31 - 1 ms; a longer one fires at once.
+      for (let left = duration; left > 0; left -= MAX_TIMER_MS) {
+        await new Promise((r) => setTimeout(r, Math.min(left, MAX_TIMER_MS)));
+      }
     }
   } catch (error: any) {
     // FAIL: Error waiting

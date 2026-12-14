@@ -51,9 +51,10 @@ export function _setBaseBackoffMsForTests(
 }
 
 function mergeHeaders(
-  userHeaders: Record<string, string> | string | undefined
+  userHeaders: Record<string, string> | string | undefined,
+  defaults: Record<string, string>
 ): Record<string, string> {
-  const merged: Record<string, string> = { ...DEFAULT_HEADERS };
+  const merged: Record<string, string> = { ...defaults };
   const parsed = parseHeaders(userHeaders);
   // Case-insensitive override: strip any default with the same name (any casing)
   for (const userKey of Object.keys(parsed)) {
@@ -192,7 +193,9 @@ async function checkLink({ config, step, host = getHost() }: { config: any; step
   // Accept coerced and defaulted values
   step = isValidStep.object;
 
-  const headers = mergeHeaders(step.checkLink.headers);
+  // A browser sends its own headers. Impersonating one there would add
+  // headers CORS doesn't safelist, and a preflight the link may not answer.
+  const headers = mergeHeaders(step.checkLink.headers, host.name === "browser" ? {} : DEFAULT_HEADERS);
   const url = step.checkLink.url;
   const timeout: number = step.checkLink.timeout;
 
