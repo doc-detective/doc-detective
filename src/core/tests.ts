@@ -1,6 +1,8 @@
 import kill from "tree-kill";
 import { noteContextDone } from "./progress.js";
-import { maskDeep, registerExport } from "./masking.js";
+import { maskDeep } from "./masking.js";
+import { getHost } from "./portable/host.js";
+import { prepareStep, finishStep, PORTABLE_REGISTRY, useEffectiveStep } from "./portable/pipeline.js";
 import { envFlag } from "../envFlag.js";
 import { diag } from "../cliOutput.js";
 import { createInterruptHandler } from "./signals.js";
@@ -37,7 +39,6 @@ import os from "node:os";
 import {
   log,
   logLevelEnabled,
-  replaceEnvs,
   selectSpecsForRun,
   phaseOf,
   parseShard,
@@ -76,16 +77,12 @@ import {
   sessionVersions,
 } from "./utils.js";
 import { instantiateCursor } from "./tests/moveTo.js";
-import { validate } from "../common/src/validate.js";
-import { normalize } from "../common/src/normalize/index.js";
 import type { AutomaticRecording } from "../common/src/types/generated/report_v3.js";
 import { goTo } from "./tests/goTo.js";
 import { findElement } from "./tests/findElement.js";
 import { runShell } from "./tests/runShell.js";
-import { checkLink } from "./tests/checkLink.js";
 import { typeKeys } from "./tests/typeKeys.js";
 import { swipeSurface } from "./tests/swipe.js";
-import { wait } from "./tests/wait.js";
 import { saveScreenshot } from "./tests/saveScreenshot.js";
 import {
   capPathSegment,
@@ -116,7 +113,6 @@ import {
   preflightKey,
   type RecordingPreflightResult,
 } from "./tests/ffmpegRecorder.js";
-import { loadVariables } from "./tests/loadVariables.js";
 import { saveCookie } from "./tests/saveCookie.js";
 import { loadCookie } from "./tests/loadCookie.js";
 import { mockRequest, restoreMocks } from "./tests/mockRequest.js";
@@ -124,7 +120,6 @@ import { checkFile } from "./tests/checkFile.js";
 import { saveState } from "./tests/saveState.js";
 import { upload } from "./tests/upload.js";
 import { loadState } from "./tests/loadState.js";
-import { httpRequest } from "./tests/httpRequest.js";
 import { clickElement } from "./tests/click.js";
 import { runCode } from "./tests/runCode.js";
 import { closeSurface } from "./tests/closeSurface.js";
@@ -234,13 +229,11 @@ import {
 } from "./appiumReuse.js";
 import type { Server as AppiumServer } from "./appiumReuse.js";
 import { contentHash } from "../common/src/textUtils.js";
-import { resolveExpression, resolveExpressionOrThrow } from "./expressions.js";
+import { resolveExpression } from "./expressions.js";
 import {
-  evaluateCustomAssertions,
   evaluateGuard,
   guardReferencesSteps,
   guardReferencesEnv,
-  customAssertionsReferenceSteps,
   resolveStepRouting,
   resolveTestRouting,
   computeRetryDelay,
@@ -6526,24 +6519,6 @@ async function stopAllRecordings({
   }
 }
 
-// Make a step its effective form, the one validate() returns: shorthand
-// expanded and defaults filled (ADR 01167). In place, so the report that spreads
-// this step echoes it and the runner's markers (`__autoRecord`, the hidden
-// `_fromAfter`) survive. An invalid step stays as it is; its handler says why.
-// validate() leaves a whole-variable action, such as `"goTo": "$NAV"`, as
-// authored, because the variable can hold the whole action object. After
-// substitution, `substituted` normalizes one that's left, an unset variable, as
-// text. That second, literal pass is on purpose. A variable that resolved was
-// normalized by the first pass, and every pass is idempotent, so the second
-// changes only an unset variable's text.
-function useEffectiveStep(step: any, { substituted = false } = {}) {
-  const authored = Object.fromEntries(Object.entries(step).filter(([key]) => !key.startsWith("__")));
-  const validation = validate({ schemaKey: "step_v3", object: authored });
-  if (!validation.valid) return;
-  if (substituted) normalize("step_v3", validation.object, { literal: true });
-  Object.assign(step, validation.object);
-}
-
 // Place a capture's relative path under its `directory`, else outputDir, in
 // place (ADR 01173). That's a file the normalizer named for its step, or a path
 // with no spec file behind it: a path written in a spec file is already
@@ -6594,47 +6569,20 @@ async function runStep({
   surfaceTracker?: ActiveSurfaceTracker;
 }): Promise<any> {
   let actionResult: any;
-  // Load values from environment variables, except in conditions: the step's
-  // `if` and `assertions`, and its routing entries' `if`. Those bind variables
-  // as data when they're evaluated (ADR 01264); splicing a raw value in here
-  // would let it run as code.
-  const conditions: Array<[any, string, any]> = [];
-  const holdCondition = (owner: any, key: string) => {
-    // Detach the value, so `replaceEnvs` never walks it: it rewrites arrays in
-    // place, and a self-referencing variable would recurse without end.
-    if (owner && typeof owner === "object" && key in owner) {
-      conditions.push([owner, key, owner[key]]);
-      delete owner[key];
-    }
-  };
-  holdCondition(step, "if");
-  holdCondition(step, "assertions");
-  for (const key of ["onPass", "onFail", "onWarning", "onSkip"]) {
-    if (Array.isArray(step?.[key])) step[key].forEach((entry: any) => holdCondition(entry, "if"));
-  }
-  // A live shell expands its own variables (ADR 01265). replaceEnvs still
-  // walks these fields, which registers what it substitutes for masking, and
-  // then they get their authored text back.
-  const liveShellFields: [any, string, any][] = [];
-  for (const action of ["runShell", "runCode"]) {
-    const payload = step?.[action];
-    if (payload && typeof payload === "object" && payload.surface !== undefined) {
-      for (const key of ["command", "args", "code"]) {
-        if (key in payload) liveShellFields.push([payload, key, structuredClone(payload[key])]);
-      }
-    }
-  }
-  try {
-    step = replaceEnvs(step);
-  } finally {
-    for (const [owner, key, condition] of conditions) owner[key] = condition;
-    for (const [owner, key, authored] of liveShellFields) owner[key] = authored;
-  }
-  // Not a redundant re-validation. validate() leaves a whole-variable value such
-  // as "goTo": "$URL" as authored, so this pass normalizes it now that it's
-  // substituted. It also normalizes the authored steps getRunner() callers pass.
-  useEffectiveStep(step, { substituted: true });
+  // The shared pipeline (src/core/portable/pipeline.ts): substitution with
+  // conditions held, then the effective step.
+  step = prepareStep(step);
   placeCapturePaths(step, config);
+  // The portable actions run through the shared registry, the same code every
+  // host runs. The active host is the Node host here.
+  const portable = (action: string) =>
+    PORTABLE_REGISTRY[action]({
+      config,
+      step,
+      host: getHost(),
+      driver,
+      openApiDefinitions: options?.openApiDefinitions,
+    });
   if (typeof step.click !== "undefined") {
     actionResult = await clickElement({
       config: config,
@@ -6651,7 +6599,7 @@ async function runStep({
       driver: driver,
     });
   } else if (typeof step.checkLink !== "undefined") {
-    actionResult = await checkLink({ config: config, step: step });
+    actionResult = await portable("checkLink");
   } else if (typeof step.checkFile !== "undefined") {
     actionResult = await checkFile({
       config,
@@ -6672,7 +6620,7 @@ async function runStep({
   } else if (typeof step.goTo !== "undefined") {
     actionResult = await goTo({ config: config, step: step, driver: driver });
   } else if (typeof step.loadVariables !== "undefined") {
-    actionResult = await loadVariables({ step: step });
+    actionResult = await portable("loadVariables");
   } else if (typeof step.saveCookie !== "undefined") {
     actionResult = await saveCookie({
       config: config,
@@ -6700,11 +6648,7 @@ async function runStep({
   } else if (typeof step.loadState !== "undefined") {
     actionResult = await loadState({ config, step, driver });
   } else if (typeof step.httpRequest !== "undefined") {
-    actionResult = await httpRequest({
-      config: config,
-      step: step,
-      openApiDefinitions: options?.openApiDefinitions,
-    });
+    actionResult = await portable("httpRequest");
   } else if (typeof step.record !== "undefined") {
     // App-only contexts have no browser driver: recordings live on the app
     // session's recordingHost (same `.state.recordings` shape) instead.
@@ -6941,7 +6885,7 @@ async function runStep({
       surfaceTracker,
     });
   } else if (typeof step.wait !== "undefined") {
-    actionResult = await wait({ step: step, driver: driver });
+    actionResult = await portable("wait");
   } else {
     actionResult = {
       status: "FAIL",
@@ -6998,57 +6942,8 @@ async function runStep({
     delete actionResult.outputs.rawElement;
   }
 
-  // Evaluate author-written custom assertions (`step.assertions`). Strictly
-  // additive: with no usable `assertions` field this is a no-op and the
-  // actionResult is byte-identical. Folds custom records into
-  // actionResult.assertions and re-rolls actionResult.status. See
-  // evaluateCustomAssertions for the execution-error -> SKIPPED and
-  // implicit-FAIL short-circuit semantics.
-  if (step.assertions && actionResult) {
-    // Custom assertions are evaluated with an empty `steps` map (cross-step
-    // `$$steps.*` is deferred), so a `$$steps.*` reference always fails closed —
-    // turning a passing step into a FAIL with no explanation. Warn the author
-    // (parity with the spec/test-scope `guardReferencesSteps` warning) rather
-    // than letting the misuse silently fail the step.
-    if (customAssertionsReferenceSteps(step)) {
-      log(
-        config,
-        "warning",
-        `Step '${step.stepId || "(unnamed)"}': a custom assertion references '$$steps.*', which is not available to custom assertions yet — the assertion will always fail closed (the step fails). Remove the '$$steps.*' reference or assert on '$$outputs.*' instead.`
-      );
-    }
-    await evaluateCustomAssertions({
-      step,
-      actionResult,
-      platform: context?.platform,
-    });
-  }
-
-  // If variables are defined, resolve and set them
-  if (step.variables) {
-    await Promise.all(
-      Object.keys(step.variables).map(async (key: string) => {
-        const expression = step.variables[key];
-        // Missing values stay literal, but a failed evaluation fails the step,
-        // so later steps don't run with expression text as a value.
-        try {
-          process.env[key] = await resolveExpressionOrThrow({
-            expression: expression,
-            context: { ...metaValues, ...actionResult.outputs },
-          });
-          // Masked from here on when the run references it (ADR 01178).
-          registerExport(key, process.env[key]);
-        } catch (error: any) {
-          // An earlier failure is the one that matters to the reader.
-          if (actionResult.status !== "FAIL") {
-            actionResult.description = `Couldn't set variable ${key}: ${error.message}`;
-          }
-          actionResult.status = "FAIL";
-        }
-      })
-    );
-  }
-  return actionResult;
+  // The shared pipeline: custom assertions, then the `variables` export.
+  return finishStep({ config, step, actionResult, metaValues, platform: context?.platform });
 }
 
 // Start one Appium server on a free port and resolve once it answers /status.
