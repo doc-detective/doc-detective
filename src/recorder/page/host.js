@@ -653,11 +653,12 @@ $("stepForm").addEventListener("pickrequest", (e) => {
 });
 
 // Runs a step: on the page through `/api/run`, or on a surface through the
-// session's `do`. `add: false` runs it without keeping it.
-async function run(action, add) {
+// session's `do`. `add: false` runs it without keeping it. `tryIt`: the step isn't in the
+// test at all, so what it closes isn't closed on replay.
+async function run(action, add, tryIt = false) {
   const step = onSurface(structuredClone(action.step));
   if (mode === "inspect") return inspect({ op: "do", step, ...(add ? {} : { add: false }) });
-  const result = await api("/api/run", { step });
+  const result = await api("/api/run", { step, ...(tryIt ? { tryIt: true } : {}) });
   if (!result.ok) throw Object.assign(new Error(result.message), { reason: result.reason });
   return result;
 }
@@ -666,7 +667,7 @@ async function tryIt(action) {
   $("try").disabled = $("add").disabled = true;
   status(`Running: ${nameOf(action)}.`);
   try {
-    await paused(() => run(action, false));
+    await paused(() => run(action, false, true));
     status(`Ran: ${nameOf(action)}. It wasn't added.`);
   } catch (err) {
     status(err.message, true);

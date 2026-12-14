@@ -367,12 +367,17 @@ async function recordPage(args: RecordArgv, output: string, deps: RecordDeps, op
     let skipNavigate = !!(opened && args.url);
     // When each run happened: an event the page stamped (`at`) during a run is the step's own,
     // even if it reaches us after the run's last drain, as a late BiDi message can.
-    const runs: [number, number][] = [];
+    // `kept`: the run's step is in the test, as Run and add's and run control's are, and Try it's isn't.
+    const runs: [number, number, boolean][] = [];
+    const runAt = (e: any) => (typeof e?.at === "number" ? runs.find(([from, to]) => e.at >= from && e.at <= to) : undefined);
+    // Close bookkeeping, apart from action events a run mutes: a tab a run closed stays closed when
+    // the test replays, so its close is kept. The page's own `window.close()` during a run is kept
+    // only for a step the test keeps, since replay's same step closes the tab.
+    const bookkeeping = (e: any) => e?.type === "close" || (e?.type === "closing" && !!runAt(e)?.[2]);
     const take = (batch: any[]) => {
-      // A tab a run closed stays closed when the test replays, so its mark is kept.
-      if (muted) batch = batch.filter((e) => e?.type === "close");
+      if (muted) batch = batch.filter(bookkeeping);
       if (!batch.length) return;
-      batch = batch.filter((e) => !(typeof e?.at === "number" && runs.some(([from, to]) => e.at >= from && e.at <= to)));
+      batch = batch.filter((e) => bookkeeping(e) || !runAt(e));
       // Chrome's blank page, where `--input` with no URL starts, is no step. Another tab's blank
       // page is kept: eventsToSteps tells its opening load from an address-bar visit by it.
       const blank = (e: any) => e?.type === "navigate" && /^about:/.test(e.url);
@@ -418,7 +423,8 @@ async function recordPage(args: RecordArgv, output: string, deps: RecordDeps, op
     };
     // Try it, Run and add (ADR 01283), and run control (ADR 01284): run one step on the page with
     // the runner's own runStep. `reason` is why it failed, for messages that name the step.
-    const run = async (step: any): Promise<{ ok: boolean; message?: string; reason?: string }> => {
+    // `tryIt`: Try it's step, which runs without being in the test.
+    const run = async (step: any, { tryIt = false }: { tryIt?: boolean } = {}): Promise<{ ok: boolean; message?: string; reason?: string }> => {
       // The window's page asks to run `--input`'s opening steps as it loads, which can be
       // before the runner is back on the page. Run nothing, and read nothing, until it is.
       await windowOpened;
@@ -433,17 +439,22 @@ async function recordPage(args: RecordArgv, output: string, deps: RecordDeps, op
         const why = first ? first.message : "It doesn't match the step schema.";
         return { ok: false, message: `Couldn't run the step: it isn't valid. ${why}`, reason: `It isn't valid. ${why}` };
       }
-      return inTurn(() => runNow(checked, getEnvironment));
+      return inTurn(() => runNow(checked, getEnvironment, !tryIt));
     };
-    const runNow = async (checked: any, getEnvironment: () => any): Promise<{ ok: boolean; message?: string; reason?: string }> => {
+    const runNow = async (checked: any, getEnvironment: () => any, inTest: boolean): Promise<{ ok: boolean; message?: string; reason?: string }> => {
       // What the user did before the run stays recorded.
       await collectNow().catch(() => {});
       muted = true;
       running = true;
       const from = Date.now();
+      // Whether the test keeps the step: a step that fails isn't added either.
+      let kept = false;
       try {
         const result = await runStep!({ config: { environment: getEnvironment() }, context: { platform: ({ win32: "windows", darwin: "mac" } as any)[process.platform] ?? process.platform }, step: checked.object, driver: runner });
-        if (result?.status === "PASS" || result?.status === "WARNING") return { ok: true };
+        if (result?.status === "PASS" || result?.status === "WARNING") {
+          kept = inTest;
+          return { ok: true };
+        }
         const reason = sentence(result?.description || "It failed");
         return { ok: false, message: `Couldn't run the step. ${reason}`, reason };
       } catch (error: any) {
@@ -451,7 +462,7 @@ async function recordPage(args: RecordArgv, output: string, deps: RecordDeps, op
         return { ok: false, message: `Couldn't run the step: ${why}`, reason: why.charAt(0).toUpperCase() + why.slice(1) };
       } finally {
         // A user's click during the run is dropped with the step's own.
-        runs.push([from, Date.now()]);
+        runs.push([from, Date.now(), kept]);
         running = false;
         // A step's `surface` may have moved the session to another tab: recording follows it
         // there. Anywhere else, such as the Recorder window, it goes back to the recorded tab.

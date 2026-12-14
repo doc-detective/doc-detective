@@ -1205,6 +1205,50 @@ describe("inspect command", function () {
         // The page's own close: no `closeSurface`, which could close another tab with the same URL.
         assert.deepEqual(eventsToSteps([{ type: "navigate", url: "http://a/" }, ...editor.events]).filter((s) => s.closeSurface), []);
       });
+
+      // Run and add keeps its step, whose `window.close()` closes the tab on replay too; Try it doesn't.
+      for (const [name, options, closes] of [
+        ["Run and add", undefined, []],
+        ["Try it", { tryIt: true }, [{ closeSurface: { browser: "chrome", tab: { url: "http://a/item" } } }]],
+      ])
+        it(`keeps a tab's close, and its page's own close only from a kept step, when ${name} closes it`, async function () {
+          const runner = bidiRunner();
+          let resolveSaved;
+          const editor = fakeEditor({ saved: new Promise((r) => (resolveSaved = r)) });
+          const d = deps(runner, {
+            interactive: true,
+            waitForStop: () => new Promise(() => {}),
+            startEditor: async ({ run }) => {
+              setTimeout(async () => {
+                runner.open.add("tab2");
+                await tick();
+                runner.bidi.send("tab2", { type: "navigate", url: "http://a/item", at: Date.now() });
+                await tick();
+                assert.deepEqual(await run({ click: "Close" }, options), { ok: true });
+                await tick();
+                resolveSaved(SPEC);
+              }, 30);
+              return editor;
+            },
+          });
+          const getRunner = d.getRunner;
+          d.getRunner = async (o) => ({
+            ...(await getRunner(o)),
+            runStep: async () => {
+              // The step's click calls the page's `window.close()`, and the browser closes the tab.
+              runner.bidi.send("tab2", { type: "closing", at: Date.now() });
+              runner.bidi.destroyed("tab2");
+              runner.open.delete("tab2");
+              await tick();
+              return { status: "PASS" };
+            },
+          });
+          await runRecording({ url: "http://a/", output: path.join(dir, "o.json") }, d);
+          assert.ok(editor.events.some((e) => e.type === "close" && e.tab === 1), JSON.stringify(editor.events));
+          const { eventsToSteps } = await import("../dist/recorder/steps.js");
+          const steps = eventsToSteps([{ type: "navigate", url: "http://a/" }, ...editor.events]);
+          assert.deepEqual(steps.filter((s) => s.closeSurface), closes);
+        });
     });
 
     it("saves the editor's draft when Enter ends the recording", async function () {
