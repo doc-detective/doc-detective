@@ -100,6 +100,22 @@ describe("Claude PR review workflow", function () {
       assert.doesNotMatch(prompt, /event\s*=\s*REQUEST_CHANGES/);
     });
 
+    it("can post inline findings with the GitHub MCP server's current tool names", function () {
+      // The server consolidated its PR tools. Under the old names the bot
+      // posted 31 reviews on PR #1183 and not one inline comment, so no
+      // finding ever became a thread that could gate the merge.
+      const args = String(runClaude.with.claude_args ?? "");
+      for (const tool of [
+        "mcp__github__pull_request_read",
+        "mcp__github__pull_request_review_write",
+        "mcp__github__add_comment_to_pending_review",
+      ]) {
+        assert.match(args, new RegExp(`\\b${tool}\\b`), `${tool} must be allowed`);
+        assert.match(prompt, new RegExp(`\\b${tool}\\b`), `prompt must name ${tool}`);
+      }
+      assert.doesNotMatch(prompt, /create_pending_pull_request_review|submit_pending_pull_request_review/);
+    });
+
     it("tags @Promptless only for Important findings", function () {
       // Promptless answers an @Promptless tag with a fix push, which triggers
       // the next review. Tagging it for nits or pre-existing bugs loops.

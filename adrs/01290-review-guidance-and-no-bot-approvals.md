@@ -50,6 +50,10 @@ Chosen: **A**.
   clear. **Important** findings gate the merge as unresolved threads instead (the ruleset's
   `required_review_thread_resolution`), and the summary's count tells a reader whether the review is
   clean.
+* The workflow allows the GitHub MCP server's current PR tools (`pull_request_read`,
+  `pull_request_review_write`, `add_comment_to_pending_review`). The server renamed its old ones, and
+  under those names the bot never posted an inline comment: 31 reviews on PR #1183 and no inline
+  comments. Without inline comments no finding became a thread that could gate the merge.
 * `@Promptless` is tagged only for **Important** findings (narrowed from "Blocking or Important",
   since **Blocking** is gone).
 * [.github/CODEOWNERS](../.github/CODEOWNERS) owns CI, release config, `bin/`, `src/runtime/`,

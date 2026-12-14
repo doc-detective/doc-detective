@@ -97,11 +97,12 @@ jobs:
             CLAUDE.md and the nearest AGENTS.md hold the repo's conventions; flag code that breaks
             one of them, and flag a line in them that this change made stale.
 
-            You MUST submit a proper GitHub Pull Request Review (not loose line comments). Flow:
-            1. mcp__github__get_pull_request_diff — load exact changed lines before commenting.
-            2. mcp__github__create_pending_pull_request_review — start a pending review.
-            3. mcp__github__add_pull_request_review_comment_to_pending_review — one call per finding, on a line present in the diff, starting with its tag (**Important**, **Nit**, or **Pre-existing**).
-            4. mcp__github__submit_pending_pull_request_review — submit with event = COMMENT.
+            You MUST submit a proper GitHub Pull Request Review, with every finding as an inline
+            comment so it becomes a thread the author must resolve. Flow:
+            1. mcp__github__pull_request_read with method get_diff — load exact changed lines before commenting.
+            2. mcp__github__pull_request_review_write with method create — start a pending review.
+            3. mcp__github__add_comment_to_pending_review — one call per finding, on a line present in the diff, starting with its tag (**Important**, **Nit**, or **Pre-existing**).
+            4. mcp__github__pull_request_review_write with method submit_pending — submit with event = COMMENT.
             Never submit `APPROVE`. A bot's approval never stands in for a person's. Don't request
             changes either: a bot's changes-requested state can't be cleared by its own later review.
             Findings gate the merge as unresolved review threads.
@@ -120,4 +121,4 @@ jobs:
             --model claude-sonnet-4-6
             --max-turns 100
             --mcp-config /tmp/mcp-config.json
-            --allowedTools "Bash(git diff:*),Bash(git log:*),Bash(git blame:*),Read,Glob,Grep,mcp__github__get_pull_request_diff,mcp__github__create_pending_pull_request_review,mcp__github__add_pull_request_review_comment_to_pending_review,mcp__github__submit_pending_pull_request_review,mcp__github__get_issue_comments,mcp__context7__resolve-library-id,mcp__context7__query-docs"
+            --allowedTools "Bash(git diff:*),Bash(git log:*),Bash(git blame:*),Read,Glob,Grep,mcp__github__pull_request_read,mcp__github__pull_request_review_write,mcp__github__add_comment_to_pending_review,mcp__github__issue_read,mcp__context7__resolve-library-id,mcp__context7__query-docs"
