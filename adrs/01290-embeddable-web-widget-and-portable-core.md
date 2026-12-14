@@ -1,0 +1,199 @@
+---
+status: accepted
+date: 2026-12-14
+decision-makers: hawkeyexl
+---
+
+# An embeddable web widget, backed by a portable core the CLI shares
+
+## Context and Problem Statement
+
+The runner works only as a Node process. Step logic, orchestration, and host plumbing are tangled
+together in `src/core/tests.ts`. The HTTP actions reach for Node directly: `httpRequest` imports
+`node:fs` and `node:path` and goes through axios.
+
+A docs site wants to embed a procedure, such as a chain of API calls, that a reader runs in place,
+in their own browser. Nothing in the tree can do that today. The design is in
+[docs/design/multi-host-runner.md](../docs/design/multi-host-runner.md). This ADR records the
+phase that ships: a `<doc-detective-run>` web component and the portable core under it.
+
+How do we run Doc Detective HTTP procedures in a browser without forking the step logic the CLI
+and `doc-detective inspect` rely on?
+
+## Decision Drivers
+
+- **One implementation of each step.** A verdict that differs between the CLI and the widget is a
+  bug report waiting to happen.
+- **The CLI and the Inspector lose nothing.** On Node, HTTP keeps going through axios with exactly
+  today's options.
+- **The reader is safe.** An embed must not be able to spend the reader's cookies, run anything
+  on page load, or write data without the reader agreeing.
+- **The page stays light.** The element must not make every docs page pay for the runner.
+- **No infrastructure for v1.** A docs site owner who controls their own API can turn the widget
+  on with CORS headers alone.
+
+## Considered Options
+
+- **A. A portable core behind a `Host` contract, shared by every host** (chosen).
+- **B. A separate browser runner** that reimplements `httpRequest`, `checkLink`, and `wait` against
+  `fetch`.
+- **C. A hosted service** that runs specs server-side and streams results to a thin embed.
+
+## Decision Outcome
+
+Chosen option: **A**.
+
+### The Host contract and the portable core
+
+`src/core/portable/` holds the host-agnostic core. It imports no `node:*`, `fs`, `path`, `os`,
+`child_process`, `axios`, `appium`, or `webdriverio`, and no Node-only module of the runner. A test
+enforces the rule.
+
+Everything the core needs from its environment comes through a `Host`
+(`src/core/portable/host.ts`):
+
+- `name`: `"node"`, `"browser"`, and so on.
+- `env`: the variable store. On Node it's `process.env`.
+- `http(req)`: behaves like axios. It resolves when `validateStatus(status)` is true, and
+  otherwise rejects with an `Error` that carries `.response`. A timeout rejects with code
+  `ECONNABORTED`, and a network or CORS failure rejects with `ERR_NETWORK` and no `.response`.
+- Optional `log`, `files`, `openApi`, and `hmacSha1`. Without `files`, `httpRequest.path`
+  degrades. Without `openApi`, OpenAPI-backed requests are `SKIPPED`.
+
+`getHost()` and `setHost()` select the active host. The Node host wraps axios with the options
+the CLI uses today.
+
+### The CLI and the Inspector run the same step pipeline
+
+The CLI's `runStep` and the portable `runSpec` share `prepareStep`, the action dispatch, and
+`finishStep`. That covers variable substitution with condition holding, step normalization, the
+action, custom `assertions`, and the `variables` export into `host.env`. `doc-detective inspect`
+already runs steps through `runStep`, so it picks up the shared pipeline with no change of its
+own.
+
+`runSpec(spec, { host, config, signal, onEvent })` is the step loop the widget uses. It
+validates the spec first, and an invalid spec rejects with an error that names the problem. It
+follows the CLI's rules: after a step fails, the rest of that test is `SKIPPED`, and results roll
+up FAIL > WARNING > PASS > SKIPPED.
+
+### Unsupported actions are SKIPPED with a reason
+
+`PORTABLE_ACTIONS` is `httpRequest`, `checkLink`, `wait`, and `loadVariables` in v1. Any other
+step is `SKIPPED` with `"<action> isn't available in the <host> host."`. A spec written for the
+CLI still loads, and the reader sees what didn't run and why. Nothing that runs code (`runShell`,
+`runCode`) or drives a browser is in the browser host.
+
+### The widget element
+
+```html
+<script type="module" src=".../doc-detective-widget.js"></script>
+
+<doc-detective-run src="/specs/create-order.spec.json"></doc-detective-run>
+
+<doc-detective-run title="Look up an order">
+  <script type="application/json">{ "tests": [ ... ] }</script>
+</doc-detective-run>
+```
+
+- **Spec source:** a `src` URL, or an inline `<script type="application/json">` child.
+- **Attributes:** `title`, and `confirm-writes="false"` to turn off write confirmation.
+- **State:** the element reflects a `status` attribute: `idle`, `running`, `PASS`, `FAIL`,
+  `WARNING`, `SKIPPED`, or `error`.
+- **JS API:** `el.run()` returns a `Promise` of the spec report.
+- **Shadow DOM:** the host site's CSS can't break it. The Run button is `button.dd-run`, each step
+  row is a `.dd-step` with a `data-result` attribute, and each input is
+  `input.dd-input[name=<VAR>]`.
+- **Inputs:** one per variable the spec references as `$VAR` that no step sets through
+  `variables`. Input values go into `host.env`.
+- **Package:** `dist/widget/doc-detective-widget.js`, exported as `doc-detective/widget`.
+
+### The direct transport only, in v1
+
+The browser host's `http` is a `fetch`-based emulation of axios. It calls the API straight from
+the reader's browser, so the API must allow the docs origin through CORS. It sees only the
+response headers the API exposes through `Access-Control-Expose-Headers`.
+
+The relay transport (a server makes the request) and the pipe transport (TLS inside the widget,
+over a byte relay) are deferred. Each needs infrastructure and its own security review. The direct
+transport needs neither, and it covers the common case: a docs site documenting its own API.
+
+### Security
+
+- **Credentials omitted.** Every request uses `credentials: "omit"`, so the reader's cookies for
+  other sites are never sent.
+- **No autorun.** Nothing runs on page load. The reader starts every run.
+- **Write confirmation.** A step whose method isn't `GET`, `HEAD`, or `OPTIONS` waits for the
+  reader to confirm it, unless the embed sets `confirm-writes="false"`.
+- **Secret masking.** Values typed into the inputs stay in memory. The widget masks them where it
+  displays requests and results, and never writes them into URLs or logs.
+
+### The runner chunk loads lazily
+
+The element entry is small. It `import()`s the runner chunk, the core plus its validators, on the
+first Run click. A page with a widget the reader never runs never downloads the runner.
+
+### Consequences
+
+- Good, because the CLI, the Inspector, and the widget produce verdicts from the same code. A fix
+  to `httpRequest` lands everywhere.
+- Good, because a docs site can embed a runnable API procedure with one script tag and CORS
+  headers, and no server.
+- Good, because the portability test stops the core from drifting back to Node APIs.
+- Bad, because the direct transport can't reach APIs that don't send CORS headers, and can't set
+  forbidden headers such as `Cookie`, `Host`, or `User-Agent`. Header assertions fail on headers
+  the API doesn't expose.
+- Bad, because the step pipeline now has two loops (`runStep` and `runSpec`) around one shared
+  middle. Changes to step ordering rules must land in both.
+- Neutral: the docs reader is a new audience the content strategy doesn't model yet.
+
+### Confirmation
+
+- **Portability:** the core agent's import test fails if `src/core/portable/` imports a Node
+  built-in or a Node-only runner module.
+- **Shared pipeline:** the full mocha suite and the `http` fixture group
+  ([test/core-artifacts/http/](../test/core-artifacts/http/)) pass unchanged through the CLI. CI
+  runs the group in the `general` fixture bundle through the Doc Detective GitHub Action.
+- **`runSpec` and the widget:** unit tests for `runSpec` (SKIPPED unsupported actions, SKIPPED after
+  FAIL, rollups, `variables` export, abort) and for the element (attributes, inputs, `status`,
+  write confirmation, lazy chunk).
+- **Test server CORS:** [test/server-cors.test.js](../test/server-cors.test.js) checks the CORS and
+  expose headers on `/api/*` and `/status/*`, the 204 preflight, and `/widget/`.
+- **End to end:** [test/core-artifacts/widget/widget.spec.json](../test/core-artifacts/widget/widget.spec.json)
+  drives the widget in headless Chrome and Firefox on every OS. It uses the embeds on the
+  [fixture page](../test/server/public/widget-fixtures.html). Their specs
+  call the 8093 API from the 8092 page, so each request is cross-origin:
+  - `widget-no-autorun`: every embed stays `idle` on load.
+  - `widget-chain`: a reader input, a chained variable, a response-header assertion, `checkLink`,
+    and `wait` all PASS.
+  - `widget-expected-fail`: the widget shows FAIL, then SKIPPED. The fixture itself passes.
+  - `widget-unsupported-action`: `goTo` and `runShell` are SKIPPED, and the run passes.
+  - `widget-src-embed`: a spec loaded from `src` passes.
+  - `widget-writes-confirm-off` and `widget-writes-confirm-default`: a POST runs with
+    `confirm-writes="false"`, and doesn't pass on its own by default.
+  - `widget-demo-page`: the shipped demo page loads at `/widget/`.
+
+## Pros and Cons of the Options
+
+### A. A portable core behind a Host contract
+
+- Good, because there's one implementation of each step, and verdicts can't diverge.
+- Good, because later hosts (an extension, a relay) plug in a `Host` rather than a runner.
+- Bad, because moving logic out of `tests.ts` without changing CLI behavior takes care.
+
+### B. A separate browser runner
+
+- Good, because it's fast to build and leaves the CLI untouched.
+- Bad, because every assertion, variable, and rollup rule exists twice and drifts.
+
+### C. A hosted service
+
+- Good, because it has no CORS limits and full HTTP fidelity.
+- Bad, because the reader's secrets and payloads pass through someone else's server, and somebody
+  has to run and pay for it.
+
+## More Information
+
+- Design and later phases (relay, pipe, Arazzo, more hosts):
+  [docs/design/multi-host-runner.md](../docs/design/multi-host-runner.md).
+- User docs: [Embed a runnable API procedure](../docs/fern/pages/docs/test-code/embed-api-widget.mdx)
+  and [Make your API widget-ready](../docs/fern/pages/docs/test-code/widget-ready-api.mdx).
