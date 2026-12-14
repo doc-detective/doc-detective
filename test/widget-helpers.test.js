@@ -79,6 +79,12 @@ describe("widget helpers", function () {
     assert.equal(maskSecrets("passw0rd and pass", ["pass", "passw0rd"]), "•••••• and ••••••");
   });
 
+  it("masks a number whose digits hold a secret, in masking and in curl", function () {
+    assert.deepEqual(maskSecrets({ token: 12345, other: 7 }, ["12345"]), { token: "••••••", other: 7 });
+    const curl = toCurl({ url: "http://x/", method: "post", request: { body: { token: 12345 } } }, { API_TOKEN: "12345" });
+    assert.match(curl, /--data '\{"token":"\$API_TOKEN"\}'/);
+  });
+
   describe("toCurl", function () {
     it("names secrets before encoding them into the query, the JSON body, or shell quotes", function () {
       const curl = toCurl(

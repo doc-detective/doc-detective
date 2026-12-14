@@ -58,7 +58,7 @@ export const isSecretName = (name: string) =>
 const MASK = "••••••";
 
 // A deep copy of `value` with each `[text, replacement]` pair replaced in its
-// strings, longest text first and in one pass: one secret inside another
+// strings and numbers, longest text first and in one pass: one secret inside another
 // leaves no fragment, and a replacement is never replaced again.
 function replaceDeep(value: any, pairs: Array<[string, string]>): any {
   const live = pairs.filter(([text]) => text).sort((a, b) => b[0].length - a[0].length);
@@ -67,6 +67,12 @@ function replaceDeep(value: any, pairs: Array<[string, string]>): any {
   const lookup = new Map(live);
   const walk = (item: any): any => {
     if (typeof item === "string") return item.replace(pattern, (match) => lookup.get(match)!);
+    // A number shows as its digits, so it's masked as text, and becomes a string only when it holds a secret.
+    if (typeof item === "number") {
+      const text = String(item);
+      const replaced = text.replace(pattern, (match) => lookup.get(match)!);
+      return replaced === text ? item : replaced;
+    }
     if (Array.isArray(item)) return item.map(walk);
     if (item && typeof item === "object") return Object.fromEntries(Object.entries(item).map(([k, v]) => [k, walk(v)]));
     return item;
