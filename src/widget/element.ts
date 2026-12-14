@@ -219,8 +219,11 @@ export class DocDetectiveRun extends Base {
     if (action === "httpRequest") {
       const copy = el("button", { type: "button", className: "dd-curl", textContent: "Copy as curl" });
       copy.addEventListener("click", async () => {
-        await navigator.clipboard?.writeText(toCurl((result ?? step).httpRequest, this.#secrets(env)));
-        copy.textContent = "Copied";
+        // No clipboard on insecure pages; say so rather than claim a copy.
+        const copied = navigator.clipboard
+          ? await navigator.clipboard.writeText(toCurl((result ?? step).httpRequest, this.#secrets(env))).then(() => true, () => false)
+          : false;
+        copy.textContent = copied ? "Copied" : "Couldn't copy";
         setTimeout(() => (copy.textContent = "Copy as curl"), 1500);
       });
       head.append(copy);
