@@ -96,7 +96,14 @@ async function runSpecNow(spec: any, opts: RunOptions): Promise<SpecReport> {
         continue;
       }
       // The CLI's OpenAPI definitions for this test, as config.integrations.openApi.
-      const testConfig = await openApiDefinitionsFor({ config, spec: validation.object, test, host, cache: openApiCache });
+      // Spec and test both from the validated copy, so their openApi entries share defaults.
+      const testConfig = await openApiDefinitionsFor({
+        config,
+        spec: validation.object,
+        test: validation.object.tests?.[testIndex] ?? test,
+        host,
+        cache: openApiCache,
+      });
       const steps = await runTestSteps(test, testId, testIndex, { host, config: testConfig, signal, emit });
       const result = rollUpResults(steps) as Result;
       tests.push({ testId, description: test.description, result, steps });
