@@ -1,0 +1,288 @@
+{
+  "specId": "widget",
+  "description": "The <doc-detective-run> widget (ADR 01290) in a real browser. Each test drives one embed on test/server/public/widget-fixtures.html (8092), whose specs call the 8093 API cross-origin. Needs the widget build in dist/widget.",
+  "runOn": [
+    {
+      "platforms": [
+        "windows",
+        "mac",
+        "linux"
+      ],
+      "browsers": [
+        {
+          "name": "chrome",
+          "headless": true
+        },
+        {
+          "name": "firefox",
+          "headless": true
+        }
+      ]
+    }
+  ],
+  "tests": [
+    {
+      "testId": "widget-no-autorun",
+      "description": "Nothing runs on page load: every embed stays idle.",
+      "steps": [
+        {
+          "goTo": "http://localhost:8092/widget-fixtures.html"
+        },
+        {
+          "description": "The w-chain element upgrades and waits for the reader.",
+          "find": {
+            "selector": "#w-chain[status=\"idle\"]",
+            "timeout": 15000
+          }
+        },
+        {
+          "description": "The w-src element upgrades and waits for the reader.",
+          "find": {
+            "selector": "#w-src[status=\"idle\"]",
+            "timeout": 15000
+          }
+        },
+        {
+          "description": "All six embeds are idle.",
+          "runBrowserScript": {
+            "script": "return [...document.querySelectorAll('doc-detective-run')].map((e) => e.getAttribute('status')).join(',')",
+            "output": "/^idle(,idle){5}$/"
+          }
+        }
+      ]
+    },
+    {
+      "testId": "widget-chain",
+      "description": "An inline spec with a reader input, a chained variable, a response-header assertion, checkLink, and wait passes.",
+      "steps": [
+        {
+          "goTo": "http://localhost:8092/widget-fixtures.html"
+        },
+        {
+          "description": "The w-chain element upgrades and waits for the reader.",
+          "find": {
+            "selector": "#w-chain[status=\"idle\"]",
+            "timeout": 15000
+          }
+        },
+        {
+          "description": "Fill the ORDER_ID input inside the shadow root.",
+          "type": {
+            "keys": "widget-42",
+            "selector": ">>>#w-chain input.dd-input[name=\"ORDER_ID\"]"
+          }
+        },
+        {
+          "description": "Only ORDER_ID gets an input; ORDER_PATH is set by a step.",
+          "runBrowserScript": {
+            "script": "return [...document.querySelector('#w-chain').shadowRoot.querySelectorAll('input.dd-input')].map((i) => i.name).join(',')",
+            "output": "/^ORDER_ID$/"
+          }
+        },
+        {
+          "description": "Start the w-chain run.",
+          "click": {
+            "selector": ">>>#w-chain button.dd-run"
+          }
+        },
+        {
+          "description": "w-chain ends PASS.",
+          "find": {
+            "selector": "#w-chain[status=\"PASS\"]",
+            "timeout": 30000
+          }
+        },
+        {
+          "description": "All four steps pass.",
+          "runBrowserScript": {
+            "script": "return [...document.querySelector('#w-chain').shadowRoot.querySelectorAll('.dd-step')].map((r) => r.getAttribute('data-result')).join(',')",
+            "output": "/^PASS,PASS,PASS,PASS$/"
+          }
+        }
+      ]
+    },
+    {
+      "testId": "widget-expected-fail",
+      "description": "A failing step shows FAIL, and the step after it is SKIPPED. The fixture itself passes.",
+      "steps": [
+        {
+          "goTo": "http://localhost:8092/widget-fixtures.html"
+        },
+        {
+          "description": "The w-fail element upgrades and waits for the reader.",
+          "find": {
+            "selector": "#w-fail[status=\"idle\"]",
+            "timeout": 15000
+          }
+        },
+        {
+          "description": "Start the w-fail run.",
+          "click": {
+            "selector": ">>>#w-fail button.dd-run"
+          }
+        },
+        {
+          "description": "w-fail ends FAIL.",
+          "find": {
+            "selector": "#w-fail[status=\"FAIL\"]",
+            "timeout": 30000
+          }
+        },
+        {
+          "description": "FAIL, then SKIPPED.",
+          "runBrowserScript": {
+            "script": "return [...document.querySelector('#w-fail').shadowRoot.querySelectorAll('.dd-step')].map((r) => r.getAttribute('data-result')).join(',')",
+            "output": "/^FAIL,SKIPPED$/"
+          }
+        }
+      ]
+    },
+    {
+      "testId": "widget-unsupported-action",
+      "description": "goTo and runShell aren't in the browser host, so they're SKIPPED and the run still passes.",
+      "steps": [
+        {
+          "goTo": "http://localhost:8092/widget-fixtures.html"
+        },
+        {
+          "description": "The w-unsupported element upgrades and waits for the reader.",
+          "find": {
+            "selector": "#w-unsupported[status=\"idle\"]",
+            "timeout": 15000
+          }
+        },
+        {
+          "description": "Start the w-unsupported run.",
+          "click": {
+            "selector": ">>>#w-unsupported button.dd-run"
+          }
+        },
+        {
+          "description": "w-unsupported ends PASS.",
+          "find": {
+            "selector": "#w-unsupported[status=\"PASS\"]",
+            "timeout": 30000
+          }
+        },
+        {
+          "description": "SKIPPED, SKIPPED, PASS.",
+          "runBrowserScript": {
+            "script": "return [...document.querySelector('#w-unsupported').shadowRoot.querySelectorAll('.dd-step')].map((r) => r.getAttribute('data-result')).join(',')",
+            "output": "/^SKIPPED,SKIPPED,PASS$/"
+          }
+        },
+        {
+          "description": "The SKIPPED rows are present in the shadow DOM.",
+          "find": {
+            "selector": ">>>#w-unsupported .dd-step[data-result=\"SKIPPED\"]"
+          }
+        }
+      ]
+    },
+    {
+      "testId": "widget-src-embed",
+      "description": "A spec loaded from the src attribute runs like an inline one.",
+      "steps": [
+        {
+          "goTo": "http://localhost:8092/widget-fixtures.html"
+        },
+        {
+          "description": "The w-src element upgrades and waits for the reader.",
+          "find": {
+            "selector": "#w-src[status=\"idle\"]",
+            "timeout": 15000
+          }
+        },
+        {
+          "description": "Start the w-src run.",
+          "click": {
+            "selector": ">>>#w-src button.dd-run"
+          }
+        },
+        {
+          "description": "w-src ends PASS.",
+          "find": {
+            "selector": "#w-src[status=\"PASS\"]",
+            "timeout": 30000
+          }
+        }
+      ]
+    },
+    {
+      "testId": "widget-writes-confirm-off",
+      "description": "With confirm-writes=\"false\", a POST runs without asking.",
+      "steps": [
+        {
+          "goTo": "http://localhost:8092/widget-fixtures.html"
+        },
+        {
+          "description": "The w-writes-off element upgrades and waits for the reader.",
+          "find": {
+            "selector": "#w-writes-off[status=\"idle\"]",
+            "timeout": 15000
+          }
+        },
+        {
+          "description": "Start the w-writes-off run.",
+          "click": {
+            "selector": ">>>#w-writes-off button.dd-run"
+          }
+        },
+        {
+          "description": "w-writes-off ends PASS.",
+          "find": {
+            "selector": "#w-writes-off[status=\"PASS\"]",
+            "timeout": 30000
+          }
+        }
+      ]
+    },
+    {
+      "testId": "widget-writes-confirm-default",
+      "description": "By default a POST waits for the reader's confirmation, so it doesn't pass on its own.",
+      "steps": [
+        {
+          "goTo": "http://localhost:8092/widget-fixtures.html"
+        },
+        {
+          "description": "The w-writes-default element upgrades and waits for the reader.",
+          "find": {
+            "selector": "#w-writes-default[status=\"idle\"]",
+            "timeout": 15000
+          }
+        },
+        {
+          "description": "Start the w-writes-default run.",
+          "click": {
+            "selector": ">>>#w-writes-default button.dd-run"
+          }
+        },
+        {
+          "wait": 2000
+        },
+        {
+          "description": "No PASS without confirmation.",
+          "runBrowserScript": {
+            "script": "const el = document.querySelector('#w-writes-default'); return String(el.getAttribute('status') !== 'PASS' && !el.shadowRoot.querySelector('.dd-step[data-result=\"PASS\"]'))",
+            "output": "/^true$/"
+          }
+        }
+      ]
+    },
+    {
+      "testId": "widget-demo-page",
+      "description": "The demo page the widget build ships loads at /widget/ and waits for the reader.",
+      "steps": [
+        {
+          "goTo": "http://localhost:8092/widget/"
+        },
+        {
+          "find": {
+            "selector": "doc-detective-run[status=\"idle\"]",
+            "timeout": 15000
+          }
+        }
+      ]
+    }
+  ]
+}

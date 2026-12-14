@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Widget fixtures</title>
+    <!-- ADR 01290. The page is on 8092 and every API call goes to 8093, so each
+         request is cross-origin and exercises the test server's CORS headers.
+         test/core-artifacts/widget/widget.spec.json drives each embed by id. -->
+    <script type="module" src="/widget/doc-detective-widget.js"></script>
+  </head>
+  <body>
+    <h1>Widget fixtures</h1>
+
+    <h2>Chained steps with a reader input</h2>
+    <doc-detective-run id="w-chain" title="Chained request">
+      <script type="application/json">
+        {
+          "tests": [
+            {
+              "testId": "chain",
+              "steps": [
+                {
+                  "stepId": "lookup",
+                  "httpRequest": {
+                    "url": "http://localhost:8093/api/orders",
+                    "request": { "parameters": { "id": "$ORDER_ID" } },
+                    "response": { "body": { "id": "$ORDER_ID" } }
+                  },
+                  "variables": { "ORDER_PATH": "$$response.body.id" }
+                },
+                {
+                  "stepId": "fetch",
+                  "httpRequest": {
+                    "url": "http://localhost:8093/api/orders/$ORDER_PATH",
+                    "statusCodes": [200],
+                    "response": { "headers": { "x-echo-path": "/api/orders/$ORDER_PATH" } }
+                  }
+                },
+                { "checkLink": "http://localhost:8093/status/200" },
+                { "wait": 100 }
+              ]
+            }
+          ]
+        }
+      </script>
+    </doc-detective-run>
+
+    <h2>An expected failure</h2>
+    <doc-detective-run id="w-fail">
+      <script type="application/json">
+        {
+          "tests": [
+            {
+              "testId": "fail",
+              "steps": [
+                {
+                  "httpRequest": {
+                    "url": "http://localhost:8093/status/404",
+                    "statusCodes": [200]
+                  }
+                },
+                { "httpRequest": { "url": "http://localhost:8093/api/after-fail" } }
+              ]
+            }
+          ]
+        }
+      </script>
+    </doc-detective-run>
+
+    <h2>Actions the browser host lacks</h2>
+    <doc-detective-run id="w-unsupported">
+      <script type="application/json">
+        {
+          "tests": [
+            {
+              "testId": "unsupported",
+              "steps": [
+                { "goTo": "http://localhost:8092/" },
+                { "runShell": "echo hello" },
+                { "httpRequest": { "url": "http://localhost:8093/api/ping" } }
+              ]
+            }
+          ]
+        }
+      </script>
+    </doc-detective-run>
+
+    <h2>A spec loaded from src</h2>
+    <doc-detective-run id="w-src" src="/widget-fixtures/src-embed.json"></doc-detective-run>
+
+    <h2>A write step, confirmation off</h2>
+    <doc-detective-run id="w-writes-off" confirm-writes="false">
+      <script type="application/json">
+        {
+          "tests": [
+            {
+              "testId": "writes-off",
+              "steps": [
+                {
+                  "httpRequest": {
+                    "url": "http://localhost:8093/api/orders",
+                    "method": "post",
+                    "request": { "body": { "name": "widget" } },
+                    "response": { "body": { "name": "widget" } }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      </script>
+    </doc-detective-run>
+
+    <h2>A write step, default confirmation</h2>
+    <doc-detective-run id="w-writes-default">
+      <script type="application/json">
+        {
+          "tests": [
+            {
+              "testId": "writes-default",
+              "steps": [
+                {
+                  "httpRequest": {
+                    "url": "http://localhost:8093/api/orders",
+                    "method": "post",
+                    "request": { "body": { "name": "widget" } },
+                    "response": { "body": { "name": "widget" } }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      </script>
+    </doc-detective-run>
+  </body>
+</html>
