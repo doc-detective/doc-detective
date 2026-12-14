@@ -1,0 +1,223 @@
+// <doc-detective-run>: runs a Doc Detective spec's network steps in the reader's
+// browser. Nothing runs on load; the runner chunk (core + validators) loads with
+// import() on the first run, so this entry stays small.
+import { collectVariables, isSecretName, maskSecrets, toCurl, writeSteps } from "./helpers.js";
+import type { SpecReport, RunEvent, StepResult } from "../core/portable/index.js";
+
+const STYLE = `
+:host { display: block; font: var(--dd-font, 14px/1.5 system-ui, sans-serif); color: var(--dd-fg, #1f2328);
+  background: var(--dd-bg, #fff); border: 1px solid var(--dd-border, #d0d7de); border-radius: var(--dd-radius, 8px);
+  padding: 12px 16px; margin: 1em 0; }
+h3 { margin: 0 0 8px; font-size: 1.05em; }
+form { display: grid; gap: 6px; margin-bottom: 8px; }
+label { display: grid; grid-template-columns: minmax(8em, max-content) 1fr; gap: 8px; align-items: center; font-family: var(--dd-mono, ui-monospace, monospace); font-size: .9em; }
+input { font: inherit; padding: 4px 6px; border: 1px solid var(--dd-border, #d0d7de); border-radius: 4px; background: inherit; color: inherit; }
+button { font: inherit; cursor: pointer; border-radius: 6px; padding: 4px 12px; border: 1px solid var(--dd-accent, #0969da); background: transparent; color: var(--dd-accent, #0969da); }
+button.dd-run { background: var(--dd-accent, #0969da); color: var(--dd-accent-fg, #fff); }
+button:disabled { opacity: .6; cursor: progress; }
+:focus-visible { outline: 2px solid var(--dd-accent, #0969da); outline-offset: 2px; }
+.dd-bar { display: flex; gap: 12px; align-items: center; }
+.dd-status { margin: 0; color: var(--dd-muted, #59636e); }
+ol { list-style: none; padding: 0; margin: 8px 0 0; display: grid; gap: 6px; }
+.dd-step { border-left: 4px solid var(--dd-border, #d0d7de); padding: 4px 8px; }
+.dd-step[data-result="PASS"] { border-color: var(--dd-pass, #1a7f37); }
+.dd-step[data-result="FAIL"] { border-color: var(--dd-fail, #cf222e); }
+.dd-step[data-result="WARNING"] { border-color: var(--dd-warn, #9a6700); }
+.dd-step[data-result="running"] { border-color: var(--dd-accent, #0969da); }
+.dd-head { display: flex; gap: 8px; flex-wrap: wrap; align-items: baseline; }
+.dd-action, .dd-target { font-family: var(--dd-mono, ui-monospace, monospace); font-size: .9em; }
+.dd-result { font-weight: 600; margin-left: auto; }
+.dd-desc { margin: 2px 0; }
+pre { overflow: auto; max-height: 24em; font-size: .85em; background: var(--dd-code-bg, rgba(127,127,127,.1)); padding: 8px; border-radius: 4px; }
+.dd-error { color: var(--dd-fail, #cf222e); }
+`;
+
+const META = ["description", "stepId", "variables", "assertions", "outputs"];
+const actionOf = (step: any) => Object.keys(step ?? {}).find((key) => !META.includes(key)) ?? "step";
+
+const Base: typeof HTMLElement = (globalThis as any).HTMLElement ?? class {};
+
+function el<K extends keyof HTMLElementTagNameMap>(tag: K, props: Record<string, any> = {}, ...children: (Node | string)[]): HTMLElementTagNameMap[K] {
+  const node = Object.assign(document.createElement(tag), props);
+  node.append(...children);
+  return node;
+}
+
+export class DocDetectiveRun extends Base {
+  #spec: any;
+  #root!: ShadowRoot;
+  #inputs: HTMLInputElement[] = [];
+  #rows: HTMLLIElement[][] = [];
+  #button!: HTMLButtonElement;
+  #status!: HTMLParagraphElement;
+  #loaded?: Promise<void>;
+  #running?: Promise<SpecReport>;
+
+  connectedCallback() {
+    if (this.#root) return;
+    this.#root = this.attachShadow({ mode: "open" });
+    this.#root.append(el("style", { textContent: STYLE }));
+    this.#setStatus("idle", "Loading the test…");
+    this.#root.append(this.#status);
+    this.#loaded = this.#load().catch((err) => this.#fail(`Couldn't load the test: ${err.message}`));
+  }
+
+  async #load() {
+    if (document.readyState === "loading") await new Promise((done) => document.addEventListener("DOMContentLoaded", done, { once: true }));
+    const src = this.getAttribute("src");
+    let text: string;
+    if (src) {
+      const res = await fetch(src, { credentials: "same-origin" });
+      if (!res.ok) throw new Error(`${src} returned ${res.status}`);
+      text = await res.text();
+    } else {
+      const inline = this.querySelector('script[type="application/json"]');
+      if (!inline) throw new Error('set `src` or add a <script type="application/json"> child.');
+      text = inline.textContent ?? "";
+    }
+    try {
+      this.#spec = JSON.parse(text);
+    } catch (err) {
+      if (!src || !/\.ya?ml(\?|#|$)/i.test(src)) throw err;
+      this.#spec = (await import("yaml")).parse(text);
+    }
+    this.#render();
+  }
+
+  #render() {
+    const spec = this.#spec;
+    const title = this.getAttribute("title") || spec.description || spec.specId || "Doc Detective test";
+    const form = el("form", { className: "dd-inputs" });
+    form.addEventListener("submit", (event) => {
+      event.preventDefault();
+      this.run().catch(() => {});
+    });
+    this.#inputs = collectVariables(spec).map((name) => {
+      const secret = isSecretName(name);
+      const input = el("input", { className: "dd-input", name, type: secret ? "password" : "text", autocomplete: "off", spellcheck: false });
+      form.append(el("label", {}, name, input));
+      return input;
+    });
+    this.#button = el("button", { className: "dd-run", type: "submit", textContent: "Run" });
+    form.append(el("div", { className: "dd-bar" }, this.#button, this.#status));
+    const list = el("ol", { className: "dd-steps" });
+    this.#rows = (spec.tests ?? []).map((test: any) =>
+      (test.steps ?? []).map((step: any) => {
+        const row = el("li", { className: "dd-step" });
+        row.dataset.result = "";
+        this.#fillRow(row, step);
+        list.append(row);
+        return row;
+      })
+    );
+    this.#root.append(el("h3", { textContent: title }), form, list);
+    this.#setStatus("idle", "Ready. Nothing runs until you select Run.");
+  }
+
+  #secrets() {
+    return Object.fromEntries(this.#inputs.filter((input) => isSecretName(input.name)).map((input) => [input.name, input.value]));
+  }
+
+  #fillRow(row: HTMLLIElement, step: any, result?: StepResult) {
+    const action = actionOf(step);
+    const secrets = this.#secrets();
+    const shown = maskSecrets(result ?? step, Object.values(secrets) as string[]);
+    const head = el("div", { className: "dd-head" }, el("span", { className: "dd-action", textContent: action }));
+    if (action === "httpRequest") {
+      const req = typeof shown.httpRequest === "string" ? { url: shown.httpRequest } : shown.httpRequest ?? {};
+      head.append(el("span", { className: "dd-target", textContent: `${String(req.method ?? "get").toUpperCase()} ${req.url ?? req.openApi?.operationId ?? ""}` }));
+    } else if (typeof shown[action] === "string") {
+      head.append(el("span", { className: "dd-target", textContent: shown[action] }));
+    }
+    if (shown.description) head.append(el("span", { textContent: shown.description }));
+    const children: Node[] = [head];
+    if (result) {
+      head.append(el("span", { className: "dd-result", textContent: result.result }));
+      children.push(el("p", { className: "dd-desc", textContent: shown.resultDescription }));
+      const details = action === "httpRequest" ? { request: shown.httpRequest, response: shown.outputs?.response ?? shown.outputs } : shown.outputs;
+      if (details !== undefined) {
+        children.push(
+          el("details", {}, el("summary", { textContent: action === "httpRequest" ? "Request and response" : "Outputs" }), el("pre", { textContent: JSON.stringify(details, null, 2) }))
+        );
+      }
+    }
+    if (action === "httpRequest") {
+      const copy = el("button", { type: "button", className: "dd-curl", textContent: "Copy as curl" });
+      copy.addEventListener("click", async () => {
+        await navigator.clipboard?.writeText(toCurl((result ?? step).httpRequest, this.#secrets()));
+        copy.textContent = "Copied";
+        setTimeout(() => (copy.textContent = "Copy as curl"), 1500);
+      });
+      head.append(copy);
+    }
+    row.replaceChildren(...children);
+  }
+
+  #setStatus(status: string, message: string) {
+    this.setAttribute("status", status);
+    if (!this.#status) this.#status = el("p", { className: "dd-status" });
+    this.#status.setAttribute("role", "status");
+    this.#status.setAttribute("aria-live", "polite");
+    this.#status.textContent = message;
+  }
+
+  #fail(message: string) {
+    this.#setStatus("error", message);
+    this.#status.classList.add("dd-error");
+  }
+
+  /** Runs the spec. Resolves with the report; rejects if the reader cancels or the run can't start. */
+  run(): Promise<SpecReport> {
+    this.#running ??= this.#run().finally(() => {
+      this.#running = undefined;
+      if (this.#button) this.#button.disabled = false;
+    });
+    return this.#running;
+  }
+
+  async #run(): Promise<SpecReport> {
+    await this.#loaded;
+    if (!this.#spec) throw new Error(this.#status.textContent ?? "The test didn't load.");
+    const writes = writeSteps(this.#spec);
+    if (writes.length && this.getAttribute("confirm-writes") !== "false") {
+      const list = writes.map((w) => `${w.method} ${w.url}`).join("\n");
+      if (!confirm(`This test sends requests that can change data:\n\n${list}\n\nRun it?`)) {
+        this.#setStatus("idle", "Run cancelled.");
+        throw new Error("Run cancelled.");
+      }
+    }
+    this.#button.disabled = true;
+    this.#setStatus("running", "Running…");
+    this.#status.classList.remove("dd-error");
+    for (const row of this.#rows.flat()) {
+      row.dataset.result = "";
+    }
+    try {
+      const { runSpec, createBrowserHost } = await import("./runner.js");
+      const env = Object.fromEntries(this.#inputs.map((input) => [input.name, input.value]));
+      const report = await runSpec(this.#spec, { host: createBrowserHost({ env }), onEvent: (event) => this.#onEvent(event) });
+      const counts = report.tests.flatMap((t) => t.steps).reduce((acc: Record<string, number>, s) => ({ ...acc, [s.result]: (acc[s.result] ?? 0) + 1 }), {});
+      this.#setStatus(report.result, `${report.result}: ${Object.entries(counts).map(([r, n]) => `${n} ${r}`).join(", ")}.`);
+      return report;
+    } catch (err: any) {
+      this.#fail(`The run stopped: ${err.message}`);
+      throw err;
+    }
+  }
+
+  #onEvent(event: RunEvent) {
+    if (event.type === "step-start") {
+      const row = this.#rows[event.testIndex]?.[event.stepIndex];
+      if (row) row.dataset.result = "running";
+    } else if (event.type === "step-end") {
+      const row = this.#rows[event.testIndex]?.[event.stepIndex];
+      if (!row) return;
+      row.dataset.result = event.result.result;
+      this.#fillRow(row, this.#spec.tests[event.testIndex].steps[event.stepIndex], event.result);
+    }
+  }
+}
+
+if ((globalThis as any).customElements && !customElements.get("doc-detective-run")) {
+  customElements.define("doc-detective-run", DocDetectiveRun);
+}
