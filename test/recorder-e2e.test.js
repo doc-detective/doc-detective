@@ -902,22 +902,33 @@ describe("recorder end to end", function () {
       assert.equal(result.summary.specs.pass, 1);
     });
 
-    it("records a key pressed inside an iframe with the focused element and its `frame`, and replays it", async function () {
+    it("records a key in an iframe's text field with its `frame`, and on a control without clicking it on replay", async function () {
       const { runner, cleanup } = await getRunner({ headless: true });
       const events = [];
       try {
         await start(runner, "/frames.html");
         await inFrame(runner, "#checkout", async (frame) => {
-          await frame.execute(() => document.getElementById("pay").focus());
+          await frame.execute(() => document.getElementById("card").focus());
+          // Tab from the card field moves focus to Pay; Tab again leaves it.
+          await runner.keys("Tab");
           await runner.keys("Tab");
         });
-        await drainUntil(runner, events, (e) => e.some((x) => x.type === "key"));
+        await drainUntil(runner, events, (e) => e.filter((x) => x.type === "key").length === 2);
       } finally {
         await cleanup();
       }
       const spec = buildSpec(events, `${base}/frames.html`);
-      // Without a locator, `frame` has nothing to go with, and the key would land wherever replay has focus.
-      assert.deepEqual(spec.tests[0].steps, [{ goTo: `${base}/frames.html` }, { type: { keys: "$TAB$", elementId: "pay", frame: "#checkout" } }]);
+      // A located `type` clicks its element first: on Pay, that would pay. A key on a control
+      // records no locator, so it has no `frame` and presses the key wherever replay has focus.
+      assert.deepEqual(spec.tests[0].steps, [
+        { goTo: `${base}/frames.html` },
+        { type: { keys: "$TAB$", elementId: "card", frame: "#checkout" } },
+        { type: { keys: "$TAB$" } },
+      ]);
+      // Replay didn't activate Pay.
+      spec.tests[0].steps.push({
+        runBrowserScript: { script: "return document.querySelector('#checkout').contentDocument.querySelector('#out').textContent;", output: "/^$/" },
+      });
       const file = path.join(dir, "frame-key.spec.json");
       fs.writeFileSync(file, JSON.stringify(spec));
       const result = await runTests({ input: file, logLevel: "error", output: dir });
