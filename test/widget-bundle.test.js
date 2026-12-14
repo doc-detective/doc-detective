@@ -92,6 +92,39 @@ describe("widget bundle", function () {
     assert.throws(() => loaded.json({}, "."), /jq expressions aren't available in the browser widget yet/);
   });
 
+  it("stubs fs, which json-schema-ref-parser's file resolver imports, with an error that names the widget", async function () {
+    const { fs: stub } = await bundle(dir, "fs", 'export * as fs from "fs";');
+    await assert.rejects(stub.promises.readFile("/a.json"), /Local files aren't available in the browser widget: \/a\.json/);
+  });
+
+  it("dereferences an OpenAPI description with no global Buffer, as in a browser", async function () {
+    const outfile = path.join(dir, "deref.mjs");
+    await build({
+      stdin: { contents: 'export { loadDescriptionFromUrl as load } from "./src/core/portable/openapi.ts";', resolveDir: root, loader: "ts" },
+      outfile,
+      bundle: true,
+      format: "esm",
+      platform: "node",
+      logLevel: "silent",
+      plugins: widgetPlugins(),
+    });
+    const files = {
+      "https://x.test/a.json": JSON.stringify({ openapi: "3.0.3", paths: { "/a": { get: { responses: { 200: { content: { "application/json": { schema: { $ref: "b.json" } } } } } } } } }),
+      "https://x.test/b.json": JSON.stringify({ type: "integer" }),
+    };
+    // Node's own fetch internals load lazily and need Buffer: load them first.
+    await (await fetch("data:,warm")).text();
+    const saved = globalThis.Buffer;
+    delete globalThis.Buffer;
+    try {
+      const { load } = await import(pathToFileURL(outfile).href);
+      const definition = await load("https://x.test/a.json", async (url) => files[url]);
+      assert.deepEqual(definition.paths["/a"].get.responses[200].content["application/json"].schema, { type: "integer" });
+    } finally {
+      globalThis.Buffer = saved;
+    }
+  });
+
   it("refuses to bundle the dereferenced schemas outside normalize", async function () {
     await assert.rejects(bundle(dir, "schemas", 'export { schemas } from "./src/common/src/schemas/index.ts";'), /55 MB/);
   });

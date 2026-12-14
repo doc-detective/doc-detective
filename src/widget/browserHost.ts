@@ -2,6 +2,8 @@
 // makes. It covers the axios behavior the portable core relies on, per the
 // multi-host-runner contract.
 import type { Host, HttpRequestConfig, HttpResponse } from "../core/portable/index.js";
+import { getOperation, loadDescriptionFromUrl } from "../core/portable/openapi.js";
+import { redactUrlForOutput } from "../core/portable/helpers.js";
 
 // axios's query-value encoding: encodeURIComponent, then a few characters kept readable.
 const encode = (value: string) =>
@@ -49,10 +51,34 @@ const failure = (message: string, code: string, response?: HttpResponse) =>
 export function createBrowserHost({
   fetch = globalThis.fetch,
   env = {},
-}: { fetch?: typeof globalThis.fetch; env?: Record<string, string | undefined> } = {}): Host {
+  baseUrl = (globalThis as any).document?.baseURI,
+}: {
+  fetch?: typeof globalThis.fetch;
+  env?: Record<string, string | undefined>;
+  /** What a relative OpenAPI `descriptionPath` resolves against: the spec's URL, or the page's. */
+  baseUrl?: string;
+} = {}): Host {
+  // An OpenAPI description or $ref, read with the reader's credentials left out, like every request.
+  const readText = async (url: string) => {
+    let res: Response;
+    try {
+      res = await fetch(url, { credentials: "omit" });
+    } catch {
+      throw new Error(
+        `Couldn't read ${redactUrlForOutput(url)}: the request was blocked (often CORS: the server must allow this page's origin) or the server was unreachable.`
+      );
+    }
+    if (!res.ok) throw new Error(`Couldn't read ${redactUrlForOutput(url)}: the server returned ${`${res.status} ${res.statusText}`.trim()}.`);
+    return res.text();
+  };
   return {
     name: "browser",
     env,
+    openApi: {
+      loadDescription: (descriptionPath) =>
+        loadDescriptionFromUrl(descriptionPath && new URL(descriptionPath, baseUrl).href, readText),
+      getOperation,
+    },
     async http(req: HttpRequestConfig): Promise<HttpResponse> {
       const headers: Record<string, string> = { ...req.headers };
       const method = (req.method ?? "GET").toUpperCase();

@@ -9,15 +9,18 @@ import { builtinModules } from "node:module";
 import * as esbuild from "esbuild";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const entry = path.join(root, "src", "core", "portable", "index.ts");
+// openapi.ts isn't reachable from index.ts: hosts import it for their `openApi`.
+const entries = ["index.ts", "openapi.ts"].map((file) => path.join(root, "src", "core", "portable", file));
 
 const BUILTINS = new Set(builtinModules.flatMap((name) => [name, `node:${name}`]));
 const FORBIDDEN_PACKAGES = /^(axios|appium|webdriverio)(\/|$)/;
 const FORBIDDEN_FILES = /src[\\/](core[\\/](utils|openapi|nodeHost)|cliOutput)\.(ts|js)$/;
 // Bundled by the widget build with its own settings, not part of this gate:
-// src/common's precompiled validators, and jq-web (an emscripten build made for
-// browsers, whose Node branch the widget bundler stubs).
-const EXTERNAL = /[\\/]common[\\/]src[\\/]|^jq-web$/;
+// src/common's precompiled validators, jq-web (an emscripten build made for
+// browsers, whose Node branch the widget bundler stubs), and the OpenAPI
+// libraries (browser-ready, with guarded `process` checks; the widget bundler
+// stubs the fs that json-schema-ref-parser's file resolver imports).
+const EXTERNAL = /[\\/]common[\\/]src[\\/]|^jq-web$|^@apidevtools\/json-schema-ref-parser$|^json-schema-faker$/;
 
 describe("portable core bundles for a browser", function () {
   this.timeout(60000);
@@ -25,9 +28,10 @@ describe("portable core bundles for a browser", function () {
   it("resolves no Node built-in or Node-only module, and leaves no bare process or Buffer", async function () {
     const offenders = [];
     const result = await esbuild.build({
-      entryPoints: [entry],
+      entryPoints: entries,
       bundle: true,
       write: false,
+      outdir: "out",
       platform: "browser",
       format: "esm",
       logLevel: "silent",
@@ -64,7 +68,7 @@ describe("portable core bundles for a browser", function () {
       ],
     });
     assert.deepEqual(offenders, [], `Node-only imports reached the portable core:\n${offenders.join("\n")}`);
-    const code = result.outputFiles[0].text;
+    const code = result.outputFiles.map((file) => file.text).join("\n");
     const leaks = code.match(/(?<![\w$.'"`])(?:process|Buffer)\s*(?:\.|\[)/g) ?? [];
     assert.deepEqual(leaks, [], "Use globalThis.process?.… and portable byte helpers, not process. or Buffer.");
   });

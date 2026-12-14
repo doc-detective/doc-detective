@@ -36,6 +36,10 @@ export function pruneForDefaults(schema) {
 const JQ_STUB = `const unavailable = () => { throw new Error("jq expressions aren't available in the browser widget yet"); };
 export default new Proxy({}, { get: (_, key) => (key === "then" ? undefined : unavailable) });`;
 
+const FS_STUB = `const readFile = async (file) => { throw new Error("Local files aren't available in the browser widget: " + file); };
+export const promises = { readFile };
+export default { promises };`;
+
 /** The esbuild plugins that make src/common and the portable core browser-safe. */
 export function widgetPlugins() {
   return [
@@ -74,6 +78,19 @@ module.exports = Object.fromEntries(Object.entries(mutating).map(([key, check]) 
         // jq-web is an emscripten build that loads a .wasm from disk.
         b.onResolve({ filter: /^jq-web$/ }, () => ({ path: "jq", namespace: "dd-widget-jq" }));
         b.onLoad({ filter: /.*/, namespace: "dd-widget-jq" }, () => ({ contents: JQ_STUB, loader: "js" }));
+        // json-schema-ref-parser's file resolver import()s fs. The browser host
+        // turns that resolver off and reads every $ref over HTTP (ADR 01292).
+        b.onResolve({ filter: /^(node:)?fs$/ }, () => ({ path: "fs", namespace: "dd-widget-fs" }));
+        b.onLoad({ filter: /.*/, namespace: "dd-widget-fs" }, () => ({ contents: FS_STUB, loader: "js" }));
+        // It also tests `Buffer.isBuffer(...)` on every document, and browsers
+        // have no Buffer. The browser host reads text, never a Buffer, so the
+        // shim says no; the binary parser and the http resolver's own read,
+        // which build Buffers, never run.
+        b.onLoad({ filter: /[\\/]json-schema-ref-parser[\\/]dist[\\/]lib[\\/].*\.js$/ }, async (args) => {
+          const source = await readFile(args.path, "utf8");
+          if (!/\bBuffer\./.test(source)) return undefined;
+          return { contents: `const Buffer = globalThis.Buffer ?? { isBuffer: () => false };\n${source}`, loader: "js" };
+        });
       },
     },
   ];

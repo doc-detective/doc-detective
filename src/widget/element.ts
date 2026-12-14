@@ -227,7 +227,12 @@ export class DocDetectiveRun extends Base {
     try {
       const { runSpec, createBrowserHost } = await import("./runner.js");
       const env = Object.fromEntries(this.#inputs.map((input) => [input.name, input.value]));
-      const report = await runSpec(this.#spec, { host: createBrowserHost({ env }), onEvent: (event) => this.#onEvent(event) });
+      // A relative OpenAPI path resolves against the spec's URL; the `openapi` attribute, against the page's.
+      const src = this.getAttribute("src");
+      const baseUrl = src ? new URL(src, document.baseURI).href : document.baseURI;
+      const openapi = this.getAttribute("openapi");
+      const config = openapi ? { integrations: { openApi: [{ name: "openapi", descriptionPath: new URL(openapi, document.baseURI).href }] } } : {};
+      const report = await runSpec(this.#spec, { host: createBrowserHost({ env, baseUrl }), config, onEvent: (event) => this.#onEvent(event) });
       const counts = report.tests.flatMap((t) => t.steps).reduce((acc: Record<string, number>, s) => ({ ...acc, [s.result]: (acc[s.result] ?? 0) + 1 }), {});
       this.#setStatus(report.result, `${report.result}: ${Object.entries(counts).map(([r, n]) => `${n} ${r}`).join(", ")}.`);
       return report;

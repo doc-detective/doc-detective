@@ -8,6 +8,7 @@ import { getHost, setHost, type Host } from "./host.js";
 import { log, rollUpResults } from "./helpers.js";
 import { prepareStep, finishStep, PORTABLE_ACTIONS, PORTABLE_REGISTRY, portableActionOf } from "./pipeline.js";
 import { runStepLoop, prepareSteps, visitStamper, scopeGuardPasses } from "./loop.js";
+import { openApiDefinitionsFor } from "./openapiDefinitions.js";
 
 export { runSpec, PORTABLE_ACTIONS };
 
@@ -66,6 +67,7 @@ async function runSpec(
     const specSkipped =
       resolved.if !== undefined && !(await scopeGuardPasses({ scope: "Spec", id: specId, guard: resolved.if, warn }));
     const tests: SpecReport["tests"] = [];
+    const openApiCache = new Map<string, Promise<any>>();
     for (const [testIndex, test] of (resolved.tests ?? []).entries()) {
       const testId: string = test.testId || `${specId}~${contentHash(test)}`;
       emit({ type: "test-start", testIndex, test });
@@ -79,7 +81,9 @@ async function runSpec(
         emit({ type: "test-end", testIndex, result: "SKIPPED", resultDescription: skipReason });
         continue;
       }
-      const steps = await runTestSteps(test, testId, testIndex, { host, config, signal, emit });
+      // The CLI's OpenAPI definitions for this test, as config.integrations.openApi.
+      const testConfig = await openApiDefinitionsFor({ config, spec: validation.object, test, host, cache: openApiCache });
+      const steps = await runTestSteps(test, testId, testIndex, { host, config: testConfig, signal, emit });
       const result = rollUpResults(steps) as Result;
       tests.push({ testId, description: test.description, result, steps });
       emit({ type: "test-end", testIndex, result });
