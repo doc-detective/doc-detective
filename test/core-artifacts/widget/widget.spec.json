@@ -279,6 +279,13 @@
           }
         },
         {
+          "description": "The confirmation is a modal dialog, labelled by its text, with focus on Run it.",
+          "runBrowserScript": {
+            "script": "const sr = document.querySelector('#w-writes-default').shadowRoot; const d = sr.querySelector('.dd-confirm'); return [d.localName, d.matches(':modal'), !!sr.getElementById(d.getAttribute('aria-labelledby'))?.textContent, sr.activeElement?.className].join(',')",
+            "output": "/^dialog,true,true,dd-confirm-yes$/"
+          }
+        },
+        {
           "description": "Cancel the write.",
           "click": {
             "selector": ">>>#w-writes-default button.dd-confirm-no"
@@ -289,6 +296,44 @@
           "find": {
             "selector": "#w-writes-default[status=\"idle\"]",
             "timeout": 5000
+          }
+        },
+        {
+          "description": "Cancel removes the dialog.",
+          "runBrowserScript": {
+            "script": "return String(!document.querySelector('#w-writes-default').shadowRoot.querySelector('.dd-confirm'))",
+            "output": "/^true$/"
+          }
+        },
+        {
+          "description": "Start again, to cancel with Escape.",
+          "click": {
+            "selector": ">>>#w-writes-default button.dd-run"
+          }
+        },
+        {
+          "find": {
+            "selector": "#w-writes-default[status=\"confirming\"]",
+            "timeout": 5000
+          }
+        },
+        {
+          "description": "Escape cancels, as Cancel does.",
+          "type": {
+            "keys": ["$ESCAPE$"]
+          }
+        },
+        {
+          "find": {
+            "selector": "#w-writes-default[status=\"idle\"]",
+            "timeout": 5000
+          }
+        },
+        {
+          "description": "Escape removes the dialog, and nothing ran.",
+          "runBrowserScript": {
+            "script": "const sr = document.querySelector('#w-writes-default').shadowRoot; return String(!sr.querySelector('.dd-confirm') && !sr.querySelector('.dd-step[data-result=\"PASS\"]'))",
+            "output": "/^true$/"
           }
         },
         {
