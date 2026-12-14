@@ -318,7 +318,9 @@ export class DocDetectiveRun extends Base {
     let writes: Array<{ method: string; url: string }> = [];
     try {
       runner = await import("./runner.js");
-      if (confirm) writes = writeSteps(this.#spec, await this.#methodOf(runner, config, baseUrl));
+      // Secret inputs stay as `$NAME`, so the prompt never shows them.
+      const shown = Object.fromEntries(this.#inputs.filter((input) => !isSecretName(input.name)).map((input) => [input.name, input.value]));
+      if (confirm) writes = writeSteps(this.#spec, await this.#methodOf(runner, config, baseUrl), shown);
     } catch (err: any) {
       this.#fail(because("Couldn't finish the run", err));
       throw err;

@@ -118,8 +118,12 @@ export function toCurl(httpRequest: any, secrets: Record<string, string | undefi
  */
 export function writeSteps(
   spec: any,
-  methodOf: (httpRequest: any, test: any) => string | undefined = () => undefined
+  methodOf: (httpRequest: any, test: any) => string | undefined = () => undefined,
+  // The reader's input values, so the confirmation shows the URLs that will run.
+  env: Record<string, string | undefined> = {}
 ): Array<{ method: string; url: string }> {
+  const fill = (url: any) =>
+    typeof url === "string" ? url.replace(VARIABLE, (whole, name) => (env[name] ? env[name]! : whole)) : url;
   const writes = [];
   for (const test of spec?.tests ?? []) {
     for (const step of test?.steps ?? []) {
@@ -129,7 +133,7 @@ export function writeSteps(
       if (!req || typeof req === "string") continue;
       const url = req.url ?? (typeof req.openApi === "string" ? req.openApi : req.openApi?.operationId);
       const method = (req.openApi ? methodOf(req, test) ?? "" : String(req.method ?? "get")).toUpperCase();
-      if (!["GET", "HEAD", "OPTIONS"].includes(method)) writes.push({ method, url });
+      if (!["GET", "HEAD", "OPTIONS"].includes(method)) writes.push({ method, url: fill(url) });
     }
   }
   return writes;

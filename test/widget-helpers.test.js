@@ -140,6 +140,11 @@ describe("widget helpers", function () {
     assert.deepEqual(writeSteps(spec), [{ method: "POST", url: "http://x/" }]);
   });
 
+  it("shows a write's URL with the reader's values filled in, leaving unknown names as written", function () {
+    const spec = { tests: [{ steps: [{ httpRequest: { url: "http://x/orders/$ORDER_ID/$OTHER", method: "put" } }] }] };
+    assert.deepEqual(writeSteps(spec, undefined, { ORDER_ID: "123" }), [{ method: "PUT", url: "http://x/orders/123/$OTHER" }]);
+  });
+
   it("asks about a whole-request variable, since it can hold a write", function () {
     const spec = { tests: [{ steps: [{ httpRequest: "$REQUEST" }, { httpRequest: "http://x/$PATH" }] }] };
     assert.deepEqual(writeSteps(spec), [{ method: "", url: "$REQUEST" }]);
