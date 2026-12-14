@@ -18,6 +18,7 @@ button.dd-run { background: var(--dd-accent, #0969da); color: var(--dd-accent-fg
 button:disabled { opacity: .6; cursor: progress; }
 :focus-visible { outline: 2px solid var(--dd-accent, #0969da); outline-offset: 2px; }
 .dd-bar { display: flex; gap: 12px; align-items: center; }
+.dd-about { margin-left: auto; font-size: .85em; color: var(--dd-muted, #59636e); }
 .dd-confirm { margin: 8px 0; padding: 8px 12px; border: 1px solid var(--dd-warn, #9a6700); border-radius: 6px; }
 .dd-confirm p, .dd-confirm ul { margin: 0 0 8px; }
 .dd-status { margin: 0; color: var(--dd-muted, #59636e); }
@@ -139,7 +140,14 @@ export class DocDetectiveRun extends Base {
       return input;
     });
     this.#button = el("button", { className: "dd-run", type: "submit", textContent: "Run" });
-    form.append(el("div", { className: "dd-bar" }, this.#button, this.#status));
+    const about = el("a", {
+      className: "dd-about",
+      href: "https://docs.doc-detective.com/run-widget",
+      target: "_blank",
+      rel: "noopener",
+      textContent: "About this widget",
+    });
+    form.append(el("div", { className: "dd-bar" }, this.#button, this.#status, about));
     const list = el("ol", { className: "dd-steps" });
     this.#rows = (spec.tests ?? []).map((test: any) =>
       (test.steps ?? []).map((step: any) => {

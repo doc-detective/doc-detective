@@ -267,9 +267,8 @@ reach:
    Detective users. Its slug is short and stable so owners, and later the widget, can link to it.
 
 No reader troubleshooting track, no reader tab, and no reader pages beyond this one. An API's own
-errors and fixes belong in the owner's docs. Gap to track: the widget doesn't yet link to the reader
-page. An "About this widget" link in the widget would make layer 3 reachable without the owner's
-help.
+errors and fixes belong in the owner's docs. Every widget shows an "About this widget" link to the
+reader page, so layer 3 is reachable without the owner's help. Keep its `/run-widget` slug stable.
 
 | Page | CUJ | ★ | Notes |
 |---|---|---|---|

@@ -81,7 +81,7 @@ describe("runSpec (portable)", function () {
     const report = await runSpec({ tests: [{ steps: [{ goTo: "https://example.com" }] }] }, { host });
     const [step] = report.tests[0].steps;
     assert.equal(step.result, "SKIPPED");
-    assert.equal(step.resultDescription, "goTo isn't available in the fake host.");
+    assert.equal(step.resultDescription, "Skipped: goTo isn't available in the fake host.");
     assert.equal(report.result, "SKIPPED");
   });
 

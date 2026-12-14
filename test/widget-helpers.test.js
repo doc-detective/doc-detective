@@ -17,6 +17,14 @@ describe("widget helpers", function () {
       assert.deepEqual(collectVariables(spec), ["BASE_URL", "USER_ID", "API_KEY"]);
     });
 
+    it("includes names a spec- or test-level `if` reads, before the steps' names", function () {
+      const spec = {
+        if: "$REGION == eu",
+        tests: [{ if: "$PLAN == pro", steps: [{ httpRequest: "$BASE/a" }] }],
+      };
+      assert.deepEqual(collectVariables(spec), ["REGION", "PLAN", "BASE"]);
+    });
+
     it("leaves out names set by an earlier step's variables, and $$ meta-values", function () {
       const spec = {
         tests: [

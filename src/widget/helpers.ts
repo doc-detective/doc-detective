@@ -17,6 +17,10 @@ function strings(value: any, out: string[] = []): string[] {
 export function collectVariables(spec: any): string[] {
   const found = new Set<string>();
   const set = new Set<string>();
+  // Guards run before any step, so nothing a step sets can satisfy them.
+  for (const guard of [spec?.if, ...(spec?.tests ?? []).map((test: any) => test?.if)]) {
+    for (const text of strings(guard)) for (const [, name] of text.matchAll(VARIABLE)) found.add(name);
+  }
   for (const test of spec?.tests ?? []) {
     for (const step of test?.steps ?? []) {
       for (const text of strings(step)) {

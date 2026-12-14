@@ -136,7 +136,7 @@ async function runTestSteps(
       const action = portableActionOf(step);
       if (!action) {
         const name = stepActions.find((key) => key in step) ?? "This step";
-        return { status: "SKIPPED", description: `${name} isn't available in the ${host.name} host.` };
+        return { status: "SKIPPED", description: `Skipped: ${name} isn't available in the ${host.name} host.` };
       }
       // Each attempt starts from the authored step, as the CLI's retries do.
       const attempt = prepareStep(structuredClone(step));

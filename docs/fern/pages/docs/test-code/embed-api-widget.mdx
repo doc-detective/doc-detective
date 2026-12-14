@@ -176,7 +176,7 @@ The widget loads the OpenAPI descriptions the document lists in `sourceDescripti
 
 ## Limits
 
-- **Network steps only.** The widget runs `httpRequest`, `checkLink`, `wait`, and `loadVariables`. Any other step, such as `goTo` or `runShell`, shows as `SKIPPED` with a reason like "runShell isn't available in the browser host". The rest of the spec still runs, so one spec can serve both CI and the page.
+- **Network steps only.** The widget runs `httpRequest`, `checkLink`, `wait`, and `loadVariables`. Any other step, such as `goTo` or `runShell`, shows as `SKIPPED` with a reason like "Skipped: runShell isn't available in the browser host". The rest of the spec still runs, so one spec can serve both CI and the page.
 - **No `$$platform`.** A condition that reads `$$platform` is false in the widget, because a browser page has no platform to report.
 - **Your API must allow your docs origin.** The browser blocks the request otherwise, and the widget can't tell a blocked request from an unreachable server. See [Make your API widget-ready](/docs/test-docs/widget-ready-api).
 - **Response headers must be exposed.** A response-header assertion sees only the headers your API lists in `Access-Control-Expose-Headers`.

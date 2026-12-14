@@ -43,7 +43,7 @@ async function httpRequest({
     const openApi = host.openApi;
     if (!openApi) {
       result.status = "SKIPPED";
-      result.description = `OpenAPI-backed requests aren't available in the ${host.name} host.`;
+      result.description = `Skipped: OpenAPI-backed requests aren't available in the ${host.name} host.`;
       return result;
     }
     if (step.httpRequest.openApi.descriptionPath) {

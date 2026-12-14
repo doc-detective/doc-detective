@@ -19,9 +19,9 @@ describe("doc-detective exports", function () {
     for (const name of PUBLIC_API) assert.equal(typeof cjs[name], "function");
   });
 
-  it("only exposes the package root", function () {
+  it("only exposes the package root and the browser widget (ADR 01290)", function () {
     const manifest = JSON.parse(fs.readFileSync(new URL("../package.json", import.meta.url), "utf8"));
-    assert.deepEqual(Object.keys(manifest.exports), ["."]);
+    assert.deepEqual(Object.keys(manifest.exports), [".", "./widget"]);
     assert.equal(manifest.bin["doc-detective"], "bin/doc-detective.js");
   });
 });

@@ -48,6 +48,13 @@
             "script": "return [...document.querySelectorAll('doc-detective-run')].map((e) => e.getAttribute('status')).join(',')",
             "output": "/^idle(,idle){5}$/"
           }
+        },
+        {
+          "description": "Each widget links readers to the page about what it does with their key.",
+          "runBrowserScript": {
+            "script": "return [...document.querySelectorAll('doc-detective-run')].every((e) => e.shadowRoot.querySelector('a.dd-about')?.href === 'https://docs.doc-detective.com/run-widget') ? 'linked' : 'missing'",
+            "output": "linked"
+          }
         }
       ]
     },
