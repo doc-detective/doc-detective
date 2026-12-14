@@ -1,0 +1,75 @@
+---
+title: Make your API widget-ready
+sidebar-title: Widget-ready APIs
+description: Set the CORS headers your API needs so the doc-detective-run widget can call it from a reader's browser and assert on its responses.
+---
+
+The [`<doc-detective-run>` widget](/docs/test-docs/embed-api-widget) calls your API from the reader's browser, from a page on your docs site. Your API is on a different origin, so the browser enforces Cross-Origin Resource Sharing (CORS). Unless your API sends the right headers, the browser blocks the request or hides parts of the response from the widget.
+
+This guide covers the headers to add and why each one matters. Set them on the API endpoints your embedded procedures call.
+
+## Before you begin
+
+Make sure you have the following:
+
+- Your docs site's origin, such as `https://docs.example.com`. The origin is the scheme, host, and port, with no path.
+- Access to your API's server, gateway, or framework configuration, where you can add response headers.
+
+## Step 1: Allow your docs origin
+
+Send `Access-Control-Allow-Origin` on every response the widget reads, including error responses:
+
+```text
+Access-Control-Allow-Origin: https://docs.example.com
+```
+
+The widget never sends cookies, so `*` also works. Naming your docs origin limits which other sites can call your API from a browser. To serve several origins, such as a preview site and production, check the request's `Origin` header against an allowlist and echo the match back. Then also send `Vary: Origin`, so caches keep each origin's response apart.
+
+## Step 2: Answer preflight requests
+
+Before most requests, the browser sends an `OPTIONS` *preflight* to ask whether the real request is allowed. It sends one when a step sets a header such as `Authorization` or `Content-Type: application/json`, or uses a method other than `GET`, `HEAD`, or `POST`. Answer it with a `204` and these headers:
+
+```text
+Access-Control-Allow-Origin: https://docs.example.com
+Access-Control-Allow-Methods: GET, POST, PUT, PATCH, DELETE
+Access-Control-Allow-Headers: Authorization, Content-Type
+Access-Control-Max-Age: 600
+```
+
+- `Access-Control-Allow-Methods` lists every method your procedures use.
+- `Access-Control-Allow-Headers` lists every request header your procedures set, such as an API key header.
+- `Access-Control-Max-Age` lets the browser reuse the answer for that many seconds, so a procedure with several steps doesn't send a preflight before each one.
+
+Make sure the preflight doesn't require authentication. The browser sends it without your `Authorization` header, so an endpoint that answers `401` to the preflight blocks the request.
+
+## Step 3: Expose the response headers your procedures check
+
+By default, the browser shows a page only a few basic response headers, such as `Content-Type`. It hides every other header, even when the request succeeds. If a step asserts on a header, or saves one into a variable, list that header in `Access-Control-Expose-Headers`:
+
+```text
+Access-Control-Expose-Headers: Location, ETag, X-Request-Id, X-RateLimit-Remaining
+```
+
+Without this, a step that checks `response.headers` fails in the widget even though the same step passes in the CLI. The header is there, and the browser hides it.
+
+## Step 4: Check it
+
+Open your docs page, select **Run** on an embedded procedure, and watch the results:
+
+- **Every step shows a result.** Your headers work.
+- **A step fails as blocked or unreachable.** The browser rejected the request. Open your browser's developer tools and look in the console for a CORS error that names the missing header.
+- **Only a header assertion fails.** Add that header to `Access-Control-Expose-Headers`.
+
+The browser reports a blocked request the same way as a server that's down, so the widget can't tell you which one happened. The console can.
+
+## What CORS can't change
+
+Some differences from a CLI run remain however you configure your API:
+
+- Browsers don't let a page set headers such as `Cookie`, `Host`, or `User-Agent`. Authenticate with a header like `Authorization` or an API key header instead.
+- The widget never sends the reader's cookies, so cookie-based sessions don't carry into a procedure.
+
+## Next steps
+
+- [Embed a runnable API procedure in your docs](/docs/test-docs/embed-api-widget)
+- [Authenticate API requests](/docs/test-docs/api-authentication)

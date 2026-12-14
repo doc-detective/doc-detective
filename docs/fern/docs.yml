@@ -279,6 +279,12 @@ navigation:
               - page: Generate requests from OpenAPI
                 path: pages/docs/test-code/generate-tests-from-openapi.mdx
                 slug: generate-tests-from-openapi
+              - page: Embed an API widget
+                path: pages/docs/test-code/embed-api-widget.mdx
+                slug: embed-api-widget
+              - page: Widget-ready APIs
+                path: pages/docs/test-code/widget-ready-api.mdx
+                slug: widget-ready-api
           - section: Formats & surfaces
             skip-slug: true
             contents:

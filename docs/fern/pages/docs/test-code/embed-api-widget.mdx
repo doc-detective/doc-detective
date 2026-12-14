@@ -1,0 +1,122 @@
+---
+title: Embed a runnable API procedure in your docs
+sidebar-title: Embed an API widget
+description: Add the doc-detective-run widget to a docs page so readers can run your documented API calls in their own browser and see each step pass or fail.
+---
+
+Your docs walk a reader through a sequence of API calls. With the `<doc-detective-run>` widget, the reader runs that sequence on the page, in their own browser. They fill in their values, select **Run**, and see each step pass or fail. The widget runs the same Doc Detective spec you test in CI, with the same assertions and chained values.
+
+The widget calls your API straight from the reader's browser, so your API must allow requests from your docs site. Set that up first with [Make your API widget-ready](/docs/test-docs/widget-ready-api).
+
+## Before you begin
+
+Make sure you have the following:
+
+- A docs site where you can add a `<script>` tag and HTML to a page. Any static site generator that passes HTML through works, including MDX-based sites.
+- An API that sends CORS headers for your docs origin. See [Make your API widget-ready](/docs/test-docs/widget-ready-api).
+- A Doc Detective spec that uses only `httpRequest`, `checkLink`, `wait`, and `loadVariables` steps. To write one, see [Test HTTP and APIs](/docs/test-docs/http-and-api).
+
+## Step 1: Load the widget
+
+Add the widget script to the page, or to your site's shared layout. It ships in the `doc-detective` npm package as `dist/widget/doc-detective-widget.js`. You can load it from a CDN that serves npm packages:
+
+```html
+<script
+  type="module"
+  src="https://cdn.jsdelivr.net/npm/doc-detective@latest/dist/widget/doc-detective-widget.js"
+></script>
+```
+
+To host it yourself, copy the whole `dist/widget/` folder to your site and point `src` at your copy. Keep the files together. The first time a reader runs a procedure, the script loads the rest of the runner from the same folder. Pages where nobody selects **Run** stay light. In production, pin a version instead of `@latest`.
+
+## Step 2: Write the procedure
+
+The widget runs a regular Doc Detective spec. This one looks up an order by an ID the reader supplies, saves a value from the response, and uses it in a second request:
+
+```json title="order-lookup.spec.json"
+{
+  "tests": [
+    {
+      "testId": "order-lookup",
+      "steps": [
+        {
+          "description": "Look up the order.",
+          "httpRequest": {
+            "url": "https://api.example.com/orders",
+            "request": {
+              "headers": { "Authorization": "Bearer $API_KEY" },
+              "parameters": { "id": "$ORDER_ID" }
+            },
+            "statusCodes": [200]
+          },
+          "variables": { "CUSTOMER_ID": "$$response.body.customerId" }
+        },
+        {
+          "description": "Get the customer who placed it.",
+          "httpRequest": {
+            "url": "https://api.example.com/customers/$CUSTOMER_ID",
+            "request": { "headers": { "Authorization": "Bearer $API_KEY" } },
+            "statusCodes": [200]
+          }
+        }
+      ]
+    }
+  ]
+}
+```
+
+The same spec runs in CI with `doc-detective run`, so the procedure readers run is the procedure you test.
+
+## Step 3: Embed the procedure
+
+Point the widget at the spec with `src`:
+
+```html
+<doc-detective-run src="/specs/order-lookup.spec.json" title="Look up an order"></doc-detective-run>
+```
+
+Or put the spec inside the element, so the page carries everything:
+
+```html
+<doc-detective-run title="Look up an order">
+  <script type="application/json">
+    { "tests": [ { "steps": [ { "httpRequest": { "url": "https://api.example.com/health" } } ] } ] }
+  </script>
+</doc-detective-run>
+```
+
+The element takes these attributes:
+
+| Attribute | What it does |
+|---|---|
+| `src` | URL of the spec to run. Omit it to use the inline `<script type="application/json">` child. |
+| `title` | Heading the widget shows above the procedure. |
+| `confirm-writes` | Set to `"false"` to run write requests without asking the reader first. By default the widget asks. |
+
+## What readers see
+
+- **Inputs.** The widget shows a field for each variable the spec uses, such as `$API_KEY` and `$ORDER_ID` above, unless a step sets it through `variables`. `$CUSTOMER_ID` gets no field, because the first step sets it.
+- **A Run button.** Nothing runs when the page loads. The reader starts every run.
+- **One row per step**, marked `PASS`, `FAIL`, `WARNING`, or `SKIPPED`. After a step fails, the rest of that test is `SKIPPED`, as in a CLI run.
+- **An overall result.** The element also sets a `status` attribute (`idle`, `running`, `PASS`, `FAIL`, `WARNING`, `SKIPPED`, or `error`) that your page's CSS or scripts can read. To start a run from your own script, call `run()` on the element. It returns a promise of the results.
+
+## How the widget protects readers
+
+- **No cookies.** Requests never send the reader's cookies or other browser credentials, so an embed can't act as the reader on another site. Authenticate with a header, such as an API key the reader types in.
+- **No automatic runs.** The reader selects **Run** every time.
+- **Writes ask first.** A request with any method but `GET`, `HEAD`, or `OPTIONS` waits for the reader to confirm, unless the embed sets `confirm-writes="false"`.
+- **Typed values stay on the page.** The widget keeps input values in memory and masks them where it shows requests and results.
+
+## Limits
+
+- **Network steps only.** The widget runs `httpRequest`, `checkLink`, `wait`, and `loadVariables`. Any other step, such as `goTo` or `runShell`, shows as `SKIPPED` with a reason like "runShell isn't available in the browser host". The rest of the spec still runs, so one spec can serve both CI and the page.
+- **Your API must allow your docs origin.** The browser blocks the request otherwise, and the widget can't tell a blocked request from an unreachable server. See [Make your API widget-ready](/docs/test-docs/widget-ready-api).
+- **Response headers must be exposed.** A response-header assertion sees only the headers your API lists in `Access-Control-Expose-Headers`.
+- **Some request headers can't be set.** Browsers don't let a page set headers such as `Cookie`, `Host`, or `User-Agent`.
+- **No files or OpenAPI descriptions from disk.** `httpRequest` steps that save a response to `path` or load an OpenAPI description from a file don't work the same way as in the CLI. Steps that need an OpenAPI description are `SKIPPED`.
+
+## Next steps
+
+- [Make your API widget-ready](/docs/test-docs/widget-ready-api)
+- [Test HTTP and APIs](/docs/test-docs/http-and-api)
+- [`httpRequest` action reference](/docs/actions/httprequest)
