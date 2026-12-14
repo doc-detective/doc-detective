@@ -18,8 +18,8 @@ This page explains what happens when you select **Run**, so you can decide what 
 
 - **It stays in the page's memory.** The widget doesn't save what you type. Reload the page to clear them.
 - **It goes only where the steps send it.** A value you type reaches only the requests that use it. Expand a step's **Request and response** to see the URL and headers it sent.
-- **Your cookies stay behind.** Requests never carry your browser's cookies or saved sign-ins, so the widget can't act as you on another site.
-- **The widget hides secret-looking fields.** When a field's name contains `key`, `token`, `secret`, `password`, or `auth`, the widget hides what you type and shows `••••••` in place of the value in step details. Other fields, such as an order ID, show as typed.
+- **Your cookies stay behind.** The requests a test sends never carry your browser's cookies or saved sign-ins. The widget can't act as you on another site.
+- **The widget hides secret-looking fields.** Some field names look secret, such as `API_KEY` or `accessToken`: a word in the name is `key`, `token`, `secret`, `password`, `auth`, or similar. For those fields, the widget hides what you type and shows `••••••` in place of the value in step details. Other fields, such as an order ID, show as typed.
 
 The widget runs inside the site's own page, so typing a key there means trusting that site, as on any page with a form. If the API offers test or limited keys, use one.
 

@@ -121,8 +121,13 @@ transport needs neither, and it covers the common case: a docs site documenting 
 
 ### Security
 
-- **Credentials omitted.** Every request uses `credentials: "omit"`, so the reader's cookies for
-  other sites are never sent.
+- **Credentials omitted.** Every API request a step sends, and every OpenAPI description or `$ref`
+  fetch, uses `credentials: "omit"`, so the reader's cookies for other sites are never sent.
+- **The spec file is the exception, on purpose.** The spec or Arazzo document the `src` attribute
+  names is fetched with `credentials: "same-origin"`. A docs site can keep a private spec behind
+  its own sign-in, and the reader's session on that site loads it. Cross-origin `src` URLs still
+  get no cookies. Don't change it to `omit`: that breaks private specs and protects nothing, since
+  same-origin cookies already belong to the page that embeds the widget.
 - **No autorun.** Nothing runs on page load. The reader starts every run.
 - **Write confirmation.** A step whose method isn't `GET`, `HEAD`, or `OPTIONS` waits for the
   reader to confirm it, unless the embed sets `confirm-writes="false"`.
