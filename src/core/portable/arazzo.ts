@@ -100,7 +100,14 @@ export function arazzoToSpec(
   const state = new Map<string, "visiting" | "done">();
   const visit = (id: string, from?: string) => {
     if (state.get(id) === "done") return;
-    if (state.get(id) === "visiting") return void problems.push(`workflow \`${id}\` depends on itself through a \`dependsOn\` cycle.`);
+    if (state.get(id) === "visiting") {
+      // `from` is the workflow whose dependsOn closed the loop.
+      return void problems.push(
+        from === id
+          ? `workflow \`${id}\` lists itself in \`dependsOn\`.`
+          : `workflow \`${from}\` depends on \`${id}\`, which closes a \`dependsOn\` cycle.`
+      );
+    }
     const wf = byId.get(id);
     if (!wf) {
       return void problems.push(

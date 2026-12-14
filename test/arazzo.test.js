@@ -271,7 +271,7 @@ describe("Arazzo translator", function () {
     assert.deepEqual(chosen.tests.map((t) => t.testId), ["login", "checkout"]);
     assert.deepEqual(chosen.tests[1].steps[0].httpRequest.request.parameters, { t: "$login_token" });
     unsupported(() => arazzoToSpec(doc(workflows), { workflowId: "nope" }), /nope/);
-    unsupported(() => arazzoToSpec(doc([{ workflowId: "a", dependsOn: ["b"], steps: [] }, { workflowId: "b", dependsOn: ["a"], steps: [] }])), /cycle/);
+    unsupported(() => arazzoToSpec(doc([{ workflowId: "a", dependsOn: ["b"], steps: [] }, { workflowId: "b", dependsOn: ["a"], steps: [] }])), /workflow `b` depends on `a`, which closes a `dependsOn` cycle/);
   });
 
   it("maps onSuccess and onFailure end, goto, and retry actions to routing", function () {
