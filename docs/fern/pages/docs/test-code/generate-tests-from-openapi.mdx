@@ -223,6 +223,23 @@ Run the spec and read the result.
   </Tab>
 </Tabs>
 
+## Run Arazzo workflows
+
+If you describe multi-step flows in an [Arazzo](https://spec.openapis.org/arazzo/latest.html) document, pass it to `--input` like a spec:
+
+```bash
+npx doc-detective --input orders.arazzo.yaml
+```
+
+Doc Detective treats any JSON or YAML file with a top-level `arazzo` key as an Arazzo document. It translates the document into a spec. Each workflow becomes a test, in `dependsOn` order. Each step becomes an `httpRequest` step that finds its operation in the descriptions under `sourceDescriptions`.
+
+- **Inputs** are variables. `$inputs.orderId` reads `$orderId`, so set `orderId` in the environment or a `.env` file. An input's `default` applies when the variable isn't set.
+- **Step outputs** become `variables`. A later `$steps.create.outputs.id` reads the value the `create` step captured.
+- **Success criteria** set `statusCodes` and assertions. A step that expects `$statusCode == 404` passes on a 404.
+- **`onSuccess` and `onFailure`** actions that end the workflow, go to a step, or retry map to `onPass` and `onFail` routing.
+
+A document that uses something Doc Detective can't run, such as a step that calls another workflow, is skipped. The warning lists everything that didn't translate.
+
 ## Verify it works
 
 Each step that resolved its operation, sent the request (or returned a mock), and matched its schema and response expectations reports `PASS`. A request that fails schema validation reports `FAIL` with the validation error. To see where results land, see [Reporters and artifacts](/docs/ci/reporters-and-artifacts).

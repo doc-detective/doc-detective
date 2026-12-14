@@ -159,6 +159,21 @@ This test polls a job until it's ready, then gets the result once the job report
 
 **Unsafe steps don't run.** The widget skips every step marked `unsafe: true` and shows why. A reader can't review what such a step does before selecting **Run**. The CLI skips them too, unless you allow them with `allowUnsafeSteps`.
 
+## Arazzo workflows
+
+If you describe your API's multi-step flows in an [Arazzo](https://spec.openapis.org/arazzo/latest.html) document, point `src` at it. The widget translates the document into a spec and runs it like any other:
+
+```html
+<doc-detective-run src="/api/orders.arazzo.yaml" workflow="create-order"></doc-detective-run>
+```
+
+- **`workflow`** picks one workflow by its `workflowId`. The widget also runs the workflows it lists in `dependsOn`, first. Omit `workflow` to run every workflow in the document.
+- **Inputs.** Each property of a workflow's `inputs` becomes a field. The property's `description` shows as a hint under the field, and its `default` fills the field in.
+- **Chained values.** A step's `outputs`, such as `id: $response.body#/id`, are available to later steps that reference `$steps.<stepId>.outputs.id`.
+- **Success criteria.** `$statusCode == 404` sets the status code the step expects, so a negative test that gets its 404 passes. Other `simple` and `regex` criteria become assertions.
+
+The widget loads the OpenAPI descriptions the document lists in `sourceDescriptions` to find each operation. Some Arazzo features don't translate, such as a step that calls another workflow, a `jsonpath` criterion, or an `onFailure` action that jumps to another workflow. If the document uses one, the widget shows an error that lists each one instead of a Run button.
+
 ## Limits
 
 - **Network steps only.** The widget runs `httpRequest`, `checkLink`, `wait`, and `loadVariables`. Any other step, such as `goTo` or `runShell`, shows as `SKIPPED` with a reason like "runShell isn't available in the browser host". The rest of the spec still runs, so one spec can serve both CI and the page.
