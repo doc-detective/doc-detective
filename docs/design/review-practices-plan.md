@@ -1,7 +1,7 @@
 # Plan: adopt the Claude Code team's review practices
 
 Source: "How the Claude Code team does code review" (claude.dev blog, 2026-10-15).
-Status: **decisions recorded 2026-12-14**. Phase 1 is implemented (ADR 01290), and Phase 2 (ADR 01291). Item 10's formatter hook is skipped: the repo has no formatter. Item 6 is a ruleset change a maintainer applies in GitHub settings. See [Decisions](#decisions).
+Status: **decisions recorded 2026-12-14**. Phase 1 is implemented (ADR 01290), and so are Phase 2 (ADR 01291) and Phase 3's tiers and `all-checks` gate (ADR 01292). ADR 01292's tier table replaces items 12, 14, and 15 below. Item 10's formatter hook is skipped: the repo has no formatter. Item 6 is a ruleset change a maintainer applies in GitHub settings. See [Decisions](#decisions).
 
 Goal (from the post): least human review time per PR **without** raising revert or incident rates.
 
@@ -75,6 +75,10 @@ Recorded 2026-12-14:
 3. **Copilot review: disable** (item 6).
 4. **Merge queue**, not `strict` status checks (item 17).
 5. **Admin bypass on `main`: keep.** Accepted gap: admins can skip every gate above. Revisit if reverts climb.
+6. **The Claude bot approves.** It approves a maintainer's PR with no open Important finding. That's enough for Low and Medium.
+7. **High tier: the bot and a maintainer.** `CODEOWNERS` lists only High paths, so code-owner review applies there alone.
+8. **`package.json` is Medium. Schemas are High.**
+9. **Promptless PRs need a maintainer's approval.** The bot never approves a PR a bot opened.
 
 ## Delivery shape
 

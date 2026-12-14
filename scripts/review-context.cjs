@@ -5,7 +5,8 @@
 // .github/workflows/claude-pr-review.yml.
 //
 // CLI: node scripts/review-context.cjs <owner/repo> <pr> <findings-file>
-// Writes round, last_sha, effort, model, findings_file to $GITHUB_OUTPUT.
+// Writes round, last_sha, effort, model, findings_file, approve_allowed to
+// $GITHUB_OUTPUT.
 "use strict";
 
 const { execFileSync } = require("node:child_process");
@@ -54,6 +55,11 @@ function priorFindings(comments, bot, reviews = []) {
   return inline.join("\n");
 }
 
+// ADR 01292: the bot may approve only a maintainer's PR. A bot author
+// (Promptless, an app-opened agent PR) or an outside contributor needs a person.
+const MAINTAINER = new Set(["OWNER", "MEMBER", "COLLABORATOR"]);
+const canApprove = (pr) => pr?.user?.type !== "Bot" && MAINTAINER.has(pr?.author_association);
+
 // ponytail: a stronger model for deep diffs only; revisit once the incident
 // eval set (plan item 19) can score the difference.
 const MODEL = { light: "claude-sonnet-4-6", standard: "claude-sonnet-4-6", deep: "claude-opus-5-5" };
@@ -79,8 +85,15 @@ function main() {
     console.error(`Couldn't list PR files, so reviewing at standard effort: ${err.message}`);
   }
   const effort = reviewEffort(files);
+  // Fail closed: if the PR can't be read, the bot doesn't approve.
+  let approveAllowed = false;
+  try {
+    approveAllowed = canApprove(ghPaged(base)[0]);
+  } catch (err) {
+    console.error(`Couldn't read the PR, so the bot won't approve: ${err.message}`);
+  }
   fs.writeFileSync(findingsFile, priorFindings(ghPaged(`${base}/comments`), BOT, reviews) || "(none)\n");
-  const out = { round, last_sha: lastSha, effort, model: MODEL[effort], findings_file: findingsFile };
+  const out = { round, last_sha: lastSha, effort, model: MODEL[effort], findings_file: findingsFile, approve_allowed: approveAllowed };
   const lines = Object.entries(out).map(([k, v]) => `${k}=${v}`).join("\n") + "\n";
   if (process.env.GITHUB_OUTPUT) fs.appendFileSync(process.env.GITHUB_OUTPUT, lines);
   process.stdout.write(lines);
@@ -90,4 +103,4 @@ if (require.main === module) {
   main();
 }
 
-module.exports = { reviewRound, reviewEffort, priorFindings };
+module.exports = { reviewRound, reviewEffort, priorFindings, canApprove };

@@ -1,7 +1,7 @@
-# High-blast-radius paths: a change here always needs a maintainer's review.
-# The `main` ruleset requires code-owner review, so these lines are what make
-# that rule bite. Phase 3 of docs/design/review-practices-plan.md widens this to
-# every path except the low-risk ones.
+# The High risk tier (ADR 01292). The `main` ruleset requires code-owner
+# review, so a PR touching a path below needs a maintainer's approval on top of
+# the Claude bot's. Every other path is Low or Medium: the bot's approval is
+# enough. Don't add a catch-all `*` line, which would make every PR High.
 
 # CI and release: a bad change skips gates or publishes a broken package.
 /.github/workflows/                 @hawkeyexl @jstjoe
@@ -9,8 +9,6 @@
 /.github/CODEOWNERS                 @hawkeyexl @jstjoe
 /.releaserc.json                    @hawkeyexl @jstjoe
 /scripts/                           @hawkeyexl @jstjoe
-/package.json                       @hawkeyexl @jstjoe
-/src/common/package.json            @hawkeyexl @jstjoe
 
 # Installers and entry points: run on every user's machine.
 /bin/                               @hawkeyexl @jstjoe

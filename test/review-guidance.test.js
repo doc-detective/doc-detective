@@ -51,6 +51,36 @@ describe("Review guidance files", function () {
         );
       }
     });
+
+    // ADR 01292: CODEOWNERS is the High tier. Code-owner review is required,
+    // so an owned path needs a person on top of the bot's approval.
+    it("owns every High-tier path", function () {
+      const owners = read(".github", "CODEOWNERS");
+      for (const p of [
+        "/.github/workflows/",
+        "/.github/actions/",
+        "/.github/CODEOWNERS",
+        "/.releaserc.json",
+        "/scripts/",
+        "/bin/",
+        "/src/runtime/",
+        "/src/common/src/schemas/",
+        "/src/core/telem.ts",
+        "/src/core/telemLite.ts",
+      ]) {
+        assert.ok(owners.split("\n").some((l) => l.startsWith(p + " ")), `${p} must be owned`);
+      }
+    });
+
+    it("leaves Medium-tier paths unowned, so the bot's approval is enough", function () {
+      const owned = read(".github", "CODEOWNERS")
+        .split("\n")
+        .filter((l) => l.trim() && !l.startsWith("#"))
+        .map((l) => l.split(/\s+/)[0]);
+      for (const p of ["*", "/package.json", "/src/common/package.json", "/src/"]) {
+        assert.ok(!owned.includes(p), `${p} is Medium tier and must stay unowned`);
+      }
+    });
   });
 
   describe("pull request template", function () {

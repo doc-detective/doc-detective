@@ -85,19 +85,29 @@ describe("Claude PR review workflow", function () {
       assert.match(prompt, /CLAUDE\.md/);
     });
 
-    it("never submits an APPROVE review", function () {
-      // An agent's approval never stands in for a person's.
-      assert.doesNotMatch(prompt, /event\s*=\s*APPROVE/);
-      assert.match(prompt, /never submit `APPROVE`/i);
+    it("approves only when allowed and no Important finding is open (ADR 01292)", function () {
+      assert.match(prompt, /steps\.ctx\.outputs\.approve_allowed/);
+      assert.match(prompt, /event = APPROVE\b/);
+      assert.match(prompt, /event = COMMENT\b/);
     });
 
-    it("always submits COMMENT, never REQUEST_CHANGES", function () {
+    it("never submits REQUEST_CHANGES", function () {
       // A bot's CHANGES_REQUESTED sticks in reviewDecision until an APPROVED
-      // review or a dismissal clears it; a later COMMENTED review doesn't. With
-      // no bot approvals, it would never clear. Findings gate through
-      // unresolved threads instead.
-      assert.match(prompt, /event = COMMENT\b/);
+      // review or a dismissal clears it. Findings gate through unresolved
+      // threads instead.
       assert.doesNotMatch(prompt, /event\s*=\s*REQUEST_CHANGES/);
+    });
+
+    it("dismisses a bot approval the context step didn't allow, whatever the model did", function () {
+      // The prompt is not a trust boundary: PR text can steer the model. This
+      // step enforces the rule after the review, from the context step's output.
+      const steps = workflow.jobs.review.steps;
+      const guard = steps.find((s) => s.id === "approval-guard");
+      assert.ok(guard, "a step with id approval-guard must follow the review");
+      assert.ok(steps.indexOf(guard) > steps.indexOf(runClaude));
+      assert.match(String(guard.if), /always\(\)/);
+      assert.match(String(guard.if), /steps\.ctx\.outputs\.approve_allowed != 'true'/);
+      assert.match(String(guard.run), /\/dismissals/);
     });
 
     it("can post inline findings with the GitHub MCP server's current tool names", function () {

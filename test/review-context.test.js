@@ -6,6 +6,7 @@ const {
   reviewRound,
   reviewEffort,
   priorFindings,
+  canApprove,
 } = require("../scripts/review-context.cjs");
 
 const BOT = "claude[bot]";
@@ -102,6 +103,25 @@ describe("review-context", function () {
         priorFindings([], BOT, reviews),
         "Last review summary:\n1 Important: src/a.ts:10 swallowed error"
       );
+    });
+  });
+
+  describe("canApprove", function () {
+    const pr = (author_association, type = "User") => ({ author_association, user: { type } });
+
+    it("lets the bot approve a maintainer's PR", function () {
+      for (const a of ["OWNER", "MEMBER", "COLLABORATOR"]) assert.equal(canApprove(pr(a)), true, a);
+    });
+
+    it("never lets it approve a bot's PR, so Promptless PRs still need a person", function () {
+      assert.equal(canApprove(pr("MEMBER", "Bot")), false);
+    });
+
+    it("never lets it approve an outside contributor's PR", function () {
+      for (const a of ["CONTRIBUTOR", "FIRST_TIME_CONTRIBUTOR", "NONE", undefined]) {
+        assert.equal(canApprove(pr(a)), false, String(a));
+      }
+      assert.equal(canApprove(undefined), false);
     });
   });
 });

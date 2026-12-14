@@ -1,0 +1,39 @@
+# One required check that means "every check on this commit passed", not just
+# the ones the `main` ruleset names. A Low- or Medium-tier PR merges on the
+# Claude bot's approval alone (ADR 01292), so this is what holds it to all of
+# CI. Skipped and neutral checks pass, so path-filtered fixture bundles that
+# don't run (ADR 01055) don't block. The decision lives in
+# scripts/all-checks.cjs.
+#
+# If a check fails and a re-run turns it green, re-run this one too: it has
+# already reported its failure.
+
+name: All checks
+
+on:
+  pull_request:
+    types: [opened, reopened, synchronize, ready_for_review]
+
+permissions:
+  checks: read
+  statuses: read
+  contents: read
+
+# A newer push makes this run moot.
+concurrency:
+  group: all-checks-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  all-checks:
+    runs-on: ubuntu-latest
+    # The slowest legs are cold-cache Windows fixture bundles.
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Wait for every other check to pass
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/all-checks.cjs "${{ github.repository }}" "${{ github.event.pull_request.head.sha }}"

@@ -330,11 +330,10 @@ Open your PRs and carry them through approval and merge.
   and [REVIEW.md](REVIEW.md). Fix what they find first. Each finding the PR bot would have caught saves a
   review round.
 
-- **Earn a clean Claude review.** That means a `COMMENTED` review from the Claude review bot (`claude[bot]`)
-  on the PR's current head commit whose summary counts 0 **Important** findings (see [REVIEW.md](REVIEW.md)).
-  The bot never approves ([ADR 01290](adrs/01290-review-guidance-and-no-bot-approvals.md)). Its review is
-  evidence for the maintainer's approval, not a substitute for it. Older bot reviews that are `APPROVED`, or
-  `COMMENTED` with nothing marked blocking, count the same way.
+- **Earn the Claude bot's approval.** The Claude review bot (`claude[bot]`) approves the PR's current head
+  once no **Important** finding is open (see [REVIEW.md](REVIEW.md)). On Low- and Medium-tier PRs, that
+  approval is enough to merge. High-tier PRs need a maintainer too ([ADR 01292](adrs/01292-risk-tiered-approval.md)).
+  It never approves a PR a bot opened, so Promptless and app-opened PRs need a maintainer.
 - **Get there by fixing.** Fix its findings and push. The bot reviews again after each push.
 - **Other bots don't count,** including CodeRabbit. Still fix CodeRabbit's valid findings, though. They're
   often real bugs, even when its verdict doesn't gate the merge.
