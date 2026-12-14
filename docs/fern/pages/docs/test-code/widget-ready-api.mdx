@@ -56,7 +56,7 @@ Without this, a step that checks `response.headers` fails in the widget even tho
 
 Open your docs page, select **Run** on an embedded procedure, and watch the results:
 
-- **Every step shows a result.** Your headers work.
+- **Request steps get the responses they expect, and response-header checks pass.** Your headers work. A blocked request also shows a result, `FAIL`, so a result alone doesn't prove it.
 - **A step fails as blocked or unreachable.** The browser rejected the request. Open your browser's developer tools and look in the console for a CORS error that names the missing header.
 - **Only a header assertion fails.** Add that header to `Access-Control-Expose-Headers`.
 

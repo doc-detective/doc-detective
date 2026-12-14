@@ -116,15 +116,15 @@ If a description in the attribute or an `openApi` array doesn't load, the widget
 
 - **Inputs.** The widget shows a field for each variable the spec uses, such as `$API_KEY` and `$ORDER_ID` above, unless a step sets it through `variables`. `$CUSTOMER_ID` gets no field, because the first step sets it.
 - **A Run button.** Nothing runs when the page loads. The reader starts every run.
-- **One row per step**, marked `PASS`, `FAIL`, `WARNING`, or `SKIPPED`. After a step fails, the rest of that test is `SKIPPED`, as in a CLI run.
+- **One row per step**, marked `PASS`, `FAIL`, `WARNING`, or `SKIPPED`. By default, after a step fails, the rest of that test is `SKIPPED`, as in a CLI run. A step's `onFail` routing can go on instead, as described in [Conditions and routing](#conditions-and-routing).
 - **An overall result.** The element also sets a `status` attribute (`idle`, `running`, `PASS`, `FAIL`, `WARNING`, `SKIPPED`, or `error`) that your page's CSS or scripts can read. To start a run from your own script, call `run()` on the element. It returns a promise of the results.
 
 ## How the widget protects readers
 
 - **No cookies.** Requests never send the reader's cookies or other browser credentials, so an embed can't act as the reader on another site. Authenticate with a header, such as an API key the reader types in.
 - **No automatic runs.** The reader selects **Run** every time.
-- **Writes ask first.** A request with any method but `GET`, `HEAD`, or `OPTIONS` waits for the reader to confirm, unless the embed sets `confirm-writes="false"`.
-- **Typed values stay on the page.** The widget keeps input values in memory and masks them where it shows requests and results.
+- **Writes ask first.** A request with any method but `GET`, `HEAD`, or `OPTIONS` waits for the reader to confirm, unless the embed sets `confirm-writes="false"`. For an OpenAPI step, the widget checks the operation's method. It also asks about an operation whose description doesn't load.
+- **Typed values stay on the page.** The widget keeps input values in memory. Values whose names look secret, containing `key`, `token`, `secret`, `password`, or `auth`, are masked where it shows requests and results and in **Copy as curl**. That includes values a step sets through `variables`. Other values, such as `$ORDER_ID`, show as they are.
 
 ## Conditions and routing
 
@@ -135,7 +135,7 @@ The widget runs a spec's steps the way the CLI does. The [conditions and routing
 - **Retries.** A retried step's row shows how many attempts it took, such as `3 attempts`, and the result of the last one.
 - **Jumps.** A step that `goToStep` jumps over keeps an empty row. A step that a jump runs again shows its latest result and which visit it was, such as `visit 2`. A failed step still fails the run, even when its routing goes on to another step.
 
-This test polls a job until it's ready, then gets the result once the job reports `done`:
+This test polls a job until it reports `done`, then gets the result:
 
 ```json
 {
@@ -145,10 +145,10 @@ This test polls a job until it's ready, then gets the result once the job report
         {
           "stepId": "ready",
           "httpRequest": { "url": "https://api.example.com/jobs/$JOB_ID", "statusCodes": [200] },
+          "assertions": ["$$outputs.response.body.state == done"],
           "onFail": [{ "retry": { "limit": 5, "delay": 1000 } }]
         },
         {
-          "if": "$$steps.ready.outputs.response.body.state == done",
           "httpRequest": { "url": "https://api.example.com/jobs/$JOB_ID/result" }
         }
       ]
@@ -177,6 +177,7 @@ The widget loads the OpenAPI descriptions the document lists in `sourceDescripti
 ## Limits
 
 - **Network steps only.** The widget runs `httpRequest`, `checkLink`, `wait`, and `loadVariables`. Any other step, such as `goTo` or `runShell`, shows as `SKIPPED` with a reason like "Skipped: `runShell` isn't available in the browser host." The rest of the spec still runs, so one spec can serve both CI and the page.
+- **No `before` or `after` steps.** A test with `before` or `after` steps doesn't run in the widget. The widget shows an error that names the test instead.
 - **No `$$platform`.** A condition that reads `$$platform` is false in the widget, because a browser page has no platform to report.
 - **Your API must allow your docs origin.** The browser blocks the request otherwise, and the widget can't tell a blocked request from an unreachable server. See [Make your API widget-ready](/docs/test-docs/widget-ready-api).
 - **Response headers must be exposed.** A response-header assertion sees only the headers your API lists in `Access-Control-Expose-Headers`.
