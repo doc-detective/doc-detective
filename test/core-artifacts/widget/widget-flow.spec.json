@@ -1,0 +1,269 @@
+{
+  "specId": "widget-flow",
+  "description": "Conditions and routing in the <doc-detective-run> widget (ADR 01291): step and test `if`, onFail to goToStep, retries, `$$steps` in routing, and the unsafe gate. Drives test/server/public/widget-flow.html (8092), whose specs call the 8093 API cross-origin. Needs the widget build in dist/widget.",
+  "runOn": [
+    {
+      "platforms": [
+        "windows",
+        "mac",
+        "linux"
+      ],
+      "browsers": [
+        {
+          "name": "chrome",
+          "headless": true
+        },
+        {
+          "name": "firefox",
+          "headless": true
+        }
+      ]
+    }
+  ],
+  "tests": [
+    {
+      "testId": "flow-step-if",
+      "description": "A step `if` that reads `$$steps` runs the step when true and skips it when false.",
+      "steps": [
+        {
+          "goTo": "http://localhost:8092/widget-flow.html"
+        },
+        {
+          "description": "The f-if element upgrades and waits for the reader.",
+          "find": {
+            "selector": "#f-if[status=\"idle\"]",
+            "timeout": 15000
+          }
+        },
+        {
+          "description": "Start the f-if run.",
+          "click": {
+            "selector": ">>>#f-if button.dd-run"
+          }
+        },
+        {
+          "description": "f-if ends PASS.",
+          "find": {
+            "selector": "#f-if[status=\"PASS\"]",
+            "timeout": 30000
+          }
+        },
+        {
+          "description": "Each row shows its result.",
+          "runBrowserScript": {
+            "script": "return [...document.querySelector('#f-if').shadowRoot.querySelectorAll('.dd-step')].map((r) => r.getAttribute('data-result')).join(',')",
+            "output": "/^PASS,PASS,SKIPPED$/"
+          }
+        },
+        {
+          "description": "The skipped row says why.",
+          "runBrowserScript": {
+            "script": "return [...document.querySelector('#f-if').shadowRoot.querySelectorAll('.dd-desc')].map((n) => n.textContent).join('|')",
+            "output": "/guard `if` condition not met/"
+          }
+        }
+      ]
+    },
+    {
+      "testId": "flow-test-if",
+      "description": "A test whose `if` is false skips all its steps; the other test runs.",
+      "steps": [
+        {
+          "goTo": "http://localhost:8092/widget-flow.html"
+        },
+        {
+          "description": "The f-test-if element upgrades and waits for the reader.",
+          "find": {
+            "selector": "#f-test-if[status=\"idle\"]",
+            "timeout": 15000
+          }
+        },
+        {
+          "description": "Start the f-test-if run.",
+          "click": {
+            "selector": ">>>#f-test-if button.dd-run"
+          }
+        },
+        {
+          "description": "f-test-if ends PASS.",
+          "find": {
+            "selector": "#f-test-if[status=\"PASS\"]",
+            "timeout": 30000
+          }
+        },
+        {
+          "description": "Each row shows its result.",
+          "runBrowserScript": {
+            "script": "return [...document.querySelector('#f-test-if').shadowRoot.querySelectorAll('.dd-step')].map((r) => r.getAttribute('data-result')).join(',')",
+            "output": "/^SKIPPED,PASS$/"
+          }
+        },
+        {
+          "description": "The skipped test's row says why.",
+          "runBrowserScript": {
+            "script": "return [...document.querySelector('#f-test-if').shadowRoot.querySelectorAll('.dd-desc')].map((n) => n.textContent).join('|')",
+            "output": "/test guard `if` condition not met/"
+          }
+        }
+      ]
+    },
+    {
+      "testId": "flow-goto",
+      "description": "onFail goToStep jumps over a step to the recovery step. The FAIL still counts, so the run is FAIL.",
+      "steps": [
+        {
+          "goTo": "http://localhost:8092/widget-flow.html"
+        },
+        {
+          "description": "The f-goto element upgrades and waits for the reader.",
+          "find": {
+            "selector": "#f-goto[status=\"idle\"]",
+            "timeout": 15000
+          }
+        },
+        {
+          "description": "Start the f-goto run.",
+          "click": {
+            "selector": ">>>#f-goto button.dd-run"
+          }
+        },
+        {
+          "description": "f-goto ends FAIL.",
+          "find": {
+            "selector": "#f-goto[status=\"FAIL\"]",
+            "timeout": 30000
+          }
+        },
+        {
+          "description": "Each row shows its result.",
+          "runBrowserScript": {
+            "script": "return [...document.querySelector('#f-goto').shadowRoot.querySelectorAll('.dd-step')].map((r) => r.getAttribute('data-result')).join(',')",
+            "output": "/^FAIL,,PASS$/"
+          }
+        }
+      ]
+    },
+    {
+      "testId": "flow-retry",
+      "description": "onFail retry re-runs a request until the server stops failing it.",
+      "steps": [
+        {
+          "goTo": "http://localhost:8092/widget-flow.html"
+        },
+        {
+          "description": "The f-retry element upgrades and waits for the reader.",
+          "find": {
+            "selector": "#f-retry[status=\"idle\"]",
+            "timeout": 15000
+          }
+        },
+        {
+          "description": "Start the f-retry run.",
+          "click": {
+            "selector": ">>>#f-retry button.dd-run"
+          }
+        },
+        {
+          "description": "f-retry ends PASS.",
+          "find": {
+            "selector": "#f-retry[status=\"PASS\"]",
+            "timeout": 30000
+          }
+        },
+        {
+          "description": "Each row shows its result.",
+          "runBrowserScript": {
+            "script": "return [...document.querySelector('#f-retry').shadowRoot.querySelectorAll('.dd-step')].map((r) => r.getAttribute('data-result')).join(',')",
+            "output": "/^PASS$/"
+          }
+        },
+        {
+          "description": "The row shows three attempts.",
+          "runBrowserScript": {
+            "script": "return [...document.querySelector('#f-retry').shadowRoot.querySelectorAll('.dd-runs')].map((n) => n.textContent).join('|')",
+            "output": "/^3 attempts$/"
+          }
+        }
+      ]
+    },
+    {
+      "testId": "flow-steps-outputs",
+      "description": "A later step's routing reads an earlier step's output through `$$steps` and jumps.",
+      "steps": [
+        {
+          "goTo": "http://localhost:8092/widget-flow.html"
+        },
+        {
+          "description": "The f-steps element upgrades and waits for the reader.",
+          "find": {
+            "selector": "#f-steps[status=\"idle\"]",
+            "timeout": 15000
+          }
+        },
+        {
+          "description": "Start the f-steps run.",
+          "click": {
+            "selector": ">>>#f-steps button.dd-run"
+          }
+        },
+        {
+          "description": "f-steps ends PASS.",
+          "find": {
+            "selector": "#f-steps[status=\"PASS\"]",
+            "timeout": 30000
+          }
+        },
+        {
+          "description": "Each row shows its result.",
+          "runBrowserScript": {
+            "script": "return [...document.querySelector('#f-steps').shadowRoot.querySelectorAll('.dd-step')].map((r) => r.getAttribute('data-result')).join(',')",
+            "output": "/^PASS,PASS,,PASS$/"
+          }
+        }
+      ]
+    },
+    {
+      "testId": "flow-unsafe",
+      "description": "An unsafe step is SKIPPED by default; the next step runs.",
+      "steps": [
+        {
+          "goTo": "http://localhost:8092/widget-flow.html"
+        },
+        {
+          "description": "The f-unsafe element upgrades and waits for the reader.",
+          "find": {
+            "selector": "#f-unsafe[status=\"idle\"]",
+            "timeout": 15000
+          }
+        },
+        {
+          "description": "Start the f-unsafe run.",
+          "click": {
+            "selector": ">>>#f-unsafe button.dd-run"
+          }
+        },
+        {
+          "description": "f-unsafe ends PASS.",
+          "find": {
+            "selector": "#f-unsafe[status=\"PASS\"]",
+            "timeout": 30000
+          }
+        },
+        {
+          "description": "Each row shows its result.",
+          "runBrowserScript": {
+            "script": "return [...document.querySelector('#f-unsafe').shadowRoot.querySelectorAll('.dd-step')].map((r) => r.getAttribute('data-result')).join(',')",
+            "output": "/^SKIPPED,PASS$/"
+          }
+        },
+        {
+          "description": "The skipped row says why.",
+          "runBrowserScript": {
+            "script": "return [...document.querySelector('#f-unsafe').shadowRoot.querySelectorAll('.dd-desc')].map((n) => n.textContent).join('|')",
+            "output": "/unsafe steps aren't allowed/"
+          }
+        }
+      ]
+    }
+  ]
+}

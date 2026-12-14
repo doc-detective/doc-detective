@@ -73,6 +73,18 @@ function createServer(options = {}) {
     res.status(code).json({ status: code });
   });
 
+  // Retry fixture (ADR 01291): per key, returns 503 for `fails` calls (default
+  // 2), then 200 with the call count, then starts over. A run that retries
+  // until it passes therefore passes on every run; use a fresh key per page
+  // load so concurrent runs don't share a count.
+  const flowCalls = new Map();
+  app.all("/api/flow/flaky/:key", (req, res) => {
+    const fails = Number(req.query.fails ?? 2);
+    const n = (flowCalls.get(req.params.key) ?? 0) + 1;
+    flowCalls.set(req.params.key, n > fails ? 0 : n);
+    res.status(n > fails ? 200 : 503).json({ calls: n });
+  });
+
   // Cookie fixtures: set a cookie on this host, and echo the cookies the
   // browser sends back, so saveCookie/loadCookie specs need no external server.
   app.get("/cookies/set/:name/:value", (req, res) => {

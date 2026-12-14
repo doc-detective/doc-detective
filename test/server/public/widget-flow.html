@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Widget flow fixtures</title>
+    <!-- ADR 01291: conditions and routing in the widget. The page is on 8092 and
+         every API call goes to 8093, cross-origin.
+         test/core-artifacts/widget/widget-flow.spec.json drives each embed by id. -->
+    <script type="module" src="/widget/doc-detective-widget.js"></script>
+  </head>
+  <body>
+    <h1>Widget flow fixtures</h1>
+
+    <h2>Step <code>if</code>, true and false</h2>
+    <doc-detective-run id="f-if">
+      <script type="application/json">
+        {
+          "tests": [
+            {
+              "testId": "step-if",
+              "steps": [
+                { "stepId": "probe", "httpRequest": { "url": "http://localhost:8093/status/200", "statusCodes": [200] } },
+                {
+                  "description": "Runs: the probe returned 200.",
+                  "if": "$$steps.probe.outputs.response.statusCode == 200",
+                  "httpRequest": { "url": "http://localhost:8093/status/200", "statusCodes": [200] }
+                },
+                {
+                  "description": "Skipped: the probe didn't return 404.",
+                  "if": "$$steps.probe.outputs.response.statusCode == 404",
+                  "httpRequest": { "url": "http://localhost:8093/status/200", "statusCodes": [200] }
+                }
+              ]
+            }
+          ]
+        }
+      </script>
+    </doc-detective-run>
+
+    <h2>Test <code>if</code></h2>
+    <doc-detective-run id="f-test-if">
+      <script type="application/json">
+        {
+          "tests": [
+            {
+              "testId": "gated",
+              "if": "$FLOW_MODE == live",
+              "steps": [{ "httpRequest": { "url": "http://localhost:8093/status/200", "statusCodes": [200] } }]
+            },
+            {
+              "testId": "open",
+              "steps": [{ "httpRequest": { "url": "http://localhost:8093/status/200", "statusCodes": [200] } }]
+            }
+          ]
+        }
+      </script>
+    </doc-detective-run>
+
+    <h2><code>onFail</code> to <code>goToStep</code></h2>
+    <doc-detective-run id="f-goto">
+      <script type="application/json">
+        {
+          "tests": [
+            {
+              "testId": "goto",
+              "steps": [
+                {
+                  "httpRequest": { "url": "http://localhost:8093/status/500", "statusCodes": [200] },
+                  "onFail": [{ "goToStep": "recover" }]
+                },
+                { "description": "Jumped over.", "httpRequest": { "url": "http://localhost:8093/status/200" } },
+                { "stepId": "recover", "httpRequest": { "url": "http://localhost:8093/status/200", "statusCodes": [200] } }
+              ]
+            }
+          ]
+        }
+      </script>
+    </doc-detective-run>
+
+    <h2>Retry until the request passes</h2>
+    <doc-detective-run id="f-retry">
+      <script type="application/json">
+        {
+          "tests": [
+            {
+              "testId": "retry",
+              "steps": [
+                {
+                  "httpRequest": { "url": "http://localhost:8093/api/flow/flaky/RUN_KEY?fails=2", "statusCodes": [200] },
+                  "onFail": [{ "retry": { "limit": 3, "delay": 100 } }]
+                }
+              ]
+            }
+          ]
+        }
+      </script>
+    </doc-detective-run>
+    <script>
+      // A fresh counter per page load, so runs in parallel browsers don't share one.
+      const retryJson = document.querySelector("#f-retry script");
+      retryJson.textContent = retryJson.textContent.replace("RUN_KEY", Math.random().toString(36).slice(2));
+    </script>
+
+    <h2><code>$$steps</code> in a later step's routing</h2>
+    <doc-detective-run id="f-steps">
+      <script type="application/json">
+        {
+          "tests": [
+            {
+              "testId": "steps-outputs",
+              "steps": [
+                {
+                  "stepId": "make",
+                  "httpRequest": {
+                    "url": "http://localhost:8093/api/orders",
+                    "request": { "parameters": { "id": "flow" } },
+                    "statusCodes": [200]
+                  }
+                },
+                {
+                  "httpRequest": { "url": "http://localhost:8093/status/200", "statusCodes": [200] },
+                  "onPass": [{ "if": "$$steps.make.outputs.response.body.id == flow", "goToStep": "end" }]
+                },
+                { "description": "Jumped over.", "httpRequest": { "url": "http://localhost:8093/status/500", "statusCodes": [200] } },
+                { "stepId": "end", "httpRequest": { "url": "http://localhost:8093/status/200", "statusCodes": [200] } }
+              ]
+            }
+          ]
+        }
+      </script>
+    </doc-detective-run>
+
+    <h2>An unsafe step, skipped by default</h2>
+    <doc-detective-run id="f-unsafe">
+      <script type="application/json">
+        {
+          "tests": [
+            {
+              "testId": "unsafe",
+              "steps": [
+                { "unsafe": true, "httpRequest": { "url": "http://localhost:8093/status/200", "statusCodes": [200] } },
+                { "httpRequest": { "url": "http://localhost:8093/status/200", "statusCodes": [200] } }
+              ]
+            }
+          ]
+        }
+      </script>
+    </doc-detective-run>
+  </body>
+</html>

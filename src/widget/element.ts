@@ -34,7 +34,7 @@ pre { overflow: auto; max-height: 24em; font-size: .85em; background: var(--dd-c
 .dd-error { color: var(--dd-fail, #cf222e); }
 `;
 
-const META = ["description", "stepId", "variables", "assertions", "outputs"];
+const META = ["description", "stepId", "variables", "assertions", "outputs", "if", "unsafe", "onPass", "onFail", "onWarning", "onSkip"];
 const actionOf = (step: any) => Object.keys(step ?? {}).find((key) => !META.includes(key)) ?? "step";
 
 const Base: typeof HTMLElement = (globalThis as any).HTMLElement ?? class {};
@@ -135,6 +135,10 @@ export class DocDetectiveRun extends Base {
     const children: Node[] = [head];
     if (result) {
       head.append(el("span", { className: "dd-result", textContent: result.result }));
+      // Routing can run a step more than once: retries add attempts, and a
+      // `goToStep` jump back adds visits (ADR 01291).
+      const runs = [result.attempts && `${result.attempts} attempts`, result.visit && `visit ${result.visit}`].filter(Boolean).join(", ");
+      if (runs) head.append(el("span", { className: "dd-runs", textContent: runs }));
       children.push(el("p", { className: "dd-desc", textContent: shown.resultDescription }));
       const details = action === "httpRequest" ? { request: shown.httpRequest, response: shown.outputs?.response ?? shown.outputs } : shown.outputs;
       if (details !== undefined) {
@@ -234,9 +238,17 @@ export class DocDetectiveRun extends Base {
   }
 
   #onEvent(event: RunEvent) {
-    if (event.type === "step-start") {
+    if (event.type === "step-start" || event.type === "step-retry") {
       const row = this.#rows[event.testIndex]?.[event.stepIndex];
-      if (row) row.dataset.result = "running";
+      if (!row) return;
+      row.dataset.result = "running";
+    } else if (event.type === "test-end" && event.resultDescription) {
+      // A test its `if` skipped runs no steps; its rows say why.
+      const steps = this.#spec.tests[event.testIndex]?.steps ?? [];
+      this.#rows[event.testIndex]?.forEach((row, i) => {
+        row.dataset.result = "SKIPPED";
+        this.#fillRow(row, steps[i], { ...steps[i], result: "SKIPPED", resultDescription: event.resultDescription! });
+      });
     } else if (event.type === "step-end") {
       const row = this.#rows[event.testIndex]?.[event.stepIndex];
       if (!row) return;
