@@ -1009,6 +1009,31 @@ describe("inspect command", function () {
         ]);
       });
 
+      it("keeps a page-opened tab's blank page, so an address-bar visit there replays as a `goTo`", async function () {
+        const runner = bidiRunner();
+        const editor = fakeEditor({ draft: SPEC });
+        const nav = (url, at, direct) => ({ type: "navigate", url, at, ...(direct ? { direct } : {}) });
+        const d = deps(runner, {
+          interactive: true,
+          startEditor: async () => editor,
+          waitForStop: async () => {
+            await tick();
+            runner.bidi.created("tab2", "page");
+            runner.open.add("tab2");
+            await tick();
+            runner.bidi.send("tab2", nav("about:blank", 1000));
+            runner.bidi.send("tab2", nav("http://c/", 5000, true));
+            await tick();
+          },
+        });
+        assert.equal(await runRecording({ url: "http://a/", output: path.join(dir, "o.json") }, d), 0);
+        const { eventsToSteps } = await import("../dist/recorder/steps.js");
+        assert.deepEqual(eventsToSteps([nav("http://a/"), ...editor.events]), [
+          { goTo: "http://a/" },
+          { goTo: { url: "http://c/", surface: { browser: "chrome", tab: 1 } } },
+        ]);
+      });
+
       it("doesn't switch tabs while the Recorder window runs a step, then records where the user acts", async function () {
         const runner = bidiRunner();
         let resolveSaved;

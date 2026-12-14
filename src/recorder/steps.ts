@@ -117,6 +117,8 @@ export function eventsToSteps(events: RecorderEvent[]): any[] {
   // browser can refuse that call, so it counts only when the tab's `close` follows within a second,
   // with no event from the tab between. Without both times, it counts.
   const closing = new Map<number, number | undefined>();
+  // When each tab showed its blank first page (`about:blank`), before any page loaded in it.
+  const blankAt: Record<number, number | undefined> = {};
   for (const event of events || []) {
     current = { tab: event.tab || 0, url: tabUrl[event.tab || 0] };
     if (event.type === "closing") {
@@ -135,6 +137,10 @@ export function eventsToSteps(events: RecorderEvent[]): any[] {
       typing = null;
       if (open.includes(current.tab)) open.splice(open.indexOf(current.tab), 1);
       delete tabUrl[current.tab];
+    } else if (event.type === "navigate" && current.tab > 0 && current.url === undefined && /^about:/.test(event.url)) {
+      // A tab's blank first page is no step: note when it showed, to tell the opening action's
+      // own load from one the user starts later from the address bar.
+      if (!(current.tab in blankAt)) blankAt[current.tab] = event.at;
     } else if (event.type === "navigate") {
       const opening = current.tab > 0 && current.url === undefined;
       tabUrl[current.tab] = event.url;
@@ -142,6 +148,16 @@ export function eventsToSteps(events: RecorderEvent[]): any[] {
       // A tab the user opened replays as a `goTo` that opens a new tab.
       if (opening && event.newTab) {
         push({ goTo: { url: event.url, newTab: true } });
+        seenNavigate = true;
+        causes[current.tab] = null;
+        typing = null;
+        continue;
+      }
+      // A blank tab's first page, typed into the address bar (no referrer) a second or more after
+      // the tab showed blank, isn't the opening action's: it replays as a `goTo` in that tab.
+      const blank = blankAt[current.tab];
+      if (opening && event.direct && blank !== undefined && event.at !== undefined && event.at - blank >= 1000) {
+        push({ goTo: event.url });
         seenNavigate = true;
         causes[current.tab] = null;
         typing = null;

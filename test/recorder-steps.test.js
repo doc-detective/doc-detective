@@ -368,6 +368,24 @@ describe("recorder eventsToSteps", function () {
       );
     });
 
+    it("records an address-bar goTo in a blank tab the page opened, and not the page's own load", function () {
+      const at = (event, ms) => ({ ...event, at: ms });
+      const opened = [at(nav("http://a/"), 0), at({ ...click({ elementText: "Blank" }), navigates: false }, 100), t(at(nav("about:blank"), 150), 1)];
+      // The user types a URL into the blank tab's address bar, seconds later.
+      assert.deepEqual(eventsToSteps([...opened, t(at({ ...nav("http://c/"), direct: true }, 5000), 1), t(click({ elementText: "C" }), 1)]), [
+        { goTo: "http://a/" },
+        { click: { elementText: "Blank" } },
+        { goTo: { url: "http://c/", surface: chrome(1) } },
+        { click: { elementText: "C" } },
+      ]);
+      // The page's own load right after its blank first page is the click's.
+      assert.deepEqual(eventsToSteps([...opened, t(at({ ...nav("http://c/"), direct: true }, 300), 1), t(click({ elementText: "C" }), 1)]), [
+        { goTo: "http://a/" },
+        { click: { elementText: "Blank" } },
+        { click: { elementText: "C", surface: chrome({ url: "http://c/" }) } },
+      ]);
+    });
+
     it("ties a click's navigation to its own tab, when another tab navigates on its own first", function () {
       const at = (event, ms) => ({ ...event, at: ms });
       assert.deepEqual(

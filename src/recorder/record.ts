@@ -366,9 +366,11 @@ async function recordPage(args: RecordArgv, output: string, deps: RecordDeps, op
       if (muted) batch = batch.filter((e) => e?.type === "close");
       if (!batch.length) return;
       batch = batch.filter((e) => !(typeof e?.at === "number" && runs.some(([from, to]) => e.at >= from && e.at <= to)));
-      // Chrome's blank page, where `--input` with no URL starts, is no step.
-      batch = batch.filter((e) => !(e?.type === "navigate" && /^about:/.test(e.url)));
-      const at = skipNavigate ? batch.findIndex((e) => e?.type === "navigate") : -1;
+      // Chrome's blank page, where `--input` with no URL starts, is no step. Another tab's blank
+      // page is kept: eventsToSteps tells its opening load from an address-bar visit by it.
+      const blank = (e: any) => e?.type === "navigate" && /^about:/.test(e.url);
+      batch = batch.filter((e) => !(blank(e) && !e.tab));
+      const at = skipNavigate ? batch.findIndex((e) => e?.type === "navigate" && !blank(e)) : -1;
       if (at >= 0) {
         skipNavigate = false;
         batch = [...batch.slice(0, at), ...batch.slice(at + 1)];
