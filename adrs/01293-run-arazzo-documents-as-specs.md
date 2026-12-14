@@ -67,12 +67,21 @@ routing conditions, and the request fields and assertions also need the values.
 Anything else throws an `ArazzoTranslationError` that lists every problem. That covers steps with a
 `workflowId` (nested workflows), `goto` or `retry` to a workflow, and `retry` in `onSuccess`. It also
 covers `jsonpath` and `xpath` criteria, and runtime expressions with no Doc Detective form (`$url`,
-`$method`, `$request.*`). An unknown `workflowId` and a `dependsOn` cycle are errors too.
+`$method`, `$request.*`). An unknown `workflowId` and a `dependsOn` cycle are errors too. So are
+two names that normalize to one variable, and a replacement target that isn't an own key of the
+payload. A `$response.body` pointer segment must be word characters.
+
+A literal path parameter value is URL-encoded into the path. A `$VAR` value is substituted as is.
+
+When any workflow has `dependsOn`, every test gets `onFail: [{ stop: "test" }]`, the test default.
+That routes the spec, so the CLI runs its tests in order even with `concurrentRunners`.
 
 **CLI.** `detectTests` translates a qualifying file before it validates the spec. A file that can't
-translate is skipped as an invalid spec with the error as its reason. When a step uses
-`operationPath` or path parameters, the CLI loads the OpenAPI descriptions through
-`nodeHost.openApi` first. An input's `default` sets its variable when the environment doesn't.
+translate, or whose translation isn't a valid spec, is skipped as an invalid spec. The error is its
+reason. When a step uses `operationPath` or path parameters, the CLI loads the OpenAPI
+descriptions through `nodeHost.openApi` first. A downloaded document's relative `sourceDescriptions`
+URLs resolve against its URL. An input's `default` sets its variable when the environment doesn't,
+once the translated spec is valid.
 
 **Widget.** `<doc-detective-run src="x.arazzo.yaml" workflow="id">` translates after it loads. The
 workflow inputs become the form's fields, each `description` a hint and each `default` a value.

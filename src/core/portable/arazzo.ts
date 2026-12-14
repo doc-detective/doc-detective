@@ -113,6 +113,15 @@ export function arazzoToSpec(
 
   const inputs: ArazzoInput[] = [];
   const outputs: ArazzoOutput[] = [];
+  // Each variable name, and the Arazzo name it came from: two names that
+  // normalize to one variable would share its value.
+  const owners = new Map<string, string>();
+  const claim = (variable: string, name: string) => {
+    const owner = owners.get(variable);
+    if (owner === undefined) owners.set(variable, name);
+    else if (owner !== name) problems.push(`\`${owner}\` and \`${name}\` both become the variable \`${variable}\`. Rename one.`);
+    return variable;
+  };
   const tests = ordered.map((wf) => {
     const wfId = String(wf.workflowId);
     const where = (stepId?: string) => (stepId ? `workflow \`${wfId}\` step \`${stepId}\`` : `workflow \`${wfId}\``);
@@ -129,7 +138,14 @@ export function arazzoToSpec(
       if (mode !== "value") {
         const base = mode === "variable" ? "$$response" : "$$outputs.response";
         if (expr === "$statusCode") return `${base}.statusCode`;
-        if ((m = expr.match(/^\$response\.body(#\/.*)?$/))) return `${base}.body${m[1] ?? ""}`;
+        if ((m = expr.match(/^\$response\.body(#\/.*)?$/))) {
+          // The expression resolver reads pointer segments of word characters only.
+          if (m[1] && !/^#(?:\/\w+)+$/.test(m[1])) {
+            problems.push(`${at}: the JSON pointer in \`${expr}\` has a segment Doc Detective can't read. Use segments of letters, digits, and underscores.`);
+            return expr;
+          }
+          return `${base}.body${m[1] ?? ""}`;
+        }
         if ((m = expr.match(/^\$response\.header\.(.+)$/))) return `${base}.headers.${m[1]!.toLowerCase()}`;
       }
       problems.push(`${at}: the runtime expression \`${expr}\` isn't supported here.`);
@@ -158,7 +174,7 @@ export function arazzoToSpec(
     const schema = resolveRef(doc, wf.inputs);
     for (const [name, prop] of Object.entries<any>(schema?.properties ?? {})) {
       const p = resolveRef(doc, prop);
-      const input: ArazzoInput = { name: varName(name), required: (schema.required ?? []).includes(name), workflowId: wfId };
+      const input: ArazzoInput = { name: claim(varName(name), name), required: (schema.required ?? []).includes(name), workflowId: wfId };
       if (p?.description) input.description = p.description;
       if (p?.default !== undefined) input.default = p.default;
       if (!inputs.some((i) => i.name === input.name)) inputs.push(input);
@@ -229,7 +245,9 @@ export function arazzoToSpec(
         if (!found) problems.push(`${at}: path parameters need the OpenAPI description loaded to build the URL.`);
         else {
           const server = String(found.description.servers?.[0]?.url ?? "").replace(/\/$/, "");
-          http.url = server + found.path.replace(/\{([^}]+)\}/g, (x: string, name: string) => (name in pathValues ? String(pathValues[name]) : x));
+          // A literal value is encoded; a `$VAR` is substituted at run time, as is.
+          const segment = (v: any) => (typeof v === "string" && v.includes("$") ? v : encodeURIComponent(String(v)));
+          http.url = server + found.path.replace(/\{([^}]+)\}/g, (x: string, name: string) => (Object.hasOwn(pathValues, name) ? segment(pathValues[name]) : x));
         }
       }
 
@@ -238,7 +256,11 @@ export function arazzoToSpec(
         let body = value(structuredClone(s.requestBody.payload), at);
         for (const r of s.requestBody.replacements ?? []) {
           const keys = String(r.target).split("/").slice(1).map(unescape);
-          const parent = keys.slice(0, -1).reduce((o: any, k) => o?.[k], body);
+          // Own keys only, so a target can't reach (and write through) a prototype.
+          const unsafe = keys.some((k) => k === "__proto__" || k === "constructor" || k === "prototype");
+          const parent = unsafe
+            ? undefined
+            : keys.slice(0, -1).reduce((o: any, k) => (o && typeof o === "object" && Object.hasOwn(o, k) ? o[k] : undefined), body);
           if (!parent || typeof parent !== "object") problems.push(`${at}: replacement target \`${r.target}\` isn't in the payload.`);
           else parent[keys[keys.length - 1]!] = value(r.value, at);
         }
@@ -267,7 +289,8 @@ export function arazzoToSpec(
       // step.outputs → variables.
       for (const [name, expr] of Object.entries<any>(s.outputs ?? {})) {
         const translated = token(String(expr), "variable", at);
-        (step.variables ??= {})[varName(wfId, s.stepId, name)] = translated;
+        const variable = claim(varName(wfId, s.stepId, name), `${wfId}.${s.stepId}.${name}`);
+        (step.variables ??= {})[variable] = translated;
         outputExpr.set(`${s.stepId}.${name}`, translated);
       }
 
@@ -281,7 +304,7 @@ export function arazzoToSpec(
 
     // workflow.outputs → variables, on the step that produces the value.
     for (const [name, expr] of Object.entries<any>(wf.outputs ?? {})) {
-      const variable = varName(wfId, name);
+      const variable = claim(varName(wfId, name), `${wfId}.${name}`);
       const m = String(expr).match(/^\$steps\.([^.]+)\.outputs\.(.+)$/);
       const owner = m && steps.find((step: any) => step.stepId === m[1]);
       if (m && owner && outputExpr.has(`${m[1]}.${m[2]}`)) (owner.variables ??= {})[variable] = outputExpr.get(`${m[1]}.${m[2]}`);
@@ -298,6 +321,12 @@ export function arazzoToSpec(
 
   if (!ordered.length && !problems.length) problems.push("the document has no workflows.");
   if (problems.length) throw new ArazzoTranslationError(problems);
+
+  // A workflow reads what its dependencies export, so they can't run at once.
+  // A test-level `onFail` routes the spec, and the CLI runs a routed spec's
+  // tests in order, even with `concurrentRunners`. `stop: "test"` is a test's
+  // default on FAIL, so it changes nothing else.
+  if (ordered.some((wf) => wf.dependsOn?.length)) for (const test of tests) test.onFail = [{ stop: "test" }];
 
   const spec: any = {};
   const title = doc.info?.title;

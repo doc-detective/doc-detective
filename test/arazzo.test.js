@@ -379,6 +379,54 @@ describe("Arazzo translator", function () {
     });
     assert.ok(validate({ schemaKey: "spec_v3", object: structuredClone(spec) }).valid);
   });
+
+  it("refuses a replacement target that walks through a prototype", function () {
+    const step = (target) => [{ workflowId: "w", steps: [{ stepId: "s", operationId: "x", requestBody: { payload: {}, replacements: [{ target, value: "yes" }] } }] }];
+    unsupported(() => arazzoToSpec(doc(step("/__proto__/ARAZZO_REVIEW_FLAG"))), /replacement target `\/__proto__\/ARAZZO_REVIEW_FLAG` isn't in the payload/);
+    unsupported(() => arazzoToSpec(doc(step("/constructor/prototype/flag"))), /isn't in the payload/);
+    assert.equal({}.ARAZZO_REVIEW_FLAG, undefined);
+    assert.equal(Object.prototype.flag, undefined);
+  });
+
+  it("refuses a response pointer the expression resolver can't read", function () {
+    const step = (outputs) => [{ workflowId: "w", steps: [{ stepId: "s", operationId: "x", outputs }] }];
+    unsupported(() => arazzoToSpec(doc(step({ id: "$response.body#/order-id" }))), /`\$response\.body#\/order-id`/);
+    unsupported(() => arazzoToSpec(doc(step({ id: "$response.body#/a~1b" }))), /JSON pointer/);
+    const { spec } = arazzoToSpec(doc(step({ id: "$response.body#/items/0/order_id" })));
+    assert.deepEqual(spec.tests[0].steps[0].variables, { w_s_id: "$$response.body#/items/0/order_id" });
+  });
+
+  it("refuses two names that become the same variable", function () {
+    const inputs = { type: "object", properties: { "a-b": { type: "string" }, a_b: { type: "string" } } };
+    unsupported(() => arazzoToSpec(doc([{ workflowId: "w", inputs, steps: [{ stepId: "s", operationId: "x" }] }])), /`a-b` and `a_b` both become the variable `a_b`/);
+    const outputs = [
+      { workflowId: "a_b", steps: [{ stepId: "c", operationId: "x", outputs: { d: "$statusCode" } }] },
+      { workflowId: "a", steps: [{ stepId: "b_c", operationId: "x", outputs: { d: "$statusCode" } }] },
+    ];
+    unsupported(() => arazzoToSpec(doc(outputs)), /both become the variable `a_b_c_d`/);
+    // The same input in two workflows is one variable.
+    const shared = { type: "object", properties: { id: { type: "string" } } };
+    const { inputs: listed } = arazzoToSpec(doc([{ workflowId: "a", inputs: shared, steps: [{ stepId: "s", operationId: "x" }] }, { workflowId: "b", inputs: shared, steps: [{ stepId: "s", operationId: "x" }] }]));
+    assert.deepEqual(listed.map((i) => i.name), ["id"]);
+  });
+
+  it("encodes a literal path parameter value", function () {
+    const description = { servers: [{ url: "http://x/api" }], paths: { "/users/{id}": { get: { operationId: "getUser" } } } };
+    const arazzo = doc([{ workflowId: "w", steps: [{ stepId: "s", operationId: "getUser", parameters: [{ name: "id", in: "path", value: "a/b?x=y" }] }] }]);
+    assert.equal(arazzoToSpec(arazzo, { descriptions: { shop: description } }).spec.tests[0].steps[0].httpRequest.url, "http://x/api/users/a%2Fb%3Fx%3Dy");
+  });
+
+  it("marks a document with dependsOn as routed, so the CLI runs its workflows in order", function () {
+    const workflows = [
+      { workflowId: "login", steps: [{ stepId: "auth", operationId: "auth" }] },
+      { workflowId: "checkout", dependsOn: ["login"], steps: [{ stepId: "pay", operationId: "pay" }] },
+    ];
+    const { spec } = arazzoToSpec(doc(workflows));
+    for (const test of spec.tests) assert.deepEqual(test.onFail, [{ stop: "test" }]);
+    assert.ok(validate({ schemaKey: "spec_v3", object: structuredClone(spec) }).valid);
+    const independent = arazzoToSpec(doc([workflows[0]])).spec;
+    assert.equal(independent.tests[0].onFail, undefined);
+  });
 });
 
 describe("Arazzo input files (CLI)", function () {
@@ -415,6 +463,42 @@ describe("Arazzo input files (CLI)", function () {
       assert.equal(specs.length, 0);
       assert.match(config._invalidSpecs[0].reason, /workflowId/);
     } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("resolves a remote Arazzo file's descriptions against its URL", async function () {
+    const http = await import("node:http");
+    const dir = path.join(root, "test", "core-artifacts", "http");
+    const server = http.createServer((req, res) => {
+      const file = path.join(dir, path.basename(req.url));
+      if (!fs.existsSync(file)) return res.writeHead(404).end();
+      res.writeHead(200).end(fs.readFileSync(file));
+    });
+    await new Promise((done) => server.listen(0, "127.0.0.1", done));
+    try {
+      const base = `http://127.0.0.1:${server.address().port}/flows/`;
+      const config = { input: [`${base}arazzo-orders.arazzo.yaml`], logLevel: "silent", fileTypes: [] };
+      const specs = await detectTests({ config });
+      assert.equal(specs.length, 1, JSON.stringify(config._invalidSpecs));
+      assert.equal(specs[0].openApi[0].descriptionPath, `${base}arazzo-orders.openapi.json`);
+    } finally {
+      server.close();
+    }
+  });
+
+  it("sets no input defaults from a translated file that isn't a valid spec", async function () {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "dd-arazzo-"));
+    try {
+      const file = path.join(dir, "invalid.arazzo.json");
+      const inputs = { type: "object", properties: { ARAZZO_STAGED_DEFAULT: { type: "string", default: "leaked" } } };
+      fs.writeFileSync(file, JSON.stringify(doc([{ workflowId: "w", inputs, steps: [{ stepId: { not: "a string" }, operationId: "x" }] }])));
+      const config = { input: [file], logLevel: "silent", fileTypes: [] };
+      const specs = await detectTests({ config });
+      assert.equal(specs.length, 0);
+      assert.equal(process.env.ARAZZO_STAGED_DEFAULT, undefined);
+    } finally {
+      delete process.env.ARAZZO_STAGED_DEFAULT;
       fs.rmSync(dir, { recursive: true, force: true });
     }
   });

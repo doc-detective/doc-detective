@@ -208,16 +208,24 @@ function skipInvalidSpec(config: any, file: string, message: string, validation:
 // translate.
 async function arazzoFileToSpec(config: any, source: string, doc: any): Promise<any> {
   try {
+    // A downloaded document's relative URLs resolve against where it came from.
+    const remote = config._remoteUrls?.get(path.resolve(source));
+    const locate = (url: string) =>
+      /^https?:\/\//i.test(url) ? url : remote ? new URL(url, remote).href : path.resolve(path.dirname(source), url);
     let descriptions: Record<string, any> | undefined;
     if (arazzoNeedsDescriptions(doc)) {
       descriptions = {};
       for (const s of doc.sourceDescriptions ?? []) {
         if ((s.type ?? "openapi") !== "openapi") continue;
-        const where = /^https?:\/\//i.test(s.url) ? s.url : path.resolve(path.dirname(source), s.url);
-        descriptions[s.name] = await nodeHost.openApi!.loadDescription(where);
+        descriptions[s.name] = await nodeHost.openApi!.loadDescription(locate(s.url));
       }
     }
     const { spec, inputs } = arazzoToSpec(doc, { descriptions });
+    if (remote) for (const entry of spec.openApi ?? []) entry.descriptionPath = locate(entry.descriptionPath);
+    // Defaults apply only once the translated spec is valid, so a rejected
+    // file can't set variables for the files after it.
+    const validation = validate({ schemaKey: "spec_v3", object: spec, addDefaults: false, structuredErrors: true });
+    if (!validation.valid) throw new Error(summarizeSchemaErrors(validation.errorObjects, spec));
     for (const input of inputs) {
       if (input.default !== undefined && process.env[input.name] === undefined) process.env[input.name] = String(input.default);
     }
