@@ -61,8 +61,9 @@ export function eventsToSteps(events: RecorderEvent[]): any[] {
   // its goTo.
   const CAUSE_MS = 10000;
   let seenNavigate = false;
-  // The click or Enter that may have caused the next navigate.
-  let cause: { at?: number; navigates?: boolean } | null = null;
+  // Per tab (ADR 01289), the click or Enter that may have caused the tab's next navigate: a
+  // navigation lands in the tab its cause happened in, so another tab's can't take it.
+  const causes: Record<number, { at?: number; navigates?: boolean } | null> = {};
   // The open `type` step, the field it belongs to, and the keys that delete
   // what the field held first, so later input into the same field replaces
   // its value instead of adding a step.
@@ -130,7 +131,7 @@ export function eventsToSteps(events: RecorderEvent[]): any[] {
       // close is the user's, from the browser, and replays as a `closeSurface` named as the tab was.
       // A tab no step opened has nothing to close on replay.
       if (!selfClosed && open.includes(current.tab)) push({ closeSurface: true });
-      cause = null;
+      causes[current.tab] = null;
       typing = null;
       if (open.includes(current.tab)) open.splice(open.indexOf(current.tab), 1);
       delete tabUrl[current.tab];
@@ -142,7 +143,7 @@ export function eventsToSteps(events: RecorderEvent[]): any[] {
       if (opening && event.newTab) {
         push({ goTo: { url: event.url, newTab: true } });
         seenNavigate = true;
-        cause = null;
+        causes[current.tab] = null;
         typing = null;
         continue;
       }
@@ -150,17 +151,18 @@ export function eventsToSteps(events: RecorderEvent[]): any[] {
       if (opening) continue;
       // Events with neither `navigates` nor `at` (lists recorded before
       // either existed) keep the old rule: any click or Enter is a cause.
+      const cause = causes[current.tab];
       const canCause = cause && (cause.navigates || (cause.navigates == null && cause.at == null));
       const caused =
         canCause && !event.direct && (cause!.at == null || event.at == null || event.at - cause!.at <= CAUSE_MS);
       if (!seenNavigate || !caused) push({ goTo: event.url });
       seenNavigate = true;
-      cause = null;
+      causes[current.tab] = null;
       typing = null;
     } else if (event.type === "click") {
       const click = { click: { ...where(event) } };
       push(event.note ? { description: event.note, ...click } : click);
-      cause = event;
+      causes[current.tab] = event;
       typing = null;
     } else if (event.type === "input") {
       const field = fieldOf(event);
@@ -177,7 +179,7 @@ export function eventsToSteps(events: RecorderEvent[]): any[] {
       const text = event.password ? [`$${variableFor(event)}`] : event.value.split(/(\$)/).filter(Boolean);
       const keys = [...typing.clear, ...text];
       typing.step.type = { keys: keys.length === 1 ? keys[0] : keys, ...where(event) };
-      cause = null;
+      causes[current.tab] = null;
     } else if (event.type === "key" && SPECIAL[event.key]) {
       const token = SPECIAL[event.key];
       if (typing && typing.field === fieldOf(event)) {
@@ -186,12 +188,12 @@ export function eventsToSteps(events: RecorderEvent[]): any[] {
         push({ type: { keys: token, ...where(event) } });
       }
       // Enter can submit a form; Tab and Escape don't navigate.
-      cause = event.key === "Enter" ? event : null;
+      causes[current.tab] = event.key === "Enter" ? event : null;
       typing = null;
     } else if (event.type === "swipe") {
       const { direction, distance, surface } = event;
       steps.push({ swipe: { direction, distance, ...(surface ? { surface } : {}) } });
-      cause = null;
+      causes[current.tab] = null;
       typing = null;
     } else if (event.type === "surface") {
       steps.push(UNKNOWN);

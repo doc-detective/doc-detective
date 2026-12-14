@@ -368,6 +368,27 @@ describe("recorder eventsToSteps", function () {
       );
     });
 
+    it("ties a click's navigation to its own tab, when another tab navigates on its own first", function () {
+      const at = (event, ms) => ({ ...event, at: ms });
+      assert.deepEqual(
+        eventsToSteps([
+          at(nav("http://a/"), 0),
+          at({ ...click({ elementText: "Open" }), navigates: false }, 100),
+          t(at(nav("http://b/"), 200), 1),
+          // A click in the first tab starts loading a page, while tab 1 navigates on its own.
+          at({ ...click({ elementText: "Go" }), navigates: true }, 1000),
+          t(at(nav("http://b/2"), 1100), 1),
+          at(nav("http://a/2"), 1200),
+        ]),
+        [
+          { goTo: "http://a/" },
+          { click: { elementText: "Open" } },
+          { click: { elementText: "Go" } },
+          { goTo: { url: "http://b/2", surface: chrome({ url: "http://b/" }) } },
+        ]
+      );
+    });
+
     it("adds the tab's `index` when another tab has the same URL without query or hash", function () {
       assert.deepEqual(
         eventsToSteps([
