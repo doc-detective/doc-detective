@@ -43,16 +43,17 @@ async function openApiDefinitionsFor({
   };
   // config.ts: entries that don't load are dropped.
   const loaded: any[] = [];
+  // A loaded description goes on a copy of the entry: the caller's config may
+  // be reused with another host.
   for (const entry of fromConfig) {
-    if (!entry.definition) {
+    if (entry.definition) loaded.push(entry);
+    else {
       try {
-        entry.definition = await load(entry.descriptionPath);
+        loaded.push({ ...entry, definition: await load(entry.descriptionPath) });
       } catch (error: any) {
         log(config, "error", `Failed to load OpenAPI description from ${entry.descriptionPath}: ${error.message}`);
-        continue;
       }
     }
-    loaded.push(entry);
   }
   const forSpec = await merge(config, loaded, spec.openApi, load);
   const forTest = await merge(config, loaded, [...forSpec, ...(test.openApi ?? [])], load);
@@ -62,10 +63,10 @@ async function openApiDefinitionsFor({
 // fetchOpenApiDocuments in resolveTests.ts.
 async function merge(config: any, base: any[], documents: any[] = [], load: Load) {
   const merged = [...base];
-  for (const document of documents) {
+  for (let document of documents) {
     if (!document.definition) {
       try {
-        document.definition = await load(document.descriptionPath);
+        document = { ...document, definition: await load(document.descriptionPath) };
       } catch (error: any) {
         log(config, "error", `Failed to load OpenAPI definition from ${document.descriptionPath}: ${error.message}`);
         continue;

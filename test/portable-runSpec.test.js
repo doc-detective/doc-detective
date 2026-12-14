@@ -87,11 +87,13 @@ describe("runSpec (portable)", function () {
 
   it("skips loadVariables in a host with no file system, naming the action", async function () {
     const report = await runSpec({ tests: [{ steps: [{ loadVariables: ".env" }] }] }, { host: fakeHost(() => ok({})) });
+    assert.equal(report.tests[0].steps[0].result, "SKIPPED");
     assert.equal(report.tests[0].steps[0].resultDescription, "Skipped: `loadVariables` needs a file system, and the fake host has none.");
   });
 
   it("warns that it couldn't save the response in a host with no file system", async function () {
     const report = await runSpec({ tests: [{ steps: [{ httpRequest: { url: "https://api.test/", path: "out.json" } }] }] }, { host: fakeHost(() => ok({})) });
+    assert.equal(report.tests[0].steps[0].result, "WARNING");
     assert.match(report.tests[0].steps[0].resultDescription, /Couldn't save the response to `path`: the fake host has no file system\./);
   });
 
@@ -135,6 +137,11 @@ describe("runSpec (portable)", function () {
     const before = getHost();
     await assert.rejects(runSpec({ tests: "nope" }, { host: fakeHost(() => ok({})) }), /^Error: Couldn't run the spec: it isn't a valid spec \(.+\)\.$/);
     await runSpec({ tests: [{ steps: [{ wait: 1 }] }] }, { host: fakeHost(() => ok({})) });
+    assert.equal(getHost(), before);
+    const boom = () => {
+      throw new Error("boom");
+    };
+    await assert.rejects(runSpec({ tests: [{ steps: [{ wait: 1 }] }] }, { host: fakeHost(() => ok({})), onEvent: boom }), /boom/);
     assert.equal(getHost(), before);
   });
 
@@ -199,5 +206,85 @@ describe("runSpec (portable)", function () {
     );
     assert.deepEqual(report.tests[0].steps.map((s) => s.result), ["PASS", "SKIPPED"]);
     assert.equal(host.requests.length, 1);
+  });
+
+  it("keeps each run's own variables when two runs overlap", async function () {
+    let release;
+    const gate = new Promise((done) => (release = done));
+    const a = fakeHost(async (req) => {
+      if (req.url.endsWith("/wait")) await gate;
+      return ok({});
+    });
+    a.env.ID = "alice";
+    let releaseB;
+    const gateB = new Promise((done) => (releaseB = done));
+    const b = fakeHost(async () => {
+      await gateB;
+      return ok({});
+    });
+    b.env.ID = "bob";
+    const first = runSpec({ tests: [{ steps: [{ httpRequest: "https://api.test/wait" }, { httpRequest: "https://api.test/$ID" }] }] }, { host: a });
+    const second = runSpec({ tests: [{ steps: [{ httpRequest: "https://api.test/$ID" }] }] }, { host: b });
+    await new Promise((done) => setTimeout(done, 20));
+    // A finishes while B is still waiting on its request.
+    release();
+    await first;
+    releaseB();
+    await second;
+    assert.equal(a.requests[1].url, "https://api.test/alice");
+    assert.equal(b.requests[0].url, "https://api.test/bob");
+  });
+
+  it("refuses a test with `before` or `after` steps before running anything", async function () {
+    const host = fakeHost(() => ok({}));
+    for (const key of ["before", "after"]) {
+      await assert.rejects(
+        runSpec({ tests: [{ testId: "t", [key]: [{ httpRequest: "https://api.test/x" }], steps: [{ httpRequest: "https://api.test/y" }] }] }, { host }),
+        new RegExp(`^Error: Couldn't run the spec: test \\\`t\\\` has \\\`${key}\\\` steps, which the fake host can't run\\.$`)
+      );
+    }
+    assert.equal(host.requests.length, 0);
+  });
+
+  it("doesn't start a retry once the signal aborts during the retry delay", async function () {
+    const controller = new AbortController();
+    const host = fakeHost(() => {
+      controller.abort();
+      return ok({});
+    });
+    const report = await runSpec(
+      { tests: [{ steps: [{ httpRequest: { url: "https://api.test/a", statusCodes: [204] }, onFail: [{ retry: { limit: 3, delay: 20 } }] }] }] },
+      { host, signal: controller.signal }
+    );
+    assert.equal(host.requests.length, 1);
+    assert.equal(report.tests[0].steps[0].result, "FAIL");
+  });
+
+  it("loads OpenAPI descriptions into its own entries, not the caller's config", async function () {
+    const loads = [];
+    const host = {
+      ...fakeHost(() => ok({})),
+      openApi: {
+        loadDescription: async (p) => (loads.push(p), { paths: {} }),
+        getOperation: () => null,
+      },
+    };
+    const entry = { name: "api", descriptionPath: "./api.json" };
+    const config = { integrations: { openApi: [entry] } };
+    await runSpec({ tests: [{ steps: [{ wait: 1 }] }] }, { host, config });
+    assert.equal(entry.definition, undefined);
+    await runSpec({ tests: [{ steps: [{ wait: 1 }] }] }, { host, config });
+    assert.equal(loads.length, 2);
+  });
+
+  it("names unnamed steps without crypto.randomUUID (a non-secure page)", async function () {
+    const original = globalThis.crypto.randomUUID;
+    globalThis.crypto.randomUUID = undefined;
+    try {
+      const report = await runSpec({ tests: [{ steps: [{ wait: 1 }] }] }, { host: fakeHost(() => ok({})) });
+      assert.equal(report.result, "PASS");
+    } finally {
+      globalThis.crypto.randomUUID = original;
+    }
   });
 });

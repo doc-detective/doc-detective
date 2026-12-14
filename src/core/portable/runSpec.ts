@@ -40,12 +40,23 @@ export type RunEvent =
   | { type: "test-end"; testIndex: number; result: Result; resultDescription?: string }
   | { type: "done"; report: SpecReport };
 
+type RunOptions = { host: Host; config?: any; signal?: AbortSignal; onEvent?(e: RunEvent): void };
+
+// Variables and logs reach the shared helpers through the active host, so runs
+// take turns: two widgets on one page would otherwise read each other's
+// variables. ponytail: one run at a time per page; thread the host through
+// every helper if pages need runs in parallel.
+let queue: Promise<unknown> = Promise.resolve();
+
 // `config.allowUnsafeSteps: true` runs unsafe steps, as in the CLI. Without it
 // they're SKIPPED: a page shouldn't run them for a reader by default.
-async function runSpec(
-  spec: any,
-  opts: { host: Host; config?: any; signal?: AbortSignal; onEvent?(e: RunEvent): void }
-): Promise<SpecReport> {
+function runSpec(spec: any, opts: RunOptions): Promise<SpecReport> {
+  const run = queue.then(() => runSpecNow(spec, opts));
+  queue = run.catch(() => {});
+  return run;
+}
+
+async function runSpecNow(spec: any, opts: RunOptions): Promise<SpecReport> {
   const { host, config = {}, signal } = opts;
   const emit = (event: RunEvent) => opts.onEvent?.(event);
   const validation = validate({ schemaKey: "spec_v3", object: spec });
@@ -56,10 +67,13 @@ async function runSpec(
   // stay apart.
   const resolved = JSON.parse(JSON.stringify(spec));
   const specId: string = resolved.specId || `spec~${contentHash(resolved)}`;
+  // The CLI expands `before` and `after` into the step list; a portable host
+  // doesn't, so a test with them would report a result without its setup or cleanup.
+  for (const [index, test] of (resolved.tests ?? []).entries()) {
+    const key = ["before", "after"].find((k) => test[k] !== undefined);
+    if (key) throw new Error(`Couldn't run the spec: test \`${test.testId ?? index + 1}\` has \`${key}\` steps, which the ${host.name} host can't run.`);
+  }
 
-  // Variables and logs reach the shared helpers through the active host.
-  // ponytail: one active host per process; concurrent runSpec calls with
-  // different hosts would need the host threaded through every helper.
   const previousHost = getHost();
   setHost(host);
   try {

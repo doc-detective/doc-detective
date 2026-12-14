@@ -74,7 +74,9 @@ own.
 `runSpec(spec, { host, config, signal, onEvent })` is the step loop the widget uses. It
 validates the spec first, and an invalid spec rejects with an error that names the problem. It
 follows the CLI's rules: after a step fails, the rest of that test is `SKIPPED`, and results roll
-up FAIL > WARNING > PASS > SKIPPED.
+up FAIL > WARNING > PASS > SKIPPED. A test with `before` or `after` steps rejects before any step
+runs, because a portable host doesn't expand them. Runs take turns, one at a time per page, since
+the active host is shared.
 
 ### Unsupported actions are SKIPPED with a reason
 

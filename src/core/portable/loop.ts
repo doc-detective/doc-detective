@@ -57,7 +57,10 @@ function prepareSteps(steps: any[], testId: string): void {
   const used = new Set(steps.map((s: any) => s.stepId).filter(Boolean));
   for (const step of steps) {
     if (!step.stepId) {
-      const baseId = sanitizeFilesystemName(`${testId}~s${contentHash(step)}`, `step-${globalThis.crypto.randomUUID()}`);
+      // getRandomValues, not randomUUID: randomUUID needs a secure context, and
+      // a widget can run on a plain-HTTP page.
+      const random = Array.from(globalThis.crypto.getRandomValues(new Uint8Array(8)), (b) => b.toString(16).padStart(2, "0")).join("");
+      const baseId = sanitizeFilesystemName(`${testId}~s${contentHash(step)}`, `step-${random}`);
       let stepId = baseId;
       let suffix = 2;
       while (used.has(stepId)) stepId = `${baseId}-${suffix++}`;
@@ -215,6 +218,15 @@ async function runStepLoop(steps: any[], hooks: StepLoopHooks): Promise<{ stoppe
       }
     }
 
+    // An abort during the guard stops the step before its action starts.
+    if (!stopped && hooks.aborted?.()) {
+      stopped = true;
+      stopReason = "Skipped: the run was stopped.";
+      hooks.push({ ...step, result: "SKIPPED", resultDescription: stopReason });
+      i++;
+      continue;
+    }
+
     hooks.beforeRun?.(step);
     // One attempt: run the step and shape its report. The timing goes on after
     // the spread, so an authored `duration` input can't clobber it, and a
@@ -252,6 +264,11 @@ async function runStepLoop(steps: any[], hooks: StepLoopHooks): Promise<{ stoppe
       }
       const waitMs = computeRetryDelay(decision.delay, decision.backoff, attempts - 1);
       if (waitMs > 0) await new Promise((resolve) => setTimeout(resolve, waitMs));
+      // An abort during the delay keeps the last attempt's result and stops.
+      if (hooks.aborted?.()) {
+        decision = { action: "stop", scope: "test" };
+        break;
+      }
       hooks.onRetry?.(step, stepIndex, attempts + 1, decision.limit);
       attempts++;
       report = await runOnce();

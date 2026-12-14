@@ -179,4 +179,32 @@ describe("step loop parity: CLI runContext and portable runSpec (ADR 01291)", fu
     // Generated stepIds match too: the steps with no stepId got the same one.
     assert.match(byId.guards.steps[1][0], /^guards~s[0-9a-f]{8}$/);
   });
+
+  it("skips every test of a spec whose own `if` is false, in both, with no requests", async function () {
+    const spec = {
+      specId: "spec-if",
+      if: "$DD_SPEC_GATE == on",
+      tests: [
+        { testId: "one", steps: [{ httpRequest: { url: `${base}/flaky/spec-if-one` } }] },
+        { testId: "two", steps: [{ httpRequest: { url: `${base}/flaky/spec-if-two` } }] },
+      ],
+    };
+    const file = path.join(tempDir, "spec-if.spec.json");
+    fs.writeFileSync(file, JSON.stringify(spec));
+
+    calls.clear();
+    process.env.DD_SPEC_GATE = "off";
+    let cli;
+    try {
+      cli = await runTests({ input: file, logLevel: "silent", autoScreenshot: false, autoRecord: false });
+    } finally {
+      delete process.env.DD_SPEC_GATE;
+    }
+    assert.deepEqual(cli.specs[0].tests.map((t) => t.result), ["SKIPPED", "SKIPPED"]);
+    assert.equal(calls.size, 0);
+
+    const portable = await runSpec(structuredClone(spec), { host: fetchHost({ DD_SPEC_GATE: "off" }) });
+    assert.deepEqual(portable.tests.map((t) => t.result), ["SKIPPED", "SKIPPED"]);
+    assert.equal(calls.size, 0);
+  });
 });
