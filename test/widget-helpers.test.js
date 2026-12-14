@@ -140,6 +140,16 @@ describe("widget helpers", function () {
     assert.deepEqual(writeSteps(spec), [{ method: "POST", url: "http://x/" }]);
   });
 
+  it("reads a spec as YAML by its extension or its Content-Type", async function () {
+    const { isYamlSource } = await import("../dist/widget/helpers.js");
+    assert.equal(isYamlSource("/a/orders.arazzo.yaml", "text/plain"), true);
+    assert.equal(isYamlSource("/a/spec.yml?v=2", null), true);
+    assert.equal(isYamlSource("https://bucket.test/obj", "application/yaml; charset=utf-8"), true);
+    assert.equal(isYamlSource("https://bucket.test/obj", "text/x-yaml"), true);
+    assert.equal(isYamlSource("/a/spec.json", "application/json"), false);
+    assert.equal(isYamlSource(null, null), false);
+  });
+
   it("shows a write's URL with the reader's values filled in, leaving unknown names as written", function () {
     const spec = { tests: [{ steps: [{ httpRequest: { url: "http://x/orders/$ORDER_ID/$OTHER", method: "put" } }] }] };
     assert.deepEqual(writeSteps(spec, undefined, { ORDER_ID: "123" }), [{ method: "PUT", url: "http://x/orders/123/$OTHER" }]);

@@ -1,7 +1,7 @@
 // <doc-detective-run>: runs a Doc Detective spec's network steps in the reader's
 // browser. Nothing runs on load; the runner chunk (core + validators) loads with
 // import() on the first run, so this entry stays small.
-import { collectVariables, isSecretName, maskSecrets, operationMethod, toCurl, writeSteps } from "./helpers.js";
+import { collectVariables, isSecretName, isYamlSource, maskSecrets, operationMethod, toCurl, writeSteps } from "./helpers.js";
 import type { SpecReport, RunEvent, StepResult } from "../core/portable/index.js";
 import { redactUrlForOutput } from "../core/portable/helpers.js";
 
@@ -82,9 +82,11 @@ export class DocDetectiveRun extends Base {
     if (document.readyState === "loading") await new Promise((done) => document.addEventListener("DOMContentLoaded", done, { once: true }));
     const src = this.getAttribute("src");
     let text: string;
+    let contentType: string | null = null;
     if (src) {
       const res = await fetch(src, { credentials: "same-origin" });
       if (!res.ok) throw new Error(`${redactUrlForOutput(new URL(src, document.baseURI).href)} returned ${res.status}.`);
+      contentType = res.headers.get("content-type");
       text = await res.text();
     } else {
       const inline = this.querySelector('script[type="application/json"]');
@@ -94,7 +96,7 @@ export class DocDetectiveRun extends Base {
     try {
       this.#spec = JSON.parse(text);
     } catch (err: any) {
-      const yaml = !!src && /\.ya?ml(\?|#|$)/i.test(src);
+      const yaml = isYamlSource(src, contentType);
       try {
         if (!yaml) throw err;
         this.#spec = (await import("yaml")).parse(text);
@@ -273,7 +275,9 @@ export class DocDetectiveRun extends Base {
       });
       yes.addEventListener("click", () => box.close("yes"));
       no.addEventListener("click", () => box.close());
-      this.#button.closest("form")!.after(box);
+      const form = this.#button.closest("form");
+      if (form) form.after(box);
+      else this.#root.append(box);
       box.showModal();
       yes.focus();
     });

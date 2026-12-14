@@ -35,6 +35,14 @@ export function collectVariables(spec: any): string[] {
   return [...found];
 }
 
+/** Whether a loaded spec is YAML: by the `src` extension, or by its Content-Type. */
+export function isYamlSource(src: string | null | undefined, contentType: string | null | undefined): boolean {
+  return (!!src && /\.ya?ml(\?|#|$)/i.test(src)) || /\byaml\b/i.test(contentType ?? "");
+}
+
+// Wider than masking.ts's SECRET_NAME on purpose: this list only decides which
+// inputs a reader types into as a password field. The CLI's export masking is
+// unchanged by it; widen SECRET_NAME there separately if that's wanted.
 const SECRET_WORDS = new Set([
   "key", "apikey", "token", "secret", "password", "passwd", "pwd", "pass", "passphrase", "auth", "authorization",
   "bearer", "credential", "credentials", "cookie", "session", "private", "signature",
