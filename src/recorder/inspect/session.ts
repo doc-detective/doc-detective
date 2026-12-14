@@ -111,7 +111,7 @@ const shift = (b: any, at: { x: number; y: number }) => b && { ...b, x: Math.rou
 // A selector as the request sent it, for messages.
 const shown = (value: any) => (typeof value === "string" ? value : JSON.stringify(value));
 // Steps that take `surface`, so a suggested one can name its tab.
-const TAKES_SURFACE = new Set(["find", "click", "type", "upload", "screenshot", "dragAndDrop", "goTo"]);
+const TAKES_SURFACE = new Set(["find", "click", "type", "upload", "screenshot", "dragAndDrop", "goTo", "runBrowserScript"]);
 
 type Entry = { step: any; surface: EngineSurface | null; added?: boolean };
 type Frame = { x: number; y: number; path: string[] };
@@ -299,10 +299,11 @@ export function createInspectSession({
     return s;
   };
 
-  // The `surface.tab` selector a step picks its tab with, if any (ADR 01289).
-  const tabOf = (step: any) => {
+  // The tab a step's `surface.tab` picks, with the `window` it's in when the step names one (ADR 01289).
+  const tabOf = (step: any): { window?: any; tab: any } | undefined => {
     const target = (Object.values(step || {})[0] as any)?.surface;
-    return active?.kind === "browser" && target && typeof target === "object" ? target.tab : undefined;
+    if (active?.kind !== "browser" || !target || typeof target !== "object" || target.tab === undefined) return undefined;
+    return { ...(target.window !== undefined ? { window: target.window } : {}), tab: target.tab };
   };
 
   // The focused window, read without switching; undefined when it can't be read.
@@ -525,7 +526,8 @@ export function createInspectSession({
         const groups = actionsFor(element, locator, { surface: app ? "app" : "browser", url });
         // With more than one tab, steps name theirs as a recorded step does (ADR 01289): `0` for the
         // first, else by URL without query or hash, and its index when another tab's URL is the same.
-        const tabs = app ? [] : await engine.tabs(surface.name).catch(() => []);
+        // A listing that fails fails the suggestion: without it, steps can't name their tab.
+        const tabs = app ? [] : await engine.tabs(surface.name);
         const tab = tabs.length > 1 ? tabs.find((t) => t.active) : undefined;
         let value: any;
         if (tab) {
@@ -539,7 +541,7 @@ export function createInspectSession({
             const [action] = a.step ? Object.keys(a.step) : [];
             if (!TAKES_SURFACE.has(action)) continue;
             // Shorthand forms take the object form, which has room for `surface`.
-            const short = typeof a.step[action] === "string" && ({ goTo: "url", screenshot: "path" } as any)[action];
+            const short = typeof a.step[action] === "string" && ({ goTo: "url", screenshot: "path", runBrowserScript: "script" } as any)[action];
             const v = short ? { [short]: a.step[action] } : a.step[action];
             if (v && typeof v === "object") a.step = { [action]: { ...v, surface: value } };
           }
@@ -595,6 +597,12 @@ export function createInspectSession({
       // Looked up before the step runs: typing Enter can leave the page.
       const before = add && "type" in normalized ? await passwordVariable(normalized.type, tabOf(normalized)) : null;
       let variable = before;
+      // When the check found no field, the page the step starts on, read in the step's tab: a recheck
+      // on another page can find another field.
+      const where = tabOf(normalized);
+      const urlNow = async (): Promise<string | undefined> =>
+        ((where ? await engine.inTab(where, active!.name, pageNow).catch(() => ({})) : await pageNow()) as any).url;
+      const startedOn = add && before === undefined && active?.kind === "browser" ? await urlNow() : undefined;
       const result = await engine.run(normalized);
       const ran = result.status === "PASS" || result.status === "WARNING";
       // The runner waits for its field, so a password field can appear after that check: look again.
@@ -606,7 +614,14 @@ export function createInspectSession({
       if (!ran) refuse(`Couldn't run the step. ${sentence(result.description || "It failed")}`);
       // Found neither before nor after (it appeared and was gone, as when Enter left the page): it
       // may have been a password field, so its keys aren't kept.
-      if (add && before === undefined && variable === undefined)
+      // A recheck that isn't a password counts only on the page the step started on: after Enter
+      // left it, the same locator can find a plain field on the next page.
+      const leftPage = async () => {
+        if (active?.kind !== "browser") return false;
+        const after = (await pageNow()).url;
+        return startedOn === undefined || after !== startedOn;
+      };
+      if (add && before === undefined && (variable === undefined || (!variable && (await leftPage()))))
         refuse("Couldn't check the field for a password, so the step ran but wasn't kept. Find the field with `tree`, then type into it.");
       const page = await pageAfter(step);
       if (!add) return { status: result.status, ...page };

@@ -382,6 +382,34 @@ describe("inspect session", function () {
     assert.equal((await ok({ op: "do", step: { type: { keys: "Ada", elementTestId: "save" } } })).variables, undefined);
   });
 
+  it("doesn't keep typing into a field it found only on the page the step went to", async function () {
+    await session.open("http://a/");
+    const { run, execute } = engine;
+    let page = "http://a/";
+    try {
+      engine.execute = async function (script, surface) {
+        if (script.includes("document.title")) return [page, "Page"];
+        if (script.includes("location.href")) return page;
+        return execute.call(this, script, surface);
+      };
+      // The password field appears while the runner waits, Enter leaves the page, and the next
+      // page has a plain field the same locator finds.
+      engine.run = async (step) => {
+        page = "http://a/next";
+        FOUND['{"elementId":"late"}'] = [{ ...SAVE, role: "input" }];
+        return run(step);
+      };
+      assert.equal(
+        await fail({ op: "do", step: { type: { keys: ["s3cret", "$ENTER$"], elementId: "late" } } }),
+        "Couldn't check the field for a password, so the step ran but wasn't kept. Find the field with `tree`, then type into it."
+      );
+      assert.doesNotMatch(JSON.stringify((await ok({ op: "steps" })).tests[0].steps), /s3cret/);
+    } finally {
+      Object.assign(engine, { run, execute });
+      delete FOUND['{"elementId":"late"}'];
+    }
+  });
+
   it("names an app password field's variable the way record does", async function () {
     await ok({ op: "start", surface: { app: "calc.exe" } });
     await ok({ op: "do", step: { type: { keys: "one", elementId: "pin1" } } });
@@ -768,6 +796,8 @@ describe("inspect session", function () {
       { title: "Receipt", url: "http://a/receipt.html?id=7#top" },
     ];
     let active;
+    // The window a check runs in through `inTab`, when its target names one.
+    let inWindow;
     beforeEach(async function () {
       active = 0;
       engine.calls.tabs = [];
@@ -813,16 +843,18 @@ describe("inspect session", function () {
         return { tab, ...TABS[tab] };
       };
       engine.calls.inTab = [];
-      engine.inTab = async (selector, surface, fn) => {
-        engine.calls.inTab.push([selector, surface]);
+      engine.inTab = async (target, surface, fn) => {
+        engine.calls.inTab.push([target, surface]);
+        const selector = target.tab;
         const tab = typeof selector === "number" ? selector : TABS.findIndex((t) => t.title === selector?.title);
         if (!TABS[tab]) throw new Error("Couldn't find tab.");
-        const was = active;
+        const was = [active, inWindow];
         active = tab;
+        inWindow = target.window;
         try {
           return await fn();
         } finally {
-          active = was;
+          [active, inWindow] = was;
         }
       };
       const run = engine.run;
@@ -867,9 +899,9 @@ describe("inspect session", function () {
         };
         await ok({ op: "tabs" });
         assert.equal(await fail({ op: "suggest", ref: "e1" }), "Couldn't find element `e1`: the screen changed. Call `tree` again.");
-        // Listing that fails after focus moved drops them too.
-        await ok({ op: "tree" });
+        // Listing that fails after focus moved drops them too: the refs are tab B's.
         active = 1;
+        await ok({ op: "tree" });
         engine.tabs = async () => {
           active = 0;
           throw new Error("Couldn't read the tab's title.");
@@ -1008,6 +1040,7 @@ describe("inspect session", function () {
       assert.deepEqual(step("click"), { click: { elementId: "top", surface } });
       assert.deepEqual(step("goTo"), { goTo: { url: "http://a/receipt.html?id=7#top", surface } });
       assert.deepEqual(step("screenshotPage"), { screenshot: { path: "page.png", surface } });
+      assert.deepEqual(step("runBrowserScript"), { runBrowserScript: { script: "return document.title;", surface } });
       assert.equal(step("wait").surface, undefined);
     });
 
@@ -1102,7 +1135,7 @@ describe("inspect session", function () {
       const second = { browser: "chrome", tab: 1 };
       // From the first tab, into the second tab's password field, in its frame.
       assert.deepEqual((await typed({ surface: second, frame: "#checkout" })).variables, ["PASSWORD"]);
-      assert.deepEqual(engine.calls.inTab, [[1, "chrome"]]);
+      assert.deepEqual(engine.calls.inTab, [[{ tab: 1 }, "chrome"]]);
       assert.deepEqual(engine.calls.find.at(-1), [{ elementId: "otp" }, "chrome", "#checkout"]);
       // Without `surface`, the check reads the tab reads use now, without switching.
       assert.equal(active, 1);
@@ -1117,6 +1150,22 @@ describe("inspect session", function () {
       assert.equal(engine.calls.run.length, ran);
       const { output: file } = await ok({ op: "save" });
       assert.ok(!fs.readFileSync(file, "utf8").includes("123456"));
+    });
+
+    it("checks for a password field in the window and tab a step's `surface` picks, as the runner resolves them", async function () {
+      const { find } = engine;
+      try {
+        // A plain `#pin` in the first window, and a password `#pin` in the window named `checkout`.
+        engine.find = async (criteria, surface, frame) =>
+          criteria.elementId === "pin" ? [{ x: 0, y: 0, width: 40, height: 20, role: "input", ...(inWindow === "checkout" ? { password: { id: "pin", name: "pin" } } : {}) }] : find(criteria, surface, frame);
+        const surface = { browser: "chrome", window: "checkout", tab: 0 };
+        assert.deepEqual((await ok({ op: "do", step: { type: { keys: "4321", elementId: "pin", surface } } })).variables, ["PASSWORD"]);
+        assert.deepEqual(engine.calls.inTab[0], [{ window: "checkout", tab: 0 }, "chrome"]);
+      } finally {
+        engine.find = find;
+      }
+      const { output: file } = await ok({ op: "save" });
+      assert.ok(!fs.readFileSync(file, "utf8").includes("4321"));
     });
 
     it("refuses a `frame` it can't match to a frame in `tree`", async function () {
@@ -1147,6 +1196,32 @@ describe("inspect session", function () {
         assert.equal(await fail({ op: "suggest", ref: "e1" }), "Couldn't find element `e1`: the screen changed. Call `tree` again.");
         engine.tabs = tabs;
         // Its refs are gone too.
+        assert.equal(await fail({ op: "suggest", ref: "e1" }), "Couldn't find element `e1`: the screen changed. Call `tree` again.");
+      } finally {
+        Object.assign(engine, { driver, tabs });
+      }
+    });
+
+    it("fails a suggestion when listing tabs fails, and drops refs when focus moved meanwhile", async function () {
+      const { driver, tabs } = engine;
+      try {
+        engine.driver = () => ({ getWindowHandle: async () => ["A", "B"][active] });
+        await ok({ op: "tree" });
+        // A failed listing can't say which tab the steps belong in: no suggestion without `surface`.
+        engine.tabs = async () => {
+          throw new Error("Couldn't read the tab's title.");
+        };
+        assert.equal(await fail({ op: "suggest", ref: "e1" }), "Couldn't read the tab's title.");
+        // Focus stayed, so refs still hold.
+        engine.tabs = tabs;
+        assert.equal((await ok({ op: "suggest", ref: "e1" })).locator.elementId, "top");
+        // A listing that fails after moving focus drops them.
+        engine.tabs = async () => {
+          active = 1;
+          throw new Error("Couldn't read the tab's title.");
+        };
+        assert.equal(await fail({ op: "suggest", ref: "e1" }), "Couldn't read the tab's title.");
+        engine.tabs = tabs;
         assert.equal(await fail({ op: "suggest", ref: "e1" }), "Couldn't find element `e1`: the screen changed. Call `tree` again.");
       } finally {
         Object.assign(engine, { driver, tabs });

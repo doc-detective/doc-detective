@@ -52,8 +52,9 @@ export interface InspectEngine {
   currentTab(surface: string): Promise<number>;
   // Makes the tab a step's `surface.tab` selector picks the one reads use; null when none matches.
   tab(selector: any, surface: string): Promise<{ tab: number; title: string; url: string } | null>;
-  // Runs `fn` in the tab a `surface.tab` selector picks, then puts focus back. Throws when none matches.
-  inTab<T>(selector: any, surface: string, fn: () => Promise<T>): Promise<T>;
+  // Runs `fn` in the tab a step's `surface.tab` picks, within its `window` when given, then puts focus back.
+  // Throws when none matches.
+  inTab<T>(target: { window?: any; tab: any }, surface: string, fn: () => Promise<T>): Promise<T>;
   screenshot(file: string, surface?: string): Promise<void>;
   // What a recorder watches on an app surface (ADR 01272): the emulator's
   // serial on Android, the top-level window handles on Windows.
@@ -373,15 +374,17 @@ export async function createEngine(
       const tab = (await tabsOf(driver)).findIndex((w) => w.handle === found.handle);
       return { tab, title: await driver.getTitle(), url: await driver.getUrl() };
     },
-    inTab: async (selector, surface, fn) => {
+    inTab: async ({ window, tab }, surface, fn) => {
       const driver = driverFor(surface);
       const { resolveWindowTarget } = await import("../../core/tests/browserSurface.js");
-      const found = await resolveWindowTarget(driver, { kind: "browser", tab: selector }, { maxWaitMs: 0 });
-      if (!found.ok) throw new Error(`Couldn't find tab \`${typeof selector === "string" ? selector : JSON.stringify(selector)}\`.`);
+      // Read first: a URL or title matcher switches windows itself.
       const now = await driver.getWindowHandle();
-      if (found.handle === now) return fn();
-      await driver.switchToWindow(found.handle);
       try {
+        // The runner's rules and wait: within `window` when given, else across the browser.
+        const ref = { kind: "browser" as const, ...(window !== undefined ? { window } : {}), tab };
+        const found = await resolveWindowTarget(driver, ref);
+        if (!found.ok) throw new Error(`Couldn't find tab \`${typeof tab === "string" ? tab : JSON.stringify(tab)}\`.`);
+        await driver.switchToWindow(found.handle);
         return await fn();
       } finally {
         await driver.switchToWindow(now);
