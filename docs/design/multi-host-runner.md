@@ -18,7 +18,7 @@ The runner works only as a Node process. Step logic, orchestration, and host plu
 together:
 
 - `runStep` is a long `if (typeof step.X !== "undefined")` chain. It lives in
-  [src/core/tests.ts](../../src/core/tests.ts), a 6.6k-line file. That file mixes the context, test, and step loop with
+  [src/core/tests.ts](../../src/core/tests.ts), a 7k-line file. That file mixes the context, test, and step loop with
   WebDriver, Appium, process, and recording lifecycle.
 - Actions reach for Node directly. [httpRequest.ts](../../src/core/tests/httpRequest.ts) imports
   `node:fs` and `node:path` to save responses, goes through axios (`loadAxios`), and loads OpenAPI
@@ -28,7 +28,9 @@ Many places can't reuse the runner as it is:
 
 1. **A docs site** wants to embed an executable procedure, such as a sequence of chained API calls,
    that a reader runs in place. It works like an Arazzo or OpenAPI runner inside the page.
-2. **The inspector** wants the same step semantics as the CLI without a second implementation.
+2. **The inspector** (`doc-detective inspect`; see [ADR 01284](../../adrs/01284-inspect-opens-and-continues-existing-tests.md)) already runs core `runStep`
+   in Node ([src/recorder/inspect/engine.ts](../../src/recorder/inspect/engine.ts)). It must keep every
+   behavior while the shared core moves underneath it.
 3. **Web editors** (vscode.dev, github.dev) can't spawn Node.
 
 ## 2. Goal
@@ -141,7 +143,12 @@ The core stays portable only if something checks it automatically:
 - **Element attributes map into `config`.** The widget then follows the same rule as the CLI: one
   merged `config` object, validated against `config_v3`, and runtime code reads only `config`.
 - **Size budget:** core, the browser host, precompiled validators, and the UI must stay under
-  **60 kB gzipped**. Nothing wasm-based loads in phase 1.
+  **60 kB gzipped** for the element entry. The runner chunk (the core plus precompiled validators)
+  is far larger; the test editor's bundle of the same validators is 2.8 MB. So the element loads
+  it with `import()` on the first Run click, never on page load.
+- **Precedent:** `src/common` already bundles `<dd-test-editor>` for browsers with esbuild and
+  inlined precompiled validators
+  ([buildEditor.js](../../src/common/scripts/buildEditor.js)). The widget build follows it.
 
 ### 5.2 What the reader sees
 
@@ -273,8 +280,10 @@ on the page the reader follows, over a transport that can keep credentials end t
 
 ## 9. Later hosts and capabilities
 
-- **Inspector:** uses the Node host. If it runs in a webview, it uses the browser host, with
-  `fetch` bridged to the extension or Electron process, which isn't subject to CORS.
+- **Inspector:** a Node CLI, so it uses the Node host and picks up the shared pipeline through
+  `runStep` with no changes of its own. Its Recorder page is served from `127.0.0.1`. The MV3
+  extension in [extension/](../../extension/) records only. It's the natural place for a later
+  extension host: CDP surfaces, and `fetch` without CORS through `host_permissions`.
 - **Code in the browser:**
   - Python through **Pyodide** in a Worker. `worker.terminate()` gives `runCode.timeout` a hard
     kill. Pyodide's `requests` support goes through `fetch`, so it uses the same transport.
@@ -302,7 +311,7 @@ Each phase ships an ADR, fixtures, and a docs assessment, per `CLAUDE.md`.
 | **2. Widget, direct** | `<doc-detective-run>`, the browser host, precompiled validators, the inputs form, the "widget-ready API" guide. | A **host parity check** runs [test/core-artifacts/http/](../../test/core-artifacts/http/) through both hosts in Playwright against the test servers (with CORS on), and the verdicts match. |
 | **3. Relay** | `httpTransport` config, `npx doc-detective relay`, a deployable relay template. | Parity holds through the relay, including header assertions and forbidden headers. |
 | **4. Pipe** | wasm TLS client and a hosted byte relay with per-site allowlists. | Parity holds, and a captured relay stream contains no plaintext. |
-| **5+. More hosts** | Pyodide and QuickJS `runCode`, an inspector on the shared core, the extension host. | Set per phase in its ADR. |
+| **5+. More hosts** | Pyodide and QuickJS `runCode`, the extension host. | Set per phase in its ADR. |
 
 Phases 0 and 1 are the risky part. Orchestration in `tests.ts` is entangled with driver and session
 lifecycle. Extract it gradually behind the registry, not as one large rewrite.
@@ -327,7 +336,7 @@ lifecycle. Extract it gradually behind the registry, not as one large rewrite.
 | The browser and Node hosts disagree on verdicts | Host parity check over the http fixtures |
 | Most target APIs lack CORS, so direct mode disappoints | Make the relay template easy to deploy; the widget detects CORS failures and links to the guide |
 | The hosted pipe is abused as an open proxy | Per-site destination allowlists, IP-range blocks, rate limits |
-| Bundle bloat | 60 kB gzipped budget checked in CI; anything wasm-based loads lazily |
+| Bundle bloat | 60 kB gzipped budget for the element entry, checked in CI; the runner chunk and anything wasm-based load lazily |
 
 ## Sources
 
