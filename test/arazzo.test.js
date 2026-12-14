@@ -199,6 +199,16 @@ describe("Arazzo translator", function () {
     ]);
   });
 
+  it("escapes a `/` in a regex criterion, so the assertion still matches", async function () {
+    const { evaluateAssertion } = await import("../dist/core/expressions.js");
+    const { spec } = arazzoToSpec(
+      doc([{ workflowId: "w", steps: [{ stepId: "s", operationId: "x", successCriteria: [{ context: "$response.body", condition: "^\\d{4}/\\d{2}$", type: "regex" }] }] }])
+    );
+    const [assertion] = spec.tests[0].steps[0].assertions;
+    assert.equal(assertion, "$$outputs.response.body matches /^\\d{4}\\/\\d{2}$/");
+    assert.equal(await evaluateAssertion(assertion.replace("$$outputs.response.body", () => "$$x"), { x: "2026/12" }), true);
+  });
+
   it("maps a status-code comparison to the codes it allows", function () {
     const { spec } = arazzoToSpec(
       doc([{ workflowId: "w", steps: [{ stepId: "s", operationId: "x", successCriteria: [{ condition: "$statusCode >= 400" }, { condition: "$statusCode < 403" }] }] }])

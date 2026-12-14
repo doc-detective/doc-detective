@@ -179,7 +179,9 @@ export function arazzoToSpec(
     const condition = (text: string, at: string) => String(text).replace(TOKEN, (expr) => token(expr, "condition", at));
     const criterion = (c: any, at: string): string | undefined => {
       const type = typeof c?.type === "object" ? c.type.type : c?.type ?? "simple";
-      if (type === "regex") return `${token(c.context, "condition", at)} matches /${c.condition}/`;
+      // Escape each unescaped `/`, which would otherwise end the regex literal.
+      if (type === "regex")
+        return `${token(c.context, "condition", at)} matches /${String(c.condition).replace(/(?<!\\)((?:\\\\)*)\//g, "$1\\/")}/`;
       if (type !== "simple") return void problems.push(`${at}: \`${type}\` criteria aren't supported. Use \`simple\` or \`regex\`.`);
       return condition(c.condition, at);
     };
