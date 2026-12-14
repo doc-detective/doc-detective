@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { collectVariables, isSecretName, maskSecrets, toCurl, writeSteps } from "../dist/widget/helpers.js";
+import { collectVariables, isSecretName, maskSecrets, operationMethod, toCurl, writeSteps } from "../dist/widget/helpers.js";
 
 describe("widget helpers", function () {
   describe("collectVariables", function () {
@@ -40,6 +40,16 @@ describe("widget helpers", function () {
       assert.deepEqual(collectVariables(spec), ["X"]);
     });
 
+    it("keeps a name whose only setter is behind a test or step `if`", function () {
+      const spec = {
+        tests: [
+          { if: "$GATE == on", steps: [{ wait: 1, variables: { TOKEN: "x" } }] },
+          { steps: [{ wait: 1, if: "$$steps.a.outputs.x == 1", variables: { OTHER: "y" } }, { httpRequest: "$BASE/$TOKEN/$OTHER" }] },
+        ],
+      };
+      assert.deepEqual(collectVariables(spec), ["GATE", "BASE", "TOKEN", "OTHER"]);
+    });
+
     it("returns nothing for a spec without tests", function () {
       assert.deepEqual(collectVariables({}), []);
     });
@@ -56,7 +66,39 @@ describe("widget helpers", function () {
     assert.equal(value.headers.Authorization, "Bearer s3cr3t");
   });
 
+  it("masks the longest overlapping secret first, leaving no fragment", function () {
+    assert.equal(maskSecrets("passw0rd and pass", ["pass", "passw0rd"]), "•••••• and ••••••");
+  });
+
   describe("toCurl", function () {
+    it("names secrets before encoding them into the query, the JSON body, or shell quotes", function () {
+      const curl = toCurl(
+        { url: "http://x/a", method: "post", request: { parameters: { api_key: "a b&c" }, body: { pw: "it's\"x" } } },
+        { API_KEY: "a b&c", PASSWORD: "it's\"x" }
+      );
+      assert.doesNotMatch(curl, /a\+b|%26|it'/);
+      assert.match(curl, /api_key=\$API_KEY/);
+      assert.match(curl, /\{"pw":"\$PASSWORD"\}/);
+    });
+
+    it("names the longest overlapping secret", function () {
+      assert.equal(toCurl("http://x/passw0rd", { SHORT: "pass", LONG: "passw0rd" }), "curl 'http://x/$LONG'");
+    });
+
+    it("reads headers written as a string", function () {
+      assert.equal(toCurl({ url: "http://x/", request: { headers: "Authorization: Bearer t\nX-A: 1" } }), "curl 'http://x/' \\\n  -H 'Authorization: Bearer t' \\\n  -H 'X-A: 1'");
+    });
+
+    it("adds the JSON content type the browser sends for an object body, unless one is set", function () {
+      assert.equal(toCurl({ url: "http://x/", method: "post", request: { body: { a: 1 } } }), "curl -X POST 'http://x/' \\\n  -H 'Content-Type: application/json' \\\n  --data '{\"a\":1}'");
+      assert.doesNotMatch(toCurl({ url: "http://x/", method: "post", request: { headers: { "content-type": "text/plain" }, body: { a: 1 } } }), /application\/json/);
+    });
+
+    it("leaves out a GET or HEAD body, which the browser doesn't send", function () {
+      assert.equal(toCurl({ url: "http://x/", request: { body: {} } }), "curl 'http://x/'");
+      assert.equal(toCurl({ url: "http://x/", method: "head", request: { body: "x" } }), "curl -X HEAD 'http://x/'");
+    });
+
     it("writes the method, URL with parameters, headers and JSON body", function () {
       const curl = toCurl({
         url: "http://localhost:8093/api/users",
@@ -81,5 +123,34 @@ describe("widget helpers", function () {
       tests: [{ steps: [{ httpRequest: "http://x/" }, { httpRequest: { url: "http://x/", method: "post" } }, { httpRequest: { url: "http://x/", method: "GET" } }, { wait: 1 }] }],
       };
     assert.deepEqual(writeSteps(spec), [{ method: "POST", url: "http://x/" }]);
+  });
+
+  it("asks about an OpenAPI step by its operation's method, and about one it can't resolve", function () {
+    const spec = {
+      tests: [
+        {
+          steps: [
+            { httpRequest: { openApi: { operationId: "getOrder" } } },
+            { httpRequest: { openApi: { operationId: "deleteOrder" }, method: "get" } },
+            { httpRequest: { openApi: { operationId: "unknown" } } },
+          ],
+        },
+      ],
+    };
+    const methods = { getOrder: "get", deleteOrder: "delete" };
+    assert.deepEqual(writeSteps(spec, (req) => methods[req.openApi.operationId]), [
+      { method: "DELETE", url: "deleteOrder" },
+      { method: "", url: "unknown" },
+    ]);
+  });
+
+  it("finds an operation's method the way httpRequest picks a description", function () {
+    const definitions = [
+      { name: "a", definition: { paths: { "/x": { get: { operationId: "op" } } } } },
+      { name: "b", definition: { paths: { "/x": { post: { operationId: "op" } } } } },
+    ];
+    assert.equal(operationMethod(definitions, { operationId: "op" }), "get");
+    assert.equal(operationMethod(definitions, { name: "b", operationId: "op" }), "post");
+    assert.equal(operationMethod(definitions, { operationId: "nope" }), undefined);
   });
 });

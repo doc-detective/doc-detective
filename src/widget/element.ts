@@ -1,7 +1,7 @@
 // <doc-detective-run>: runs a Doc Detective spec's network steps in the reader's
 // browser. Nothing runs on load; the runner chunk (core + validators) loads with
 // import() on the first run, so this entry stays small.
-import { collectVariables, isSecretName, maskSecrets, toCurl, writeSteps } from "./helpers.js";
+import { collectVariables, isSecretName, maskSecrets, operationMethod, toCurl, writeSteps } from "./helpers.js";
 import type { SpecReport, RunEvent, StepResult } from "../core/portable/index.js";
 import { redactUrlForOutput } from "../core/portable/helpers.js";
 
@@ -65,6 +65,9 @@ export class DocDetectiveRun extends Base {
   #status!: HTMLParagraphElement;
   #loaded?: Promise<void>;
   #running?: Promise<SpecReport>;
+  // The latest run's variables: the inputs as the run started, plus what its
+  // steps exported. Its results mask these, not what the form says now.
+  #runEnv?: Record<string, string | undefined>;
 
   connectedCallback() {
     if (this.#root) return;
@@ -108,7 +111,7 @@ export class DocDetectiveRun extends Base {
   // workflow inputs become the form's fields.
   async #fromArazzo(doc: any, src: string | null) {
     const { arazzoToSpec, arazzoNeedsDescriptions } = await import("../core/portable/arazzo.js");
-    const base = new URL(src ?? "", location.href);
+    const base = new URL(src ?? "", document.baseURI);
     const absolute = (url: string) => new URL(url, base).href;
     const workflowId = this.getAttribute("workflow") ?? undefined;
     // An unknown workflow fails translation before anything loads.
@@ -175,14 +178,16 @@ export class DocDetectiveRun extends Base {
     this.#setStatus("idle", "Ready. Nothing runs until you select Run.");
   }
 
-  #secrets() {
-    return Object.fromEntries(this.#inputs.filter((input) => isSecretName(input.name)).map((input) => [input.name, input.value]));
+  // The secret-named values in `env`: a run's variables, or else the form's.
+  #secrets(env?: Record<string, string | undefined>) {
+    const source = env ?? Object.fromEntries(this.#inputs.map((input) => [input.name, input.value]));
+    return Object.fromEntries(Object.entries(source).filter(([name, value]) => isSecretName(name) && value)) as Record<string, string>;
   }
 
   #fillRow(row: HTMLLIElement, step: any, result?: StepResult) {
     const action = actionOf(step);
-    const secrets = this.#secrets();
-    const shown = maskSecrets(result ?? step, Object.values(secrets) as string[]);
+    const env = result ? this.#runEnv : undefined;
+    const shown = maskSecrets(result ?? step, Object.values(this.#secrets(env)));
     const head = el("div", { className: "dd-head" }, el("span", { className: "dd-action", textContent: action }));
     if (action === "httpRequest") {
       const req = typeof shown.httpRequest === "string" ? { url: shown.httpRequest } : shown.httpRequest ?? {};
@@ -209,7 +214,7 @@ export class DocDetectiveRun extends Base {
     if (action === "httpRequest") {
       const copy = el("button", { type: "button", className: "dd-curl", textContent: "Copy as curl" });
       copy.addEventListener("click", async () => {
-        await navigator.clipboard?.writeText(toCurl((result ?? step).httpRequest, this.#secrets()));
+        await navigator.clipboard?.writeText(toCurl((result ?? step).httpRequest, this.#secrets(env)));
         copy.textContent = "Copied";
         setTimeout(() => (copy.textContent = "Copy as curl"), 1500);
       });
@@ -252,7 +257,7 @@ export class DocDetectiveRun extends Base {
         "div",
         { className: "dd-confirm", role: "alertdialog", ariaLabel: "Confirm requests that change data" },
         el("p", { textContent: "This test sends requests that can change data:" }),
-        el("ul", {}, ...writes.map((w) => el("li", { className: "dd-target", textContent: `${w.method} ${w.url}` }))),
+        el("ul", {}, ...writes.map((w) => el("li", { className: "dd-target", textContent: [w.method, w.url].filter(Boolean).join(" ") }))),
         el("div", { className: "dd-bar" }, yes, no),
       );
       const done = (ok: boolean) => {
@@ -267,11 +272,51 @@ export class DocDetectiveRun extends Base {
     });
   }
 
+  // How writeSteps learns an OpenAPI step's method: from the descriptions the
+  // step would use, loaded as the run loads them. Undefined when no step needs it.
+  async #methodOf(runner: typeof import("./runner.js"), config: any, baseUrl: string) {
+    const tests: any[] = this.#spec.tests ?? [];
+    if (!tests.some((test) => (test.steps ?? []).some((step: any) => step?.httpRequest?.openApi))) return undefined;
+    const host = runner.createBrowserHost({ env: {}, baseUrl });
+    const cache = new Map<string, Promise<any>>();
+    const definitions = new Map<any, any[]>();
+    // A step's own `descriptionPath` wins, as in httpRequest.
+    const own = new Map<string, any>();
+    for (const test of tests) {
+      const testConfig = await runner.openApiDefinitionsFor({ config, spec: this.#spec, test, host, cache });
+      definitions.set(test, testConfig.integrations?.openApi ?? []);
+      for (const step of test.steps ?? []) {
+        const path = step?.httpRequest?.openApi?.descriptionPath;
+        if (path && !own.has(path)) own.set(path, await host.openApi!.loadDescription(path).catch(() => undefined));
+      }
+    }
+    return (req: any, test: any) => {
+      const op = typeof req.openApi === "string" ? { operationId: req.openApi } : req.openApi;
+      if (!op.descriptionPath) return operationMethod(definitions.get(test) ?? [], op);
+      const definition = own.get(op.descriptionPath);
+      return definition ? operationMethod([{ definition }], { operationId: op.operationId }) : undefined;
+    };
+  }
+
   async #run(): Promise<SpecReport> {
     await this.#loaded;
     if (!this.#spec) throw new Error(this.#status.textContent ?? "Couldn't load the test.");
-    const writes = writeSteps(this.#spec);
-    if (writes.length && this.getAttribute("confirm-writes") !== "false") {
+    // A relative OpenAPI path resolves against the spec's URL; the `openapi` attribute, against the page's.
+    const src = this.getAttribute("src");
+    const baseUrl = src ? new URL(src, document.baseURI).href : document.baseURI;
+    const openapi = this.getAttribute("openapi");
+    const config = openapi ? { integrations: { openApi: [{ name: "openapi", descriptionPath: new URL(openapi, document.baseURI).href }] } } : {};
+    const confirm = this.getAttribute("confirm-writes") !== "false";
+    let runner: typeof import("./runner.js");
+    let writes: Array<{ method: string; url: string }> = [];
+    try {
+      runner = await import("./runner.js");
+      if (confirm) writes = writeSteps(this.#spec, await this.#methodOf(runner, config, baseUrl));
+    } catch (err: any) {
+      this.#fail(because("Couldn't finish the run", err));
+      throw err;
+    }
+    if (writes.length) {
       if (!(await this.#confirmWrites(writes))) {
         this.#setStatus("idle", "Run cancelled.");
         throw new Error("Run cancelled.");
@@ -284,14 +329,9 @@ export class DocDetectiveRun extends Base {
       row.dataset.result = "";
     }
     try {
-      const { runSpec, createBrowserHost } = await import("./runner.js");
       const env = Object.fromEntries(this.#inputs.map((input) => [input.name, input.value]));
-      // A relative OpenAPI path resolves against the spec's URL; the `openapi` attribute, against the page's.
-      const src = this.getAttribute("src");
-      const baseUrl = src ? new URL(src, document.baseURI).href : document.baseURI;
-      const openapi = this.getAttribute("openapi");
-      const config = openapi ? { integrations: { openApi: [{ name: "openapi", descriptionPath: new URL(openapi, document.baseURI).href }] } } : {};
-      const report = await runSpec(this.#spec, { host: createBrowserHost({ env, baseUrl }), config, onEvent: (event) => this.#onEvent(event) });
+      this.#runEnv = env;
+      const report = await runner.runSpec(this.#spec, { host: runner.createBrowserHost({ env, baseUrl }), config, onEvent: (event) => this.#onEvent(event) });
       const counts = report.tests.flatMap((t) => t.steps).reduce((acc: Record<string, number>, s) => ({ ...acc, [s.result]: (acc[s.result] ?? 0) + 1 }), {});
       this.#setStatus(report.result, `${report.result}: ${Object.entries(counts).map(([r, n]) => `${n} ${r}`).join(", ")}.`);
       return report;

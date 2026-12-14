@@ -174,7 +174,7 @@
           "description": "The step says the response didn't match the schema.",
           "runBrowserScript": {
             "script": "return document.querySelector('#w-schema-fail').shadowRoot.querySelector('.dd-step .dd-desc').textContent",
-            "output": "/didn't match the OpenAPI schema/"
+            "output": "/Response data didn't match the OpenAPI schema/"
           }
         }
       ]
