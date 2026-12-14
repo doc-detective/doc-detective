@@ -1,0 +1,111 @@
+// Bundles <doc-detective-run> for browsers into dist/widget/: a small ESM entry,
+// doc-detective-widget.js, plus the chunks it import()s on the first run (the
+// portable core with src/common's validate and normalize). It follows
+// src/common/scripts/buildEditor.js: inline the precompiled validators, and
+// swap out what can't ship to a browser. Run after `npm run build:common`.
+import { build } from "esbuild";
+import { copyFile, mkdir, readFile, readdir, rm } from "node:fs/promises";
+import { gzipSync } from "node:zlib";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import path from "node:path";
+
+const root = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
+const commonDist = path.join(root, "src", "common", "dist", "schemas");
+const outdir = path.join(root, "dist", "widget");
+
+/**
+ * A copy of `schema` holding only what normalize's applyDefaults reads (see
+ * plainDefaults in src/common/src/normalize/helpers.ts): `default`, `type`,
+ * `required`, whether `oneOf` or `if` is set, and the `anyOf`, `allOf`,
+ * `properties` and `components.schemas.object` it walks. Defaults come out the
+ * same, from ~100 kB instead of the 55 MB dereferenced schemas.json.
+ */
+export function pruneForDefaults(schema) {
+  if (!schema || typeof schema !== "object" || Array.isArray(schema)) return schema;
+  const out = {};
+  if ("default" in schema) out.default = schema.default;
+  for (const key of ["type", "required"]) if (key in schema) out[key] = schema[key];
+  for (const key of ["oneOf", "if"]) if (schema[key]) out[key] = true;
+  if (schema.anyOf) out.anyOf = schema.anyOf.map(pruneForDefaults);
+  if (schema.allOf) out.allOf = schema.allOf.map(pruneForDefaults);
+  if (schema.properties) out.properties = Object.fromEntries(Object.entries(schema.properties).map(([k, v]) => [k, pruneForDefaults(v)]));
+  if (schema.components?.schemas?.object) out.components = { schemas: { object: pruneForDefaults(schema.components.schemas.object) } };
+  return out;
+}
+
+const JQ_STUB = `const unavailable = () => { throw new Error("jq expressions aren't available in the browser widget yet"); };
+export default new Proxy({}, { get: (_, key) => (key === "then" ? undefined : unavailable) });`;
+
+/** The esbuild plugins that make src/common and the portable core browser-safe. */
+export function widgetPlugins() {
+  return [
+    {
+      name: "dd-widget",
+      setup(b) {
+        // validate() imports the precompiled validators from its source tree;
+        // they're generated into src/common/dist.
+        b.onResolve({ filter: /(^|[\\/])validators\.cjs$/ }, () => ({ path: path.join(commonDist, "validators.cjs") }));
+        // validate()'s non-mutating probe set (another 3 MB) only serves the
+        // v2 → v3 compatibility path. Probe with the mutating set on a clone
+        // instead: same verdicts, without touching the caller's object.
+        b.onResolve({ filter: /(^|[\\/])validatorsCheck\.cjs$/ }, () => ({ path: "check", namespace: "dd-widget-check" }));
+        b.onLoad({ filter: /.*/, namespace: "dd-widget-check" }, () => ({
+          contents: `const { mutating } = require(${JSON.stringify(path.join(commonDist, "validators.cjs"))});
+module.exports = Object.fromEntries(Object.entries(mutating).map(([key, check]) => [key, (object) => check(structuredClone(object))]));`,
+          loader: "js",
+          resolveDir: root,
+        }));
+        // normalize reads action defaults from the dereferenced schemas; give
+        // it the pruned copy. Any other importer would drag in all 55 MB, so
+        // fail loudly instead.
+        b.onResolve({ filter: /(^|[\\/])schemas[\\/]index(\.[jt]s)?$/ }, (args) =>
+          /[\\/]common[\\/](src|dist)[\\/]normalize[\\/]/.test(args.importer)
+            ? { path: "defaults", namespace: "dd-widget-defaults" }
+            : { errors: [{ text: `${args.importer} imports src/common's dereferenced schemas (55 MB). The widget bundle only supports normalize's use of them.` }] }
+        );
+        b.onResolve({ filter: /(^|[\\/])schemas\.json$/ }, (args) => ({
+          errors: [{ text: `${args.importer} imports the 55 MB dereferenced schemas.json, which the widget bundle can't carry.` }],
+        }));
+        b.onLoad({ filter: /.*/, namespace: "dd-widget-defaults" }, async () => {
+          const schemas = JSON.parse(await readFile(path.join(commonDist, "schemas.json"), "utf8"));
+          const pruned = Object.fromEntries(Object.entries(schemas).filter(([key]) => key.endsWith("_v3")).map(([key, value]) => [key, pruneForDefaults(value)]));
+          return { contents: `export const schemas = ${JSON.stringify(pruned)};`, loader: "js" };
+        });
+        // jq-web is an emscripten build that loads a .wasm from disk.
+        b.onResolve({ filter: /^jq-web$/ }, () => ({ path: "jq", namespace: "dd-widget-jq" }));
+        b.onLoad({ filter: /.*/, namespace: "dd-widget-jq" }, () => ({ contents: JQ_STUB, loader: "js" }));
+      },
+    },
+  ];
+}
+
+export async function buildWidget() {
+  // tsc also compiles src/widget into dist/widget (the unit tests import it), so
+  // clear only the bundle's own chunks.
+  await rm(path.join(outdir, "chunks"), { recursive: true, force: true });
+  await build({
+    entryPoints: { "doc-detective-widget": path.join(root, "src", "widget", "element.ts") },
+    outdir,
+    chunkNames: "chunks/[name]-[hash]",
+    bundle: true,
+    splitting: true,
+    format: "esm",
+    platform: "browser",
+    target: "es2022",
+    minify: true,
+    legalComments: "none",
+    plugins: widgetPlugins(),
+  });
+  await copyFile(path.join(root, "src", "widget", "demo.html"), path.join(outdir, "demo.html"));
+  for (const file of await readdir(outdir, { recursive: true })) {
+    if (!/^(doc-detective-widget|chunks[\\/].*)\.js$/.test(file)) continue;
+    const bytes = await readFile(path.join(outdir, file));
+    console.log(`  dist/widget/${file.replace(/\\/g, "/")}: ${(bytes.length / 1024).toFixed(1)} kB, ${(gzipSync(bytes).length / 1024).toFixed(1)} kB gzipped`);
+  }
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  await mkdir(outdir, { recursive: true });
+  console.log("Bundled the widget:");
+  await buildWidget();
+}
