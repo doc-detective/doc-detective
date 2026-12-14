@@ -101,8 +101,10 @@ jobs:
             1. mcp__github__get_pull_request_diff — load exact changed lines before commenting.
             2. mcp__github__create_pending_pull_request_review — start a pending review.
             3. mcp__github__add_pull_request_review_comment_to_pending_review — one call per finding, on a line present in the diff, starting with its tag (**Important**, **Nit**, or **Pre-existing**).
-            4. mcp__github__submit_pending_pull_request_review — submit with event = REQUEST_CHANGES if there is at least one **Important** finding, otherwise event = COMMENT.
-            Never submit `APPROVE`. A bot's approval never stands in for a person's.
+            4. mcp__github__submit_pending_pull_request_review — submit with event = COMMENT.
+            Never submit `APPROVE`. A bot's approval never stands in for a person's. Don't request
+            changes either: a bot's changes-requested state can't be cleared by its own later review.
+            Findings gate the merge as unresolved review threads.
 
             The review body is your summary, in the format REVIEW.md gives.
 

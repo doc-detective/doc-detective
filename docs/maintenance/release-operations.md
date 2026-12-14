@@ -51,11 +51,12 @@ realities around them.
   the approval gate. `--delete-branch` prints a harmless "failed to delete local branch" when the
   branch is checked out in another worktree; the remote branch still gets deleted.
 - **What counts as approval.** A review from the Claude review bot (`claude[bot]`, the "Claude PR Review -
-  Auto" workflow) counts when it's on the PR's current head. Its state must be `APPROVED`, or `COMMENTED`
-  with nothing marked blocking. That review, or the maintainer's own approval, is what this file calls a
-  qualifying review.
-  - The bot rarely returns `APPROVED`, and every push sets the layers above it back to unreviewed. So
-    requiring `APPROVED` on every layer at once never converged.
+  Auto" workflow) counts when it's on the PR's current head and is `COMMENTED` with 0 **Important** findings
+  in its summary. Since [ADR 01290](../../adrs/01290-review-guidance-and-no-bot-approvals.md) the bot never
+  submits `APPROVED` or `CHANGES_REQUESTED`; older reviews count if `APPROVED`, or `COMMENTED` with nothing
+  marked blocking. That review, or the maintainer's own approval, is what this file calls a qualifying review.
+  - Every push sets the layers above it back to unreviewed, so requiring a fresh clean review on every
+    layer at once can take several rounds.
   - Check that the review's `commit_id` matches the head SHA:
   `gh api repos/:owner/:repo/pulls/<n>/reviews --jq '.[] | select(.user.login=="claude[bot]") | {state, commit_id}'`.
   The maintainer's own approval also counts. Other bots, including CodeRabbit, never do. Agents earn the
@@ -77,7 +78,7 @@ realities around them.
 - Stacked PRs (see `CLAUDE.md`) merge with `gh stack merge <pr> --merge`, which has no `--admin`. Every
   layer must meet the trunk's ruleset, so a stack into `main` needs a formal approving review. A stack into
   `feat/v5-rc` has no ruleset to enforce approval. It merges once every layer being merged has green checks
-  and its own qualifying review on its current head: `APPROVED`, or `COMMENTED` with nothing blocking. An approval on the top PR doesn't approve the layers
+  and its own qualifying review on its current head. An approval on the top PR doesn't approve the layers
   below it.
 - Stale CodeQL on old branches clears by merging current `origin/main` into the branch.
   `reviewDecision: CHANGES_REQUESTED` persists even after fixes. Only an APPROVED review or a

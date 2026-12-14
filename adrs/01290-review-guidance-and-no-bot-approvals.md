@@ -44,8 +44,12 @@ Chosen: **A**.
 * [REVIEW.md](../REVIEW.md) defines failure per area, paths to skip, the tags **Important**, **Nit**,
   and **Pre-existing**, a nit cap, the file:line evidence rule, and a summary that opens with the count.
 * The workflow prompt points at `REVIEW.md` and `CLAUDE.md`, asks for a root-cause check on bug
-  fixes, and submits `REQUEST_CHANGES` when there's an **Important** finding, otherwise `COMMENT`.
-  It never submits `APPROVE`.
+  fixes, and always submits `COMMENT`. It never submits `APPROVE`, and never `REQUEST_CHANGES`
+  either: a bot's `CHANGES_REQUESTED` stays in `reviewDecision` until an `APPROVED` review or a
+  dismissal clears it, and a later `COMMENTED` review doesn't. With no bot approvals it would never
+  clear. **Important** findings gate the merge as unresolved threads instead (the ruleset's
+  `required_review_thread_resolution`), and the summary's count tells a reader whether the review is
+  clean.
 * `@Promptless` is tagged only for **Important** findings (narrowed from "Blocking or Important",
   since **Blocking** is gone).
 * [.github/CODEOWNERS](../.github/CODEOWNERS) owns CI, release config, `bin/`, `src/runtime/`,

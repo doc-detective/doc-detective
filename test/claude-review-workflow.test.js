@@ -91,6 +91,15 @@ describe("Claude PR review workflow", function () {
       assert.match(prompt, /never submit `APPROVE`/i);
     });
 
+    it("always submits COMMENT, never REQUEST_CHANGES", function () {
+      // A bot's CHANGES_REQUESTED sticks in reviewDecision until an APPROVED
+      // review or a dismissal clears it; a later COMMENTED review doesn't. With
+      // no bot approvals, it would never clear. Findings gate through
+      // unresolved threads instead.
+      assert.match(prompt, /event = COMMENT\b/);
+      assert.doesNotMatch(prompt, /event\s*=\s*REQUEST_CHANGES/);
+    });
+
     it("tags @Promptless only for Important findings", function () {
       // Promptless answers an @Promptless tag with a fix push, which triggers
       // the next review. Tagging it for nits or pre-existing bugs loops.

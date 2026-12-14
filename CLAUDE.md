@@ -323,10 +323,11 @@ All commits must follow [Conventional Commits](https://www.conventionalcommits.o
 
 Open your PRs and carry them through approval and merge.
 
-- **Earn the Claude review's approval.** Approval means a review from the Claude review bot (`claude[bot]`)
-  on the PR's current head commit, either `APPROVED` or `COMMENTED` with nothing marked blocking. The
-  maintainer's own approval also counts. A `CHANGES_REQUESTED` review, or a comment that marks a finding
-  blocking, never counts.
+- **Earn a clean Claude review.** That means a `COMMENTED` review from the Claude review bot (`claude[bot]`)
+  on the PR's current head commit whose summary counts 0 **Important** findings (see [REVIEW.md](REVIEW.md)).
+  The bot never approves ([ADR 01290](adrs/01290-review-guidance-and-no-bot-approvals.md)). Its review is
+  evidence for the maintainer's approval, not a substitute for it. Older bot reviews that are `APPROVED`, or
+  `COMMENTED` with nothing marked blocking, count the same way.
 - **Get there by fixing.** Fix its findings and push. The bot reviews again after each push.
 - **Other bots don't count,** including CodeRabbit. Still fix CodeRabbit's valid findings, though. They're
   often real bugs, even when its verdict doesn't gate the merge.
