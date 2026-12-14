@@ -188,10 +188,10 @@
           }
         },
         {
-          "description": "The error names the workflow.",
+          "description": "The error says the document couldn't translate, and names the workflow.",
           "runBrowserScript": {
             "script": "return document.querySelector('#a-unknown').shadowRoot.querySelector('.dd-status').textContent",
-            "output": "/nope/"
+            "output": "/^Couldn't translate the Arazzo document:[\\s\\S]*`nope`/"
           }
         }
       ]

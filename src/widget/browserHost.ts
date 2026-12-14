@@ -101,7 +101,7 @@ export function createBrowserHost({
         if (err?.name === "TimeoutError" || err?.name === "AbortError")
           throw failure(`timeout of ${req.timeout}ms exceeded`, "ECONNABORTED");
         throw failure(
-          `Network Error: the request to ${req.url} was blocked (often CORS: the server must allow this page's origin) or the server was unreachable.`,
+          `Couldn't reach ${redactUrlForOutput(req.url)}: the request was blocked (often CORS: the server must allow this page's origin) or the server was unreachable.`,
           "ERR_NETWORK"
         );
       }

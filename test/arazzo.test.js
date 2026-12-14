@@ -304,6 +304,14 @@ describe("Arazzo translator", function () {
     assert.ok(validate({ schemaKey: "spec_v3", object: structuredClone(spec) }).valid);
   });
 
+  it("names keys and values in backticks, under a Couldn't header", function () {
+    unsupported(
+      () => arazzoToSpec(doc([{ workflowId: "w", steps: [{ stepId: "n", workflowId: "x" }] }])),
+      /^Couldn't translate the Arazzo document:\n- workflow `w` step `n`: steps that run another workflow \(`workflowId` `x`\) aren't supported\.$/
+    );
+    unsupported(() => arazzoToSpec(doc([{ workflowId: "w", steps: [] }]), { workflowId: "nope" }), /no workflow has the `workflowId` `nope`\./);
+  });
+
   it("errors on constructs it can't map, listing every one", function () {
     unsupported(
       () =>
@@ -325,7 +333,7 @@ describe("Arazzo translator", function () {
       /goto.*workflowId/s,
       /jsonpath/,
       /\$url/,
-      /onSuccess has a retry/
+      /`onSuccess` has a `retry`/
     );
   });
 

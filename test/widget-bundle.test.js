@@ -89,12 +89,12 @@ describe("widget bundle", function () {
   it("stubs jq-web with an error that names the widget", async function () {
     const { default: jq } = await bundle(dir, "jq", 'import jq from "jq-web"; export default jq;');
     const loaded = await jq;
-    assert.throws(() => loaded.json({}, "."), /jq expressions aren't available in the browser widget yet/);
+    assert.throws(() => loaded.json({}, "."), /^Error: Couldn't run the jq expression: the browser widget doesn't run jq\.$/);
   });
 
   it("stubs fs, which json-schema-ref-parser's file resolver imports, with an error that names the widget", async function () {
     const { fs: stub } = await bundle(dir, "fs", 'export * as fs from "fs";');
-    await assert.rejects(stub.promises.readFile("/a.json"), /Local files aren't available in the browser widget: \/a\.json/);
+    await assert.rejects(stub.promises.readFile("/a.json"), /^Error: Couldn't read \/a\.json: the browser widget has no file system\.$/);
   });
 
   it("dereferences an OpenAPI description with no global Buffer, as in a browser", async function () {

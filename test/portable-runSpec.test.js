@@ -81,8 +81,18 @@ describe("runSpec (portable)", function () {
     const report = await runSpec({ tests: [{ steps: [{ goTo: "https://example.com" }] }] }, { host });
     const [step] = report.tests[0].steps;
     assert.equal(step.result, "SKIPPED");
-    assert.equal(step.resultDescription, "Skipped: goTo isn't available in the fake host.");
+    assert.equal(step.resultDescription, "Skipped: `goTo` isn't available in the fake host.");
     assert.equal(report.result, "SKIPPED");
+  });
+
+  it("skips loadVariables in a host with no file system, naming the action", async function () {
+    const report = await runSpec({ tests: [{ steps: [{ loadVariables: ".env" }] }] }, { host: fakeHost(() => ok({})) });
+    assert.equal(report.tests[0].steps[0].resultDescription, "Skipped: `loadVariables` needs a file system, and the fake host has none.");
+  });
+
+  it("warns that it couldn't save the response in a host with no file system", async function () {
+    const report = await runSpec({ tests: [{ steps: [{ httpRequest: { url: "https://api.test/", path: "out.json" } }] }] }, { host: fakeHost(() => ok({})) });
+    assert.match(report.tests[0].steps[0].resultDescription, /Couldn't save the response to `path`: the fake host has no file system\./);
   });
 
   it("reports a timeout (ECONNABORTED) as a failure with no response", async function () {
@@ -123,7 +133,7 @@ describe("runSpec (portable)", function () {
 
   it("rejects an invalid spec, and restores the previous host", async function () {
     const before = getHost();
-    await assert.rejects(runSpec({ tests: "nope" }, { host: fakeHost(() => ok({})) }), /Invalid spec/);
+    await assert.rejects(runSpec({ tests: "nope" }, { host: fakeHost(() => ok({})) }), /^Error: Couldn't run the spec: it isn't a valid spec \(.+\)\.$/);
     await runSpec({ tests: [{ steps: [{ wait: 1 }] }] }, { host: fakeHost(() => ok({})) });
     assert.equal(getHost(), before);
   });

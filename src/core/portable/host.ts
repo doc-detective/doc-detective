@@ -52,7 +52,7 @@ const defaultHost: Host = {
   name: "default",
   env: (globalThis as any).process?.env ?? {},
   http: async () => {
-    throw new Error("no http transport");
+    throw new Error("Couldn't send the request: no host is set, so there's no HTTP transport.");
   },
 };
 

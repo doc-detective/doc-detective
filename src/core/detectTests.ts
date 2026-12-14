@@ -224,7 +224,7 @@ async function arazzoFileToSpec(config: any, source: string, doc: any): Promise<
     return spec;
   } catch (error: any) {
     noteInvalidSpec(config, source, error.message);
-    if (!config._strictSpecs) log(config, "warning", `${source} is an Arazzo document that can't run. Skipping.\n${error.message}`);
+    if (!config._strictSpecs) log(config, "warning", `Skipped: ${source} is an Arazzo document that can't run.\n${error.message}`);
     return null;
   }
 }

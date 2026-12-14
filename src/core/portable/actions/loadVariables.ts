@@ -27,7 +27,7 @@ async function loadVariables({ step, host = getHost() }: { step: any; host?: Hos
 
   if (!host.loadEnvFile && !host.files) {
     result.status = "SKIPPED";
-    result.description = `Skipped: loadVariables isn't available in the ${host.name} host: it has no file system.`;
+    result.description = `Skipped: \`loadVariables\` needs a file system, and the ${host.name} host has none.`;
     return result;
   }
 

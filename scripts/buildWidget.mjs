@@ -33,10 +33,10 @@ export function pruneForDefaults(schema) {
   return out;
 }
 
-const JQ_STUB = `const unavailable = () => { throw new Error("jq expressions aren't available in the browser widget yet"); };
+const JQ_STUB = `const unavailable = () => { throw new Error("Couldn't run the jq expression: the browser widget doesn't run jq."); };
 export default new Proxy({}, { get: (_, key) => (key === "then" ? undefined : unavailable) });`;
 
-const FS_STUB = `const readFile = async (file) => { throw new Error("Local files aren't available in the browser widget: " + file); };
+const FS_STUB = `const readFile = async (file) => { throw new Error("Couldn't read " + file + ": the browser widget has no file system."); };
 export const promises = { readFile };
 export default { promises };`;
 

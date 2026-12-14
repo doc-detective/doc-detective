@@ -110,8 +110,9 @@ describe("widget browser host", function () {
     const fetch = async () => {
       throw new TypeError("Failed to fetch");
     };
-    await assert.rejects(createBrowserHost({ fetch }).http({ url: "http://x/" }), (err) => {
+    await assert.rejects(createBrowserHost({ fetch }).http({ url: "http://u:pw@x/?token=s" }), (err) => {
       assert.equal(err.code, "ERR_NETWORK");
+      assert.match(err.message, /^Couldn't reach http:\/\/x\/: /);
       assert.equal(err.response, undefined);
       assert.match(err.message, /blocked.*CORS.*unreachable|CORS.*unreachable/i);
       return true;

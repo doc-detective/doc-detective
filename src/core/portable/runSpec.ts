@@ -49,7 +49,7 @@ async function runSpec(
   const { host, config = {}, signal } = opts;
   const emit = (event: RunEvent) => opts.onEvent?.(event);
   const validation = validate({ schemaKey: "spec_v3", object: spec });
-  if (!validation.valid) throw new Error(`Invalid spec: ${validation.errors}`);
+  if (!validation.valid) throw new Error(`Couldn't run the spec: it isn't a valid spec (${validation.errors}).`);
   // The authored spec, not the validated one: a generated stepId hashes the
   // step as authored, as the CLI's does, and the loop makes each step effective.
   // A JSON copy, as the CLI reads it, so steps a caller shares between tests
@@ -135,8 +135,8 @@ async function runTestSteps(
     runStep: async (step) => {
       const action = portableActionOf(step);
       if (!action) {
-        const name = stepActions.find((key) => key in step) ?? "This step";
-        return { status: "SKIPPED", description: `Skipped: ${name} isn't available in the ${host.name} host.` };
+        const name = stepActions.find((key) => key in step);
+        return { status: "SKIPPED", description: `Skipped: ${name ? `\`${name}\`` : "this step"} isn't available in the ${host.name} host.` };
       }
       // Each attempt starts from the authored step, as the CLI's retries do.
       const attempt = prepareStep(structuredClone(step));

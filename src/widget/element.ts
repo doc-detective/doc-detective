@@ -3,6 +3,14 @@
 // import() on the first run, so this entry stays small.
 import { collectVariables, isSecretName, maskSecrets, toCurl, writeSteps } from "./helpers.js";
 import type { SpecReport, RunEvent, StepResult } from "../core/portable/index.js";
+import { redactUrlForOutput } from "../core/portable/helpers.js";
+
+// A status line for an error: its own message when that already says what
+// couldn't happen, or the message under `prefix`.
+const because = (prefix: string, err: any) => {
+  const message = String(err?.message ?? err);
+  return /^Couldn't /.test(message) ? message : `${prefix}: ${message}`;
+};
 
 const STYLE = `
 :host { display: block; font: var(--dd-font, 14px/1.5 system-ui, sans-serif); color: var(--dd-fg, #1f2328);
@@ -64,7 +72,7 @@ export class DocDetectiveRun extends Base {
     this.#root.append(el("style", { textContent: STYLE }));
     this.#setStatus("idle", "Loading the test…");
     this.#root.append(this.#status);
-    this.#loaded = this.#load().catch((err) => this.#fail(`Couldn't load the test: ${err.message}`));
+    this.#loaded = this.#load().catch((err) => this.#fail(because("Couldn't load the test", err)));
   }
 
   async #load() {
@@ -73,7 +81,7 @@ export class DocDetectiveRun extends Base {
     let text: string;
     if (src) {
       const res = await fetch(src, { credentials: "same-origin" });
-      if (!res.ok) throw new Error(`${src} returned ${res.status}`);
+      if (!res.ok) throw new Error(`${redactUrlForOutput(new URL(src, document.baseURI).href)} returned ${res.status}.`);
       text = await res.text();
     } else {
       const inline = this.querySelector('script[type="application/json"]');
@@ -82,9 +90,14 @@ export class DocDetectiveRun extends Base {
     }
     try {
       this.#spec = JSON.parse(text);
-    } catch (err) {
-      if (!src || !/\.ya?ml(\?|#|$)/i.test(src)) throw err;
-      this.#spec = (await import("yaml")).parse(text);
+    } catch (err: any) {
+      const yaml = !!src && /\.ya?ml(\?|#|$)/i.test(src);
+      try {
+        if (!yaml) throw err;
+        this.#spec = (await import("yaml")).parse(text);
+      } catch (parseError: any) {
+        throw new Error(`it isn't valid ${yaml ? "YAML" : "JSON"} (${String(parseError?.message).split("\n")[0]}).`);
+      }
     }
     if (this.#spec && typeof this.#spec === "object" && "arazzo" in this.#spec) await this.#fromArazzo(this.#spec, src);
     this.#render();
@@ -256,7 +269,7 @@ export class DocDetectiveRun extends Base {
 
   async #run(): Promise<SpecReport> {
     await this.#loaded;
-    if (!this.#spec) throw new Error(this.#status.textContent ?? "The test didn't load.");
+    if (!this.#spec) throw new Error(this.#status.textContent ?? "Couldn't load the test.");
     const writes = writeSteps(this.#spec);
     if (writes.length && this.getAttribute("confirm-writes") !== "false") {
       if (!(await this.#confirmWrites(writes))) {
@@ -283,7 +296,7 @@ export class DocDetectiveRun extends Base {
       this.#setStatus(report.result, `${report.result}: ${Object.entries(counts).map(([r, n]) => `${n} ${r}`).join(", ")}.`);
       return report;
     } catch (err: any) {
-      this.#fail(`The run stopped: ${err.message}`);
+      this.#fail(because("Couldn't finish the run", err));
       throw err;
     }
   }

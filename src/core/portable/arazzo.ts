@@ -30,7 +30,7 @@ export interface ArazzoTranslation {
 export class ArazzoTranslationError extends Error {
   unsupported: string[];
   constructor(unsupported: string[]) {
-    super(`Can't translate this Arazzo document:\n- ${unsupported.join("\n- ")}`);
+    super(`Couldn't translate the Arazzo document:\n- ${unsupported.join("\n- ")}`);
     this.name = "ArazzoTranslationError";
     this.unsupported = unsupported;
   }
@@ -96,11 +96,11 @@ export function arazzoToSpec(
   const state = new Map<string, "visiting" | "done">();
   const visit = (id: string, from?: string) => {
     if (state.get(id) === "done") return;
-    if (state.get(id) === "visiting") return void problems.push(`workflow "${id}" depends on itself through a dependsOn cycle.`);
+    if (state.get(id) === "visiting") return void problems.push(`workflow \`${id}\` depends on itself through a \`dependsOn\` cycle.`);
     const wf = byId.get(id);
     if (!wf) {
       return void problems.push(
-        from ? `workflow "${from}" depends on "${id}", which isn't a workflow in this document.` : `no workflow has the workflowId "${id}".`
+        from ? `workflow \`${from}\` depends on \`${id}\`, which isn't a workflow in this document.` : `no workflow has the \`workflowId\` \`${id}\`.`
       );
     }
     state.set(id, "visiting");
@@ -115,7 +115,7 @@ export function arazzoToSpec(
   const outputs: ArazzoOutput[] = [];
   const tests = ordered.map((wf) => {
     const wfId = String(wf.workflowId);
-    const where = (stepId?: string) => (stepId ? `workflow "${wfId}" step "${stepId}"` : `workflow "${wfId}"`);
+    const where = (stepId?: string) => (stepId ? `workflow \`${wfId}\` step \`${stepId}\`` : `workflow \`${wfId}\``);
     const outputExpr = new Map<string, string>(); // `<stepId>.<output>` → variable expression
 
     // One runtime expression. `mode`: a request value (`$VAR` only), a
@@ -150,7 +150,7 @@ export function arazzoToSpec(
     const criterion = (c: any, at: string): string | undefined => {
       const type = typeof c?.type === "object" ? c.type.type : c?.type ?? "simple";
       if (type === "regex") return `${token(c.context, "condition", at)} matches /${c.condition}/`;
-      if (type !== "simple") return void problems.push(`${at}: ${type} criteria aren't supported; use simple or regex.`);
+      if (type !== "simple") return void problems.push(`${at}: \`${type}\` criteria aren't supported. Use \`simple\` or \`regex\`.`);
       return condition(c.condition, at);
     };
 
@@ -176,8 +176,8 @@ export function arazzoToSpec(
           entry = { retry: { limit: Math.max(1, a.retryLimit ?? 1) } };
           if (a.retryAfter) entry.retry.delay = Math.round(a.retryAfter * 1000);
         } else {
-          const what = a.workflowId ? `a ${a.type} action to workflowId "${a.workflowId}"` : a.type === "retry" ? `a retry action (Arazzo allows retry only in onFailure)` : `a "${a.type}" action`;
-          problems.push(`${at}: ${kind} has ${what}, which isn't supported.`);
+          const what = a.workflowId ? `a \`${a.type}\` action to \`workflowId\` \`${a.workflowId}\`` : a.type === "retry" ? `a \`retry\` action (Arazzo allows \`retry\` only in \`onFailure\`)` : `a \`${a.type}\` action`;
+          problems.push(`${at}: \`${kind}\` has ${what}, which isn't supported.`);
           return {};
         }
         if (a.criteria?.length) entry = { if: a.criteria.map((c: any) => criterion(c, at)), ...entry };
@@ -194,7 +194,7 @@ export function arazzoToSpec(
 
       // The operation: operationId (maybe source-qualified) or operationPath.
       let operation: { name?: string; operationId: string } | undefined;
-      if (s.workflowId) problems.push(`${at}: steps that run another workflow (workflowId "${s.workflowId}", nested workflows) aren't supported.`);
+      if (s.workflowId) problems.push(`${at}: steps that run another workflow (\`workflowId\` \`${s.workflowId}\`) aren't supported.`);
       else if (s.operationId) {
         const m = String(s.operationId).match(/^\$sourceDescriptions\.([^.]+)\.(.+)$/);
         operation = m ? { name: m[1]!, operationId: m[2]! } : { operationId: s.operationId };
@@ -202,8 +202,8 @@ export function arazzoToSpec(
         const m = String(s.operationPath).match(/^\{\$sourceDescriptions\.([^.]+)\.url\}#(.*)$/);
         const target = m && options.descriptions?.[m[1]!] ? pointer(options.descriptions[m[1]!], m[2]!) : undefined;
         if (target?.operationId) operation = { name: m![1]!, operationId: target.operationId };
-        else problems.push(`${at}: operationPath "${s.operationPath}" doesn't lead to an operation with an operationId in a loaded description.`);
-      } else problems.push(`${at}: the step needs an operationId or operationPath.`);
+        else problems.push(`${at}: \`operationPath\` \`${s.operationPath}\` doesn't lead to an operation with an \`operationId\` in a loaded description.`);
+      } else problems.push(`${at}: the step needs an \`operationId\` or \`operationPath\`.`);
       if (operation) http.openApi = operation;
 
       // Parameters (workflow-level, overridden by the step's own).
@@ -221,7 +221,7 @@ export function arazzoToSpec(
         else if (p.in === "header") (request.headers ??= {})[p.name] = v;
         else if (p.in === "cookie") cookies.push(`${p.name}=${v}`);
         else if (p.in === "path") pathValues[p.name] = v;
-        else problems.push(`${at}: parameter "${p.name}" has no supported \`in\` (query, header, path, or cookie).`);
+        else problems.push(`${at}: parameter \`${p.name}\` has no supported \`in\` (\`query\`, \`header\`, \`path\`, or \`cookie\`).`);
       }
       if (cookies.length) (request.headers ??= {}).Cookie = cookies.join("; ");
       if (Object.keys(pathValues).length) {
@@ -239,7 +239,7 @@ export function arazzoToSpec(
         for (const r of s.requestBody.replacements ?? []) {
           const keys = String(r.target).split("/").slice(1).map(unescape);
           const parent = keys.slice(0, -1).reduce((o: any, k) => o?.[k], body);
-          if (!parent || typeof parent !== "object") problems.push(`${at}: replacement target "${r.target}" isn't in the payload.`);
+          if (!parent || typeof parent !== "object") problems.push(`${at}: replacement target \`${r.target}\` isn't in the payload.`);
           else parent[keys[keys.length - 1]!] = value(r.value, at);
         }
         if (body !== undefined) request.body = body;
@@ -285,7 +285,7 @@ export function arazzoToSpec(
       const m = String(expr).match(/^\$steps\.([^.]+)\.outputs\.(.+)$/);
       const owner = m && steps.find((step: any) => step.stepId === m[1]);
       if (m && owner && outputExpr.has(`${m[1]}.${m[2]}`)) (owner.variables ??= {})[variable] = outputExpr.get(`${m[1]}.${m[2]}`);
-      else if (steps.length) (steps[steps.length - 1].variables ??= {})[variable] = value(expr, `${where()} output "${name}"`);
+      else if (steps.length) (steps[steps.length - 1].variables ??= {})[variable] = value(expr, `${where()} output \`${name}\``);
       outputs.push({ workflowId: wfId, name, variable });
     }
 

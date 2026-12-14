@@ -607,7 +607,7 @@ async function httpRequest({
   if (step.httpRequest.path && !fs) {
     result.outputs.responseSaved = false;
     specs.push({ statement: `$$outputs.responseSaved == true`, severity: "warning" });
-    descriptions.push(`Didn't save the response to \`path\`: the ${host.name} host has no file system.`);
+    descriptions.push(`Couldn't save the response to \`path\`: the ${host.name} host has no file system.`);
   } else if (step.httpRequest.path && fs) {
     const dir = fs.dirname(step.httpRequest.path);
     // If `dir` doesn't exist, create it
