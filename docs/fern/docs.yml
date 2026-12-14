@@ -548,6 +548,11 @@ navigation:
           - page: Telemetry and data collection
             path: pages/legal/telemetry.mdx
             slug: /legal/telemetry
+          # For readers of other sites that embed <doc-detective-run>, not for
+          # Doc Detective users. Site owners link here; keep the slug stable.
+          - page: About the run widget
+            path: pages/docs/test-code/run-widget-readers.mdx
+            slug: /run-widget
           - page: Privacy policy (Companion app)
             path: pages/legal/privacy-policy-companion.mdx
             slug: /legal/privacy-policy-companion

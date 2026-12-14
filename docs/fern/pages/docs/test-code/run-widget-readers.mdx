@@ -1,0 +1,55 @@
+---
+title: What happens to your key in a Doc Detective widget
+sidebar-title: About the run widget
+description: For readers of a docs site that embeds the Doc Detective run widget. What runs where, what happens to the key you type, and what to do when a step fails.
+---
+
+You're reading a docs page with a box that lets you run the documented steps yourself. That box is the `<doc-detective-run>` widget, part of the open-source [Doc Detective](/docs/get-started/introduction) project. The site's owner added it, and they decide which requests it sends. You don't need to install anything or know Doc Detective to use it.
+
+This page explains what happens when you select **Run**, so you can decide what to type into it.
+
+## What runs where
+
+- **Everything runs in your browser, on that page.** The widget sends each request straight from your browser to the URL shown in that step. Doc Detective runs no server in between.
+- **Nothing goes to Doc Detective.** The widget doesn't send your values or your results to the Doc Detective project.
+- **Only network steps run.** The widget sends HTTP requests and checks their responses. It can't run commands on your computer, open other pages, or read your files.
+
+## What happens to your key
+
+- **It stays in the page's memory.** The widget doesn't save what you type. Reload the page to clear them.
+- **It goes only where the steps send it.** A value you type reaches only the requests that use it. Expand a step's **Request and response** to see the URL and headers it sent.
+- **Your cookies stay behind.** Requests never carry your browser's cookies or saved sign-ins, so the widget can't act as you on another site.
+- **The widget hides secret-looking fields.** When a field's name contains `key`, `token`, `secret`, `password`, or `auth`, the widget hides what you type and shows `••••••` in place of the value in step details. Other fields, such as an order ID, show as typed.
+
+The widget runs inside the site's own page, so typing a key there means trusting that site, as on any page with a form. If the API offers test or limited keys, use one.
+
+## Nothing runs until you select Run
+
+The widget never runs a procedure on its own, not even when the page loads. It waits until you fill in the fields and select **Run**. The site's own scripts can also start a run, just as they could send any request from that page.
+
+## Requests that change data ask first
+
+Some requests can create, change, or delete data: any method but `GET`, `HEAD`, or `OPTIONS`. Before it sends one, the widget shows **This test sends requests that can change data** and lists each one. Select **Run it** to send them, or **Cancel** to stop. A site owner can turn this prompt off, so read the steps before you run a procedure against a real account.
+
+## When a step fails
+
+Each step shows `PASS`, `FAIL`, `WARNING`, or `SKIPPED`. After a step fails, the rest of its test shows `SKIPPED`. To see why a step failed, expand its **Request and response**.
+
+| What you see | What it usually means | What to do |
+|---|---|---|
+| A `401` or `403` status | The API rejected your key, or the key lacks a permission. | Check the key and its scopes, then run again. |
+| A `400` or `404` status | A value you typed, such as an ID, is wrong or doesn't exist. | Fix the value and run again. |
+| The request "was blocked (often CORS…) or the server was unreachable" | Your browser blocked the request, because the API doesn't allow calls from this docs site. Or the API didn't answer. | Retry the step with **Copy as curl**. If curl works, tell the site owner that the API needs to allow their docs site. |
+| A step `SKIPPED` with "isn't available in the browser host" | The procedure includes a step that only runs outside a browser, such as a shell command. | Nothing. The steps around it still run. |
+
+The widget can't tell a blocked request from an API that's down, because the browser reports both the same way. Your browser's developer tools can: the console names the problem.
+
+## Copy a step as curl
+
+Every request step has a **Copy as curl** button. It copies the request as a `curl` command that you can run in a terminal or adapt for your own code. Running it outside the browser shows whether the request works when the browser's rules don't apply.
+
+The copied command never contains your secrets. Values from secret-looking fields appear as placeholders such as `$API_KEY`. Replace each placeholder with your value before you run the command.
+
+## Questions about a procedure
+
+The site's owner wrote the procedure and controls the API, so send questions about a step, a result, or a blocked request to them. To learn about Doc Detective itself, start with the [introduction](/docs/get-started/introduction).
