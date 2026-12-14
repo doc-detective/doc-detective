@@ -376,7 +376,8 @@ describe("runSpec (portable)", function () {
     } finally {
       globalThis.setTimeout = real;
     }
-    assert.deepEqual(delays.filter((ms) => ms > 1000), [2147483647]);
+    // Other suites' timers can fire through the stub, so check only the max-size part.
+    assert.deepEqual(delays.filter((ms) => ms >= 2 ** 31 - 1), [2147483647]);
     assert.ok(delays.includes(6));
   });
 
