@@ -36,6 +36,10 @@ export class ArazzoTranslationError extends Error {
   }
 }
 
+// The problem a `workflowId` that names no workflow reports. Exported so a
+// caller that checks first says exactly what translation would.
+export const unknownWorkflow = (id: string) => `no workflow has the \`workflowId\` \`${id}\`.`;
+
 export const isArazzo = (doc: any): boolean => !!doc && typeof doc === "object" && !Array.isArray(doc) && "arazzo" in doc;
 
 /** A name usable as a Doc Detective variable: `^[A-Za-z0-9_]+$`. */
@@ -100,7 +104,7 @@ export function arazzoToSpec(
     const wf = byId.get(id);
     if (!wf) {
       return void problems.push(
-        from ? `workflow \`${from}\` depends on \`${id}\`, which isn't a workflow in this document.` : `no workflow has the \`workflowId\` \`${id}\`.`
+        from ? `workflow \`${from}\` depends on \`${id}\`, which isn't a workflow in this document.` : unknownWorkflow(id)
       );
     }
     state.set(id, "visiting");

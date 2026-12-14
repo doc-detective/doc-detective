@@ -110,12 +110,14 @@ export class DocDetectiveRun extends Base {
   // `workflow` attribute picks one workflow (and what it dependsOn), and the
   // workflow inputs become the form's fields.
   async #fromArazzo(doc: any, src: string | null) {
-    const { arazzoToSpec, arazzoNeedsDescriptions } = await import("../core/portable/arazzo.js");
+    const { arazzoToSpec, arazzoNeedsDescriptions, ArazzoTranslationError, unknownWorkflow } = await import("../core/portable/arazzo.js");
     const base = new URL(src ?? "", document.baseURI);
     const absolute = (url: string) => new URL(url, base).href;
     const workflowId = this.getAttribute("workflow") ?? undefined;
     // An unknown workflow fails translation before anything loads.
-    if (workflowId && !doc.workflows?.some((wf: any) => wf.workflowId === workflowId)) arazzoToSpec(doc, { workflowId });
+    if (workflowId && !doc.workflows?.some((wf: any) => wf.workflowId === workflowId)) {
+      throw new ArazzoTranslationError([unknownWorkflow(workflowId)]);
+    }
     let descriptions: Record<string, any> | undefined;
     if (arazzoNeedsDescriptions(doc)) {
       const { createBrowserHost } = await import("./browserHost.js");

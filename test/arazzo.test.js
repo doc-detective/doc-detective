@@ -5,7 +5,7 @@ import path from "node:path";
 import fs from "node:fs";
 import os from "node:os";
 import { fileURLToPath } from "node:url";
-import { arazzoToSpec, isArazzo, arazzoNeedsDescriptions } from "../dist/core/portable/arazzo.js";
+import { arazzoToSpec, isArazzo, arazzoNeedsDescriptions, ArazzoTranslationError, unknownWorkflow } from "../dist/core/portable/arazzo.js";
 import { validate } from "../dist/common/src/validate.js";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -310,6 +310,13 @@ describe("Arazzo translator", function () {
       /^Couldn't translate the Arazzo document:\n- workflow `w` step `n`: steps that run another workflow \(`workflowId` `x`\) aren't supported\.$/
     );
     unsupported(() => arazzoToSpec(doc([{ workflowId: "w", steps: [] }]), { workflowId: "nope" }), /no workflow has the `workflowId` `nope`\./);
+  });
+
+  it("shares the unknown-workflow message, so a caller's pre-flight check says what translation says", function () {
+    assert.throws(
+      () => arazzoToSpec(doc([{ workflowId: "w", steps: [] }]), { workflowId: "nope" }),
+      (err) => err.message === new ArazzoTranslationError([unknownWorkflow("nope")]).message
+    );
   });
 
   it("errors on constructs it can't map, listing every one", function () {
