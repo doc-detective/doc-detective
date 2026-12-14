@@ -148,14 +148,18 @@ first Run click. A page with a widget the reader never runs never downloads the 
 
 ### Confirmation
 
-- **Portability:** the core agent's import test fails if `src/core/portable/` imports a Node
-  built-in or a Node-only runner module.
+- **Portability:** [test/portable-browser-bundle.test.js](../test/portable-browser-bundle.test.js)
+  bundles `src/core/portable/` for the browser and fails on any Node built-in or unguarded
+  `process`/`Buffer` use. [test/widget-bundle.test.js](../test/widget-bundle.test.js) checks the
+  element entry's size budget and that the bundled `validate()` matches the Node build.
 - **Shared pipeline:** the full mocha suite and the `http` fixture group
   ([test/core-artifacts/http/](../test/core-artifacts/http/)) pass unchanged through the CLI. CI
   runs the group in the `general` fixture bundle through the Doc Detective GitHub Action.
-- **`runSpec` and the widget:** unit tests for `runSpec` (SKIPPED unsupported actions, SKIPPED after
-  FAIL, rollups, `variables` export, abort) and for the element (attributes, inputs, `status`,
-  write confirmation, lazy chunk).
+- **`runSpec` and the widget:** [test/portable-runSpec.test.js](../test/portable-runSpec.test.js)
+  covers SKIPPED unsupported actions, SKIPPED after FAIL, rollups, `variables` export, and abort.
+  [test/widget-browser-host.test.js](../test/widget-browser-host.test.js) covers the fetch transport's
+  axios parity, and [test/widget-helpers.test.js](../test/widget-helpers.test.js) covers input
+  detection, secret masking, and Copy as curl.
 - **Test server CORS:** [test/server-cors.test.js](../test/server-cors.test.js) checks the CORS and
   expose headers on `/api/*` and `/status/*`, the 204 preflight, and `/widget/`.
 - **End to end:** [test/core-artifacts/widget/widget.spec.json](../test/core-artifacts/widget/widget.spec.json)
