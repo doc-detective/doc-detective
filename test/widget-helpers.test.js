@@ -60,6 +60,15 @@ describe("widget helpers", function () {
     for (const name of ["BASE_URL", "USER_ID"]) assert.ok(!isSecretName(name), name);
   });
 
+  it("matches secret words whole, across case and separator styles", function () {
+    for (const name of ["API_KEY", "apiKey", "accessToken", "AUTH_HEADER", "Authorization", "clientSecret", "db_password", "APIKEY", "apitoken", "x-api-key", "BEARER"]) {
+      assert.ok(isSecretName(name), name);
+    }
+    for (const name of ["monkey", "keynote", "authority", "tokenize", "ORDER_ID", "BASE_URL", "author", "passenger"]) {
+      assert.ok(!isSecretName(name), name);
+    }
+  });
+
   it("masks secret values anywhere in a value, without changing the original", function () {
     const value = { headers: { Authorization: "Bearer s3cr3t" }, list: ["s3cr3t", 1], keep: "public" };
     assert.deepEqual(maskSecrets(value, ["s3cr3t", ""]), { headers: { Authorization: "Bearer ••••••" }, list: ["••••••", 1], keep: "public" });

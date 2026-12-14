@@ -34,7 +34,25 @@ export function collectVariables(spec: any): string[] {
   return [...found];
 }
 
-export const isSecretName = (name: string) => /key|token|secret|password|auth/i.test(name);
+const SECRET_WORDS = new Set([
+  "key", "apikey", "token", "secret", "password", "passwd", "pwd", "pass", "passphrase", "auth", "authorization",
+  "bearer", "credential", "credentials", "cookie", "session", "private", "signature",
+]);
+
+/**
+ * Whether a variable name looks like it holds a secret. The name splits into
+ * words on `_`, `-`, `.`, digits, and case changes (`APIKey` is `api`, `key`),
+ * and a whole word must match, so `monkey` and `authority` don't. A word that
+ * ends in a run-together secret word (`APIKEY`, `apitoken`) matches too.
+ * Fails safe: `marketKey` counts as secret, since `key` is a whole word.
+ */
+export const isSecretName = (name: string) =>
+  name
+    .replace(/([a-z])([A-Z])/g, "$1 $2")
+    .replace(/([A-Z]+)([A-Z][a-z])/g, "$1 $2")
+    .toLowerCase()
+    .split(/[^a-z]+/)
+    .some((word) => SECRET_WORDS.has(word) || /(?:apikey|secret|password|token)$/.test(word));
 
 const MASK = "••••••";
 
