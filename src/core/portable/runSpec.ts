@@ -44,8 +44,8 @@ type RunOptions = { host: Host; config?: any; signal?: AbortSignal; onEvent?(e: 
 
 // Variables and logs reach the shared helpers through the active host, so runs
 // take turns: two widgets on one page would otherwise read each other's
-// variables. ponytail: one run at a time per page; thread the host through
-// every helper if pages need runs in parallel.
+// variables. ponytail: one run at a time per page; give each run its own host,
+// threaded through every helper, if two widgets need to run concurrently.
 let queue: Promise<unknown> = Promise.resolve();
 
 // `config.allowUnsafeSteps: true` runs unsafe steps, as in the CLI. Without it

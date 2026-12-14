@@ -158,6 +158,7 @@ export class DocDetectiveRun extends Base {
       return input;
     });
     this.#button = el("button", { className: "dd-run", type: "submit", textContent: "Run" });
+    // The reader page's slug, kept stable in docs/fern/docs.yml (`/run-widget`).
     const about = el("a", {
       className: "dd-about",
       href: "https://docs.doc-detective.com/run-widget",

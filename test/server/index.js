@@ -77,6 +77,7 @@ function createServer(options = {}) {
   // 2), then 200 with the call count, then starts over. A run that retries
   // until it passes therefore passes on every run; use a fresh key per page
   // load so concurrent runs don't share a count.
+  // Unbounded on purpose: the test server is short-lived.
   const flowCalls = new Map();
   app.all("/api/flow/flaky/:key", (req, res) => {
     const fails = Number(req.query.fails ?? 2);
