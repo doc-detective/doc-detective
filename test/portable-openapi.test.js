@@ -65,4 +65,27 @@ describe("portable openapi", function () {
     await assert.rejects(portable.loadDescriptionFromUrl("http://x.test/a.yaml", async () => "a: [1"), /^Error: Couldn't read http:\/\/x\.test\/a\.yaml: it isn't valid YAML \(/);
     await assert.rejects(portable.loadDescriptionFromUrl("", async () => "{}"), { message: "Description is required." });
   });
+
+  describe("getOperation edge cases", function () {
+    const definitionWith = (responses) => ({ servers: [{ url: "https://api.test" }], paths: { "/x": { delete: { operationId: "op", responses } } } });
+
+    it("accepts a response with no content, and leaves its schema unset", async function () {
+      const operation = await portable.getOperation(definitionWith({ 204: { description: "Gone." } }), "op");
+      assert.equal(operation.method, "delete");
+      assert.equal(operation.schemas.response, undefined);
+    });
+
+    it("reads a schema with a property named hasOwnProperty", async function () {
+      const schema = { type: "object", properties: { hasOwnProperty: { type: "string", example: "x" } } };
+      const operation = await portable.getOperation(definitionWith({ 200: { description: "ok", content: { "application/json": { schema } } } }), "op");
+      assert.deepEqual(operation.example.response.body, { hasOwnProperty: "x" });
+    });
+
+    it("finds examples in a recursive schema without overflowing the stack", async function () {
+      const node = { type: "object", properties: { name: { type: "string", example: "root" } } };
+      node.properties.child = node;
+      const operation = await portable.getOperation(definitionWith({ 200: { description: "ok", content: { "application/json": { schema: node } } } }), "op");
+      assert.ok(operation);
+    });
+  });
 });

@@ -35,9 +35,14 @@ function getGenerator() {
  * description, then each remote `$ref`, which resolves against the URL of the
  * document it's in. The host's own network rules guard those reads.
  */
-async function loadDescriptionFromUrl(url: string, readText: (url: string) => Promise<string>) {
+async function loadDescriptionFromUrl(url: string, readText: (url: string) => Promise<string | { text: string; url: string }>) {
   if (!url) throw new Error("Description is required.");
-  const text = await readText(url);
+  // A reader may say where a redirect ended, so relative $refs resolve there.
+  const read = async (at: string) => {
+    const got = await readText(at);
+    return typeof got === "string" ? { text: got, url: at } : got;
+  };
+  const { text, url: base } = await read(url);
   const where = redactUrlForOutput(url);
   // As Node's loader: JSON first, then by the URL path's extension.
   const ext = new URL(url).pathname.split(".").pop()?.toLowerCase();
@@ -60,13 +65,13 @@ async function loadDescriptionFromUrl(url: string, readText: (url: string) => Pr
     throw new Error(`Couldn't read ${where}: it's empty or isn't a JSON or YAML object.`);
   }
   const { default: parser } = await import("@apidevtools/json-schema-ref-parser");
-  return parser.dereference(url, definition, {
+  return parser.dereference(base, definition, {
     resolve: {
       file: false,
       // The parser's own guard refuses private addresses; a browser page's
       // fetch is already bound by the browser's rules (CORS), so readText is
       // the only gate.
-      http: { safeUrlResolver: false, read: (file: { url: string }) => readText(file.url) },
+      http: { safeUrlResolver: false, read: async (file: { url: string }) => (await read(file.url)).text },
     },
   } as any);
 }
@@ -141,10 +146,9 @@ function getSchemas(definition: any = {}, responseCode: string = "") {
       throw new Error("No responses defined for the operation.");
     }
   }
-  schemas.response =
-    definition.responses[responseCode].content[
-      Object.keys(definition.responses[responseCode].content)[0]
-    ].schema;
+  // A response with no body (a 204, say) has no content, and so no schema.
+  const content = definition.responses[responseCode].content;
+  if (content) schemas.response = content[Object.keys(content)[0]].schema;
 
   return schemas;
 }
@@ -284,7 +288,8 @@ async function getExampleParameters(operation: any = {}, type: string = "", exam
 async function getExample(
   definition: any = {},
   exampleKey: string = "",
-  generateFromSchema: any = null
+  generateFromSchema: any = null,
+  ancestors: Set<object> = new Set()
 ): Promise<any> {
   // Debug
   // console.log({definition, exampleKey});
@@ -296,6 +301,9 @@ async function getExample(
   if (!definition) {
     throw new Error("Definition is required.");
   }
+  // A recursive schema is an object cycle: stop where it repeats.
+  if (ancestors.has(definition)) return null;
+  const path = new Set(ancestors).add(definition);
 
   // If there are no examples in the definition, generate example based on definition schema
   if (generateFromSchema == null) {
@@ -354,15 +362,16 @@ async function getExample(
     }
 
     if (schema.type === "object") {
-      example = await generateObjectExample(schema, exampleKey, generateFromSchema);
+      example = await generateObjectExample(schema, exampleKey, generateFromSchema, path);
     } else if (schema.type === "array") {
       example = await generateArrayExample(
         schema.items,
         exampleKey,
-        generateFromSchema
+        generateFromSchema,
+        path
       );
     } else {
-      example = await getExample(schema, exampleKey, generateFromSchema);
+      example = await getExample(schema, exampleKey, generateFromSchema, path);
     }
   }
 
@@ -380,14 +389,16 @@ async function getExample(
 async function generateObjectExample(
   schema: any = {},
   exampleKey: string = "",
-  generateFromSchema: any = null
+  generateFromSchema: any = null,
+  ancestors: Set<object> = new Set()
 ) {
   const example: any = {};
   for (const property in schema.properties) {
     const objectExample = await getExample(
       schema.properties[property],
       exampleKey,
-      generateFromSchema
+      generateFromSchema,
+      ancestors
     );
     if (objectExample != null) example[property] = objectExample;
   }
@@ -404,13 +415,14 @@ async function generateObjectExample(
 async function generateArrayExample(
   items: any = {},
   exampleKey: string = "",
-  generateFromSchema: any = null
+  generateFromSchema: any = null,
+  ancestors: Set<object> = new Set()
 ) {
   // Debug
   // console.log({ items, exampleKey });
 
   const example: any[] = [];
-  const itemExample = await getExample(items, exampleKey, generateFromSchema);
+  const itemExample = await getExample(items, exampleKey, generateFromSchema, ancestors);
   if (itemExample != null) example.push(itemExample);
 
   // Debug
@@ -427,11 +439,14 @@ async function generateArrayExample(
  */
 function checkForExamples(definition: any = {}, exampleKey: string = "") {
   const examples: any[] = [];
+  // A recursive schema dereferences to an object cycle: walk each object once.
+  const visited = new WeakSet<object>();
 
   function traverse(obj: any) {
-    if (typeof obj !== "object" || obj === null) return;
+    if (typeof obj !== "object" || obj === null || visited.has(obj)) return;
+    visited.add(obj);
 
-    if (obj.hasOwnProperty("example")) {
+    if (Object.hasOwn(obj, "example")) {
       examples.push(obj.example);
     }
     if (

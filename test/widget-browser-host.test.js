@@ -118,4 +118,17 @@ describe("widget browser host", function () {
       return true;
     });
   });
+
+  it("rejects a timeout while it reads the body with code ECONNABORTED", async function () {
+    const fetch = async () => ({
+      status: 200,
+      statusText: "OK",
+      headers: new Headers(),
+      text: () => Promise.reject(Object.assign(new Error("The operation timed out."), { name: "TimeoutError" })),
+    });
+    await assert.rejects(createBrowserHost({ fetch }).http({ url: "http://x/", timeout: 20 }), (err) => {
+      assert.equal(err.code, "ECONNABORTED");
+      return true;
+    });
+  });
 });

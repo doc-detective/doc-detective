@@ -56,6 +56,23 @@ describe("browser host openApi", function () {
     assert.deepEqual(operation.example.response.body, { n: 7 });
   });
 
+  it("resolves a redirected description's $refs against the URL it ended at", async function () {
+    const { fetch, calls } = filesFetch({
+      "https://docs.test/v2/api.json": description({ $ref: "./schemas.json#/W" }),
+      "https://docs.test/v2/schemas.json": JSON.stringify({ W: { type: "object", properties: { n: { type: "integer", example: 3 } } } }),
+    });
+    const redirecting = async (url, init) => {
+      if (String(url) !== "https://docs.test/alias/api.json") return fetch(url, init);
+      const res = await fetch("https://docs.test/v2/api.json", init);
+      Object.defineProperty(res, "url", { value: "https://docs.test/v2/api.json" });
+      return res;
+    };
+    const host = createBrowserHost({ fetch: redirecting, baseUrl: "https://docs.test/" });
+    const definition = await host.openApi.loadDescription("alias/api.json");
+    assert.equal(definition.paths["/w"].get.responses[200].content["application/json"].schema.properties.n.example, 3);
+    assert.ok(!calls.some((c) => c.url === "https://docs.test/alias/schemas.json"));
+  });
+
   it("says which description it couldn't read, and why", async function () {
     const host = createBrowserHost({ fetch: filesFetch({}).fetch, baseUrl: "https://docs.test/" });
     await assert.rejects(host.openApi.loadDescription("missing.json"), {

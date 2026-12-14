@@ -69,7 +69,8 @@ export function createBrowserHost({
       );
     }
     if (!res.ok) throw new Error(`Couldn't read ${redactUrlForOutput(url)}: the server returned ${`${res.status} ${res.statusText}`.trim()}.`);
-    return res.text();
+    // The URL it ended at, after any redirect: relative $refs resolve against it.
+    return { text: await res.text(), url: res.url || url };
   };
   return {
     name: "browser",
@@ -89,6 +90,7 @@ export function createBrowserHost({
         if (!Object.keys(headers).some((key) => key.toLowerCase() === "content-type")) headers["content-type"] = "application/json";
       }
       let res: Response;
+      let text: string;
       try {
         res = await fetch(withParams(req.url, req.params), {
           method,
@@ -97,6 +99,8 @@ export function createBrowserHost({
           credentials: "omit",
           signal: req.timeout ? AbortSignal.timeout(req.timeout) : undefined,
         });
+        // In the try: the timeout also covers reading the body.
+        text = await res.text();
       } catch (err: any) {
         if (err?.name === "TimeoutError" || err?.name === "AbortError")
           throw failure(`timeout of ${req.timeout}ms exceeded`, "ECONNABORTED");
@@ -105,7 +109,6 @@ export function createBrowserHost({
           "ERR_NETWORK"
         );
       }
-      const text = await res.text();
       let data: any = text;
       try {
         data = JSON.parse(text);
