@@ -258,13 +258,49 @@
           }
         },
         {
-          "wait": 2000
+          "description": "The widget asks before sending the write, and nothing has run yet.",
+          "find": {
+            "selector": "#w-writes-default[status=\"confirming\"]",
+            "timeout": 5000
+          }
         },
         {
-          "description": "No PASS without confirmation.",
+          "description": "No step ran without confirmation.",
           "runBrowserScript": {
-            "script": "const el = document.querySelector('#w-writes-default'); return String(el.getAttribute('status') !== 'PASS' && !el.shadowRoot.querySelector('.dd-step[data-result=\"PASS\"]'))",
+            "script": "const el = document.querySelector('#w-writes-default'); return String(!el.shadowRoot.querySelector('.dd-step[data-result=\"PASS\"]'))",
             "output": "/^true$/"
+          }
+        },
+        {
+          "description": "Cancel the write.",
+          "click": {
+            "selector": ">>>#w-writes-default button.dd-confirm-no"
+          }
+        },
+        {
+          "description": "A cancelled run goes back to idle.",
+          "find": {
+            "selector": "#w-writes-default[status=\"idle\"]",
+            "timeout": 5000
+          }
+        },
+        {
+          "description": "Start again and confirm this time.",
+          "click": {
+            "selector": ">>>#w-writes-default button.dd-run"
+          }
+        },
+        {
+          "click": {
+            "selector": ">>>#w-writes-default button.dd-confirm-yes",
+            "timeout": 5000
+          }
+        },
+        {
+          "description": "A confirmed write runs and passes.",
+          "find": {
+            "selector": "#w-writes-default[status=\"PASS\"]",
+            "timeout": 30000
           }
         }
       ]

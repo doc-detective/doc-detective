@@ -17,6 +17,8 @@ button.dd-run { background: var(--dd-accent, #0969da); color: var(--dd-accent-fg
 button:disabled { opacity: .6; cursor: progress; }
 :focus-visible { outline: 2px solid var(--dd-accent, #0969da); outline-offset: 2px; }
 .dd-bar { display: flex; gap: 12px; align-items: center; }
+.dd-confirm { margin: 8px 0; padding: 8px 12px; border: 1px solid var(--dd-warn, #9a6700); border-radius: 6px; }
+.dd-confirm p, .dd-confirm ul { margin: 0 0 8px; }
 .dd-status { margin: 0; color: var(--dd-muted, #59636e); }
 ol { list-style: none; padding: 0; margin: 8px 0 0; display: grid; gap: 6px; }
 .dd-step { border-left: 4px solid var(--dd-border, #d0d7de); padding: 4px 8px; }
@@ -175,13 +177,39 @@ export class DocDetectiveRun extends Base {
     return this.#running;
   }
 
+  // In-widget prompt, not window.confirm(): a native dialog blocks the page and
+  // breaks automation that drives the widget.
+  #confirmWrites(writes: Array<{ method: string; url: string }>): Promise<boolean> {
+    this.#button.disabled = true;
+    this.#setStatus("confirming", "Confirm to run.");
+    return new Promise((resolve) => {
+      const yes = el("button", { className: "dd-confirm-yes", type: "button", textContent: "Run it" });
+      const no = el("button", { className: "dd-confirm-no", type: "button", textContent: "Cancel" });
+      const box = el(
+        "div",
+        { className: "dd-confirm", role: "alertdialog", ariaLabel: "Confirm requests that change data" },
+        el("p", { textContent: "This test sends requests that can change data:" }),
+        el("ul", {}, ...writes.map((w) => el("li", { className: "dd-target", textContent: `${w.method} ${w.url}` }))),
+        el("div", { className: "dd-bar" }, yes, no),
+      );
+      const done = (ok: boolean) => {
+        box.remove();
+        this.#button.disabled = false;
+        resolve(ok);
+      };
+      yes.addEventListener("click", () => done(true));
+      no.addEventListener("click", () => done(false));
+      this.#button.closest("form")!.after(box);
+      yes.focus();
+    });
+  }
+
   async #run(): Promise<SpecReport> {
     await this.#loaded;
     if (!this.#spec) throw new Error(this.#status.textContent ?? "The test didn't load.");
     const writes = writeSteps(this.#spec);
     if (writes.length && this.getAttribute("confirm-writes") !== "false") {
-      const list = writes.map((w) => `${w.method} ${w.url}`).join("\n");
-      if (!confirm(`This test sends requests that can change data:\n\n${list}\n\nRun it?`)) {
+      if (!(await this.#confirmWrites(writes))) {
         this.#setStatus("idle", "Run cancelled.");
         throw new Error("Run cancelled.");
       }
