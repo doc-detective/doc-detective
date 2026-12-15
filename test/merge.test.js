@@ -112,6 +112,14 @@ describe("mergeShardResults", function () {
     assert.equal(merged.specs.length, 2);
   });
 
+  it("keeps `affected` when every shard selected alike, and leaves it out otherwise", function () {
+    const affected = (runSpecs) => ({ base: "main", specs: 0, runSpecs });
+    const empty = (index, extra) => ({ ...shard(index, 2, [], { runSpecs: 0 }), specs: [], ...extra });
+    assert.deepEqual(mergeShardResults([empty(1, { affected: affected(4) }), empty(2, { affected: affected(4) })]).affected, affected(4));
+    assert.equal(mergeShardResults([empty(1, { affected: affected(4) }), empty(2, { affected: affected(5) })]).affected, undefined);
+    assert.equal(mergeShardResults([empty(1, { affected: affected(4) }), empty(2, {})]).affected, undefined);
+  });
+
   it("rebases each shard's run-relative capture paths onto the merged run folder", function () {
     const reports = [shard(1, 2, ["a"], { runSpecs: 2 }), shard(2, 2, ["b"], { runSpecs: 2 })];
     reports[0].runDir = path.resolve("/out/runs/one");

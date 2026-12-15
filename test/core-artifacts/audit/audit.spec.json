@@ -453,6 +453,36 @@
       ]
     },
     {
+      "testId": "audit-citations-json",
+      "description": "A test that reaches your app from a page with no citation is listed in `citations.uncited`. A cited page and an outside site aren't.",
+      "steps": [
+        {
+          "runShell": {
+            "command": "node test/core-artifacts/audit/audit-check.cjs citations-json",
+            "workingDirectory": "../../..",
+            "exitCodes": [
+              0
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "testId": "audit-citations-text",
+      "description": "The text report counts uncited specs, lists them, and shows the manni command that fixes them.",
+      "steps": [
+        {
+          "runShell": {
+            "command": "node test/core-artifacts/audit/audit-check.cjs citations-text",
+            "workingDirectory": "../../..",
+            "exitCodes": [
+              0
+            ]
+          }
+        }
+      ]
+    },
+    {
       "testId": "audit-detect-steps-false",
       "description": "detectSteps false keeps the inventory but drops detected credit.",
       "steps": [

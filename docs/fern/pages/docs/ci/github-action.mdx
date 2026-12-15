@@ -493,6 +493,65 @@ These rules hold however you shard:
 - A shard that gets no specs, because the matrix has more shards than the run has specs, prints `Skipped: shard 4/4 got no specs, because the run has 3 specs for 4 shards.` and exits `0`. If the run has no specs at all, every shard exits `2`, so a wrong `--input` path still fails the build.
 - Each shard's results cover its slice only. They carry a `shard` object. `index` and `total` name the shard, `specs` counts the specs it ran, and `runSpecs` counts the whole run's. `specKeys` has a `<source>#<specId>` key for each spec it ran, where `<source>` is the spec file's path relative to the working directory. `specDigests` has a hash of each spec file's content. `runKey` hashes the whole run's keys and digests, so it's the same on every shard of one run. It doesn't cover your config. The counts, keys, and digests leave out `beforeAll` and `afterAll` specs. Merge the shards to get one result and one verdict for the whole run.
 
+## Run only the tests a pull request affects
+
+A pull request that edits one page doesn't need to re-run every spec. Add `--changed`, and Doc Detective runs only the specs the pull request's changes reach:
+
+```yaml title=".github/workflows/doc-detective.yml"
+on: pull_request
+jobs:
+  doc-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0  # --changed needs the base branch to compare against.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npx doc-detective@latest --changed
+```
+
+With no value, `--changed` compares against the pull request's target branch. Outside a pull request, it compares against your remote's default branch, so you can run the same command locally before you push. Files you haven't committed count as changes too. If your clone doesn't know the remote's default branch (`origin/HEAD` is unset), only uncommitted changes count: run `git remote set-head origin --auto` to set it, or name the base. To compare against something else, name it, as in `--changed origin/release`. `--related` with no value does the same as `--changed`.
+
+A change reaches a spec through any of these:
+
+- The spec file, or the page that holds its inline tests.
+- A file the spec reads, such as a test's `before` or `after` file or a `loadVariables` file.
+- An OpenAPI description, or a local file its `$ref`s lead to.
+- A reference image for a screenshot or an `elementImage`, a file a `mockRequest` step serves, or a file the spec pulls steps from with `includeSteps`.
+- A file a `loadState` or `loadCookie` step loads, a `matrix` source file, or a file a `checkFile` step checks, including any file its glob matches.
+- A file an `upload` step sends, or the app a `startSurface` step opens or installs.
+- Output that a step saved earlier and compares against: the `path` of a `runShell`, `runCode`, `httpRequest`, or `runBrowserScript` step, or a recording's checkpoint baselines.
+- A local page a `goTo` step opens with a `file://` URL, or a file that `requires` names.
+- Source code that its page cites, through a [manni citation](https://hawkeyexl.github.io/manni/). When a change touches the cited lines, every spec on the citing page runs. Citations can live in the page's frontmatter or in a sidecar manifest that `manni.config.yaml` declares. A citation with no `lines` matches any change to its file. See [Link tests to the code they cover](/docs/ci/citations) for what to cite, and how to find tests that need a citation.
+
+Doc Detective can't see files that only a command names, such as the script in `runShell: "bash scripts/setup.sh"`. Cite those files from the page.
+
+A spec whose page cites nothing runs on every change, because nothing says the change can't reach it. When a spec tests several pages, every one of them needs a citation. `--changed` skips only specs with citations, so it gets faster as your pages gain them. A spec file without a page [takes its citations from a manni manifest](/docs/ci/citations#cite-code-from-a-spec-file).
+
+Some changes run every spec instead, with a line that says why:
+
+- The config file changed, or the project `.env` file the CLI loads.
+- The change reached a `beforeAll` or `afterAll` spec.
+- An OpenAPI description that couldn't load changed, or a file it refers to did. Deleting one counts.
+- The base isn't in the clone, such as a shallow checkout without `fetch-depth: 0`, or the folder isn't a git repository. You get a warning that names the fix.
+- [manni](https://hawkeyexl.github.io/manni/), which reads the citations, can't install or finds a mistake in your citation config. You get a warning with the reason.
+
+Doc Detective can't match a citation with an encrypted source path or a source in another repository. That page's specs always run, with a warning.
+
+When the change reaches no spec, nothing runs, not even `beforeAll` or `afterAll`. The run prints `Skipped: no specs are affected by 3 changed files since origin/main.` and exits `0`. A ref you name that doesn't exist exits `2`.
+
+To pass the changed files yourself, such as from another tool or a system without git, list them: `--related src/routes/users.ts,docs/install.md`. A list combines with `--changed`.
+
+The results carry an `affected` object. It has the `base`, the `changedFiles`, and the `relatedFiles`. It also says how many `specs` the change selected out of `runSpecs`. When something made every spec run, such as a config change, `all` says what. `--dry-run` shows the selection without running it. Doc Detective selects specs before it [splits a run into shards](#split-a-run-across-machines), so the shards split only the affected specs. Each shard reports the full selected count.
+
+<Warning>
+`--changed` only sees links that a file reference or a citation records. Once a page has a citation, `--changed` can skip its tests when other code they depend on changes. A change to code that only a `beforeAll` or `afterAll` spec depends on runs nothing, unless that spec reads the file or cites it. Keep a full run on your default branch, and use `--changed` as the fast check on pull requests.
+</Warning>
+
+You can also set these in config, as `"changed": true`, `"changed": "origin/main"`, or `"related": ["src/a.ts"]`. The flags override them.
+
 ## Tests are code
 
 Running Doc Detective on a repository runs that repository's tests, the same way `npm test` runs its test suite. Tests can run shell commands, run code, and send HTTP requests. That's true of inline tests in your docs and of standalone spec files alike. Anyone who can change your tests can change what your workflow runs.

@@ -225,12 +225,19 @@ export function mergeShardResults(reports: any[], { paths, warn, runDir }: Merge
   );
   if (comparison) specs = unfixFailed(specs, comparison.summary);
 
+  // Every shard makes the same selection (ADR 01295). It tells a run whose
+  // change affected nothing from one with no specs, so the merge exits as the
+  // shards did.
+  const { affected } = ordered[0];
+  const alike = ordered.every((report) => report.affected?.specs === affected?.specs && report.affected?.runSpecs === affected?.runSpecs);
+
   const durations = ordered.map((report) => report.durationMs).filter(isCount);
   return {
     startedAt: ordered.map((report) => report.startedAt).filter(Boolean).sort()[0],
     environment: ordered[0].environment,
     shards: { total, merged: ordered.map((report) => report.shard.index), runSpecs: seen.size },
     summary,
+    ...(affected && alike && { affected }),
     ...(comparison && { comparison }),
     specs,
     ...(durations.length > 0 && { durationMs: Math.max(...durations) }),

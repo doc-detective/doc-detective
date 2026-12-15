@@ -279,6 +279,8 @@ async function fetchOpenApiDocuments({ config, documentArray }: { config: any; d
           "error",
           `Failed to load OpenAPI definition from ${definition.descriptionPath}: ${error.message}`
         );
+        // Affected selection still needs the path (ADR 01295).
+        (config._failedDescriptions ??= []).push(definition.descriptionPath);
         continue;
       }
       const existingDefinitionIndex = openApiDocuments.findIndex(
