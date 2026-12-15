@@ -703,6 +703,28 @@ describe("inspect session", function () {
       assert.equal(fs.readFileSync(out, "utf8"), "theirs");
     });
 
+    it("never saves over an opened Arazzo document, and gives each step its test's index (ADR 01293)", async function () {
+      opening(); // Sets `input`, a file that exists.
+      fs.writeFileSync(input, "arazzo");
+      session = createInspectSession({ engine, output: input, opened: { spec: SPEC(), format: "json", path: input, arazzo: true, test: 1 } });
+      assert.equal(await fail({ op: "save" }), `Couldn't save the recording: \`${input}\` already exists. Choose another file with \`--output\`.`);
+      assert.equal(fs.readFileSync(input, "utf8"), "arazzo");
+
+      const { run } = engine;
+      const indexes = [];
+      engine.run = async (step, test) => (indexes.push(test), run(step));
+      try {
+        await ok({ op: "do", step: { wait: 1 } });
+        await ok({ op: "seek", index: 0 });
+        await ok({ op: "step" });
+        // The Recorder window names the test it shows.
+        await ok({ op: "do", step: { wait: 1 }, test: 2, add: false });
+        assert.deepEqual(indexes, [1, 1, 2]);
+      } finally {
+        engine.run = run;
+      }
+    });
+
     it("counts every step as new without --input", async function () {
       await session.open("http://a/");
       await ok({ op: "do", step: { wait: 1 } });

@@ -178,9 +178,10 @@ describe("recorder editor server", function () {
     assert.equal((await (await api("/api/state")).json()).run, false);
     assert.equal((await api("/api/run", { body: { step: { find: "Go" } } })).status, 404);
     const ran = [];
+    let given;
     const server = await startEditorServer({
       output: "/work/recording.spec.json",
-      run: async (step, options) => (ran.push(options?.tryIt ? { ...step, tryIt: true } : step), step.find === "Go" ? { ok: true } : { ok: false, message: "Couldn't run the step. Couldn't find element `Nope`." }),
+      run: async (step, options) => ((given = options), ran.push(options?.tryIt ? { ...step, tryIt: true } : step), step.find === "Go" ? { ok: true } : { ok: false, message: "Couldn't run the step. Couldn't find element `Nope`." }),
     });
     try {
       const call = (p, body) =>
@@ -194,7 +195,10 @@ describe("recorder editor server", function () {
       assert.deepEqual(await call("/api/run", { step: { find: "Nope" } }), { ok: false, message: "Couldn't run the step. Couldn't find element `Nope`." });
       // Try it says so, since its step isn't in the test.
       assert.deepEqual(await call("/api/run", { step: { find: "Go" }, tryIt: true }), { ok: true });
-      assert.deepEqual(ran, [{ find: "Go" }, { find: "Nope" }, { find: "Go", tryIt: true }]);
+      // And which test the window shows, for the test's own `openApi` (ADR 01293).
+      await call("/api/run", { step: { find: "Go" }, test: 1 });
+      assert.deepEqual(given, { test: 1 });
+      assert.deepEqual(ran, [{ find: "Go" }, { find: "Nope" }, { find: "Go", tryIt: true }, { find: "Go" }]);
     } finally {
       await server.close();
     }

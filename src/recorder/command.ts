@@ -119,10 +119,11 @@ Examples (lines starting with < are requests):
   < {"id":4,"op":"save"}`;
 
 // The command's options, with global flags written before `inspect` too.
-// With `--input` and no `--output`, saving overwrites the opened file (ADR 01284).
+// With `--input` and no `--output`, `output` is undefined: the opened file decides it (ADRs 01284, 01293).
+export const DEFAULT_OUTPUT = "recording.spec.json";
 export function recordArgv(url: string | undefined, command: Command): RecordArgv {
   const argv = { ...(cliArgv(command) as any), url };
-  if (argv.input && command.getOptionValueSource("output") === "default") argv.output = argv.input;
+  if (argv.input && command.getOptionValueSource("output") === "default") delete argv.output;
   return argv;
 }
 
@@ -149,13 +150,13 @@ export function buildInspectCommand(): Command {
     )
     .option("--device <name>", "Android emulator or iOS simulator to use, as `startSurface`'s `device.name`. Needs `--app`.")
     .addOption(platformOption())
-    .option("-i, --input <file>", "Spec file to open (.json, .yaml, or .yml). Nothing runs until asked.")
-    .option("-t, --test <testId>", "Test in the `--input` spec to open. Needs `--input`.")
+    .option("-i, --input <file>", "Spec file or Arazzo document to open (.json, .yaml, or .yml). Nothing runs until asked.")
+    .option("-t, --test <testId>", "Test in the `--input` spec to open, by `testId`, or by `workflowId` in an Arazzo document. Needs `--input`.")
     .addOption(
       new Option(
         "-o, --output <file>",
-        "File to save the spec to. With `--input`, defaults to the `--input` file. Any other file must not exist yet."
-      ).default("recording.spec.json")
+        "File to save the spec to. With `--input`, defaults to the `--input` file, unless that's an Arazzo document. Any other file must not exist yet."
+      ).default(DEFAULT_OUTPUT)
     )
     .option("-y, --yes", "Save every recorded step without the review checklist.", false)
     .option("--replay", "Run the saved spec right after recording.", false)

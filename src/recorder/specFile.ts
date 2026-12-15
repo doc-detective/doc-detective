@@ -1,10 +1,14 @@
-// Opening and saving a spec for `inspect --input` (ADR 01284). Errors carry the
+// Opening and saving a spec for `inspect --input` (ADR 01284). An Arazzo document
+// opens as the spec it translates to (ADR 01293). Errors carry the
 // exit code the command returns: 2 for a usage problem, 1 for a file problem.
 import fs from "node:fs";
 import path from "node:path";
 import YAML from "yaml";
 import { validate } from "../common/src/validate.js";
 import { toEditorErrors } from "../common/src/editor/model.js";
+import { nodeHost } from "../core/nodeHost.js";
+import { isArazzo, ArazzoTranslationError } from "../core/portable/arazzo.js";
+import { loadSpec, applyInputDefaults } from "../core/portable/loadSpec.js";
 
 export type SpecFormat = "json" | "yaml";
 
@@ -13,6 +17,10 @@ export interface OpenedSpec {
   format: SpecFormat;
   /** The file's absolute path. */
   path: string;
+  /** The file is an Arazzo document, and `spec` its translation. */
+  arazzo?: boolean;
+  /** An Arazzo document's spec: the folder its relative paths resolve from, which is the saved file's. */
+  base?: string;
 }
 
 export interface TestChoice {
@@ -30,8 +38,11 @@ export function formatOf(file: string): SpecFormat | null {
   return ext === ".json" ? "json" : ext === ".yaml" || ext === ".yml" ? "yaml" : null;
 }
 
-/** Reads and validates a spec file. The spec comes back as written, without defaults added. */
-export function readSpecFile(file: string): OpenedSpec {
+/**
+ * Reads and validates a spec file. The spec comes back as written, without defaults added.
+ * An Arazzo document comes back translated, with its input defaults set in the environment.
+ */
+export async function readSpecFile(file: string): Promise<OpenedSpec> {
   const abs = path.resolve(file);
   const opening = `Couldn't open \`${abs}\``;
   const format = formatOf(abs);
@@ -44,13 +55,57 @@ export function readSpecFile(file: string): OpenedSpec {
   } catch {
     throw problem(`${opening}: it isn't valid ${format === "json" ? "JSON" : "YAML"}.`, 1);
   }
+  const base = path.dirname(abs);
+  const arazzo = isArazzo(spec);
+  let inputs: Awaited<ReturnType<typeof loadSpec>>["inputs"];
+  try {
+    ({ spec, inputs } = await loadSpec(spec, {
+      host: nodeHost,
+      locate: (url) => (/^https?:\/\//i.test(url) ? url : path.resolve(base, url)),
+    }));
+  } catch (error: any) {
+    const why =
+      error instanceof ArazzoTranslationError
+        ? `couldn't translate the Arazzo document: ${error.unsupported.join(" ")}`
+        : String(error?.message ?? error).replace(/^C(?=ouldn't )/, "c").replace(/\.?$/, ".");
+    throw problem(`${opening}: ${why}`, 1);
+  }
   const checked = validate({ schemaKey: "spec_v3", object: structuredClone(spec ?? {}), structuredErrors: true } as any) as any;
   if (!checked.valid) {
     const [first] = toEditorErrors(checked.errorObjects || []);
     const why = first ? first.message.replace(/\.?$/, ".") : "It doesn't match the spec schema.";
     throw problem(`${opening}: it isn't a valid spec. ${why}`, 1);
   }
-  return { spec, format, path: abs };
+  applyInputDefaults(inputs, process.env);
+  return { spec, format, path: abs, ...(arazzo ? { arazzo } : {}) };
+}
+
+/** Whether saving to `output` replaces the opened file. Never for an Arazzo document: the spec would replace it. */
+export const savesOver = (opened: OpenedSpec | undefined, output: string) =>
+  !!opened && !opened.arazzo && path.resolve(output) === opened.path;
+
+/**
+ * Readies an opened Arazzo document to save to `output` (ADR 01293): refuses the document
+ * itself, and rewrites relative `descriptionPath`s to resolve from the saved file's folder.
+ */
+export function saveArazzoTo(opened: OpenedSpec, output: string): void {
+  const abs = path.resolve(output);
+  // The file itself, however it's spelled: another case, or through a link.
+  const key = (file: string) => {
+    const real = fs.existsSync(file) ? fs.realpathSync.native(file) : file;
+    return process.platform === "win32" ? real.toLowerCase() : real;
+  };
+  if (key(abs) === key(opened.path)) {
+    throw problem(`Couldn't save to \`${opened.path}\`: it's the Arazzo document \`--input\` opened. Choose another file with \`--output\`.`, 2);
+  }
+  const folder = path.dirname(abs);
+  const from = path.dirname(opened.path);
+  for (const entry of opened.spec.openApi ?? []) {
+    if (/^https?:\/\//i.test(entry.descriptionPath) || path.isAbsolute(entry.descriptionPath)) continue;
+    // On another Windows drive, there's no relative path: this is the absolute one.
+    entry.descriptionPath = path.relative(folder, path.resolve(from, entry.descriptionPath)).replaceAll("\\", "/");
+  }
+  opened.base = folder;
 }
 
 /** Each test, named by its `testId`, or "Test N" when it has none. */

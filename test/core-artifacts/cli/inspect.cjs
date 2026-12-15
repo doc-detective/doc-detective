@@ -24,6 +24,8 @@ const READY = { event: "ready", tests: [{ steps: 1 }], test: "Test 1" };
 fs.rmSync(dir, { recursive: true, force: true });
 fs.mkdirSync(dir, { recursive: true });
 
+// A CLI that dies leaves a request unanswered, and Node then exits on its own: that's a failure.
+process.exitCode = 1;
 let failed = false;
 const check = (ok, what) => {
   console.log(`${ok ? "ok" : "FAIL"}: ${what}`);
@@ -332,6 +334,67 @@ const cases = {
     }
   },
 
+  // An Arazzo document opens as the spec it translates to (ADR 01293): `--test` takes a
+  // workflowId, `openApi` steps resolve, and the document never changes.
+  async arazzo() {
+    const { file, text } = writeArazzo();
+    const out = path.join(dir, "specs", "orders.spec.json");
+    const s = inspect("--input", file, "--test", "create-order", "--stdio", "-o", out);
+    const ready = await s.next();
+    check(
+      ready?.test === "create-order" && same(ready.tests.map((t) => t.testId), ["create-order", "order-lifecycle", "missing-order"]),
+      "ready lists a test for each workflow, and --test chose one"
+    );
+    const run = await s.ask({ op: "run" });
+    check(
+      run?.result?.status === "done" && same(run.result.ran.map((r) => r.status), ["PASS", "PASS"]),
+      "run runs the workflow against the echo server, with its input defaults"
+    );
+    const saved = await s.ask({ op: "save" });
+    check(same(saved?.result, { output: out, steps: 4, added: 0, variables: [] }), "save writes every workflow to the new file");
+    check((await s.end()).status === 0, "exit code 0");
+    const spec = JSON.parse(fs.readFileSync(out, "utf8"));
+    check(spec.openApi[0].descriptionPath === "../arazzo-orders.openapi.json", "the description's path resolves from the saved file's folder");
+    check(fs.readFileSync(file, "utf8") === text, "the Arazzo document is unchanged");
+    // A saved spec reads the inputs from the environment.
+    Object.assign(process.env, { orderId: "ord-42", item: "widget" });
+    replays(out);
+  },
+  // With no `--output`, an Arazzo document saves to the command's own default.
+  async arazzoDefaultOutput() {
+    const { file, text } = writeArazzo();
+    const s = inspect("--input", file, "--stdio");
+    check((await s.next())?.test === null, "ready chooses none of the workflows");
+    check((await s.ask({ op: "save" }))?.result?.output === output, "save writes recording.spec.json");
+    check((await s.end()).status === 0, "exit code 0");
+    check(fs.readFileSync(file, "utf8") === text, "the Arazzo document is unchanged");
+  },
+  // The document as its own `--output`, and one that can't translate, before any session starts.
+  arazzoUsage() {
+    const { file, text } = writeArazzo();
+    const nested = writeSpec(
+      "nested.arazzo.yaml",
+      "arazzo: 1.0.0\nworkflows:\n  - workflowId: a\n    steps:\n      - stepId: go\n        workflowId: b\n      - stepId: wait\n        operationId: x\n        successCriteria:\n          - condition: $url == 'x'\n"
+    );
+    const own = `Couldn't save to \`${file}\`: it's the Arazzo document \`--input\` opened. Choose another file with \`--output\`.`;
+    for (const [args, code, line] of [
+      [["--input", file, "--output", file, "--stdio"], 2, own],
+      [["--input", file, "--output", path.basename(file)], 2, own],
+      [
+        ["--input", nested, "--stdio"],
+        1,
+        `Couldn't open \`${nested}\`: couldn't translate the Arazzo document: workflow \`a\` step \`go\`: steps that run another workflow (\`workflowId\` \`b\`) aren't supported. workflow \`a\` step \`wait\`: the runtime expression \`$url\` isn't supported here.`,
+      ],
+    ]) {
+      const run = spawnSync(process.execPath, [bin, "inspect", ...args], { input: "", encoding: "utf8", timeout: 120000, cwd: dir });
+      console.log(run.stdout, run.stderr);
+      check(run.status === code, `${args.join(" ")}: exit code ${code} (got ${run.status})`);
+      check(run.stdout === "", `${args.join(" ")}: nothing on stdout`);
+      check(run.stderr.trim() === line, `${args.join(" ")}: says why on stderr`);
+    }
+    check(fs.readFileSync(file, "utf8") === text, "the Arazzo document is unchanged");
+  },
+
   // Tabs (ADR 01289): `tabs` lists the tab a link opens, `tab` reads it, and a
   // selector that matches no tab, or no selector, says why.
   async tabs() {
@@ -441,6 +504,13 @@ const writeSpec = (file, text) => {
   const abs = path.join(dir, file);
   fs.writeFileSync(abs, text);
   return abs;
+};
+// The http bundle's Arazzo document and its OpenAPI description, copied into the case's folder.
+const writeArazzo = () => {
+  const http = path.join(root, "test", "core-artifacts", "http");
+  fs.copyFileSync(path.join(http, "arazzo-orders.openapi.json"), path.join(dir, "arazzo-orders.openapi.json"));
+  const text = fs.readFileSync(path.join(http, "arazzo-orders.arazzo.yaml"), "utf8");
+  return { file: writeSpec("arazzo-orders.arazzo.yaml", text), text };
 };
 // The steps the save keeps: the new `find` lands before the step that was next.
 const checkSaved = (saved, file) => {

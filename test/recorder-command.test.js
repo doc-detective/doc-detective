@@ -1395,7 +1395,7 @@ describe("inspect command", function () {
       assert.equal(options.find((o) => o.long === "--test").short, "-t");
     });
 
-    it("defaults --output to the --input file, and keeps an explicit --output", async function () {
+    it("leaves --output to the --input file, and keeps an explicit --output", async function () {
       const { buildProgram } = await import("../dist/cliProgram.js");
       const { recordArgv } = await import("../dist/recorder/command.js");
       const parse = async (args) => {
@@ -1405,7 +1405,7 @@ describe("inspect command", function () {
         await program.parseAsync(["node", "x", "inspect", ...args]);
         return argv;
       };
-      assert.equal((await parse(["--input", "a.spec.yaml", "--stdio"])).output, "a.spec.yaml");
+      assert.equal((await parse(["--input", "a.spec.yaml", "--stdio"])).output, undefined);
       assert.equal((await parse(["-i", "a.spec.yaml", "-t", "cart", "-o", "b.json", "--stdio"])).output, "b.json");
       assert.equal((await parse(["-i", "a.spec.yaml", "-o", "recording.spec.json", "--stdio"])).output, "recording.spec.json");
       assert.equal((await parse(["--stdio"])).output, "recording.spec.json");
@@ -1437,6 +1437,58 @@ describe("inspect command", function () {
         assert.equal(started, false);
         assert.equal(d.state.opts, null, "no browser");
       });
+
+    describe("with an Arazzo document (ADR 01293)", function () {
+      const ARAZZO = JSON.stringify({
+        arazzo: "1.0.0",
+        sourceDescriptions: [{ name: "api", url: "./api.json" }],
+        workflows: [{ workflowId: "list", steps: [{ stepId: "all", operationId: "listUsers" }] }],
+      });
+      let cwd;
+      beforeEach(() => {
+        cwd = process.cwd();
+        dir = fs.realpathSync(dir); // macOS temp folders sit behind a link.
+        process.chdir(dir);
+      });
+      afterEach(() => process.chdir(cwd));
+      const hand = async (args) => {
+        let handed;
+        const d = deps(fakeRunner([]), { runStdio: async (a) => ((handed = a), 0) });
+        const code = await runRecording({ stdio: true, ...args }, d);
+        return { code, handed, err: d.state.err };
+      };
+
+      it("saves to the command's default, or to another file, and refuses the document itself", async function () {
+        const input = write("a.arazzo.json", ARAZZO);
+        const plain = await hand({ input, test: "list" });
+        assert.equal(plain.code, 0, plain.err);
+        assert.equal(plain.handed.output, "recording.spec.json");
+        assert.equal(plain.handed.opened.test, 0);
+        assert.equal(plain.handed.opened.spec.openApi[0].descriptionPath, "api.json");
+
+        const other = await hand({ input, output: path.join("out", "b.spec.json") });
+        assert.equal(other.handed.output, path.join("out", "b.spec.json"));
+        assert.equal(other.handed.opened.spec.openApi[0].descriptionPath, "../api.json");
+
+        for (const stdio of [true, false]) {
+          const same = await hand({ input, output: "a.arazzo.json", stdio });
+          assert.equal(same.code, 2);
+          assert.equal(same.err, `Couldn't save to \`${input}\`: it's the Arazzo document \`--input\` opened. Choose another file with \`--output\`.\n`);
+          assert.equal(same.handed, undefined);
+        }
+        assert.equal(fs.readFileSync(input, "utf8"), ARAZZO);
+      });
+
+      it("never overwrites a file that exists, in the window or the terminal", async function () {
+        const input = write("a.arazzo.json", ARAZZO);
+        const taken = write("recording.spec.json", "keep");
+        const d = deps(fakeRunner([]));
+        assert.equal(await runRecording({ input, yes: true }, d), 2);
+        assert.equal(d.state.err, `Couldn't save the recording: \`${taken}\` already exists. Choose another file with \`--output\`.\n`);
+        assert.equal(d.state.opts, null, "no browser");
+        assert.equal(fs.readFileSync(taken, "utf8"), "keep");
+      });
+    });
 
     it("hands --stdio the opened spec and the chosen test, with --input allowed", async function () {
       const input = write("docs.spec.yaml", "tests:\n  - testId: login\n    steps:\n      - goTo: http://a/\n  - testId: cart\n    steps:\n      - wait: 1\n");
@@ -1484,6 +1536,23 @@ describe("inspect command", function () {
         });
         return d;
       };
+
+      it("runs an opened spec's `openApi` step with the spec's definitions (ADR 01293)", async function () {
+        write("api.json", JSON.stringify({ openapi: "3.0.3", info: { title: "api" }, paths: {} }));
+        const step = { httpRequest: { openApi: { name: "api", operationId: "getUser" } } };
+        const input = write("api.spec.json", JSON.stringify({ openApi: [{ name: "api", descriptionPath: "./api.json" }], tests: [{ steps: [step] }] }));
+        const { runner, ran } = afterRuns([EVENTS[1]], 1);
+        const d = terminal(runner, ran);
+        const { getRunner } = d;
+        let given;
+        d.getRunner = async (o) => {
+          const made = await getRunner(o);
+          return { ...made, runStep: async (args) => ((given = args.options.openApiDefinitions), made.runStep(args)) };
+        };
+        assert.equal(await runRecording({ input, yes: true }, d), 0, d.state.err);
+        assert.deepEqual(given.map((g) => [g.name, g.definition.info.title]), [["api", "api"]]);
+        assert.equal(JSON.parse(fs.readFileSync(input, "utf8")).openApi[0].descriptionPath, "./api.json", "with no --output, it saves over the spec, as written");
+      });
 
       it("opens Chrome on a blank page, runs the test to the end, then records new steps at the end", async function () {
         const input = write("checkout.spec.json", JSON.stringify(CHECKOUT));

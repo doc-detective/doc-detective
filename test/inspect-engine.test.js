@@ -1,6 +1,9 @@
 // The inspector's engine: starts surfaces and runs steps through the runner's
 // own runStep, with fakes for Chrome, Appium, and the app driver (ADR 01271).
 import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 
 let createEngine, openSession;
 
@@ -285,6 +288,39 @@ describe("inspect engine", function () {
     // A read error on a tab that's still open isn't swallowed.
     runner.getUrl = async () => { throw new Error("driver went away"); };
     await assert.rejects(engine.tabs("chrome"), /driver went away/);
+  });
+
+  it("gives an `openApi` step the definitions from the config, the spec, and its test, as `run` does (ADR 01293)", async function () {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "dd-engine-openapi-"));
+    const previous = process.env.DOC_DETECTIVE_CONFIG;
+    const api = (name) => {
+      fs.writeFileSync(path.join(dir, `${name}.json`), JSON.stringify({ openapi: "3.0.3", info: { title: name }, paths: {} }));
+      return { name, descriptionPath: `./${name}.json` };
+    };
+    try {
+      process.env.DOC_DETECTIVE_CONFIG = JSON.stringify({ integrations: { openApi: [{ ...api("config"), descriptionPath: path.join(dir, "config.json") }] } });
+      const step = { httpRequest: { openApi: { operationId: "getUser" } } };
+      const spec = { openApi: [api("spec")], tests: [{ steps: [step] }, { openApi: [api("test")], steps: [step] }] };
+      const { deps, calls } = fakeCore();
+      const engine = await createEngine({ headless: true, opened: { spec, format: "json", path: path.join(dir, "a.spec.json") } }, deps);
+      const names = () => calls.runStep.at(-1).options.openApiDefinitions.map((d) => d.definition.info.title);
+      assert.equal((await engine.run(step, 0)).status, "PASS");
+      assert.deepEqual([...new Set(names())].sort(), ["config", "spec"]);
+      await engine.run(step, 1);
+      assert.deepEqual([...new Set(names())].sort(), ["config", "spec", "test"]);
+      // A step's own relative path resolves from the spec's folder too.
+      await engine.run({ httpRequest: { openApi: { operationId: "getUser", descriptionPath: "./spec.json" } } }, 0);
+      assert.equal(calls.runStep.at(-1).step.httpRequest.openApi.descriptionPath, path.join(dir, "spec.json"));
+      assert.equal(spec.openApi[0].descriptionPath, "./spec.json", "the opened spec is unchanged");
+      // With no opened spec, the config's definitions still resolve.
+      const blank = await createEngine({ headless: true }, deps);
+      await blank.run(step, 0);
+      assert.deepEqual([...new Set(names())], ["config"]);
+    } finally {
+      if (previous === undefined) delete process.env.DOC_DETECTIVE_CONFIG;
+      else process.env.DOC_DETECTIVE_CONFIG = previous;
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
   });
 
   it("runs a step and turns a thrown error into a FAIL", async function () {

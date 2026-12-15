@@ -7,6 +7,7 @@ import type { Readable, Writable } from "node:stream";
 import type { InspectEngine } from "./engine.js";
 import { createInspectSession, existsMessage, type OpenedTest } from "./session.js";
 import { runStdio } from "./stdio.js";
+import { savesOver, type OpenedSpec } from "../specFile.js";
 import { diag } from "../../cliOutput.js";
 
 export interface InspectArgv {
@@ -21,7 +22,7 @@ export interface InspectArgv {
 }
 
 interface InspectDeps {
-  createEngine: (options: { headless: boolean; config?: any }) => Promise<InspectEngine>;
+  createEngine: (options: { headless: boolean; config?: any; opened?: OpenedSpec }) => Promise<InspectEngine>;
   stdin: Readable;
   stdout: Writable;
   // Where stray stdout writes go while `--stdio` owns stdout.
@@ -47,7 +48,7 @@ function appSurface({ app, platform, device }: InspectArgv): any {
 
 export async function runInspect(args: InspectArgv, deps: InspectDeps = defaultDeps()): Promise<number> {
   const output = path.resolve(args.output);
-  if (fs.existsSync(output) && output !== args.opened?.path) {
+  if (fs.existsSync(output) && !savesOver(args.opened, output)) {
     deps.diag(existsMessage(output));
     return 2;
   }
@@ -64,6 +65,7 @@ export async function runInspect(args: InspectArgv, deps: InspectDeps = defaultD
   try {
     const engine = await deps.createEngine({
       headless: true,
+      ...(args.opened ? { opened: args.opened } : {}),
       ...(args.quiet ? { config: { logLevel: "error" } } : {}),
     });
     const session = createInspectSession({ engine, output, opened: args.opened });

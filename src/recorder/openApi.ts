@@ -1,0 +1,44 @@
+// The OpenAPI definitions an inspected step's `openApi` reads (ADR 01293): the
+// ones `run` gives it, from the config, the opened spec, and the step's test.
+import path from "node:path";
+import type { OpenedSpec } from "./specFile.js";
+
+export type StepOpenApi = (step: any, test?: number | null) => Promise<{ step: any; openApiDefinitions?: any[] }>;
+
+/**
+ * Returns a function that takes a step, and the index of its test in `opened`,
+ * and gives the step's definitions. A step's own relative `descriptionPath`
+ * comes back resolved. The config and the descriptions load on the first step
+ * that needs them, and once.
+ */
+export function stepOpenApi(opened?: OpenedSpec): StepOpenApi {
+  const cache = new Map<string, Promise<any>>();
+  let settings: Promise<any> | undefined;
+  return async (step, test) => {
+    const openApi = step?.httpRequest?.openApi;
+    if (!openApi) return { step };
+    const [{ discoverConfigPath, setConfig }, { openApiDefinitionsFor }, { nodeHost }] = await Promise.all([
+      import("../utils.js"),
+      import("../core/portable/openapiDefinitions.js"),
+      import("../core/nodeHost.js"),
+    ]);
+    const config = await (settings ??= setConfig({ configPath: discoverConfigPath(), args: {}, readCredentials: false }));
+    // As `run` resolves them: from the spec's folder, unless the config says `relativePathBase: "cwd"`.
+    const base = opened?.base ?? (opened && config.relativePathBase !== "cwd" ? path.dirname(opened.path) : process.cwd());
+    const locate = (entry: any) =>
+      entry?.descriptionPath && !/^https?:\/\//i.test(entry.descriptionPath)
+        ? { ...entry, descriptionPath: path.resolve(base, entry.descriptionPath) }
+        : entry;
+    const found = await openApiDefinitionsFor({
+      config,
+      spec: { openApi: opened?.spec.openApi?.map(locate) },
+      test: { openApi: opened?.spec.tests?.[test ?? -1]?.openApi?.map(locate) },
+      host: nodeHost,
+      cache,
+    });
+    return {
+      step: { ...step, httpRequest: { ...step.httpRequest, openApi: locate(openApi) } },
+      openApiDefinitions: found.integrations?.openApi ?? [],
+    };
+  };
+}
