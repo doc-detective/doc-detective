@@ -470,6 +470,12 @@ describe("runSpec (portable)", function () {
       assert.deepEqual(await sent({ a: 1 }, [3]), [3]);
       assert.equal(await sent("plain"), "plain");
       assert.equal(await sent(""), "");
+      // A step that sets only headers or parameters still has no body of its own.
+      for (const request of [{ headers: { A: "b" } }, { parameters: { p: 1 } }, {}])
+        for (const example of [[1, 2], "plain", { a: 1 }]) {
+          const { requests } = await call({ operation: { requestBody: { content: { "application/json": { example } } } }, openApi: { useExample: "request" }, request: { request } });
+          assert.deepEqual(requests[0].data, example);
+        }
       const responses = { 200: json({ type: "array" }, { example: [1, 2] }) };
       assert.equal((await call({ operation: { responses }, openApi: { useExample: "response" }, respond: () => ok([1, 2]) })).step.result, "PASS");
       const none = { 200: json({ type: "string" }, { example: "" }) };
