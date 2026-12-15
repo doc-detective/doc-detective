@@ -5,8 +5,12 @@
 // .github/workflows/claude-pr-review.yml.
 //
 // CLI: node scripts/review-context.cjs <owner/repo> <pr> <findings-file>
-// Writes round, last_sha, effort, model, findings_file, approve_allowed, and
-// open_findings to $GITHUB_OUTPUT.
+// Writes started, round, last_sha, effort, model, findings_file,
+// approve_allowed, and open_findings to $GITHUB_OUTPUT.
+//
+// CLI: node scripts/review-context.cjs posted <owner/repo> <pr> <head> <since> <review|security>
+// Runs after the action. Exits 1 if the bot submitted no such review on <head>
+// since <since>.
 "use strict";
 
 const { execFileSync } = require("node:child_process");
@@ -69,6 +73,24 @@ function openFindings(threads, bot = BOT) {
     .map((t) => `- ${t.line ? `${t.path}:${t.line}` : t.path} ${t.first.body.split("\n")[0].trim()}`);
 }
 
+// The context file the reviewer reads. A null `open` means the threads couldn't
+// be read, which isn't the same as none.
+const contextFile = (open, earlier) =>
+  `Still open (Important and Security threads):\n${open ? open.join("\n") || "(none)" : "(unknown: the threads couldn't be read)"}\n\n` +
+  `All earlier findings:\n${earlier || "(none)"}\n`;
+
+// Did this run submit its review? A refused tool call doesn't fail the action,
+// so without this check a run that posts nothing looks clean (ADR 01291).
+const wasPosted = (reviews, { head, since, kind }) =>
+  reviews.some(
+    (r) =>
+      r.user?.login === BOT &&
+      r.state !== "PENDING" &&
+      r.commit_id === head &&
+      Date.parse(r.submitted_at) >= Date.parse(since) &&
+      isSecurityReview(r) === (kind === "security")
+  );
+
 // ADR 01292: the bot may approve only a maintainer's PR. A bot author
 // (Promptless, an app-opened agent PR) or an outside contributor needs a person.
 // This asks for the author's permission, not `author_association`, which reads
@@ -95,7 +117,19 @@ function reviewThreads(repo, pr) {
     .flatMap((page) => page.data.repository.pullRequest.reviewThreads.nodes);
 }
 
+function checkPosted([repo, pr, head, since, kind]) {
+  if (!kind) {
+    console.error("usage: review-context.cjs posted <owner/repo> <pr> <head> <since> <review|security>");
+    process.exit(2);
+  }
+  if (wasPosted(ghPaged(`repos/${repo}/pulls/${pr}/reviews`), { head, since, kind })) return;
+  console.error(`::error::Claude ran but posted no ${kind === "security" ? "security review" : "review"} on ${head}. Look for refused tool calls in its comment or log.`);
+  process.exit(1);
+}
+
 function main() {
+  if (process.argv[2] === "posted") return checkPosted(process.argv.slice(3));
+  const started = new Date().toISOString();
   const [repo, pr, findingsFile] = process.argv.slice(2);
   if (!repo || !pr || !findingsFile) {
     console.error("usage: review-context.cjs <owner/repo> <pr> <findings-file>");
@@ -114,7 +148,7 @@ function main() {
   // Fail closed: if the PR, the author's permission, or the open threads can't
   // be read, the bot doesn't approve.
   let approveAllowed = false;
-  let open = [];
+  let open = null;
   try {
     open = openFindings(reviewThreads(repo, pr));
     const pull = ghPaged(base)[0];
@@ -123,9 +157,9 @@ function main() {
   } catch (err) {
     console.error(`Couldn't read the PR's author or threads, so the bot won't approve: ${err.message}`);
   }
-  const earlier = priorFindings(ghPaged(`${base}/comments`), BOT, reviews) || "(none)";
-  fs.writeFileSync(findingsFile, `Still open (Important and Security threads):\n${open.join("\n") || "(none)"}\n\nAll earlier findings:\n${earlier}\n`);
-  const out = { round, last_sha: lastSha, effort, model: MODEL[effort], findings_file: findingsFile, approve_allowed: approveAllowed, open_findings: open.length };
+  const earlier = priorFindings(ghPaged(`${base}/comments`), BOT, reviews);
+  fs.writeFileSync(findingsFile, contextFile(open, earlier));
+  const out = { started, round, last_sha: lastSha, effort, model: MODEL[effort], findings_file: findingsFile, approve_allowed: approveAllowed, open_findings: open ? open.length : "unknown" };
   const lines = Object.entries(out).map(([k, v]) => `${k}=${v}`).join("\n") + "\n";
   if (process.env.GITHUB_OUTPUT) fs.appendFileSync(process.env.GITHUB_OUTPUT, lines);
   process.stdout.write(lines);
@@ -135,4 +169,4 @@ if (require.main === module) {
   main();
 }
 
-module.exports = { reviewRound, reviewEffort, priorFindings, openFindings, canApprove };
+module.exports = { reviewRound, reviewEffort, priorFindings, openFindings, contextFile, wasPosted, canApprove };

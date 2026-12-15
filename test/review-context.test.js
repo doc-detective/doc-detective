@@ -8,6 +8,8 @@ const {
   priorFindings,
   canApprove,
   openFindings,
+  contextFile,
+  wasPosted,
 } = require("../scripts/review-context.cjs");
 
 const BOT = "claude[bot]";
@@ -136,6 +138,38 @@ describe("review-context", function () {
     ];
     assert.deepEqual(reviewRound(reviews, BOT), { round: 2, lastSha: "a" });
     assert.match(priorFindings([], BOT, reviews), /1 Important/);
+  });
+
+  describe("wasPosted", function () {
+    const want = { head: "h1", since: "2026-12-15T10:00:00Z", kind: "review" };
+    const posted = (over = {}) => ({
+      user: { login: BOT }, state: "COMMENTED", commit_id: "h1", submitted_at: "2026-12-15T10:05:00Z", body: "Nothing to fix", ...over,
+    });
+
+    it("accepts a review this run submitted on the head commit", function () {
+      assert.equal(wasPosted([posted()], want), true);
+      assert.equal(wasPosted([posted({ state: "APPROVED" })], want), true);
+      assert.equal(wasPosted([posted({ body: "No security findings" })], { ...want, kind: "security" }), true);
+    });
+
+    it("rejects everything else", function () {
+      const cases = {
+        "no review": [],
+        "another commit": [posted({ commit_id: "h0" })],
+        "an earlier run, as when a PR reopens": [posted({ submitted_at: "2026-12-15T09:00:00Z" })],
+        "the other pass": [posted({ body: "1 Security finding" })],
+        "an unsubmitted draft": [posted({ state: "PENDING", submitted_at: undefined })],
+        "someone else": [posted({ user: { login: "hawkeyexl" } })],
+      };
+      for (const [name, reviews] of Object.entries(cases)) assert.equal(wasPosted(reviews, want), false, name);
+      assert.equal(wasPosted([posted()], { ...want, kind: "security" }), false, "a bug review isn't a security review");
+    });
+  });
+
+  it("says when the open threads couldn't be read, rather than that there are none", function () {
+    assert.match(contextFile(null, ""), /Still open[^\n]*\n\(unknown/);
+    assert.match(contextFile([], ""), /Still open[^\n]*\n\(none\)/);
+    assert.match(contextFile(["- a.ts:1 x"], "- b"), /- a\.ts:1 x[\s\S]*- b/);
   });
 
   describe("openFindings", function () {

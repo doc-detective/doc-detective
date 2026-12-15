@@ -132,7 +132,12 @@ describe("Claude PR review workflow", function () {
       for (const job of ["review", "security-review"]) {
         const step = workflow.jobs[job].steps.find((s) => s.name === "Fail if no review was posted");
         assert.equal(step.if, "steps.claude.outputs.execution_file != ''", job);
-        assert.match(step.run, /exit 1/);
+        // The action checks out the PR's branch, which may predate this
+        // script, so the check runs the copy the context step made.
+        const ctx = workflow.jobs[job].steps.find((s) => s.id === "ctx");
+        assert.match(ctx.run, /cp scripts\/review-context\.cjs "\$RUNNER_TEMP\/"/);
+        assert.match(step.run, new RegExp(`"\\$RUNNER_TEMP/review-context.cjs" posted .* ${job === "review" ? "review" : "security"}$`, "m"));
+        assert.equal(step.env.SINCE, "${{ steps.ctx.outputs.started }}");
       }
     });
 

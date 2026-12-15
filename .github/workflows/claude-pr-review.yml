@@ -31,11 +31,9 @@ jobs:
         id: ctx
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: >-
-          node scripts/review-context.cjs
-          "${{ github.repository }}"
-          "${{ github.event.pull_request.number }}"
-          "${{ runner.temp }}/prior-findings.md"
+        run: |
+          cp scripts/review-context.cjs "$RUNNER_TEMP/"
+          node scripts/review-context.cjs "${{ github.repository }}" "${{ github.event.pull_request.number }}" "${{ runner.temp }}/prior-findings.md"
 
       # "light" means the PR changes only Markdown.
       - name: Run security review
@@ -106,13 +104,10 @@ jobs:
           REPO: ${{ github.repository }}
           PR: ${{ github.event.pull_request.number }}
           HEAD: ${{ github.event.pull_request.head.sha }}
-        run: |
-          posted=$(gh api --paginate "repos/$REPO/pulls/$PR/reviews" \
-            --jq '.[] | select(.user.login == "claude[bot]" and .commit_id == "'"$HEAD"'") | select((.body // "") | test("^\\W*(no|\\d+) security finding"; "i")) | .id')
-          if [ -z "$posted" ]; then
-            echo "::error::Claude ran but posted no security review on $HEAD. Check the refused tool calls in its comment or log."
-            exit 1
-          fi
+          SINCE: ${{ steps.ctx.outputs.started }}
+        # The copy, because the action checks out the PR's branch, which may
+        # predate this script.
+        run: node "$RUNNER_TEMP/review-context.cjs" posted "$REPO" "$PR" "$HEAD" "$SINCE" security
 
   review:
     # After the security pass, for two reasons. Both post as claude[bot], and
@@ -139,11 +134,9 @@ jobs:
         id: ctx
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: >-
-          node scripts/review-context.cjs
-          "${{ github.repository }}"
-          "${{ github.event.pull_request.number }}"
-          "${{ runner.temp }}/prior-findings.md"
+        run: |
+          cp scripts/review-context.cjs "$RUNNER_TEMP/"
+          node scripts/review-context.cjs "${{ github.repository }}" "${{ github.event.pull_request.number }}" "${{ runner.temp }}/prior-findings.md"
 
       # Only context7. The action starts its own `github` server, an older release
       # with its own tool names, and a `github` entry here doesn't replace it.
@@ -312,10 +305,7 @@ jobs:
           REPO: ${{ github.repository }}
           PR: ${{ github.event.pull_request.number }}
           HEAD: ${{ github.event.pull_request.head.sha }}
-        run: |
-          posted=$(gh api --paginate "repos/$REPO/pulls/$PR/reviews" \
-            --jq '.[] | select(.user.login == "claude[bot]" and .commit_id == "'"$HEAD"'") | select((.body // "") | test("^\\W*(no|\\d+) security finding"; "i") | not) | .id')
-          if [ -z "$posted" ]; then
-            echo "::error::Claude ran but posted no review on $HEAD. Check the refused tool calls in its comment or log."
-            exit 1
-          fi
+          SINCE: ${{ steps.ctx.outputs.started }}
+        # The copy, because the action checks out the PR's branch, which may
+        # predate this script.
+        run: node "$RUNNER_TEMP/review-context.cjs" posted "$REPO" "$PR" "$HEAD" "$SINCE" review
