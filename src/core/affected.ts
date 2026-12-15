@@ -644,7 +644,8 @@ export function selectAffected(
   // whose base never named the page can't have held any for it.
   const repinned = (page: string) =>
     citationsFor.inputs?.(page).find(({ file, entry }) => {
-      if (!hit(file)) return false;
+      // This repository has no base text for a file in a submodule.
+      if (!hit(file)) return inChangedFolder(norm(file), changes);
       if (citationsFor(page).length > 0 || entry === undefined || !baseText) return true;
       const base = baseText(file);
       return base === null || base?.includes(entry);
@@ -656,7 +657,7 @@ export function selectAffected(
   const runAll = (all: "config" | "setup", allFile: string, unmatchedSetup?: "encrypted" | "repo"): Selection => ({
     specs, mainCount: main.length, runSpecs: main.length, all, allFile, ...(unmatchedSetup && { unmatchedSetup }), ...counts,
   });
-  const configFile = configPaths.find(hit);
+  const configFile = configPaths.find((file) => hit(file) || inChangedFolder(norm(file), changes));
   if (configFile) return runAll("config", configFile);
   const setupPath = setupPaths.find((file) => touched(file, keys));
   if (setupPath) return runAll("setup", setupPath);

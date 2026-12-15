@@ -1640,6 +1640,18 @@ describe("affected: thirteenth review round (ADR 01295)", function () {
     assert.deepEqual([select(at("sub/a.ts")), select(at("subway.ts")), select(at("x.ts"), { loadVariables: at("sub/.env") })], [1, 0, 1]);
   });
 
+  it("counts a manifest or config inside a changed submodule, but not beside it", function () {
+    const citationsFor = (manifest, pins) => Object.assign((page) => (page === abs("p.md") || pins ? [{ file: abs("a.ts"), range: null }] : []), { inputs: () => [{ file: abs(manifest), entry: "setup.md" }] });
+    const run = ({ manifest = "x.yaml", config = "x.json", pins = true }) => {
+      const specs = [{ specId: "setup", contentPath: abs("setup.md"), _phase: "beforeAll", tests: [{}] }, { specId: "p", contentPath: abs("p.md"), tests: [{}] }];
+      return selectAffected(pins ? specs.slice(1) : specs, { changed: new Map([[abs("sub"), [[1, 1]]]]), configPaths: [abs(config)], citationsFor: citationsFor(manifest, pins), baseText: () => undefined });
+    };
+    assert.equal(run({ manifest: "sub/c.yaml" }).mainCount, 1);
+    assert.equal(run({ manifest: "sub/c.yaml", pins: false }).all, "setup");
+    assert.equal(run({ config: "sub/config.json" }).all, "config");
+    assert.equal(run({ manifest: "subway/c.yaml", config: "subway/config.json" }).mainCount, 0);
+  });
+
   it("runs everything when a manifest's base can't be read, so a lost setup citation can't hide", function () {
     const citationsFor = Object.assign((page) => (page === abs("p.md") ? [{ file: abs("a.ts"), range: null }] : []), { inputs: () => [{ file: abs("c.yaml"), entry: "setup.md" }] });
     const specs = [{ specId: "setup", contentPath: abs("setup.md"), _phase: "beforeAll", tests: [{}] }, { specId: "p", contentPath: abs("p.md"), tests: [{}] }];

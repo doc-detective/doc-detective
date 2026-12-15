@@ -26,7 +26,7 @@ citations:
 ```
 
 - `source.file` is relative to the git root, or to `cite.root` in `manni.config.yaml`.
-- `source.lines` is a line or a range. A change that touches any of those lines selects the page's tests. A change elsewhere in the file doesn't, as long as the citation has the hash that manni writes.
+- `source.lines` is a line or a range. A change that touches any of those lines selects the page's tests. A change elsewhere in the file doesn't, as long as `--changed` can find the lines by the hash that manni writes.
 - A citation with no `lines` is a bare pin. Any change to the file selects the page's tests.
 
 manni adds a hash and a commit to each citation when it writes one. `--changed` uses the hash to find lines that have moved since, and ignores the commit. `manni cite check` uses both to report a page whose source changed under it.
@@ -153,7 +153,7 @@ Citations can't hold every link, so pair the fast check with a full one:
              # Without a base or readable citations, every spec ran and nothing was checked.
              if ! jq -e '.affected.uncited' results.json > /dev/null; then
                case "$(jq -r '.affected.all' results.json)" in
-                 no-base) echo "Couldn't check citations: fetch the base branch, for example with fetch-depth: 0." ;;
+                 no-base) echo "Couldn't check citations: git couldn't compare against the base. The test run's warning says why. Often, the fix is fetch-depth: 0." ;;
                  no-citations) echo "Couldn't check citations: manni couldn't read them. The test run's warning says why." ;;
                  *) echo "Couldn't check citations: the test run didn't finish. See its log." ;;
                esac
