@@ -12,7 +12,8 @@ decision-makers: hawkeyexl
 parser without saying where it came from. The parser falls back to the working directory. So
 `$ref: ./models.yaml` in `api/openapi.yaml` loads `./models.yaml`, not `api/models.yaml`, and the
 description fails to load unless the run starts in `api/`. A remote description's relative `$ref`
-is read as a local file, and refused when the description is public ([ADR 01162](01162-allow-local-urls-by-default-block-public-to-private-hops.md)).
+is read as a local file. When the description is public, the fetch guard refuses that read, unless
+`DOC_DETECTIVE_ALLOW_LOCAL_URLS=1` turns the guard off ([ADR 01162](01162-allow-local-urls-by-default-block-public-to-private-hops.md)).
 Refs inside the referenced files already resolve from those files.
 
 ## Decision Drivers
@@ -35,8 +36,8 @@ Chosen option: **A**.
 * A remote description's resolve from its URL, after any redirects. With
   `DOC_DETECTIVE_ALLOW_LOCAL_URLS` set, the fetch doesn't report redirects, so they resolve from the
   URL as given.
-* Each remote `$ref` still goes through the guarded fetch. A public document still can't refer to a
-  local file or a private address.
+* While the fetch guard is on, a public document still can't refer to a local file or a private
+  address. `DOC_DETECTIVE_ALLOW_LOCAL_URLS=1` turns the guard off, so neither is refused.
 
 ### Consequences
 
