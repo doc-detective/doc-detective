@@ -7,6 +7,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { findChanges, loadCitations, selectAffected } from "../dist/core/affected.js";
 import { freezeAllowanceMs } from "./freeze-allowance.js";
 
@@ -77,7 +78,15 @@ describe("affected: stress (ADR 01295)", function () {
         const to = Math.min(LINES, from + int(0, 12));
         return { file: pick(sources), range: chance(0.1) ? null : [from, to] };
       });
-      const entries = citations.map(({ file, range }) => ({ source: { file, ...(range && { lines: range[0] === range[1] ? range[0] : `${range[0]}-${range[1]}` }) } }));
+      const entries = citations.map(({ file, range }) => ({
+        source: {
+          file,
+          ...(range && {
+            lines: range[0] === range[1] ? range[0] : `${range[0]}-${range[1]}`,
+            integrity: `sha256-${createHash("sha256").update(base.get(file).slice(range[0] - 1, range[1]).join("\n")).digest("hex")}`,
+          }),
+        },
+      }));
       const page = `docs/p${i}.md`;
       // Half keep citations in frontmatter, half in the manifest.
       if (i % 2) manifest[page] = { citations: entries };
@@ -134,7 +143,7 @@ describe("affected: stress (ADR 01295)", function () {
       if (state === "committed") git("commit", "-q", "--allow-empty", "-m", "work");
 
       const found = findChanges({ changed: baseCommit }, { cwd: dir, env: {} });
-      const out = selectAffected(specs.map((s) => s.spec), { changed: found.files, configPaths: [], citationsFor: await loadCitations(specs.map((s) => s.spec.contentPath), { cwd: dir }) });
+      const out = selectAffected(specs.map((s) => s.spec), { changed: found.files, configPaths: [], citationsFor: await loadCitations(specs.map((s) => s.spec.contentPath), { cwd: dir }), baseText: found.baseText });
       const ran = new Set(out.specs.map((s) => s.specId));
       const where = `seed ${SEED}, round ${round} (${state}): ${log.join("; ")}`;
 

@@ -28,7 +28,9 @@ const BASE = {
     specId: "with-env",
     tests: [{ steps: [{ loadVariables: "../shared/vars.env" }, { runShell: "echo ok" }] }],
   }),
-  "docs/cited.md": page("citations:\n  - source: { file: src/limits.ts, lines: 2 }"),
+  "docs/cited.md": page(
+    "citations:\n  - source: { file: src/limits.ts, lines: 2, integrity: sha256-1fe6614fe85d543c7d2f45ac8b66035f84fff7ff5b7efe9c91ca5e14983f586c }"
+  ),
   "docs/pinned.md": page("citations:\n  - source: { file: src/whole.ts }"),
   "docs/sidecar.md": page(),
   "docs/secret.md": page("citations:\n  - source: { file: '~AQx7Vb2SsLJmbEaV0jRmpPdHWl0K6s3XqYyR8nT2u5vB1wC4zD7eF0gH3iJ6kL9mN2oP5qR8sT1uV4wX7yZ0aB3' }"),

@@ -561,8 +561,8 @@ export async function loadCitations(
   }
 
   const locate: CitationsFor["locate"] = ({ file, range: [start, end], integrity }, baseText) => {
-    // Without a hash, the line numbers are all there is.
-    if (!integrity) return [[start, end]];
+    // Without a hash, nothing says whether the line numbers still hold.
+    if (!integrity) return null;
     const base = baseText(file);
     if (base === null) return null;
     const lines: string[] = base === undefined ? [] : cite.splitLines(base);

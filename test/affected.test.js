@@ -412,7 +412,7 @@ describe("affected: runTests end to end (ADR 01295)", function () {
     write("src/x.ts", "one\ntwo\nthree\n");
     write(
       "cited.md",
-      "---\ncitations:\n  - source: { file: src/x.ts, lines: 2 }\n---\n# Cited\n\n<!-- test {\"testId\":\"cited-t\"} -->\n<!-- step {\"wait\":1} -->\n<!-- test end -->\n"
+      "---\ncitations:\n  - source: { file: src/x.ts, lines: 2, integrity: sha256-3fc4ccfe745870e2c0d99f71f30ff0656c8dedd41cc1d7d3d376b0dbe685e2f3 }\n---\n# Cited\n\n<!-- test {\"testId\":\"cited-t\"} -->\n<!-- step {\"wait\":1} -->\n<!-- test end -->\n"
     );
     write("README.txt", "readme\n");
     pinSpecs(dir, ["a", "b"]);
@@ -1352,6 +1352,17 @@ describe("affected: eleventh review round (ADR 01295)", function () {
     assert.equal((await select([spec("p.md")])).mainCount, 0);
   });
 
+  it("matches the whole file when a pin has no hash to find its lines by", async function () {
+    init();
+    write("src/a.ts", "pinned\nb\n");
+    write("p.md", cites({ file: "src/a.ts", lines: 1 }));
+    commit();
+    write("src/a.ts", "x\npinned\nb\n");
+    commit();
+    write("src/a.ts", "x\nEDITED\nb\n");
+    assert.equal((await select([spec("p.md")])).mainCount, 1);
+  });
+
   it("matches the whole file when a pin's lines aren't in the base or the working tree", async function () {
     init();
     write("src/a.ts", "a\nb\nc\nd\n");
@@ -1370,6 +1381,10 @@ describe("affected: eleventh review round (ADR 01295)", function () {
     write("src/a.ts", "a\nNEW\nc\nd\n");
     write("p.md", cites({ file: "src/a.ts", lines: 2, integrity: sha("NEW") }));
     assert.deepEqual((await select([spec("p.md"), spec("q.md")], "p.md")).specs.map((s) => s.specId), ["p.md"]);
+    // Placed by the working tree, not by the whole-file fallback.
+    const { baseText } = findChanges({ changed: "HEAD" }, { cwd: dir, env: {} });
+    const citationsFor = await loadCitations([at("p.md")], { cwd: dir });
+    assert.deepEqual(citationsFor.locate(citationsFor(at("p.md"))[0], baseText), [[2, 2]]);
   });
 
   it("applies a joined manifest only to its collection's members", async function () {

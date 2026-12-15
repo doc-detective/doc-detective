@@ -19,13 +19,14 @@ citations:
     source:
       file: src/routes/signup.ts
       lines: 12-48
+      integrity: sha256-4fa395f98058d61d8d3f1ba432c0489b383b162bdc71c89e3369b37a21324df8
   - source:
       file: src/config/defaults.ts
 ---
 ```
 
 - `source.file` is relative to the git root, or to `cite.root` in `manni.config.yaml`.
-- `source.lines` is a line or a range. A change that touches any of those lines selects the page's tests. A change elsewhere in the file doesn't.
+- `source.lines` is a line or a range. A change that touches any of those lines selects the page's tests. A change elsewhere in the file doesn't, as long as the citation has the hash that manni writes.
 - A citation with no `lines` is a bare pin. Any change to the file selects the page's tests.
 
 manni adds a hash and a commit to each citation when it writes one. `--changed` uses the hash to find lines that have moved since, and ignores the commit. `manni cite check` uses both to report a page whose source changed under it.
@@ -92,7 +93,7 @@ Use manni to write the citation, so it records the hash for you:
 npx @hawkeyexl/manni cite add docs/signup.md:14 src/routes/signup.ts:12-48
 ```
 
-The first argument is the page and the line of the claim. The second is the file and lines the claim rests on. When the cited code moves, `manni cite update` moves the pin with it. Until then, `--changed` uses the hash to find the moved lines. If it can't find them, any change to the file runs the page's tests. A citation you write by hand has no hash, so `--changed` trusts its line numbers. If the code moves, a later change to it can go unnoticed.
+The first argument is the page and the line of the claim. The second is the file and lines the claim rests on. When the cited code moves, `manni cite update` moves the pin with it. Until then, `--changed` uses the hash to find the moved lines. If it can't find them, any change to the file runs the page's tests. A citation you write by hand has no hash, so any change to its file runs the tests.
 
 ## Find tests without citations
 

@@ -199,7 +199,8 @@ same direction as the rollout this feature aims at, where new tests carry citati
      `source.integrity` hash in the merge-base's copy of the file. Every place they appear then matches,
      because a copy at the old line numbers doesn't prove they never moved. A pin added
      along with its code is found in the working tree. If the lines are in neither, any change to the
-     file matches. A pin with no hash matches by its line numbers alone.
+     file matches. The same goes for a pin with no hash, since nothing says
+     whether its line numbers still hold. manni always writes a hash.
    * A cited page is affected when `manni.config.yaml` changes, or a manifest its citations can come
      from. Either change can add or remove a pin. Entries aren't compared, so a change to a shared
      manifest affects every page it serves. A `{page}` manifest affects only its own page.
