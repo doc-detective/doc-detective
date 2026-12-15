@@ -703,7 +703,7 @@ describe("inspect session", function () {
       assert.equal(fs.readFileSync(out, "utf8"), "theirs");
     });
 
-    it("never saves over an opened Arazzo document, and gives each step its test's index (ADR 01293)", async function () {
+    it("never saves over an opened Arazzo document, and gives each step its test's index (ADR 01297)", async function () {
       opening(); // Sets `input`, a file that exists.
       fs.writeFileSync(input, "arazzo");
       session = createInspectSession({ engine, output: input, opened: { spec: SPEC(), format: "json", path: input, arazzo: true, test: 1 } });

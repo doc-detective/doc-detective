@@ -6,7 +6,7 @@ import { createServer } from "./server/index.js";
 
 // The test server answers cross-origin requests on /api/* and /status/*, so the
 // <doc-detective-run> widget (served from 8092) can call the 8093 API from a
-// real browser (ADR 01294). Its own server on port 0, so it never contends
+// real browser (ADR 01298). Its own server on port 0, so it never contends
 // with the shared 8092/8093 listeners.
 describe("test server CORS", function () {
   let listener;

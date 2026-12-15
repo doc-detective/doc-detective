@@ -1,6 +1,6 @@
 {
   "specId": "cli-inspect-arazzo",
-  "description": "`doc-detective inspect --input` with an Arazzo document, over `--stdio` (ADR 01293). Each test runs one case of cli/inspect.cjs, which runs the real CLI in .tmp/inspect/<case>/ on copies of http/arazzo-orders.arazzo.yaml and its OpenAPI description. The steps are HTTP requests to the 8092 test server, so no browser opens.",
+  "description": "`doc-detective inspect --input` with an Arazzo document, over `--stdio` (ADR 01297). Each test runs one case of cli/inspect.cjs, which runs the real CLI in .tmp/inspect/<case>/ on copies of http/arazzo-orders.arazzo.yaml and its OpenAPI description. The steps are HTTP requests to the 8092 test server, so no browser opens.",
   "tests": [
     {
       "testId": "inspect-arazzo-run-save",

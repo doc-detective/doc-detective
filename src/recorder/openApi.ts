@@ -1,4 +1,4 @@
-// The OpenAPI definitions an inspected step's `openApi` reads (ADR 01293): the
+// The OpenAPI definitions an inspected step's `openApi` reads (ADR 01297): the
 // ones `run` gives it, from the config, the opened spec, and the step's test.
 import path from "node:path";
 import type { OpenedSpec } from "./specFile.js";

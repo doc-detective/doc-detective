@@ -32,11 +32,11 @@ function createServer(options = {}) {
     app.use(express.static(staticDir));
   }
 
-  // A document that moved (ADR 01294): only the document, so a description
+  // A document that moved (ADR 01298): only the document, so a description
   // looked for beside the old URL isn't there.
   app.get("/moved-widget-arazzo/orders.arazzo.yaml", (req, res) => res.redirect("/widget-arazzo/orders.arazzo.yaml"));
 
-  // The built <doc-detective-run> widget (ADR 01294): demo.html is the index.
+  // The built <doc-detective-run> widget (ADR 01298): demo.html is the index.
   // Checked per request, so a server started before the widget build still
   // serves it once the build lands.
   app.use("/widget", (req, res, next) => {
@@ -44,7 +44,7 @@ function createServer(options = {}) {
     express.static(widgetDir, { index: "demo.html" })(req, res, next);
   });
 
-  // CORS for the API fixtures (ADR 01294): the widget runs in a browser page on
+  // CORS for the API fixtures (ADR 01298): the widget runs in a browser page on
   // one origin and calls these routes on another. Expose every custom header
   // the echo route sets, or a browser hides them from header assertions.
   app.use(["/api", "/status"], (req, res, next) => {
@@ -78,7 +78,7 @@ function createServer(options = {}) {
     res.status(code).json({ status: code });
   });
 
-  // Retry fixture (ADR 01291): per key, returns 503 for `fails` calls (default
+  // Retry fixture (ADR 01295): per key, returns 503 for `fails` calls (default
   // 2), then 200 with the call count, then starts over. A run that retries
   // until it passes therefore passes on every run; use a fresh key per page
   // load so concurrent runs don't share a count.

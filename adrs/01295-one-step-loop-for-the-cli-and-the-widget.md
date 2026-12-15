@@ -8,7 +8,7 @@ decision-makers: hawkeyexl
 
 ## Context and Problem Statement
 
-[ADR 01294](01294-embeddable-web-widget-and-portable-core.md) shared the per-step pipeline between
+[ADR 01298](01298-embeddable-web-widget-and-portable-core.md) shared the per-step pipeline between
 the CLI and the browser widget, but not the loop around it. The CLI's `runContext` in
 `src/core/tests.ts` owned step `if`, the `unsafe` gate, `$$steps.<id>.outputs`, onPass, onFail,
 onWarning, and onSkip routing, retries, `goToStep`, and skip-after-stop. The portable `runSpec` had

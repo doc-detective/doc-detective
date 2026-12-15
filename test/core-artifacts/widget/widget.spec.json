@@ -1,6 +1,6 @@
 {
   "specId": "widget",
-  "description": "The <doc-detective-run> widget (ADR 01294) in a real browser. Each test drives one embed on test/server/public/widget-fixtures.html (8092), whose specs call the 8093 API cross-origin. Needs the widget build in dist/widget.",
+  "description": "The <doc-detective-run> widget (ADR 01298) in a real browser. Each test drives one embed on test/server/public/widget-fixtures.html (8092), whose specs call the 8093 API cross-origin. Needs the widget build in dist/widget.",
   "runOn": [
     {
       "platforms": [

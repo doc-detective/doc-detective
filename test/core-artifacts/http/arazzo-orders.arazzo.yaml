@@ -1,4 +1,4 @@
-# An Arazzo document that runs as a spec (ADR 01293): `doc-detective --input`
+# An Arazzo document that runs as a spec (ADR 01297): `doc-detective --input`
 # translates it, then the runner sends each step against the echo server (8092).
 arazzo: 1.0.0
 info:

@@ -1,4 +1,4 @@
-// loadSpec, the one way every host opens a document (ADR 01293): an Arazzo
+// loadSpec, the one way every host opens a document (ADR 01297): an Arazzo
 // document translates, a spec comes back as it is.
 import assert from "node:assert/strict";
 import { loadSpec, applyInputDefaults, runSpec } from "../dist/core/portable/index.js";

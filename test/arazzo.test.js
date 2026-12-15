@@ -1,4 +1,4 @@
-// The Arazzo 1.0 → Doc Detective translator (ADR 01293), and the CLI input
+// The Arazzo 1.0 → Doc Detective translator (ADR 01297), and the CLI input
 // wiring that runs an Arazzo file as a spec.
 import assert from "node:assert/strict";
 import path from "node:path";

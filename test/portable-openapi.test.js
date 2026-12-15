@@ -1,4 +1,4 @@
-// The portable OpenAPI code (ADR 01292): operation lookup and examples that
+// The portable OpenAPI code (ADR 01296): operation lookup and examples that
 // every host shares, and the URL loader the browser host uses. Compared with
 // the Node loader on the repo's OpenAPI fixtures.
 import assert from "node:assert/strict";

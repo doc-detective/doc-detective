@@ -118,7 +118,7 @@ export class DocDetectiveRun extends Base {
     this.#render();
   }
 
-  // An Arazzo document runs as the spec it translates to (ADR 01293): the
+  // An Arazzo document runs as the spec it translates to (ADR 01297): the
   // `workflow` attribute picks one workflow (and what it dependsOn), and the
   // workflow inputs become the form's fields.
   async #fromArazzo(doc: any): Promise<any> {
@@ -202,7 +202,7 @@ export class DocDetectiveRun extends Base {
     if (result) {
       head.append(el("span", { className: "dd-result", textContent: result.result }));
       // Routing can run a step more than once: retries add attempts, and a
-      // `goToStep` jump back adds visits (ADR 01291).
+      // `goToStep` jump back adds visits (ADR 01295).
       const runs = [result.attempts && `${result.attempts} attempts`, result.visit && `visit ${result.visit}`].filter(Boolean).join(", ");
       if (runs) head.append(el("span", { className: "dd-runs", textContent: runs }));
       children.push(el("p", { className: "dd-desc", textContent: shown.resultDescription }));

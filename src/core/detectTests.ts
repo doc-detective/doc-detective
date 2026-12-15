@@ -235,7 +235,7 @@ function applyRunDefaults(inputs: ArazzoInput[], source: string) {
 }
 
 // An Arazzo document (top-level `arazzo` key) runs as the spec it translates
-// to (ADR 01293). Returns null, noted as an invalid spec, when it can't
+// to (ADR 01297). Returns null, noted as an invalid spec, when it can't
 // translate.
 async function arazzoFileToSpec(config: any, source: string, doc: any): Promise<any> {
   try {

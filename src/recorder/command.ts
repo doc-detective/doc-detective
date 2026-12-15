@@ -119,7 +119,7 @@ Examples (lines starting with < are requests):
   < {"id":4,"op":"save"}`;
 
 // The command's options, with global flags written before `inspect` too.
-// With `--input` and no `--output`, `output` is undefined: the opened file decides it (ADRs 01284, 01293).
+// With `--input` and no `--output`, `output` is undefined: the opened file decides it (ADRs 01284, 01297).
 export const DEFAULT_OUTPUT = "recording.spec.json";
 export function recordArgv(url: string | undefined, command: Command): RecordArgv {
   const argv = { ...(cliArgv(command) as any), url };

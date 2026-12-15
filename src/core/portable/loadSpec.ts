@@ -1,4 +1,4 @@
-// The one way a host opens a document (ADR 01293): an Arazzo document comes
+// The one way a host opens a document (ADR 01297): an Arazzo document comes
 // back as the spec it translates to, and anything else as it is. It doesn't
 // check the spec, and mustn't import the validators: the widget loads this
 // with the page, and the validators on the first run.

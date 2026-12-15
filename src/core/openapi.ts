@@ -9,7 +9,7 @@ import {
 import { readFile, parseFileContent, locationOf } from "./files.js";
 import type { FileInfo } from "@apidevtools/json-schema-ref-parser";
 
-// Operation lookup and examples are portable (ADR 01292); every host runs the
+// Operation lookup and examples are portable (ADR 01296); every host runs the
 // same getOperation. Loading stays here: local files, YAML, and the guarded
 // fetch with the local-URL policy are Node's.
 import { getOperation } from "./portable/openapi.js";

@@ -5561,7 +5561,7 @@ async function runContext({
       test?.annotationDefaults,
     ]);
 
-    // Stable stepIds and effective steps before the loop (ADR 01291), then the
+    // Stable stepIds and effective steps before the loop (ADR 01295), then the
     // Node-only capture paths.
     prepareSteps(context.steps, test.testId);
     for (const step of context.steps as any[]) placeCapturePaths(step, config);
@@ -5617,7 +5617,7 @@ async function runContext({
     // session still runs.
     const navigationStuck = () =>
       sessionDrivers(browserSessions, driver).some((d: any) => d?.state?.navigationTimedOut);
-    // The shared step loop (ADR 01291): guards, the unsafe gate, routing,
+    // The shared step loop (ADR 01295): guards, the unsafe gate, routing,
     // retries, and `goToStep`. The hooks add what only Node has.
     await runStepLoop(context.steps, {
       platform: context.platform,

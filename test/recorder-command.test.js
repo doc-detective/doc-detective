@@ -1438,7 +1438,7 @@ describe("inspect command", function () {
         assert.equal(d.state.opts, null, "no browser");
       });
 
-    describe("with an Arazzo document (ADR 01293)", function () {
+    describe("with an Arazzo document (ADR 01297)", function () {
       const ARAZZO = JSON.stringify({
         arazzo: "1.0.0",
         sourceDescriptions: [{ name: "api", url: "./api.json" }],
@@ -1537,7 +1537,7 @@ describe("inspect command", function () {
         return d;
       };
 
-      it("runs an opened spec's `openApi` step with the spec's definitions (ADR 01293)", async function () {
+      it("runs an opened spec's `openApi` step with the spec's definitions (ADR 01297)", async function () {
         write("api.json", JSON.stringify({ openapi: "3.0.3", info: { title: "api" }, paths: {} }));
         const step = { httpRequest: { openApi: { name: "api", operationId: "getUser" } } };
         const input = write("api.spec.json", JSON.stringify({ openApi: [{ name: "api", descriptionPath: "./api.json" }], tests: [{ steps: [step] }] }));

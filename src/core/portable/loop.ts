@@ -1,4 +1,4 @@
-// The step loop every host shares (ADR 01291): guard `if`, the `unsafe` gate,
+// The step loop every host shares (ADR 01295): guard `if`, the `unsafe` gate,
 // `$$steps.<id>.outputs`, onPass/onFail/onWarning/onSkip routing with retries
 // and `goToStep`, and skip-after-stop. The CLI's runContext and the portable
 // runSpec both run it; each injects how a step runs and what happens around it

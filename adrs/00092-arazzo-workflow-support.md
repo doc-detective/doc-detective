@@ -1,5 +1,5 @@
 ---
-status: superseded by ADR 01293
+status: superseded by ADR 01297
 date: 2024-09-28
 decision-makers: doc-detective maintainers
 ---
