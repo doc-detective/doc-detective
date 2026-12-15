@@ -1600,6 +1600,10 @@ async function affectedSpecs(specs: any[], config: any, { configFiles = [] }: { 
     // A description that didn't load has no spec to belong to, so a change to
     // it, or to a file it refers to, runs everything.
     configPaths: [...configFiles, ...[...new Set<string>(failed.map((file) => path.resolve(file)))].flatMap(referencedFiles)],
+    setupPaths: [config?.beforeAll, config?.afterAll]
+      .flat()
+      .filter((file): file is string => typeof file === "string" && file !== "" && !/^https?:/i.test(file))
+      .map((file) => path.resolve(file)),
     citationsFor,
     outputDir: config?.outputDir,
     baseText: found.baseText,

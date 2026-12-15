@@ -37,6 +37,7 @@ import {
 import { readFile, resolvePaths } from "./files.js";
 import { compareWithEarlierRun } from "./compareRuns.js";
 import { displayPath } from "../cliOutput.js";
+import { checkChangedRef } from "./affected.js";
 
 export { runTests, getRunner, detectTests, detectAndResolveTests, resolveTests, readFile, resolvePaths, awaitTelemetryFlush };
 
@@ -107,6 +108,10 @@ async function runTests(config: any, options: any = {}) {
   }
 }
 
+// A shallow copy of resolved tests that keeps non-enumerable bookkeeping, such
+// as `_qualifiedFiles`.
+const copyPlan = (plan: any) => Object.defineProperties({}, Object.getOwnPropertyDescriptors(plan));
+
 async function runTestsAndReport(config: any, options: any) {
   let resolvedTests: any;
   let results: any;
@@ -119,7 +124,8 @@ async function runTestsAndReport(config: any, options: any) {
 
   if (options.resolvedTests) {
     // TODO(ADR 01168): validate DOC_DETECTIVE_API payloads against the schema; API runs are post-v5.
-    resolvedTests = options.resolvedTests;
+    // A copy, so this run's config and selection don't change the caller's plan.
+    resolvedTests = copyPlan(options.resolvedTests);
     // Caller-provided config wins over the embedded resolved-tests config
     // so CLI overrides like --dry-run / --logLevel are preserved when tests
     // come pre-resolved (DOC_DETECTIVE_API path). Without this merge, a
@@ -190,12 +196,14 @@ async function runTestsAndReport(config: any, options: any) {
   if (resolvedTests) {
     // Fails fast only; shardSpecs parses the value again when it deals.
     if (effectiveConfig.shard) parseShard(effectiveConfig.shard);
+    checkChangedRef(effectiveConfig);
     startTelemetry(effectiveConfig);
     willRunViaApi = runsViaApi(effectiveConfig);
   } else {
     effectiveConfig = await setConfig({ config, detectApps: false });
     // Fails fast, before detection; shardSpecs parses the value again later.
     if (effectiveConfig.shard) parseShard(effectiveConfig.shard);
+    checkChangedRef(effectiveConfig);
     startTelemetry(effectiveConfig);
     willRunViaApi = runsViaApi(effectiveConfig);
     resolvedTests = await detectAndResolveFromConfig(effectiveConfig, {
@@ -222,7 +230,7 @@ async function runTestsAndReport(config: any, options: any) {
     { configFiles: configFiles.filter((file): file is string => typeof file === "string") }
   );
   if (affected) {
-    resolvedTests = Object.defineProperties({}, Object.getOwnPropertyDescriptors(resolvedTests));
+    resolvedTests = copyPlan(resolvedTests);
     resolvedTests.specs = affected.specs;
   }
 
@@ -234,7 +242,7 @@ async function runTestsAndReport(config: any, options: any) {
   let sharded: ShardResult | undefined;
   if (resolvedTests.config?.shard) {
     sharded = shardSpecs(selectSpecsForRun(resolvedTests.specs, resolvedTests.config), resolvedTests.config);
-    resolvedTests = Object.defineProperties({}, Object.getOwnPropertyDescriptors(resolvedTests));
+    resolvedTests = copyPlan(resolvedTests);
     resolvedTests.specs = sharded.specs;
   }
 

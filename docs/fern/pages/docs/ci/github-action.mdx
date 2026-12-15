@@ -544,10 +544,10 @@ When the change reaches no spec, nothing runs, not even `beforeAll` or `afterAll
 
 To pass the changed files yourself, such as from another tool or a system without git, list them: `--related src/routes/users.ts,docs/install.md`. A list combines with `--changed`.
 
-The results carry an `affected` object. It has the `base`, the `changedFiles`, and the `relatedFiles`. It also says how many `specs` the change selected out of `runSpecs`. When every spec was selected, `all` says why. `--dry-run` shows the selection without running it. Doc Detective selects specs before it [splits a run into shards](#split-a-run-across-machines), so the shards split only the affected specs. Each shard reports the full selected count.
+The results carry an `affected` object. It has the `base`, the `changedFiles`, and the `relatedFiles`. It also says how many `specs` the change selected out of `runSpecs`. When something made every spec run, such as a config change, `all` says what. `--dry-run` shows the selection without running it. Doc Detective selects specs before it [splits a run into shards](#split-a-run-across-machines), so the shards split only the affected specs. Each shard reports the full selected count.
 
 <Warning>
-`--changed` only sees links that a file reference or a citation records. Once a page has a citation, `--changed` can skip its tests when other code they depend on changes. Code that only a `beforeAll` or `afterAll` spec depends on selects nothing unless that spec cites it. Keep a full run on your default branch, and use `--changed` as the fast check on pull requests.
+`--changed` only sees links that a file reference or a citation records. Once a page has a citation, `--changed` can skip its tests when other code they depend on changes. A change to code that only a `beforeAll` or `afterAll` spec depends on runs nothing, unless that spec reads the file or cites it. Keep a full run on your default branch, and use `--changed` as the fast check on pull requests.
 </Warning>
 
 You can also set these in config, as `"changed": true`, `"changed": "origin/main"`, or `"related": ["src/a.ts"]`. The flags override them.

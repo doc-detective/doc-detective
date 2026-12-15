@@ -125,7 +125,8 @@ same direction as the rollout this feature aims at, where new tests carry citati
    * **`changed`.** Files that differ between the base's merge-base and the working tree. That
      includes committed, staged, and unstaged changes, and untracked files that aren't ignored. A
      rename counts as both its old and new path. A deleted file counts. The paths come from
-     `git diff --name-status`, so a file with no hunks counts too. That covers a pure rename, a
+     `git diff --name-status`, so a file with no hunks counts too. A submodule is one path, and a
+     change to it counts as a change to every file in it. That covers a pure rename, a
      mode change, or an empty file. Each file then carries its changed line ranges, read from
      `git diff -U0` on the new side. A pure deletion marks the lines on either side of where it
      was. A hunk that only adds lines also keeps the gap it filled between two old lines, which
@@ -218,7 +219,9 @@ same direction as the rollout this feature aims at, where new tests carry citati
      which of them needed it;
    * a `beforeAll` or `afterAll` spec is affected, through a file or a citation on its page,
      since setup reaches every test. An encrypted citation on a setup page counts as affected,
-     as it does on a main page.
+     as it does on a main page;
+   * a file that `beforeAll` or `afterAll` names changed, so deleting one counts. Its spec is gone
+     from the resolved specs.
 
    A setup spec with no citation doesn't run everything. Setup exists to serve the main specs, and
    most suites have uncited setup. Running everything for it would turn `--changed` off for them.
@@ -326,7 +329,8 @@ affected. Then the terminal summary's `No tests were run.` line is followed by `
 change affected none of the specs.` instead of the advice to check the input paths. The first-run
 `No tests found here` hint doesn't print.
 
-The ref is checked when the run starts, not when the flag is parsed, because it needs git. One
+The ref is checked when the run starts, not when the flag is parsed, because it needs git. It's checked
+before detection, so a bad ref fails even when there are no specs. One
 consequence of an optional value: `--changed` takes the next argument as its ref when that argument
 doesn't start with `-`. `doc-detective --changed docs` names a ref `docs`, which fails with the
 error above. Put `--changed` last, or name the inputs with `-i`.
@@ -354,7 +358,7 @@ it.
 
 | Field | Meaning |
 |---|---|
-| `affected.base` | The base as resolved, like `origin/main`. `null` when only `related` is set, or when the run failed open. |
+| `affected.base` | The base as resolved, like `origin/main`. `null` when only a `related` list is set, or when git couldn't find the base or list the changes. It stays set when only the citations couldn't be read. |
 | `affected.mergeBase` | The commit the diff ran from. `null` when `base` is. |
 | `affected.changedFiles` | Changed paths, relative to the git root, with `/` separators, sorted. |
 | `affected.relatedFiles` | `related` paths, relative to the working directory, with `/` separators, sorted. |
@@ -366,7 +370,8 @@ it.
 With `--shard`, the `shard` object counts the selected specs. `shard.runKey` covers only the selected
 specs, not the base. Shards whose bases select different specs produce different keys, and
 `doc-detective merge` rejects the mix. Shards whose bases differ but select the same specs merge,
-because their reports cover the same run.
+because their reports cover the same run. The merged report keeps the shards' `affected` object when
+they agree on its counts. So a merge of shards that all skipped exits `0`, as each of them did.
 
 #### CLI ladder
 

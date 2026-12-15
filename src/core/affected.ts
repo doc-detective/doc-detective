@@ -25,17 +25,24 @@ const norm = (file: string) => {
   return process.platform === "win32" ? resolved.toLowerCase() : resolved;
 };
 
+// Git's C-style quoting: the bytes of a UTF-8 name, some as escapes.
+const ESCAPES: Record<string, number> = { a: 7, b: 8, t: 9, n: 10, v: 11, f: 12, r: 13 };
+function unquote(quoted: string): string {
+  const parts = quoted.slice(1, -1).match(/\\[0-7]{3}|\\.|[^\\]+/gs) ?? [];
+  return Buffer.concat(
+    parts.map((part) => {
+      if (part[0] !== "\\") return Buffer.from(part);
+      const escape = part.slice(1);
+      return escape.length === 3 ? Buffer.from([parseInt(escape, 8)]) : escape in ESCAPES ? Buffer.from([ESCAPES[escape]]) : Buffer.from(escape);
+    })
+  ).toString("utf8");
+}
+
 // A diff path: unquoted, without its `a/` or `b/` prefix. null for /dev/null.
 function diffPath(raw: string): string | null {
   // Git ends a name holding a space with a tab. Any other whitespace is the name's.
   let value = raw.replace(/	$/, "");
-  if (value.startsWith('"')) {
-    try {
-      value = JSON.parse(value);
-    } catch {
-      value = value.slice(1, -1);
-    }
-  }
+  if (value.startsWith('"')) value = unquote(value);
   if (value === "/dev/null") return null;
   return value.replace(/^[ab]\//, "");
 }
@@ -246,12 +253,21 @@ export function specDependencies(spec: any, { outputDir, refs = new Map() }: { o
 // Every glob, extglobs included, holds one of these.
 const GLOB = /[*?[{(]/;
 
+// Whether a file (normalized) is inside a changed path. Git lists a submodule
+// as one path, and `related` can name a folder.
+function inChangedFolder(file: string, changed: { has(file: string): boolean }): boolean {
+  for (let dir = path.dirname(file); ; dir = path.dirname(dir)) {
+    if (changed.has(dir)) return true;
+    if (path.dirname(dir) === dir) return false;
+  }
+}
+
 // Whether a changed set (normalized paths) holds a dependency: the file
 // itself, a file inside it when it's a folder, or, for a glob such as a
 // `checkFile` pattern, a file it matches.
 function touched(dep: string, changed: Set<string>): boolean {
   const file = norm(dep);
-  if (changed.has(file)) return true;
+  if (changed.has(file) || inChangedFolder(file, changed)) return true;
   const pattern = GLOB.test(file) ? slash(file) : undefined;
   for (const other of changed) {
     if (other.startsWith(file + path.sep)) return true;
@@ -298,6 +314,23 @@ export function resolveBase({ ref, env, git }: { ref?: string; env: NodeJS.Proce
   return has(candidate) ? { base: candidate } : { base: candidate, missing: true };
 }
 
+// A file's text at the merge-base: undefined when it isn't there, null when git
+// couldn't return it.
+export type BaseText = (file: string) => string | undefined | null;
+
+// An explicit `changed` ref that doesn't exist is a usage error, even for a run
+// that finds no specs to select from. Without git, the run fails open later.
+export function checkChangedRef(config: { changed?: unknown }, cwd: string = process.cwd()): void {
+  if (typeof config?.changed !== "string") return;
+  const git: Git = (args) => execFileSync("git", args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
+  try {
+    git(["rev-parse", "--show-toplevel"]);
+  } catch {
+    return;
+  }
+  resolveBase({ ref: config.changed, env: {}, git });
+}
+
 export type FoundChanges = {
   files: Changes;
   base: string | null;
@@ -310,8 +343,7 @@ export type FoundChanges = {
   error?: string;
   // Why git couldn't return the patch, when every changed file matches whole.
   wholeFiles?: string;
-  // A file's text at the merge-base, or undefined when it isn't there.
-  baseText?: (file: string) => string | undefined;
+  baseText?: BaseText;
 };
 
 // `git rev-parse --show-toplevel`'s path. Only the newline is git's: a folder's
@@ -357,19 +389,21 @@ export function findChanges(
       }
       if (out.mergeBase) {
         const { mergeBase } = out;
-        const texts = new Map<string, string | undefined>();
+        const texts = new Map<string, string | undefined | null>();
         out.baseText = (file) => {
           const name = slash(path.relative(root!, file));
           if (!texts.has(name)) {
             try {
               texts.set(name, run(["show", "--no-textconv", `${mergeBase}:${name}`]));
-            } catch {
-              texts.set(name, undefined);
+            } catch (error: any) {
+              // Git's own exit means it has no such file. Anything else, such
+              // as too much output, leaves the text unknown.
+              texts.set(name, typeof error?.status === "number" && !error.code ? undefined : null);
             }
           }
           return texts.get(name);
         };
-        const diffArgs = ["diff", "--no-color", "--no-ext-diff", "--no-relative", "-M"];
+        const diffArgs = ["diff", "--no-color", "--no-ext-diff", "--no-relative", "--ignore-submodules=none", "-M"];
         // Every changed path, both sides of a rename included, even one with
         // no hunks: a pure rename, a mode change, an empty file.
         // `-z` entries are a status, then one path, or two for a rename or copy.
@@ -393,7 +427,7 @@ export function findChanges(
         try {
           // `--no-textconv`: a conversion driver's lines aren't the source's.
           const patch = run(["-c", "core.quotePath=false", ...diffArgs, "-U0", "--no-textconv", "--src-prefix=a/", "--dst-prefix=b/", out.mergeBase]);
-          for (const [file, ranges] of parseDiff(patch, root)) if (ranges) files.set(file, ranges);
+          for (const [file, ranges] of parseDiff(patch, root)) if (ranges && files.has(file)) files.set(file, ranges);
         } catch (error: any) {
           // Too large to read: every changed file matches whole, and the run says so.
           out.wholeFiles = gitFailure(error);
@@ -439,7 +473,7 @@ export type CitationsFor = ((page: string) => Citation[]) & {
   inputs?: (page: string) => { file: string; entry?: string }[];
   // Where a pin's lines are in the revisions a diff compares (behavior 5), or
   // null when they're in neither, so any change to the file counts.
-  locate?: (citation: FileCitation & { range: Range }, baseText: (file: string) => string | undefined) => Range[] | null;
+  locate?: (citation: FileCitation & { range: Range }, baseText: BaseText) => Range[] | null;
 };
 
 // The manni functions citations are read with. Its package is large, so it
@@ -530,6 +564,7 @@ export async function loadCitations(
     // Without a hash, the line numbers are all there is.
     if (!integrity) return [[start, end]];
     const base = baseText(file);
+    if (base === null) return null;
     const lines: string[] = base === undefined ? [] : cite.splitLines(base);
     const length = end - start + 1;
     // Every place the lines appear: a copy at the pin's own line numbers
@@ -572,13 +607,15 @@ export type Selection = {
 export function selectAffected(
   specs: any[],
   {
-    changed, configPaths, citationsFor, outputDir, baseText,
+    changed, configPaths, setupPaths = [], citationsFor, outputDir, baseText,
   }: {
     changed: Changes;
     configPaths: string[];
+    // The configured beforeAll and afterAll paths: a deleted one has no spec.
+    setupPaths?: string[];
     citationsFor: CitationsFor;
     outputDir?: string;
-    baseText?: (file: string) => string | undefined;
+    baseText?: BaseText;
   }
 ): Selection {
   const changes = new Map([...changed].map(([file, ranges]) => [norm(file), ranges]));
@@ -596,7 +633,7 @@ export function selectAffected(
   };
   const cited = (citation: Citation) => {
     if (!("file" in citation)) return true;
-    if (!hit(citation.file)) return false;
+    if (!hit(citation.file)) return inChangedFolder(norm(citation.file), changes);
     const ranges = changes.get(norm(citation.file));
     if (!ranges || !citation.range) return true;
     const pins = place(citation as FileCitation & { range: Range });
@@ -606,9 +643,12 @@ export function selectAffected(
   // A page with no citations now may have lost them to the change. A manifest
   // whose base never named the page can't have held any for it.
   const repinned = (page: string) =>
-    citationsFor.inputs?.(page).find(
-      ({ file, entry }) => hit(file) && (citationsFor(page).length > 0 || entry === undefined || !baseText || baseText(file)?.includes(entry))
-    )?.file;
+    citationsFor.inputs?.(page).find(({ file, entry }) => {
+      if (!hit(file)) return false;
+      if (citationsFor(page).length > 0 || entry === undefined || !baseText) return true;
+      const base = baseText(file);
+      return base === null || base?.includes(entry);
+    })?.file;
   const pagesWith = (kind: "encrypted" | "repo") =>
     new Set(main.flatMap(pagesOf).filter((page) => citationsFor(page).some((c) => kind in c)).map(norm)).size;
   const counts = { encryptedPages: pagesWith("encrypted"), repoPages: pagesWith("repo") };
@@ -618,6 +658,8 @@ export function selectAffected(
   });
   const configFile = configPaths.find(hit);
   if (configFile) return runAll("config", configFile);
+  const setupPath = setupPaths.find((file) => touched(file, keys));
+  if (setupPath) return runAll("setup", setupPath);
   for (const spec of specs.filter(isSetup)) {
     const file = reads(spec);
     if (file) return runAll("setup", file);

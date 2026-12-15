@@ -838,7 +838,9 @@ describe("affected: citations come from manni (ADR 01295)", function () {
     assert.deepEqual([results.affected.all, results.specs.length], ["no-citations", 2]);
     const audit = spawnSync(process.execPath, [cli, "audit", "--json"], { cwd: dir, encoding: "utf8", env: cliEnv(dir) });
     assert.match(audit.stderr, /Couldn't read citations with manni: .*\. The report leaves them out\./);
-    assert.ok(!audit.stdout.trim() || !("citations" in JSON.parse(audit.stdout)));
+    assert.equal(audit.status, 0, audit.stderr);
+    const report = JSON.parse(audit.stdout);
+    assert.ok(report.summary && !("citations" in report));
   });
 });
 
@@ -1564,5 +1566,108 @@ describe("affected: twelfth review round (ADR 01295)", function () {
     if (process.platform === "win32") assert.equal(found.root, path.resolve(path.join(dir, "repo")));
     else assert.equal(found.root, root);
     assert.equal(found.files.size, 1);
+  });
+});
+
+describe("affected: thirteenth review round (ADR 01295)", function () {
+  this.timeout(60000);
+  let dir;
+  const git = (...args) => execFileSync("git", args, { cwd: dir, encoding: "utf8" });
+  const at = (file) => path.join(dir, file);
+  const cited = (file) => () => [{ file, range: null }];
+  beforeEach(function () {
+    dir = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), "dd-affected-r13-")));
+  });
+  afterEach(function () {
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+  const init = () => {
+    git("init", "-q", "-b", "main");
+    for (const [key, value] of [["user.email", "t@example.com"], ["user.name", "t"], ["commit.gpgsign", "false"], ["core.autocrlf", "false"]]) git("config", key, value);
+  };
+  const commit = () => {
+    git("add", "-A");
+    git("commit", "-q", "-m", "c", "--allow-empty");
+  };
+
+  it("parseDiff decodes git's C-style quoting, octal escapes included", function () {
+    const diff = ['--- "a/a\\ab.txt"', '+++ "b/a\\ab.txt"', "@@ -1 +1 @@", "-a", "+b", '--- "a/\\303\\274 \\"q\\".txt"', '+++ "b/\\303\\274 \\"q\\".txt"', "@@ -2 +2 @@", "-a", "+b"].join("\n");
+    assert.deepEqual([...parseDiff(diff, root)], [[abs("a\x07b.txt"), [[1, 1]]], [abs('ü "q".txt'), [[2, 2]]]]);
+  });
+
+  it("takes changed lines only for files git listed", function () {
+    const fake = (args) => {
+      if (args.includes("--show-toplevel")) return dir;
+      if (args[0] === "merge-base") return "base";
+      if (args.includes("--name-status")) return "M\0a.ts\0";
+      if (args.includes("-U0")) return ["--- a/a.ts", "+++ b/a.ts", "@@ -1 +1 @@", "-a", "+b", "--- a/ghost.ts", "+++ b/ghost.ts", "@@ -1 +1 @@", "-a", "+b"].join("\n");
+      return "";
+    };
+    assert.deepEqual([...findChanges({ changed: "main" }, { cwd: dir, env: {}, git: fake }).files], [[at("a.ts"), [[1, 1]]]]);
+  });
+
+  it("counts a moved submodule, whatever git is set to ignore, as a change to each file in it", function () {
+    init();
+    commit();
+    const first = git("rev-parse", "HEAD").trim();
+    git("update-index", "--add", "--cacheinfo", `160000,${first},sub`);
+    git("commit", "-q", "-m", "sub");
+    const second = git("rev-parse", "HEAD").trim();
+    // A submodule that isn't checked out is an empty folder.
+    fs.mkdirSync(at("sub"));
+    git("update-index", "--cacheinfo", `160000,${second},sub`);
+    git("commit", "-q", "-m", "move");
+    git("config", "diff.ignoreSubmodules", "all");
+    const { files } = findChanges({ changed: "HEAD~1" }, { cwd: dir, env: {} });
+    assert.ok(files.has(at("sub")));
+    const select = (citedFile, step) =>
+      selectAffected([{ specId: "s", contentPath: at("p.md"), tests: [{ steps: step ? [step] : [] }] }], { changed: files, configPaths: [], citationsFor: cited(citedFile) }).mainCount;
+    assert.deepEqual([select(at("sub/a.ts")), select(at("subway.ts")), select(at("x.ts"), { loadVariables: at("sub/.env") })], [1, 0, 1]);
+  });
+
+  it("runs everything when a manifest's base can't be read, so a lost setup citation can't hide", function () {
+    const citationsFor = Object.assign((page) => (page === abs("p.md") ? [{ file: abs("a.ts"), range: null }] : []), { inputs: () => [{ file: abs("c.yaml"), entry: "setup.md" }] });
+    const specs = [{ specId: "setup", contentPath: abs("setup.md"), _phase: "beforeAll", tests: [{}] }, { specId: "p", contentPath: abs("p.md"), tests: [{}] }];
+    const all = (base) => selectAffected(specs, { changed: new Map([[abs("c.yaml"), null]]), configPaths: [], citationsFor, baseText: () => base }).all;
+    assert.deepEqual([all(null), all("setup.md: {}"), all("other.md: {}"), all(undefined)], ["setup", "setup", null, null]);
+    const unreadable = (args) => {
+      if (args.includes("--show-toplevel")) return dir;
+      if (args[0] === "merge-base") return "base";
+      if (args[0] === "show") throw args[2].endsWith("gone") ? Object.assign(new Error("x"), { status: 128 }) : Object.assign(new Error("x"), { code: "ENOBUFS" });
+      return "";
+    };
+    const { baseText } = findChanges({ changed: "main" }, { cwd: dir, env: {}, git: unreadable });
+    assert.deepEqual([baseText(at("big")), baseText(at("gone"))], [null, undefined]);
+  });
+
+  it("CLI: rejects a ref that isn't there even when there are no specs", function () {
+    init();
+    commit();
+    const cli = path.resolve("bin", "doc-detective.js");
+    const run = (ref) => spawnSync(process.execPath, [cli, "--changed", ref, "--dry-run", "--no-exit-on-fail"], { cwd: dir, encoding: "utf8", env: cliEnv(dir) });
+    const bad = run("nosuchref");
+    assert.equal(bad.status, 2, bad.stdout + bad.stderr);
+    assert.match(bad.stderr, /`changed` is `nosuchref`/);
+    assert.equal(run("main").status, 0);
+  });
+
+  it("leaves a caller's resolved plan as it was, so the next run doesn't inherit this one's options", async function () {
+    const { runTests } = await import("../dist/core/index.js");
+    for (const id of ["a", "b"]) fs.writeFileSync(at(`${id}.spec.json`), JSON.stringify({ specId: id, tests: [{ steps: [{ wait: 1 }] }] }));
+    pinSpecs(dir, ["a", "b"]);
+    const cwd = process.cwd();
+    process.chdir(dir);
+    try {
+      const base = { dryRun: true, logLevel: "silent", telemetry: { send: false } };
+      const { detectAndResolveTests } = await import("../dist/core/index.js");
+      const resolvedTests = detectAndResolveTests ? await detectAndResolveTests({ config: { input: dir, ...base } }) : await runTests({ input: dir, ...base });
+      const before = resolvedTests.config;
+      const first = await runTests({ ...base, related: ["a.spec.json"] }, { resolvedTests });
+      assert.equal(first.specs.length, 1);
+      assert.equal(resolvedTests.config, before);
+      assert.equal((await runTests(base, { resolvedTests })).specs.length, 2);
+    } finally {
+      process.chdir(cwd);
+    }
   });
 });

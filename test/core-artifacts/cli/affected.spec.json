@@ -289,6 +289,30 @@
           }
         }
       ]
+    },
+    {
+      "testId": "merge-nothing",
+      "description": "Merging the shards of a run whose change affects no spec exits 0, as each shard did.",
+      "steps": [
+        {
+          "runShell": {
+            "command": "node test/core-artifacts/cli/affected.cjs merge-nothing",
+            "workingDirectory": "../../.."
+          }
+        }
+      ]
+    },
+    {
+      "testId": "deleted-setup",
+      "description": "Deleting a configured `beforeAll` file runs every spec.",
+      "steps": [
+        {
+          "runShell": {
+            "command": "node test/core-artifacts/cli/affected.cjs deleted-setup",
+            "workingDirectory": "../../.."
+          }
+        }
+      ]
     }
   ]
 }

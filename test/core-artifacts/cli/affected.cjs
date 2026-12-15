@@ -215,7 +215,8 @@ const cases = {
     write(dir, { "README.md": "edited\n" });
     const r = cli(dir, ["--changed", "main"]);
     check(r.status === 0, `nothing: exited ${r.status}: ${r.out}`);
-    check((r.results?.specs ?? []).length === 0, `nothing: ran ${ids(r.results)}`);
+    check(Array.isArray(r.results?.specs) && r.results.specs.length === 0, `nothing: no empty report: ${JSON.stringify(r.results?.specs)}`);
+    check(r.results?.affected?.specs === 0 && r.results.affected.runSpecs === 6, `nothing: affected is ${JSON.stringify(r.results?.affected)}`);
     check(/Skipped: no specs are affected by 1 changed file since `main`\./.test(r.out), `nothing: no skip line: ${r.out}`);
     check(!/No tests found here/.test(r.out), `nothing: blamed the inputs: ${r.out}`);
   },
@@ -394,6 +395,33 @@ const cases = {
       seen.push(...ids(r.results));
     }
     check(same(seen.sort(), ["plain", "docs/secret.md"]), `shard: shards ran ${seen}`);
+  },
+  // Every shard of an unaffected run skips and exits 0, and so does their merge.
+  "merge-nothing"() {
+    const dir = setup("merge-nothing");
+    fs.rmSync(path.join(dir, "docs", "secret.md"));
+    execFileSync("git", ["commit", "-q", "-am", "drop secret"], { cwd: dir });
+    execFileSync("git", ["branch", "-q", "-f", "main"], { cwd: dir });
+    write(dir, { "README.md": "edited\n" });
+    for (const index of [1, 2]) {
+      const r = cli(dir, ["--changed", "main", "--shard", `${index}/2`]);
+      check(r.status === 0, `merge-nothing: shard ${index}/2 exited ${r.status}: ${r.out}`);
+      fs.mkdirSync(path.join(dir, ".git", "shards"), { recursive: true });
+      fs.copyFileSync(path.join(dir, "results.json"), path.join(dir, ".git", "shards", `${index}.json`));
+    }
+    const merged = spawnSync(process.execPath, [CLI, "merge", ".git/shards", "-o", "merged.json"], { cwd: dir, encoding: "utf8", env: isolated() });
+    check(merged.status === 0, `merge-nothing: merge exited ${merged.status}: ${merged.stdout}${merged.stderr}`);
+    const affected = JSON.parse(fs.readFileSync(path.join(dir, "merged.json"), "utf8")).affected;
+    check(affected?.specs === 0 && affected?.runSpecs === 6, `merge-nothing: affected is ${JSON.stringify(affected)}`);
+  },
+  // The configured beforeAll file was deleted: every spec runs without it.
+  "deleted-setup"() {
+    const dir = setup("deleted-setup");
+    fs.rmSync(path.join(dir, "shared", "setup.spec.json"));
+    const r = cli(dir, ["--changed", "main"]);
+    check(r.status === 0, `deleted-setup: exited ${r.status}: ${r.out}`);
+    check(same(ids(r.results), ALL), `deleted-setup: ran ${ids(r.results)}`);
+    check(r.results?.affected?.all === "setup", `deleted-setup: affected.all is ${r.results?.affected?.all}`);
   },
   // A dry run plans the selection and reports `affected`.
   "dry-run"() {
