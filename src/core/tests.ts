@@ -3,7 +3,7 @@ import { noteContextDone } from "./progress.js";
 import { maskDeep, registerExport } from "./masking.js";
 import { envFlag } from "../envFlag.js";
 import { diag } from "../cliOutput.js";
-import { CITATIONS_DOCS, CITE_COMMAND, deriveStepIds, findChanges, loadCitations, selectAffected, uncitedSpecs } from "./affected.js";
+import { CITATIONS_DOCS, CITE_COMMAND, deriveStepIds, findChanges, loadCitations, referencedFiles, selectAffected, uncitedSpecs } from "./affected.js";
 import { createInterruptHandler } from "./signals.js";
 import fs from "node:fs";
 // webdriverio is loaded lazily via loadHeavyDep at the driverStart() call
@@ -1573,6 +1573,8 @@ function affectedSpecs(specs: any[], config: any, { configFiles = [] }: { config
       "warning",
       found.fallback === "no-git"
         ? `\`${key}\` needs a git repository, and this isn't one. Running all specs.`
+        : found.fallback === "no-diff"
+        ? `Couldn't list the changed files from git (${found.error}). Running all specs.`
         : `Couldn't find \`${found.base}\` to compare against. Fetch it, for example with \`fetch-depth: 0\`, to run only affected specs. Running all specs.`
     );
     return { specs, affected: { ...affected, all: "no-base" }, empty: false };
@@ -1585,7 +1587,15 @@ function affectedSpecs(specs: any[], config: any, { configFiles = [] }: { config
     );
   }
   const citationsFor = loadCitations({ gitRoot: found.root ?? undefined });
-  const selection = selectAffected(specs, { changed: found.files, configPaths: configFiles, citationsFor, outputDir: config?.outputDir });
+  const selection = selectAffected(specs, {
+    changed: found.files,
+    // A description that didn't load has no spec to belong to, so a change to
+    // it, or to a file it refers to, runs everything.
+    configPaths: [...configFiles, ...(config?._failedDescriptions ?? []).filter((file: string) => !/^https?:/i.test(file)).flatMap((file: string) => referencedFiles(path.resolve(file)))],
+    citationsFor,
+    outputDir: config?.outputDir,
+    baseText: found.baseText,
+  });
   affected.all = selection.all;
   affected.specs = selection.mainCount;
   const relative = (file: string) => path.relative(process.cwd(), file).split(path.sep).join("/");
@@ -1620,7 +1630,7 @@ function affectedSpecs(specs: any[], config: any, { configFiles = [] }: { config
   const skip = (text: string) => config.logLevel !== "silent" && diag(text);
   if (selection.all) {
     const file = path.relative(process.cwd(), selection.allFile ?? "").split(path.sep).join("/");
-    log(config, "info", `Affected: running all ${n(runSpecs, "spec")}, because \`${file}\` changed.`);
+    log(config, "info", `Affected: running all ${n(runSpecs, "spec")}, because \`${file}\` ${selection.encryptedSetup ? "cites an encrypted source" : "changed"}.`);
   } else if (empty && found.files.size === 0 && found.base !== null) {
     skip(`Skipped: no files changed${since}.`);
   } else if (empty) {

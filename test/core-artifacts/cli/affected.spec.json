@@ -253,6 +253,30 @@
           }
         }
       ]
+    },
+    {
+      "testId": "encrypted-setup",
+      "description": "A `beforeAll` page that cites an encrypted source runs every spec, and the run says that's why.",
+      "steps": [
+        {
+          "runShell": {
+            "command": "node test/core-artifacts/cli/affected.cjs encrypted-setup",
+            "workingDirectory": "../../.."
+          }
+        }
+      ]
+    },
+    {
+      "testId": "manifest",
+      "description": "A changed citation manifest selects every page with a citation.",
+      "steps": [
+        {
+          "runShell": {
+            "command": "node test/core-artifacts/cli/affected.cjs manifest",
+            "workingDirectory": "../../.."
+          }
+        }
+      ]
     }
   ]
 }

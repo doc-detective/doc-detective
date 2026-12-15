@@ -50,6 +50,8 @@ manni adds a hash and a commit to each citation when it writes one. `--changed` 
 
 A spec file with no page, such as `tests/signup.spec.json`, takes its citations from a manifest entry keyed by its own path.
 
+When `manni.config.yaml` or a manifest changes, a page with citations runs if its citations can come from that file. A shared manifest reaches every cited page. With one manifest per page, a change runs only that page.
+
 Doc Detective can't match a citation with an encrypted source path, so that page's tests always run under `--changed`, with a warning.
 
 ## Write citations with manni
@@ -60,7 +62,7 @@ Use manni to write the citation, so it records the hash for you:
 npx @hawkeyexl/manni cite add docs/signup.md:14 src/routes/signup.ts:12-48
 ```
 
-The first argument is the page and the line of the claim. The second is the file and lines the claim rests on. When the cited code moves, `manni cite update` moves the pin with it.
+The first argument is the page and the line of the claim. The second is the file and lines the claim rests on. When the cited code moves, `manni cite update` moves the pin with it. Until then, `--changed` uses the hash to find the moved lines. If it can't find them, any change to the file runs the page's tests.
 
 ## Find tests without citations
 

@@ -534,6 +534,7 @@ Some changes run every spec instead, with a line that says why:
 
 - The config file changed, or the project `.env` file the CLI loads.
 - The change reached a `beforeAll` or `afterAll` spec.
+- An OpenAPI description that couldn't load changed, or a file it refers to did. Deleting one counts.
 - The base isn't in the clone, such as a shallow checkout without `fetch-depth: 0`, or the folder isn't a git repository. You get a warning that names the fix.
 
 Doc Detective can't match a citation with an encrypted source path, so that page's specs always run, with a warning.
@@ -545,7 +546,7 @@ To pass the changed files yourself, such as from another tool or a system withou
 The results carry an `affected` object. It has the `base`, the `changedFiles`, and the `relatedFiles`. It also says how many `specs` the change selected out of `runSpecs`. When every spec was selected, `all` says why. `--dry-run` shows the selection without running it. Doc Detective selects specs before it [splits a run into shards](#split-a-run-across-machines), so the shards split only the affected specs. Each shard reports the full selected count.
 
 <Warning>
-`--changed` only sees links that a file reference or a citation records. A procedure that depends on code its page doesn't cite won't run when that code changes. Keep a full run on your default branch, and use `--changed` as the fast check on pull requests.
+`--changed` only sees links that a file reference or a citation records. Once a page has a citation, `--changed` can skip its tests when other code they depend on changes. Code that only a `beforeAll` or `afterAll` spec depends on selects nothing unless that spec cites it. Keep a full run on your default branch, and use `--changed` as the fast check on pull requests.
 </Warning>
 
 You can also set these in config, as `"changed": true`, `"changed": "origin/main"`, or `"related": ["src/a.ts"]`. The flags override them.

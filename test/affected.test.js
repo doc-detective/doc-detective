@@ -5,6 +5,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
+import { createHash } from "node:crypto";
 import { execFileSync, spawnSync } from "node:child_process";
 import {
   deriveStepIds,
@@ -18,6 +19,13 @@ import {
   uncitedSpecs,
 } from "../dist/core/affected.js";
 import { schemas } from "../dist/common/src/index.js";
+import { freezeAllowanceMs } from "./freeze-allowance.js";
+
+// A CLI child's environment, without this machine's Doc Detective config.
+const cliEnv = (dir) => {
+  const { DOC_DETECTIVE, DOC_DETECTIVE_CONFIG, DOC_DETECTIVE_API, ...env } = process.env;
+  return { ...env, NO_COLOR: "1", XDG_CONFIG_HOME: path.join(dir, ".git", "no-user-config"), DOC_DETECTIVE_SKIP_AUTO_UPDATE: "1" };
+};
 
 const root = path.resolve("/repo");
 const abs = (p) => path.join(root, p);
@@ -445,7 +453,7 @@ describe("affected: runTests end to end (ADR 01295)", function () {
   it("CLI: says nothing was affected, exits 0, and doesn't blame the inputs", function () {
     write("README.txt", "changed\n");
     const cli = path.join(cwd, "bin", "doc-detective.js");
-    const out = spawnSync(process.execPath, [cli, "--changed", "main"], { cwd: dir, encoding: "utf8", env: { ...process.env, DOC_DETECTIVE_SKIP_AUTO_UPDATE: "1" } });
+    const out = spawnSync(process.execPath, [cli, "--changed", "main"], { cwd: dir, encoding: "utf8", env: cliEnv(dir) });
     const text = out.stdout + out.stderr;
     assert.equal(out.status, 0, text);
     assert.match(text, /Skipped: no specs are affected by 1 changed file since `main`\./);
@@ -457,7 +465,7 @@ describe("affected: runTests end to end (ADR 01295)", function () {
   it("CLI: runs everything when the config file changed", function () {
     write(".doc-detective.json", JSON.stringify({ logLevel: "info" }));
     const cli = path.join(cwd, "bin", "doc-detective.js");
-    const out = spawnSync(process.execPath, [cli, "--changed", "main"], { cwd: dir, encoding: "utf8", env: { ...process.env, DOC_DETECTIVE_SKIP_AUTO_UPDATE: "1" } });
+    const out = spawnSync(process.execPath, [cli, "--changed", "main"], { cwd: dir, encoding: "utf8", env: cliEnv(dir) });
     fs.rmSync(path.join(dir, ".doc-detective.json"));
     const text = out.stdout + out.stderr;
     assert.equal(out.status, 0, text);
@@ -694,7 +702,7 @@ describe("affected: uncited specs in a run (ADR 01295)", function () {
 
   it("reports uncited specs in `affected.uncited` and warns with the fix", function () {
     const cli = path.join(cwd, "bin", "doc-detective.js");
-    const out = spawnSync(process.execPath, [cli, "--changed", "main", "-o", "r.json"], { cwd: dir, encoding: "utf8", env: { ...process.env, NO_COLOR: "1", DOC_DETECTIVE_SKIP_AUTO_UPDATE: "1" } });
+    const out = spawnSync(process.execPath, [cli, "--changed", "main", "-o", "r.json"], { cwd: dir, encoding: "utf8", env: cliEnv(dir) });
     const text = out.stdout + out.stderr;
     assert.equal(out.status, 0, text);
     const results = JSON.parse(fs.readFileSync(path.join(dir, "r.json"), "utf8"));
@@ -1245,10 +1253,181 @@ describe("affected: seventh review round (ADR 01295)", function () {
       const spec = { specId: "api", _specFile: at("a.spec.json"), tests: [{ steps: [step] }] };
       for (const file of ["api.json", "sub/my models.yaml", "sub/deep.yaml", "sub/gone.yaml"]) assert.deepEqual(ids([spec], at(file)), ["api"], file);
       assert.deepEqual(ids([spec], at("sub/other.yaml")), []);
-      // The run resolves the root description's refs from the working directory.
-      assert.ok(specDependencies(spec).includes(path.resolve("sub/my models.yaml")));
+      // The run resolves every ref from the folder of the file that holds it.
+      assert.ok(!specDependencies(spec).includes(path.resolve("sub/my models.yaml")));
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
     }
   });
+});
+
+describe("affected: eleventh review round (ADR 01295)", function () {
+  this.timeout(60000);
+  let dir;
+  const git = (...args) => execFileSync("git", args, { cwd: dir, encoding: "utf8" });
+  const write = (file, text) => {
+    fs.mkdirSync(path.dirname(path.join(dir, file)), { recursive: true });
+    fs.writeFileSync(path.join(dir, file), text);
+  };
+  const at = (file) => path.join(dir, file);
+  const commit = () => {
+    git("add", "-A");
+    git("commit", "-q", "-m", "c");
+  };
+  const init = () => {
+    git("init", "-q", "-b", "main");
+    for (const [key, value] of [["user.email", "t@example.com"], ["user.name", "t"], ["commit.gpgsign", "false"], ["core.autocrlf", "false"]]) git("config", key, value);
+  };
+  const sha = (text) => `sha256-${createHash("sha256").update(text).digest("hex")}`;
+  const cites = (source) => `---\ncitations:\n  - source: ${JSON.stringify(source)}\n---\n# P\n`;
+  const spec = (page, extra = {}) => ({ specId: page, contentPath: at(page), tests: [{ steps: [] }], ...extra });
+  const select = (specs, base = "HEAD") => {
+    const found = findChanges({ changed: base }, { cwd: dir, env: {} });
+    return selectAffected(specs, { changed: found.files, configPaths: [], citationsFor: loadCitations({ cwd: dir, gitRoot: found.root }), baseText: found.baseText });
+  };
+  beforeEach(function () {
+    dir = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), "dd-affected-r11-")));
+  });
+  afterEach(function () {
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+
+  it("finds a pin's lines in the base when an earlier commit moved them", function () {
+    init();
+    write("src/a.ts", "pinned\nb\nc\nd\n");
+    write("p.md", cites({ file: "src/a.ts", lines: 1, integrity: sha("pinned") }));
+    commit();
+    write("src/a.ts", "x\ny\nz\npinned\nb\nc\nd\n");
+    commit();
+    assert.equal(select([spec("p.md")]).mainCount, 0);
+    write("src/a.ts", "x\ny\nz\nEDITED\nb\nc\nd\n");
+    assert.equal(select([spec("p.md")]).mainCount, 1);
+    // Lines that are neither pinned nor where the pin says: still precise.
+    write("src/a.ts", "x\ny\nz\npinned\nb\nc\nD\n");
+    assert.equal(select([spec("p.md")]).mainCount, 0);
+  });
+
+  it("matches the whole file when a pin's lines aren't in the base or the working tree", function () {
+    init();
+    write("src/a.ts", "a\nb\nc\nd\n");
+    write("p.md", cites({ file: "src/a.ts", lines: 1, integrity: sha("long gone") }));
+    commit();
+    write("src/a.ts", "a\nb\nc\nD\n");
+    assert.equal(select([spec("p.md")]).mainCount, 1);
+  });
+
+  it("stays precise for a pin added with the code it cites", function () {
+    init();
+    write("src/a.ts", "a\nb\nc\nd\n");
+    write("p.md", "# P\n");
+    write("q.md", cites({ file: "src/a.ts", lines: 4, integrity: sha("d") }));
+    commit();
+    write("src/a.ts", "a\nNEW\nc\nd\n");
+    write("p.md", cites({ file: "src/a.ts", lines: 2, integrity: sha("NEW") }));
+    assert.deepEqual(select([spec("p.md"), spec("q.md")]).specs.map((s) => s.specId), ["p.md"]);
+  });
+
+  it("applies a joined manifest only to its collection's members", function () {
+    write("guides/a.md", "---\nid: intro\n---\n");
+    write("guides/old/a.md", "---\nid: intro\n---\n");
+    write("blog/a.md", "---\nid: intro\n---\n");
+    write("c.yaml", "intro:\n  citations:\n    - source: { file: src/a.ts }\n");
+    write("manni.config.yaml", "collections:\n  - name: g\n    paths: [guides]\n    exclude: ['guides/old/**']\n    externalMetadata:\n      - { file: c.yaml, keys: [citations], join: id }\n");
+    const citationsFor = loadCitations({ cwd: dir, gitRoot: dir });
+    assert.deepEqual(["guides/a.md", "guides/old/a.md", "blog/a.md"].map((p) => citationsFor(at(p)).length), [1, 0, 0]);
+  });
+
+  for (const phase of [undefined, "beforeAll"]) {
+    it(`counts a changed citation manifest as a change to its ${phase ?? "main"} page`, function () {
+      init();
+      write("docs/p.md", "# P\n");
+      write("docs/q.md", cites({ file: "src/a.ts" }));
+      write("src/a.ts", "a\n");
+      write("manni.config.yaml", "collections:\n  - name: g\n    paths: [docs]\n    externalMetadata:\n      - { file: '{page}.citations.yaml', keys: [citations] }\n");
+      commit();
+      write("docs/p.citations.yaml", "docs/p.md:\n  citations:\n    - source: { file: src/a.ts }\n");
+      const out = select([spec("docs/p.md", phase && { _phase: phase }), spec("docs/q.md")]);
+      if (phase) assert.deepEqual([out.all, out.allFile], ["setup", at("docs/p.citations.yaml")]);
+      else assert.deepEqual(out.specs.map((s) => s.specId), ["docs/p.md"]);
+      commit();
+      write("manni.config.yaml", `${fs.readFileSync(at("manni.config.yaml"), "utf8")}# edited\n`);
+      assert.equal(select([spec("docs/p.md"), spec("docs/q.md")]).mainCount, 2);
+    });
+  }
+
+  it("keeps a tracked file under .doc-detective, and leaves out untracked output", function () {
+    init();
+    write(".doc-detective/state.json", "{}");
+    commit();
+    write(".doc-detective/state.json", "{ }");
+    write(".doc-detective/runs/r.json", "{}");
+    assert.deepEqual(findChanges({ changed: "HEAD" }, { cwd: dir, env: {} }).changedFiles, [".doc-detective/state.json"]);
+  });
+
+  for (const failing of ["--name-status", "ls-files"]) {
+    it(`fails open when git ${failing} can't list the changed files`, function () {
+      const git = (args) => {
+        if (args.includes(failing)) throw new Error("spawnSync git ENOBUFS");
+        if (args.includes("--show-toplevel")) return dir;
+        return args.includes("--name-status") ? "M\0a.ts\0" : "";
+      };
+      const out = findChanges({ changed: "main" }, { cwd: dir, env: {}, git: (args) => (args[0] === "merge-base" ? "base" : git(args)) });
+      assert.deepEqual([out.fallback, out.error], ["no-diff", "spawnSync git ENOBUFS"]);
+    });
+  }
+
+  it("removes only git's newline from the repository's path", function () {
+    const root = path.join(dir, "repo ");
+    const git = (args) => (args.includes("--show-toplevel") ? `${root}\n` : "");
+    assert.equal(findChanges({ related: ["a"] }, { cwd: dir, env: {}, git }).root, path.resolve(root));
+  });
+
+  it("adds thousands of related files without rescanning, and replaces git's lines", function () {
+    init();
+    write("a.ts", "a\nb\n");
+    commit();
+    write("a.ts", "a\nB\n");
+    const related = ["a.ts", ...Array.from({ length: 20000 }, (_, i) => `f${i}.ts`)];
+    const started = Date.now();
+    const out = findChanges({ changed: "HEAD", related }, { cwd: dir, env: {} });
+    const took = Date.now() - started;
+    assert.equal(out.files.get(at("a.ts")), null);
+    assert.equal(out.files.size, related.length);
+    assert.ok(took < 15000 + freezeAllowanceMs(process.platform, process.env), `took ${took} ms`);
+  });
+
+  it("says an encrypted setup citation is why everything runs", function () {
+    const page = abs("setup.md");
+    const out = selectAffected([{ specId: "s", contentPath: page, _phase: "beforeAll", tests: [{}] }], {
+      changed: new Map([[abs("README.md"), null]]), configPaths: [], citationsFor: () => [{ encrypted: true }],
+    });
+    assert.deepEqual([out.all, out.allFile, out.encryptedSetup], ["setup", page, true]);
+  });
+
+  for (const level of ["config", "spec"]) {
+    for (const gone of ["api.json", "models.json"]) {
+      it(`runs everything when a ${level}-level OpenAPI description can't load because ${gone} was deleted`, async function () {
+        init();
+        const openApi = [{ name: "api", descriptionPath: "api.json" }];
+        write("a.spec.json", JSON.stringify({ specId: "a", ...(level === "spec" && { openApi }), tests: [{ steps: [{ wait: 1 }] }] }));
+        write("api.json", JSON.stringify({ openapi: "3.0.0", info: { title: "t", version: "1" }, servers: [{ url: "http://localhost" }], paths: {}, components: { $ref: "./models.json" } }));
+        write("models.json", "{}");
+        pinSpecs(dir, ["a"]);
+        commit();
+        fs.rmSync(at(gone));
+        const { runTests } = await import("../dist/core/index.js");
+        const cwd = process.cwd();
+        process.chdir(dir);
+        try {
+          const config = { input: at("a.spec.json"), changed: "HEAD", dryRun: true, logLevel: "silent", telemetry: { send: false } };
+          if (level === "config") config.integrations = { openApi: [{ name: "api", descriptionPath: at("api.json") }] };
+          const plan = await runTests(config);
+          assert.equal(plan.affected.specs, 1);
+          assert.equal(plan.affected.all, "config");
+        } finally {
+          process.chdir(cwd);
+        }
+      });
+    }
+  }
 });

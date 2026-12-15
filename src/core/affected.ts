@@ -5,7 +5,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { execFileSync } from "node:child_process";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { contentHash } from "../common/src/textUtils.js";
 import { requireYaml } from "./lazyYaml.js";
 import { sanitizeFilesystemName } from "./utils.js";
@@ -14,7 +14,8 @@ import { sanitizeFilesystemName } from "./utils.js";
 export type Range = [number, number];
 // A changed file's new-side line ranges, or null for the whole file.
 export type Changes = Map<string, Range[] | null>;
-export type Citation = { file: string; range: Range | null } | { encrypted: true };
+// `integrity` is manni's hash of the cited lines.
+export type Citation = { file: string; range: Range | null; integrity?: string } | { encrypted: true };
 export type Git = (args: string[]) => string;
 
 // Windows paths compare case-insensitively.
@@ -130,13 +131,9 @@ export function deriveStepIds(steps: any[], testId: unknown): string[] {
 
 // The local files an OpenAPI description's `$ref`s reach, through every file
 // they lead to. A file that's gone still counts, since its deletion is a change.
-function referencedFiles(description: string): string[] {
+export function referencedFiles(description: string): string[] {
   const seen = new Set([description]);
   for (const file of seen) {
-    // The run resolves the root description's refs from the working directory,
-    // and every other file's from that file's folder. The root's own folder is
-    // here too: a path that doesn't exist matches no change.
-    const bases = file === description ? [process.cwd(), path.dirname(file)] : [path.dirname(file)];
     const visited = new Set();
     const walk = (node: any) => {
       // YAML aliases can repeat a node, or hold a cycle.
@@ -151,7 +148,7 @@ function referencedFiles(description: string): string[] {
         } catch {
           // A literal `%`.
         }
-        for (const base of bases) seen.add(path.resolve(base, name));
+        seen.add(path.resolve(path.dirname(file), name));
       }
       Object.values(node).forEach(walk);
     };
@@ -234,14 +231,16 @@ export function specDependencies(spec: any, { outputDir, refs = new Map() }: { o
   return [...out];
 }
 
+// Every glob, extglobs included, holds one of these.
+const GLOB = /[*?[{(]/;
+
 // Whether a changed set (normalized paths) holds a dependency: the file
 // itself, a file inside it when it's a folder, or, for a glob such as a
 // `checkFile` pattern, a file it matches.
 function touched(dep: string, changed: Set<string>): boolean {
   const file = norm(dep);
   if (changed.has(file)) return true;
-  // Every glob, extglobs included, holds one of these.
-  const pattern = /[*?[{(]/.test(file) ? slash(file) : undefined;
+  const pattern = GLOB.test(file) ? slash(file) : undefined;
   for (const other of changed) {
     if (other.startsWith(file + path.sep)) return true;
     if (pattern && path.matchesGlob(slash(other), pattern)) return true;
@@ -294,10 +293,18 @@ export type FoundChanges = {
   changedFiles: string[];
   relatedFiles: string[];
   root: string | null;
-  fallback?: "no-git" | "no-base";
+  fallback?: "no-git" | "no-base" | "no-diff";
+  // Why git couldn't list the changed files, when the fallback is "no-diff".
+  error?: string;
   // Why git couldn't return the patch, when every changed file matches whole.
   wholeFiles?: string;
+  // A file's text at the merge-base, or undefined when it isn't there.
+  baseText?: (file: string) => string | undefined;
 };
+
+// `git rev-parse --show-toplevel`'s path. Only the newline is git's: a folder's
+// name can end in a space.
+const rootPath = (output: string) => path.resolve(output.replace(/\r?\n$/, ""));
 
 const slash = (p: string) => p.split(path.sep).join("/");
 
@@ -318,7 +325,7 @@ export function findChanges(
   // for a `related` list. Without git, a list still works.
   let root: string | undefined;
   try {
-    root = path.resolve(run(["rev-parse", "--show-toplevel"]).trim());
+    root = rootPath(run(["rev-parse", "--show-toplevel"]));
     out.root = root;
   } catch {
     if (wantsGit) out.fallback = "no-git";
@@ -334,11 +341,34 @@ export function findChanges(
         out.fallback = "no-base";
       }
       if (out.mergeBase) {
+        const { mergeBase } = out;
+        const texts = new Map<string, string | undefined>();
+        out.baseText = (file) => {
+          const name = slash(path.relative(root!, file));
+          if (!texts.has(name)) {
+            try {
+              texts.set(name, run(["show", "--no-textconv", `${mergeBase}:${name}`]));
+            } catch {
+              texts.set(name, undefined);
+            }
+          }
+          return texts.get(name);
+        };
         const diffArgs = ["diff", "--no-color", "--no-ext-diff", "--no-relative", "-M"];
         // Every changed path, both sides of a rename included, even one with
         // no hunks: a pure rename, a mode change, an empty file.
         // `-z` entries are a status, then one path, or two for a rename or copy.
-        const names = run([...diffArgs, "--name-status", "-z", out.mergeBase]).split("\0");
+        let names: string[];
+        let untracked: string[];
+        try {
+          names = run([...diffArgs, "--name-status", "-z", out.mergeBase]).split("\0");
+          untracked = run(["ls-files", "--others", "--exclude-standard", "--full-name", "-z", ":/"]).split("\0");
+        } catch (error: any) {
+          // Without the full list, a skip could be wrong: every spec runs.
+          out.fallback = "no-diff";
+          out.error = String(error?.message ?? error);
+          return out;
+        }
         for (let i = 0; i < names.length - 1; ) {
           const count = /^[RC]/.test(names[i]) ? 2 : 1;
           for (const name of names.slice(i + 1, i + 1 + count)) if (name) files.set(path.join(root, name), null);
@@ -353,24 +383,23 @@ export function findChanges(
           // Too large to read: every changed file matches whole, and the run says so.
           out.wholeFiles = String(error?.message ?? error);
         }
-        for (const file of run(["ls-files", "--others", "--exclude-standard", "--full-name", "-z", ":/"]).split("\0")) {
-          if (file.trim()) files.set(path.join(root, file), null);
-        }
-        // A run's own output lands in `.doc-detective/` folders, which
-        // detection never reads, so it can't affect a spec.
-        for (const file of [...files.keys()]) {
-          if (path.relative(root, file).split(path.sep).includes(".doc-detective")) files.delete(file);
+        // A run's own output lands in `.doc-detective/` folders, untracked. A
+        // tracked file there is an input, such as a `loadState` step's.
+        for (const file of untracked) {
+          if (file.trim() && !file.split("/").includes(".doc-detective")) files.set(path.join(root, file), null);
         }
         out.changedFiles = [...files.keys()].map((file) => slash(path.relative(root!, file))).sort();
       }
     }
   }
   if (Array.isArray(config.related)) {
+    const known = new Map([...files.keys()].map((file) => [norm(file), file]));
     for (const entry of config.related) {
       if (typeof entry !== "string" || !entry.trim()) continue;
       const file = path.resolve(cwd, entry.trim());
       // A listed file matches whole, even if git also changed some of its lines.
-      for (const known of [...files.keys()]) if (norm(known) === norm(file)) files.delete(known);
+      files.delete(known.get(norm(file)) ?? file);
+      known.set(norm(file), file);
       files.set(file, null);
       out.relatedFiles.push(slash(path.relative(cwd, file)));
     }
@@ -423,16 +452,28 @@ export function loadCitations({ cwd = process.cwd(), gitRoot }: { cwd?: string; 
   const configDir = configFile ? path.dirname(configFile) : cwd;
   const sourceRoot = typeof config?.cite?.root === "string" ? path.resolve(configDir, config.cite.root) : (gitRoot ?? cwd);
 
+  // A page's path as the config spells one.
+  const label = (page: string) => slash(path.relative(configDir, page));
+  // Whether a collection's `paths`, less its `exclude` globs, hold a page, as
+  // manni decides it: an entry is a glob, a file, or a folder.
+  const isMember = (collection: any, page: string): boolean => {
+    const name = label(page);
+    const list = (value: unknown) => [value ?? []].flat().map((entry) => String(entry).replace(/\\/g, "/").replace(/^\.\//, "").replace(/\/$/, ""));
+    const holds = (entry: string) => (GLOB.test(entry) ? path.matchesGlob(name, entry) : name === entry || name.startsWith(`${entry}/`));
+    return (collection?.paths === undefined || list(collection.paths).some(holds)) && !list(collection?.exclude).some((glob) => path.matchesGlob(name, glob));
+  };
   const sidecars = [
-    ...(Array.isArray(config?.collections) ? config.collections.flatMap((c: any) => (Array.isArray(c?.externalMetadata) ? c.externalMetadata : [])) : []),
+    ...(Array.isArray(config?.collections)
+      ? config.collections.flatMap((c: any) => (Array.isArray(c?.externalMetadata) ? c.externalMetadata.map((s: any) => ({ ...s, member: (page: string) => isMember(c, page) })) : []))
+      : []),
     ...(Array.isArray(config?.meta?.sidecars) ? config.meta.sidecars : []),
   ].filter((s: any) => typeof s?.file === "string" && Array.isArray(s.keys) && s.keys.includes("citations"));
-  type Manifests = { byPath: Map<string, any[]>; byField: { field: string; entries: Map<string, any[]> }[] };
-  const addManifest = (into: Manifests, file: string, join: unknown) => {
+  type Manifests = { byPath: Map<string, any[]>; byField: { field: string; entries: Map<string, any[]>; member?: (page: string) => boolean }[] };
+  const addManifest = (into: Manifests, file: string, { join, member }: { join?: unknown; member?: (page: string) => boolean }) => {
     const manifest = readYaml(file);
     const entries = Object.entries(manifest && typeof manifest === "object" ? manifest : {});
     if (typeof join === "string" && join !== "path") {
-      into.byField.push({ field: join, entries: new Map(entries.map(([key, value]: [string, any]) => [key, value?.citations ?? []])) });
+      into.byField.push({ field: join, entries: new Map(entries.map(([key, value]: [string, any]) => [key, value?.citations ?? []])), member });
     } else {
       for (const [key, value] of entries as [string, any][]) {
         if (Array.isArray(value?.citations)) into.byPath.set(norm(path.resolve(configDir, key)), value.citations);
@@ -441,15 +482,15 @@ export function loadCitations({ cwd = process.cwd(), gitRoot }: { cwd?: string; 
   };
   // Fixed manifests load once and serve every page.
   const shared: Manifests = { byPath: new Map(), byField: [] };
-  for (const sidecar of sidecars) if (!sidecar.file.includes("{page}")) addManifest(shared, path.resolve(configDir, sidecar.file), sidecar.join);
+  for (const sidecar of sidecars) if (!sidecar.file.includes("{page}")) addManifest(shared, path.resolve(configDir, sidecar.file), sidecar);
   // A `{page}` manifest belongs to one page, so it's read for that page's
   // lookup only (manni proposal 0058). `{page}` is the page's path from the
   // config's folder, with `/` separators and no extension.
   const perPage = sidecars.filter((s: any) => s.file.includes("{page}"));
+  const manifestFor = (sidecar: any, page: string) => path.resolve(configDir, sidecar.file.replace("{page}", label(page).replace(/\.[^./]*$/, "")));
   const readPerPage = (page: string): Manifests => {
     const own: Manifests = { byPath: new Map(), byField: [] };
-    const relative = slash(path.relative(configDir, page)).replace(/\.[^./]*$/, "");
-    for (const sidecar of perPage) addManifest(own, path.resolve(configDir, sidecar.file.replace("{page}", relative)), sidecar.join);
+    for (const sidecar of perPage) addManifest(own, manifestFor(sidecar, page), sidecar);
     return own;
   };
 
@@ -457,11 +498,12 @@ export function loadCitations({ cwd = process.cwd(), gitRoot }: { cwd?: string; 
     const file = entry?.source?.file;
     if (typeof file !== "string" || !file) return null;
     if (file.startsWith("~")) return { encrypted: true };
-    return { file: path.resolve(sourceRoot, file), range: parseLineRange(entry.source.lines) };
+    const { integrity } = entry.source;
+    return { file: path.resolve(sourceRoot, file), range: parseLineRange(entry.source.lines), ...(typeof integrity === "string" && { integrity }) };
   };
 
   const cache = new Map<string, Citation[]>();
-  return (page: string): Citation[] => {
+  const citationsFor = (page: string): Citation[] => {
     const key = norm(page);
     const cached = cache.get(key);
     if (cached) return cached;
@@ -476,7 +518,10 @@ export function loadCitations({ cwd = process.cwd(), gitRoot }: { cwd?: string; 
     const entries = [...(Array.isArray(fm.citations) ? fm.citations : [])];
     for (const { byPath, byField } of [shared, readPerPage(page)]) {
       entries.push(...(byPath.get(key) ?? []));
-      for (const { field, entries: map } of byField) {
+      for (const { field, entries: map, member } of byField) {
+        // A path join names its page. A shared field value doesn't, so only
+        // the manifest's own collection joins by one.
+        if (member && !member(page)) continue;
         const value = fm[field];
         const found = value === undefined ? undefined : map.get(String(value));
         if (Array.isArray(found)) entries.push(...found);
@@ -486,6 +531,42 @@ export function loadCitations({ cwd = process.cwd(), gitRoot }: { cwd?: string; 
     cache.set(key, citations);
     return citations;
   };
+  // The files outside a page that its citations can come from. A change to one
+  // can add or remove a pin, so it counts as a change to a cited page. Which
+  // entries changed isn't compared, so a shared manifest reaches every cited page.
+  const inputs = (page: string): string[] =>
+    configFile ? [configFile, ...sidecars.map((sidecar: any) => manifestFor(sidecar, page))] : [];
+  return Object.assign(citationsFor, { inputs });
+}
+
+// manni's hash of cited lines: no BOM, LF endings, and no final newline.
+const hashLines = (lines: string[]) => `sha256-${createHash("sha256").update(lines.join("\n")).digest("hex")}`;
+const splitLines = (text: string) => text.replace(/^\uFEFF/, "").replace(/\r\n/g, "\n").replace(/\n$/, "").split("\n");
+
+// Where a pin's lines are in the revisions a diff compares (behavior 5). A pin
+// keeps the line numbers it was written with, which an earlier commit can have
+// made stale, so its hash finds the lines. null means they're in neither the
+// base nor the working tree, so any change to the file counts.
+function locatePin(citation: { file: string; range: Range; integrity?: string }, baseText: (file: string) => string | undefined): Range[] | null {
+  const { file, range, integrity } = citation;
+  // Without a hash, the line numbers are all there is.
+  if (!integrity?.startsWith("sha256-")) return [range];
+  const [start, end] = range;
+  const length = end - start + 1;
+  const base = baseText(file);
+  const holds = (lines: string[], from: number) => from + length - 1 <= lines.length && hashLines(lines.slice(from - 1, from - 1 + length)) === integrity;
+  const lines = base === undefined ? [] : splitLines(base);
+  if (holds(lines, start)) return [range];
+  const found: Range[] = [];
+  for (let from = 1; from + length - 1 <= lines.length; from++) if (holds(lines, from)) found.push([from, from + length - 1]);
+  if (found.length > 0) return [range, ...found];
+  // A pin added with the code it cites holds in the working tree.
+  try {
+    if (holds(splitLines(fs.readFileSync(file, "utf8")), start)) return [range];
+  } catch {
+    // Not readable: nothing to place the pin by.
+  }
+  return null;
 }
 
 // "beforeAny" is the pre-ADR 01169 name for "beforeAll", still in older plans.
@@ -497,13 +578,23 @@ export type Selection = {
   runSpecs: number;
   all: null | "config" | "setup";
   allFile?: string;
+  // Everything runs because `allFile`, a setup page, cites an encrypted source.
+  encryptedSetup?: true;
   encryptedPages: number;
 };
 
 // Which specs a changed set reaches (ADR 01295, behaviors 4–8).
 export function selectAffected(
   specs: any[],
-  { changed, configPaths, citationsFor, outputDir }: { changed: Changes; configPaths: string[]; citationsFor: (page: string) => Citation[]; outputDir?: string }
+  {
+    changed, configPaths, citationsFor, outputDir, baseText,
+  }: {
+    changed: Changes;
+    configPaths: string[];
+    citationsFor: ((page: string) => Citation[]) & { inputs?: (page: string) => string[] };
+    outputDir?: string;
+    baseText?: (file: string) => string | undefined;
+  }
 ): Selection {
   const changes = new Map([...changed].map(([file, ranges]) => [norm(file), ranges]));
   const hit = (file: string) => changes.has(norm(file));
@@ -516,14 +607,16 @@ export function selectAffected(
     if (!hit(citation.file)) return false;
     const ranges = changes.get(norm(citation.file));
     if (!ranges || !citation.range) return true;
-    const [start, end] = citation.range;
-    return ranges.some(([a, b]) => a <= end && start <= b);
+    const pins = baseText ? locatePin({ ...citation, range: citation.range }, baseText) : [citation.range];
+    return pins === null || pins.some(([start, end]) => ranges.some(([a, b]) => a <= end && start <= b));
   };
+  // A changed manifest or manni config that a page's citations can come from.
+  const repinned = (page: string) => citationsFor.inputs?.(page).find(hit);
   const encrypted = new Set<string>();
   for (const spec of main) for (const page of pagesOf(spec)) if (citationsFor(page).some((c) => "encrypted" in c)) encrypted.add(norm(page));
 
-  const runAll = (all: "config" | "setup", allFile: string): Selection => ({
-    specs, mainCount: main.length, runSpecs: main.length, all, allFile, encryptedPages: encrypted.size,
+  const runAll = (all: "config" | "setup", allFile: string, encryptedSetup?: true): Selection => ({
+    specs, mainCount: main.length, runSpecs: main.length, all, allFile, ...(encryptedSetup && { encryptedSetup }), encryptedPages: encrypted.size,
   });
   const configFile = configPaths.find(hit);
   if (configFile) return runAll("config", configFile);
@@ -533,8 +626,11 @@ export function selectAffected(
     // A setup page's citations count too. An encrypted one can't be matched,
     // so it counts as changed, as it does on a main page.
     for (const page of pagesOf(spec)) {
-      const citation = citationsFor(page).find(cited);
-      if (citation) return runAll("setup", "file" in citation ? citation.file : page);
+      // The real change is the better reason, so an encrypted source comes last.
+      const citations = citationsFor(page);
+      const changedFile = citations.find((c): c is Extract<Citation, { file: string }> => "file" in c && cited(c))?.file ?? (citations.length > 0 ? repinned(page) : undefined);
+      if (changedFile) return runAll("setup", changedFile);
+      if (citations.some((c) => "encrypted" in c)) return runAll("setup", page, true);
     }
   }
 
@@ -544,8 +640,8 @@ export function selectAffected(
   // so its spec always runs: only citations on every page earn a skip.
   const selected = new Set(
     main.filter((spec) => {
-      const citations = pagesOf(spec).map((page) => citationsFor(page));
-      return citations.length === 0 || citations.some((list) => list.length === 0 || list.some(cited)) || reads(spec) !== undefined;
+      const pages = pagesOf(spec);
+      return pages.length === 0 || pages.some((page) => citationsFor(page).length === 0 || citationsFor(page).some(cited) || repinned(page)) || reads(spec) !== undefined;
     })
   );
   return {
@@ -622,7 +718,7 @@ export function uncitedSpecs(
 // The git root above `cwd`, or undefined without git.
 export function gitRoot(cwd: string = process.cwd()): string | undefined {
   try {
-    return path.resolve(execFileSync("git", ["rev-parse", "--show-toplevel"], { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim());
+    return rootPath(execFileSync("git", ["rev-parse", "--show-toplevel"], { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }));
   } catch {
     return undefined;
   }

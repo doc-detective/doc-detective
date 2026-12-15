@@ -121,8 +121,8 @@ same direction as the rollout this feature aims at, where new tests carry citati
      matches a citation that holds both.
      A hunk that removes lines also keeps its old-side lines. A citation still pinned to them
      then matches, even after an earlier insertion moved them. If git can't return the patch, for
-     example because it's too large, every changed file matches whole. Files in `.doc-detective/` folders are left out. They hold a run's own output,
-     and detection never reads them.
+     example because it's too large, every changed file matches whole. Untracked files in `.doc-detective/` folders are left out,
+     since they hold a run's own output. A tracked file there counts, because a step can read it.
    * **`related`.** The listed files, resolved relative to the working directory. They carry no line
      ranges, so they match at file level, even when git also changed some of their lines.
      `related: true` means the same as `changed: true`.
@@ -179,6 +179,16 @@ same direction as the rollout this feature aims at, where new tests carry citati
      markers only name entries, so they don't add sources.
    * `source.file` resolves from the git root, or from the `root` that `manni.config.yaml` sets for
      `cite`. The git root is looked up for a `related` list too, but a list works without git.
+   * A joined manifest, such as `join: id`, applies only to pages in its collection's `paths`, less
+     its `exclude`. Pages in other collections can share a field value. A manifest keyed by path
+     names its page, so it needs no check.
+   * A pin's line numbers can be older than the base. A pin with manni's
+     `source.integrity` hash is found by that hash in the merge-base's copy of the file. Both places
+     then match. A pin added along with its code is found in the working tree. If the lines are in
+     neither, any change to the file matches. A pin with no hash matches by its line numbers alone.
+   * A change to `manni.config.yaml`, or to a manifest the page's citations can come from, affects a
+     cited page, since it can add or remove a pin. Entries aren't compared, so a change to a shared
+     manifest affects every cited page. A `{page}` manifest affects only its own page.
    * An encrypted source (`~…`) can't be matched without the family key. Its page's specs always
      run, and the run warns once.
    * Selection is per page. One affected citation selects every spec that tests that page. A
@@ -188,13 +198,20 @@ same direction as the rollout this feature aims at, where new tests carry citati
    * the config file the run loaded is in the changed set, or the env file its `loadVariables`
      names;
    * the project `.env` the CLI loads changed. Deleting it counts;
+   * an OpenAPI description that didn't load changed, or a local file it refers to did. Deleting
+     either counts. The failed description is gone from the resolved specs, so there's no telling
+     which of them needed it;
    * a `beforeAll` or `afterAll` spec is affected, through a file or a citation on its page,
      since setup reaches every test. An encrypted citation on a setup page counts as affected,
      as it does on a main page.
 
+   A setup spec with no citation doesn't run everything. Setup exists to serve the main specs, and
+   most suites have uncited setup. Running everything for it would turn `--changed` off for them.
+   To make a code change reach setup, cite that code from the setup page or spec file.
+
 7. **Fail open when the base can't be read.** The directory might not be a git repository, or git
    might not be installed. Or an auto-detected base might not be in the clone, as in a shallow CI
-   checkout. In each case the run selects every spec and warns. An explicit `changed: "<ref>"` that doesn't resolve is different. The user
+   checkout. Or git might fail to list the changed files. In each case the run selects every spec and warns. An explicit `changed: "<ref>"` that doesn't resolve is different. The user
    named something that isn't there, so it's a usage error.
 
 8. **Nothing affected.** If the filtered run has specs but none is affected, the run runs nothing,
@@ -224,7 +241,7 @@ same direction as the rollout this feature aims at, where new tests carry citati
 
     The goal is a workflow where new tests carry citations, pull requests run with `--changed`,
     and a nightly full run catches what citations miss. Agents read these messages, so each one
-    names the command that fixes it: `manni cite add <page>:<line> --source <file>:<lines>`.
+    names the command that fixes it: `manni cite add <page>:<line> <file>:<lines>`.
 
 ### Interface
 
@@ -273,10 +290,12 @@ Those changes land in their own repos.
 | Selection narrowed the run | stderr | ``Affected: running 4 of 27 specs, for 6 changed files since `origin/main`.`` | per results |
 | Only `related` is set | stderr | ``Affected: running 4 of 27 specs, for 2 related files.`` | per results |
 | A config file or setup spec changed | stderr | ``Affected: running all 27 specs, because `.doc-detective.json` changed.`` | per results |
+| A setup page cites an encrypted source | stderr | ``Affected: running all 27 specs, because `docs/setup.md` cites an encrypted source.`` | per results |
 | No file changed | stderr | ``Skipped: no files changed since `origin/main`.`` | `0` |
 | Files changed, none affects a spec | stderr | ``Skipped: no specs are affected by 6 changed files since `origin/main`.`` | `0` |
 | Not a git repository, or git missing | stderr | ``Warning: `changed` needs a git repository, and this isn't one. Running all specs.`` | per results |
 | Auto-detected base not in the clone | stderr | ``Warning: couldn't find `origin/main` to compare against. Fetch it, for example with `fetch-depth: 0`, to run only affected specs. Running all specs.`` | per results |
+| git can't list the changed files | stderr | ``Warning: Couldn't list the changed files from git (spawnSync git ENOBUFS). Running all specs.`` | per results |
 | git can't return the patch | stderr | ``Warning: Couldn't read the changed lines from git (spawnSync git ENOBUFS), so a citation matches any change to its file. More specs may run than the change needs.`` | per results |
 | Encrypted citation sources | stderr | ``Warning: 2 pages cite encrypted sources, so their specs always run.`` | per results |
 | Uncited specs | stderr | ``Warning: 2 specs run commands or reach your app from pages that cite no source code, so `changed` runs them on every change: docs/install.md, docs/signup.md. Cite the code each one exercises, for example with `manni cite add <page>:<line> <file>:<lines>`, so `changed` can skip it when that code didn't change. See https://docs.doc-detective.com/docs/ci/citations.`` Lists five pages, then `and N more`. | per results |
@@ -327,8 +346,9 @@ it.
 | `affected.uncited` | Uncited specs (behavior 10). Each has `specId`, `page` (relative to the working directory, with `/` separators), `reaches` (the step types), and `changed` (whether this change touched the spec or a file it reads). Absent when the base couldn't be read. |
 
 With `--shard`, the `shard` object counts the selected specs. `shard.runKey` covers only the selected
-specs, so shards that disagree on the base produce different keys, and `doc-detective merge`
-rejects the mix.
+specs, not the base. Shards whose bases select different specs produce different keys, and
+`doc-detective merge` rejects the mix. Shards whose bases differ but select the same specs merge,
+because their reports cover the same run.
 
 #### CLI ladder
 

@@ -75,11 +75,19 @@ function setup(name, { parent = path.join(ROOT, ".tmp", "fixture-affected") } = 
   return dir;
 }
 
+// Every child's environment, without the caller's Doc Detective config or pull
+// request base. `env` adds a case's own values.
+function isolated(env = {}) {
+  const { DOC_DETECTIVE, DOC_DETECTIVE_CONFIG, DOC_DETECTIVE_API, ...rest } = process.env;
+  const userConfig = path.join(ROOT, ".tmp", "fixture-affected", "no-user-config");
+  return { ...rest, NO_COLOR: "1", GITHUB_BASE_REF: "", CI_MERGE_REQUEST_DIFF_BASE_SHA: "", XDG_CONFIG_HOME: userConfig, ...env };
+}
+
 function cli(dir, args, env = {}) {
   const r = spawnSync(process.execPath, [CLI, ...args, "-c", "config.json", "-o", "results.json"], {
     cwd: dir,
     encoding: "utf8",
-    env: { ...process.env, NO_COLOR: "1", GITHUB_BASE_REF: "", CI_MERGE_REQUEST_DIFF_BASE_SHA: "", ...env },
+    env: isolated(env),
   });
   const file = path.join(dir, "results.json");
   const results = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, "utf8")) : null;
@@ -158,6 +166,28 @@ const cases = {
     check(same(ids(r.results), ALL), `setup: ran ${ids(r.results)}`);
     check(r.results?.affected?.all === "setup", `setup: affected.all is ${r.results?.affected?.all}`);
   },
+  // A beforeAll page with an encrypted source: every spec runs, and the line
+  // gives that reason, not a change.
+  "encrypted-setup"() {
+    const dir = setup("encrypted-setup");
+    write(dir, {
+      "shared/setup.md": BASE["docs/secret.md"],
+      "config.json": JSON.stringify({ ...JSON.parse(BASE["config.json"]), beforeAll: ["shared/setup.md"] }),
+    });
+    execFileSync("git", ["add", "."], { cwd: dir });
+    execFileSync("git", ["commit", "-q", "-m", "encrypted setup"], { cwd: dir });
+    execFileSync("git", ["branch", "-q", "-f", "main"], { cwd: dir });
+    write(dir, { "README.md": "edited\n" });
+    const r = cli(dir, ["--changed", "main"]);
+    check(r.status === 0, `encrypted-setup: exited ${r.status}: ${r.out}`);
+    check(r.results?.affected?.all === "setup", `encrypted-setup: affected.all is ${r.results?.affected?.all}`);
+    check(/Affected: running all 7 specs, because `shared\/setup\.md` cites an encrypted source\./.test(r.out), `encrypted-setup: no reason: ${r.out}`);
+  },
+  // A citation manifest changed: every page with a citation runs, since a pin
+  // may have come or gone.
+  manifest() {
+    expectSelected("manifest", { "citations.yaml": `${BASE["citations.yaml"]}# edited\n` }, ALL);
+  },
   // Nothing a spec reads changed: nothing runs, not even setup, and it exits 0.
   // The encrypted page is removed so nothing always runs.
   nothing() {
@@ -203,7 +233,7 @@ const cases = {
     const r = spawnSync(process.execPath, [CLI, "--changed", "main", "--dry-run", "-c", "config.json"], {
       cwd: dir,
       encoding: "utf8",
-      env: { ...process.env, NO_COLOR: "1", GITHUB_BASE_REF: "" },
+      env: isolated(),
     });
     check(r.status === 0, `reference-image: exited ${r.status}: ${r.stderr}`);
     let plan = null;
@@ -229,7 +259,7 @@ const cases = {
       const r = spawnSync(process.execPath, [CLI, "--changed", "main", "--dry-run", "-c", "config.json"], {
         cwd: dir,
         encoding: "utf8",
-        env: { ...process.env, NO_COLOR: "1", GITHUB_BASE_REF: "" },
+        env: isolated(),
       });
       execFileSync("git", ["checkout", "-q", "--", "."], { cwd: dir });
       try {
@@ -282,7 +312,7 @@ const cases = {
       const r = spawnSync(process.execPath, [CLI, "--changed", "main", "--dry-run", "-c", "config.json"], {
         cwd: dir,
         encoding: "utf8",
-        env: { ...process.env, NO_COLOR: "1", GITHUB_BASE_REF: "" },
+        env: isolated(),
       });
       execFileSync("git", ["checkout", "-q", "--", "."], { cwd: dir });
       let plan = null;
@@ -355,7 +385,7 @@ const cases = {
     const r = spawnSync(process.execPath, [CLI, "--changed", "main", "--dry-run", "-c", "config.json"], {
       cwd: dir,
       encoding: "utf8",
-      env: { ...process.env, NO_COLOR: "1", GITHUB_BASE_REF: "" },
+      env: isolated(),
     });
     check(r.status === 0, `dry-run: exited ${r.status}: ${r.stderr}`);
     let plan = null;

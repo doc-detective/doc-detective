@@ -145,7 +145,7 @@ describe("affected: stress (ADR 01295)", function () {
           const text = now.get(file);
           if (text === null) return true;
           const was = base.get(file);
-          if (!range) return text.replace(/\n$/, "") !== was.join("\n");
+          if (!range) return text !== was.join("\n") + "\n";
           return !`\n${text.replace(/\n$/, "")}\n`.includes(`\n${was.slice(range[0] - 1, range[1]).join("\n")}\n`);
         });
         const dataChanged = data !== null && read(data) !== dataBase.get(data);
