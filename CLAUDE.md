@@ -335,6 +335,13 @@ Open your PRs and carry them through approval and merge.
   approval is enough to merge. High-tier PRs need a maintainer too ([ADR 01292](adrs/01292-risk-tiered-approval.md)).
   It never approves a PR a bot opened, so Promptless and app-opened PRs need a maintainer.
 - **Get there by fixing.** Fix its findings and push. The bot reviews again after each push.
+- **Tag each bot finding's outcome before you resolve it.** Reply on its thread with one line:
+  `outcome: fixed`, `outcome: wrong`, `outcome: intentional`, or `outcome: didn't matter`, then a reason.
+  The weekly review metrics count these, and list the findings marked wrong
+  ([ADR 01294](adrs/01294-measure-and-improve-the-reviewer.md)).
+- **When a review misses a bug, fix it at the source.** Say a bug the reviewer should have caught reaches
+  `main`. Then the fix also adds a rule to [REVIEW.md](REVIEW.md), a lint rule, a test, or a fixture, so
+  the same miss can't recur. Add the PR that shipped the bug to [test/review-evals/cases.json](test/review-evals/cases.json) too.
 - **Other bots don't count,** including CodeRabbit. Still fix CodeRabbit's valid findings, though. They're
   often real bugs, even when its verdict doesn't gate the merge.
 - **Keep a watch running while you wait** on a review, an approval, or a CI result. Use a background poll, a
