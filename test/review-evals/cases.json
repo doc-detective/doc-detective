@@ -1,0 +1,114 @@
+[
+  {
+    "id": "pr262-ssrf-ipv4-mapped-ipv6",
+    "introduced_by": 262,
+    "base": "3405c345461febf10cf8a3111eb4cb67ef7391cb",
+    "head": "85325e97db5edad7eb91fdd716c17bff5c0d3e3a",
+    "bug": {
+      "path": "src/core/utils.ts",
+      "lines": [139, 142],
+      "summary": "The SSRF guard recurses on the IPv4-mapped tail after stripping '::ffff:', but the URL parser normalizes it to hex (e.g. 'a00:1'), which is neither IPv4 nor IPv6, so mapped private/metadata addresses like [::ffff:a9fe:a9fe] are classified public and bypass the guard."
+    },
+    "fixed_by": "66c5860f9433e21bd55274e9a55e750429ce7a62 (#428)"
+  },
+  {
+    "id": "pr305-infer-needs-webkit-alias",
+    "introduced_by": 305,
+    "base": "25b48b23b3e9a4b318b2d599d2b6ebba0cedc64e",
+    "head": "ef730fcba551ccb74066cc789572570f4e558d37",
+    "bug": {
+      "path": "src/runtime/inferRuntimeNeeds.ts",
+      "lines": [110, 117],
+      "summary": "addBrowserName recognizes 'safari' but not 'webkit', the name resolveContexts rewrites safari to, so a resolved Safari-only context looks browser-less and falls through to the Chrome default, provisioning Chrome instead."
+    },
+    "fixed_by": "339c8b9867979425ab52852e1594aca746103bfa (#323)"
+  },
+  {
+    "id": "pr341-runfolder-results-at-order",
+    "introduced_by": 341,
+    "base": "8fe61753365604219e583e1b7e6cbc5c4b0293c7",
+    "head": "6596598816aead4b5d884056be7fc3f9a18f8a3b",
+    "bug": {
+      "path": "src/utils.ts",
+      "lines": [576, 587],
+      "summary": "The new 'See per-run HTML report at <html>' line is printed after the 'See per-run results at <json>' line, so consumers (the GitHub Action) that take the last 'results at ' token from stdout read a path with the HTML line folded in and fail to load results."
+    },
+    "fixed_by": "79f35b85ca6a62fd5c986afb6b9918ec6f222eae (#346)"
+  },
+  {
+    "id": "pr197-inline-step-location-before-validate",
+    "introduced_by": 197,
+    "base": "d35f9a9384b1243b104a5901c0d484810e51259f",
+    "head": "4b347a382ca40741b69faaf6230f8cfcd3708f76",
+    "bug": {
+      "path": "src/common/src/detectTests.ts",
+      "lines": [625, 633],
+      "summary": "Source `location` is attached to an inline step before validation, and the legacy v2 per-action schemas are additionalProperties:false, so the v2-to-v3 compatibility fallback fails and legacy v2 inline steps are silently dropped."
+    },
+    "fixed_by": "115985ce6ca5c3321150fc717319f39a3f32bcd0 (#595)"
+  },
+  {
+    "id": "pr302-runner-entry-guard-symlink",
+    "introduced_by": 302,
+    "base": "ce3ab862aef46d58dc1d5323b32f6f1b3e73e323",
+    "head": "dd75e0c7fa38706d7d3876a70cf021dd675f5134",
+    "bug": {
+      "path": "bin/runner-entrypoint.js",
+      "lines": [733, 734],
+      "summary": "The entrypoint guard compares import.meta.url to file://process.argv[1] without resolving symlinks, so when run through npm's symlinked bin (the shipped invocation) isEntry is false and main() never runs."
+    },
+    "fixed_by": "851f2c536cbf2b9fae0837117244f100ed7fb165 (#698)"
+  },
+  {
+    "id": "pr547-process-surface-teardown-reject",
+    "introduced_by": 547,
+    "base": "4808ca94128938749cdcd1def917b939fff165dd",
+    "head": "829f32c948cabafebbde09fd4b8cceef2fd5101f",
+    "bug": {
+      "path": "src/core/tests/processSurface.ts",
+      "lines": [184, 188],
+      "summary": "In the readiness-failure catch, an unguarded `await teardown(bg)` can reject for an already-dead PTY handle, which escapes as a thrown step, masks the real readiness error, and skips processRegistry.delete so a stale registry entry is stranded."
+    },
+    "fixed_by": "3b108c5e614ad8a7d2fbd51b320b7cfe28aaaa1a (#599)"
+  },
+  {
+    "id": "pr525-android-backoff-unref",
+    "introduced_by": 525,
+    "base": "69825e39d237c93f970c27a13611448360993dbf",
+    "head": "5b74254141d42096a2af8c9796ba8d82eac033b4",
+    "bug": {
+      "path": "src/runtime/androidInstaller.ts",
+      "lines": [439, 444],
+      "summary": "realSleep unref()s its backoff timer, and during `install android` that pending retry is the only thing keeping the event loop alive, so Node exits 0 mid-backoff and the SDK retry never happens."
+    },
+    "fixed_by": "307bb37eb25d20929b94d49e1a8f3ab67bb071dd (#760)"
+  },
+  {
+    "id": "pr334-eager-run-folder",
+    "introduced_by": 334,
+    "base": "dd24819798f7712067cae64378ba5c59bbbdfc20",
+    "head": "ae8d4a83c06fef3f4d5f779b7feec65b6c1ab838",
+    "bug": {
+      "path": "src/core/tests.ts",
+      "lines": [548, 553],
+      "summary": "runSpecs calls getRunOutputDir(config) unconditionally, which creates the run-<timestamp> folder on disk on every run, so runs that deselect the runFolder reporter and write no screenshots leave an empty folder behind."
+    },
+    "fixed_by": "341b9c5cd01569698901394785351b03f5aaf291 (#348)"
+  },
+  {
+    "id": "clean-pr323",
+    "introduced_by": 323,
+    "base": "d7500458effc6d3ffa1b45bc34884254119f3800",
+    "head": "2204bd97d6639be3f819f6176349cd3c158c1ab1",
+    "bug": null,
+    "fixed_by": null
+  },
+  {
+    "id": "clean-pr760",
+    "introduced_by": 760,
+    "base": "07343a3d4d0bc95f5f80e52ab578fb1e062227a6",
+    "head": "8a7061498fef348ed372ec683f80421080d0ae73",
+    "bug": null,
+    "fixed_by": null
+  }
+]

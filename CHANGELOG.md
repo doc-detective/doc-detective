@@ -1,3 +1,16 @@
+## [5.17.1](https://github.com/doc-detective/doc-detective/compare/v5.17.0...v5.17.1) (2026-12-15)
+
+### Bug Fixes
+
+* **recorder:** count a page's `window.close()` only when the browser accepted it ([206a7fb](https://github.com/doc-detective/doc-detective/commit/206a7fbb59517123675eb860f07578f2ee5f014c))
+* **recorder:** count blank tabs the page opened in later tab indexes ([d09d731](https://github.com/doc-detective/doc-detective/commit/d09d731ce62ccfdb4dd15d32b9ad2146016a60e1))
+* **recorder:** don't click an iframe's control to replay a key pressed on it ([7def42c](https://github.com/doc-detective/doc-detective/commit/7def42cce61202221c4bd3ae6fe68fc2aee6ff8d))
+* **recorder:** keep a kept step's own tab close while a run is muted ([ad70ba2](https://github.com/doc-detective/doc-detective/commit/ad70ba27eb69920ebf2dc08f1eb627a63ebfc53d))
+* **recorder:** record a key pressed inside an iframe with its frame ([0228b2c](https://github.com/doc-detective/doc-detective/commit/0228b2cfc662a9a5dc282f8817486a4493ffb5d2))
+* **recorder:** record an address-bar visit in a blank tab the page opened ([0e05487](https://github.com/doc-detective/doc-detective/commit/0e05487fada0d6ecb22fa5fc7b0a144c8c0d2aa5))
+* **recorder:** stamp a tab's close with when the browser closed it ([6a4293d](https://github.com/doc-detective/doc-detective/commit/6a4293d8780f7f9e6a6b681ca714ba9f6df16a6f))
+* **recorder:** tie a navigation's cause to its own tab ([285ecfb](https://github.com/doc-detective/doc-detective/commit/285ecfb3592e9bfb30853b02b19ea9a09d304355))
+
 ## [5.17.0](https://github.com/doc-detective/doc-detective/compare/v5.16.1...v5.17.0) (2026-12-14)
 
 ### Features

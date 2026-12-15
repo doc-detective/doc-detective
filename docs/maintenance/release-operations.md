@@ -50,12 +50,23 @@ realities around them.
 - The repo owner (hawkeyexl) is admin: `gh pr merge <n> --merge --admin --delete-branch` bypasses
   the approval gate. `--delete-branch` prints a harmless "failed to delete local branch" when the
   branch is checked out in another worktree; the remote branch still gets deleted.
-- **What counts as approval.** A review from the Claude review bot (`claude[bot]`, the "Claude PR Review -
-  Auto" workflow) counts when it's on the PR's current head. Its state must be `APPROVED`, or `COMMENTED`
-  with nothing marked blocking. That review, or the maintainer's own approval, is what this file calls a
-  qualifying review.
-  - The bot rarely returns `APPROVED`, and every push sets the layers above it back to unreviewed. So
-    requiring `APPROVED` on every layer at once never converged.
+- **Risk tiers** ([ADR 01292](../../adrs/01292-risk-tiered-approval.md)). `.github/CODEOWNERS` lists
+  the High paths: workflows, actions, `.releaserc.json`, the two gate scripts (`review-context.cjs` and `all-checks.cjs`), `bin/`, `src/runtime/`, schemas, and
+  telemetry. Code-owner review is required, so a PR that touches one needs a maintainer as well as the
+  bot. Everything else is Low or Medium, and the bot's approval is enough. Every tier needs `all-checks`,
+  which fails if any check on the head commit failed, not just a required one. That makes `vale` a blocker too. After re-running a failed
+  check, re-run `all-checks` too.
+- **Merge queue** ([ADR 01293](../../adrs/01293-merge-queue.md)). Once the queue is on, `gh pr merge <n> --merge`
+  adds an approved PR to the queue instead of merging it. The queue runs `lint`, the Ubuntu test shards, and
+  `all-checks` on the merged result, then merges. Fixtures don't re-run there. `--admin` still merges
+  directly and skips the queue.
+- **What counts as approval.** An `APPROVED` review from the Claude review bot (`claude[bot]`, the "Claude
+  PR Review - Auto" workflow) on the PR's current head. It approves only a maintainer's PR with no open
+  **Important** finding, and never submits `CHANGES_REQUESTED`. A step in the workflow dismisses any bot
+  approval on a PR a bot or an outside contributor opened. That review, or a maintainer's approval, is what
+  this file calls a qualifying review.
+  - Every push sets the layers above it back to unreviewed, so requiring a fresh clean review on every
+    layer at once can take several rounds.
   - Check that the review's `commit_id` matches the head SHA:
   `gh api repos/:owner/:repo/pulls/<n>/reviews --jq '.[] | select(.user.login=="claude[bot]") | {state, commit_id}'`.
   The maintainer's own approval also counts. Other bots, including CodeRabbit, never do. Agents earn the
@@ -77,7 +88,7 @@ realities around them.
 - Stacked PRs (see `CLAUDE.md`) merge with `gh stack merge <pr> --merge`, which has no `--admin`. Every
   layer must meet the trunk's ruleset, so a stack into `main` needs a formal approving review. A stack into
   `feat/v5-rc` has no ruleset to enforce approval. It merges once every layer being merged has green checks
-  and its own qualifying review on its current head: `APPROVED`, or `COMMENTED` with nothing blocking. An approval on the top PR doesn't approve the layers
+  and its own qualifying review on its current head. An approval on the top PR doesn't approve the layers
   below it.
 - Stale CodeQL on old branches clears by merging current `origin/main` into the branch.
   `reviewDecision: CHANGES_REQUESTED` persists even after fixes. Only an APPROVED review or a

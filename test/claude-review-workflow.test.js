@@ -68,6 +68,107 @@ describe("Claude PR review workflow", function () {
     assert.match(allowed, /claude\[bot\]/);
   });
 
+  describe("review prompt (review-practices Phase 1)", function () {
+    let prompt;
+    before(function () {
+      prompt = String(runClaude.with.prompt ?? "");
+    });
+
+    it("has no checks copied from another project", function () {
+      // The original prompt asked about Supabase RLS and checkSession, neither
+      // of which exists in this repo.
+      assert.doesNotMatch(prompt, /supabase|checkSession|return_to/i);
+    });
+
+    it("defers review rules to REVIEW.md and CLAUDE.md", function () {
+      assert.match(prompt, /REVIEW\.md/);
+      assert.match(prompt, /CLAUDE\.md/);
+    });
+
+    it("approves only when allowed and no Important finding is open (ADR 01292)", function () {
+      assert.match(prompt, /steps\.ctx\.outputs\.approve_allowed/);
+      assert.match(prompt, /event = APPROVE\b/);
+      assert.match(prompt, /event = COMMENT\b/);
+    });
+
+    it("never submits REQUEST_CHANGES", function () {
+      // A bot's CHANGES_REQUESTED sticks in reviewDecision until an APPROVED
+      // review or a dismissal clears it. Findings gate through unresolved
+      // threads instead.
+      assert.doesNotMatch(prompt, /event\s*=\s*REQUEST_CHANGES/);
+    });
+
+    it("dismisses a bot approval the context step didn't allow, whatever the model did", function () {
+      // The prompt is not a trust boundary: PR text can steer the model. This
+      // step enforces the rule after the review, from the context step's output.
+      const steps = workflow.jobs.review.steps;
+      const guard = steps.find((s) => s.id === "approval-guard");
+      assert.ok(guard, "a step with id approval-guard must follow the review");
+      assert.ok(steps.indexOf(guard) > steps.indexOf(runClaude));
+      assert.match(String(guard.if), /always\(\)/);
+      assert.match(String(guard.if), /steps\.ctx\.outputs\.approve_allowed != 'true'/);
+      assert.match(String(guard.run), /\/dismissals/);
+    });
+
+    it("can post inline findings with the GitHub MCP server's current tool names", function () {
+      // The server consolidated its PR tools. Under the old names the bot
+      // posted 31 reviews on PR #1183 and not one inline comment, so no
+      // finding ever became a thread that could gate the merge.
+      const args = String(runClaude.with.claude_args ?? "");
+      for (const tool of [
+        "mcp__github__pull_request_read",
+        "mcp__github__pull_request_review_write",
+        "mcp__github__add_comment_to_pending_review",
+      ]) {
+        assert.match(args, new RegExp(`\\b${tool}\\b`), `${tool} must be allowed`);
+        assert.match(prompt, new RegExp(`\\b${tool}\\b`), `prompt must name ${tool}`);
+      }
+      assert.doesNotMatch(prompt, /create_pending_pull_request_review|submit_pending_pull_request_review/);
+    });
+
+    it("tags @Promptless only for Important findings", function () {
+      // Promptless answers an @Promptless tag with a fix push, which triggers
+      // the next review. Tagging it for nits or pre-existing bugs loops.
+      assert.match(prompt, /at least one \*\*Important\*\* finding[^.]*`@Promptless`/);
+      assert.match(prompt, /only \*\*Nit\*\* or \*\*Pre-existing\*\* findings[^.]*do not write `@Promptless`/);
+    });
+  });
+
+  describe("verification and convergence (review-practices Phase 2)", function () {
+    let prompt;
+    let contextStep;
+    before(function () {
+      prompt = String(runClaude.with.prompt ?? "");
+      contextStep = workflow.jobs.review.steps.find((s) => s.id === "ctx");
+    });
+
+    it("computes the round, last reviewed commit, and effort before the review", function () {
+      assert.ok(contextStep, "a step with id ctx must run scripts/review-context.cjs");
+      assert.match(String(contextStep.run), /scripts\/review-context\.cjs/);
+      const steps = workflow.jobs.review.steps;
+      assert.ok(steps.indexOf(contextStep) < steps.indexOf(runClaude));
+      for (const out of ["round", "last_sha", "effort", "findings_file"]) {
+        assert.match(prompt, new RegExp(`steps\\.ctx\\.outputs\\.${out}`), `prompt must use ${out}`);
+      }
+    });
+
+    it("lets the reviewer launch finder and verifier subagents", function () {
+      assert.match(String(runClaude.with.claude_args), /--allowedTools "[^"]*\bTask\b/);
+      assert.match(prompt, /finder/i);
+      assert.match(prompt, /verif/i);
+    });
+
+    it("caps rounds: from round 4 it asks the author to step back", function () {
+      assert.match(prompt, /round 4 or later/i);
+      assert.match(prompt, /step back/i);
+    });
+
+    it("re-reviews only the new diff and never repeats a finding", function () {
+      assert.match(prompt, /git diff \$\{\{ steps\.ctx\.outputs\.last_sha \}\}/);
+      assert.match(prompt, /don't repeat/i);
+    });
+  });
+
   it("keeps tracking comments enabled", function () {
     // track_progress is what surfaces review progress on the PR. The fix
     // trims what that mode pulls in, rather than turning the mode off.
