@@ -219,7 +219,7 @@ const cases = {
     text: true,
     files: { "uncited.md": '<!-- test {"testId": "u"} -->\n1. Run it.\n   <!-- step {"runShell": "npm test"} -->\n<!-- test end -->\n' },
     check: (stdout) =>
-      /Citations {12}1 of 1 spec that reaches your app or run commands cite no source code/.test(stdout) &&
+      /Citations {12}1 of 1 spec that reaches your app or runs commands cites no source code/.test(stdout) &&
       stdout.includes("Specs without citations:") &&
       stdout.includes("manni cite add <page>:<line> <file>:<lines>"),
     expect: true,

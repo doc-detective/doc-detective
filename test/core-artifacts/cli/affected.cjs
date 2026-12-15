@@ -259,11 +259,13 @@ const cases = {
       baselines: [{ record: { path: "../video/demo.mp4", checkpoints: true } }, "video/demo.mp4.checkpoints/01-goTo-a.png"],
       "unnamed-shot": [{ stepId: "home", screenshot: true }, "home.png"],
       install: [{ startSurface: { app: "com.example.app", install: "apps/my.apk" } }, "apps/my.apk"],
+      // The change is to a file the description refers to, not to the description.
+      "openapi-ref": [{ httpRequest: { openApi: { descriptionPath: "../api/api.json", operationId: "x" } } }, "api/models.yaml"],
       state: [{ loadState: "auth.json" }, "auth.json"],
       cookie: [{ loadCookie: "session.txt" }, "session.txt"],
       requires: [null, "seed/data.db"],
     };
-    const files = {};
+    const files = { "api/api.json": JSON.stringify({ openapi: "3.0.0", paths: {}, components: { $ref: "./models.yaml" } }) };
     let pins = BASE["citations.yaml"];
     for (const [id, [step, file]] of Object.entries(reads)) {
       const runOn = [{ platforms: ["windows", "mac", "linux"], requires: { files: [file] } }];

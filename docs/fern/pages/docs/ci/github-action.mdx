@@ -518,7 +518,8 @@ A change reaches a spec through any of these:
 
 - The spec file, or the page that holds its inline tests.
 - A file the spec reads, such as a test's `before` or `after` file or a `loadVariables` file.
-- An OpenAPI description, a reference image for a screenshot or an `elementImage`, a file a `mockRequest` step serves, or a file the spec pulls steps from with `includeSteps`.
+- An OpenAPI description, or a local file its `$ref`s lead to.
+- A reference image for a screenshot or an `elementImage`, a file a `mockRequest` step serves, or a file the spec pulls steps from with `includeSteps`.
 - A file a `loadState` or `loadCookie` step loads, a `matrix` source file, or a file a `checkFile` step checks, including any file its glob matches.
 - A file an `upload` step sends, or the app a `startSurface` step opens or installs.
 - Output that a step saved earlier and compares against: the `path` of a `runShell`, `runCode`, `httpRequest`, or `runBrowserScript` step, or a recording's checkpoint baselines.
@@ -527,7 +528,7 @@ A change reaches a spec through any of these:
 
 Doc Detective can't see files that only a command names, such as the script in `runShell: "bash scripts/setup.sh"`. Cite those files from the page.
 
-A spec whose page cites nothing runs on every change, because nothing says the change can't reach it. `--changed` skips only specs with citations, so it gets faster as your pages gain them. A spec file without a page takes its citations from a manni manifest entry keyed by its path.
+A spec whose page cites nothing runs on every change, because nothing says the change can't reach it. When a spec tests several pages, every one of them needs a citation. `--changed` skips only specs with citations, so it gets faster as your pages gain them. A spec file without a page takes its citations from a manni manifest entry keyed by its path.
 
 Some changes run every spec instead, with a line that says why:
 
@@ -541,7 +542,7 @@ When the change reaches no spec, nothing runs, not even `beforeAll` or `afterAll
 
 To pass the changed files yourself, such as from another tool or a system without git, list them: `--related src/routes/users.ts,docs/install.md`. A list combines with `--changed`.
 
-The results carry an `affected` object: the `base`, the `changedFiles`, the `relatedFiles`, how many `specs` ran out of `runSpecs`, and `all`, which says why every spec ran when one did. `--dry-run` shows the selection without running it. Doc Detective selects specs before it [splits a run into shards](#split-a-run-across-machines), so the shards split only the affected specs.
+The results carry an `affected` object. It has the `base`, the `changedFiles`, and the `relatedFiles`. It also says how many `specs` the change selected out of `runSpecs`. When every spec was selected, `all` says why. `--dry-run` shows the selection without running it. Doc Detective selects specs before it [splits a run into shards](#split-a-run-across-machines), so the shards split only the affected specs. Each shard reports the full selected count.
 
 <Warning>
 `--changed` only sees links that a file reference or a citation records. A procedure that depends on code its page doesn't cite won't run when that code changes. Keep a full run on your default branch, and use `--changed` as the fast check on pull requests.

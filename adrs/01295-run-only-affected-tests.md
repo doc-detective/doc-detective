@@ -141,7 +141,7 @@ same direction as the rollout this feature aims at, where new tests carry citati
    * the spec file, and the page it tests (`contentPath`);
    * the `before` and `after` files of any of its tests;
    * its `loadVariables` env files;
-   * its OpenAPI `descriptionPath` files;
+   * its OpenAPI `descriptionPath` files, and the local files their `$ref`s lead to;
    * the `bodyPath` and `harPath` files its `mockRequest` steps serve;
    * reference images that its screenshot steps compare against, and `elementImage` files its
      steps find elements by;
@@ -155,7 +155,7 @@ same direction as the rollout this feature aims at, where new tests carry citati
    * the saved output that a `runShell`, `runCode`, `httpRequest`, or `runBrowserScript` step
      compares against, at its `path`;
    * the folder of baselines that a recording's checkpoints compare against. A screenshot or
-     recording with no `path` is named for its step, as the run names it;
+     recording with no `path` is named for its step, with the same ID the run derives;
    * the `app` and `install` files of a `startSurface` step, from the working directory;
    * a page a `goTo` step opens with a `file://` URL, and the files `requires` names.
 
@@ -166,8 +166,8 @@ same direction as the rollout this feature aims at, where new tests carry citati
    Paths that are URLs, or that are built from variables at run time, aren't tracked. Steps that
    reach them run when the spec runs for another reason.
 
-5. **Citations.** A spec whose pages carry no citation is always affected, so it runs on every
-   change. Only a citation lets a spec be skipped. A spec file with no page can carry citations in
+5. **Citations.** A spec is always affected when any page it tests carries no citation, so it runs
+   on every change. Only a citation lets a spec be skipped. A spec file with no page can carry citations in
    a manni manifest keyed by its own path. A spec that tests a page takes its citations from the
    page alone. A cited spec is also affected when its page carries a
    citation whose source is affected. A source is affected when `source.file` is in the changed set. Its `source.lines` must also

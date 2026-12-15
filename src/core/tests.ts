@@ -3,7 +3,7 @@ import { noteContextDone } from "./progress.js";
 import { maskDeep, registerExport } from "./masking.js";
 import { envFlag } from "../envFlag.js";
 import { diag } from "../cliOutput.js";
-import { CITATIONS_DOCS, CITE_COMMAND, findChanges, loadCitations, selectAffected, uncitedSpecs } from "./affected.js";
+import { CITATIONS_DOCS, CITE_COMMAND, deriveStepIds, findChanges, loadCitations, selectAffected, uncitedSpecs } from "./affected.js";
 import { createInterruptHandler } from "./signals.js";
 import fs from "node:fs";
 // webdriverio is loaded lazily via loadHeavyDep at the driverStart() call
@@ -234,7 +234,6 @@ import {
   APPIUM_WATCHDOG_IMPORT,
 } from "./appiumReuse.js";
 import type { Server as AppiumServer } from "./appiumReuse.js";
-import { contentHash } from "../common/src/textUtils.js";
 import { resolveExpression, resolveExpressionOrThrow } from "./expressions.js";
 import {
   evaluateCustomAssertions,
@@ -5723,33 +5722,16 @@ async function runContext({
     // non-failure routing `stop` (e.g. onPass/onSkip stop) overwrites it with an
     // accurate message so a passing step's stop isn't mislabeled as a failure.
     let stopReason = "Skipped: a prior step failed.";
-    const usedStepIds = new Set(
-      context.steps.map((s: any) => s.stepId).filter(Boolean)
-    );
     // Pre-assign stepIds for every step BEFORE the loop. `goToStep` routing
     // needs a stepId -> index map up front so a jump can target a not-yet-run
     // step. Safe because the same derivation + order-preserving de-dup is used
     // as the (previous) in-loop assignment, and `contentHash` excludes `stepId`
     // (stepId is in detectTests' HASH_EXCLUDED_KEYS) — so existing specs get
-    // byte-identical ids. Derived from the test ID and a hash of the step's
-    // authored definition so the same step keeps the same ID (and any
-    // `screenshot: true` default filename) across runs. Sanitized because the
-    // ID doubles as a screenshot filename; identical steps in one test get an
-    // ordinal suffix.
-    for (const step of context.steps as any[]) {
-      if (!step.stepId) {
-        const baseId = sanitizeFilesystemName(
-          `${test.testId}~s${contentHash(step)}`,
-          `step-${randomUUID()}`
-        );
-        let stepId = baseId;
-        let suffix = 2;
-        while (usedStepIds.has(stepId)) {
-          stepId = `${baseId}-${suffix++}`;
-        }
-        step.stepId = stepId;
-      }
-      usedStepIds.add(step.stepId);
+    // byte-identical ids. Affected selection derives the same IDs, to find the
+    // default files of captures (ADR 01295).
+    const stepIds = deriveStepIds(context.steps, test.testId);
+    for (const [index, step] of (context.steps as any[]).entries()) {
+      step.stepId = stepIds[index];
       // After the ID, which hashes the authored step: steps that never run
       // still report their effective form (ADR 01167).
       useEffectiveStep(step);

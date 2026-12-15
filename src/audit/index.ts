@@ -164,8 +164,8 @@ export function renderText(report: AuditReport, { quiet = false } = {}): string 
   if (unmeasured) lines.push(row("Not measured", plural(unmeasured, "file")));
   if (report.citations?.reaching) {
     const { reaching, uncited } = report.citations;
-    const verb = reaching === 1 ? "reaches" : "reach";
-    lines.push(row("Citations", `${uncited.length} of ${plural(reaching, "spec")} that ${verb} your app or run commands cite no source code`));
+    const [reach, run, cite] = reaching === 1 ? ["reaches", "runs", "cites"] : ["reach", "run", "cite"];
+    lines.push(row("Citations", `${uncited.length} of ${plural(reaching, "spec")} that ${reach} your app or ${run} commands ${cite} no source code`));
   }
 
   const untested = report.files

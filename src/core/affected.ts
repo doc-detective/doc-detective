@@ -5,7 +5,10 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { execFileSync } from "node:child_process";
+import { randomUUID } from "node:crypto";
+import { contentHash } from "../common/src/textUtils.js";
 import { requireYaml } from "./lazyYaml.js";
+import { sanitizeFilesystemName } from "./utils.js";
 
 // An inclusive line range, 1-based. N.5 is the gap between lines N and N+1.
 export type Range = [number, number];
@@ -109,9 +112,65 @@ const PATH_KEYS = new Set(["_specFile", "contentPath", "before", "after", "loadV
 // and requests compare their output with the copy saved there.
 const PATH_STEPS = new Set(["includeSteps", "elementImage", "checkFile", "upload", "runShell", "runCode", "httpRequest", "runBrowserScript"]);
 
-// Every file or folder a resolved spec reads (ADR 01295, behavior 4).
-export function specDependencies(spec: any, { outputDir }: { outputDir?: string } = {}): string[] {
+// The ID each of a context's steps runs under. An authored one stays. Any other
+// comes from the test ID and a hash of the authored step, so the same step keeps
+// its ID, and its capture's default filename, across runs. Sanitized because
+// it's a filename too. Identical steps in one test get an ordinal suffix.
+export function deriveStepIds(steps: any[], testId: unknown): string[] {
+  const used = new Set(steps.map((step) => step.stepId).filter(Boolean));
+  return steps.map((step) => {
+    if (step.stepId) return step.stepId;
+    const base = sanitizeFilesystemName(`${testId}~s${contentHash(step)}`, `step-${randomUUID()}`);
+    let id = base;
+    for (let suffix = 2; used.has(id); suffix++) id = `${base}-${suffix}`;
+    used.add(id);
+    return id;
+  });
+}
+
+// The local files an OpenAPI description's `$ref`s reach, through every file
+// they lead to. A file that's gone still counts, since its deletion is a change.
+function referencedFiles(description: string): string[] {
+  const seen = new Set([description]);
+  for (const file of seen) {
+    // The run resolves the root description's refs from the working directory,
+    // and every other file's from that file's folder. The root's own folder is
+    // here too: a path that doesn't exist matches no change.
+    const bases = file === description ? [process.cwd(), path.dirname(file)] : [path.dirname(file)];
+    const visited = new Set();
+    const walk = (node: any) => {
+      // YAML aliases can repeat a node, or hold a cycle.
+      if (!node || typeof node !== "object" || visited.has(node)) return;
+      visited.add(node);
+      const ref = typeof node.$ref === "string" ? node.$ref.split("#")[0] : "";
+      // A URL, but not a Windows drive, isn't a local file.
+      if (ref && !/^[a-z][a-z\d+.-]+:/i.test(ref)) {
+        let name = ref;
+        try {
+          name = decodeURIComponent(ref);
+        } catch {
+          // A literal `%`.
+        }
+        for (const base of bases) seen.add(path.resolve(base, name));
+      }
+      Object.values(node).forEach(walk);
+    };
+    walk(readYaml(file));
+  }
+  return [...seen];
+}
+
+// Every file or folder a resolved spec reads (ADR 01295, behavior 4). `refs`
+// keeps each OpenAPI description's files across the specs of one selection.
+export function specDependencies(spec: any, { outputDir, refs = new Map() }: { outputDir?: string; refs?: Map<string, string[]> } = {}): string[] {
   const out = new Set<string>();
+  const stepIds = new Map<any, string>();
+  for (const test of spec?.tests ?? []) {
+    for (const context of test?.contexts ?? []) {
+      const steps = context?.steps ?? [];
+      deriveStepIds(steps, test.testId).forEach((id, i) => stepIds.set(steps[i], id));
+    }
+  }
   const add = (value: unknown) => {
     if (typeof value === "string" && path.isAbsolute(value)) out.add(path.resolve(value));
   };
@@ -130,14 +189,19 @@ export function specDependencies(spec: any, { outputDir }: { outputDir?: string 
   const walk = (node: any) => {
     if (Array.isArray(node)) return node.forEach(walk);
     if (!node || typeof node !== "object") return;
+    const stepId = node.stepId ?? stepIds.get(node);
     for (const [key, value] of Object.entries<any>(node)) {
       if (PATH_KEYS.has(key)) add(value);
+      if (key === "descriptionPath" && typeof value === "string" && path.isAbsolute(value)) {
+        if (!refs.has(value)) refs.set(value, referencedFiles(value));
+        refs.get(value)!.forEach(add);
+      }
       if (PATH_STEPS.has(key)) [value?.path].flat().forEach(add);
-      if (key === "screenshot") add(capture(value, node.stepId, ".png"));
+      if (key === "screenshot") add(capture(value, stepId, ".png"));
       // A recording compares its checkpoints with a folder of baselines, as
       // resolveCheckpointsConfig finds it.
       if (key === "record" && (value?.checkpoints || value?.overwrite === "aboveVariation")) {
-        const target = capture(value, node.stepId, ".mp4");
+        const target = capture(value, stepId, ".mp4");
         const directory = value.checkpoints?.directory;
         if (target) add(directory ? path.resolve(path.dirname(target), directory) : `${target}.checkpoints`);
       }
@@ -444,7 +508,8 @@ export function selectAffected(
   const changes = new Map([...changed].map(([file, ranges]) => [norm(file), ranges]));
   const hit = (file: string) => changes.has(norm(file));
   const keys = new Set(changes.keys());
-  const reads = (spec: any) => specDependencies(spec, { outputDir }).find((dep) => touched(dep, keys));
+  const refs = new Map<string, string[]>();
+  const reads = (spec: any) => specDependencies(spec, { outputDir, refs }).find((dep) => touched(dep, keys));
   const main = specs.filter((spec) => !isSetup(spec));
   const cited = (citation: Citation) => {
     if ("encrypted" in citation) return true;
@@ -475,12 +540,12 @@ export function selectAffected(
 
   // A citation selects every spec on its page. Mapping claim lines to test
   // spans would narrow this for long pages.
-  // A spec whose pages cite nothing can't be pinned to the code it exercises,
-  // so it always runs: only a citation earns a skip.
+  // A page that cites nothing can't be pinned to the code its tests exercise,
+  // so its spec always runs: only citations on every page earn a skip.
   const selected = new Set(
     main.filter((spec) => {
-      const citations = pagesOf(spec).flatMap((page) => citationsFor(page));
-      return citations.length === 0 || reads(spec) !== undefined || citations.some(cited);
+      const citations = pagesOf(spec).map((page) => citationsFor(page));
+      return citations.length === 0 || citations.some((list) => list.length === 0 || list.some(cited)) || reads(spec) !== undefined;
     })
   );
   return {
@@ -521,30 +586,34 @@ function reachesYourApp(value: unknown, origin?: string): boolean {
 
 export type Uncited = { specId: string; page: string; reaches: string[]; changed?: boolean };
 
-// Main specs that reach code a citation should name, from pages that carry no
-// citation at all. `--changed` can't see when that code changes (ADR 01295).
+// Main specs that reach code a citation should name, from a page that carries
+// no citation. Each is listed with the first such page. `--changed` can't see
+// when that code changes (ADR 01295).
 export function uncitedSpecs(
   specs: any[],
   { citationsFor, origin, changed, outputDir }: { citationsFor: (page: string) => Citation[]; origin?: string; changed?: Changes; outputDir?: string }
 ): Uncited[] {
   const changes = changed ? new Set([...changed.keys()].map(norm)) : undefined;
+  const refs = new Map<string, string[]>();
   const out: Uncited[] = [];
   for (const spec of specs) {
     if (isSetup(spec)) continue;
-    const steps = (spec?.tests ?? []).flatMap((test: any) => [
-      ...(test?.steps ?? []),
-      ...(test?.contexts ?? []).flatMap((context: any) => context?.steps ?? []),
-    ]);
+    const [fallback = ""] = pagesOf(spec);
     const reaches = new Set<string>();
-    for (const step of steps) {
-      for (const key of COMMAND_STEPS) if (step && key in step) reaches.add(key);
-      for (const key of URL_STEPS) if (step && key in step && reachesYourApp(step[key], origin)) reaches.add(key);
+    let uncitedPage: string | undefined;
+    for (const test of spec?.tests ?? []) {
+      const page = typeof test?.contentPath === "string" ? test.contentPath : fallback;
+      if (page && citationsFor(page).length > 0) continue;
+      const before = reaches.size;
+      for (const step of [...(test?.steps ?? []), ...(test?.contexts ?? []).flatMap((context: any) => context?.steps ?? [])]) {
+        for (const key of COMMAND_STEPS) if (step && key in step) reaches.add(key);
+        for (const key of URL_STEPS) if (step && key in step && reachesYourApp(step[key], origin)) reaches.add(key);
+      }
+      if (reaches.size > before) uncitedPage ??= page;
     }
-    if (reaches.size === 0) continue;
-    const pages = pagesOf(spec);
-    if (pages.some((page) => citationsFor(page).length > 0)) continue;
-    const entry: Uncited = { specId: String(spec?.specId ?? ""), page: pages[0] ?? "", reaches: [...reaches] };
-    if (changes) entry.changed = specDependencies(spec, { outputDir }).some((dep) => touched(dep, changes));
+    if (uncitedPage === undefined) continue;
+    const entry: Uncited = { specId: String(spec?.specId ?? ""), page: uncitedPage, reaches: [...reaches] };
+    if (changes) entry.changed = specDependencies(spec, { outputDir, refs }).some((dep) => touched(dep, changes));
     out.push(entry);
   }
   return out;

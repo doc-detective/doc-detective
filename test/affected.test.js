@@ -7,6 +7,7 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { execFileSync, spawnSync } from "node:child_process";
 import {
+  deriveStepIds,
   parseDiff,
   parseLineRange,
   specDependencies,
@@ -1199,5 +1200,55 @@ describe("affected: an insertion inside a cited range, below an earlier edit (AD
   it("doesn't select a citation that ends or starts at the insertion", function () {
     assert.ok(!runs([8, 10]));
     assert.ok(!runs([11, 12]));
+  });
+});
+
+describe("affected: seventh review round (ADR 01295)", function () {
+  const pinned = () => [{ file: abs("src/pinned.ts"), range: null }];
+  const ids = (specs, changedFile, citationsFor = pinned) =>
+    selectAffected(specs, { changed: new Map([[changedFile, null]]), configPaths: [], citationsFor, outputDir: abs("out") }).specs.map((s) => s.specId);
+
+  it("runs a spec when any page it tests is uncited, and reports that page", function () {
+    const citationsFor = (page) => (page === abs("cited.md") ? pinned() : []);
+    const spec = {
+      specId: "mixed",
+      tests: [
+        { contentPath: abs("cited.md"), steps: [{ runShell: "x" }] },
+        { contentPath: abs("bare.md"), steps: [{ goTo: "http://localhost:1" }] },
+      ],
+    };
+    assert.deepEqual(ids([spec], abs("README.md"), citationsFor), ["mixed"]);
+    assert.deepEqual(uncitedSpecs([spec], { citationsFor }), [{ specId: "mixed", page: abs("bare.md"), reaches: ["goTo"] }]);
+  });
+
+  it("tracks a capture's default file when the step has no stepId, named as the run names it", function () {
+    const steps = [{ screenshot: true }, { screenshot: true }, { record: { checkpoints: true } }];
+    const names = deriveStepIds(steps, "t");
+    assert.equal(new Set(names).size, 3);
+    assert.equal(names[1], `${names[0]}-2`);
+    const spec = { specId: "s", _specFile: abs("s.spec.json"), tests: [{ testId: "t", contexts: [{ steps }] }] };
+    assert.deepEqual(ids([spec], abs(`out/${names[1]}.png`)), ["s"]);
+    assert.deepEqual(ids([spec], abs(`out/${names[2]}.mp4.checkpoints/01.png`)), ["s"]);
+    assert.deepEqual(ids([spec], abs("out/other.png")), []);
+    assert.ok(steps.every((step) => !("stepId" in step)), "selection left the steps as authored");
+  });
+
+  it("tracks the files an OpenAPI description refers to, through a chain and a cycle", function () {
+    const dir = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), "dd-affected-refs-")));
+    try {
+      const at = (p) => path.join(dir, p);
+      fs.mkdirSync(at("sub"));
+      fs.writeFileSync(at("api.json"), JSON.stringify({ a: { $ref: "./sub/my%20models.yaml#/A" }, b: { $ref: "#/a" }, c: { $ref: "https://example.com/x.yaml" } }));
+      fs.writeFileSync(at("sub/my models.yaml"), 'A:\n  $ref: "deep.yaml#/B"\n');
+      fs.writeFileSync(at("sub/deep.yaml"), 'B:\n  - $ref: "my models.yaml#/A"\n  - $ref: gone.yaml\n');
+      const step = { httpRequest: { openApi: { descriptionPath: at("api.json"), operationId: "x" } } };
+      const spec = { specId: "api", _specFile: at("a.spec.json"), tests: [{ steps: [step] }] };
+      for (const file of ["api.json", "sub/my models.yaml", "sub/deep.yaml", "sub/gone.yaml"]) assert.deepEqual(ids([spec], at(file)), ["api"], file);
+      assert.deepEqual(ids([spec], at("sub/other.yaml")), []);
+      // The run resolves the root description's refs from the working directory.
+      assert.ok(specDependencies(spec).includes(path.resolve("sub/my models.yaml")));
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
   });
 });

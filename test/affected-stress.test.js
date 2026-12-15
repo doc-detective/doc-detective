@@ -8,6 +8,7 @@ import os from "node:os";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
 import { findChanges, loadCitations, selectAffected } from "../dist/core/affected.js";
+import { freezeAllowanceMs } from "./freeze-allowance.js";
 
 // mulberry32: the same seed gives the same run on every machine.
 function random(seed) {
@@ -186,7 +187,7 @@ describe("affected: stress (ADR 01295)", function () {
     const changed = (n) => n % 2000 < 1000;
     assert.equal(out.mainCount, specs.filter((_, i) => changed(i) || changed(i + 7)).length);
     // Loose on purpose: a slow CI runner passes, a per-spec, per-file blowup doesn't.
-    assert.ok(took < 15000, `selection took ${took} ms`);
+    assert.ok(took < 15000 + freezeAllowanceMs(process.platform, process.env), `selection took ${took} ms`);
     console.log(`      (${took} ms)`);
   });
 });
