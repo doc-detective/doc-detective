@@ -81,8 +81,8 @@ the workflows' triggers and permissions.
 ### Amendment: a score that can be trusted (2026-12-15)
 
 * **A review that didn't run isn't a miss.** The Claude action skips itself on a PR that edits the
-  workflow it runs in, so PR #1248 reported 0 of 8 bugs found without reviewing anything. A missing
-  or unreadable findings file now shows as "did not run", and recall leaves that case out.
+  workflow it runs in. PR #1248 therefore reported 0 of 8 bugs found without reviewing anything. A
+  missing or unreadable findings file now shows as "did not run", and recall leaves that case out.
 * **The reviewer can't see the answers.** The job had the full history, which holds each fix, and
   `cases.json`, which names each bug. It now fetches only the case's two commits and allows only
   the diff between them. `git log`, `git show`, `git blame`, and `git cat-file` are denied. The job
