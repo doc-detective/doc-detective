@@ -8574,7 +8574,8 @@
                 null,
                 "config",
                 "setup",
-                "no-base"
+                "no-base",
+                "no-citations"
               ]
             },
             "specs": {
@@ -18302,7 +18303,8 @@
                 null,
                 "config",
                 "setup",
-                "no-base"
+                "no-base",
+                "no-citations"
               ]
             },
             "specs": {

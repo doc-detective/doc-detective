@@ -39,7 +39,13 @@ const BASE = {
   "src/whole.ts": "export const w = 1;\n",
   "src/sidecar.ts": "export const s = 1;\n",
   "src/pinned.ts": "export const p = 1;\n",
-  "manni.config.yaml": "collections:\n  - name: site\n    paths: [\"docs/**/*.md\"]\n    externalMetadata:\n      - file: ./citations.yaml\n        keys: [citations]\n",
+  "manni.config.yaml": `collections:
+  - name: site
+    paths: ["docs/**/*.md", "docs/**/*.spec.json"]
+    externalMetadata:
+      - file: ./citations.yaml
+        keys: [citations]
+`,
   // The spec files cite an untouched source, so they run only when a change
   // reaches them. An uncited spec runs on every change.
   "citations.yaml":
@@ -187,6 +193,17 @@ const cases = {
   // may have come or gone.
   manifest() {
     expectSelected("manifest", { "citations.yaml": `${BASE["citations.yaml"]}# edited\n` }, ALL);
+  },
+  // A manni config that manni refuses: no citation can be read, so every spec
+  // runs, with a warning that gives manni's reason.
+  "bad-citations"() {
+    const dir = setup("bad-citations");
+    write(dir, { "manni.config.yaml": "collections: nope\n" });
+    const r = cli(dir, ["--changed", "main"]);
+    check(r.status === 0, `bad-citations: exited ${r.status}: ${r.out}`);
+    check(same(ids(r.results), ALL), `bad-citations: ran ${ids(r.results)}`);
+    check(r.results?.affected?.all === "no-citations", `bad-citations: affected.all is ${r.results?.affected?.all}`);
+    check(/Couldn't read citations with manni: .*\. Running all specs\./.test(r.out), `bad-citations: no warning: ${r.out}`);
   },
   // Nothing a spec reads changed: nothing runs, not even setup, and it exits 0.
   // The encrypted page is removed so nothing always runs.

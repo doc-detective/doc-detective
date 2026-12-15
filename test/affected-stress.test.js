@@ -62,7 +62,7 @@ describe("affected: stress (ADR 01295)", function () {
     fs.rmSync(dir, { recursive: true, force: true });
   });
 
-  it("never skips a spec whose cited lines or files changed, and skips the untouched ones", function () {
+  it("never skips a spec whose cited lines or files changed, and skips the untouched ones", async function () {
     const { int, pick, chance } = random(SEED);
     // Awkward names too: git quotes or escapes some of these in a diff.
     const sources = Array.from({ length: SOURCES }, (_, i) => `src/${["plain", "with space", "ünï", "a/b"][i % 4]}${i}.ts`);
@@ -87,7 +87,7 @@ describe("affected: stress (ADR 01295)", function () {
       const steps = data ? [READS[i % READS.length](path.join(dir, data))] : [];
       return { page, citations, data, spec: { specId: `s${i}`, contentPath: path.join(dir, page), tests: [{ steps }] } };
     });
-    write("manni.config.yaml", "collections:\n  - name: site\n    externalMetadata:\n      - file: citations.yaml\n        keys: [citations]\n");
+    write("manni.config.yaml", "collections:\n  - name: site\n    paths: [docs]\n    externalMetadata:\n      - file: citations.yaml\n        keys: [citations]\n");
     write("citations.yaml", JSON.stringify(manifest));
     start();
     const baseCommit = git("rev-parse", "HEAD").trim();
@@ -134,7 +134,7 @@ describe("affected: stress (ADR 01295)", function () {
       if (state === "committed") git("commit", "-q", "--allow-empty", "-m", "work");
 
       const found = findChanges({ changed: baseCommit }, { cwd: dir, env: {} });
-      const out = selectAffected(specs.map((s) => s.spec), { changed: found.files, configPaths: [], citationsFor: loadCitations({ cwd: dir, gitRoot: found.root }) });
+      const out = selectAffected(specs.map((s) => s.spec), { changed: found.files, configPaths: [], citationsFor: await loadCitations(specs.map((s) => s.spec.contentPath), { cwd: dir }) });
       const ran = new Set(out.specs.map((s) => s.specId));
       const where = `seed ${SEED}, round ${round} (${state}): ${log.join("; ")}`;
 
@@ -166,7 +166,7 @@ describe("affected: stress (ADR 01295)", function () {
     assert.ok(required > ROUNDS && skipped > ROUNDS, `required ${required}, skipped ${skipped}`);
   });
 
-  it("selects from 5,000 citations and 1,000 changed files in seconds", function () {
+  it("selects from 5,000 citations and 1,000 changed files in seconds", async function () {
     const manifest = {};
     const specs = Array.from({ length: 2500 }, (_, i) => {
       const page = `docs/p${i}.md`;
@@ -175,14 +175,14 @@ describe("affected: stress (ADR 01295)", function () {
       return { specId: `s${i}`, contentPath: path.join(dir, page), tests: [{ steps: [{ loadVariables: path.join(dir, `env/${i}.env`) }, { upload: { path: [path.join(dir, `up/${i}.csv`)] } }] }] };
     });
     for (let i = 0; i < 2000; i++) write(`src/f${i}.ts`, "one\ntwo\nthree\n");
-    write("manni.config.yaml", "collections:\n  - name: site\n    externalMetadata:\n      - file: citations.yaml\n        keys: [citations]\n");
+    write("manni.config.yaml", "collections:\n  - name: site\n    paths: [docs]\n    externalMetadata:\n      - file: citations.yaml\n        keys: [citations]\n");
     write("citations.yaml", JSON.stringify(manifest));
     start();
     for (let i = 0; i < 1000; i++) write(`src/f${i}.ts`, "one\nTWO\nthree\n");
 
     const started = Date.now();
     const found = findChanges({ changed: "HEAD" }, { cwd: dir, env: {} });
-    const out = selectAffected(specs, { changed: found.files, configPaths: [], citationsFor: loadCitations({ cwd: dir, gitRoot: found.root }) });
+    const out = selectAffected(specs, { changed: found.files, configPaths: [], citationsFor: await loadCitations(specs.map((s) => s.contentPath), { cwd: dir }) });
     const took = Date.now() - started;
     const changed = (n) => n % 2000 < 1000;
     assert.equal(out.mainCount, specs.filter((_, i) => changed(i) || changed(i + 7)).length);

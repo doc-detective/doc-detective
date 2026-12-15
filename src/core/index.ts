@@ -216,7 +216,7 @@ async function runTestsAndReport(config: any, options: any) {
   // `loadVariables` names, runs everything.
   const runConfig = resolvedTests.config;
   const configFiles = [configFile, envFile, typeof runConfig?.loadVariables === "string" ? path.resolve(runConfig.loadVariables) : undefined];
-  const affected: AffectedResult | undefined = affectedSpecs(
+  const affected: AffectedResult | undefined = await affectedSpecs(
     selectSpecsForRun(resolvedTests.specs, runConfig),
     runConfig,
     { configFiles: configFiles.filter((file): file is string => typeof file === "string") }

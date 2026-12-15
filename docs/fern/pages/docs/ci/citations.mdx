@@ -28,18 +28,18 @@ citations:
 - `source.lines` is a line or a range. A change that touches any of those lines selects the page's tests. A change elsewhere in the file doesn't.
 - A citation with no `lines` is a bare pin. Any change to the file selects the page's tests.
 
-manni adds a hash and a commit to each citation when it writes one. `--changed` ignores them. `manni cite check` uses them to report a page whose source changed under it.
+manni adds a hash and a commit to each citation when it writes one. `--changed` uses the hash to find lines that have moved since. `manni cite check` uses both to report a page whose source changed under it.
 
 ## Where citations can live
 
-`--changed` and `audit` read citations wherever manni does:
+`--changed` and `audit` use manni to read citations, so they read them wherever manni does:
 
 - In the page's frontmatter, as above.
-- In a sidecar manifest that `manni.config.yaml` declares, keyed by page path:
+- In a sidecar manifest that `manni.config.yaml` declares for the pages in a collection's `paths`, keyed by page path:
 
   ```yaml title="manni.config.yaml"
   collections:
-    - name: docs
+    - name: site
       paths: ["docs/**/*.md"]
       externalMetadata:
         - file: ./citations.yaml
@@ -48,11 +48,41 @@ manni adds a hash and a commit to each citation when it writes one. `--changed` 
 
 - In one manifest per page, with `{page}` in the file name, such as `file: "{page}.citations.yaml"` beside each page.
 
-A spec file with no page, such as `tests/signup.spec.json`, takes its citations from a manifest entry keyed by its own path.
+Doc Detective installs manni the first time it needs it, which takes about 100 MB of disk space. If manni can't install, or finds a mistake in your config or manifests, `--changed` runs every spec and prints manni's reason.
 
-When `manni.config.yaml` or a manifest changes, a page with citations runs if its citations can come from that file. A shared manifest reaches every cited page. With one manifest per page, a change runs only that page.
+### Cite code from a spec file
 
-Doc Detective can't match a citation with an encrypted source path, so that page's tests always run under `--changed`, with a warning.
+A spec file with no page, such as `tests/signup.spec.json`, has no frontmatter. Give spec files a collection of their own, with a manifest:
+
+```yaml title="manni.config.yaml"
+collections:
+  - name: site
+    paths: ["docs/**/*.md"]
+  - name: specs
+    paths: ["tests/**/*.spec.json"]
+    externalMetadata:
+      - file: ./spec-citations.yaml
+        keys: [citations]
+```
+
+Then add citations with `--as markdown`, because manni has no format for spec files:
+
+```bash
+npx @hawkeyexl/manni cite add tests/signup.spec.json src/routes/signup.ts:12-48 --as markdown
+```
+
+`manni cite check` with no arguments stops when a manifest names a spec file. Check the two separately:
+
+```bash
+npx @hawkeyexl/manni cite check --collection site
+npx @hawkeyexl/manni cite check tests/signup.spec.json --as markdown
+```
+
+### When citations change
+
+When `manni.config.yaml` or a manifest changes, a page with citations runs if its citations can come from that file. A shared manifest reaches every page it holds citations for. With one manifest per page, a change runs only that page.
+
+Doc Detective can't match a citation with an encrypted source path, or with a source in another repository (`source.repo`). That page's tests always run under `--changed`, with a warning.
 
 ## Write citations with manni
 

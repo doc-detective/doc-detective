@@ -277,6 +277,18 @@
           }
         }
       ]
+    },
+    {
+      "testId": "bad-citations",
+      "description": "When manni refuses the project's citation config, every spec runs, with a warning.",
+      "steps": [
+        {
+          "runShell": {
+            "command": "node test/core-artifacts/cli/affected.cjs bad-citations",
+            "workingDirectory": "../../.."
+          }
+        }
+      ]
     }
   ]
 }

@@ -12,7 +12,7 @@ import { detectTests } from "../core/detectTests.js";
 import { maskDeep, maskString } from "../core/masking.js";
 import { buildGuidance, keySyntaxes, labelOf, syntaxFor, type Guidance } from "./guidance.js";
 import { canonicalUrl, computeCoverage, type CoverageIndex, type FileCoverage, type Item, type State } from "./coverage.js";
-import { CITATIONS_DOCS, CITE_COMMAND, gitRoot, loadCitations, uncitedSpecs, type Uncited } from "../core/affected.js";
+import { CITATIONS_DOCS, CITE_COMMAND, loadCitations, pagesOf, uncitedSpecs, type Uncited } from "../core/affected.js";
 
 const SPEC_EXTENSIONS = new Set(["json", "yaml", "yml"]);
 
@@ -261,11 +261,15 @@ export async function runAudit(args: Record<string, any>): Promise<void> {
   // renders from the real states first, then masks.
   const report = summarize(files);
   // Citations come from the pages, wherever manni reads them (ADR 01295).
-  const citationsFor = loadCitations({ gitRoot: gitRoot() });
-  report.citations = {
-    reaching: uncitedSpecs(specs, { citationsFor: () => [], origin: config.origin }).length,
-    uncited: uncitedSpecs(specs, { citationsFor, origin: config.origin }),
-  };
+  try {
+    const citationsFor = await loadCitations(specs.flatMap(pagesOf), { cacheDir: config.cacheDir });
+    report.citations = {
+      reaching: uncitedSpecs(specs, { citationsFor: () => [], origin: config.origin }).length,
+      uncited: uncitedSpecs(specs, { citationsFor, origin: config.origin }),
+    };
+  } catch (error: any) {
+    log(`Couldn't read citations with manni: ${String(error?.message ?? error).replace(/\.$/, "")}. The report leaves them out.`, "warning", config);
+  }
   // `--json` is the result itself, so it prints at any log level, as in ADR 01146.
   // `--json` and `-q` pick the output shape and have no config key, so they're
   // read from `args`, as `debug` does.

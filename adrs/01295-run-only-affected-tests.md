@@ -71,6 +71,11 @@ Citation precision:
 * **G. Diff-hunk overlap with the citation's source lines** (chosen).
 * **H. manni's `classifyCitation`,** where only CHANGED or MISSING citations count.
 
+Reading citations:
+
+* **K. Read manni's config, manifests, and pins with Doc Detective's own code.**
+* **L. Call manni's published functions** (chosen).
+
 Uncited specs:
 
 * **I. Select an uncited spec only when a file it reads changed,** and warn that code changes
@@ -79,7 +84,7 @@ Uncited specs:
 
 ## Decision Outcome
 
-Chosen options: **A**, **F**, **G**, and **J**.
+Chosen options: **A**, **F**, **G**, **J**, and **L**.
 
 **A** covers both links with data that already exists. References come from detection, and claims
 come from citations the author already pins for manni's drift check. **B** duplicates citations
@@ -94,9 +99,15 @@ same thing, and help text says so. Given files, `--related` is the escape hatch 
 git, and for CI that already computes its own file list. **E** gives each flag exactly one meaning,
 but makes a bare `--related` a usage error that a Jest user hits first.
 
-**G** needs only `git diff` and no dependency on manni. **H** is more precise, because code that only
-moved doesn't trigger a run. But it adds an optional dependency and hashing rules to save a few
-minutes. It can replace G later behind the same interface.
+**G** asks whether this change touched the cited lines. **H** asks whether the lines still match
+their pin, whichever change broke them. That's the wrong question here. A pin that drifted last month
+would count on every pull request, and a pin updated in the same change as its code would never count.
+G still uses manni's pins, to find cited lines that an earlier commit moved.
+
+**L** keeps one implementation of manni's rules. The first version of this feature took **K**, and its
+copy drifted before it shipped. It read pages outside a manifest's collection, and it accepted configs
+that manni refuses. L costs about 100 MB installed. So Doc Detective installs it on first use. Only a
+project with a `manni.config.yaml`, or with a page that mentions `citations`, needs it.
 
 **J** skips a spec only when its citations say the change can't reach it. A spec with no citation
 gives no such evidence, so it runs. Under **I**, an uncited spec that drives your app is skipped by
@@ -173,24 +184,25 @@ same direction as the rollout this feature aims at, where new tests carry citati
    citation whose source is affected. A source is affected when `source.file` is in the changed set. Its `source.lines` must also
    overlap one of that file's changed line ranges, unless there's nothing to compare. That covers a bare
    pin with no lines, a file from `related`, or a deleted file.
-   * Citations are read where manni reads them: a page's frontmatter `citations` key, and sidecar
-     manifests that `manni.config.yaml` declares as owning `citations` (manni proposals 0037 and
-     0041). A manifest path with `{page}` is one manifest per page (manni proposal 0058). Inline
-     markers only name entries, so they don't add sources.
-   * `source.file` resolves from the git root, or from the `root` that `manni.config.yaml` sets for
-     `cite`. The git root is looked up for a `related` list too, but a list works without git.
-   * A joined manifest, such as `join: id`, applies only to pages in its collection's `paths`, less
-     its `exclude`. Pages in other collections can share a field value. A manifest keyed by path
-     names its page, so it needs no check.
-   * A pin's line numbers can be older than the base. A pin with manni's
-     `source.integrity` hash is found by that hash in the merge-base's copy of the file. Both places
-     then match. A pin added along with its code is found in the working tree. If the lines are in
-     neither, any change to the file matches. A pin with no hash matches by its line numbers alone.
+   * manni reads the citations. Doc Detective calls the functions that `@hawkeyexl/manni` exports
+     under `cite`. They find the config, decide which collection a page belongs to, and read its
+     frontmatter or manifest. So a page cites what `manni cite check` says it cites. That includes
+     manni's refusals, such as a collection with two manifests for `citations`.
+   * manni has no format for a spec file, so Doc Detective has it read one as Markdown. The spec file
+     has to be in a collection's `paths`, like any page. `manni cite check` can't load spec files on
+     its own, and it refuses a manifest entry for a page it didn't load. So the docs put spec files in
+     a collection of their own, and name the page collections to `--collection`.
+   * `source.file` resolves from the root that manni finds. That's `cite.root`, else the git root, else
+     the working directory.
+   * A pin's line numbers can be older than the base. manni finds a pin's lines by its
+     `source.integrity` hash in the merge-base's copy of the file. Both places then match. A pin added
+     along with its code is found in the working tree. If the lines are in neither, any change to the
+     file matches. A pin with no hash matches by its line numbers alone.
    * A cited page is affected when `manni.config.yaml` changes, or a manifest its citations can come
      from. Either change can add or remove a pin. Entries aren't compared, so a change to a shared
-     manifest affects every cited page. A `{page}` manifest affects only its own page.
-   * An encrypted source (`~…`) can't be matched without the family key. Its page's specs always
-     run, and the run warns once.
+     manifest affects every page it serves. A `{page}` manifest affects only its own page.
+   * An encrypted source (`~…`) can't be matched without the family key, and a source with a `repo` is in another
+     repository. Either way, the page's specs always run, and the run warns once.
    * Selection is per page. One affected citation selects every spec that tests that page. A
      citation's claim lines aren't mapped to individual tests.
 
@@ -211,7 +223,8 @@ same direction as the rollout this feature aims at, where new tests carry citati
 
 7. **Fail open when the base can't be read.** The directory might not be a git repository, or git
    might not be installed. Or an auto-detected base might not be in the clone, as in a shallow CI
-   checkout. Or git might fail to list the changed files. In each case the run selects every spec and warns. An explicit `changed: "<ref>"` that doesn't resolve is different. The user
+   checkout. Git might fail to list the changed files. Or manni might fail to install, or refuse
+   the project's config or manifests. In each case the run selects every spec and warns. An explicit `changed: "<ref>"` that doesn't resolve is different. The user
    named something that isn't there, so it's a usage error.
 
 8. **Nothing affected.** If the filtered run has specs but none is affected, the run runs nothing,
@@ -236,7 +249,7 @@ same direction as the rollout this feature aims at, where new tests carry citati
       existing ones only warn.
     * `doc-detective audit` counts them in a **Citations** summary row and lists them under
       **Specs without citations**, before its coverage guidance. With `--json`, they're in
-      `citations`. This adds to [ADR 01213](01213-static-coverage-audit.md)'s report. It
+      `citations`. If manni can't read them, the report leaves them out and warns. This adds to [ADR 01213](01213-static-coverage-audit.md)'s report. It
       still never exits `1`.
 
     The goal is a workflow where new tests carry citations, pull requests run with `--changed`,
@@ -296,6 +309,8 @@ Those changes land in their own repos.
 | Not a git repository, or git missing | stderr | ``Warning: `changed` needs a git repository, and this isn't one. Running all specs.`` | per results |
 | Auto-detected base not in the clone | stderr | ``Warning: couldn't find `origin/main` to compare against. Fetch it, for example with `fetch-depth: 0`, to run only affected specs. Running all specs.`` | per results |
 | git can't list the changed files | stderr | ``Warning: Couldn't list the changed files from git (spawnSync git ENOBUFS). Running all specs.`` | per results |
+| manni can't load, or refuses the config or a manifest | stderr | ``Warning: Couldn't read citations with manni: manni.config.yaml: "collections" must be a list. Running all specs.`` | per results |
+| A source in another repository | stderr | ``Warning: 1 page cites sources in another repository, so its specs always run.`` | per results |
 | git can't return the patch | stderr | ``Warning: Couldn't read the changed lines from git (spawnSync git ENOBUFS), so a citation matches any change to its file. More specs may run than the change needs.`` | per results |
 | Encrypted citation sources | stderr | ``Warning: 2 pages cite encrypted sources, so their specs always run.`` | per results |
 | Uncited specs | stderr | ``Warning: 2 specs run commands or reach your app from pages that cite no source code, so `changed` runs them on every change: docs/install.md, docs/signup.md. Cite the code each one exercises, for example with `manni cite add <page>:<line> <file>:<lines>`, so `changed` can skip it when that code didn't change. See https://docs.doc-detective.com/docs/ci/citations.`` Lists five pages, then `and N more`. | per results |
@@ -340,7 +355,7 @@ it.
 | `affected.mergeBase` | The commit the diff ran from. `null` when `base` is. |
 | `affected.changedFiles` | Changed paths, relative to the git root, with `/` separators, sorted. |
 | `affected.relatedFiles` | `related` paths, relative to the working directory, with `/` separators, sorted. |
-| `affected.all` | Why every spec ran, or `null` when selection narrowed the run. One of `"config"`, `"setup"`, or `"no-base"`. |
+| `affected.all` | Why every spec ran, or `null` when selection narrowed the run. One of `"config"`, `"setup"`, `"no-base"`, or `"no-citations"`. |
 | `affected.specs` | Main-phase specs selected. |
 | `affected.runSpecs` | Main-phase specs in the filtered run before selection. |
 | `affected.uncited` | Uncited specs (behavior 10). Each has `specId`, `page` (relative to the working directory, with `/` separators), `reaches` (the step types), and `changed` (whether this change touched the spec or a file it reads). Absent when the base couldn't be read. |
@@ -468,7 +483,9 @@ gains the optional `affected` object. No new exports.
   * an uncited spec, which runs on a change that doesn't reach it;
   * an encrypted source, in every case;
   * the config file;
-  * a setup spec;
+  * a setup spec, and one that cites an encrypted source;
+  * a changed citation manifest;
+  * a manni config that manni refuses;
   * nothing affected;
   * `--related` with files outside git, and bare;
   * a changed reference image, in a dry run;
@@ -532,14 +549,27 @@ Yes. This adds two config keys, two flags, an Action input pair, and a results o
 
 ### G. Diff-hunk overlap
 
-* Good: needs only `git diff`, with no new dependency.
+* Good: answers what this change touched, from `git diff` alone.
 * Bad: code that only moved triggers a run.
 
 ### H. manni `classifyCitation`
 
 * Good: code that only moved doesn't trigger a run.
-* Bad: adds an optional dependency on `@hawkeyexl/manni`, plus its hashing and search rules.
+* Bad: reports drift since the pin was written, not what this change touched.
 * Bad: classification reads git history per citation, which is slower on large doc sets.
+
+### K. Doc Detective's own reader
+
+* Good: nothing to install.
+* Bad: a second implementation of rules that manni owns and changes.
+* Bad: where the two differ, a spec can be skipped that manni would say is cited, or the reverse.
+
+### L. manni's published functions
+
+* Good: one set of rules, so `--changed` and `manni cite check` agree.
+* Good: picks up new manni features, such as sources in another repository.
+* Bad: the first run that needs it installs about 100 MB, which took 12 seconds here.
+* Bad: a manni major version can change the functions, so Doc Detective pins the version it calls.
 
 ### I. Select an uncited spec only when its files changed
 

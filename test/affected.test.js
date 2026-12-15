@@ -27,13 +27,17 @@ const cliEnv = (dir) => {
   return { ...env, NO_COLOR: "1", XDG_CONFIG_HOME: path.join(dir, ".git", "no-user-config"), DOC_DETECTIVE_SKIP_AUTO_UPDATE: "1" };
 };
 
+// Every page and spec file under a folder, as a run would pass them.
+const pagesIn = (dir) =>
+  fs.readdirSync(dir, { recursive: true }).filter((file) => /\.(md|spec\.json)$/.test(file)).map((file) => path.join(dir, file));
+
 const root = path.resolve("/repo");
 const abs = (p) => path.join(root, p);
 // Pin spec files to an untouched source in a manni manifest, so they run only
 // when a change reaches them. An uncited spec always runs.
 const pinSpecs = (dir, ids) => {
   fs.writeFileSync(path.join(dir, "pinned.ts"), "pinned\n");
-  fs.writeFileSync(path.join(dir, "manni.config.yaml"), "collections:\n  - name: specs\n    externalMetadata:\n      - file: citations.yaml\n        keys: [citations]\n");
+  fs.writeFileSync(path.join(dir, "manni.config.yaml"), "collections:\n  - name: specs\n    paths: ['**/*.spec.json']\n    externalMetadata:\n      - file: citations.yaml\n        keys: [citations]\n");
   fs.writeFileSync(path.join(dir, "citations.yaml"), ids.map((id) => `${id}.spec.json:\n  citations:\n    - source: { file: pinned.ts }\n`).join(""));
 };
 
@@ -254,19 +258,20 @@ describe("affected: loadCitations (ADR 01295)", function () {
   let dir;
   beforeEach(function () {
     dir = fs.mkdtempSync(path.join(os.tmpdir(), "dd-affected-"));
+    fs.mkdirSync(path.join(dir, ".git"));
   });
   afterEach(function () {
     fs.rmSync(dir, { recursive: true, force: true });
   });
 
-  it("reads frontmatter citations, resolved from the root", function () {
+  it("reads frontmatter citations, resolved from the root", async function () {
     const page = path.join(dir, "docs", "p.md");
     fs.mkdirSync(path.dirname(page), { recursive: true });
     fs.writeFileSync(
       page,
       "---\ncitations:\n  - id: x\n    source: { file: src/a.ts, lines: 3-4 }\n  - source: { file: '~AQx7Vb2' }\n---\n# P\n"
     );
-    const citationsFor = loadCitations({ cwd: dir, gitRoot: dir });
+    const citationsFor = await loadCitations(pagesIn(dir), { cwd: dir });
     assert.deepEqual(citationsFor(page), [
       { file: path.join(dir, "src", "a.ts"), range: [3, 4] },
       { encrypted: true },
@@ -274,7 +279,7 @@ describe("affected: loadCitations (ADR 01295)", function () {
     assert.deepEqual(citationsFor(path.join(dir, "missing.md")), []);
   });
 
-  it("reads sidecar manifests that own citations, by path and by join field", function () {
+  it("reads sidecar manifests that own citations, by path and by join field", async function () {
     fs.mkdirSync(path.join(dir, "docs"), { recursive: true });
     fs.writeFileSync(path.join(dir, "docs", "a.md"), "# A\n");
     fs.writeFileSync(path.join(dir, "docs", "b.md"), "---\nid: bee\n---\n# B\n");
@@ -285,10 +290,13 @@ describe("affected: loadCitations (ADR 01295)", function () {
         "  root: code",
         "collections:",
         "  - name: site",
-        '    paths: ["docs/**/*.md"]',
+        '    paths: ["docs/a.md"]',
         "    externalMetadata:",
         "      - file: ./by-path.yaml",
         "        keys: [citations]",
+        "  - name: ids",
+        '    paths: ["docs/b.md"]',
+        "    externalMetadata:",
         "      - file: ./by-id.yaml",
         "        keys: [citations]",
         "        join: id",
@@ -296,7 +304,7 @@ describe("affected: loadCitations (ADR 01295)", function () {
     );
     fs.writeFileSync(path.join(dir, "by-path.yaml"), "docs/a.md:\n  citations:\n    - source: { file: lib/x.ts, lines: 2 }\n");
     fs.writeFileSync(path.join(dir, "by-id.yaml"), "bee:\n  citations:\n    - source: { file: lib/y.ts }\n");
-    const citationsFor = loadCitations({ cwd: dir, gitRoot: dir });
+    const citationsFor = await loadCitations(pagesIn(dir), { cwd: dir });
     assert.deepEqual(citationsFor(path.join(dir, "docs", "a.md")), [{ file: path.join(dir, "code", "lib", "x.ts"), range: [2, 2] }]);
     assert.deepEqual(citationsFor(path.join(dir, "docs", "b.md")), [{ file: path.join(dir, "code", "lib", "y.ts"), range: null }]);
   });
@@ -552,7 +560,7 @@ describe("affected: edge cases from review (ADR 01295)", function () {
     }
   });
 
-  it("loadCitations reads a `{page}` manifest beside each page", function () {
+  it("loadCitations reads a `{page}` manifest beside each page", async function () {
     const dir = tmp("dd-affected-page-");
     try {
       fs.mkdirSync(path.join(dir, "docs"));
@@ -562,7 +570,7 @@ describe("affected: edge cases from review (ADR 01295)", function () {
         'collections:\n  - name: s\n    paths: ["docs/**/*.md"]\n    externalMetadata:\n      - file: "{page}.citations.yaml"\n        keys: [citations]\n'
       );
       fs.writeFileSync(path.join(dir, "docs", "p.citations.yaml"), "docs/p.md:\n  citations:\n    - source: { file: src/x.ts, lines: 3 }\n");
-      const citationsFor = loadCitations({ cwd: dir, gitRoot: dir });
+      const citationsFor = await loadCitations(pagesIn(dir), { cwd: dir });
       assert.deepEqual(citationsFor(path.join(dir, "docs", "p.md")), [{ file: path.join(dir, "src", "x.ts"), range: [3, 3] }]);
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
@@ -780,24 +788,57 @@ describe("affected: textconv and OpenAPI requests (ADR 01295)", function () {
   });
 });
 
-describe("affected: per-page manifests stay per page (ADR 01295)", function () {
-  it("doesn't carry one page's joined `{page}` manifest into another page's lookup", function () {
-    const dir = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), "dd-affected-perpage-")));
-    try {
-      fs.mkdirSync(path.join(dir, "docs"));
-      fs.writeFileSync(path.join(dir, "docs", "a.md"), "---\nid: same\n---\n# A\n");
-      fs.writeFileSync(path.join(dir, "docs", "b.md"), "---\nid: same\n---\n# B\n");
-      fs.writeFileSync(
-        path.join(dir, "manni.config.yaml"),
-        'collections:\n  - name: s\n    paths: ["docs/**/*.md"]\n    externalMetadata:\n      - file: "{page}.citations.yaml"\n        keys: [citations]\n        join: id\n'
-      );
-      fs.writeFileSync(path.join(dir, "docs", "a.citations.yaml"), "same:\n  citations:\n    - source: { file: src/a.ts }\n");
-      const citationsFor = loadCitations({ cwd: dir, gitRoot: dir });
-      assert.equal(citationsFor(path.join(dir, "docs", "a.md")).length, 1);
-      assert.deepEqual(citationsFor(path.join(dir, "docs", "b.md")), []);
-    } finally {
-      fs.rmSync(dir, { recursive: true, force: true });
-    }
+describe("affected: citations come from manni (ADR 01295)", function () {
+  this.timeout(60000);
+  let dir;
+  const write = (file, text) => fs.writeFileSync(path.join(dir, file), text);
+  beforeEach(function () {
+    dir = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), "dd-affected-manni-")));
+    // Stops the config search here, not in a folder above.
+    fs.mkdirSync(path.join(dir, ".git"));
+    write("p.md", "# P\n");
+  });
+  afterEach(function () {
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+  const load = async () => {
+    throw new Error("no network");
+  };
+
+  it("doesn't load manni when nothing can cite, and passes on why it couldn't load", async function () {
+    const page = path.join(dir, "p.md");
+    assert.deepEqual((await loadCitations([page], { cwd: dir, load }))(page), []);
+    write("p.md", "---\ncitations: []\n---\n");
+    await assert.rejects(loadCitations([page], { cwd: dir, load }), /no network/);
+    write("p.md", "# P\n");
+    write("manni.config.yaml", "collections: []\n");
+    await assert.rejects(loadCitations([page], { cwd: dir, load }), /no network/);
+  });
+
+  it("always runs a page that cites another repository, and gives that reason for a setup page", async function () {
+    const page = path.join(dir, "p.md");
+    write("p.md", "---\ncitations:\n  - source: { repo: api, file: src/a.ts }\n---\n");
+    const citationsFor = await loadCitations([page], { cwd: dir });
+    assert.deepEqual(citationsFor(page), [{ repo: "api" }]);
+    const select = (extra) => selectAffected([{ specId: "p", contentPath: page, tests: [{}], ...extra }], { changed: new Map([[path.join(dir, "x"), null]]), configPaths: [], citationsFor });
+    assert.deepEqual([select().mainCount, select().repoPages, select().encryptedPages], [1, 1, 0]);
+    assert.deepEqual([select({ _phase: "beforeAll" }).all, select({ _phase: "beforeAll" }).unmatchedSetup], ["setup", "repo"]);
+  });
+
+  it("runs everything, and says why, when manni refuses the project's config", function () {
+    pinSpecs(dir, ["a", "b"]);
+    for (const id of ["a", "b"]) write(`${id}.spec.json`, JSON.stringify({ specId: id, tests: [{ steps: [{ wait: 1 }] }] }));
+    write("manni.config.yaml", "collections: nope\n");
+    const cli = path.resolve("bin", "doc-detective.js");
+    const out = spawnSync(process.execPath, [cli, "--related", "x.ts", "-o", "r.json"], { cwd: dir, encoding: "utf8", env: cliEnv(dir) });
+    const text = out.stdout + out.stderr;
+    assert.equal(out.status, 0, text);
+    assert.match(text, /Couldn't read citations with manni: .*collections.*\. Running all specs\./);
+    const results = JSON.parse(fs.readFileSync(path.join(dir, "r.json"), "utf8"));
+    assert.deepEqual([results.affected.all, results.specs.length], ["no-citations", 2]);
+    const audit = spawnSync(process.execPath, [cli, "audit", "--json"], { cwd: dir, encoding: "utf8", env: cliEnv(dir) });
+    assert.match(audit.stderr, /Couldn't read citations with manni: .*\. The report leaves them out\./);
+    assert.ok(!audit.stdout.trim() || !("citations" in JSON.parse(audit.stdout)));
   });
 });
 
@@ -1281,9 +1322,9 @@ describe("affected: eleventh review round (ADR 01295)", function () {
   const sha = (text) => `sha256-${createHash("sha256").update(text).digest("hex")}`;
   const cites = (source) => `---\ncitations:\n  - source: ${JSON.stringify(source)}\n---\n# P\n`;
   const spec = (page, extra = {}) => ({ specId: page, contentPath: at(page), tests: [{ steps: [] }], ...extra });
-  const select = (specs, base = "HEAD") => {
+  const select = async (specs, base = "HEAD") => {
     const found = findChanges({ changed: base }, { cwd: dir, env: {} });
-    return selectAffected(specs, { changed: found.files, configPaths: [], citationsFor: loadCitations({ cwd: dir, gitRoot: found.root }), baseText: found.baseText });
+    return selectAffected(specs, { changed: found.files, configPaths: [], citationsFor: await loadCitations(specs.map((s) => s.contentPath), { cwd: dir }), baseText: found.baseText });
   };
   beforeEach(function () {
     dir = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), "dd-affected-r11-")));
@@ -1292,31 +1333,31 @@ describe("affected: eleventh review round (ADR 01295)", function () {
     fs.rmSync(dir, { recursive: true, force: true });
   });
 
-  it("finds a pin's lines in the base when an earlier commit moved them", function () {
+  it("finds a pin's lines in the base when an earlier commit moved them", async function () {
     init();
     write("src/a.ts", "pinned\nb\nc\nd\n");
     write("p.md", cites({ file: "src/a.ts", lines: 1, integrity: sha("pinned") }));
     commit();
     write("src/a.ts", "x\ny\nz\npinned\nb\nc\nd\n");
     commit();
-    assert.equal(select([spec("p.md")]).mainCount, 0);
+    assert.equal((await select([spec("p.md")])).mainCount, 0);
     write("src/a.ts", "x\ny\nz\nEDITED\nb\nc\nd\n");
-    assert.equal(select([spec("p.md")]).mainCount, 1);
+    assert.equal((await select([spec("p.md")])).mainCount, 1);
     // Lines that are neither pinned nor where the pin says: still precise.
     write("src/a.ts", "x\ny\nz\npinned\nb\nc\nD\n");
-    assert.equal(select([spec("p.md")]).mainCount, 0);
+    assert.equal((await select([spec("p.md")])).mainCount, 0);
   });
 
-  it("matches the whole file when a pin's lines aren't in the base or the working tree", function () {
+  it("matches the whole file when a pin's lines aren't in the base or the working tree", async function () {
     init();
     write("src/a.ts", "a\nb\nc\nd\n");
     write("p.md", cites({ file: "src/a.ts", lines: 1, integrity: sha("long gone") }));
     commit();
     write("src/a.ts", "a\nb\nc\nD\n");
-    assert.equal(select([spec("p.md")]).mainCount, 1);
+    assert.equal((await select([spec("p.md")])).mainCount, 1);
   });
 
-  it("stays precise for a pin added with the code it cites", function () {
+  it("stays precise for a pin added with the code it cites", async function () {
     init();
     write("src/a.ts", "a\nb\nc\nd\n");
     write("p.md", "# P\n");
@@ -1324,21 +1365,21 @@ describe("affected: eleventh review round (ADR 01295)", function () {
     commit();
     write("src/a.ts", "a\nNEW\nc\nd\n");
     write("p.md", cites({ file: "src/a.ts", lines: 2, integrity: sha("NEW") }));
-    assert.deepEqual(select([spec("p.md"), spec("q.md")]).specs.map((s) => s.specId), ["p.md"]);
+    assert.deepEqual((await select([spec("p.md"), spec("q.md")])).specs.map((s) => s.specId), ["p.md"]);
   });
 
-  it("applies a joined manifest only to its collection's members", function () {
+  it("applies a joined manifest only to its collection's members", async function () {
     write("guides/a.md", "---\nid: intro\n---\n");
     write("guides/old/a.md", "---\nid: intro\n---\n");
     write("blog/a.md", "---\nid: intro\n---\n");
     write("c.yaml", "intro:\n  citations:\n    - source: { file: src/a.ts }\n");
     write("manni.config.yaml", "collections:\n  - name: g\n    paths: [guides]\n    exclude: ['guides/old/**']\n    externalMetadata:\n      - { file: c.yaml, keys: [citations], join: id }\n");
-    const citationsFor = loadCitations({ cwd: dir, gitRoot: dir });
+    const citationsFor = await loadCitations(pagesIn(dir), { cwd: dir });
     assert.deepEqual(["guides/a.md", "guides/old/a.md", "blog/a.md"].map((p) => citationsFor(at(p)).length), [1, 0, 0]);
   });
 
   for (const phase of [undefined, "beforeAll"]) {
-    it(`counts a changed citation manifest as a change to its ${phase ?? "main"} page`, function () {
+    it(`counts a changed citation manifest as a change to its ${phase ?? "main"} page`, async function () {
       init();
       write("docs/p.md", "# P\n");
       write("docs/q.md", cites({ file: "src/a.ts" }));
@@ -1346,12 +1387,12 @@ describe("affected: eleventh review round (ADR 01295)", function () {
       write("manni.config.yaml", "collections:\n  - name: g\n    paths: [docs]\n    externalMetadata:\n      - { file: '{page}.citations.yaml', keys: [citations] }\n");
       commit();
       write("docs/p.citations.yaml", "docs/p.md:\n  citations:\n    - source: { file: src/a.ts }\n");
-      const out = select([spec("docs/p.md", phase && { _phase: phase }), spec("docs/q.md")]);
+      const out = await select([spec("docs/p.md", phase && { _phase: phase }), spec("docs/q.md")]);
       if (phase) assert.deepEqual([out.all, out.allFile], ["setup", at("docs/p.citations.yaml")]);
       else assert.deepEqual(out.specs.map((s) => s.specId), ["docs/p.md"]);
       commit();
       write("manni.config.yaml", `${fs.readFileSync(at("manni.config.yaml"), "utf8")}# edited\n`);
-      assert.equal(select([spec("docs/p.md"), spec("docs/q.md")]).mainCount, 2);
+      assert.equal((await select([spec("docs/p.md"), spec("docs/q.md")])).mainCount, 2);
     });
   }
 
@@ -1401,7 +1442,7 @@ describe("affected: eleventh review round (ADR 01295)", function () {
     const out = selectAffected([{ specId: "s", contentPath: page, _phase: "beforeAll", tests: [{}] }], {
       changed: new Map([[abs("README.md"), null]]), configPaths: [], citationsFor: () => [{ encrypted: true }],
     });
-    assert.deepEqual([out.all, out.allFile, out.encryptedSetup], ["setup", page, true]);
+    assert.deepEqual([out.all, out.allFile, out.unmatchedSetup], ["setup", page, "encrypted"]);
   });
 
   for (const level of ["config", "spec"]) {

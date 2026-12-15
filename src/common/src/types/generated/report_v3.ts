@@ -17276,9 +17276,9 @@ export interface Report {
      */
     relatedFiles: string[];
     /**
-     * Why every spec ran, or `null` when the selection narrowed the run. `config`: the config file changed. `setup`: a `beforeAll` or `afterAll` spec was affected. `no-base`: the base couldn't be read.
+     * Why every spec ran, or `null` when the selection narrowed the run. `config`: the config file changed. `setup`: a `beforeAll` or `afterAll` spec was affected. `no-base`: the base couldn't be read. `no-citations`: manni couldn't load or read the citations.
      */
-    all: null | "config" | "setup" | "no-base";
+    all: null | "config" | "setup" | "no-base" | "no-citations";
     /**
      * Main-phase specs selected. `beforeAll` and `afterAll` specs aren't counted.
      */

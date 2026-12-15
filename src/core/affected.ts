@@ -5,7 +5,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { execFileSync } from "node:child_process";
-import { createHash, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import { contentHash } from "../common/src/textUtils.js";
 import { requireYaml } from "./lazyYaml.js";
 import { sanitizeFilesystemName } from "./utils.js";
@@ -14,8 +14,9 @@ import { sanitizeFilesystemName } from "./utils.js";
 export type Range = [number, number];
 // A changed file's new-side line ranges, or null for the whole file.
 export type Changes = Map<string, Range[] | null>;
-// `integrity` is manni's hash of the cited lines.
-export type Citation = { file: string; range: Range | null; integrity?: string } | { encrypted: true };
+// `integrity` is manni's hash of the cited lines. A source that's encrypted, or
+// in another repository, can't be matched to a change.
+export type Citation = { file: string; range: Range | null; integrity?: string } | { encrypted: true } | { repo: string };
 export type Git = (args: string[]) => string;
 
 // Windows paths compare case-insensitively.
@@ -251,7 +252,7 @@ function touched(dep: string, changed: Set<string>): boolean {
 // The pages whose citations pin a spec: the pages it tests, or, for a spec
 // file with no page, the spec file itself, cited in a manni manifest keyed by
 // its path.
-function pagesOf(spec: any): string[] {
+export function pagesOf(spec: any): string[] {
   const pages = [...new Set([spec?.contentPath, ...(spec?.tests ?? []).map((t: any) => t?.contentPath)].filter((p) => typeof p === "string"))];
   return pages.length > 0 ? pages : typeof spec?._specFile === "string" ? [spec._specFile] : [];
 }
@@ -408,18 +409,6 @@ export function findChanges(
   return out;
 }
 
-// A page's frontmatter as an object, or {}.
-function frontmatter(text: string): any {
-  const match = /^﻿?---\r?\n([\s\S]*?)\r?\n---[ \t]*(?:\r?\n|$)/.exec(text);
-  if (!match) return {};
-  try {
-    const data = requireYaml().parse(match[1]);
-    return data && typeof data === "object" ? data : {};
-  } catch {
-    return {};
-  }
-}
-
 function readYaml(file: string): any {
   try {
     return requireYaml().parse(fs.readFileSync(file, "utf8")) ?? {};
@@ -428,145 +417,114 @@ function readYaml(file: string): any {
   }
 }
 
-// The nearest manni.config.yaml from `cwd` up to the git root.
-function findManniConfig(cwd: string, gitRoot?: string): string | undefined {
-  let dir = path.resolve(cwd);
-  const stop = gitRoot ? norm(gitRoot) : undefined;
-  for (;;) {
-    for (const name of ["manni.config.yaml", "manni.config.yml"]) {
-      const candidate = path.join(dir, name);
-      if (fs.existsSync(candidate)) return candidate;
-    }
-    const parent = path.dirname(dir);
-    if (parent === dir || norm(dir) === stop) return undefined;
-    dir = parent;
+type FileCitation = Extract<Citation, { file: string }>;
+
+export type CitationsFor = ((page: string) => Citation[]) & {
+  // The files outside a page that its citations can come from.
+  inputs?: (page: string) => string[];
+  // Where a pin's lines are in the revisions a diff compares (behavior 5), or
+  // null when they're in neither, so any change to the file counts.
+  locate?: (citation: FileCitation & { range: Range }, baseText: (file: string) => string | undefined) => Range[] | null;
+};
+
+// The manni functions citations are read with. Its package is large, so it
+// installs and loads only for a project that has citations (ADR 01295).
+const MANNI = "@hawkeyexl/manni";
+const CITE_FUNCTIONS = ["resolveCiteRun", "sidecarsFor", "pickExtractor", "citationInputs", "splitLines", "pinOfLines", "findWindows"];
+
+async function loadCite(cacheDir?: string): Promise<any> {
+  const { loadHeavyDep } = await import("../runtime/loader.js");
+  const { cite } = await loadHeavyDep<any>(MANNI, { ctx: { cacheDir } });
+  const missing = CITE_FUNCTIONS.filter((name) => typeof cite?.[name] !== "function");
+  if (missing.length > 0) throw new Error(`the installed \`${MANNI}\` has no \`cite.${missing[0]}\`. Update it`);
+  return cite;
+}
+
+// Whether a manni config sits in `cwd` or a folder above it, up to the
+// repository's root. manni finds and reads the config itself: this only says
+// whether to load manni.
+function hasManniConfig(cwd: string): boolean {
+  for (let dir = path.resolve(cwd); ; dir = path.dirname(dir)) {
+    if (["yaml", "yml"].some((extension) => fs.existsSync(path.join(dir, `manni.config.${extension}`)))) return true;
+    if (path.dirname(dir) === dir || fs.existsSync(path.join(dir, ".git"))) return false;
   }
 }
 
-// A page → its citations (ADR 01295, behavior 5), read where manni reads them:
-// frontmatter `citations`, and manifests that own `citations`, joined by path
-// or by a frontmatter field. Sources resolve from `cite.root`, else the git root.
-export function loadCitations({ cwd = process.cwd(), gitRoot }: { cwd?: string; gitRoot?: string } = {}) {
-  const configFile = findManniConfig(cwd, gitRoot);
-  const config = configFile ? readYaml(configFile) : {};
-  const configDir = configFile ? path.dirname(configFile) : cwd;
-  const sourceRoot = typeof config?.cite?.root === "string" ? path.resolve(configDir, config.cite.root) : (gitRoot ?? cwd);
-
-  // A page's path as the config spells one.
-  const label = (page: string) => slash(path.relative(configDir, page));
-  // Whether a collection's `paths`, less its `exclude` globs, hold a page, as
-  // manni decides it: an entry is a glob, a file, or a folder.
-  const isMember = (collection: any, page: string): boolean => {
-    const name = label(page);
-    const list = (value: unknown) => [value ?? []].flat().map((entry) => String(entry).replace(/\\/g, "/").replace(/^\.\//, "").replace(/\/$/, ""));
-    const holds = (entry: string) => (GLOB.test(entry) ? path.matchesGlob(name, entry) : name === entry || name.startsWith(`${entry}/`));
-    return (collection?.paths === undefined || list(collection.paths).some(holds)) && !list(collection?.exclude).some((glob) => path.matchesGlob(name, glob));
-  };
-  const sidecars = [
-    ...(Array.isArray(config?.collections)
-      ? config.collections.flatMap((c: any) => (Array.isArray(c?.externalMetadata) ? c.externalMetadata.map((s: any) => ({ ...s, member: (page: string) => isMember(c, page) })) : []))
-      : []),
-    ...(Array.isArray(config?.meta?.sidecars) ? config.meta.sidecars : []),
-  ].filter((s: any) => typeof s?.file === "string" && Array.isArray(s.keys) && s.keys.includes("citations"));
-  type Manifests = { byPath: Map<string, any[]>; byField: { field: string; entries: Map<string, any[]>; member?: (page: string) => boolean }[] };
-  const addManifest = (into: Manifests, file: string, { join, member }: { join?: unknown; member?: (page: string) => boolean }) => {
-    const manifest = readYaml(file);
-    const entries = Object.entries(manifest && typeof manifest === "object" ? manifest : {});
-    if (typeof join === "string" && join !== "path") {
-      into.byField.push({ field: join, entries: new Map(entries.map(([key, value]: [string, any]) => [key, value?.citations ?? []])), member });
-    } else {
-      for (const [key, value] of entries as [string, any][]) {
-        if (Array.isArray(value?.citations)) into.byPath.set(norm(path.resolve(configDir, key)), value.citations);
-      }
+// Each page's citations (ADR 01295, behavior 5), read by manni: its config,
+// collections, manifests, page formats, and source root. Throws when manni
+// can't load, or refuses the project's config or manifests.
+export async function loadCitations(
+  pages: string[],
+  { cwd = process.cwd(), cacheDir, load = loadCite }: { cwd?: string; cacheDir?: string; load?: (cacheDir?: string) => Promise<any> } = {}
+): Promise<CitationsFor> {
+  const texts = new Map<string, { page: string; text: string }>();
+  for (const page of pages) {
+    try {
+      if (!texts.has(norm(page))) texts.set(norm(page), { page: path.resolve(page), text: fs.readFileSync(page, "utf8") });
+    } catch {
+      // Gone or unreadable: it cites nothing.
     }
-  };
-  // Fixed manifests load once and serve every page.
-  const shared: Manifests = { byPath: new Map(), byField: [] };
-  for (const sidecar of sidecars) if (!sidecar.file.includes("{page}")) addManifest(shared, path.resolve(configDir, sidecar.file), sidecar);
-  // A `{page}` manifest belongs to one page, so it's read for that page's
-  // lookup only (manni proposal 0058). `{page}` is the page's path from the
-  // config's folder, with `/` separators and no extension.
-  const perPage = sidecars.filter((s: any) => s.file.includes("{page}"));
-  const manifestFor = (sidecar: any, page: string) => path.resolve(configDir, sidecar.file.replace("{page}", label(page).replace(/\.[^./]*$/, "")));
-  const readPerPage = (page: string): Manifests => {
-    const own: Manifests = { byPath: new Map(), byField: [] };
-    for (const sidecar of perPage) addManifest(own, manifestFor(sidecar, page), sidecar);
-    return own;
-  };
+  }
+  if (!hasManniConfig(cwd) && ![...texts.values()].some(({ text }) => text.includes("citations"))) return () => [];
 
+  const cite = await load(cacheDir);
+  // `-` keeps manni from selecting a collection's pages: these are the pages.
+  const run = await cite.resolveCiteRun({ cwd, inputs: ["-"] });
+  const sidecars = await cite.sidecarsFor(run, { base: cwd, pages: [...texts.values()].map(({ page }) => page) });
   const toCitation = (entry: any): Citation | null => {
-    const file = entry?.source?.file;
+    const { file, lines, integrity, repo } = entry?.source ?? {};
     if (typeof file !== "string" || !file) return null;
     if (file.startsWith("~")) return { encrypted: true };
-    const { integrity } = entry.source;
-    return { file: path.resolve(sourceRoot, file), range: parseLineRange(entry.source.lines), ...(typeof integrity === "string" && { integrity }) };
+    if (repo !== undefined) return { repo: String(repo) };
+    return { file: path.resolve(run.root, file), range: parseLineRange(lines), ...(typeof integrity === "string" && { integrity }) };
   };
-
-  const cache = new Map<string, Citation[]>();
-  const citationsFor = (page: string): Citation[] => {
-    const key = norm(page);
-    const cached = cache.get(key);
-    if (cached) return cached;
-    let text = "";
+  const found = new Map<string, { citations: Citation[]; inputs: string[] }>();
+  for (const [key, { page, text }] of texts) {
+    const label = slash(path.relative(cwd, page));
+    // manni has no format for a spec file, which has no metadata of its own.
+    // Read as Markdown, it takes its citations from its manifest.
+    let format: string | undefined;
+    let extracted: any;
     try {
-      text = fs.readFileSync(page, "utf8");
+      cite.pickExtractor(label);
     } catch {
-      cache.set(key, []);
-      return [];
+      format = "markdown";
     }
-    const fm = frontmatter(text);
-    const entries = [...(Array.isArray(fm.citations) ? fm.citations : [])];
-    for (const { byPath, byField } of [shared, readPerPage(page)]) {
-      entries.push(...(byPath.get(key) ?? []));
-      for (const { field, entries: map, member } of byField) {
-        // A path join names its page. A shared field value doesn't, so only
-        // the manifest's own collection joins by one.
-        if (member && !member(page)) continue;
-        const value = fm[field];
-        const found = value === undefined ? undefined : map.get(String(value));
-        if (Array.isArray(found)) entries.push(...found);
-      }
+    try {
+      extracted = cite.pickExtractor(label, format).extract(text, label);
+    } catch {
+      continue; // Malformed metadata cites nothing, so the page's specs run.
     }
-    const citations = entries.map(toCitation).filter((c): c is Citation => c !== null);
-    cache.set(key, citations);
-    return citations;
-  };
-  // The files outside a page that its citations can come from. A change to one
-  // can add or remove a pin, so it counts as a change to a cited page. Which
-  // entries changed isn't compared, so a shared manifest reaches every cited page.
-  const inputs = (page: string): string[] =>
-    configFile ? [configFile, ...sidecars.map((sidecar: any) => manifestFor(sidecar, page))] : [];
-  return Object.assign(citationsFor, { inputs });
-}
-
-// manni's hash of cited lines: no BOM, LF endings, and no final newline.
-const hashLines = (lines: string[]) => `sha256-${createHash("sha256").update(lines.join("\n")).digest("hex")}`;
-const splitLines = (text: string) => text.replace(/^\uFEFF/, "").replace(/\r\n/g, "\n").replace(/\n$/, "").split("\n");
-
-// Where a pin's lines are in the revisions a diff compares (behavior 5). A pin
-// keeps the line numbers it was written with, which an earlier commit can have
-// made stale, so its hash finds the lines. null means they're in neither the
-// base nor the working tree, so any change to the file counts.
-function locatePin(citation: { file: string; range: Range; integrity?: string }, baseText: (file: string) => string | undefined): Range[] | null {
-  const { file, range, integrity } = citation;
-  // Without a hash, the line numbers are all there is.
-  if (!integrity?.startsWith("sha256-")) return [range];
-  const [start, end] = range;
-  const length = end - start + 1;
-  const base = baseText(file);
-  const holds = (lines: string[], from: number) => from + length - 1 <= lines.length && hashLines(lines.slice(from - 1, from - 1 + length)) === integrity;
-  const lines = base === undefined ? [] : splitLines(base);
-  if (holds(lines, start)) return [range];
-  const found: Range[] = [];
-  for (let from = 1; from + length - 1 <= lines.length; from++) if (holds(lines, from)) found.push([from, from + length - 1]);
-  if (found.length > 0) return [range, ...found];
-  // A pin added with the code it cites holds in the working tree.
-  try {
-    if (holds(splitLines(fs.readFileSync(file, "utf8")), start)) return [range];
-  } catch {
-    // Not readable: nothing to place the pin by.
+    const sidecar = await sidecars?.forPage(label, text, format);
+    const entries: any[] = cite.citationInputs(label, extracted, sidecar?.citations).map(({ entry }: any) => entry);
+    found.set(key, {
+      citations: entries.map(toCitation).filter((c): c is Citation => c !== null),
+      inputs: [run.configPath, sidecar?.owner?.path].filter((file): file is string => typeof file === "string"),
+    });
   }
-  return null;
+
+  const locate: CitationsFor["locate"] = ({ file, range: [start, end], integrity }, baseText) => {
+    // Without a hash, the line numbers are all there is.
+    if (!integrity) return [[start, end]];
+    const base = baseText(file);
+    const lines: string[] = base === undefined ? [] : cite.splitLines(base);
+    if (cite.pinOfLines(lines, { start, end }) === integrity) return [[start, end]];
+    const length = end - start + 1;
+    const { starts, truncated } = cite.findWindows(lines, length, integrity, undefined, { around: start });
+    if (truncated) return null;
+    if (starts.length > 0) return [[start, end], ...starts.map((from: number): Range => [from, from + length - 1])];
+    // A pin added with the code it cites holds in the working tree.
+    try {
+      if (cite.pinOfLines(cite.splitLines(fs.readFileSync(file, "utf8")), { start, end }) === integrity) return [[start, end]];
+    } catch {
+      // Not readable: nothing to place the pin by.
+    }
+    return null;
+  };
+  return Object.assign((page: string) => found.get(norm(page))?.citations ?? [], {
+    inputs: (page: string) => found.get(norm(page))?.inputs ?? [],
+    locate,
+  });
 }
 
 // "beforeAny" is the pre-ADR 01169 name for "beforeAll", still in older plans.
@@ -578,9 +536,12 @@ export type Selection = {
   runSpecs: number;
   all: null | "config" | "setup";
   allFile?: string;
-  // Everything runs because `allFile`, a setup page, cites an encrypted source.
-  encryptedSetup?: true;
+  // Everything runs because `allFile`, a setup page, cites a source that can't
+  // be matched, not because it changed.
+  unmatchedSetup?: "encrypted" | "repo";
   encryptedPages: number;
+  // Pages that cite a source in another repository.
+  repoPages: number;
 };
 
 // Which specs a changed set reaches (ADR 01295, behaviors 4–8).
@@ -591,7 +552,7 @@ export function selectAffected(
   }: {
     changed: Changes;
     configPaths: string[];
-    citationsFor: ((page: string) => Citation[]) & { inputs?: (page: string) => string[] };
+    citationsFor: CitationsFor;
     outputDir?: string;
     baseText?: (file: string) => string | undefined;
   }
@@ -603,20 +564,21 @@ export function selectAffected(
   const reads = (spec: any) => specDependencies(spec, { outputDir, refs }).find((dep) => touched(dep, keys));
   const main = specs.filter((spec) => !isSetup(spec));
   const cited = (citation: Citation) => {
-    if ("encrypted" in citation) return true;
+    if (!("file" in citation)) return true;
     if (!hit(citation.file)) return false;
     const ranges = changes.get(norm(citation.file));
     if (!ranges || !citation.range) return true;
-    const pins = baseText ? locatePin({ ...citation, range: citation.range }, baseText) : [citation.range];
+    const pins = baseText && citationsFor.locate ? citationsFor.locate({ ...citation, range: citation.range }, baseText) : [citation.range];
     return pins === null || pins.some(([start, end]) => ranges.some(([a, b]) => a <= end && start <= b));
   };
   // A changed manifest or manni config that a page's citations can come from.
   const repinned = (page: string) => citationsFor.inputs?.(page).find(hit);
-  const encrypted = new Set<string>();
-  for (const spec of main) for (const page of pagesOf(spec)) if (citationsFor(page).some((c) => "encrypted" in c)) encrypted.add(norm(page));
+  const pagesWith = (kind: "encrypted" | "repo") =>
+    new Set(main.flatMap(pagesOf).filter((page) => citationsFor(page).some((c) => kind in c)).map(norm)).size;
+  const counts = { encryptedPages: pagesWith("encrypted"), repoPages: pagesWith("repo") };
 
-  const runAll = (all: "config" | "setup", allFile: string, encryptedSetup?: true): Selection => ({
-    specs, mainCount: main.length, runSpecs: main.length, all, allFile, ...(encryptedSetup && { encryptedSetup }), encryptedPages: encrypted.size,
+  const runAll = (all: "config" | "setup", allFile: string, unmatchedSetup?: "encrypted" | "repo"): Selection => ({
+    specs, mainCount: main.length, runSpecs: main.length, all, allFile, ...(unmatchedSetup && { unmatchedSetup }), ...counts,
   });
   const configFile = configPaths.find(hit);
   if (configFile) return runAll("config", configFile);
@@ -626,11 +588,12 @@ export function selectAffected(
     // A setup page's citations count too. An encrypted one can't be matched,
     // so it counts as changed, as it does on a main page.
     for (const page of pagesOf(spec)) {
-      // The real change is the better reason, so an encrypted source comes last.
+      // The real change is the better reason, so an unmatched source comes last.
       const citations = citationsFor(page);
-      const changedFile = citations.find((c): c is Extract<Citation, { file: string }> => "file" in c && cited(c))?.file ?? (citations.length > 0 ? repinned(page) : undefined);
+      const changedFile = citations.find((c): c is FileCitation => "file" in c && cited(c))?.file ?? (citations.length > 0 ? repinned(page) : undefined);
       if (changedFile) return runAll("setup", changedFile);
-      if (citations.some((c) => "encrypted" in c)) return runAll("setup", page, true);
+      const unmatched = citations.find((c) => !("file" in c));
+      if (unmatched) return runAll("setup", page, "repo" in unmatched ? "repo" : "encrypted");
     }
   }
 
@@ -649,7 +612,7 @@ export function selectAffected(
     mainCount: selected.size,
     runSpecs: main.length,
     all: null,
-    encryptedPages: encrypted.size,
+    ...counts,
   };
 }
 
@@ -713,15 +676,6 @@ export function uncitedSpecs(
     out.push(entry);
   }
   return out;
-}
-
-// The git root above `cwd`, or undefined without git.
-export function gitRoot(cwd: string = process.cwd()): string | undefined {
-  try {
-    return rootPath(execFileSync("git", ["rev-parse", "--show-toplevel"], { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }));
-  } catch {
-    return undefined;
-  }
 }
 
 // Where the fix is explained, for messages that point there.

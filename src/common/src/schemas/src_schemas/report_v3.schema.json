@@ -125,8 +125,8 @@
           "description": "The `related` files, relative to the working directory, with `/` separators, sorted."
         },
         "all": {
-          "enum": [null, "config", "setup", "no-base"],
-          "description": "Why every spec ran, or `null` when the selection narrowed the run. `config`: the config file changed. `setup`: a `beforeAll` or `afterAll` spec was affected. `no-base`: the base couldn't be read."
+          "enum": [null, "config", "setup", "no-base", "no-citations"],
+          "description": "Why every spec ran, or `null` when the selection narrowed the run. `config`: the config file changed. `setup`: a `beforeAll` or `afterAll` spec was affected. `no-base`: the base couldn't be read. `no-citations`: manni couldn't load or read the citations."
         },
         "specs": {
           "type": "integer",

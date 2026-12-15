@@ -3,7 +3,7 @@ import { noteContextDone } from "./progress.js";
 import { maskDeep, registerExport } from "./masking.js";
 import { envFlag } from "../envFlag.js";
 import { diag } from "../cliOutput.js";
-import { CITATIONS_DOCS, CITE_COMMAND, deriveStepIds, findChanges, loadCitations, referencedFiles, selectAffected, uncitedSpecs } from "./affected.js";
+import { CITATIONS_DOCS, CITE_COMMAND, deriveStepIds, findChanges, loadCitations, pagesOf, referencedFiles, selectAffected, type CitationsFor, uncitedSpecs } from "./affected.js";
 import { createInterruptHandler } from "./signals.js";
 import fs from "node:fs";
 // webdriverio is loaded lazily via loadHeavyDep at the driverStart() call
@@ -1537,7 +1537,7 @@ export type AffectedInfo = {
   mergeBase: string | null;
   changedFiles: string[];
   relatedFiles: string[];
-  all: null | "config" | "setup" | "no-base";
+  all: null | "config" | "setup" | "no-base" | "no-citations";
   specs: number;
   runSpecs: number;
   // Specs `changed` can't see code changes for: they reach your app or run
@@ -1550,7 +1550,7 @@ export type AffectedResult = { specs: any[]; affected: AffectedInfo; empty: bool
 // The specs `changed` or `related` select from already-filtered specs (ADR
 // 01295), or undefined when neither is set. `empty` means the run has specs
 // but the change reaches none of them.
-function affectedSpecs(specs: any[], config: any, { configFiles = [] }: { configFiles?: string[] } = {}): AffectedResult | undefined {
+async function affectedSpecs(specs: any[], config: any, { configFiles = [] }: { configFiles?: string[] } = {}): Promise<AffectedResult | undefined> {
   const changed = config?.changed === true || typeof config?.changed === "string";
   if (!changed && config?.related !== true && !Array.isArray(config?.related)) return undefined;
   const found = findChanges(config);
@@ -1586,7 +1586,14 @@ function affectedSpecs(specs: any[], config: any, { configFiles = [] }: { config
       `Couldn't read the changed lines from git (${found.wholeFiles}), so a citation matches any change to its file. More specs may run than the change needs.`
     );
   }
-  const citationsFor = loadCitations({ gitRoot: found.root ?? undefined });
+  let citationsFor: CitationsFor;
+  try {
+    citationsFor = await loadCitations(specs.flatMap(pagesOf), { cacheDir: config?.cacheDir });
+  } catch (error: any) {
+    // Without citations, a skip could be wrong: every spec runs.
+    log(config, "warning", `Couldn't read citations with manni: ${String(error?.message ?? error).replace(/\.$/, "")}. Running all specs.`);
+    return { specs, affected: { ...affected, all: "no-citations" }, empty: false };
+  }
   const selection = selectAffected(specs, {
     changed: found.files,
     // A description that didn't load has no spec to belong to, so a change to
@@ -1620,6 +1627,10 @@ function affectedSpecs(specs: any[], config: any, { configFiles = [] }: { config
     const pages = selection.encryptedPages === 1 ? "1 page cites encrypted sources, so its specs" : `${selection.encryptedPages} pages cite encrypted sources, so their specs`;
     log(config, "warning", `${pages} always run.`);
   }
+  if (selection.repoPages > 0 && !selection.all) {
+    const pages = selection.repoPages === 1 ? "1 page cites sources in another repository, so its specs" : `${selection.repoPages} pages cite sources in another repository, so their specs`;
+    log(config, "warning", `${pages} always run.`);
+  }
   const since = found.base ? ` since \`${found.base}\`` : "";
   const reasons = [
     found.base !== null ? `${n(found.changedFiles.length, "changed file")}${since}` : "",
@@ -1630,7 +1641,7 @@ function affectedSpecs(specs: any[], config: any, { configFiles = [] }: { config
   const skip = (text: string) => config.logLevel !== "silent" && diag(text);
   if (selection.all) {
     const file = path.relative(process.cwd(), selection.allFile ?? "").split(path.sep).join("/");
-    log(config, "info", `Affected: running all ${n(runSpecs, "spec")}, because \`${file}\` ${selection.encryptedSetup ? "cites an encrypted source" : "changed"}.`);
+    log(config, "info", `Affected: running all ${n(runSpecs, "spec")}, because \`${file}\` ${selection.unmatchedSetup === "encrypted" ? "cites an encrypted source" : selection.unmatchedSetup === "repo" ? "cites a source in another repository" : "changed"}.`);
   } else if (empty && found.files.size === 0 && found.base !== null) {
     skip(`Skipped: no files changed${since}.`);
   } else if (empty) {
