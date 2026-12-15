@@ -180,7 +180,7 @@ describe("recorder editor server", function () {
     const ran = [];
     const server = await startEditorServer({
       output: "/work/recording.spec.json",
-      run: async (step) => (ran.push(step), step.find === "Go" ? { ok: true } : { ok: false, message: "Couldn't run the step. Couldn't find element `Nope`." }),
+      run: async (step, options) => (ran.push(options?.tryIt ? { ...step, tryIt: true } : step), step.find === "Go" ? { ok: true } : { ok: false, message: "Couldn't run the step. Couldn't find element `Nope`." }),
     });
     try {
       const call = (p, body) =>
@@ -192,7 +192,9 @@ describe("recorder editor server", function () {
       assert.equal((await call("/api/state")).run, true);
       assert.deepEqual(await call("/api/run", { step: { find: "Go" } }), { ok: true });
       assert.deepEqual(await call("/api/run", { step: { find: "Nope" } }), { ok: false, message: "Couldn't run the step. Couldn't find element `Nope`." });
-      assert.deepEqual(ran, [{ find: "Go" }, { find: "Nope" }]);
+      // Try it says so, since its step isn't in the test.
+      assert.deepEqual(await call("/api/run", { step: { find: "Go" }, tryIt: true }), { ok: true });
+      assert.deepEqual(ran, [{ find: "Go" }, { find: "Nope" }, { find: "Go", tryIt: true }]);
     } finally {
       await server.close();
     }

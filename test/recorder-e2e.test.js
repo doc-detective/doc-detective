@@ -459,6 +459,36 @@ describe("recorder end to end", function () {
     assert.ok(!("elementAria" in click), JSON.stringify(click));
   });
 
+  // ADR 01289: only a `window.close()` the browser accepted is the page's own close.
+  it("reports a page's `window.close()` only when the browser accepts it", async function () {
+    const { runner, cleanup } = await getRunner({ headless: true });
+    const sent = [];
+    try {
+      await preloadRecorder(runner, (event, context) => sent.push({ ...event, context }));
+      await runner.url(`${base}/finder.html`);
+      await runner.url(`${base}/two.html?n=1`);
+      const page = await runner.getWindowHandle();
+      await runner.waitUntil(async () => sent.some((e) => e.type === "navigate" && /two\.html/.test(e.url)), { timeout: 10000 });
+      // A tab with more than one page in its history, not opened by a script: the browser refuses.
+      await runner.execute("window.close();");
+      await new Promise((r) => setTimeout(r, 500));
+      assert.deepEqual(await runner.getWindowHandles(), [page], "the browser refused the close");
+      assert.deepEqual(sent.filter((e) => e.type === "closing"), []);
+      // A tab the page opened: the browser closes it.
+      await runner.execute("window.open('/receipt.html?id=1');");
+      await runner.waitUntil(async () => (await runner.getWindowHandles()).length === 2, { timeout: 10000 });
+      const opened = (await runner.getWindowHandles()).find((h) => h !== page);
+      await runner.waitUntil(async () => sent.some((e) => e.type === "navigate" && e.context === opened), { timeout: 10000 });
+      await runner.switchToWindow(opened);
+      await runner.execute("window.close();");
+      await runner.waitUntil(async () => sent.some((e) => e.type === "closing"), { timeout: 10000 });
+      assert.deepEqual(sent.filter((e) => e.type === "closing").map((e) => e.context), [opened]);
+      await runner.switchToWindow(page);
+    } finally {
+      await cleanup();
+    }
+  });
+
   it("doesn't promote a locator that matched two elements when clicked", async function () {
     const { runner, cleanup } = await getRunner({ headless: true });
     const events = [];
@@ -870,6 +900,39 @@ describe("recorder end to end", function () {
       const result = await runTests({ input: file, logLevel: "error", output: dir });
       assert.equal(result.summary.specs.fail, 0, JSON.stringify(result.specs, null, 2));
       assert.equal(result.summary.specs.pass, 1);
+    });
+
+    it("records a key in an iframe's text field with its `frame`, and on a control without clicking it on replay", async function () {
+      const { runner, cleanup } = await getRunner({ headless: true });
+      const events = [];
+      try {
+        await start(runner, "/frames.html");
+        await inFrame(runner, "#checkout", async (frame) => {
+          await frame.execute(() => document.getElementById("card").focus());
+          // Tab from the card field moves focus to Pay; Tab again leaves it.
+          await runner.keys("Tab");
+          await runner.keys("Tab");
+        });
+        await drainUntil(runner, events, (e) => e.filter((x) => x.type === "key").length === 2);
+      } finally {
+        await cleanup();
+      }
+      const spec = buildSpec(events, `${base}/frames.html`);
+      // A located `type` clicks its element first: on Pay, that would pay. A key on a control
+      // records no locator, so it has no `frame` and presses the key wherever replay has focus.
+      assert.deepEqual(spec.tests[0].steps, [
+        { goTo: `${base}/frames.html` },
+        { type: { keys: "$TAB$", elementId: "card", frame: "#checkout" } },
+        { type: { keys: "$TAB$" } },
+      ]);
+      // Replay didn't activate Pay.
+      spec.tests[0].steps.push({
+        runBrowserScript: { script: "return document.querySelector('#checkout').contentDocument.querySelector('#out').textContent;", output: "/^$/" },
+      });
+      const file = path.join(dir, "frame-key.spec.json");
+      fs.writeFileSync(file, JSON.stringify(spec));
+      const result = await runTests({ input: file, logLevel: "error", output: dir });
+      assert.equal(result.summary.specs.fail, 0, JSON.stringify(result.specs, null, 2));
     });
 
     it("names each frame by id, then name, title, src, and CSS path", async function () {

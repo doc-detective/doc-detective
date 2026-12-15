@@ -1,3 +1,43 @@
+## [5.17.0](https://github.com/doc-detective/doc-detective/compare/v5.16.1...v5.17.0) (2026-12-14)
+
+### Features
+
+* **extension:** record in iframes and follow tabs the page opens ([b5397bc](https://github.com/doc-detective/doc-detective/commit/b5397bc08bf0263f99222d009f30ef22c151433e))
+* **inspect:** see tabs and iframes over --stdio ([b37632d](https://github.com/doc-detective/doc-detective/commit/b37632df30714531507679495a9d48c9153c8dde))
+* **recorder:** follow tabs the page opens, with `surface` ([0061777](https://github.com/doc-detective/doc-detective/commit/00617777bae24b902b226a602f0fe5e0ccf1ebc2))
+* **recorder:** record and pick inside iframes, with `frame` ([d2d9a12](https://github.com/doc-detective/doc-detective/commit/d2d9a12e68ba15711dee358dcd429719cacbf7ba))
+
+### Bug Fixes
+
+* **inspect:** check a password field in the step's window and tab ([609041a](https://github.com/doc-detective/doc-detective/commit/609041a9049dc346214cc8bd882c9f02c2d1946f))
+* **inspect:** check passwords in the step's tab, and keep replies to one tab ([d23f1f5](https://github.com/doc-detective/doc-detective/commit/d23f1f50a58ab31cbaa7588608d8e9109485f9a5))
+* **inspect:** don't keep keys a recheck classified on another page ([593ca53](https://github.com/doc-detective/doc-detective/commit/593ca539ab1fcc5f8c9608f950638e01aa56fefe))
+* **inspect:** don't keep typing into a field that couldn't be checked ([52ced61](https://github.com/doc-detective/doc-detective/commit/52ced615bf6824be3fb35da3863c37d842c808c7))
+* **inspect:** drop refs when `tabs` leaves focus on another tab ([95694e7](https://github.com/doc-detective/doc-detective/commit/95694e75f435ff9953841ba83b0e3d8f7dc4c6bc))
+* **inspect:** fail a suggestion when listing tabs fails ([c2a2b0c](https://github.com/doc-detective/doc-detective/commit/c2a2b0c9b52314f55e8aac7d56b3b32bb7f18cb7))
+* **inspect:** keep a variable for a password field that appears mid-step ([71342e7](https://github.com/doc-detective/doc-detective/commit/71342e79620b3dd6fb4cd8ab1484b38a3b5dc0e3))
+* **inspect:** keep tab reads and frame aliases on the right target ([f55fc82](https://github.com/doc-detective/doc-detective/commit/f55fc826c1fc1c42ccb714ff190259bd3e7eda39))
+* **inspect:** list tabs even when the focused tab closes meanwhile ([12a81a9](https://github.com/doc-detective/doc-detective/commit/12a81a95f3a48f732eda1ca93c93208c8428d06a))
+* **inspect:** mark the tab focus really landed on after `tabs` ([fcc714c](https://github.com/doc-detective/doc-detective/commit/fcc714c1573e2a0146697b8dce146594d3d84620))
+* **inspect:** match a query's frame by its iframe, and read frames without scrolling ([a1e540d](https://github.com/doc-detective/doc-detective/commit/a1e540d71cde429194850942e287da681ed14787))
+* **inspect:** name a tab's index when another tab's URL contains its URL ([eb3c7db](https://github.com/doc-detective/doc-detective/commit/eb3c7db182111f4d6342fe0f73ba7b6c9dbf5060))
+* **inspect:** name the tab in every suggestion, and tell tabs that share a URL apart ([3b4a701](https://github.com/doc-detective/doc-detective/commit/3b4a7018995262a0e0ce6be2f1b38872b5f32f0d))
+* **inspect:** name the tab on a suggested `runBrowserScript` step ([dcdb08b](https://github.com/doc-detective/doc-detective/commit/dcdb08be4e410abb38cef2bd07c248b676146ab9))
+* **inspect:** pass frame selectors to the page as arguments ([5c9e97b](https://github.com/doc-detective/doc-detective/commit/5c9e97b906b802eddd805f6fc0da39ab30f8a106))
+* **inspect:** read a relative XPath `frame` as XPath ([48778ea](https://github.com/doc-detective/doc-detective/commit/48778eae2b7673f0f59d627182b7851c262ae8f8))
+* **inspect:** restore focus when a tab matcher switches windows ([94e3d13](https://github.com/doc-detective/doc-detective/commit/94e3d13bad35c5c477cb7fcfddf8eef6655e2c31))
+* **inspect:** skip a tab that closes while `tabs` reads it ([bb2271c](https://github.com/doc-detective/doc-detective/commit/bb2271c14a43d5c38fa9b5c7831cd81bcb4e7715))
+* **inspect:** wait for the step's tab before checking for a password ([5795b0d](https://github.com/doc-detective/doc-detective/commit/5795b0dab470e249706f1e1d1acc52fe011b0447))
+* **recorder:** count a recorded tab's index over the tabs still open ([07bcfa7](https://github.com/doc-detective/doc-detective/commit/07bcfa749cec2083d36a7d5211636674d1bfa124))
+* **recorder:** don't offer `elementAria` inside a cross-origin frame ([7c2e2fe](https://github.com/doc-detective/doc-detective/commit/7c2e2fe227249be03f0874fe8d411c36b473a0fa))
+* **recorder:** don't switch tabs during a run, and replay tabs the user opens ([fe0730e](https://github.com/doc-detective/doc-detective/commit/fe0730ed219e11ec178fff5d7f457b0b46db5c25))
+* **recorder:** mask a framed password, and keep password variables apart by frame and tab ([c30d8b8](https://github.com/doc-detective/doc-detective/commit/c30d8b8c8f5954b84ac3fadf532a617defc24f38))
+* **recorder:** name the tab of an edit after a surface step, and skip tabs no step opened ([0fb1a8d](https://github.com/doc-detective/doc-detective/commit/0fb1a8d72944bae211954f1a74b81f775ca7bd8a))
+* **recorder:** no closeSurface for a tab its own page closed ([908689e](https://github.com/doc-detective/doc-detective/commit/908689e0cfe08508ede7cae3eca2b9ef103eac2d))
+* **recorder:** record a closeSurface when the browser refused window.close() ([e627e69](https://github.com/doc-detective/doc-detective/commit/e627e69824d7123a5c859d33f6370260363b1d15))
+* **recorder:** record closing a followed tab as `closeSurface` ([5a9c59c](https://github.com/doc-detective/doc-detective/commit/5a9c59c9fb4490ebf87796a26755f8c6bd68c629))
+* **recorder:** wait for a collection under way before running a step ([3172f01](https://github.com/doc-detective/doc-detective/commit/3172f0191718e083cd511100e326d57a44fb9267))
+
 ## [5.16.1](https://github.com/doc-detective/doc-detective/compare/v5.16.0...v5.16.1) (2026-12-13)
 
 ### Bug Fixes
