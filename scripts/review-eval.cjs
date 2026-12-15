@@ -16,11 +16,13 @@ const fs = require("node:fs");
 // line of the same hunk.
 const SLACK = 3;
 
+// `findings` is null when the review never ran, which isn't a miss.
 function scoreCase(c, findings) {
-  if (!c.bug) return { id: c.id, hit: null, falsePositives: findings.length };
+  if (findings === null) return { id: c.id, ran: false, hit: null, falsePositives: 0 };
+  if (!c.bug) return { id: c.id, ran: true, hit: null, falsePositives: findings.length };
   const [start, end] = c.bug.lines;
   const near = (f) => f.path === c.bug.path && f.line >= start - SLACK && f.line <= end + SLACK;
-  return { id: c.id, hit: findings.some(near), falsePositives: findings.filter((f) => !near(f)).length };
+  return { id: c.id, ran: true, hit: findings.some(near), falsePositives: findings.filter((f) => !near(f)).length };
 }
 
 function aggregate(results) {
@@ -32,6 +34,36 @@ function aggregate(results) {
     recall: bugs.length ? hits / bugs.length : 0,
     falsePositives: results.reduce((n, r) => n + r.falsePositives, 0),
   };
+}
+
+function report(results) {
+  const ran = results.filter((r) => r.ran).length;
+  const missing = results.length - ran;
+  const a = aggregate(results);
+  const found = (r) => (!r.ran ? "did not run" : r.hit === null ? "clean case" : r.hit ? "yes" : "no");
+  return [
+    ran
+      ? `## Reviewer eval: recall ${a.hits}/${a.bugCases} (${Math.round(a.recall * 100)}%), ${a.falsePositives} false positives`
+      : "## Reviewer eval: no case ran, so there is no score",
+    "",
+    ...(ran && missing ? [`**${missing} of ${results.length} cases did not run. The score leaves them out.**`, ""] : []),
+    "| Case | Bug found | False positives |",
+    "|---|---|---|",
+    ...results.map((r) => `| ${r.id} | ${found(r)} | ${r.ran ? r.falsePositives : "-"} |`),
+    "",
+  ].join("\n");
+}
+
+// The reviewer writes [] when it finds nothing, so a missing or unreadable file
+// means it didn't finish. The action also skips itself on a PR that edits the
+// workflow it runs in.
+function readFindings(file) {
+  try {
+    const findings = JSON.parse(fs.readFileSync(file, "utf8"));
+    return Array.isArray(findings) ? findings : null;
+  } catch {
+    return null;
+  }
 }
 
 // One directory a night. The review covers the files directly in it; its
@@ -70,21 +102,9 @@ function main() {
     const [casesFile, id, findingsFile] = args;
     const c = readJson(casesFile).find((x) => x.id === id);
     if (!c) throw new Error(`no case ${id}`);
-    // A run that wrote nothing found nothing.
-    const findings = fs.existsSync(findingsFile) ? readJson(findingsFile) : [];
-    process.stdout.write(JSON.stringify(scoreCase(c, Array.isArray(findings) ? findings : [])) + "\n");
+    process.stdout.write(JSON.stringify(scoreCase(c, readFindings(findingsFile))) + "\n");
   } else if (cmd === "aggregate") {
-    const results = args.map(readJson);
-    const a = aggregate(results);
-    const lines = [
-      `## Reviewer eval: recall ${a.hits}/${a.bugCases} (${Math.round(a.recall * 100)}%), ${a.falsePositives} false positives`,
-      "",
-      "| Case | Bug found | False positives |",
-      "|---|---|---|",
-      ...results.map((r) => `| ${r.id} | ${r.hit === null ? "clean case" : r.hit ? "yes" : "no"} | ${r.falsePositives} |`),
-      "",
-    ];
-    process.stdout.write(lines.join("\n"));
+    process.stdout.write(report(args.map(readJson)));
   } else if (cmd === "nightly-target") {
     process.stdout.write(nightlyTarget() + "\n");
   } else {
@@ -97,4 +117,4 @@ if (require.main === module) {
   main();
 }
 
-module.exports = { scoreCase, aggregate, nightlyTarget, NIGHTLY_DIRS };
+module.exports = { scoreCase, aggregate, readFindings, report, nightlyTarget, NIGHTLY_DIRS };

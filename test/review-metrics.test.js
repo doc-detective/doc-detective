@@ -29,8 +29,8 @@ describe("review-metrics", function () {
       assert.equal(roundsToApproval([rv(BOT, "COMMENTED"), rv(BOT, "COMMENTED")]), 2);
     });
 
-    it("skips pending and dismissed reviews", function () {
-      assert.equal(roundsToApproval([rv(BOT, "PENDING"), rv(BOT, "DISMISSED"), rv(BOT, "APPROVED")]), 1);
+    it("skips pending reviews, and counts a dismissed one as the approval it was", function () {
+      assert.equal(roundsToApproval([rv(BOT, "PENDING"), rv(BOT, "COMMENTED"), rv(BOT, "DISMISSED"), rv(BOT, "APPROVED")]), 2);
     });
   });
 

@@ -25,12 +25,13 @@ const spread = (values) => ({ median: percentile(values, 50), p95: percentile(va
 // The security pass posts as the same bot, so its reviews aren't rounds. Nor
 // are the reviews with no body that GitHub wraps around inline comments.
 const submitted = (r) =>
-  r.state !== "PENDING" && r.state !== "DISMISSED" && !/^\W*(no|\d+) security finding/i.test(r.body ?? "");
+  r.state !== "PENDING" && !/^\W*(no|\d+) security finding/i.test(r.body ?? "");
 
 // The bot's summaries up to and including its first approval, or all of them.
+// The bot never requests changes, so a dismissed review was an approval.
 function roundsToApproval(reviews) {
   const mine = reviews.filter((r) => r.user?.login === BOT && submitted(r) && r.body !== "");
-  const first = mine.findIndex((r) => r.state === "APPROVED");
+  const first = mine.findIndex((r) => r.state === "APPROVED" || r.state === "DISMISSED");
   return first === -1 ? mine.length : first + 1;
 }
 

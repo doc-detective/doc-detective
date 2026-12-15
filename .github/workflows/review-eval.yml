@@ -56,11 +56,11 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          fetch-depth: 0
           persist-credentials: false
 
-      # Keep the version under test of the rules, cases, and scorer, then check
-      # out the case's PR head for the reviewer to read.
+      # Keep the rules under test, then check out the case's PR head. The history
+      # holds each bug's fix and cases.json names the bug, so fetch only the
+      # case's two commits and leave cases.json where the reviewer won't see it.
       - name: Check out the case
         id: case
         env:
@@ -68,10 +68,10 @@ jobs:
           EVAL: ${{ runner.temp }}/eval
         run: |
           mkdir -p "$EVAL"
-          cp REVIEW.md test/review-evals/cases.json scripts/review-eval.cjs "$EVAL/"
-          base=$(jq -r --arg id "$ID" '.[] | select(.id == $id) | .base' "$EVAL/cases.json")
-          head=$(jq -r --arg id "$ID" '.[] | select(.id == $id) | .head' "$EVAL/cases.json")
-          git fetch --no-tags origin "$base" "$head"
+          cp REVIEW.md "$EVAL/"
+          base=$(jq -r --arg id "$ID" '.[] | select(.id == $id) | .base' test/review-evals/cases.json)
+          head=$(jq -r --arg id "$ID" '.[] | select(.id == $id) | .head' test/review-evals/cases.json)
+          git fetch --depth=1 --no-tags origin "$base" "$head"
           git checkout --detach "$head"
           echo "base=$base" >> "$GITHUB_OUTPUT"
           echo "head=$head" >> "$GITHUB_OUTPUT"
@@ -98,21 +98,29 @@ jobs:
             Then launch 1 verifier subagent that tries to disprove each candidate by reading the
             code. Keep only confirmed **Important** findings.
 
+            Don't look for later commits, fixes, or PRs. Judge the change as it stands.
+
             Don't post anything anywhere. Write your findings, and nothing else, to
             ${{ runner.temp }}/eval/findings.json as a JSON array of
             {"path": "<repo-relative path>", "line": <line in the head version>, "summary": "<one sentence>"}.
             Write [] if you find nothing.
+          # Claude Code runs read-only git commands without an allow rule, so the ones
+          # that read other commits are denied by name.
           claude_args: |
             --model ${{ inputs.model || 'claude-sonnet-4-6' }}
             --max-turns 60
-            --allowedTools "Task,Agent,Read,Glob,Grep,Write,Bash(git diff:*),Bash(git log:*),Bash(git blame:*),Bash(git show:*)"
+            --allowedTools "Task,Agent,Read,Glob,Grep,Write,Bash(git diff ${{ steps.case.outputs.base }} ${{ steps.case.outputs.head }}:*)"
+            --disallowedTools "Bash(git log:*),Bash(git show:*),Bash(git blame:*),Bash(git cat-file:*)"
 
       - name: Score
         if: always()
         env:
           ID: ${{ matrix.id }}
           EVAL: ${{ runner.temp }}/eval
-        run: node "$EVAL/review-eval.cjs" score "$EVAL/cases.json" "$ID" "$EVAL/findings.json" | tee "result-$ID.json"
+        run: |
+          git show "$GITHUB_SHA:scripts/review-eval.cjs" > "$EVAL/review-eval.cjs"
+          git show "$GITHUB_SHA:test/review-evals/cases.json" > "$EVAL/cases.json"
+          node "$EVAL/review-eval.cjs" score "$EVAL/cases.json" "$ID" "$EVAL/findings.json" | tee "result-$ID.json"
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()

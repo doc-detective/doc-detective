@@ -108,7 +108,7 @@ output.
 
 ## Amendment: make the review post (2026-12-15)
 
-After this merged, 11 review runs on PR #1240 passed without posting a review. Four changes fix that:
+After this merged, 11 review runs on PR #1240 passed without posting a review. These changes fix that:
 
 * **Tool names.** The action starts its own `github` MCP server, v0.17.1, and a `github` entry in the
   workflow doesn't replace it. The workflow now uses that release's tool names.
@@ -118,4 +118,6 @@ After this merged, 11 review runs on PR #1240 passed without posting a review. F
 * **A check that it posted.** Each job fails if Claude ran but submitted no review during that run.
 * **One workflow.** `security-review` is now a job that runs before `review`. The review can
   approve, so it has to see the security findings first. If the security pass fails, it can't approve. Security reviews don't count toward the round cap.
+* **Dismissed approvals count.** `main` dismisses approvals on each push (ADR 01292), so leaving
+  them out hid rounds from the cap and moved the last reviewed commit back.
 * **Foreground subagents.** One run ended while its finders were still working in the background.

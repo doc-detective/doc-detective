@@ -39,9 +39,9 @@ describe("review-context", function () {
       assert.deepEqual(reviewRound(reviews, BOT), { round: 3, lastSha: "b2" });
     });
 
-    it("ignores the action's own pending or dismissed reviews", function () {
+    it("skips pending reviews, and counts an approval a later push dismissed", function () {
       const reviews = [review(BOT, "a1"), review(BOT, "b2", "PENDING"), review(BOT, "c3", "DISMISSED")];
-      assert.deepEqual(reviewRound(reviews, BOT), { round: 2, lastSha: "a1" });
+      assert.deepEqual(reviewRound(reviews, BOT), { round: 3, lastSha: "c3" });
     });
   });
 
