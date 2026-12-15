@@ -59,9 +59,14 @@ describe("review-eval", function () {
     assert.match(some, /1 of 2 cases did not run/);
     assert.match(some, /\| b \| did not run \| - \|/);
     const none = report([skipped]);
-    assert.match(none, /no case ran/i);
+    assert.match(none, /no bug case ran/i);
     assert.doesNotMatch(none, /recall/);
-    assert.match(report([]), /no case ran/i);
+    assert.match(report([]), /no bug case ran/i);
+    // A clean case alone can't give a recall score.
+    const clean = report([skipped, { id: "c", ran: true, hit: null, falsePositives: 1 }]);
+    assert.match(clean, /no bug case ran/i);
+    assert.match(clean, /1 of 2 cases did not run/);
+    assert.match(clean, /1 false positive/);
   });
 
   it("aggregates recall over bug cases and false positives over all", function () {
@@ -125,14 +130,14 @@ describe("review-eval", function () {
       const prep = steps[at(/^Check out the case$/)].run;
       assert.match(prep, /git fetch --depth=1 /);
       assert.doesNotMatch(prep, /cp .*cases\.json/);
-      const args = steps[at(/^Review$/)].with.claude_args;
-      const allowed = /--allowedTools "([^"]*)"/.exec(args)[1];
-      assert.deepEqual(allowed.match(/Bash\([^)]*\)/g), [
-        "Bash(git diff ${{ steps.case.outputs.base }} ${{ steps.case.outputs.head }}:*)",
-      ]);
-      // Claude Code runs read-only git commands without an allow rule.
-      const denied = /--disallowedTools "([^"]*)"/.exec(args)[1];
-      for (const c of ["log", "show", "blame", "cat-file"]) assert.ok(denied.includes(`Bash(git ${c}:*)`), c);
+      // The checkout's own commit stays in .git, and the action may fetch main, so
+      // the reviewer gets the diff as a file and no shell to reach either.
+      assert.match(prep, /git diff "\$base" "\$head" > "\$EVAL\/change\.diff"/);
+      const { prompt, claude_args: args } = steps[at(/^Review$/)].with;
+      assert.match(prompt, /eval\/change\.diff/);
+      assert.doesNotMatch(/--allowedTools "([^"]*)"/.exec(args)[1], /Bash|Web/);
+      const denied = /--disallowedTools "([^"]*)"/.exec(args)[1].split(",");
+      for (const t of ["Bash", "WebFetch", "WebSearch"]) assert.ok(denied.includes(t), t);
       assert.ok(at(/^Score$/) > at(/^Review$/));
     });
 

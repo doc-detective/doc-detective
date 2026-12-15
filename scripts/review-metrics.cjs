@@ -28,10 +28,14 @@ const submitted = (r) =>
   r.state !== "PENDING" && !/^\W*(no|\d+) security finding/i.test(r.body ?? "");
 
 // The bot's summaries up to and including its first approval, or all of them.
-// The bot never requests changes, so a dismissed review was an approval.
+// A dismissed review was an approval, unless it predates #1235: until that merge
+// the bot could request changes, and GitHub doesn't keep the original state.
+const ONLY_APPROVALS_SINCE = Date.parse("2026-12-15T06:57:31Z");
+const approved = (r) =>
+  r.state === "APPROVED" || (r.state === "DISMISSED" && Date.parse(r.submitted_at) >= ONLY_APPROVALS_SINCE);
 function roundsToApproval(reviews) {
   const mine = reviews.filter((r) => r.user?.login === BOT && submitted(r) && r.body !== "");
-  const first = mine.findIndex((r) => r.state === "APPROVED" || r.state === "DISMISSED");
+  const first = mine.findIndex(approved);
   return first === -1 ? mine.length : first + 1;
 }
 

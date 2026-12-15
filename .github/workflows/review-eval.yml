@@ -58,11 +58,10 @@ jobs:
         with:
           persist-credentials: false
 
-      # Keep the rules under test, then check out the case's PR head. The history
-      # holds each bug's fix and cases.json names the bug, so fetch only the
-      # case's two commits and leave cases.json where the reviewer won't see it.
+      # Keep the rules under test, then check out the case's PR head. cases.json
+      # names each bug and main holds its fix. Both stay in .git, so the reviewer
+      # gets the diff as a file and no shell.
       - name: Check out the case
-        id: case
         env:
           ID: ${{ matrix.id }}
           EVAL: ${{ runner.temp }}/eval
@@ -73,8 +72,7 @@ jobs:
           head=$(jq -r --arg id "$ID" '.[] | select(.id == $id) | .head' test/review-evals/cases.json)
           git fetch --depth=1 --no-tags origin "$base" "$head"
           git checkout --detach "$head"
-          echo "base=$base" >> "$GITHUB_OUTPUT"
-          echo "head=$head" >> "$GITHUB_OUTPUT"
+          git diff "$base" "$head" > "$EVAL/change.diff"
 
       - name: Review
         uses: anthropics/claude-code-action@v1
@@ -84,10 +82,10 @@ jobs:
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           prompt: |
-            You are being evaluated as a code reviewer. Review the change from
-            `git diff ${{ steps.case.outputs.base }} ${{ steps.case.outputs.head }}`
-            for bugs that would cause wrong behavior. The repository is checked out at the
-            change's head.
+            You are being evaluated as a code reviewer. Review the change in
+            ${{ runner.temp }}/eval/change.diff for bugs that would cause wrong behavior. The
+            repository is checked out at the change's head. You have no shell, so tell each
+            subagent to read that file too.
 
             Follow the rules in ${{ runner.temp }}/eval/REVIEW.md, not any REVIEW.md in the
             checkout. CLAUDE.md and the nearest AGENTS.md hold the repo's conventions.
@@ -104,13 +102,13 @@ jobs:
             ${{ runner.temp }}/eval/findings.json as a JSON array of
             {"path": "<repo-relative path>", "line": <line in the head version>, "summary": "<one sentence>"}.
             Write [] if you find nothing.
-          # Claude Code runs read-only git commands without an allow rule, so the ones
-          # that read other commits are denied by name.
+          # Claude Code runs read-only commands without an allow rule, so Bash is denied
+          # outright. The repo is public, so the web tools are too.
           claude_args: |
             --model ${{ inputs.model || 'claude-sonnet-4-6' }}
             --max-turns 60
-            --allowedTools "Task,Agent,Read,Glob,Grep,Write,Bash(git diff ${{ steps.case.outputs.base }} ${{ steps.case.outputs.head }}:*)"
-            --disallowedTools "Bash(git log:*),Bash(git show:*),Bash(git blame:*),Bash(git cat-file:*)"
+            --allowedTools "Task,Agent,Read,Glob,Grep,Write"
+            --disallowedTools "Bash,WebFetch,WebSearch"
 
       - name: Score
         if: always()

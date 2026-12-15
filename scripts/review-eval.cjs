@@ -37,16 +37,15 @@ function aggregate(results) {
 }
 
 function report(results) {
-  const ran = results.filter((r) => r.ran).length;
-  const missing = results.length - ran;
+  const missing = results.filter((r) => !r.ran).length;
   const a = aggregate(results);
   const found = (r) => (!r.ran ? "did not run" : r.hit === null ? "clean case" : r.hit ? "yes" : "no");
   return [
-    ran
+    a.bugCases
       ? `## Reviewer eval: recall ${a.hits}/${a.bugCases} (${Math.round(a.recall * 100)}%), ${a.falsePositives} false positives`
-      : "## Reviewer eval: no case ran, so there is no score",
+      : `## Reviewer eval: no bug case ran, so there is no score. ${a.falsePositives} false positives`,
     "",
-    ...(ran && missing ? [`**${missing} of ${results.length} cases did not run. The score leaves them out.**`, ""] : []),
+    ...(missing ? [`**${missing} of ${results.length} cases did not run, and aren't scored.**`, ""] : []),
     "| Case | Bug found | False positives |",
     "|---|---|---|",
     ...results.map((r) => `| ${r.id} | ${found(r)} | ${r.ran ? r.falsePositives : "-"} |`),
