@@ -1,0 +1,133 @@
+# Reviewer eval (ADR 01294). Runs the reviewer on past PRs that shipped a bug,
+# from test/review-evals/cases.json, and scores whether it flagged the bug.
+# Clean cases count false positives. Runs when the reviewer's rules change, so a
+# change is kept only if recall rises without more false positives. Compare the
+# summary with the last run on main.
+#
+# It never posts anything: findings go to a file, and the job can't write to
+# the repo, PRs, or issues.
+
+name: Review eval
+
+on:
+  workflow_dispatch:
+    inputs:
+      model:
+        description: Model to evaluate
+        default: claude-sonnet-4-6
+  pull_request:
+    paths:
+      - REVIEW.md
+      - .github/workflows/claude-pr-review.yml
+      - .github/workflows/review-eval.yml
+      - scripts/review-context.cjs
+      - scripts/review-eval.cjs
+      - test/review-evals/**
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: review-eval-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  cases:
+    runs-on: ubuntu-latest
+    outputs:
+      ids: ${{ steps.list.outputs.ids }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: list
+        run: echo "ids=$(jq -c '[.[].id]' test/review-evals/cases.json)" >> "$GITHUB_OUTPUT"
+
+  eval:
+    needs: cases
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        id: ${{ fromJSON(needs.cases.outputs.ids) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      # Keep the version under test of the rules, cases, and scorer, then check
+      # out the case's PR head for the reviewer to read.
+      - name: Check out the case
+        id: case
+        env:
+          ID: ${{ matrix.id }}
+          EVAL: ${{ runner.temp }}/eval
+        run: |
+          mkdir -p "$EVAL"
+          cp REVIEW.md test/review-evals/cases.json scripts/review-eval.cjs "$EVAL/"
+          base=$(jq -r --arg id "$ID" '.[] | select(.id == $id) | .base' "$EVAL/cases.json")
+          head=$(jq -r --arg id "$ID" '.[] | select(.id == $id) | .head' "$EVAL/cases.json")
+          git fetch --no-tags origin "$base" "$head"
+          git checkout --detach "$head"
+          echo "base=$base" >> "$GITHUB_OUTPUT"
+          echo "head=$head" >> "$GITHUB_OUTPUT"
+
+      - name: Review
+        uses: anthropics/claude-code-action@v1
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          prompt: |
+            You are being evaluated as a code reviewer. Review the change from
+            `git diff ${{ steps.case.outputs.base }} ${{ steps.case.outputs.head }}`
+            for bugs that would cause wrong behavior. The repository is checked out at the
+            change's head.
+
+            Follow the rules in ${{ runner.temp }}/eval/REVIEW.md, not any REVIEW.md in the
+            checkout. CLAUDE.md and the nearest AGENTS.md hold the repo's conventions.
+
+            Method: launch 3 finder subagents in parallel with the Task tool, one lens each:
+            (1) correctness and error handling, (2) contracts: schemas, config and CLI behavior,
+            cross-platform paths and quoting, (3) tests, fixtures, docs and ADRs against the code.
+            Then launch 1 verifier subagent that tries to disprove each candidate by reading the
+            code. Keep only confirmed **Important** findings.
+
+            Don't post anything anywhere. Write your findings, and nothing else, to
+            ${{ runner.temp }}/eval/findings.json as a JSON array of
+            {"path": "<repo-relative path>", "line": <line in the head version>, "summary": "<one sentence>"}.
+            Write [] if you find nothing.
+          claude_args: |
+            --model ${{ inputs.model || 'claude-sonnet-4-6' }}
+            --max-turns 60
+            --allowedTools "Task,Agent,Read,Glob,Grep,Write,Bash(git diff:*),Bash(git log:*),Bash(git blame:*),Bash(git show:*)"
+
+      - name: Score
+        if: always()
+        env:
+          ID: ${{ matrix.id }}
+          EVAL: ${{ runner.temp }}/eval
+        run: node "$EVAL/review-eval.cjs" score "$EVAL/cases.json" "$ID" "$EVAL/findings.json" | tee "result-$ID.json"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: result-${{ matrix.id }}
+          path: result-${{ matrix.id }}.json
+
+  report:
+    needs: eval
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: result-*
+          merge-multiple: true
+          path: results
+      - run: node scripts/review-eval.cjs aggregate results/*.json >> "$GITHUB_STEP_SUMMARY"
