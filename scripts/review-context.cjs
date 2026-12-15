@@ -22,11 +22,12 @@ const BOT = "claude[bot]";
 // findings" or "2 Security findings".
 const isSecurityReview = (r) => /^\W*(no|\d+) security finding/i.test(r.body ?? "");
 
-// A review counts as a round once submitted. PENDING is a draft; DISMISSED was
-// withdrawn. GitHub wraps each inline comment in a review with no body, and
+// A review counts as a round once submitted. PENDING is a draft. DISMISSED is
+// an approval that a later push or the workflow cleared, and it still covered
+// its commit. GitHub wraps each inline comment in a review with no body, and
 // only the summary has one.
 const submittedBy = (reviews, bot) =>
-  reviews.filter((r) => r.user?.login === bot && r.state !== "PENDING" && r.state !== "DISMISSED" && r.body && !isSecurityReview(r));
+  reviews.filter((r) => r.user?.login === bot && r.state !== "PENDING" && r.body && !isSecurityReview(r));
 
 function reviewRound(reviews, bot) {
   const mine = submittedBy(reviews, bot);

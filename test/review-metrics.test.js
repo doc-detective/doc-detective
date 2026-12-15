@@ -29,8 +29,11 @@ describe("review-metrics", function () {
       assert.equal(roundsToApproval([rv(BOT, "COMMENTED"), rv(BOT, "COMMENTED")]), 2);
     });
 
-    it("skips pending and dismissed reviews", function () {
-      assert.equal(roundsToApproval([rv(BOT, "PENDING"), rv(BOT, "DISMISSED"), rv(BOT, "APPROVED")]), 1);
+    it("skips pending reviews, and counts a dismissed one as the approval it was", function () {
+      const dismissed = (submitted_at) => ({ ...rv(BOT, "DISMISSED"), submitted_at });
+      assert.equal(roundsToApproval([rv(BOT, "PENDING"), rv(BOT, "COMMENTED"), dismissed("2026-12-15T21:21:54Z"), rv(BOT, "COMMENTED"), rv(BOT, "APPROVED")]), 2);
+      // Until #1235 the bot could request changes, so an older one may not be an approval.
+      assert.equal(roundsToApproval([dismissed("2026-12-01T00:00:00Z"), rv(BOT, "COMMENTED"), rv(BOT, "APPROVED")]), 3);
     });
   });
 

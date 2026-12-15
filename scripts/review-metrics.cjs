@@ -25,12 +25,17 @@ const spread = (values) => ({ median: percentile(values, 50), p95: percentile(va
 // The security pass posts as the same bot, so its reviews aren't rounds. Nor
 // are the reviews with no body that GitHub wraps around inline comments.
 const submitted = (r) =>
-  r.state !== "PENDING" && r.state !== "DISMISSED" && !/^\W*(no|\d+) security finding/i.test(r.body ?? "");
+  r.state !== "PENDING" && !/^\W*(no|\d+) security finding/i.test(r.body ?? "");
 
 // The bot's summaries up to and including its first approval, or all of them.
+// A dismissed review was an approval, unless it predates #1235: until that merge
+// the bot could request changes, and GitHub doesn't keep the original state.
+const ONLY_APPROVALS_SINCE = Date.parse("2026-12-15T06:57:31Z");
+const approved = (r) =>
+  r.state === "APPROVED" || (r.state === "DISMISSED" && Date.parse(r.submitted_at) >= ONLY_APPROVALS_SINCE);
 function roundsToApproval(reviews) {
   const mine = reviews.filter((r) => r.user?.login === BOT && submitted(r) && r.body !== "");
-  const first = mine.findIndex((r) => r.state === "APPROVED");
+  const first = mine.findIndex(approved);
   return first === -1 ? mine.length : first + 1;
 }
 
