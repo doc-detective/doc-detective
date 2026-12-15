@@ -1,5 +1,5 @@
 // Pure helpers for the <doc-detective-run> element: no DOM, so they unit-test in Node.
-import { withParams } from "./browserHost.js";
+import { encodeBody, withParams } from "./browserHost.js";
 import { limitsContexts, parseHeaders } from "../core/portable/helpers.js";
 import { isWholeVariable } from "../common/src/normalize/helpers.js";
 
@@ -58,6 +58,24 @@ export function collectVariables(spec: any): string[] {
     }
   }
   return [...found];
+}
+
+// Every condition in a value: what's under an `if`, at any depth.
+const conditions = (value: any): any[] =>
+  value && typeof value === "object" ? Object.entries(value).flatMap(([key, item]) => (key === "if" ? [item] : conditions(item))) : [];
+
+/**
+ * The variables a page's requests send, which go out as the text `$NAME` while
+ * they have no value. One that a condition reads may be blank on purpose, and
+ * an all-digit one, such as `$5`, is likely a price.
+ */
+export function neededVariables(spec: any): Set<string> {
+  const names = (value: any) => strings(value).flatMap((text) => [...text.matchAll(VARIABLE)].map(([, name]) => name!));
+  const optional = new Set(names(conditions(spec)));
+  const sent = (spec?.tests ?? []).flatMap((test: any) =>
+    (test?.steps ?? []).flatMap((step: any) => names([step?.httpRequest, step?.checkLink, step?.wait, openApiFields(spec, test, step)]))
+  );
+  return new Set(sent.filter((name: string) => !optional.has(name) && !/^\d+$/.test(name)));
 }
 
 /** Whether a loaded spec is YAML: by the `src` extension, or by its Content-Type. */
@@ -168,13 +186,12 @@ export function toCurl(httpRequest: any, secrets: Secrets = []): string {
   // The URL as the browser host builds it.
   const url = withParams(String(req.url ?? ""), req.request?.parameters);
   const parts = [method === "GET" ? `curl ${quote(url)}` : `curl -X ${method} ${quote(url)}`];
-  const headers = { ...parseHeaders(req.request?.headers) };
-  // The browser drops a GET or HEAD body, and sends an object body as JSON.
-  const body = method === "GET" || method === "HEAD" ? undefined : req.request?.body;
-  const json = body !== null && typeof body === "object";
-  if (json && !Object.keys(headers).some((name) => name.toLowerCase() === "content-type")) headers["Content-Type"] = "application/json";
+  // The headers and body as the browser host sends them.
+  const { headers, body, fields } = encodeBody(method, parseHeaders(req.request?.headers) ?? {}, req.request?.body);
   for (const [name, value] of Object.entries(headers)) parts.push(`-H ${quote(`${name}: ${value}`)}`);
-  if (body !== undefined && body !== "") parts.push(`--data ${quote(json ? JSON.stringify(body) : String(body))}`);
+  // Not `--data` or `-F`, which read a file when the text starts with `@`.
+  if (body) parts.push(`--data-raw ${quote(body)}`);
+  for (const [name, value] of fields ?? []) parts.push(`--form-string ${quote(`${name}=${value}`)}`);
   return parts.join(" \\\n  ");
 }
 

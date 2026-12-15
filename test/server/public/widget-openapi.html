@@ -111,6 +111,30 @@
       </script>
     </doc-detective-run>
 
+    <h2>A relative server and a form body</h2>
+    <doc-detective-run id="w-relative" openapi="widget-openapi/relative.openapi.json" confirm-writes="false">
+      <script type="application/json">
+        {
+          "tests": [
+            {
+              "steps": [
+                {
+                  "httpRequest": {
+                    "openApi": { "operationId": "getToken" },
+                    "request": {
+                      "headers": { "Content-Type": "application/x-www-form-urlencoded" },
+                      "body": { "grant_type": "client_credentials", "scope": "read write" }
+                    },
+                    "response": { "body": { "grant_type": "client_credentials", "scope": "read write" } }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      </script>
+    </doc-detective-run>
+
     <h2>A description that isn't there</h2>
     <doc-detective-run id="w-unreachable" openapi="widget-openapi/missing.openapi.json" confirm-writes="false">
       <script type="application/json">

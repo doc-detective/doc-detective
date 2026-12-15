@@ -104,6 +104,38 @@
           }
         }
       }
+    },
+    "/api/nearest-orders": {
+      "post": {
+        "operationId": "createOrder",
+        "servers": [
+          {
+            "url": "http://localhost:8093"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "quantity"
+                ],
+                "properties": {
+                  "quantity": {
+                    "type": "integer"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Echoed."
+          }
+        }
+      }
     }
   }
 }

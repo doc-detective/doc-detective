@@ -53,6 +53,28 @@ describe("browser host openApi", function () {
     await assert.rejects(flaky.openApi.loadDescription("api.json"), /503/);
   });
 
+  it("resolves relative servers against where the description ended, and leaves the rest", async function () {
+    const operation = (id, servers) => ({ operationId: id, ...(servers ? { servers } : {}), responses: { 200: { description: "ok" } } });
+    const api = {
+      openapi: "3.0.3",
+      servers: [{ url: "/api/v3" }],
+      paths: {
+        "/a": { get: operation("a") },
+        "/b": { servers: [{ url: "../v2/" }], get: operation("b"), post: operation("root", [{ url: "/" }]) },
+        "/c": { get: operation("absolute", [{ url: "https://other.test" }]), post: operation("templated", [{ url: "{scheme}://x.test" }]) },
+      },
+    };
+    const fetch = async () => Object.defineProperty(Response.json(api), "url", { value: "https://api.test/docs/openapi.json" });
+    const { openApi } = createBrowserHost({ fetch, baseUrl: "https://docs.test/" });
+    const definition = await openApi.loadDescription("old.json");
+    const url = async (id) => (await openApi.getOperation(definition, id)).example.url;
+    assert.equal(await url("a"), "https://api.test/api/v3/a");
+    assert.equal(await url("b"), "https://api.test/v2/b");
+    assert.equal(await url("root"), "https://api.test/b");
+    assert.equal(await url("absolute"), "https://other.test/c");
+    assert.equal(await url("templated"), "{scheme}://x.test/c");
+  });
+
   it("gives up on a description or $ref that never finishes, headers or body", async function () {
     const real = AbortSignal.timeout;
     const limits = [];

@@ -31,7 +31,7 @@ import { diag } from "../cliOutput.js";
 import { loadHerettoContent, createApiClient, createRestApiClient, findScenario, getResourceDependencies, DEFAULT_SCENARIO_NAME } from "./integrations/heretto.js";
 import { requireYaml } from "./lazyYaml.js";
 import { isArazzo, defaultText, sameDefault } from "./portable/arazzo.js";
-import { loadSpec } from "./portable/loadSpec.js";
+import { loadSpec, shadowedInputs } from "./portable/loadSpec.js";
 import type { ArazzoInput } from "./portable/arazzo.js";
 import { nodeHost } from "./nodeHost.js";
 import { expandIncludes, remapLocations, realpath } from "./includes.js";
@@ -274,6 +274,7 @@ async function arazzoFileToSpec(config: any, source: string, doc: any): Promise<
     // file can't set variables for the files after it.
     const validation = validate({ schemaKey: "spec_v3", object: spec, addDefaults: false, structuredErrors: true });
     if (!validation.valid) throw new Error(summarizeSchemaErrors(validation.errorObjects, spec));
+    for (const warning of shadowedInputs(inputs, process.env)) log(config, "warning", warning);
     applyRunDefaults(inputs, remote ? redactUrlForOutput(String(remote)) : path.resolve(source), config._run ?? config);
     return spec;
   } catch (error: any) {

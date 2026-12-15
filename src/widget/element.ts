@@ -1,7 +1,7 @@
 // <doc-detective-run>: runs a Doc Detective spec's network steps in the reader's
 // browser. Nothing runs on load; the runner chunk (core + validators) loads with
 // import() on the first run, so this entry stays small.
-import { collectVariables, isSecretName, isYamlSource, maskReport, maskSecrets, noteSecrets, operationMethod, toCurl, writeSteps, type Secrets } from "./helpers.js";
+import { collectVariables, isSecretName, isYamlSource, maskReport, maskSecrets, neededVariables, noteSecrets, operationMethod, toCurl, writeSteps, type Secrets } from "./helpers.js";
 import type { Host, SpecReport, RunEvent, StepResult } from "../core/portable/index.js";
 import { defaultText } from "../core/portable/arazzo.js";
 import { isLegacySpec, LEGACY_SPEC, redactUrlForOutput } from "../core/portable/helpers.js";
@@ -60,7 +60,7 @@ export class DocDetectiveRun extends Base {
   #spec: any;
   #root!: ShadowRoot;
   #inputs: HTMLInputElement[] = [];
-  #fields: Array<{ name: string; description?: string; default?: any }> = [];
+  #fields: Array<{ name: string; description?: string; default?: any; required?: boolean }> = [];
   #rows: HTMLLIElement[][] = [];
   #button!: HTMLButtonElement;
   #status!: HTMLParagraphElement;
@@ -147,9 +147,12 @@ export class DocDetectiveRun extends Base {
     });
     const fields = [...this.#fields];
     for (const name of collectVariables(spec)) if (!fields.some((f) => f.name === name)) fields.push({ name });
-    this.#inputs = fields.map(({ name, description, default: value }) => {
+    // A run doesn't start while one is blank (see #run). The message is the widget's own, so the browser's is off.
+    form.noValidate = true;
+    const needed = neededVariables(spec);
+    this.#inputs = fields.map(({ name, description, default: value, required }) => {
       const secret = isSecretName(name);
-      const input = el("input", { className: "dd-input", name, type: secret ? "password" : "text", autocomplete: "off", spellcheck: false });
+      const input = el("input", { className: "dd-input", name, type: secret ? "password" : "text", autocomplete: "off", spellcheck: false, required: required || needed.has(name) });
       if (value !== undefined) input.value = defaultText(value);
       const label = el("label", {}, name, input);
       if (description) {
@@ -324,6 +327,14 @@ export class DocDetectiveRun extends Base {
   async #run(): Promise<SpecReport> {
     await this.#loaded;
     if (!this.#spec) throw new Error(this.#status?.textContent ?? "Couldn't load the test.");
+    // Substitution leaves a variable with no value as written, so the API would get the text `$NAME`.
+    const blank = this.#inputs.filter((input) => input.required && !input.value);
+    if (blank.length) {
+      const message = `Couldn't run the test: fill in ${blank.map((input) => `\`${input.name}\``).join(", ")}.`;
+      this.#setStatus("idle", message);
+      blank[0]!.focus();
+      throw new Error(message);
+    }
     // A relative OpenAPI path resolves against the spec's URL; the `openapi` attribute, against the page's.
     const openapi = this.getAttribute("openapi");
     const config = openapi ? { integrations: { openApi: [{ name: "openapi", descriptionPath: new URL(openapi, document.baseURI).href }] } } : {};

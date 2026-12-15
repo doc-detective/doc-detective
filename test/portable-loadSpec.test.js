@@ -3,6 +3,7 @@
 import assert from "node:assert/strict";
 import { loadSpec, applyInputDefaults, runSpec } from "../dist/core/portable/index.js";
 import { getOperation } from "../dist/core/portable/openapi.js";
+import { shadowedInputs } from "../dist/core/portable/loadSpec.js";
 import { ArazzoTranslationError, unknownWorkflow } from "../dist/core/portable/arazzo.js";
 
 // `read` needs the description (a path parameter); `list` doesn't.
@@ -143,6 +144,20 @@ describe("loadSpec (portable)", function () {
     const env = { set: "mine", empty: "" };
     applyInputDefaults([{ name: "set", default: "x" }, { name: "empty", default: "x" }, { name: "n", default: 3 }, { name: "none" }], env);
     assert.deepEqual(env, { set: "mine", empty: "", n: "3" });
+  });
+});
+
+describe("shadowedInputs", function () {
+  it("warns about a default that a variable of another case hides, as on Windows", function () {
+    // Windows reads process.env in any case; this stands in for it on every platform.
+    const windows = (vars) => new Proxy(vars, { get: (o, k) => o[Object.keys(o).find((name) => name.toUpperCase() === String(k).toUpperCase())] });
+    const input = (name, value) => ({ name, default: value, required: false, workflowId: "w" });
+    const inputs = [input("username", "demo"), input("orderId", "1"), input("path"), input("color", "red")];
+    const env = { USERNAME: "someone", PATH: "/bin", color: "blue" };
+    assert.deepEqual(shadowedInputs(inputs, windows(env)), [
+      "The input `username` uses the value of the environment variable `USERNAME`, not its default, because Windows ignores case in variable names. Rename the input, or set `username` to the value you want.",
+    ]);
+    assert.deepEqual(shadowedInputs(inputs, env), []);
   });
 });
 

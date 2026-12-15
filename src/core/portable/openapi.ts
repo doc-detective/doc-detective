@@ -66,7 +66,7 @@ async function loadDescriptionFromUrl(url: string, readText: (url: string) => Pr
     throw new Error(`Couldn't read ${where}: it's empty or isn't a JSON or YAML object.`);
   }
   const { default: parser } = await import("@apidevtools/json-schema-ref-parser");
-  return parser.dereference(base, definition, {
+  const loaded: any = await parser.dereference(base, definition, {
     resolve: {
       file: false,
       // The parser's own guard refuses private addresses; a browser page's
@@ -91,6 +91,19 @@ async function loadDescriptionFromUrl(url: string, readText: (url: string) => Pr
       } },
     },
   } as any);
+  // A relative server is relative to the description (OpenAPI 3, Server Object).
+  // One with a `{variable}` stays: it may not be relative once that's filled in.
+  for (const item of Object.values<any>(loaded.paths ?? {})) {
+    for (const level of [loaded, item, ...Object.values<any>(item ?? {})]) {
+      if (!Array.isArray(level?.servers)) continue;
+      for (const server of level.servers) {
+        if (typeof server?.url !== "string" || /^[a-z][a-z\d+.-]*:|\{/i.test(server.url)) continue;
+        // Paths start with `/`, so the server mustn't end in one.
+        server.url = new URL(server.url, base).href.replace(/\/$/, "");
+      }
+    }
+  }
+  return loaded;
 }
 
 // `seen` maps each object to its copy: a YAML alias can point back at its own parent.

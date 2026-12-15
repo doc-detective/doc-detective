@@ -9,7 +9,7 @@ import { toEditorErrors } from "../common/src/editor/model.js";
 import { nodeHost } from "../core/nodeHost.js";
 import { replaceEnvs } from "../core/portable/helpers.js";
 import { isArazzo, ArazzoTranslationError } from "../core/portable/arazzo.js";
-import { loadSpec, applyInputDefaults } from "../core/portable/loadSpec.js";
+import { loadSpec, applyInputDefaults, shadowedInputs } from "../core/portable/loadSpec.js";
 import { runSettings } from "./openApi.js";
 
 export type SpecFormat = "json" | "yaml";
@@ -83,6 +83,7 @@ export async function readSpecFile(file: string): Promise<OpenedSpec> {
     const why = first ? first.message.replace(/\.?$/, ".") : "It doesn't match the spec schema.";
     throw problem(`${opening}: it isn't a valid spec. ${why}`, 1);
   }
+  for (const warning of shadowedInputs(inputs, process.env)) nodeHost.log?.("warning", `Warning: ${warning}`);
   applyInputDefaults(inputs, process.env);
   return { spec, format, path: abs, ...(arazzo ? { arazzo } : {}), ...(base ? { base } : {}) };
 }

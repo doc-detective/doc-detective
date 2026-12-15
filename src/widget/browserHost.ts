@@ -17,14 +17,18 @@ const isPlainObject = (value: any) => value !== null && typeof value === "object
  * dates as ISO strings, and null or undefined left out. A parameter named `x[]`
  * is an array already, so it gets no second suffix, and one named `x{}` is JSON.
  */
-export function serializeParams(params: Record<string, any>): string {
-  const pairs: string[] = [];
+export const serializeParams = (params: Record<string, any>): string =>
+  formPairs(params).map(([key, value]) => `${encodeURIComponent(key)}=${encode(value)}`).join("&");
+
+// The fields `params` flattens to. axios names a form body's fields the same way.
+function formPairs(params: Record<string, any>): Array<[string, string]> {
+  const pairs: Array<[string, string]> = [];
   const bare = (key: string) => (key.endsWith("[]") ? key.slice(0, -2) : key);
   const visit = (key: string, value: any) => {
     if (value === null || value === undefined) return;
     if (Array.isArray(value)) value.forEach((item, i) => visit(`${key}[${i}]`, item));
     else if (isPlainObject(value)) for (const [sub, item] of Object.entries(value)) visit(`${key}[${bare(sub)}]`, item);
-    else pairs.push(`${encodeURIComponent(key)}=${encode(value instanceof Date ? value.toISOString() : String(value))}`);
+    else pairs.push([key, value instanceof Date ? value.toISOString() : String(value)]);
   };
   for (const [key, value] of Object.entries(params)) {
     if (value && typeof value === "object" && key.endsWith("{}")) visit(key, JSON.stringify(value));
@@ -32,7 +36,41 @@ export function serializeParams(params: Record<string, any>): string {
       for (const item of value) visit(`${bare(key)}[]`, isPlainObject(item) || Array.isArray(item) ? String(item) : item);
     } else visit(value && typeof value === "object" ? bare(key) : key, value);
   }
-  return pairs.join("&");
+  return pairs;
+}
+
+/**
+ * A request's headers and body as axios encodes them: an object as JSON, or as
+ * the form its content type names, and unlabeled text as a URL-encoded form.
+ * `fields`, set instead of `body`, is a multipart form; its content type is left
+ * out, since only the sender knows the boundary. A GET or HEAD body is dropped,
+ * as axios's browser adapter does: fetch() throws on one.
+ */
+export function encodeBody(method: string, given: Record<string, string>, data: any): { headers: Record<string, string>; body?: string; fields?: Array<[string, string]> } {
+  const headers = { ...given };
+  if (method === "GET" || method === "HEAD" || data === undefined || data === null) return { headers };
+  const name = Object.keys(headers).find((key) => key.toLowerCase() === "content-type");
+  const type = name ? String(headers[name]).toLowerCase() : "";
+  if (typeof data === "object") {
+    if (type.includes("application/x-www-form-urlencoded")) return { headers, body: serializeParams(data) };
+    if (type.includes("multipart/form-data")) {
+      delete headers[name!];
+      return { headers, fields: formPairs(data) };
+    }
+    if (!name) headers["Content-Type"] = "application/json";
+    return { headers, body: JSON.stringify(data) };
+  }
+  if (type.includes("application/json")) {
+    // Text that's JSON already goes as it is; any other is quoted.
+    try {
+      JSON.parse(data);
+      return { headers, body: String(data).trim() };
+    } catch {
+      return { headers, body: JSON.stringify(data) };
+    }
+  }
+  if (!name && ["POST", "PUT", "PATCH"].includes(method)) headers["Content-Type"] = "application/x-www-form-urlencoded";
+  return { headers, body: String(data) };
 }
 
 export function withParams(url: string, params?: Record<string, any>): string {
@@ -103,14 +141,10 @@ export function createBrowserHost({
       getOperation,
     },
     async http(req: HttpRequestConfig): Promise<HttpResponse> {
-      const headers: Record<string, string> = { ...req.headers };
       const method = (req.method ?? "GET").toUpperCase();
-      // fetch() throws on a body with GET or HEAD; axios's browser adapter drops it.
-      let body = method === "GET" || method === "HEAD" ? undefined : req.data;
-      if (body !== undefined && body !== null && typeof body === "object") {
-        body = JSON.stringify(body);
-        if (!Object.keys(headers).some((key) => key.toLowerCase() === "content-type")) headers["content-type"] = "application/json";
-      }
+      const { headers, body: encoded, fields } = encodeBody(method, req.headers ?? {}, req.data);
+      const body = fields ? new FormData() : encoded;
+      for (const [key, value] of fields ?? []) (body as FormData).append(key, value);
       let res: Response;
       let text: string;
       try {

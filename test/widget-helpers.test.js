@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { collectVariables, isSecretName, maskReport, maskSecrets, noteSecrets, operationMethod, toCurl, writeSteps } from "../dist/widget/helpers.js";
+import { collectVariables, isSecretName, maskReport, maskSecrets, neededVariables, noteSecrets, operationMethod, toCurl, writeSteps } from "../dist/widget/helpers.js";
 
 describe("widget helpers", function () {
   describe("collectVariables", function () {
@@ -118,7 +118,7 @@ describe("widget helpers", function () {
   it("masks a number whose digits hold a secret, in masking and in curl", function () {
     assert.deepEqual(maskSecrets({ token: 12345, other: 7 }, [["TOKEN", "12345"]]), { token: "••••••", other: 7 });
     const curl = toCurl({ url: "http://x/", method: "post", request: { body: { token: 12345 } } }, [["API_TOKEN", "12345"]]);
-    assert.match(curl, /--data '\{"token":"\$API_TOKEN"\}'/);
+    assert.match(curl, /--data-raw '\{"token":"\$API_TOKEN"\}'/);
   });
 
   it("keeps every value a secret name has held", function () {
@@ -160,6 +160,12 @@ describe("widget helpers", function () {
     assert.equal(step.resultDescription, "Sent old-token.");
   });
 
+  it("needs a value for each variable a request sends, unless a condition reads it or it's a number", function () {
+    const step = (url, more = {}) => ({ httpRequest: { url, request: { body: { price: "$5", note: "$NOTE" } } }, ...more });
+    const spec = { openApi: [{ name: "a", descriptionPath: "$UNUSED", headers: { K: "$KEY" } }], tests: [{ steps: [step("https://x.test/$ID", { description: "$ABOUT", if: "$NOTE != ''" }), { checkLink: "$LINK" }, { runShell: "echo $SHELL_ONLY" }, { httpRequest: { openApi: { operationId: "o" } } }] }] };
+    assert.deepEqual([...neededVariables(spec)].sort(), ["ID", "KEY", "LINK"]);
+  });
+
   describe("toCurl", function () {
     it("puts parameters before a fragment, as the browser host sends them", function () {
       assert.equal(toCurl({ url: "http://x/orders#details", request: { parameters: { q: "active" } } }), "curl 'http://x/orders?q=active'");
@@ -184,8 +190,17 @@ describe("widget helpers", function () {
     });
 
     it("adds the JSON content type the browser sends for an object body, unless one is set", function () {
-      assert.equal(toCurl({ url: "http://x/", method: "post", request: { body: { a: 1 } } }), "curl -X POST 'http://x/' \\\n  -H 'Content-Type: application/json' \\\n  --data '{\"a\":1}'");
+      assert.equal(toCurl({ url: "http://x/", method: "post", request: { body: { a: 1 } } }), "curl -X POST 'http://x/' \\\n  -H 'Content-Type: application/json' \\\n  --data-raw '{\"a\":1}'");
       assert.doesNotMatch(toCurl({ url: "http://x/", method: "post", request: { headers: { "content-type": "text/plain" }, body: { a: 1 } } }), /application\/json/);
+    });
+
+    it("writes a body as the browser sends it: text as it is, and an object as the form its content type names", function () {
+      const post = (body, type) => toCurl({ url: "http://x/", method: "post", request: { ...(type ? { headers: { "Content-Type": type } } : {}), body } }, [["API_KEY", "s3 cr"]]);
+      // `--data '@name'` would send the file called `name`.
+      assert.match(post("@alice please review", "text/plain"), /--data-raw '@alice please review'$/);
+      assert.match(post({ key: "s3 cr", list: ["a b"] }, "application/x-www-form-urlencoded"), /--data-raw 'key=\$API_KEY&list%5B%5D=a\+b'$/);
+      const multipart = post({ file: "@/etc/hosts", n: 1 }, "multipart/form-data");
+      assert.equal(multipart, "curl -X POST 'http://x/' \\\n  --form-string 'file=@/etc/hosts' \\\n  --form-string 'n=1'");
     });
 
     it("leaves out a GET or HEAD body, which the browser doesn't send", function () {
@@ -201,7 +216,7 @@ describe("widget helpers", function () {
       });
       assert.equal(
         curl,
-        "curl -X POST 'http://localhost:8093/api/users?q=a+b' \\\n  -H 'Content-Type: application/json' \\\n  --data '{\"name\":\"O'\\''Neil\"}'"
+        "curl -X POST 'http://localhost:8093/api/users?q=a+b' \\\n  -H 'Content-Type: application/json' \\\n  --data-raw '{\"name\":\"O'\\''Neil\"}'"
       );
     });
 

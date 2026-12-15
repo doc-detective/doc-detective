@@ -3,12 +3,13 @@
 // resolveTests.ts adds the spec's then the test's `openApi` (a later entry
 // replaces an earlier one with the same name), and runContext appends the
 // config entries again. A description that won't load is logged and left out.
-import { log } from "./helpers.js";
+import { log, redactUrlForOutput } from "./helpers.js";
 import type { Host } from "./host.js";
 
 export { openApiDefinitionsFor };
 
 type Load = (descriptionPath: string) => Promise<any>;
+const notLoaded = (path: string, error: any) => `Couldn't load the OpenAPI description from ${redactUrlForOutput(String(path))}: ${error.message}`;
 export type OpenApiFailure = { name?: string; reason: string };
 
 /**
@@ -55,7 +56,7 @@ async function openApiDefinitionsFor({
       try {
         loaded.push({ ...entry, definition: await load(entry.descriptionPath) });
       } catch (error: any) {
-        log(config, "error", `Failed to load OpenAPI description from ${entry.descriptionPath}: ${error.message}`);
+        log(config, "error", notLoaded(entry.descriptionPath, error));
         failures.push({ name: entry.name, reason: error.message });
       }
     }
@@ -73,7 +74,7 @@ async function merge(config: any, base: any[], documents: any[] = [], load: Load
       try {
         document = { ...document, definition: await load(document.descriptionPath) };
       } catch (error: any) {
-        log(config, "error", `Failed to load OpenAPI definition from ${document.descriptionPath}: ${error.message}`);
+        log(config, "error", notLoaded(document.descriptionPath, error));
         failures.push({ name: document.name, reason: error.message });
         continue;
       }

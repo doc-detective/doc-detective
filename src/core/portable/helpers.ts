@@ -2,6 +2,7 @@
 // re-exports them, so existing imports keep working. Nothing here may import
 // Node: variables come from the active host's `env`, and logs go to its `log`.
 import { getHost } from "./host.js";
+import { isWholeVariable } from "../../common/src/normalize/helpers.js";
 import { maskDeep, maskString, noteVariableReference, registerEnvValue } from "../masking.js";
 
 export {
@@ -257,6 +258,21 @@ async function log(config: any, level: string, message?: any) {
       diag(JSON.stringify(maskDeep(message), null, 2));
     }
   }
+}
+
+// Where a step's request body had a whole-string `$VAR`, by step. Once
+// substituted, its text looks like any the author wrote, and only a variable's
+// may take the type an OpenAPI schema asks for (httpRequest.ts).
+const bodyVariables = new WeakMap<object, string[][]>();
+export const bodyVariablesOf = (step: any): string[][] => bodyVariables.get(step) ?? [];
+export function noteBodyVariables(step: any): void {
+  const paths: string[][] = [];
+  const walk = (value: any, at: string[]) => {
+    if (at.length && isWholeVariable(value)) paths.push(at);
+    else if (value && typeof value === "object") for (const [key, item] of Object.entries(value)) walk(item, [...at, key]);
+  };
+  walk(step?.httpRequest?.request?.body, []);
+  if (paths.length) bodyVariables.set(step, paths);
 }
 
 // Env-var reference matcher for replaceEnvs, hoisted to module scope so it is

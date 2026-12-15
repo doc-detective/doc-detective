@@ -221,6 +221,33 @@
           }
         }
       ]
+    },
+    {
+      "testId": "widget-openapi-relative-server",
+      "description": "A relative server resolves against the description's URL, and an object body goes as the form its content type names.",
+      "steps": [
+        {
+          "goTo": "http://localhost:8092/widget-openapi.html"
+        },
+        {
+          "find": {
+            "selector": "#w-relative[status=\"idle\"]",
+            "timeout": 15000
+          }
+        },
+        {
+          "click": {
+            "selector": ">>>#w-relative button.dd-run"
+          }
+        },
+        {
+          "description": "w-relative ends PASS.",
+          "find": {
+            "selector": "#w-relative[status=\"PASS\"]",
+            "timeout": 30000
+          }
+        }
+      ]
     }
   ]
 }

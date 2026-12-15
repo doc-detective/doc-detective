@@ -48,11 +48,38 @@ describe("widget browser host", function () {
     const host = createBrowserHost({ fetch });
     await host.http({ url: "http://x/", method: "POST", data: { a: [1] }, headers: { "X-Key": "k" } });
     assert.equal(calls[0].init.body, '{"a":[1]}');
-    assert.equal(calls[0].init.headers["content-type"], "application/json");
+    assert.equal(calls[0].init.headers["Content-Type"], "application/json");
     assert.equal(calls[0].init.headers["X-Key"], "k");
     await host.http({ url: "http://x/", method: "POST", data: { a: 1 }, headers: { "Content-Type": "application/vnd.api+json" } });
     assert.equal(calls[1].init.headers["Content-Type"], "application/vnd.api+json");
     assert.equal(calls[1].init.headers["content-type"], undefined);
+  });
+
+  it("encodes a body the way axios does, for each content type", async function () {
+    const form = "application/x-www-form-urlencoded";
+    const nested = { grant_type: "client_credentials", scope: ["a b", "c&d"], o: { x: 1, n: null }, t: true };
+    const sent = async (data, type, method = "POST") => {
+      const { fetch, calls } = fakeFetch();
+      await createBrowserHost({ fetch }).http({ url: "http://x/", method, data, headers: type ? { "Content-Type": type } : {} });
+      return calls[0].init;
+    };
+    const axiosSent = async (data, type, method = "POST") => {
+      let seen;
+      const adapter = async (config) => ((seen = config), { status: 200, data: "", headers: {}, config });
+      await axios.request({ url: "http://x/", method, data, headers: type ? { "Content-Type": type } : {}, adapter });
+      return { body: seen.data, type: seen.headers.getContentType() };
+    };
+    for (const [data, type] of [[nested, form], [nested, form + "; charset=utf-8"], [{ a: 1 }], ["a=1&b=2"], ["hello", "text/plain"], ["hello", "application/json"], [' {"a":1} ', "application/json"], [[1, 2], "application/json"]]) {
+      const [ours, theirs] = [await sent(data, type), await axiosSent(data, type)];
+      const decoded = (body) => (String(type).startsWith(form) ? [...new URLSearchParams(body)] : body);
+      assert.deepEqual(decoded(ours.body), decoded(theirs.body), JSON.stringify([data, type]));
+      assert.equal(ours.headers["Content-Type"], theirs.type, JSON.stringify([data, type]));
+    }
+    // Multipart: fetch writes the header itself, since only it knows the boundary.
+    const multipart = await sent(nested, "multipart/form-data");
+    assert.ok(multipart.body instanceof FormData);
+    assert.deepEqual([...multipart.body], [["grant_type", "client_credentials"], ["scope[]", "a b"], ["scope[]", "c&d"], ["o[x]", "1"], ["t", "true"]]);
+    assert.deepEqual(multipart.headers, {});
   });
 
   it("sends no body or JSON content type on GET and HEAD, as axios's browser adapter does", async function () {
@@ -64,7 +91,7 @@ describe("widget browser host", function () {
     await host.http({ url: "http://x/", method: "HEAD", data: { a: 1 } });
     for (const call of calls) {
       assert.equal(call.init.body, undefined);
-      assert.equal(call.init.headers["content-type"], undefined);
+      assert.deepEqual(call.init.headers, {});
     }
   });
 

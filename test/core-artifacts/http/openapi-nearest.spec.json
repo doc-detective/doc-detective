@@ -58,6 +58,38 @@
           }
         }
       ]
+    },
+    {
+      "testId": "openapi-variable-takes-schema-type",
+      "description": "A variable holds text. In a body, it takes the integer type the request schema asks for.",
+      "steps": [
+        {
+          "httpRequest": {
+            "url": "http://localhost:8093/status/200"
+          },
+          "variables": {
+            "NEAREST_QUANTITY": "$$response.statusCode"
+          }
+        },
+        {
+          "httpRequest": {
+            "openApi": {
+              "descriptionPath": "./nearest.openapi.json",
+              "operationId": "createOrder"
+            },
+            "request": {
+              "body": {
+                "quantity": "$NEAREST_QUANTITY"
+              }
+            },
+            "response": {
+              "body": {
+                "quantity": 200
+              }
+            }
+          }
+        }
+      ]
     }
   ]
 }

@@ -491,6 +491,37 @@ describe("runSpec (portable)", function () {
       assert.match((await call({ operation: { responses: { 200: json(false) } } })).step.resultDescription, /didn't match the OpenAPI schema/);
     });
 
+    it("gives a variable in a body the type its schema asks for, and leaves an authored literal", async function () {
+      const schema = { type: "object", properties: { n: { type: "integer" }, on: { type: "boolean" }, list: { type: "array", items: { type: "number" } }, name: { type: "string" } } };
+      const send = async (body, env) => {
+        const { getOperation } = await import("../dist/core/portable/openapi.js");
+        const definition = { servers: [{ url: "https://x.test" }], paths: { "/x": { post: { operationId: "op", requestBody: json(schema), responses: { 200: { description: "OK" } } } } } };
+        const host = { ...fakeHost(() => ok({})), env, openApi: { loadDescription: async () => definition, getOperation } };
+        const { tests } = await runSpec({ tests: [{ steps: [{ httpRequest: { openApi: { operationId: "op", descriptionPath: "a.json" }, request: { body } } }] }] }, { host });
+        return { result: tests[0].steps[0].result, sent: host.requests[0]?.data, shown: tests[0].steps[0].httpRequest.request.body };
+      };
+      const typed = { n: 2, on: true, list: [1.5], name: "7" };
+      assert.deepEqual(await send({ n: "$N", on: "$ON", list: ["$F"], name: "$S" }, { N: "2", ON: "true", F: "1.5", S: "7" }), { result: "PASS", sent: typed, shown: typed });
+      // Not a variable, not the same text back, or still wrong once converted: the step fails, and sends nothing.
+      assert.deepEqual((await send({ n: "2" }, {})).result, "FAIL");
+      for (const N of ["007", "two", "12345678901234567890"]) {
+        const { result, sent } = await send({ n: "$N" }, { N });
+        assert.deepEqual([result, sent], ["FAIL", undefined], N);
+      }
+      assert.equal((await send({ n: "$N", on: "no" }, { N: "2" })).result, "FAIL");
+    });
+
+    it("redacts the URL of a description it can't load in the log", async function () {
+      const lines = [];
+      const load = async () => { throw new Error("Couldn't read it."); };
+      const host = { ...fakeHost(() => ok({})), log: (_level, line) => lines.push(line), openApi: { loadDescription: load, getOperation: async () => null } };
+      const entry = (name) => ({ name, descriptionPath: `https://u:pw@bucket.test/${name}.json?X-Amz-Signature=s3cr3t` });
+      await runSpec({ openApi: [entry("b")], tests: [{ steps: [{ wait: 1 }] }] }, { host, config: { logLevel: "error", integrations: { openApi: [entry("a")] } } });
+      const text = lines.join("\n");
+      assert.doesNotMatch(text, /s3cr3t|pw@/);
+      for (const name of ["a", "b"]) assert.match(text, new RegExp(`Couldn't load the OpenAPI description from https://bucket.test/${name}.json`));
+    });
+
     it("waits for an async request schema, and sends nothing when a schema fails or can't compile", async function () {
       const schema = { $async: true, type: "object", required: ["a"] };
       const send = (requestSchema, body) => call({ operation: { requestBody: json(requestSchema) }, request: { request: { body } } });

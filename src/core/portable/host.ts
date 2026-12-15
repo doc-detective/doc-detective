@@ -41,7 +41,6 @@ export interface Host {
     loadDescription(path: string): Promise<any>;
     getOperation(definition: any, operationId: string, responseCode?: string, exampleKey?: string, statusCode?: string): any;
   };
-  hmacSha1?(key: Uint8Array, message: Uint8Array): Uint8Array | Promise<Uint8Array>;
   // Not in the v1 contract: loads a dotenv file into `env` the way the host
   // always has. Node keeps dotenv's own parser through it; without it,
   // loadVariables parses the file it reads through `files`.

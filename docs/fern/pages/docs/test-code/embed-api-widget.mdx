@@ -121,11 +121,13 @@ Give the widget a description in any of these ways:
 
 A relative `descriptionPath` resolves against the spec's `src` URL, after any redirect, or against the page for an inline spec. The widget fetches the description, and every file its `$ref`s point to, without the reader's cookies. JSON and YAML both work. The server that hosts them must allow your docs origin, the same as your API. A description on your docs site needs no extra setup.
 
+A relative server URL in the description, such as `/api/v3`, resolves against the URL the description loaded from.
+
 If a description in the attribute or an `openApi` array doesn't load, the widget leaves it out, as the CLI does. A step that needs it fails, and its message gives the reason, such as `the server returned 404 Not Found`. A step whose own `descriptionPath` doesn't load fails the same way. The widget gives each description, and each file it references, 60 seconds to load. Within one run, it loads each description once, so the requests it sends are the ones the reader confirmed.
 
 ## What readers see
 
-- **Inputs.** The widget shows a field for each variable the spec uses, such as `$API_KEY` and `$ORDER_ID` above, unless a step sets it through `variables`. `$CUSTOMER_ID` gets no field, because the first step sets it. A variable keeps its field when the step that sets it might not run on the page. Examples are a step with an `if` and one that `goToStep` can jump over. The fields include variables in the `server` and `headers` of an `openApi` entry that a step uses.
+- **Inputs.** The widget shows a field for each variable the spec uses, such as `$API_KEY` and `$ORDER_ID` above, unless a step sets it through `variables`. `$CUSTOMER_ID` gets no field, because the first step sets it. A variable keeps its field when the step that sets it might not run on the page. Examples are a step with an `if` and one that `goToStep` can jump over. The fields include variables in the `server` and `headers` of an `openApi` entry that a step uses. A run doesn't start while a field that a request uses is blank. A field that an `if` also reads can stay blank, unless an Arazzo document marks it `required`.
 - **A Run button.** Nothing runs when the page loads. The reader starts every run.
 - **One row per step**, marked `PASS`, `FAIL`, `WARNING`, or `SKIPPED`. By default, after a step fails, the rest of that test is `SKIPPED`, as in a CLI run. A step's `onFail` routing can go on instead, as described in [Conditions and routing](#conditions-and-routing).
 - **An overall result.** The element also sets a `status` attribute that your page's CSS or scripts can read. Its values are `loading`, `idle`, `confirming`, `running`, `PASS`, `FAIL`, `WARNING`, `SKIPPED`, and `error`. It's `loading` until the spec is ready to run, and `confirming` while the widget waits for the reader to confirm a write.

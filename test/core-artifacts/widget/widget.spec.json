@@ -66,6 +66,33 @@
       ]
     },
     {
+      "testId": "widget-blank-input",
+      "description": "A run doesn't start while a field its requests use is blank: the status names the field, which takes focus, and no step runs.",
+      "steps": [
+        {
+          "goTo": "http://localhost:8092/widget-fixtures.html"
+        },
+        {
+          "find": {
+            "selector": "#w-chain[status=\"idle\"]",
+            "timeout": 15000
+          }
+        },
+        {
+          "description": "Select Run with ORDER_ID blank.",
+          "click": {
+            "selector": ">>>#w-chain button.dd-run"
+          }
+        },
+        {
+          "runBrowserScript": {
+            "script": "return (async () => { const el = document.querySelector('#w-chain'); const sr = el.shadowRoot; const error = await el.run().catch((e) => e.message); return [el.getAttribute('status'), sr.querySelector('.dd-status').textContent, error, sr.activeElement?.name, sr.querySelector('input[name=ORDER_ID]').required, sr.querySelectorAll('.dd-step:not([data-result=\"\"])').length].join('|'); })()",
+            "output": "idle|Couldn't run the test: fill in `ORDER_ID`.|Couldn't run the test: fill in `ORDER_ID`.|ORDER_ID|true|0"
+          }
+        }
+      ]
+    },
+    {
       "testId": "widget-chain",
       "description": "An inline spec with a reader input, a chained variable, a response-header assertion, checkLink, and wait passes.",
       "steps": [

@@ -11,6 +11,7 @@ import {
   appendQueryParams,
   redactUrlForOutput,
   invalidStepMessage,
+  bodyVariablesOf,
 } from "../helpers.js";
 import { getHost, type Host } from "../host.js";
 import {
@@ -18,7 +19,7 @@ import {
   evaluateImplicitAssertions,
 } from "../../routing.js";
 import type { ImplicitAssertionSpec } from "../../routing.js";
-import { maskDeep } from "../../masking.js";
+import { maskDeep, maskString } from "../../masking.js";
 import { findResponse, responseSchema as schemaOf } from "../openapi.js";
 
 export { httpRequest };
@@ -34,6 +35,7 @@ async function httpRequest({
   openApiDefinitions?: any[];
   host?: Host;
 }) {
+  const authored = step;
   let result: any = { status: "", description: "", outputs: {} };
   let openApiDefinition: any;
   let operation: any;
@@ -301,7 +303,16 @@ async function httpRequest({
     // `false` is a schema too: it allows no body at all.
     operation.schemas.request !== undefined
   ) {
-    const { valid, errors, compileError } = await checkSchema(operation.schemas.request, step.httpRequest.request.body, { useDefaults: true });
+    let { valid, errors, compileError } = await checkSchema(operation.schemas.request, step.httpRequest.request.body, { useDefaults: true });
+    if (!valid && !compileError) {
+      const body = await withVariableTypes(operation.schemas.request, step.httpRequest.request.body, bodyVariablesOf(authored));
+      if (body) {
+        valid = true;
+        step.httpRequest.request.body = request.data = body;
+        // The report shows what was sent, except a secret, which is masked only as text.
+        if (authored.httpRequest?.request) authored.httpRequest.request.body = withSecretsAsText(body);
+      }
+    }
     if (compileError) {
       result.status = "FAIL";
       result.description = `Couldn't check the request body against the OpenAPI schema, so the request wasn't sent: the schema isn't valid JSON Schema (${compileError}). Fix the request schema in the OpenAPI description.`;
@@ -845,14 +856,38 @@ function withExample(body: any, example: any): any {
 }
 
 /** Checks `data` against a JSON Schema. `compileError` says why an invalid schema couldn't check anything. */
-async function checkSchema(schema: any, data: any, { useDefaults }: { useDefaults: boolean }): Promise<{ valid: boolean; errors?: any; compileError?: string }> {
+// `body` with the number or boolean type `schema` asks for in each value that
+// came from a variable, at `paths`: variables hold only text. Undefined unless
+// that makes the whole body match. Only text that converts back to itself counts,
+// so `007` and a number too long to hold stay text, and the mismatch stands.
+async function withVariableTypes(schema: any, body: any, paths: string[][]): Promise<any> {
+  if (!paths.length || !body || typeof body !== "object") return undefined;
+  const coerced = structuredClone(body);
+  await checkSchema(schema, coerced, { useDefaults: false, coerceTypes: true });
+  const typed = structuredClone(body);
+  const at = (root: any, path: string[]) => path.reduce((value, key) => (value && typeof value === "object" && Object.hasOwn(value, key) ? value[key] : undefined), root);
+  for (const path of paths) {
+    const [parent, key] = [at(typed, path.slice(0, -1)), path[path.length - 1]!];
+    const value = at(coerced, path);
+    if (["number", "boolean"].includes(typeof value) && typeof at(typed, path) === "string" && String(value) === parent[key]) parent[key] = value;
+  }
+  return (await checkSchema(schema, typed, { useDefaults: false })).valid ? typed : undefined;
+}
+
+const withSecretsAsText = (value: any): any => {
+  if (typeof value === "number") return maskString(String(value)) === String(value) ? value : String(value);
+  if (Array.isArray(value)) return value.map(withSecretsAsText);
+  return value && typeof value === "object" ? Object.fromEntries(Object.entries(value).map(([key, item]) => [key, withSecretsAsText(item)])) : value;
+};
+
+async function checkSchema(schema: any, data: any, { useDefaults, coerceTypes = false }: { useDefaults: boolean; coerceTypes?: boolean }): Promise<{ valid: boolean; errors?: any; compileError?: string }> {
   const ajv = new Ajv({
     strictSchema: false,
     logger: false,
     useDefaults,
     allErrors: true,
     allowUnionTypes: true,
-    coerceTypes: false,
+    coerceTypes,
   });
   // Without formats, strictSchema: false silently ignores `format`.
   addFormats(ajv);

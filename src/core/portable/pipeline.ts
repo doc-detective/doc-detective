@@ -4,7 +4,7 @@
 import { validate } from "../../common/src/validate.js";
 import { normalize } from "../../common/src/normalize/index.js";
 import { getHost, type Host } from "./host.js";
-import { log, replaceEnvs } from "./helpers.js";
+import { log, noteBodyVariables, replaceEnvs } from "./helpers.js";
 import { resolveExpressionOrThrow } from "../expressions.js";
 import { evaluateCustomAssertions, customAssertionsReferenceSteps } from "../routing.js";
 import { registerExport } from "../masking.js";
@@ -88,6 +88,7 @@ function prepareStep(step: any): any {
       }
     }
   }
+  noteBodyVariables(step);
   try {
     step = replaceEnvs(step);
   } finally {

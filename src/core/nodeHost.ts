@@ -4,7 +4,6 @@
 // as the active host. It mustn't import utils.ts, which imports it.
 import fs from "node:fs";
 import path from "node:path";
-import { createHmac } from "node:crypto";
 import { diag } from "../cliOutput.js";
 import { registerEnvFile } from "./masking.js";
 import { setHost, type Host } from "./portable/host.js";
@@ -64,7 +63,6 @@ export const nodeHost: Host = {
     loadDescription: async (descriptionPath) => (await openApiModule()).loadDescription(descriptionPath),
     getOperation: async (...args) => (await openApiModule()).getOperation(...args),
   },
-  hmacSha1: (key, message) => createHmac("sha1", key).update(message).digest(),
   loadEnvFile: (file) => loadEnvs(file),
 };
 

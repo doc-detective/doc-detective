@@ -37,6 +37,7 @@ Each step shows `PASS`, `FAIL`, `WARNING`, or `SKIPPED`. Usually, after a step f
 
 | What you see | What it usually means | What to do |
 |---|---|---|
+| "Couldn't run the test: fill in" a field | A request uses that field, and it's blank. Nothing was sent. | Fill in the field and run again. |
 | A `401` or `403` status | The API rejected your key, or the key lacks a permission. | Check the key and its scopes, then run again. |
 | A `400` or `404` status | A value you typed, such as an ID, is wrong or doesn't exist. | Fix the value and run again. |
 | The request "was blocked (often CORS…) or the server was unreachable" | Your browser blocked the request, because the API doesn't allow calls from this docs site. Or the API didn't answer. | If the step has a **Copy as curl** button, retry it that way. If curl works, tell the site owner that the API needs to allow their docs site. |

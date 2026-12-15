@@ -42,6 +42,20 @@ export async function loadSpec(
 }
 
 /**
+ * A warning for each default that a variable of another case hides. On Windows
+ * an input named `username` reads `USERNAME`, the signed-in user. The variable
+ * wins: overwriting the system's `PATH` or `TEMP` could break the run.
+ */
+export function shadowedInputs(inputs: ArazzoInput[], env: Record<string, string | undefined>): string[] {
+  const names = Object.keys(env);
+  return inputs.flatMap(({ name, default: value }) => {
+    if (value === undefined || env[name] === undefined || names.includes(name)) return [];
+    const system = names.find((other) => other.toUpperCase() === name.toUpperCase());
+    return system ? [`The input \`${name}\` uses the value of the environment variable \`${system}\`, not its default, because Windows ignores case in variable names. Rename the input, or set \`${name}\` to the value you want.`] : [];
+  });
+}
+
+/**
  * Sets each input's default in `env`, unless it's set there. Call it once the
  * spec is valid. Returns a function that takes back the ones nothing has
  * replaced since, for a run that mustn't leave them behind.
