@@ -22,4 +22,4 @@
 - [ ] Behavior change: ADR in `adrs/` (or N/A, with the reason)
 - [ ] User-facing feature: fixtures in `test/core-artifacts/` cover each permutation (or N/A)
 - [ ] Docs impact assessed: pages updated, issue linked, or "none" with the reason
-- [ ] Every review thread is fixed or resolved with a reason
+- [ ] Every review thread is fixed or resolved, and each bot finding has an `outcome:` reply
