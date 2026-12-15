@@ -53,7 +53,7 @@ Every step that sends an HTTP request and checks the response has a **Copy as cu
 Values from secret-looking fields, such as `API_KEY`, appear as placeholders such as `$API_KEY`. Replace each placeholder with your value before you run the command, and keep the quotes around it. Some characters need changing first, depending on where the placeholder is:
 
 - **In a URL or a URL-encoded form body:** percent-encode the value. `a&b` becomes `a%26b`.
-- **In a JSON body:** put a backslash before each `"` and `\`. `a"b` becomes `a\"b`. Write a tab as `\t`. If the API expects a number there, also remove the `"` on each side of the placeholder.
+- **In a JSON body:** put a backslash before each `"` and `\`. `a"b` becomes `a\"b`. Write a tab as `\t` and a line break as `\n`. If the API expects a number there, also remove the `"` on each side of the placeholder.
 - **Anywhere:** after that, replace each `'` with `'\''`. Otherwise it ends the quoted text, and your terminal could run the rest of the value as a command.
 
 Everything else is copied as it is. That includes a value from a field whose name doesn't look secret, such as `SESSIONID`, and any credential the procedure itself contains. Read the command before you share it.
