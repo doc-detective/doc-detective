@@ -86,6 +86,12 @@ Chosen option: **A**.
   integrations again. A later `name` replaces an earlier one. A description that won't load is logged and
   left out, so the step FAILs with the CLI's message. A browser has no log, so there the message also
   gives the reason the description didn't load. Each description loads once per run.
+- The browser loader resolves a relative server URL, such as `/api/v3`, against the URL its description
+  ended at, as OpenAPI says. A page has no config `origin` to join it to. The CLI still joins one to `origin`.
+- A whole-string variable in a request body is text, so `"quantity": "$QUANTITY"` didn't match an `integer`
+  schema. When the body doesn't match, a value that came from such a variable takes the number or boolean
+  type its schema asks for. The text must convert exactly (`2`, not `007`), and the whole body must then match.
+  Text the author wrote as a literal never converts. This changes the CLI only where the step failed.
 - The element's `openapi` attribute adds one config integration, named `openapi`, resolved against
   the page.
 - The widget build stubs what's Node-only, explicitly. `fs`, which the parser's file resolver

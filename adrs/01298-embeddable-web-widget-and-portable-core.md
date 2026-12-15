@@ -57,7 +57,7 @@ Everything the core needs from its environment comes through a `Host`
 - `http(req)`: behaves like axios. It resolves when `validateStatus(status)` is true, and
   otherwise rejects with an `Error` that carries `.response`. A timeout rejects with code
   `ECONNABORTED`, and a network or CORS failure rejects with `ERR_NETWORK` and no `.response`.
-- Optional `log`, `files`, `openApi`, and `hmacSha1`. Without `files`, `httpRequest.path`
+- Optional `log`, `files`, and `openApi`. Without `files`, `httpRequest.path`
   degrades. Without `openApi`, OpenAPI-backed requests are `SKIPPED`.
 
 `getHost()` and `setHost()` select the active host. The Node host wraps axios with the options
@@ -109,6 +109,10 @@ CLI still loads, and the reader sees what didn't run and why. Nothing that runs 
   `input.dd-input[name=<VAR>]`.
 - **Inputs:** one per variable the spec references as `$VAR` that no step sets through
   `variables`. A setter that an `if` can skip, or a `goToStep` can jump over, doesn't count. Input values go into `host.env`.
+- **Blank inputs:** a run doesn't start while an input that a request uses is blank, since the API would
+  get the text `$NAME`. The status says ``Couldn't run the test: fill in `NAME`.`` and stays `idle`,
+  and `run()` rejects with the same message. An input that a condition (`if`) also reads can stay blank,
+  because the condition may be there to handle that, unless an Arazzo document marks it `required`.
 - **Package:** `dist/widget/doc-detective-widget.js`, exported as `doc-detective/widget`.
 
 ### The direct transport only, in v1
@@ -116,6 +120,11 @@ CLI still loads, and the reader sees what didn't run and why. Nothing that runs 
 The browser host's `http` is a `fetch`-based emulation of axios. It calls the API straight from
 the reader's browser, so the API must allow the docs origin through CORS. It sees only the
 response headers the API exposes through `Access-Control-Expose-Headers`.
+
+It encodes a body as axios does. An object goes as JSON, unless the step's `Content-Type` is
+`application/x-www-form-urlencoded` or `multipart/form-data`, which send it as that kind of form. Text
+in a `POST`, `PUT`, or `PATCH` with no `Content-Type` is labeled `application/x-www-form-urlencoded`.
+**Copy as curl** writes the same body, with `--data-raw` so a leading `@` isn't read as a file name.
 
 The relay transport (a server makes the request) and the pipe transport (TLS inside the widget,
 over a byte relay) are deferred. Each needs infrastructure and its own security review. The direct
@@ -171,9 +180,8 @@ first Run click. A page with a widget the reader never runs never downloads the 
 - Bad, because the direct transport can't reach APIs that don't send CORS headers, and can't set
   forbidden headers such as `Cookie`, `Host`, or `User-Agent`. Header assertions fail on headers
   the API doesn't expose.
-- Bad, because the step pipeline now has two loops (`runStep` and `runSpec`) around one shared
-  middle. Changes to step ordering rules must land in both.
-- Neutral: the docs reader is a new audience the content strategy doesn't model yet.
+- Neutral: every host runs one step loop (ADR 01295), so a change to step ordering reaches all of them.
+- Neutral: the docs reader is a new audience in the content strategy.
 
 ### Confirmation
 
