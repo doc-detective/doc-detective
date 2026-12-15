@@ -50,7 +50,12 @@ async function loadVariables({ step, host = getHost() }: { step: any; host?: Hos
 // what's set, as the step does on Node.
 function loadFromFiles(host: Host, file: string) {
   if (!host.files!.exists(file)) return { status: "FAIL", description: "Invalid file." };
-  const parsed = parseDotenv(host.files!.read(file));
+  let parsed: Record<string, string>;
+  try {
+    parsed = parseDotenv(host.files!.read(file));
+  } catch (error: any) {
+    return { status: "FAIL", description: `The file couldn't be read: ${String(error?.message ?? error).replace(/\.?$/, ".")}` };
+  }
   registerEnvFile(parsed, host.env);
   Object.assign(host.env, parsed);
   return { status: "PASS", description: "Envs set." };
@@ -58,17 +63,23 @@ function loadFromFiles(host: Host, file: string) {
 
 // A dotenv file, line by line: `KEY=value`, `export KEY=value`, or
 // `KEY: value`. A value can be quoted in ', ", or `, and a double-quoted one
-// expands `\n` and `\r`. An unquoted value ends at `#`. ponytail: one line per
-// value; a quoted value that spans lines needs the host's own `loadEnvFile`.
+// expands `\n` and `\r`. A quoted value can span lines. An unquoted value ends at `#`.
 function parseDotenv(src: string): Record<string, string> {
   const obj: Record<string, string> = {};
-  for (const line of src.split(/\r\n?|\n/)) {
-    const m = line.match(/^\s*(?:export\s+)?([\w.-]+)\s*(?:=|:\s)\s*(.*)$/);
+  const lines = src.split(/\r\n?|\n/);
+  for (let i = 0; i < lines.length; i++) {
+    const m = lines[i]!.match(/^\s*(?:export\s+)?([\w.-]+)\s*(?:=|:\s)\s*(.*)$/);
     if (!m) continue;
     let value = m[2]!.trim();
     // A backslash-escaped quote doesn't close the value, and stays in it, unless
     // no other quote does (`"C:\Temp\"`), as in dotenv.
-    const quoted = value.match(/^(["'`])((?:\\\1|(?!\1).)*)\1/);
+    let quoted = value.match(/^(["'`])((?:\\\1|(?!\1).)*)\1/);
+    if (!quoted && /^["'`]/.test(value)) {
+      // No closing quote on the line: the value ends where a later line has one
+      // with nothing but a comment after it. With none, the line is the value.
+      quoted = [m[2], ...lines.slice(i + 1)].join("\n").match(/^(["'`])((?:\\\1|(?!\1)[^])*)\1[^\S\n]*(?:#.*)?(?:\n|$)/);
+      if (quoted) i += quoted[2]!.split("\n").length - 1;
+    }
     if (quoted) {
       value = quoted[2]!;
       if (quoted[1] === '"') value = value.replace(/\\n/g, "\n").replace(/\\r/g, "\r");

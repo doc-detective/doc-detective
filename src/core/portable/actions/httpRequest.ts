@@ -113,7 +113,9 @@ async function httpRequest({
       result.description = `Couldn't find operation '${step.httpRequest.openApi.operationId}' in OpenAPI definition.`;
       return result;
     }
-    log(config, "debug", `Operation: ${JSON.stringify(operation, null, 2)}`);
+    // A summary: a recursive schema is an object cycle, which JSON can't write.
+    log(config, "debug", `Operation: ${step.httpRequest.openApi.operationId} (${String(operation.method).toUpperCase()} ${operation.path})`);
+    operation.schemas = { request: withoutCycles(operation.schemas.request), response: withoutCycles(operation.schemas.response) };
 
     // Set request info from OpenAPI config
     // URL
@@ -759,17 +761,17 @@ function arrayExistsInArray(expected: any, actual: any): any {
       let arrayMatches = 0;
       let arrayIndexMatches: any[] = [];
       actual.forEach((value: any) => {
+        // Only an array can match an expected array.
+        if (!Array.isArray(value)) return;
         let numActualArrays = 0;
         let numActualObjects = 0;
-        if (Array.isArray(value)) {
-          value.forEach((item: any) => {
-            if (Array.isArray(item)) {
-              numActualArrays++;
-            } else if (typeof item === "object") {
-              numActualObjects++;
-            }
-          });
-        }
+        value.forEach((item: any) => {
+          if (Array.isArray(item)) {
+            numActualArrays++;
+          } else if (typeof item === "object") {
+            numActualObjects++;
+          }
+        });
         if (
           numActualArrays >= numExpectedArrays &&
           numActualObjects >= numExpectedObjects &&
@@ -834,6 +836,39 @@ function arrayExistsInArray(expected: any, actual: any): any {
   }
   const result = { status, description };
   return { result };
+}
+
+// Keywords that hold a map of schemas, rather than a schema.
+const SCHEMA_MAPS = new Set(["properties", "patternProperties", "dependentSchemas", "definitions", "$defs"]);
+
+/**
+ * A recursive schema dereferences to an object cycle, which Ajv can't compile.
+ * Returns a copy where each repeated schema is a `$ref` to its first place. A
+ * schema with no cycle comes back as it is.
+ */
+function withoutCycles(schema: any): any {
+  try {
+    JSON.stringify(schema);
+    return schema;
+  } catch {
+    // It has one.
+  }
+  const places = new Map<object, string>();
+  const walk = (node: any, place: string, isMap: boolean): any => {
+    if (!node || typeof node !== "object") return node;
+    if (Array.isArray(node)) return node.map((item, i) => walk(item, `${place}/${i}`, false));
+    if (!isMap) {
+      if (places.has(node)) return { $ref: places.get(node) };
+      places.set(node, place);
+    }
+    return Object.fromEntries(
+      Object.entries(node).map(([key, value]) => [
+        key,
+        walk(value, `${place}/${encodeURIComponent(key.replace(/~/g, "~0").replace(/\//g, "~1"))}`, !isMap && SCHEMA_MAPS.has(key)),
+      ])
+    );
+  };
+  return walk(schema, "#", false);
 }
 
 function isPlainObject(value: any): boolean {

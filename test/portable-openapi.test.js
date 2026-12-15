@@ -30,6 +30,9 @@ describe("portable openapi", function () {
       for (const operationId of operationIds(fromNode)) {
         const settle = (promise) => promise.then((value) => ({ value }), (error) => ({ error: String(error) }));
         const a = await settle(portable.getOperation(fromUrl, operationId, "", "", "http://api.test"));
+        // An outcome of its own, so both sides can't be wrong the same way.
+        assert.equal(a.error, undefined, operationId);
+        assert.ok(a.value.example.url.startsWith("http://api.test/"), a.value.example.url);
         const b = await settle(node.getOperation(fromNode, operationId, "", "", "http://api.test"));
         assert.equal(a.error, b.error, operationId);
         if (a.error) continue;
@@ -81,6 +84,12 @@ describe("portable openapi", function () {
     assert.equal(node.properties.next.properties.next.type, "object");
   });
 
+  it("picks the format by the URL a redirect ended at, then by the one asked for", async function () {
+    const read = (url) => async () => ({ text: "openapi: 3.0.3\npaths: {}\n", url });
+    assert.equal((await portable.loadDescriptionFromUrl("http://x.test/api", read("http://x.test/v2/openapi.yaml"))).openapi, "3.0.3");
+    assert.equal((await portable.loadDescriptionFromUrl("http://x.test/api.yaml", read("http://cdn.test/blob/1"))).openapi, "3.0.3");
+  });
+
   it("names the URL and the cause when a description isn't an object or isn't valid", async function () {
     await assert.rejects(portable.loadDescriptionFromUrl("http://x.test/a.json", async () => "[1]"), {
       message: "Couldn't read http://x.test/a.json: it's empty or isn't a JSON or YAML object.",
@@ -103,6 +112,30 @@ describe("portable openapi", function () {
       const schema = { type: "object", properties: { hasOwnProperty: { type: "string", example: "x" } } };
       const operation = await portable.getOperation(definitionWith({ 200: { description: "ok", content: { "application/json": { schema } } } }), "op");
       assert.deepEqual(operation.example.response.body, { hasOwnProperty: "x" });
+    });
+
+    it("resolves a status code by itself, then its range, then `default`", async function () {
+      const body = (id) => ({ description: "ok", headers: { "X-Id": { example: id } }, content: { "application/json": { schema: { title: id }, example: { id } } } });
+      const definition = definitionWith({ 201: body("exact"), "2XX": body("range"), default: body("default") });
+      for (const [code, id] of [[201, "exact"], [202, "range"], ["404", "default"]]) {
+        const operation = await portable.getOperation(definition, "op", code);
+        assert.deepEqual([operation.example.response.body.id, operation.example.response.headers["X-Id"], operation.schemas.response.title], [id, id, id]);
+      }
+      await assert.rejects(portable.getOperation(definitionWith({ 200: body("ok") }), "op", 404), { message: "Couldn't find a response for status code `404` in operation `op`." });
+    });
+
+    it("substitutes variables into a copy of an example, not the description", async function () {
+      const { getHost, setHost } = await import("../dist/core/portable/host.js");
+      const definition = definitionWith({ 200: { description: "ok", content: { "application/json": { example: { id: "$ID" } } } } });
+      const before = getHost();
+      try {
+        for (const ID of ["one", "two"]) {
+          setHost({ name: "fake", env: { ID }, http: async () => {} });
+          assert.equal((await portable.getOperation(definition, "op")).example.response.body.id, ID);
+        }
+      } finally {
+        setHost(before);
+      }
     });
 
     it("finds examples in a recursive schema without overflowing the stack", async function () {

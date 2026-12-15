@@ -41,18 +41,27 @@ CLI?
 Chosen option: **A**.
 
 - `src/core/portable/openapi.ts` holds `getOperation` and its example and schema helpers, moved
-  verbatim. `src/core/openapi.ts` imports and re-exports it, so the Node host runs the same
+  with the fixes below. `src/core/openapi.ts` imports and re-exports it, so the Node host runs the same
   function. A generator error goes to `host.log`, which on Node is the same `diag` line as before.
 - `src/core/openapi.ts` keeps `loadDescription` unchanged: files, YAML, the guarded fetch, and the
   `$ref` refusals after a public document.
 - `loadDescriptionFromUrl(url, readText)` in the portable module loads a description for a host
-  without a file system. It parses JSON, or YAML by the URL's extension, with the messages Node
-  uses. Then it dereferences with `@apidevtools/json-schema-ref-parser`, using the description's
+  without a file system. It parses JSON, or YAML by the URL's extension, with the messages Node uses.
+  After a redirect, the extension of the URL where it ended comes first. Then it dereferences with `@apidevtools/json-schema-ref-parser`, using the description's
   URL as the base, the `file` resolver off, and every `$ref` read through `readText`. The parser's
   own private-address guard is off: in a page, the browser's rules (CORS) govern every fetch.
 - The browser host's `openApi.loadDescription` resolves a relative path against its `baseUrl`,
   which is the spec's `src` URL or the page. It fetches with `credentials: "omit"`. A failed fetch
-  names the URL and the cause: the HTTP status, or a blocked or unreachable request.
+  names the URL and the cause: the HTTP status, or a blocked or unreachable request. Each read of a
+  description or a `$ref`, headers and body, has 60 seconds.
+- A browser host serves one run: its confirmation, then its steps. It keeps each description's load
+  for that run, a failed load included. So an operation the confirmation couldn't resolve can't turn
+  into an unconfirmed write when the server recovers.
+- Three fixes to the moved code change the CLI only where it crashed or reused a stale value. A
+  `statusCode` with no response of its own uses its range's (`2XX`), then `default`. A recursive
+  schema no longer stops the step. The debug log names the operation instead of printing it. The
+  schema check gets a copy with `$ref`s in place of the cycles. Variables in an example are
+  substituted into a copy, so a later lookup reads their current values.
 - `runSpec` gathers each test's definitions through `openApiDefinitionsFor`
   (`src/core/portable/openapiDefinitions.ts`) the way the CLI does. That's the config integrations
   (loaded, with failures dropped), then the spec's and the test's arrays, then the config
@@ -74,7 +83,7 @@ Chosen option: **A**.
 - Neutral, because a step's own `descriptionPath` that doesn't load throws, as in the CLI, where
   it crashes the context. In the widget, the run stops and shows the reason.
 - Bad, because the parser can't be capped in a browser. Fetch follows redirects itself. There's
-  no size limit or timeout beyond the browser's.
+  no size limit, and the 60 seconds are per file.
 
 ### Confirmation
 

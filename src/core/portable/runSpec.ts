@@ -5,7 +5,7 @@ import { validate } from "../../common/src/validate.js";
 import { stepActions } from "../../common/src/stepActions.js";
 import { contentHash } from "../../common/src/textUtils.js";
 import { getHost, setHost, type Host } from "./host.js";
-import { log, rollUpResults } from "./helpers.js";
+import { isLegacySpec, LEGACY_SPEC, log, rollUpResults } from "./helpers.js";
 import { prepareStep, finishStep, PORTABLE_ACTIONS, PORTABLE_REGISTRY, portableActionOf } from "./pipeline.js";
 import { runStepLoop, prepareSteps, visitStamper, scopeGuardPasses } from "./loop.js";
 import { openApiDefinitionsFor } from "./openapiDefinitions.js";
@@ -61,7 +61,16 @@ function runSpec(spec: any, opts: RunOptions): Promise<SpecReport> {
 async function runSpecNow(doc: any, opts: RunOptions): Promise<SpecReport> {
   const { host, config = {}, signal, locate, workflowId } = opts;
   const emit = (event: RunEvent) => opts.onEvent?.(event);
-  const { spec, inputs } = await loadSpec(doc, { host, locate, workflowId });
+  // An Arazzo document may read descriptions to translate: a run stopped while
+  // it waited its turn doesn't.
+  const loader = host.openApi && {
+    loadDescription: async (path: string) => {
+      if (signal?.aborted) throw new Error("Couldn't run the spec: the run was stopped before its OpenAPI descriptions loaded.");
+      return host.openApi!.loadDescription(path);
+    },
+  };
+  const { spec, inputs } = await loadSpec(doc, { host: { name: host.name, openApi: loader }, locate, workflowId });
+  if (isLegacySpec(spec)) throw new Error(LEGACY_SPEC);
   const validation = validate({ schemaKey: "spec_v3", object: spec });
   if (!validation.valid) throw new Error(`Couldn't run the spec: it isn't a valid spec (${validation.errors}).`);
   // The authored spec, not the validated one: a generated stepId hashes the
@@ -94,6 +103,11 @@ async function runSpecNow(doc: any, opts: RunOptions): Promise<SpecReport> {
       else if (test.if !== undefined && !(await scopeGuardPasses({ scope: "Test", id: testId, guard: test.if, warn }))) {
         skipReason = "Skipped: test guard `if` condition not met.";
       }
+      // As resolveTests picks it: the test's, else the spec's, else the config's.
+      // A portable host can't check a context, so it can't say the test belongs here.
+      else if ((test.runOn ?? resolved.runOn ?? config.runOn)?.length) {
+        skipReason = `Skipped: \`runOn\` limits this test to certain contexts, which the ${host.name} host can't check.`;
+      }
       if (skipReason) {
         tests.push({ testId, description: test.description, result: "SKIPPED", resultDescription: skipReason, steps: [] });
         emit({ type: "test-end", testIndex, result: "SKIPPED", resultDescription: skipReason });
@@ -101,13 +115,16 @@ async function runSpecNow(doc: any, opts: RunOptions): Promise<SpecReport> {
       }
       // The CLI's OpenAPI definitions for this test, as config.integrations.openApi.
       // Spec and test both from the validated copy, so their openApi entries share defaults.
-      const testConfig = await openApiDefinitionsFor({
-        config,
-        spec: validation.object,
-        test: validation.object.tests?.[testIndex] ?? test,
-        host,
-        cache: openApiCache,
-      });
+      // A stopped run only skips steps, so it loads nothing.
+      const testConfig = signal?.aborted
+        ? config
+        : await openApiDefinitionsFor({
+            config,
+            spec: validation.object,
+            test: validation.object.tests?.[testIndex] ?? test,
+            host,
+            cache: openApiCache,
+          });
       const steps = await runTestSteps(test, testId, testIndex, { host, config: testConfig, signal, emit });
       const result = rollUpResults(steps) as Result;
       tests.push({ testId, description: test.description, result, steps });
@@ -156,6 +173,16 @@ async function runTestSteps(
       emit({ type: "step-start", testIndex, stepIndex, step });
     },
     aborted: () => Boolean(signal?.aborted),
+    delay: (ms) =>
+      new Promise((resolve) => {
+        const done = () => {
+          clearTimeout(timer);
+          signal?.removeEventListener("abort", done);
+          resolve();
+        };
+        const timer = setTimeout(done, ms);
+        signal?.addEventListener("abort", done);
+      }),
     onRetry: (_step, stepIndex, attempt, limit) => emit({ type: "step-retry", testIndex, stepIndex, attempt, limit }),
     runStep: async (step) => {
       const action = portableActionOf(step);

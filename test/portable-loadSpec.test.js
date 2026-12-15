@@ -79,6 +79,27 @@ describe("loadSpec (portable)", function () {
     assert.deepEqual(host.loaded, []);
   });
 
+  it("loads descriptions only for the chosen workflow, what it depends on, and the sources they name", async function () {
+    const down = { workflowId: "down", steps: [{ stepId: "s", operationId: "$sourceDescriptions.down.getUser", parameters: read.steps[0].parameters }] };
+    const named = { ...read, workflowId: "named", steps: [{ ...read.steps[0], operationId: "$sourceDescriptions.api.getUser" }] };
+    const document = doc([down, named, { ...list, dependsOn: ["named"] }, { ...list, workflowId: "broken", dependsOn: ["down"] }]);
+    document.sourceDescriptions.push({ name: "down", url: "./down.yaml" });
+    const host = () => {
+      const fake = fakeHost();
+      const load = fake.openApi.loadDescription;
+      fake.openApi.loadDescription = async (path) => {
+        if (path.includes("down")) throw new Error("Couldn't read down.yaml.");
+        return load(path);
+      };
+      return fake;
+    };
+    const up = host();
+    const { spec } = await loadSpec(document, { host: up, workflowId: "list" });
+    assert.deepEqual(spec.tests.map((t) => t.testId), ["named", "list"]);
+    assert.deepEqual(up.loaded, ["./api.yaml"]);
+    await assert.rejects(loadSpec(document, { host: host(), workflowId: "broken" }), /Couldn't read down\.yaml/);
+  });
+
   it("says when the host can't load the descriptions the document needs", async function () {
     await assert.rejects(loadSpec(doc(), { host: fakeHost({ openApi: false }) }), {
       message: "Couldn't load the OpenAPI descriptions the Arazzo document needs: the fake host can't read them.",
@@ -103,6 +124,15 @@ describe("runSpec with an Arazzo document", function () {
     assert.equal(host.env.id, "42");
     assert.equal(host.requests[0].url, "https://api.test/users/42");
     assert.deepEqual([...new Set(host.loaded)], ["https://x.test/api.yaml"]);
+  });
+
+  it("reads nothing for a run stopped before its turn", async function () {
+    const host = fakeHost();
+    const options = { host, signal: AbortSignal.abort(), workflowId: "read" };
+    await assert.rejects(runSpec(doc(), options), { message: "Couldn't run the spec: the run was stopped before its OpenAPI descriptions loaded." });
+    const report = await runSpec(doc([list]), { ...options, workflowId: "list" });
+    assert.equal(report.tests[0].steps[0].resultDescription, "Skipped: the run was stopped.");
+    assert.deepEqual([host.loaded, host.requests], [[], []]);
   });
 
   it("sets no defaults when the translated spec isn't valid", async function () {

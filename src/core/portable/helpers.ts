@@ -18,7 +18,18 @@ export {
   invalidStepMessage,
   setInvalidStepMessage,
   sanitizeFilesystemName,
+  isLegacySpec,
+  LEGACY_SPEC,
 };
+
+// A v2 spec: every v2 step names its action in `action`, and no v3 step has
+// that key. validate() accepts one by converting it, but a portable host runs,
+// shows, and confirms the steps as written, so it takes v3 only.
+const isLegacySpec = (spec: any): boolean =>
+  Array.isArray(spec?.tests) &&
+  spec.tests.some((test: any) => Array.isArray(test?.steps) && test.steps.some((step: any) => step && typeof step === "object" && "action" in step));
+const LEGACY_SPEC =
+  "Couldn't run the spec: it's a v2 spec, and only v3 specs run here. Write each step as `{ \"<action>\": … }`, such as `{ \"httpRequest\": { … } }`, instead of with an `action` key.";
 
 // Replace characters that are invalid in filenames on Windows (and often
 // problematic on other platforms) with `_`. Keeps dots, hyphens, and

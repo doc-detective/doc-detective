@@ -34,6 +34,8 @@ export interface StepLoopHooks {
   onUnsafeSkip?(step: any): void;
   /** Stops the run before the next step (an abort signal). */
   aborted?(): boolean;
+  /** Waits out a retry delay. A host that can abort ends the wait early. */
+  delay?(ms: number): Promise<void>;
   /** A reason to skip a step that would otherwise run, with no routing. */
   blockedReason?(step: any): string | undefined;
   /** Before the step's first attempt. */
@@ -263,7 +265,9 @@ async function runStepLoop(steps: any[], hooks: StepLoopHooks): Promise<{ stoppe
         break;
       }
       const waitMs = computeRetryDelay(decision.delay, decision.backoff, attempts - 1);
-      if (waitMs > 0) await new Promise((resolve) => setTimeout(resolve, waitMs));
+      if (waitMs > 0 && !hooks.aborted?.()) {
+        await (hooks.delay?.(waitMs) ?? new Promise((resolve) => setTimeout(resolve, waitMs)));
+      }
       // An abort during the delay keeps the last attempt's result and stops.
       if (hooks.aborted?.()) {
         decision = { action: "stop", scope: "test" };

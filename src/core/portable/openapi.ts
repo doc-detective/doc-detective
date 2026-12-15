@@ -44,8 +44,9 @@ async function loadDescriptionFromUrl(url: string, readText: (url: string) => Pr
   };
   const { text, url: base } = await read(url);
   const where = redactUrlForOutput(url);
-  // As Node's loader: JSON first, then by the URL path's extension.
-  const ext = new URL(url).pathname.split(".").pop()?.toLowerCase();
+  // As Node's loader: JSON first, then by the URL path's extension. After a
+  // redirect, where it ended says more than what was asked for.
+  const ext = [base, url].map((at) => new URL(at).pathname.split(".").pop()!.toLowerCase()).find((e) => /^(json|ya?ml)$/.test(e));
   const failed = (format: string, error: any) =>
     new Error(`Couldn't read ${where}: it isn't valid ${format} (${String(error.message).split("\n")[0].replace(/:$/, "")}).`);
   let definition: any = text;
@@ -175,10 +176,21 @@ function getSchemas(definition: any = {}, responseCode: string = "") {
     }
   }
   // A response with no body (a 204, say) has no content, and so no schema.
-  const content = definition.responses[responseCode].content;
+  const content = responseFor(definition, responseCode).content;
   if (content) schemas.response = content[Object.keys(content)[0]].schema;
 
   return schemas;
+}
+
+// The response a status code gets: its own, its range's (`2XX`), or `default`.
+function responseFor(operation: any, code: string | number) {
+  const responses = operation.responses ?? {};
+  const range = Object.keys(responses).find((key) => key.toUpperCase() === `${String(code)[0]}XX`);
+  const response = responses[code] ?? responses[range ?? "default"] ?? responses.default;
+  if (!response) {
+    throw new Error(`Couldn't find a response for status code \`${code}\` in operation \`${operation.operationId}\`.`);
+  }
+  return response;
 }
 
 /**
@@ -245,7 +257,7 @@ async function compileExample(
   if (!responseCode) {
     responseCode = Object.keys(operation.responses)[0];
   }
-  const response = operation.responses[responseCode];
+  const response = responseFor(operation, responseCode);
 
   // Response headers
   if (response.headers) {
@@ -266,8 +278,9 @@ async function compileExample(
     }
   }
 
-  // Load environment variables
-  example = replaceEnvs(example);
+  // Load environment variables, into a copy: an explicit example is the
+  // description's own object, which later lookups read with other values.
+  example = replaceEnvs(structuredClone(example));
   // console.log(JSON.stringify(example, null, 2));
   return example;
 }

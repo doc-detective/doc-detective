@@ -41,7 +41,7 @@ Chosen option: **1, one loop with hooks**.
   step's `status` and `description` to `result` and `resultDescription` and stamps `startedAt` and
   `durationMs`.
 - Hooks supply the rest: `runStep` (one attempt), `push` and `failRouted` (reports),
-  `onStepStart`, `onRetry`, `aborted`, `blockedReason`, `beforeRun`, `forceStop`, and `afterRun`.
+  `onStepStart`, `onRetry`, `aborted`, `delay`, `blockedReason`, `beforeRun`, `forceStop`, and `afterRun`.
   The CLI's hooks keep its debug logs, `metaValues`, the stuck-navigation stop (ADR 01252),
   autoScreenshot, and recording checkpoints.
 - `prepareSteps` gives every step its stable ID, `<testId>~s<hash of the authored step>`, and makes
@@ -50,12 +50,19 @@ Chosen option: **1, one loop with hooks**.
 - `runSpec` supports spec and test `if`. A test its `if` skips reports `SKIPPED` with the same
   reason as a CLI context and no steps. `$$platform` is unset in the browser, so a condition on it
   fails closed.
+- **`runOn`.** A portable host can't check a context either, so `runOn` fails closed too. `runSpec`
+  skips a test whose effective `runOn` is set: the test's, else the spec's, else the config's, as in
+  `resolveTests`. The reason is ``Skipped: `runOn` limits this test to certain contexts, which the
+  <host> host can't check.`` A test with no `runOn`, or an empty one, runs.
+- **Abort.** An abort during a retry delay ends the delay, so the next queued run can start. An
+  aborted run loads no more OpenAPI descriptions. Its steps report `SKIPPED`. An Arazzo document
+  that can't translate without its descriptions rejects instead.
 - **Unsafe default:** `runSpec` runs `unsafe` steps only when `config.allowUnsafeSteps` is `true`,
   the CLI's own rule. The widget passes no such config, so its unsafe steps are always `SKIPPED`.
 - Events: every visit to a step emits `step-start`, including skipped steps. A retry emits
   `step-retry` with the attempt number and limit. A routing failure re-emits `step-end` for the step
   that routed. A guard-skipped test's `test-end` carries its `resultDescription`.
-- The widget shows `N attempts` and `visit N` on a row, and fills a guard-skipped test's rows as
+- The widget shows `N attempts` and `visit N` on a row, and fills a skipped test's rows as
   `SKIPPED` with the reason. A step that a jump skips over keeps an empty row.
 
 Out of scope: test-level routing between tests (`goToTest`, `runRoutedSpec`). The inspector keeps
