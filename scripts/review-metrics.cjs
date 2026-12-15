@@ -22,7 +22,9 @@ function percentile(values, p) {
 }
 const spread = (values) => ({ median: percentile(values, 50), p95: percentile(values, 95) });
 
-const submitted = (r) => r.state !== "PENDING" && r.state !== "DISMISSED";
+// The security pass posts as the same bot, so its reviews aren't rounds.
+const submitted = (r) =>
+  r.state !== "PENDING" && r.state !== "DISMISSED" && !/^\W*(no|\d+) security finding/i.test(r.body ?? "");
 
 // The bot's reviews up to and including its first approval, or all of them.
 function roundsToApproval(reviews) {

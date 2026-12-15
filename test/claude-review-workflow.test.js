@@ -110,20 +110,34 @@ describe("Claude PR review workflow", function () {
       assert.match(String(guard.run), /\/dismissals/);
     });
 
-    it("can post inline findings with the GitHub MCP server's current tool names", function () {
-      // The server consolidated its PR tools. Under the old names the bot
-      // posted 31 reviews on PR #1183 and not one inline comment, so no
-      // finding ever became a thread that could gate the merge.
-      const args = String(runClaude.with.claude_args ?? "");
-      for (const tool of [
-        "mcp__github__pull_request_read",
-        "mcp__github__pull_request_review_write",
-        "mcp__github__add_comment_to_pending_review",
-      ]) {
-        assert.match(args, new RegExp(`\\b${tool}\\b`), `${tool} must be allowed`);
-        assert.match(prompt, new RegExp(`\\b${tool}\\b`), `prompt must name ${tool}`);
+    it("names only tools the action's own GitHub server has", function () {
+      // The action starts github-mcp-server v0.17.1 as `github`, whatever this
+      // workflow configures. With a newer release's names, 11 runs in a row
+      // passed without posting a review (PR #1240).
+      const TOOLS = [
+        "get_pull_request", "get_pull_request_diff", "get_pull_request_review_comments", "get_issue",
+        "create_pending_pull_request_review", "add_comment_to_pending_review",
+        "submit_pending_pull_request_review", "delete_pending_pull_request_review",
+      ];
+      for (const job of ["review", "security-review"]) {
+        const { prompt, claude_args: args } = workflow.jobs[job].steps.find((s) => s.id === "claude").with;
+        const named = (text) => [...text.matchAll(/mcp__github__(\w+)/g)].map((m) => m[1]);
+        for (const tool of named(prompt + args)) assert.ok(TOOLS.includes(tool), `${job}: ${tool}`);
+        for (const tool of named(prompt)) assert.ok(named(args).includes(tool), `${job} must allow ${tool}`);
+        for (const tool of TOOLS.slice(4)) assert.ok(named(prompt).includes(tool), `${job} must use ${tool}`);
       }
-      assert.doesNotMatch(prompt, /create_pending_pull_request_review|submit_pending_pull_request_review/);
+    });
+
+    it("fails when Claude ran but posted no review", function () {
+      for (const job of ["review", "security-review"]) {
+        const step = workflow.jobs[job].steps.find((s) => s.name === "Fail if no review was posted");
+        assert.equal(step.if, "steps.claude.outputs.execution_file != ''", job);
+        assert.match(step.run, /exit 1/);
+      }
+    });
+
+    it("keeps subagents in the foreground, so the run can't end before the review", function () {
+      assert.equal(runClaude.env.CLAUDE_CODE_DISABLE_BACKGROUND_TASKS, "1");
     });
 
     it("tags @Promptless only for Important findings", function () {

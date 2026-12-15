@@ -57,7 +57,7 @@ Chosen: **A**.
   * It drops style-only, cleanup-only, and diagnostic-only findings.
   * From round 4, it posts only new **Important** findings, asks the author to step back, and never
     tags `@Promptless`.
-* [claude-security-review.yml](../.github/workflows/claude-security-review.yml) is a separate pass on
+* the `security-review` job in [claude-pr-review.yml](../.github/workflows/claude-pr-review.yml) is a separate pass on
   every non-draft PR that changes code. It reports exploitable vulnerabilities this PR introduces, as
   inline **Security** threads, and always submits `COMMENT`.
 * `CLAUDE.md` asks authors to verify and self-review before opening a PR: paste test output, and run
@@ -105,3 +105,15 @@ output.
 * Good: hard cap.
 * Bad: a genuinely new bug in round 5 goes unreviewed. The prompt cap still reports new **Important**
   findings.
+
+## Amendment: make the review post (2026-12-15)
+
+After this merged, 11 review runs on PR #1240 passed without posting a review. Four changes fix that:
+
+* **Tool names.** The action starts its own `github` MCP server, v0.17.1, and a `github` entry in the
+  workflow doesn't replace it. The workflow now uses that release's tool names.
+* **A check that it posted.** Each job fails if Claude ran but posted no review on the head commit.
+* **One workflow.** `security-review` is now a job that runs before `review`. Both post as
+  `claude[bot]`, and GitHub allows one pending review per user on a PR. The review can approve, so it
+  also has to see the security findings first. Security reviews don't count toward the round cap.
+* **Foreground subagents.** One run ended while its finders were still working in the background.

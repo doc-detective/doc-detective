@@ -7,6 +7,7 @@ const {
   reviewEffort,
   priorFindings,
   canApprove,
+  openFindings,
 } = require("../scripts/review-context.cjs");
 
 const BOT = "claude[bot]";
@@ -107,21 +108,50 @@ describe("review-context", function () {
   });
 
   describe("canApprove", function () {
-    const pr = (author_association, type = "User") => ({ author_association, user: { type } });
+    // author_association isn't used: with a workflow token it reads CONTRIBUTOR
+    // for an org member whose membership is private, as on PR #1240.
+    const pr = (type = "User") => ({ user: { type } });
 
-    it("lets the bot approve a maintainer's PR", function () {
-      for (const a of ["OWNER", "MEMBER", "COLLABORATOR"]) assert.equal(canApprove(pr(a)), true, a);
+    it("lets the bot approve a PR from someone who can push", function () {
+      for (const p of ["admin", "write"]) assert.equal(canApprove(pr(), p), true, p);
     });
 
     it("never lets it approve a bot's PR, so Promptless PRs still need a person", function () {
-      assert.equal(canApprove(pr("MEMBER", "Bot")), false);
+      assert.equal(canApprove(pr("Bot"), "admin"), false);
     });
 
     it("never lets it approve an outside contributor's PR", function () {
-      for (const a of ["CONTRIBUTOR", "FIRST_TIME_CONTRIBUTOR", "NONE", undefined]) {
-        assert.equal(canApprove(pr(a)), false, String(a));
+      for (const p of ["read", "none", undefined]) {
+        assert.equal(canApprove(pr(), p), false, String(p));
       }
-      assert.equal(canApprove(undefined), false);
+      assert.equal(canApprove(undefined, "admin"), false);
+    });
+  });
+
+  it("doesn't count security reviews as rounds, or as the last summary", function () {
+    const reviews = [
+      { user: { login: BOT }, state: "COMMENTED", commit_id: "a", body: "1 Important" },
+      { user: { login: BOT }, state: "COMMENTED", commit_id: "b", body: "No security findings" },
+      { user: { login: BOT }, state: "COMMENTED", commit_id: "b", body: "**2 Security findings**\nx" },
+    ];
+    assert.deepEqual(reviewRound(reviews, BOT), { round: 2, lastSha: "a" });
+    assert.match(priorFindings([], BOT, reviews), /1 Important/);
+  });
+
+  describe("openFindings", function () {
+    const thread = (body, { isResolved = false, login = "claude" } = {}) => ({
+      isResolved, path: "src/a.ts", line: 4, comments: { nodes: [{ body, author: { login } }] },
+    });
+
+    it("lists the bot's unresolved Important and Security threads only", function () {
+      const open = openFindings([
+        thread("**Important**: drops the error\nmore"),
+        thread("**Security** injection"),
+        thread("**Nit** name"),
+        thread("**Important** fixed", { isResolved: true }),
+        thread("**Important** not the bot", { login: "someone" }),
+      ]);
+      assert.deepEqual(open, ["- src/a.ts:4 **Important**: drops the error", "- src/a.ts:4 **Security** injection"]);
     });
   });
 });
