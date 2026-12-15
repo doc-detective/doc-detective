@@ -69,7 +69,8 @@ Anything else throws an `ArazzoTranslationError` that lists every problem. That 
 covers `jsonpath` and `xpath` criteria, and runtime expressions with no Doc Detective form (`$url`,
 `$method`, `$request.*`). An unknown `workflowId` and a `dependsOn` cycle are errors too. So are
 two names that normalize to one variable, and a replacement target that isn't an own key of the
-payload, or a repeated `workflowId`. A `$response.body` pointer segment must be word characters.
+payload. A repeated `workflowId` is an error, and so is a `stepId` repeated within a workflow. A list that isn't one, such
+as `dependsOn: {}`, is named too. A `$response.body` pointer segment must be word characters.
 Text right after an embedded expression can't start with a letter, digit, `_`, or `$`: `{$inputs.id}x`
 would read as the variable `$idx`. A replacement target is a bare JSON pointer, so `%20` in it is
 literal.
@@ -84,31 +85,40 @@ That routes the spec, so the CLI runs its tests in order even with `concurrentRu
 
 ```ts
 loadSpec(doc, { host, locate?, workflowId? }): Promise<{ spec, inputs }>
-applyInputDefaults(inputs, env): void
+applyInputDefaults(inputs, env): () => void
 ```
 
 - A document with no top-level `arazzo` key comes back as it is, with no inputs.
 - An Arazzo document loads the OpenAPI descriptions its translation needs through `host.openApi`,
   then translates. That's the descriptions the chosen workflow and its dependencies need, so another
-  workflow's unavailable description can't stop it. A host without `openApi` gets an error that says so.
+  workflow's unavailable description can't stop it. The translated `openApi` leaves out the ones a chosen
+  workflow can't use, too, so a run doesn't wait for them. A host without `openApi` gets an error that says so.
 - `locate` turns a `sourceDescriptions` URL into what the host loads. When it returns an http(s) URL,
   the translated `descriptionPath` is that URL. A local path stays relative.
 - `loadSpec` doesn't check the result against `spec_v3`. Each host already validates the spec it runs,
   and the widget loads its validators only on the first run.
 - `applyInputDefaults` sets a variable only when `env` doesn't have it. Hosts call it once the spec is
-  valid, so a rejected document can't set variables.
+  valid, so a rejected document can't set variables. It returns a function that takes the defaults back.
+- A default that's an object or array is set as JSON, which substitution reads back. Text is set as it is.
 
 **One default per input.** Workflows read their inputs from shared variables, so defaults aren't scoped
 to a workflow. Two workflows to be run that give one input different defaults are a translation error
 that names both. Choosing one workflow avoids it. Across the CLI's input files, the same conflict skips
-the later file as an invalid spec:
+the later file as an invalid spec. By default that rejects the whole run; with `exitOnFail: false`, the
+other files run:
 
 ```
 The input `color` has a different default in `/docs/a.arazzo.yaml`. Set the `color` variable to choose the value for both.
 ```
 
-A value the caller set before the run always wins over the files' defaults. Detection starts by clearing
-the defaults an earlier run in the same process set, so they don't count as the caller's.
+A value the caller set before the run always wins over the files' defaults.
+
+**A default belongs to its run.** The CLI sets defaults in `process.env`, where steps read variables. When
+`runTests` settles, resolved or rejected, it clears the ones it set, unless something replaced the value.
+It leaves one that another run in progress also uses. A caller that only detects tests keeps the defaults
+until the next detection, so it can pass the resolved tests to `runTests`. `runSpec` clears its defaults
+from `host.env` the same way, so a reused host starts clean. One limit is left: runs that overlap in one
+process share `process.env`, as they do for step exports, so each can read the other's defaults.
 
 **`runSpec`.** It takes an Arazzo document or a spec, and loads either through `loadSpec`. It accepts
 `locate` and `workflowId`, and applies input defaults to `host.env`.
@@ -137,7 +147,8 @@ Saving never writes to the Arazzo document, because the translated spec would re
 
 A relative `descriptionPath` is rewritten to resolve from the saved file's folder. When the config sets
 `relativePathBase` to `cwd`, it stays as written, because `run` resolves it from the working directory
-wherever the file is.
+wherever the file is. One that starts with a variable holding a URL or an absolute path stays as
+written too. The file never gets the variable's value.
 
 ```
 $ npx doc-detective inspect --input orders.arazzo.yaml --test create-order

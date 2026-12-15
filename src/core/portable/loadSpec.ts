@@ -2,7 +2,7 @@
 // back as the spec it translates to, and anything else as it is. It doesn't
 // check the spec, and mustn't import the validators: the widget loads this
 // with the page, and the validators on the first run.
-import { arazzoToSpec, neededSources, isArazzo, malformedLists, unknownWorkflow, ArazzoTranslationError, type ArazzoInput } from "./arazzo.js";
+import { arazzoToSpec, defaultText, neededSources, isArazzo, malformedLists, unknownWorkflow, ArazzoTranslationError, type ArazzoInput } from "./arazzo.js";
 import type { Host } from "./host.js";
 
 export interface LoadSpecOptions {
@@ -41,9 +41,20 @@ export async function loadSpec(
   return { spec, inputs };
 }
 
-/** Sets each input's default in `env`, unless it's set there. Call it once the spec is valid. */
-export function applyInputDefaults(inputs: ArazzoInput[], env: Record<string, string | undefined>): void {
+/**
+ * Sets each input's default in `env`, unless it's set there. Call it once the
+ * spec is valid. Returns a function that takes back the ones nothing has
+ * replaced since, for a run that mustn't leave them behind.
+ */
+export function applyInputDefaults(inputs: ArazzoInput[], env: Record<string, string | undefined>): () => void {
+  const applied: Array<[name: string, text: string]> = [];
   for (const input of inputs) {
-    if (input.default !== undefined && env[input.name] === undefined) env[input.name] = String(input.default);
+    if (input.default === undefined || env[input.name] !== undefined) continue;
+    const text = defaultText(input.default);
+    env[input.name] = text;
+    applied.push([input.name, text]);
   }
+  return () => {
+    for (const [name, text] of applied) if (env[name] === text) delete env[name];
+  };
 }

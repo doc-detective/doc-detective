@@ -42,11 +42,22 @@ export const unknownWorkflow = (id: string) => `no workflow has the \`workflowId
 
 export const isArazzo = (doc: any): boolean => !!doc && typeof doc === "object" && !Array.isArray(doc) && "arazzo" in doc;
 
+/** An input's default as a variable holds it: text as it is, and an object or array as JSON, which substitution reads back. */
+export const defaultText = (value: any): string => (value && typeof value === "object" ? JSON.stringify(value) : String(value));
+
+/** Whether two defaults give a variable the same value, whatever order their keys are in. */
+export const sameDefault = (a: any, b: any): boolean => {
+  const sorted = (v: any): any =>
+    Array.isArray(v) ? v.map(sorted) : v && typeof v === "object" ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, sorted(v[k])])) : v;
+  return defaultText(sorted(a)) === defaultText(sorted(b));
+};
+
+const badList = (list: any) =>
+  list != null && !(Array.isArray(list) && list.every((item) => item && typeof item === "object" && !Array.isArray(item)));
+
 /** The lists translation walks that aren't lists of objects, so a malformed document says what's wrong. */
 export function malformedLists(doc: any): string[] {
-  const bad = (list: any) =>
-    list !== undefined && !(Array.isArray(list) && list.every((item) => item && typeof item === "object" && !Array.isArray(item)));
-  const problems = ["sourceDescriptions", "workflows"].filter((key) => bad(doc[key])).map((key) => `\`${key}\` must be a list of objects.`);
+  const problems = ["sourceDescriptions", "workflows"].filter((key) => badList(doc[key])).map((key) => `\`${key}\` must be a list of objects.`);
   if (problems.length) return problems;
   const workflows: any[] = doc.workflows ?? [];
   const ids = workflows.map((wf) => wf.workflowId);
@@ -56,12 +67,23 @@ export function malformedLists(doc: any): string[] {
     ...[...repeated].map((id) => `more than one workflow has the \`workflowId\` \`${id}\`. Give each workflow its own.`),
     ...workflows.flatMap((wf) => {
       const where = `workflow \`${wf.workflowId}\``;
-      if (bad(wf.steps)) return [`${where}'s \`steps\` must be a list of objects.`];
+      const lists = (owner: any, at: string, keys: string[]) =>
+        keys.filter((key) => badList(owner?.[key])).map((key) => `${at}'s \`${key}\` must be a list of objects.`);
+      if (badList(wf.steps)) return lists(wf, where, ["steps"]);
+      const steps: any[] = wf.steps ?? [];
+      // Outputs and routing find a step by its ID.
+      const stepIds = steps.map((step) => step.stepId);
+      const repeatedSteps = new Set(stepIds.filter((id, i) => id !== undefined && stepIds.indexOf(id) !== i));
       return [
-        ...(bad(wf.parameters) ? [`${where}'s \`parameters\` must be a list of objects.`] : []),
-        ...(wf.steps ?? [])
-          .filter((step: any) => bad(step.parameters))
-          .map((step: any) => `${where} step \`${step.stepId}\`'s \`parameters\` must be a list of objects.`),
+        ...[...repeatedSteps].map((id) => `${where} has more than one step with the \`stepId\` \`${id}\`. Give each step its own.`),
+        ...(wf.dependsOn != null && !(Array.isArray(wf.dependsOn) && wf.dependsOn.every((id: any) => typeof id === "string"))
+          ? [`${where}'s \`dependsOn\` must be a list of workflow IDs.`]
+          : []),
+        ...lists(wf, where, ["parameters", "successActions", "failureActions"]),
+        ...steps.flatMap((step) => {
+          const at = `${where} step \`${step.stepId}\``;
+          return [...lists(step, at, ["parameters", "successCriteria", "onSuccess", "onFailure"]), ...lists(step.requestBody, at, ["replacements"])];
+        }),
       ];
     }),
   ];
@@ -85,13 +107,18 @@ const OPS: Record<string, (a: number, b: number) => boolean> = {
 
 const SOURCE = /\$sourceDescriptions\.([^.]+)\./;
 
+/** The OpenAPI `sourceDescriptions` some steps can use: the one each names, or all of them when one names none. */
+function sourcesFor(doc: any, steps: any[]): any[] {
+  const names = steps.map((step) => String(step.operationId ?? step.operationPath ?? "").match(SOURCE)?.[1]);
+  return (doc?.sourceDescriptions ?? []).filter((s: any) => (s.type ?? "openapi") === "openapi" && names.some((name) => !name || name === s.name));
+}
+
 /**
  * The OpenAPI `sourceDescriptions` translation reads: for an `operationPath`, or
  * to build a URL from path parameters. Only those of `workflowId` and what it
  * depends on, when it's given. A step that names no source needs every one.
  */
 export function neededSources(doc: any, workflowId?: string): any[] {
-  const sources: any[] = (doc?.sourceDescriptions ?? []).filter((s: any) => (s.type ?? "openapi") === "openapi");
   const workflows: any[] = doc?.workflows ?? [];
   const chosen = new Set<string>();
   const add = (id: string) => {
@@ -100,18 +127,14 @@ export function neededSources(doc: any, workflowId?: string): any[] {
     for (const dep of workflows.find((wf) => wf.workflowId === id)?.dependsOn ?? []) add(dep);
   };
   if (workflowId) add(workflowId);
-  const needed = new Set<any>();
-  for (const wf of workflows) {
-    if (workflowId && !chosen.has(wf.workflowId)) continue;
-    for (const step of wf.steps ?? []) {
+  const steps = workflows
+    .filter((wf) => !workflowId || chosen.has(wf.workflowId))
+    .flatMap((wf) => (wf.steps ?? []).filter((step: any) => {
       const byPath = !step.operationId && step.operationPath;
       const inPath = [...(wf.parameters ?? []), ...(step.parameters ?? [])].some((p: any) => resolveRef(doc, p)?.in === "path");
-      if (!byPath && !inPath) continue;
-      const name = String(step.operationId ?? step.operationPath ?? "").match(SOURCE)?.[1];
-      for (const source of sources) if (!name || source.name === name) needed.add(source);
-    }
-  }
-  return [...needed];
+      return byPath || inPath;
+    }));
+  return sourcesFor(doc, steps);
 }
 
 // `{ reference: "$components.parameters.x", value? }` and `{ $ref: "#/components/..." }`.
@@ -143,7 +166,6 @@ export function arazzoToSpec(
   const problems: string[] = [];
   const workflows: any[] = doc?.workflows ?? [];
   const byId = new Map(workflows.map((wf) => [wf.workflowId, wf]));
-  const sources: any[] = doc?.sourceDescriptions ?? [];
 
   // dependsOn order: depth-first, dependencies first, in document order.
   const ordered: any[] = [];
@@ -267,7 +289,7 @@ export function arazzoToSpec(
       if (!same) inputs.push(input);
       else if (same.default === undefined) same.default = input.default;
       // Both workflows read one variable, so they can't each have a default.
-      else if (input.default !== undefined && String(input.default) !== String(same.default))
+      else if (input.default !== undefined && !sameDefault(input.default, same.default))
         problems.push(`workflows \`${defaultFrom.get(input.name)}\` and \`${wfId}\` give the input \`${name}\` different defaults. Give both the same one.`);
     }
 
@@ -287,7 +309,8 @@ export function arazzoToSpec(
           problems.push(`${at}: \`${kind}\` has ${what}, which isn't supported.`);
           return {};
         }
-        if (a.criteria?.length) entry = { if: a.criteria.map((c: any) => criterion(c, at)), ...entry };
+        if (badList(a.criteria)) problems.push(`${at}: the \`criteria\` of an \`${kind}\` action must be a list of objects.`);
+        else if (a.criteria?.length) entry = { if: a.criteria.map((c: any) => criterion(c, at)), ...entry };
         return entry;
       });
     };
@@ -300,7 +323,7 @@ export function arazzoToSpec(
       step.httpRequest = http;
 
       // The operation: operationId (maybe source-qualified) or operationPath.
-      let operation: { name?: string; operationId: string; server?: string } | undefined;
+      let operation: { name?: string; operationId: string } | undefined;
       if (s.workflowId) problems.push(`${at}: steps that run another workflow (\`workflowId\` \`${s.workflowId}\`) aren't supported.`);
       else if (s.operationId) {
         const m = String(s.operationId).match(/^\$sourceDescriptions\.([^.]+)\.(.+)$/);
@@ -336,9 +359,8 @@ export function arazzoToSpec(
         if (!found) problems.push(`${at}: path parameters need the OpenAPI description loaded to build the URL.`);
         else {
           // The nearest `servers` wins: the operation's, the path's, then the description's.
-          const own = found.item[found.method].servers?.[0]?.url ?? found.item.servers?.[0]?.url;
-          if (own) operation!.server = own;
-          const server = String(own ?? found.description.servers?.[0]?.url ?? "").replace(/\/$/, "");
+          const own = [found.item[found.method], found.item, found.description].find((level) => level.servers?.length);
+          const server = String(own?.servers[0].url ?? "").replace(/\/$/, "");
           // A literal value is encoded; a `$VAR` is substituted at run time, as is.
           const segment = (v: any) => (typeof v === "string" && /\$[A-Za-z_]/.test(v) ? v : encodeURIComponent(String(v)));
           http.url = server + found.path.replace(/\{([^}]+)\}/g, (x: string, name: string, offset: number) => {
@@ -434,7 +456,9 @@ export function arazzoToSpec(
   const spec: any = {};
   const title = doc.info?.title;
   if (title) spec.description = title;
-  const openApi = sources.filter((s) => (s.type ?? "openapi") === "openapi").map((s) => ({ name: s.name, descriptionPath: s.url }));
+  // A chosen workflow's hosts don't wait for descriptions it can't use.
+  const used = options.workflowId ? ordered.flatMap((wf) => wf.steps ?? []) : [{}];
+  const openApi = sourcesFor(doc, used).map((s) => ({ name: s.name, descriptionPath: s.url }));
   if (openApi.length) spec.openApi = openApi;
   spec.tests = tests;
   return { spec, inputs, outputs };

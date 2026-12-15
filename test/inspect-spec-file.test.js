@@ -194,6 +194,16 @@ describe("inspect spec files", function () {
       saveArazzoTo(opened, path.join(dir, "out", "specs", "a.spec.json"));
       assert.deepEqual(opened.spec.openApi.map((e) => e.descriptionPath), ["../../api/openapi.json", "https://x.test/openapi.json"]);
       assert.equal(opened.base, path.join(dir, "out", "specs"));
+      // A variable that holds an absolute path or a URL stays as written; another moves with the file.
+      process.env[VAR] = path.join(dir, "api");
+      try {
+        const again = await readSpecFile(open(arazzo()));
+        again.spec.openApi = [{ name: "a", descriptionPath: `$${VAR}/openapi.json` }, { name: "b", descriptionPath: "$ARAZZO_UNSET_DIR/b.json" }];
+        saveArazzoTo(again, path.join(dir, "out", "a.spec.json"));
+        assert.deepEqual(again.spec.openApi.map((e) => e.descriptionPath), [`$${VAR}/openapi.json`, "../$ARAZZO_UNSET_DIR/b.json"]);
+      } finally {
+        delete process.env[VAR];
+      }
     });
   });
 });

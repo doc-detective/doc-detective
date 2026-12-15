@@ -7,6 +7,7 @@ import YAML from "yaml";
 import { validate } from "../common/src/validate.js";
 import { toEditorErrors } from "../common/src/editor/model.js";
 import { nodeHost } from "../core/nodeHost.js";
+import { replaceEnvs } from "../core/portable/helpers.js";
 import { isArazzo, ArazzoTranslationError } from "../core/portable/arazzo.js";
 import { loadSpec, applyInputDefaults } from "../core/portable/loadSpec.js";
 import { runSettings } from "./openApi.js";
@@ -109,7 +110,9 @@ export function saveArazzoTo(opened: OpenedSpec, output: string): void {
   const folder = path.dirname(abs);
   const from = path.dirname(opened.path);
   for (const entry of opened.spec.openApi ?? []) {
-    if (/^https?:\/\//i.test(entry.descriptionPath) || path.isAbsolute(entry.descriptionPath)) continue;
+    // A variable can hold a URL or an absolute path. The file keeps the variable.
+    const at = String(replaceEnvs(entry.descriptionPath));
+    if (/^https?:\/\//i.test(at) || path.isAbsolute(at)) continue;
     // On another Windows drive, there's no relative path: this is the absolute one.
     entry.descriptionPath = path.relative(folder, path.resolve(from, entry.descriptionPath)).replaceAll("\\", "/");
   }

@@ -461,9 +461,29 @@ describe("Arazzo translator", function () {
     assert.equal(arazzoToSpec(both, { workflowId: "b" }).inputs[0].default, "blue");
     const same = arazzoToSpec(doc([wf("plain", {}), wf("a", { default: 5 }), wf("b", { default: "5" })]));
     assert.deepEqual(same.inputs.map((i) => i.default), [5]);
+    const objects = (b) => doc([wf("plain", {}), wf("a", { default: { x: 1, y: [{ z: 1, w: 2 }] } }), wf("b", { default: b })]);
+    assert.equal(arazzoToSpec(objects({ y: [{ w: 2, z: 1 }], x: 1 })).inputs.length, 1);
+    unsupported(() => arazzoToSpec(objects({ x: 2 })), /different defaults/);
   });
 
-  it("builds a path URL from the operation's or the path's own server, and passes it to the lookup", function () {
+  it("names each malformed list, and a repeated step ID, before it translates", function () {
+    const wf = (more, step = {}) => doc([{ workflowId: "w", steps: [{ stepId: "s", operationId: "x", ...step }], ...more }]);
+    for (const [bad, message] of [
+      [wf({ dependsOn: {} }), /workflow `w`'s `dependsOn` must be a list of workflow IDs\./],
+      [wf({ successActions: "end" }), /workflow `w`'s `successActions` must be a list of objects\./],
+      [wf({ failureActions: {} }), /`failureActions` must/],
+      [wf({}, { onSuccess: "end" }), /step `s`'s `onSuccess` must/],
+      [wf({}, { onFailure: "end" }), /step `s`'s `onFailure` must/],
+      [wf({}, { successCriteria: { condition: "x" } }), /`successCriteria` must/],
+      [wf({}, { requestBody: { payload: {}, replacements: {} } }), /`replacements` must/],
+      [wf({}, { onFailure: [{ name: "e", type: "end", criteria: {} }] }), /the `criteria` of an `onFailure` action must be a list of objects\./],
+      [doc([{ workflowId: "w", steps: [{ stepId: "s", operationId: "x" }, { stepId: "s", operationId: "y" }] }]), /workflow `w` has more than one step with the `stepId` `s`\. Give each step its own\./],
+    ]) unsupported(() => arazzoToSpec(bad), message);
+    const step = { stepId: "s", operationId: "x" };
+    assert.equal(arazzoToSpec(doc([{ workflowId: "a", steps: [step] }, { workflowId: "b", steps: [step] }])).spec.tests.length, 2);
+  });
+
+  it("builds a path URL from the operation's or the path's own server, else the description's", function () {
     const step = (operationId) => ({ stepId: operationId, operationId, parameters: [{ name: "id", in: "path", value: "7" }] });
     const op = (operationId, servers) => ({ get: { operationId, ...(servers ? { servers } : {}) } });
     const description = {
@@ -477,7 +497,6 @@ describe("Arazzo translator", function () {
     const { spec } = arazzoToSpec(doc([{ workflowId: "w", steps: [step("own"), step("item"), step("root")] }]), { descriptions: { shop: description } });
     const requests = spec.tests[0].steps.map((s) => s.httpRequest);
     assert.deepEqual(requests.map((r) => r.url), ["https://op.test/a/7", "https://path.test/b/7", "https://root.test/c/7"]);
-    assert.deepEqual(requests.map((r) => r.openApi.server), ["https://op.test/", "https://path.test", undefined]);
   });
 
   it("lets a regex criterion on `$statusCode` decide, within any status comparison", async function () {
@@ -652,6 +671,78 @@ describe("Arazzo input files (CLI)", function () {
       await detect(file("a", "red"));
       assert.deepEqual(await detect(file("b", "blue")), { ran: ["b"], invalid: [] });
       assert.equal(process.env[VAR], "blue");
+    });
+
+    // ADR 01297: a run's defaults are its own.
+    const waits = (p, ms = 1) => {
+      const d = JSON.parse(fs.readFileSync(p, "utf8"));
+      d.sourceDescriptions = [{ name: "shop", url: "./shop.json" }];
+      fs.writeFileSync(path.join(dir, "shop.json"), JSON.stringify({ servers: [{ url: `http://127.0.0.1:${slow.address().port}` }], paths: { "/x": { get: { operationId: "x", responses: { 200: { description: "" } } } } } }));
+      d.workflows[0].steps[0].parameters = [{ name: "v", in: "query", value: `$inputs.${VAR}` }];
+      fs.writeFileSync(p, JSON.stringify(d));
+      return p;
+    };
+    let slow;
+    let seen;
+    let onRequest;
+    before(async function () {
+      const http = await import("node:http");
+      slow = http.createServer(async (req, res) => {
+        seen.push(new URL(req.url, "http://x").searchParams.get("v"));
+        await onRequest?.();
+        res.setHeader("content-type", "application/json");
+        res.end("{}");
+      });
+      await new Promise((done) => slow.listen(0, "127.0.0.1", done));
+    });
+    after(() => slow.close());
+    beforeEach(() => ((seen = []), (onRequest = undefined)));
+    const run = async (input, more = {}) => (await import("../dist/core/index.js")).runTests({ input, logLevel: "silent", autoScreenshot: false, autoRecord: false, telemetry: { send: false }, ...more });
+
+    it("leaves process.env as it was once a run settles, however it does", async function () {
+      this.timeout(30000);
+      const good = waits(file("a", "red"));
+      await run([good]);
+      assert.deepEqual(seen, ["red"]);
+      assert.equal(process.env[VAR], undefined, "after a run");
+      await run([good], { dryRun: true });
+      assert.equal(process.env[VAR], undefined, "after a dry run");
+      await run([good], { testFilter: ["nothing-matches"] });
+      assert.equal(process.env[VAR], undefined, "after a run with no specs");
+      // The second file's default conflicts, so a strict run rejects after the first one applied.
+      await assert.rejects(run([good, file("b", "blue")]), /different default/);
+      assert.equal(process.env[VAR], undefined, "after a rejected run");
+      process.env[VAR] = "mine";
+      await run([good]);
+      assert.equal(process.env[VAR], "mine");
+    });
+
+    it("doesn't take an active run's default when another run or detection starts and ends", async function () {
+      this.timeout(30000);
+      const good = waits(file("a", "red"));
+      const plain = path.join(dir, "plain.spec.json");
+      fs.writeFileSync(plain, JSON.stringify({ tests: [{ steps: [{ wait: 1 }] }] }));
+      let during;
+      onRequest = async () => {
+        onRequest = undefined;
+        await detectTests({ config: { input: [plain], logLevel: "silent", fileTypes: [] } });
+        await run([plain]);
+        await run([good]);
+        during = process.env[VAR];
+      };
+      await run([good]);
+      assert.equal(during, "red");
+      assert.deepEqual(seen, ["red", "red"]);
+      assert.equal(process.env[VAR], undefined);
+    });
+
+    it("keeps a detection's defaults for a run given its resolved tests", async function () {
+      this.timeout(30000);
+      const { detectAndResolveTests, runTests } = await import("../dist/core/index.js");
+      const config = { input: [waits(file("a", "red"))], logLevel: "silent", autoScreenshot: false, autoRecord: false, telemetry: { send: false } };
+      const resolvedTests = await detectAndResolveTests({ config });
+      await runTests(config, { resolvedTests });
+      assert.deepEqual(seen, ["red"]);
     });
   });
 
