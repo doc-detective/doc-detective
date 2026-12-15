@@ -8,5 +8,5 @@ export { prepareStep, finishStep, PORTABLE_REGISTRY, portableActionOf } from "./
 export { replaceEnvs } from "./helpers.js";
 export { loadSpec, applyInputDefaults } from "./loadSpec.js";
 export type { LoadSpecOptions } from "./loadSpec.js";
-export { arazzoToSpec, arazzoNeedsDescriptions, isArazzo, ArazzoTranslationError } from "./arazzo.js";
+export { arazzoToSpec, isArazzo, ArazzoTranslationError } from "./arazzo.js";
 export type { ArazzoTranslation, ArazzoInput, ArazzoOutput } from "./arazzo.js";

@@ -97,9 +97,9 @@ A URL works with `--input` too. Chrome goes there first, and no `goTo` step is a
 npx doc-detective inspect --input orders.arazzo.yaml --test create-order
 ```
 
-An input's `default` applies when its variable isn't set. The saved spec reads the inputs from the environment too, but doesn't keep their defaults. Set the variables before you run it. For what each part of the document becomes, see [Run Arazzo workflows](/docs/test-code/generate-tests-from-openapi#run-arazzo-workflows).
+An input's `default` applies when its variable isn't set. The saved spec reads the inputs from the environment too, but doesn't keep their defaults. Set the variables before you run it. For what each part of the document becomes, see [Run Arazzo workflows](/docs/test-docs/generate-tests-from-openapi#run-arazzo-workflows).
 
-Saving writes a spec, and never changes the Arazzo document. Without `--output`, it writes `recording.spec.json`. If `--output` names the document itself, `inspect` exits with code 2. If the document uses something Doc Detective can't run, `inspect` exits with code 1 and lists each problem.
+Saving writes a spec, and never changes the Arazzo document. The spec's paths to OpenAPI descriptions resolve from the saved file's folder. When the config sets `relativePathBase` to `cwd`, they resolve from the working directory, as they do when you run the spec. Without `--output`, it writes `recording.spec.json`. If `--output` names the document itself, `inspect` exits with code 2. If the document uses something Doc Detective can't run, `inspect` exits with code 1 and lists each problem.
 
 ### Run and step through the test
 

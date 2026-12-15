@@ -9,6 +9,7 @@ import { toEditorErrors } from "../common/src/editor/model.js";
 import { nodeHost } from "../core/nodeHost.js";
 import { isArazzo, ArazzoTranslationError } from "../core/portable/arazzo.js";
 import { loadSpec, applyInputDefaults } from "../core/portable/loadSpec.js";
+import { runSettings } from "./openApi.js";
 
 export type SpecFormat = "json" | "yaml";
 
@@ -19,7 +20,10 @@ export interface OpenedSpec {
   path: string;
   /** The file is an Arazzo document, and `spec` its translation. */
   arazzo?: boolean;
-  /** An Arazzo document's spec: the folder its relative paths resolve from, which is the saved file's. */
+  /**
+   * An Arazzo document's spec: the folder its relative paths resolve from. That's the saved
+   * file's, or the working directory when the config sets `relativePathBase` to `cwd`.
+   */
   base?: string;
 }
 
@@ -55,13 +59,15 @@ export async function readSpecFile(file: string): Promise<OpenedSpec> {
   } catch {
     throw problem(`${opening}: it isn't valid ${format === "json" ? "JSON" : "YAML"}.`, 1);
   }
-  const base = path.dirname(abs);
   const arazzo = isArazzo(spec);
+  let base: string | undefined;
   let inputs: Awaited<ReturnType<typeof loadSpec>>["inputs"];
   try {
+    // As `run` resolves a document's paths, so translating reads the descriptions the steps do.
+    if (arazzo && (await runSettings()).relativePathBase === "cwd") base = process.cwd();
     ({ spec, inputs } = await loadSpec(spec, {
       host: nodeHost,
-      locate: (url) => (/^https?:\/\//i.test(url) ? url : path.resolve(base, url)),
+      locate: (url) => (/^https?:\/\//i.test(url) ? url : path.resolve(base ?? path.dirname(abs), url)),
     }));
   } catch (error: any) {
     const why =
@@ -77,7 +83,7 @@ export async function readSpecFile(file: string): Promise<OpenedSpec> {
     throw problem(`${opening}: it isn't a valid spec. ${why}`, 1);
   }
   applyInputDefaults(inputs, process.env);
-  return { spec, format, path: abs, ...(arazzo ? { arazzo } : {}) };
+  return { spec, format, path: abs, ...(arazzo ? { arazzo } : {}), ...(base ? { base } : {}) };
 }
 
 /** Whether saving to `output` replaces the opened file. Never for an Arazzo document: the spec would replace it. */
@@ -87,6 +93,7 @@ export const savesOver = (opened: OpenedSpec | undefined, output: string) =>
 /**
  * Readies an opened Arazzo document to save to `output` (ADR 01293): refuses the document
  * itself, and rewrites relative `descriptionPath`s to resolve from the saved file's folder.
+ * Ones that resolve from the working directory already do, wherever the file is.
  */
 export function saveArazzoTo(opened: OpenedSpec, output: string): void {
   const abs = path.resolve(output);
@@ -98,6 +105,7 @@ export function saveArazzoTo(opened: OpenedSpec, output: string): void {
   if (key(abs) === key(opened.path)) {
     throw problem(`Couldn't save to \`${opened.path}\`: it's the Arazzo document \`--input\` opened. Choose another file with \`--output\`.`, 2);
   }
+  if (opened.base) return;
   const folder = path.dirname(abs);
   const from = path.dirname(opened.path);
   for (const entry of opened.spec.openApi ?? []) {

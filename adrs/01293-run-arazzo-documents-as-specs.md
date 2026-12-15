@@ -52,9 +52,9 @@ It is pure and browser-safe, and returns `{ spec, inputs, outputs }`:
 | `workflow.inputs` (and `$ref` to `components.inputs`) | `$inputs.x` → `$x`. `inputs` lists name, description, default, and required for forms. |
 | `operationId`, `$sourceDescriptions.<name>.<id>` | `httpRequest.openApi: { name?, operationId }` |
 | `operationPath` | The `operationId` of the operation at the pointer, in the loaded description |
-| Parameters: `query`, `header`, `cookie`, `path`, reusable, workflow-level | `request.parameters`, `request.headers`, a `Cookie` header, and `url` built from the operation's path and first server |
+| Parameters: `query`, `header`, `cookie`, `path`, reusable, workflow-level | `request.parameters`, `request.headers`, a `Cookie` header, and `url` built from the operation's path and its nearest server: the operation's, the path's, or the description's first |
 | `requestBody` `payload`, `contentType`, `replacements` | `request.body`, a `Content-Type` header, pointer replacements applied |
-| `successCriteria` `$statusCode <op> N` | `statusCodes`, every code the comparisons allow |
+| `successCriteria` `$statusCode <op> N`, and `regex` on `$statusCode` | `statusCodes`, every code they all allow |
 | Other `simple` and `regex` criteria | Step `assertions` over `$$outputs.response.*` |
 | `step.outputs` (`$response.body#/x`, `$statusCode`, `$response.header.X`) | Step `variables` named `<workflow>_<step>_<output>` |
 | `$steps.s.outputs.o`, `$workflows.w.outputs.o` | `$<workflow>_s_o`, `$w_o` |
@@ -69,7 +69,10 @@ Anything else throws an `ArazzoTranslationError` that lists every problem. That 
 covers `jsonpath` and `xpath` criteria, and runtime expressions with no Doc Detective form (`$url`,
 `$method`, `$request.*`). An unknown `workflowId` and a `dependsOn` cycle are errors too. So are
 two names that normalize to one variable, and a replacement target that isn't an own key of the
-payload. A `$response.body` pointer segment must be word characters.
+payload, or a repeated `workflowId`. A `$response.body` pointer segment must be word characters.
+Text right after an embedded expression can't start with a letter, digit, `_`, or `$`: `{$inputs.id}x`
+would read as the variable `$idx`. A replacement target is a bare JSON pointer, so `%20` in it is
+literal.
 
 A literal path parameter value is URL-encoded into the path. A `$VAR` value is substituted as is.
 
@@ -86,7 +89,8 @@ applyInputDefaults(inputs, env): void
 
 - A document with no top-level `arazzo` key comes back as it is, with no inputs.
 - An Arazzo document loads the OpenAPI descriptions its translation needs through `host.openApi`,
-  then translates. A host without `openApi` gets an error that says so.
+  then translates. That's the descriptions the chosen workflow and its dependencies need, so another
+  workflow's unavailable description can't stop it. A host without `openApi` gets an error that says so.
 - `locate` turns a `sourceDescriptions` URL into what the host loads. When it returns an http(s) URL,
   the translated `descriptionPath` is that URL. A local path stays relative.
 - `loadSpec` doesn't check the result against `spec_v3`. Each host already validates the spec it runs,
@@ -94,16 +98,30 @@ applyInputDefaults(inputs, env): void
 - `applyInputDefaults` sets a variable only when `env` doesn't have it. Hosts call it once the spec is
   valid, so a rejected document can't set variables.
 
+**One default per input.** Workflows read their inputs from shared variables, so defaults aren't scoped
+to a workflow. Two workflows to be run that give one input different defaults are a translation error
+that names both. Choosing one workflow avoids it. Across the CLI's input files, the same conflict skips
+the later file as an invalid spec:
+
+```
+The input `color` has a different default in `/docs/a.arazzo.yaml`. Set the `color` variable to choose the value for both.
+```
+
+A value the caller set before the run always wins over the files' defaults. Detection starts by clearing
+the defaults an earlier run in the same process set, so they don't count as the caller's.
+
 **`runSpec`.** It takes an Arazzo document or a spec, and loads either through `loadSpec`. It accepts
 `locate` and `workflowId`, and applies input defaults to `host.env`.
 
 **CLI.** `detectTests` loads a qualifying file before it validates the spec. A file that can't
 translate, or whose translation isn't a valid spec, is skipped as an invalid spec. The error is its
-reason. A downloaded document's relative URLs resolve against its own URL.
+reason. A downloaded document's relative URLs resolve against its own URL. A local one's resolve as a
+spec's paths do: from the working directory when `relativePathBase` is `cwd`, else from the document's
+folder. Translation and execution read the same description.
 
 **Widget.** `<doc-detective-run src="x.arazzo.yaml" workflow="id">` loads the document before it draws
 the form. The workflow inputs become the form's fields, each `description` a hint and each `default`
-a value. URLs resolve against `src`. Without `workflow`, every workflow runs.
+a value. URLs resolve against where `src` ended, after any redirect. Without `workflow`, every workflow runs.
 
 **Inspector.** `doc-detective inspect --input` opens an Arazzo document as the spec it translates to.
 Each workflow is a test, so `--test` takes a `workflowId`. The inspector also resolves `openApi` steps
@@ -117,7 +135,9 @@ Saving never writes to the Arazzo document, because the translated spec would re
 | Another file | That file, which must not exist yet |
 | The Arazzo document | Usage error, exit 2 |
 
-A relative `descriptionPath` is rewritten to resolve from the saved file's folder.
+A relative `descriptionPath` is rewritten to resolve from the saved file's folder. When the config sets
+`relativePathBase` to `cwd`, it stays as written, because `run` resolves it from the working directory
+wherever the file is.
 
 ```
 $ npx doc-detective inspect --input orders.arazzo.yaml --test create-order
@@ -137,8 +157,9 @@ Couldn't open `/docs/nested.arazzo.yaml`: couldn't translate the Arazzo document
   inspector, the widget, and any later host.
 - Good: an unsupported construct is reported, by name, before anything runs.
 - Good: negative tests keep ADR 00092's behavior: `$statusCode == 404` passes on a 404.
-- Bad: values travel as environment variables, so two workflows that write the same output name
-  share a variable. The names carry the workflow ID to make that rare.
+- Good: output names carry the workflow and step IDs, so workflows `a` and `b` can both export `id`, as
+  `a_id` and `b_id`. Two outputs whose names still normalize to one variable are a translation error.
+- Bad: values travel as environment variables, so workflows share each input by name, default included.
 - Bad: a `goto` from a failed step still reports that step as FAIL, where Arazzo treats the failure
   as handled.
 - Neutral: the old `config.integrations.arazzo` and test-level fields stay gone.

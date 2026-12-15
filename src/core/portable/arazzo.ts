@@ -48,9 +48,23 @@ export function malformedLists(doc: any): string[] {
     list !== undefined && !(Array.isArray(list) && list.every((item) => item && typeof item === "object" && !Array.isArray(item)));
   const problems = ["sourceDescriptions", "workflows"].filter((key) => bad(doc[key])).map((key) => `\`${key}\` must be a list of objects.`);
   if (problems.length) return problems;
-  return (doc.workflows ?? []).flatMap((wf: any) =>
-    bad(wf.steps) ? [`workflow \`${wf.workflowId}\`'s \`steps\` must be a list of objects.`] : []
-  );
+  const workflows: any[] = doc.workflows ?? [];
+  const ids = workflows.map((wf) => wf.workflowId);
+  // The translator looks workflows up by ID, so a second one would replace the first.
+  const repeated = new Set(ids.filter((id, i) => ids.indexOf(id) !== i));
+  return [
+    ...[...repeated].map((id) => `more than one workflow has the \`workflowId\` \`${id}\`. Give each workflow its own.`),
+    ...workflows.flatMap((wf) => {
+      const where = `workflow \`${wf.workflowId}\``;
+      if (bad(wf.steps)) return [`${where}'s \`steps\` must be a list of objects.`];
+      return [
+        ...(bad(wf.parameters) ? [`${where}'s \`parameters\` must be a list of objects.`] : []),
+        ...(wf.steps ?? [])
+          .filter((step: any) => bad(step.parameters))
+          .map((step: any) => `${where} step \`${step.stepId}\`'s \`parameters\` must be a list of objects.`),
+      ];
+    }),
+  ];
 }
 
 /** A name usable as a Doc Detective variable: `^[A-Za-z0-9_]+$`. */
@@ -69,15 +83,35 @@ const OPS: Record<string, (a: number, b: number) => boolean> = {
   "<": (a, b) => a < b,
 };
 
-/** Whether translating needs the OpenAPI descriptions loaded: operationPath steps, or path parameters. */
-export function arazzoNeedsDescriptions(doc: any): boolean {
-  return (doc?.workflows ?? []).some((wf: any) =>
-    (wf?.steps ?? []).some(
-      (step: any) =>
-        step?.operationPath ||
-        [...(wf.parameters ?? []), ...(step.parameters ?? [])].some((p: any) => resolveRef(doc, p)?.in === "path")
-    )
-  );
+const SOURCE = /\$sourceDescriptions\.([^.]+)\./;
+
+/**
+ * The OpenAPI `sourceDescriptions` translation reads: for an `operationPath`, or
+ * to build a URL from path parameters. Only those of `workflowId` and what it
+ * depends on, when it's given. A step that names no source needs every one.
+ */
+export function neededSources(doc: any, workflowId?: string): any[] {
+  const sources: any[] = (doc?.sourceDescriptions ?? []).filter((s: any) => (s.type ?? "openapi") === "openapi");
+  const workflows: any[] = doc?.workflows ?? [];
+  const chosen = new Set<string>();
+  const add = (id: string) => {
+    if (chosen.has(id)) return;
+    chosen.add(id);
+    for (const dep of workflows.find((wf) => wf.workflowId === id)?.dependsOn ?? []) add(dep);
+  };
+  if (workflowId) add(workflowId);
+  const needed = new Set<any>();
+  for (const wf of workflows) {
+    if (workflowId && !chosen.has(wf.workflowId)) continue;
+    for (const step of wf.steps ?? []) {
+      const byPath = !step.operationId && step.operationPath;
+      const inPath = [...(wf.parameters ?? []), ...(step.parameters ?? [])].some((p: any) => resolveRef(doc, p)?.in === "path");
+      if (!byPath && !inPath) continue;
+      const name = String(step.operationId ?? step.operationPath ?? "").match(SOURCE)?.[1];
+      for (const source of sources) if (!name || source.name === name) needed.add(source);
+    }
+  }
+  return [...needed];
 }
 
 // `{ reference: "$components.parameters.x", value? }` and `{ $ref: "#/components/..." }`.
@@ -94,13 +128,18 @@ function resolveRef(doc: any, item: any): any {
 }
 
 const getPath = (obj: any, dotted: string) => dotted.split(".").reduce((o, k) => o?.[k], obj);
-const unescape = (key: string) => decodeURIComponent(key).replace(/~1/g, "/").replace(/~0/g, "~");
-const pointer = (obj: any, ptr: string) => ptr.split("/").slice(1).map(unescape).reduce((o, k) => o?.[k], obj);
+const unescape = (key: string) => key.replace(/~1/g, "/").replace(/~0/g, "~");
+// A pointer in a URI fragment (`#/a%20b`) is percent-encoded too; a bare one isn't.
+const pointer = (obj: any, ptr: string) => ptr.split("/").slice(1).map((key) => unescape(decodeURIComponent(key))).reduce((o, k) => o?.[k], obj);
+// `$VAR` before one of these characters would read as a longer name, or as no variable.
+const RUNS_ON = /^[A-Za-z0-9_$]/;
 
 export function arazzoToSpec(
   doc: any,
   options: { workflowId?: string; descriptions?: Record<string, any> } = {}
 ): ArazzoTranslation {
+  const malformed = malformedLists(doc ?? {});
+  if (malformed.length) throw new ArazzoTranslationError(malformed);
   const problems: string[] = [];
   const workflows: any[] = doc?.workflows ?? [];
   const byId = new Map(workflows.map((wf) => [wf.workflowId, wf]));
@@ -134,6 +173,8 @@ export function arazzoToSpec(
   else for (const wf of workflows) visit(wf.workflowId);
 
   const inputs: ArazzoInput[] = [];
+  // Each input with a default, and the first workflow that gives it one.
+  const defaultFrom = new Map<string, string>();
   const outputs: ArazzoOutput[] = [];
   // Each variable name, and the Arazzo name it came from: two names that
   // normalize to one variable would share its value.
@@ -181,14 +222,31 @@ export function arazzoToSpec(
     const value = (v: any, at: string): any => {
       if (typeof v === "string") {
         if (/^\$[a-zA-Z]/.test(v) && v.match(TOKEN)?.[0] === v) return token(v, "value", at);
-        return v.replace(/\{(\$[^}]+)\}/g, (_x, expr) => token(expr, "value", at));
+        return v.replace(/\{(\$[^}]+)\}/g, (x, expr, offset) => {
+          if (RUNS_ON.test(v.slice(offset + x.length).replace(/^\{(?=\$)/, "")))
+            problems.push(`${at}: nothing separates \`${x}\` from the text after it in \`${v}\`. Put a character other than a letter, digit, \`_\`, or \`$\` between them.`);
+          return token(expr, "value", at);
+        });
       }
       if (Array.isArray(v)) return v.map((item) => value(item, at));
       if (v && typeof v === "object") return Object.fromEntries(Object.entries(v).map(([k, item]) => [k, value(item, at)]));
       return v;
     };
     const condition = (text: string, at: string) => String(text).replace(TOKEN, (expr) => token(expr, "condition", at));
+    // A condition's `matches` reads strings, and a status code is a number, so
+    // the codes a regex on `$statusCode` allows are picked here.
+    const isStatusRegex = (c: any) => (c?.type?.type ?? c?.type) === "regex" && c.context === "$statusCode";
+    const codesMatching = (c: any, at: string): number[] => {
+      try {
+        const pattern = new RegExp(String(c.condition));
+        return STATUS_CODES.filter((code) => pattern.test(String(code)));
+      } catch {
+        problems.push(`${at}: the \`regex\` criterion \`${c.condition}\` isn't a valid regular expression.`);
+        return [];
+      }
+    };
     const criterion = (c: any, at: string): string | undefined => {
+      if (isStatusRegex(c)) return `$$outputs.response.statusCode oneOf ${JSON.stringify(codesMatching(c, at))}`;
       const type = typeof c?.type === "object" ? c.type.type : c?.type ?? "simple";
       // Escape each unescaped `/`, which would otherwise end the regex literal.
       if (type === "regex")
@@ -204,7 +262,13 @@ export function arazzoToSpec(
       const input: ArazzoInput = { name: claim(varName(name), name, "input"), required: (schema.required ?? []).includes(name), workflowId: wfId };
       if (p?.description) input.description = p.description;
       if (p?.default !== undefined) input.default = p.default;
-      if (!inputs.some((i) => i.name === input.name)) inputs.push(input);
+      if (input.default !== undefined && !defaultFrom.has(input.name)) defaultFrom.set(input.name, wfId);
+      const same = inputs.find((i) => i.name === input.name);
+      if (!same) inputs.push(input);
+      else if (same.default === undefined) same.default = input.default;
+      // Both workflows read one variable, so they can't each have a default.
+      else if (input.default !== undefined && String(input.default) !== String(same.default))
+        problems.push(`workflows \`${defaultFrom.get(input.name)}\` and \`${wfId}\` give the input \`${name}\` different defaults. Give both the same one.`);
     }
 
     // onSuccess / onFailure → onPass / onFail routing.
@@ -236,7 +300,7 @@ export function arazzoToSpec(
       step.httpRequest = http;
 
       // The operation: operationId (maybe source-qualified) or operationPath.
-      let operation: { name?: string; operationId: string } | undefined;
+      let operation: { name?: string; operationId: string; server?: string } | undefined;
       if (s.workflowId) problems.push(`${at}: steps that run another workflow (\`workflowId\` \`${s.workflowId}\`) aren't supported.`);
       else if (s.operationId) {
         const m = String(s.operationId).match(/^\$sourceDescriptions\.([^.]+)\.(.+)$/);
@@ -271,10 +335,19 @@ export function arazzoToSpec(
         const found = operation && findOperation(options.descriptions, operation);
         if (!found) problems.push(`${at}: path parameters need the OpenAPI description loaded to build the URL.`);
         else {
-          const server = String(found.description.servers?.[0]?.url ?? "").replace(/\/$/, "");
+          // The nearest `servers` wins: the operation's, the path's, then the description's.
+          const own = found.item[found.method].servers?.[0]?.url ?? found.item.servers?.[0]?.url;
+          if (own) operation!.server = own;
+          const server = String(own ?? found.description.servers?.[0]?.url ?? "").replace(/\/$/, "");
           // A literal value is encoded; a `$VAR` is substituted at run time, as is.
           const segment = (v: any) => (typeof v === "string" && /\$[A-Za-z_]/.test(v) ? v : encodeURIComponent(String(v)));
-          http.url = server + found.path.replace(/\{([^}]+)\}/g, (x: string, name: string) => (Object.hasOwn(pathValues, name) ? segment(pathValues[name]) : x));
+          http.url = server + found.path.replace(/\{([^}]+)\}/g, (x: string, name: string, offset: number) => {
+            if (!Object.hasOwn(pathValues, name)) return x;
+            const text = segment(pathValues[name]);
+            if (/\$\w+$/.test(text) && /^[\w${]/.test(found.path.slice(offset + x.length)))
+              problems.push(`${at}: nothing separates the path parameter \`${x}\` from what follows it in \`${found.path}\`, so its value can't come from a variable.`);
+            return text;
+          });
         }
       }
 
@@ -288,7 +361,7 @@ export function arazzoToSpec(
           const parent = unsafe
             ? undefined
             : keys.slice(0, -1).reduce((o: any, k) => (o && typeof o === "object" && Object.hasOwn(o, k) ? o[k] : undefined), body);
-          if (!parent || typeof parent !== "object") problems.push(`${at}: replacement target \`${r.target}\` isn't in the payload.`);
+          if (!parent || typeof parent !== "object" || !Object.hasOwn(parent, keys[keys.length - 1] ?? "")) problems.push(`${at}: replacement target \`${r.target}\` isn't in the payload.`);
           else parent[keys[keys.length - 1]!] = value(r.value, at);
         }
         if (body !== undefined) request.body = body;
@@ -296,13 +369,16 @@ export function arazzoToSpec(
       }
       if (Object.keys(request).length) http.request = request;
 
-      // successCriteria: `$statusCode <op> N` narrows statusCodes; the rest are assertions.
+      // successCriteria: a comparison or regex on `$statusCode` narrows statusCodes; the rest are assertions.
       let codes: number[] | undefined;
       const assertions: string[] = [];
       for (const c of s.successCriteria ?? []) {
         const m = (c?.type ?? "simple") === "simple" && String(c.condition).trim().match(/^\$statusCode\s*(==|!=|>=|<=|>|<)\s*(\d{3})$/);
         if (m) codes = (codes ?? STATUS_CODES).filter((code) => OPS[m[1]!]!(code, Number(m[2])));
-        else {
+        else if (isStatusRegex(c)) {
+          const matching = codesMatching(c, at);
+          codes = (codes ?? STATUS_CODES).filter((code) => matching.includes(code));
+        } else {
           const text = criterion(c, at);
           if (text === undefined) continue;
           assertions.push(text);
@@ -369,7 +445,7 @@ function findOperation(descriptions: Record<string, any> | undefined, op: { name
     if (op.name && op.name !== name) continue;
     for (const [path, item] of Object.entries<any>(description?.paths ?? {})) {
       for (const method of Object.keys(item ?? {})) {
-        if (item[method]?.operationId === op.operationId) return { description, path, method };
+        if (item[method]?.operationId === op.operationId) return { description, path, item, method };
       }
     }
   }

@@ -19,6 +19,7 @@ import {
   runConcurrent,
   summarizeSchemaErrors,
   shortJson,
+  redactUrlForOutput,
   specFileDigest,
   isGlobPattern,
   toGlob,
@@ -30,7 +31,8 @@ import { diag } from "../cliOutput.js";
 import { loadHerettoContent, createApiClient, createRestApiClient, findScenario, getResourceDependencies, DEFAULT_SCENARIO_NAME } from "./integrations/heretto.js";
 import { requireYaml } from "./lazyYaml.js";
 import { isArazzo } from "./portable/arazzo.js";
-import { loadSpec, applyInputDefaults } from "./portable/loadSpec.js";
+import { loadSpec } from "./portable/loadSpec.js";
+import type { ArazzoInput } from "./portable/arazzo.js";
 import { nodeHost } from "./nodeHost.js";
 import { expandIncludes, remapLocations, realpath } from "./includes.js";
 import { expandIncludeSteps, stepLocations, testKey } from "./includeSteps.js";
@@ -82,6 +84,7 @@ function substituteFilePath(value: any, file: string, platform: string = process
  * @returns {Promise<Array>} Array of test specifications
  */
 async function detectTests({ config }: { config: any }) {
+  clearInputDefaults();
   const files = await qualifyFiles({ config });
   log(config, "debug", `FILES:`);
   log(config, "debug", files);
@@ -202,21 +205,53 @@ function skipInvalidSpec(config: any, file: string, message: string, validation:
   if (!config._strictSpecs) log(config, "warning", `${message}\n${summary}`);
 }
 
+// Arazzo input defaults this process put in process.env, by variable. Detection
+// clears them when it starts, so one run's defaults aren't the next run's values.
+// ponytail: process-wide, like process.env; runs that overlap share their defaults.
+const appliedDefaults = new Map<string, { value: string; source: string }>();
+// Windows reads environment variables in any case.
+const envKey = (name: string) => (process.platform === "win32" ? name.toUpperCase() : name);
+
+function clearInputDefaults() {
+  for (const [name, { value }] of appliedDefaults) if (process.env[name] === value) delete process.env[name];
+  appliedDefaults.clear();
+}
+
+// Sets each input's default, unless the variable has a value. A file's default
+// can't stand in for another file's, so two that differ throw, before any is set.
+function applyRunDefaults(inputs: ArazzoInput[], source: string) {
+  const withDefault = inputs.filter((input) => input.default !== undefined);
+  for (const { name, default: value } of withDefault) {
+    const applied = appliedDefaults.get(envKey(name));
+    if (applied && applied.value !== String(value)) {
+      throw new Error(`The input \`${name}\` has a different default in \`${applied.source}\`. Set the \`${name}\` variable to choose the value for both.`);
+    }
+  }
+  for (const { name, default: value } of withDefault) {
+    if (process.env[name] !== undefined) continue;
+    process.env[name] = String(value);
+    appliedDefaults.set(envKey(name), { value: String(value), source });
+  }
+}
+
 // An Arazzo document (top-level `arazzo` key) runs as the spec it translates
 // to (ADR 01293). Returns null, noted as an invalid spec, when it can't
 // translate.
 async function arazzoFileToSpec(config: any, source: string, doc: any): Promise<any> {
   try {
-    // A downloaded document's relative URLs resolve against where it came from.
+    // A downloaded document's relative URLs resolve against where it came from,
+    // and a local one's as a spec's paths do (resolvePaths), so translation reads
+    // the description the run reads.
     const remote = config._remoteUrls?.get(path.resolve(source));
     const locate = (url: string) =>
-      /^https?:\/\//i.test(url) ? url : remote ? new URL(url, remote).href : path.resolve(path.dirname(source), url);
+      /^https?:\/\//i.test(url) ? url : remote ? new URL(url, remote).href : path.resolve(config.relativePathBase === "cwd" ? "." : path.dirname(source), url);
     const { spec, inputs } = await loadSpec(doc, { host: nodeHost, locate });
+    for (const entry of spec.openApi ?? []) entry.descriptionPath = locate(entry.descriptionPath);
     // Defaults apply only once the translated spec is valid, so a rejected
     // file can't set variables for the files after it.
     const validation = validate({ schemaKey: "spec_v3", object: spec, addDefaults: false, structuredErrors: true });
     if (!validation.valid) throw new Error(summarizeSchemaErrors(validation.errorObjects, spec));
-    applyInputDefaults(inputs, process.env);
+    applyRunDefaults(inputs, remote ? redactUrlForOutput(String(remote)) : path.resolve(source));
     return spec;
   } catch (error: any) {
     noteInvalidSpec(config, source, error.message);

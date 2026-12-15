@@ -311,12 +311,17 @@ describe("inspect engine", function () {
       // A step's own relative path resolves from the spec's folder too.
       await engine.run({ httpRequest: { openApi: { operationId: "getUser", descriptionPath: "./spec.json" } } }, 0);
       assert.equal(calls.runStep.at(-1).step.httpRequest.openApi.descriptionPath, path.join(dir, "spec.json"));
+      // A variable can hold an absolute path, so it's read before the path resolves.
+      process.env.ENGINE_OPENAPI_PATH = path.join(dir, "test.json");
+      await engine.run({ httpRequest: { openApi: { operationId: "getUser", descriptionPath: "$ENGINE_OPENAPI_PATH" } } }, 0);
+      assert.equal(calls.runStep.at(-1).step.httpRequest.openApi.descriptionPath, path.join(dir, "test.json"));
       assert.equal(spec.openApi[0].descriptionPath, "./spec.json", "the opened spec is unchanged");
       // With no opened spec, the config's definitions still resolve.
       const blank = await createEngine({ headless: true }, deps);
       await blank.run(step, 0);
       assert.deepEqual([...new Set(names())], ["config"]);
     } finally {
+      delete process.env.ENGINE_OPENAPI_PATH;
       if (previous === undefined) delete process.env.DOC_DETECTIVE_CONFIG;
       else process.env.DOC_DETECTIVE_CONFIG = previous;
       fs.rmSync(dir, { recursive: true, force: true });

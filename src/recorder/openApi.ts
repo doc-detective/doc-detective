@@ -3,6 +3,12 @@
 import path from "node:path";
 import type { OpenedSpec } from "./specFile.js";
 
+/** The config `run` would use, which says where relative paths resolve from. */
+export async function runSettings(): Promise<any> {
+  const { discoverConfigPath, setConfig } = await import("../utils.js");
+  return setConfig({ configPath: discoverConfigPath(), args: {}, readCredentials: false });
+}
+
 export type StepOpenApi = (step: any, test?: number | null) => Promise<{ step: any; openApiDefinitions?: any[] }>;
 
 /**
@@ -17,18 +23,20 @@ export function stepOpenApi(opened?: OpenedSpec): StepOpenApi {
   return async (step, test) => {
     const openApi = step?.httpRequest?.openApi;
     if (!openApi) return { step };
-    const [{ discoverConfigPath, setConfig }, { openApiDefinitionsFor }, { nodeHost }] = await Promise.all([
-      import("../utils.js"),
+    const [{ openApiDefinitionsFor }, { nodeHost }, { replaceEnvs }] = await Promise.all([
       import("../core/portable/openapiDefinitions.js"),
       import("../core/nodeHost.js"),
+      import("../core/portable/helpers.js"),
     ]);
-    const config = await (settings ??= setConfig({ configPath: discoverConfigPath(), args: {}, readCredentials: false }));
+    const config = await (settings ??= runSettings());
     // As `run` resolves them: from the spec's folder, unless the config says `relativePathBase: "cwd"`.
     const base = opened?.base ?? (opened && config.relativePathBase !== "cwd" ? path.dirname(opened.path) : process.cwd());
-    const locate = (entry: any) =>
-      entry?.descriptionPath && !/^https?:\/\//i.test(entry.descriptionPath)
-        ? { ...entry, descriptionPath: path.resolve(base, entry.descriptionPath) }
-        : entry;
+    // Variables first: one can hold a URL or an absolute path.
+    const locate = (entry: any) => {
+      if (!entry?.descriptionPath) return entry;
+      const at = String(replaceEnvs(entry.descriptionPath));
+      return { ...entry, descriptionPath: /^https?:\/\//i.test(at) ? at : path.resolve(base, at) };
+    };
     const found = await openApiDefinitionsFor({
       config,
       spec: { openApi: opened?.spec.openApi?.map(locate) },

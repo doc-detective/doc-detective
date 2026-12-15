@@ -2,7 +2,7 @@
 // back as the spec it translates to, and anything else as it is. It doesn't
 // check the spec, and mustn't import the validators: the widget loads this
 // with the page, and the validators on the first run.
-import { arazzoToSpec, arazzoNeedsDescriptions, isArazzo, malformedLists, unknownWorkflow, ArazzoTranslationError, type ArazzoInput } from "./arazzo.js";
+import { arazzoToSpec, neededSources, isArazzo, malformedLists, unknownWorkflow, ArazzoTranslationError, type ArazzoInput } from "./arazzo.js";
 import type { Host } from "./host.js";
 
 export interface LoadSpecOptions {
@@ -25,14 +25,13 @@ export async function loadSpec(
     throw new ArazzoTranslationError([unknownWorkflow(workflowId)]);
   }
   let descriptions: Record<string, any> | undefined;
-  if (arazzoNeedsDescriptions(doc)) {
+  const sources = neededSources(doc, workflowId);
+  if (sources.length) {
     if (!host.openApi) {
       throw new Error(`Couldn't load the OpenAPI descriptions the Arazzo document needs: the ${host.name} host can't read them.`);
     }
     descriptions = {};
-    for (const source of doc.sourceDescriptions ?? []) {
-      if ((source.type ?? "openapi") === "openapi") descriptions[source.name] = await host.openApi.loadDescription(locate(source.url));
-    }
+    for (const source of sources) descriptions[source.name] = await host.openApi.loadDescription(locate(source.url));
   }
   const { spec, inputs } = arazzoToSpec(doc, { workflowId, descriptions });
   for (const entry of spec.openApi ?? []) {

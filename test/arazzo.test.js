@@ -5,7 +5,7 @@ import path from "node:path";
 import fs from "node:fs";
 import os from "node:os";
 import { fileURLToPath } from "node:url";
-import { arazzoToSpec, isArazzo, arazzoNeedsDescriptions, ArazzoTranslationError, unknownWorkflow } from "../dist/core/portable/arazzo.js";
+import { arazzoToSpec, isArazzo, neededSources, ArazzoTranslationError, unknownWorkflow } from "../dist/core/portable/arazzo.js";
 import { validate } from "../dist/common/src/validate.js";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -153,7 +153,7 @@ describe("Arazzo translator", function () {
     const arazzo = doc([
       { workflowId: "w", steps: [{ stepId: "s", operationId: "getUser", parameters: [{ name: "id", in: "path", value: "$inputs.id" }] }] },
     ]);
-    assert.equal(arazzoNeedsDescriptions(arazzo), true);
+    assert.deepEqual(neededSources(arazzo).map((s) => s.name), ["shop"]);
     unsupported(() => arazzoToSpec(arazzo), /path parameter/);
     const { spec } = arazzoToSpec(arazzo, { descriptions: { shop: description } });
     assert.deepEqual(spec.tests[0].steps[0].httpRequest, {
@@ -165,7 +165,7 @@ describe("Arazzo translator", function () {
   it("maps operationPath to the operation's operationId", function () {
     const description = { paths: { "/users/{id}": { get: { operationId: "getUser" } } } };
     const arazzo = doc([{ workflowId: "w", steps: [{ stepId: "s", operationPath: "{$sourceDescriptions.shop.url}#/paths/~1users~1{id}/get" }] }]);
-    assert.equal(arazzoNeedsDescriptions(arazzo), true);
+    assert.deepEqual(neededSources(arazzo).map((s) => s.name), ["shop"]);
     const { spec } = arazzoToSpec(arazzo, { descriptions: { shop: description } });
     assert.deepEqual(spec.tests[0].steps[0].httpRequest.openApi, { name: "shop", operationId: "getUser" });
   });
@@ -443,6 +443,78 @@ describe("Arazzo translator", function () {
     assert.equal(arazzoToSpec(arazzo, { descriptions: { shop: description } }).spec.tests[0].steps[0].httpRequest.url, "http://x/api/users/a%2Fb%3Fx%3Dy");
   });
 
+  it("refuses two workflows with one `workflowId`", function () {
+    const workflow = { workflowId: "w", steps: [{ stepId: "s", operationId: "x" }] };
+    unsupported(() => arazzoToSpec(doc([workflow, structuredClone(workflow)])), /more than one workflow has the `workflowId` `w`/);
+  });
+
+  it("names a `parameters` that isn't a list of objects", function () {
+    const step = { stepId: "s", operationId: "x" };
+    unsupported(() => arazzoToSpec(doc([{ workflowId: "w", steps: [{ ...step, parameters: { name: "q" } }] }])), /workflow `w` step `s`'s `parameters` must be a list of objects\./);
+    unsupported(() => arazzoToSpec(doc([{ workflowId: "w", parameters: 3, steps: [step] }])), /workflow `w`'s `parameters` must be a list of objects\./);
+  });
+
+  it("refuses two workflows that give one input different defaults, unless only one runs", function () {
+    const wf = (workflowId, color) => ({ workflowId, inputs: { type: "object", properties: { color } }, steps: [{ stepId: "s", operationId: "x" }] });
+    const both = doc([wf("plain", {}), wf("a", { default: "red" }), wf("b", { default: "blue" })]);
+    unsupported(() => arazzoToSpec(both), /workflows `a` and `b` give the input `color` different defaults/);
+    assert.equal(arazzoToSpec(both, { workflowId: "b" }).inputs[0].default, "blue");
+    const same = arazzoToSpec(doc([wf("plain", {}), wf("a", { default: 5 }), wf("b", { default: "5" })]));
+    assert.deepEqual(same.inputs.map((i) => i.default), [5]);
+  });
+
+  it("builds a path URL from the operation's or the path's own server, and passes it to the lookup", function () {
+    const step = (operationId) => ({ stepId: operationId, operationId, parameters: [{ name: "id", in: "path", value: "7" }] });
+    const op = (operationId, servers) => ({ get: { operationId, ...(servers ? { servers } : {}) } });
+    const description = {
+      servers: [{ url: "https://root.test" }],
+      paths: {
+        "/a/{id}": op("own", [{ url: "https://op.test/" }]),
+        "/b/{id}": { ...op("item"), servers: [{ url: "https://path.test" }] },
+        "/c/{id}": op("root"),
+      },
+    };
+    const { spec } = arazzoToSpec(doc([{ workflowId: "w", steps: [step("own"), step("item"), step("root")] }]), { descriptions: { shop: description } });
+    const requests = spec.tests[0].steps.map((s) => s.httpRequest);
+    assert.deepEqual(requests.map((r) => r.url), ["https://op.test/a/7", "https://path.test/b/7", "https://root.test/c/7"]);
+    assert.deepEqual(requests.map((r) => r.openApi.server), ["https://op.test/", "https://path.test", undefined]);
+  });
+
+  it("lets a regex criterion on `$statusCode` decide, within any status comparison", async function () {
+    const translate = (...successCriteria) => arazzoToSpec(doc([{ workflowId: "w", steps: [{ stepId: "s", operationId: "x", successCriteria }] }])).spec.tests[0].steps[0];
+    const regex = { context: "$statusCode", condition: "^404$", type: "regex" };
+    assert.deepEqual(translate(regex).httpRequest.statusCodes, [404]);
+    const success = { context: "$statusCode", condition: "^20", type: "regex" };
+    const below = { condition: "$statusCode < 202" };
+    for (const order of [[success, below], [below, success]]) assert.deepEqual(translate(...order).httpRequest.statusCodes, [200, 201]);
+    assert.equal(translate(regex).assertions, undefined);
+    // In an action's criteria too, where it becomes a condition.
+    const { evaluateAssertion } = await import("../dist/core/expressions.js");
+    const routed = doc([{ workflowId: "w", steps: [{ stepId: "s", operationId: "x", onFailure: [{ name: "end", type: "end", criteria: [{ ...regex, condition: "^4" }] }] }] }]);
+    const [condition] = arazzoToSpec(routed).spec.tests[0].steps[0].onFail[0].if;
+    for (const [statusCode, met] of [[404, true], [500, false]]) assert.equal(await evaluateAssertion(condition, { outputs: { response: { statusCode } } }), met);
+    unsupported(() => translate({ ...regex, condition: "(" }), /the `regex` criterion `\(` isn't a valid regular expression/);
+  });
+
+  it("reads a replacement target as a bare JSON pointer to a key that's there", function () {
+    const body = (payload, target) =>
+      arazzoToSpec(doc([{ workflowId: "w", steps: [{ stepId: "s", operationId: "x", requestBody: { payload, replacements: [{ target, value: "new" }] } }] }])).spec.tests[0].steps[0].httpRequest.request.body;
+    assert.deepEqual(body({ "a%20b": 1, "a b": 2 }, "/a%20b"), { "a%20b": "new", "a b": 2 });
+    assert.deepEqual(body({ "50%": 1 }, "/50%"), { "50%": "new" });
+    assert.deepEqual(body({ item: { id: 1 } }, "/item/id"), { item: { id: "new" } });
+    unsupported(() => body({ item: { id: 1 } }, "/item/idd"), /replacement target `\/item\/idd` isn't in the payload/);
+  });
+
+  it("refuses an embedded expression whose variable would run into the text after it", function () {
+    const url = { servers: [{ url: "https://api.test" }], paths: { "/u/{id}x": { get: { operationId: "joined" } } } };
+    const q = (value) => arazzoToSpec(doc([{ workflowId: "w", steps: [{ stepId: "s", operationId: "x", parameters: [{ name: "q", in: "query", value }] }] }])).spec.tests[0].steps[0].httpRequest.request.parameters.q;
+    assert.equal(q("pre-{$inputs.id}-post"), "pre-$id-post");
+    unsupported(() => q("prefix-{$inputs.id}suffix"), /nothing separates `\{\$inputs\.id\}` from the text after it/);
+    unsupported(() => q("{$inputs.a}{$inputs.b}"), /nothing separates `\{\$inputs\.a\}`/);
+    const joined = doc([{ workflowId: "w", steps: [{ stepId: "s", operationId: "joined", parameters: [{ name: "id", in: "path", value: "$inputs.id" }] }] }]);
+    unsupported(() => arazzoToSpec(joined, { descriptions: { shop: url } }), /nothing separates the path parameter `\{id\}`/);
+  });
+
   it("marks a document with dependsOn as routed, so the CLI runs its workflows in order", function () {
     const workflows = [
       { workflowId: "login", steps: [{ stepId: "auth", operationId: "auth" }] },
@@ -499,7 +571,8 @@ describe("Arazzo input files (CLI)", function () {
     const dir = path.join(root, "test", "core-artifacts", "http");
     const server = http.createServer((req, res) => {
       const file = path.join(dir, path.basename(req.url));
-      if (!fs.existsSync(file)) return res.writeHead(404).end();
+      // Only where the document is, so a wrong base can't find the description.
+      if (!req.url.startsWith("/flows/") || !fs.existsSync(file)) return res.writeHead(404).end();
       res.writeHead(200).end(fs.readFileSync(file));
     });
     await new Promise((done) => server.listen(0, "127.0.0.1", done));
@@ -516,6 +589,8 @@ describe("Arazzo input files (CLI)", function () {
 
   it("sets no input defaults from a translated file that isn't a valid spec", async function () {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "dd-arazzo-"));
+    const previous = process.env.ARAZZO_STAGED_DEFAULT;
+    delete process.env.ARAZZO_STAGED_DEFAULT;
     try {
       const file = path.join(dir, "invalid.arazzo.json");
       const inputs = { type: "object", properties: { ARAZZO_STAGED_DEFAULT: { type: "string", default: "leaked" } } };
@@ -525,7 +600,80 @@ describe("Arazzo input files (CLI)", function () {
       assert.equal(specs.length, 0);
       assert.equal(process.env.ARAZZO_STAGED_DEFAULT, undefined);
     } finally {
-      delete process.env.ARAZZO_STAGED_DEFAULT;
+      if (previous === undefined) delete process.env.ARAZZO_STAGED_DEFAULT;
+      else process.env.ARAZZO_STAGED_DEFAULT = previous;
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  describe("input defaults across files", function () {
+    const VAR = "ARAZZO_SHARED_DEFAULT";
+    let dir;
+    let previous;
+    beforeEach(function () {
+      previous = process.env[VAR];
+      delete process.env[VAR];
+      dir = fs.mkdtempSync(path.join(os.tmpdir(), "dd-arazzo-"));
+    });
+    afterEach(function () {
+      if (previous === undefined) delete process.env[VAR];
+      else process.env[VAR] = previous;
+      fs.rmSync(dir, { recursive: true, force: true });
+    });
+    const file = (name, value) => {
+      const p = path.join(dir, `${name}.arazzo.json`);
+      const inputs = { type: "object", properties: { [VAR]: { type: "string", default: value } } };
+      fs.writeFileSync(p, JSON.stringify(doc([{ workflowId: name, inputs, steps: [{ stepId: "s", operationId: "x" }] }])));
+      return p;
+    };
+    const detect = async (...input) => {
+      const config = { input, logLevel: "silent", fileTypes: [] };
+      const specs = await detectTests({ config });
+      return { ran: specs.map((s) => s.tests[0].testId), invalid: config._invalidSpecs ?? [] };
+    };
+
+    it("skips a file whose default differs from one this run applied, and says to set the variable", async function () {
+      const [a, b, c] = [file("a", "red"), file("b", "blue"), file("c", "red")];
+      const { ran, invalid } = await detect(a, b, c);
+      assert.deepEqual(ran, ["a", "c"]);
+      assert.equal(invalid.length, 1);
+      assert.equal(invalid[0].path, b);
+      assert.equal(invalid[0].reason, `The input \`${VAR}\` has a different default in \`${a}\`. Set the \`${VAR}\` variable to choose the value for both.`);
+      assert.equal(process.env[VAR], "red");
+    });
+
+    it("lets a value the caller set win, with no error", async function () {
+      process.env[VAR] = "mine";
+      assert.deepEqual(await detect(file("a", "red"), file("b", "blue")), { ran: ["a", "b"], invalid: [] });
+      assert.equal(process.env[VAR], "mine");
+    });
+
+    it("doesn't take an earlier run's default for the caller's value", async function () {
+      await detect(file("a", "red"));
+      assert.deepEqual(await detect(file("b", "blue")), { ran: ["b"], invalid: [] });
+      assert.equal(process.env[VAR], "blue");
+    });
+  });
+
+  it("translates with the description the run reads: from the working directory under `relativePathBase: \"cwd\"`, else from the file's folder", async function () {
+    const description = (server) => JSON.stringify({ openapi: "3.0.3", servers: [{ url: server }], paths: { "/users/{id}": { get: { operationId: "getUser", responses: { 200: { description: "ok" } } } } } });
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "dd-arazzo-"));
+    const cwd = process.cwd();
+    try {
+      const file = path.join(dir, "flows", "a.arazzo.json");
+      fs.mkdirSync(path.dirname(file));
+      fs.writeFileSync(file, JSON.stringify(doc([{ workflowId: "w", steps: [{ stepId: "s", operationId: "getUser", parameters: [{ name: "id", in: "path", value: "1" }] }] }])));
+      fs.writeFileSync(path.join(dir, "shop.openapi.json"), description("https://cwd.test"));
+      fs.writeFileSync(path.join(dir, "flows", "shop.openapi.json"), description("https://file.test"));
+      process.chdir(dir);
+      for (const [relativePathBase, server, at] of [["cwd", "https://cwd.test", dir], ["file", "https://file.test", path.dirname(file)]]) {
+        const config = { input: [file], logLevel: "silent", fileTypes: [], relativePathBase };
+        const [spec] = await detectTests({ config });
+        assert.equal(spec?.tests[0].steps[0].httpRequest.url, `${server}/users/1`, JSON.stringify(config._invalidSpecs));
+        assert.equal(fs.realpathSync(spec.openApi[0].descriptionPath), fs.realpathSync(path.join(at, "shop.openapi.json")));
+      }
+    } finally {
+      process.chdir(cwd);
       fs.rmSync(dir, { recursive: true, force: true });
     }
   });

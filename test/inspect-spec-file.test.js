@@ -162,6 +162,31 @@ describe("inspect spec files", function () {
       assert.equal(savesOver(await readSpecFile(plain), plain), true);
     });
 
+    it("resolves from the working directory under `relativePathBase: \"cwd\"`, and saves the paths as written", async function () {
+      const { saveArazzoTo } = await import("../dist/recorder/specFile.js");
+      const cwd = process.cwd();
+      const previous = process.env.DOC_DETECTIVE_CONFIG;
+      const doc = arazzo();
+      doc.sourceDescriptions[0].url = "./cwd.json";
+      const input = open(doc);
+      file("cwd.json", "{}"); // Beside the document, and not the one to read.
+      fs.mkdirSync(path.join(dir, "work"));
+      fs.copyFileSync(path.join(dir, "api", "openapi.json"), path.join(dir, "work", "cwd.json"));
+      try {
+        process.env.DOC_DETECTIVE_CONFIG = JSON.stringify({ relativePathBase: "cwd" });
+        process.chdir(path.join(dir, "work"));
+        const opened = await readSpecFile(input);
+        assert.equal(opened.spec.tests[0].steps[0].httpRequest.url, `https://api.test/users/$${VAR}`);
+        saveArazzoTo(opened, path.join(dir, "out", "a.spec.json"));
+        assert.equal(opened.spec.openApi[0].descriptionPath, "./cwd.json");
+        assert.equal(opened.base, process.cwd());
+      } finally {
+        process.chdir(cwd);
+        if (previous === undefined) delete process.env.DOC_DETECTIVE_CONFIG;
+        else process.env.DOC_DETECTIVE_CONFIG = previous;
+      }
+    });
+
     it("rewrites a relative `descriptionPath` to resolve from the saved file's folder, and keeps a URL", async function () {
       const { saveArazzoTo } = await import("../dist/recorder/specFile.js");
       const opened = await readSpecFile(open(arazzo()));
