@@ -188,7 +188,8 @@ function responseFor(operation: any, code: string | number) {
   const range = Object.keys(responses).find((key) => key.toUpperCase() === `${String(code)[0]}XX`);
   const response = responses[code] ?? responses[range ?? "default"] ?? responses.default;
   if (!response) {
-    throw new Error(`Couldn't find a response for status code \`${code}\` in operation \`${operation.operationId}\`.`);
+    const which = code === undefined ? "a response" : `a response for status code \`${code}\``;
+    throw new TypeError(`Couldn't find ${which} in operation \`${operation.operationId}\`.`);
   }
   return response;
 }
