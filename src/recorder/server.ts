@@ -75,7 +75,8 @@ export async function startEditorServer({
   // `record --app` (ADR 01272): the inspect session, plus recorded events.
   recording?: boolean;
   // `record <url>` (ADR 01283): runs one step on the page for Try it and Run and add.
-  run?: (step: any) => Promise<{ ok: boolean; message?: string; reason?: string }>;
+  // `tryIt`: Try it's step, which isn't in the test.
+  run?: (step: any, options?: { tryIt?: boolean }) => Promise<{ ok: boolean; message?: string; reason?: string }>;
 }): Promise<EditorServer> {
   // Only what the page uses, not the file's path or format.
   const page = opened
@@ -178,7 +179,7 @@ export async function startEditorServer({
       }
       case "/api/run":
         if (!run || req.method !== "POST") break;
-        return send(res, 200, await run(body?.step));
+        return send(res, 200, await run(body?.step, body?.tryIt === true ? { tryIt: true } : {}));
       case "/api/screenshot": {
         if (!inspect) break;
         const shot = await inspect.handle({ op: "screenshot", surface: searchParams.get("surface") ?? undefined });

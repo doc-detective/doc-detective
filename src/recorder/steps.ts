@@ -10,7 +10,8 @@ export type Locator = Record<string, string>;
 export type RecorderEvent = (
   // `direct`: the page wasn't opened from another page (address bar, reload,
   // back/forward), so no recorded click or key caused it. `newTab`: the first
-  // page of a tab the user opened, not one a recorded click or script opened.
+  // page of a tab the user opened, not one a recorded click or script opened, and
+  // that tab's blank page before it.
   | { type: "navigate"; url: string; direct?: boolean; newTab?: boolean }
   | { type: "click"; locator: Locator }
   // `before`: how many characters the field held before this edit. `field`:
@@ -61,8 +62,9 @@ export function eventsToSteps(events: RecorderEvent[]): any[] {
   // its goTo.
   const CAUSE_MS = 10000;
   let seenNavigate = false;
-  // The click or Enter that may have caused the next navigate.
-  let cause: { at?: number; navigates?: boolean } | null = null;
+  // Per tab (ADR 01289), the click or Enter that may have caused the tab's next navigate: a
+  // navigation lands in the tab its cause happened in, so another tab's can't take it.
+  const causes: Record<number, { at?: number; navigates?: boolean } | null> = {};
   // The open `type` step, the field it belongs to, and the keys that delete
   // what the field held first, so later input into the same field replaces
   // its value instead of adding a step.
@@ -102,7 +104,8 @@ export function eventsToSteps(events: RecorderEvent[]): any[] {
   const tabOf = new Map<any, { tab: number; index: number; url?: string; urls?: Record<number, string> }>();
   const tabUrl: Record<number, string> = {};
   // Tabs replay has open: the first, and each one a step opens (its first page load follows a
-  // recorded click or script, or a `goTo` with `newTab`). A blank tab that never loads a page isn't one.
+  // recorded click or script, or a `goTo` with `newTab`). A blank tab the page opened is one, since
+  // replay's same step opens it. A blank tab the user opened (`newTab`) that never loads a page isn't.
   const open: number[] = [0];
   let current: { tab: number; url?: string } = { tab: 0 };
   const push = (step: any) =>
@@ -113,9 +116,11 @@ export function eventsToSteps(events: RecorderEvent[]): any[] {
   const fieldOf = (event: any) => JSON.stringify(where(event)) + "@" + (event.tab || 0);
 
   // Tabs whose page called `window.close()`, and when: replay's same action closes them too. The
-  // browser can refuse that call, so it counts only when the tab's `close` follows within a second,
-  // with no event from the tab between. Without both times, it counts.
+  // capture reports only a call the browser accepted. It counts only when the tab's `close` follows
+  // the call, within a second, with no event from the tab between. Without both times, it counts.
   const closing = new Map<number, number | undefined>();
+  // When each tab showed its blank first page (`about:blank`), before any page loaded in it.
+  const blankAt: Record<number, number | undefined> = {};
   for (const event of events || []) {
     current = { tab: event.tab || 0, url: tabUrl[event.tab || 0] };
     if (event.type === "closing") {
@@ -125,24 +130,40 @@ export function eventsToSteps(events: RecorderEvent[]): any[] {
     if (event.type !== "close") closing.delete(current.tab);
     if (event.type === "close") {
       const asked = closing.get(current.tab);
-      const selfClosed = closing.has(current.tab) && (asked === undefined || event.at === undefined || event.at - asked < 1000);
+      const selfClosed =
+        closing.has(current.tab) && (asked === undefined || event.at === undefined || (event.at >= asked && event.at - asked < 1000));
       // The page closed it: a `closeSurface` could close another tab with the same URL. Any other
       // close is the user's, from the browser, and replays as a `closeSurface` named as the tab was.
       // A tab no step opened has nothing to close on replay.
       if (!selfClosed && open.includes(current.tab)) push({ closeSurface: true });
-      cause = null;
+      causes[current.tab] = null;
       typing = null;
       if (open.includes(current.tab)) open.splice(open.indexOf(current.tab), 1);
       delete tabUrl[current.tab];
+    } else if (event.type === "navigate" && current.tab > 0 && current.url === undefined && /^about:/.test(event.url)) {
+      // A tab's blank first page is no step: note when it showed, to tell the opening action's
+      // own load from one the user starts later from the address bar.
+      if (!(current.tab in blankAt)) blankAt[current.tab] = event.at;
+      if (!event.newTab && !open.includes(current.tab)) open.push(current.tab);
     } else if (event.type === "navigate") {
       const opening = current.tab > 0 && current.url === undefined;
       tabUrl[current.tab] = event.url;
-      if (opening) open.push(current.tab);
+      if (opening && !open.includes(current.tab)) open.push(current.tab);
       // A tab the user opened replays as a `goTo` that opens a new tab.
       if (opening && event.newTab) {
         push({ goTo: { url: event.url, newTab: true } });
         seenNavigate = true;
-        cause = null;
+        causes[current.tab] = null;
+        typing = null;
+        continue;
+      }
+      // A blank tab's first page, typed into the address bar (no referrer) a second or more after
+      // the tab showed blank, isn't the opening action's: it replays as a `goTo` in that tab.
+      const blank = blankAt[current.tab];
+      if (opening && event.direct && blank !== undefined && event.at !== undefined && event.at - blank >= 1000) {
+        push({ goTo: event.url });
+        seenNavigate = true;
+        causes[current.tab] = null;
         typing = null;
         continue;
       }
@@ -150,17 +171,18 @@ export function eventsToSteps(events: RecorderEvent[]): any[] {
       if (opening) continue;
       // Events with neither `navigates` nor `at` (lists recorded before
       // either existed) keep the old rule: any click or Enter is a cause.
+      const cause = causes[current.tab];
       const canCause = cause && (cause.navigates || (cause.navigates == null && cause.at == null));
       const caused =
         canCause && !event.direct && (cause!.at == null || event.at == null || event.at - cause!.at <= CAUSE_MS);
       if (!seenNavigate || !caused) push({ goTo: event.url });
       seenNavigate = true;
-      cause = null;
+      causes[current.tab] = null;
       typing = null;
     } else if (event.type === "click") {
       const click = { click: { ...where(event) } };
       push(event.note ? { description: event.note, ...click } : click);
-      cause = event;
+      causes[current.tab] = event;
       typing = null;
     } else if (event.type === "input") {
       const field = fieldOf(event);
@@ -177,7 +199,7 @@ export function eventsToSteps(events: RecorderEvent[]): any[] {
       const text = event.password ? [`$${variableFor(event)}`] : event.value.split(/(\$)/).filter(Boolean);
       const keys = [...typing.clear, ...text];
       typing.step.type = { keys: keys.length === 1 ? keys[0] : keys, ...where(event) };
-      cause = null;
+      causes[current.tab] = null;
     } else if (event.type === "key" && SPECIAL[event.key]) {
       const token = SPECIAL[event.key];
       if (typing && typing.field === fieldOf(event)) {
@@ -186,12 +208,12 @@ export function eventsToSteps(events: RecorderEvent[]): any[] {
         push({ type: { keys: token, ...where(event) } });
       }
       // Enter can submit a form; Tab and Escape don't navigate.
-      cause = event.key === "Enter" ? event : null;
+      causes[current.tab] = event.key === "Enter" ? event : null;
       typing = null;
     } else if (event.type === "swipe") {
       const { direction, distance, surface } = event;
       steps.push({ swipe: { direction, distance, ...(surface ? { surface } : {}) } });
-      cause = null;
+      causes[current.tab] = null;
       typing = null;
     } else if (event.type === "surface") {
       steps.push(UNKNOWN);

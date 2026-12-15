@@ -383,7 +383,8 @@ export function installRecorder(emit?: (event: any) => void, checked = false): v
     }
     if (e.key === "Enter") lastActivation = Date.now();
     // Outside a text field, replay presses the key wherever focus is: a
-    // located `type` step would click the element first.
+    // located `type` step would click the element first. Inside an iframe too,
+    // so such a key has no `frame`, which needs a locator.
     const target: any = e.target instanceof Element ? e.target : null;
     const event: any = isTextField(target) ? { type: "key", key: e.key, ...locate(target) } : { type: "key", key: e.key };
     // Enter submits a field's form, or activates a focused link or submit button.
@@ -408,8 +409,12 @@ export function installRecorder(emit?: (event: any) => void, checked = false): v
   const nativeClose = window.close;
   if (!framed)
     window.close = function () {
-      push({ type: "closing" });
-      return nativeClose.call(window);
+      // Stamped at the call, but reported only once the browser accepted it: it can refuse, and
+      // a refused call leaves the tab open for the user to close.
+      const at = Date.now();
+      const result = nativeClose.call(window);
+      if (window.closed) push({ type: "closing", at });
+      return result;
     };
   w.__ddRecorder = {
     pick() {

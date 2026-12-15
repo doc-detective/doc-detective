@@ -283,20 +283,30 @@ async function recordPage(args: RecordArgv, output: string, deps: RecordDeps, op
     // is marked `newTab`, so it replays as a `goTo` that opens a tab. A browser that doesn't
     // report `originalOpener` marks none.
     const userOpened = new Set<string>();
+    // When the browser closed each tab, from BiDi: a poll finds a closed tab gone only later, and
+    // a late time would make a page's own `window.close()` read as the user's. Without BiDi, the
+    // poll's time stands in.
+    const closedAt = new Map<string, number>();
     if (runner.sessionSubscribe && runner.on)
       await runner
-        .sessionSubscribe({ events: ["browsingContext.contextCreated"] })
-        .then(() =>
+        .sessionSubscribe({ events: ["browsingContext.contextCreated", "browsingContext.contextDestroyed"] })
+        .then(() => {
           runner.on("browsingContext.contextCreated", (info: any) => {
             if (info && !info.parent && info.originalOpener === null) userOpened.add(info.context);
-          })
-        )
+          });
+          runner.on("browsingContext.contextDestroyed", (info: any) => {
+            if (info && !info.parent && !closedAt.has(info.context)) closedAt.set(info.context, Date.now());
+          });
+        })
         .catch(() => {});
     const stamp = (events: any[], context?: string) => {
       const index = context ? tabs.indexOf(context) : 0;
       if (index > 0) for (const event of events) event.tab = index;
-      // A new tab's blank page is no step (`take`), so the mark goes on its first real page.
-      const first = index > 0 && userOpened.has(context!) ? events.find((e) => e?.type === "navigate" && !/^about:/.test(e.url)) : undefined;
+      // A new tab's blank page is no step, so the mark goes on its first real page. Its blank page
+      // gets it too: no step opens the tab on replay, so it has no place in later `index` values.
+      const user = index > 0 && userOpened.has(context!);
+      if (user) for (const e of events) if (e?.type === "navigate" && /^about:/.test(e.url)) e.newTab = true;
+      const first = user ? events.find((e) => e?.type === "navigate" && !/^about:/.test(e.url)) : undefined;
       if (first) {
         first.newTab = true;
         userOpened.delete(context!);
@@ -331,7 +341,7 @@ async function recordPage(args: RecordArgv, output: string, deps: RecordDeps, op
       for (const [tab, handle] of tabs.entries()) {
         if (live.includes(handle) || gone.has(handle)) continue;
         gone.add(handle);
-        sent.push({ type: "close", tab, at: Date.now() });
+        sent.push({ type: "close", tab, at: closedAt.get(handle) ?? Date.now() });
       }
       // A closed tab records nothing; the session waits in the first tab.
       if (current && !live.includes(current)) {
@@ -360,15 +370,22 @@ async function recordPage(args: RecordArgv, output: string, deps: RecordDeps, op
     let skipNavigate = !!(opened && args.url);
     // When each run happened: an event the page stamped (`at`) during a run is the step's own,
     // even if it reaches us after the run's last drain, as a late BiDi message can.
-    const runs: [number, number][] = [];
+    // `kept`: the run's step is in the test, as Run and add's and run control's are, and Try it's isn't.
+    const runs: [number, number, boolean][] = [];
+    const runAt = (e: any) => (typeof e?.at === "number" ? runs.find(([from, to]) => e.at >= from && e.at <= to) : undefined);
+    // Close bookkeeping, apart from action events a run mutes: a tab a run closed stays closed when
+    // the test replays, so its close is kept. The page's own `window.close()` during a run is kept
+    // only for a step the test keeps, since replay's same step closes the tab.
+    const bookkeeping = (e: any) => e?.type === "close" || (e?.type === "closing" && !!runAt(e)?.[2]);
     const take = (batch: any[]) => {
-      // A tab a run closed stays closed when the test replays, so its mark is kept.
-      if (muted) batch = batch.filter((e) => e?.type === "close");
+      if (muted) batch = batch.filter(bookkeeping);
       if (!batch.length) return;
-      batch = batch.filter((e) => !(typeof e?.at === "number" && runs.some(([from, to]) => e.at >= from && e.at <= to)));
-      // Chrome's blank page, where `--input` with no URL starts, is no step.
-      batch = batch.filter((e) => !(e?.type === "navigate" && /^about:/.test(e.url)));
-      const at = skipNavigate ? batch.findIndex((e) => e?.type === "navigate") : -1;
+      batch = batch.filter((e) => bookkeeping(e) || !runAt(e));
+      // Chrome's blank page, where `--input` with no URL starts, is no step. Another tab's blank
+      // page is kept: eventsToSteps tells its opening load from an address-bar visit by it.
+      const blank = (e: any) => e?.type === "navigate" && /^about:/.test(e.url);
+      batch = batch.filter((e) => !(blank(e) && !e.tab));
+      const at = skipNavigate ? batch.findIndex((e) => e?.type === "navigate" && !blank(e)) : -1;
       if (at >= 0) {
         skipNavigate = false;
         batch = [...batch.slice(0, at), ...batch.slice(at + 1)];
@@ -409,7 +426,8 @@ async function recordPage(args: RecordArgv, output: string, deps: RecordDeps, op
     };
     // Try it, Run and add (ADR 01283), and run control (ADR 01284): run one step on the page with
     // the runner's own runStep. `reason` is why it failed, for messages that name the step.
-    const run = async (step: any): Promise<{ ok: boolean; message?: string; reason?: string }> => {
+    // `tryIt`: Try it's step, which runs without being in the test.
+    const run = async (step: any, { tryIt = false }: { tryIt?: boolean } = {}): Promise<{ ok: boolean; message?: string; reason?: string }> => {
       // The window's page asks to run `--input`'s opening steps as it loads, which can be
       // before the runner is back on the page. Run nothing, and read nothing, until it is.
       await windowOpened;
@@ -424,17 +442,22 @@ async function recordPage(args: RecordArgv, output: string, deps: RecordDeps, op
         const why = first ? first.message : "It doesn't match the step schema.";
         return { ok: false, message: `Couldn't run the step: it isn't valid. ${why}`, reason: `It isn't valid. ${why}` };
       }
-      return inTurn(() => runNow(checked, getEnvironment));
+      return inTurn(() => runNow(checked, getEnvironment, !tryIt));
     };
-    const runNow = async (checked: any, getEnvironment: () => any): Promise<{ ok: boolean; message?: string; reason?: string }> => {
+    const runNow = async (checked: any, getEnvironment: () => any, inTest: boolean): Promise<{ ok: boolean; message?: string; reason?: string }> => {
       // What the user did before the run stays recorded.
       await collectNow().catch(() => {});
       muted = true;
       running = true;
       const from = Date.now();
+      // Whether the test keeps the step: a step that fails isn't added either.
+      let kept = false;
       try {
         const result = await runStep!({ config: { environment: getEnvironment() }, context: { platform: ({ win32: "windows", darwin: "mac" } as any)[process.platform] ?? process.platform }, step: checked.object, driver: runner });
-        if (result?.status === "PASS" || result?.status === "WARNING") return { ok: true };
+        if (result?.status === "PASS" || result?.status === "WARNING") {
+          kept = inTest;
+          return { ok: true };
+        }
         const reason = sentence(result?.description || "It failed");
         return { ok: false, message: `Couldn't run the step. ${reason}`, reason };
       } catch (error: any) {
@@ -442,7 +465,7 @@ async function recordPage(args: RecordArgv, output: string, deps: RecordDeps, op
         return { ok: false, message: `Couldn't run the step: ${why}`, reason: why.charAt(0).toUpperCase() + why.slice(1) };
       } finally {
         // A user's click during the run is dropped with the step's own.
-        runs.push([from, Date.now()]);
+        runs.push([from, Date.now(), kept]);
         running = false;
         // A step's `surface` may have moved the session to another tab: recording follows it
         // there. Anywhere else, such as the Recorder window, it goes back to the recorded tab.
