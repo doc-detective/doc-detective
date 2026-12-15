@@ -184,8 +184,15 @@ function getSchemas(definition: any = {}, responseCode: string = "") {
   return schemas;
 }
 
-// A response's schema. One with no body (a 204, say) has no content, and so no schema.
-export const responseSchema = (response: any): any => Object.values<any>(response?.content ?? {})[0]?.schema;
+// A response's schema for a media type: its own, its range's (`text/*`), or the
+// first. One with no body (a 204, say) has no content, and so no schema.
+export function responseSchema(response: any, contentType = ""): any {
+  const content: Array<[string, any]> = Object.entries(response?.content ?? {});
+  const type = (text: string) => text.split(";")[0]!.trim().toLowerCase();
+  const wanted = type(String(contentType));
+  const entry = [wanted, `${wanted.split("/")[0]}/*`, "*/*"].map((t) => content.find(([key]) => type(key) === t)).find(Boolean) ?? content[0];
+  return entry?.[1]?.schema;
+}
 
 // The response a status code gets: its own, its range's (`2XX`), or `default`.
 function findResponse(operation: any, code: string | number): any {

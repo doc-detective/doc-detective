@@ -221,7 +221,8 @@ async function httpRequest({
   // Load environment variables
   // Have to do it again to catch any changes made to the OpenAPI config
   try {
-    step = replaceEnvs(step);
+    // Only the request: assertions and conditions bind their variables as data (ADR 01264).
+    step.httpRequest = replaceEnvs(step.httpRequest);
   } catch (error: any) {
     result.status = "FAIL";
     result.description = error.message;
@@ -420,19 +421,19 @@ async function httpRequest({
   // operation has a response schema. The inline schema wins over OpenAPI.
   // Structurally-complex check -> compute the boolean, EXPOSE it as
   // `outputs.responseSchemaValid`, assert a trivial expression over it.
-  // A live response is checked against the schema for the status it has, unless
-  // the step picked one. A status the description doesn't declare keeps the
-  // operation's first schema, so the check isn't lost.
-  const openApiSchemaFor = (status: number) => {
+  // A live response is checked against the schema for its media type and the
+  // status it has, or the status the step picked. A status the description
+  // doesn't declare keeps the operation's first schema, so the check isn't lost.
+  const openApiSchemaFor = ({ status, headers }: any) => {
     const { statusCode, mockResponse } = step.httpRequest.openApi;
-    const declared = statusCode || mockResponse ? undefined : findResponse(operation.definition, status);
-    return declared ? withoutCycles(schemaOf(declared)) : operation.schemas.response;
+    const declared = mockResponse ? undefined : findResponse(operation.definition, statusCode || status);
+    return declared ? withoutCycles(schemaOf(declared, headers?.["content-type"])) : operation.schemas.response;
   };
   const inlineResponseSchema = step.httpRequest.response?.schema;
   const openApiResponseSchema =
     step.httpRequest.openApi?.validateAgainstSchema === "response" ||
     step.httpRequest.openApi?.validateAgainstSchema === "both"
-      ? openApiSchemaFor(response.status)
+      ? openApiSchemaFor(response)
       : undefined;
   const responseSchema = inlineResponseSchema ?? openApiResponseSchema;
   if (responseSchema !== undefined) {

@@ -409,6 +409,37 @@ describe("runSpec (portable)", function () {
       assert.equal(tests[0].steps[0].result, "SKIPPED");
     });
 
+    it("sends nothing once the run is stopped while a step's description loads", async function () {
+      const controller = new AbortController();
+      const { getOperation } = await import("../dist/core/portable/openapi.js");
+      const definition = { servers: [{ url: "https://api.test" }], paths: { "/x": { get: { operationId: "op", responses: { 200: { description: "" } } } } } };
+      const host = { ...fakeHost(() => ok({})), openApi: { getOperation, loadDescription: async () => (controller.abort(), definition) } };
+      const steps = [{ httpRequest: { openApi: { operationId: "op", descriptionPath: "a.json" } } }];
+      const { tests } = await runSpec({ tests: [{ steps }] }, { host, signal: controller.signal });
+      assert.equal(host.requests.length, 0);
+      assert.deepEqual([tests[0].steps[0].result, tests[0].steps[0].resultDescription], ["SKIPPED", "Skipped: the run was stopped."]);
+    });
+
+    it("checks a response against the schema for its media type", async function () {
+      const content = { "application/json": { schema: { type: "object" } }, "text/*": { schema: { type: "string" } } };
+      const check = async (type, data, openApi) =>
+        (await call({ openApi, operation: { responses: { 200: { description: "", content } } }, respond: () => ({ ...ok(data), headers: { "content-type": type } }) })).step.result;
+      assert.equal(await check("text/plain; charset=utf-8", "hi"), "PASS");
+      assert.equal(await check("text/plain", "hi", { statusCode: 200 }), "PASS");
+      assert.equal(await check("Application/JSON", "hi"), "FAIL");
+      // Undeclared: the first one still applies.
+      assert.equal(await check("image/png", "hi"), "FAIL");
+    });
+
+    it("leaves an assertion's variables to the assertion, not the request", async function () {
+      const host = fakeHost(() => ok({}));
+      host.env.CYC = "$CYC";
+      const steps = [{ httpRequest: "https://x.test/", assertions: ["$CYC == 'other'"] }];
+      const { tests } = await runSpec({ tests: [{ steps }] }, { host });
+      assert.equal(host.requests.length, 1);
+      assert.equal(tests[0].steps[0].result, "FAIL");
+    });
+
     it("uses the nearest server, unless the step sets one", async function () {
       const url = async (options) => (await call(options)).requests[0].url;
       const servers = (host) => ({ servers: [{ url: `https://${host}.test` }] });
@@ -422,7 +453,8 @@ describe("runSpec (portable)", function () {
       const param = (example, where = "query") => ({ name: "id", in: where, example });
       const params = async (options) => (await call({ openApi: { useExample: "request" }, ...options })).requests[0].params;
       assert.deepEqual(await params({ item: { parameters: [param("a")] } }), { id: "a" });
-      assert.deepEqual(await params({ item: { parameters: [param("a")] }, operation: { parameters: [param("b"), param("h", "header")] } }), { id: "b" });
+      const both = (await call({ openApi: { useExample: "request" }, item: { parameters: [param("a")] }, operation: { parameters: [param("b"), param("h", "header")] } })).requests[0];
+      assert.deepEqual([both.params, both.headers.id], [{ id: "b" }, "h"]);
     });
 
     it("keeps array and text example bodies as they are, and merges only objects", async function () {

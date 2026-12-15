@@ -218,12 +218,14 @@ export class DocDetectiveRun extends Base {
         );
       }
     }
-    if (action === "httpRequest") {
+    // An OpenAPI step has no URL to copy until it has run.
+    const request = (result ?? step).httpRequest;
+    if (typeof request === "string" || request?.url) {
       const copy = el("button", { type: "button", className: "dd-curl", textContent: "Copy as curl" });
       copy.addEventListener("click", async () => {
         // No clipboard on insecure pages; say so rather than claim a copy.
         const copied = navigator.clipboard
-          ? await navigator.clipboard.writeText(toCurl((result ?? step).httpRequest, held ?? this.#formSecrets())).then(() => true, () => false)
+          ? await navigator.clipboard.writeText(toCurl(request, held ?? this.#formSecrets())).then(() => true, () => false)
           : false;
         copy.textContent = copied ? "Copied" : "Couldn't copy";
         setTimeout(() => (copy.textContent = "Copy as curl"), 1500);

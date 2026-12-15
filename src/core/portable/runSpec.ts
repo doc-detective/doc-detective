@@ -206,12 +206,20 @@ async function runTestSteps(
       } catch (error: any) {
         return { status: "FAIL", description: error.message };
       }
+      // The run can be stopped while the step reads its OpenAPI description.
+      let stopped = false;
+      const http: Host["http"] = (request) => {
+        if (!signal?.aborted) return host.http(request);
+        stopped = true;
+        return Promise.reject(new Error("The run was stopped."));
+      };
       const actionResult = await PORTABLE_REGISTRY[action]({
         config,
         step: attempt,
-        host,
+        host: { ...host, http },
         openApiDefinitions: config.integrations?.openApi,
       });
+      if (stopped) return { ...attempt, status: "SKIPPED", description: "Skipped: the run was stopped." };
       return { ...attempt, ...(await finishStep({ config, step: attempt, actionResult, host })) };
     },
   });

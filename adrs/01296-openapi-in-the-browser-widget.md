@@ -70,7 +70,10 @@ Chosen option: **A**.
   - **Response schema.** A live response is checked against the schema for the status it has: the exact
     code, its range, then `default`. A status the description doesn't declare keeps the operation's first
     schema, so no check is lost. `response.schema` and `openApi.statusCode` still win. A declared
-    response with no schema has no check.
+    response with no schema has no check. When a response declares several media types, the one that
+    matches `Content-Type` is used, or else the first.
+  - **Assertions.** An assertion's variables are no longer substituted into its text before the request.
+    The assertion binds them as data, as ADR 01264 says.
   - **Example bodies.** Only two objects merge. An array or text example is used as it is, and a body
     the step sets wins whole. A bare number or boolean example still isn't used.
   - **Schemas.** `false` is a schema that allows no body. A `$async` request schema is awaited. A request
