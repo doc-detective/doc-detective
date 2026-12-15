@@ -33,7 +33,7 @@ share. How should an Arazzo document reach the runner, and what happens to const
 ## Considered Options
 
 - **A. Arazzo is an input format.** A JSON or YAML file with a top-level `arazzo` key translates to
-  a spec at detection. The widget does the same for its `src`.
+  a spec when a host opens it.
 - **B. Restore the old opt-in.** Bring back `config.integrations.arazzo` and the test-level
   `descriptionPath`/`workflowId`/`inputs` fields.
 - **C. A separate Arazzo engine.**
@@ -76,21 +76,65 @@ A literal path parameter value is URL-encoded into the path. A `$VAR` value is s
 When any workflow has `dependsOn`, every test gets `onFail: [{ stop: "test" }]`, the test default.
 That routes the spec, so the CLI runs its tests in order even with `concurrentRunners`.
 
-**CLI.** `detectTests` translates a qualifying file before it validates the spec. A file that can't
-translate, or whose translation isn't a valid spec, is skipped as an invalid spec. The error is its
-reason. When a step uses `operationPath` or path parameters, the CLI loads the OpenAPI
-descriptions through `nodeHost.openApi` first. A downloaded document's relative `sourceDescriptions`
-URLs resolve against its URL. An input's `default` sets its variable when the environment doesn't,
-once the translated spec is valid.
+**One loader.** Every host opens a document through `loadSpec` in
+[src/core/portable/loadSpec.ts](../src/core/portable/loadSpec.ts), so no host translates on its own:
 
-**Widget.** `<doc-detective-run src="x.arazzo.yaml" workflow="id">` translates after it loads. The
-workflow inputs become the form's fields, each `description` a hint and each `default` a value.
-Descriptions load through the browser host's `openApi`, and `sourceDescriptions` URLs resolve against
-`src`. Without `workflow`, every workflow runs.
+```ts
+loadSpec(doc, { host, locate?, workflowId? }): Promise<{ spec, inputs }>
+applyInputDefaults(inputs, env): void
+```
+
+- A document with no top-level `arazzo` key comes back as it is, with no inputs.
+- An Arazzo document loads the OpenAPI descriptions its translation needs through `host.openApi`,
+  then translates. A host without `openApi` gets an error that says so.
+- `locate` turns a `sourceDescriptions` URL into what the host loads. When it returns an http(s) URL,
+  the translated `descriptionPath` is that URL. A local path stays relative.
+- `loadSpec` doesn't check the result against `spec_v3`. Each host already validates the spec it runs,
+  and the widget loads its validators only on the first run.
+- `applyInputDefaults` sets a variable only when `env` doesn't have it. Hosts call it once the spec is
+  valid, so a rejected document can't set variables.
+
+**`runSpec`.** It takes an Arazzo document or a spec, and loads either through `loadSpec`. It accepts
+`locate` and `workflowId`, and applies input defaults to `host.env`.
+
+**CLI.** `detectTests` loads a qualifying file before it validates the spec. A file that can't
+translate, or whose translation isn't a valid spec, is skipped as an invalid spec. The error is its
+reason. A downloaded document's relative URLs resolve against its own URL.
+
+**Widget.** `<doc-detective-run src="x.arazzo.yaml" workflow="id">` loads the document before it draws
+the form. The workflow inputs become the form's fields, each `description` a hint and each `default`
+a value. URLs resolve against `src`. Without `workflow`, every workflow runs.
+
+**Inspector.** `doc-detective inspect --input` opens an Arazzo document as the spec it translates to.
+Each workflow is a test, so `--test` takes a `workflowId`. The inspector also resolves `openApi` steps
+now, in Arazzo documents and in specs, from the same definitions the CLI uses.
+
+Saving never writes to the Arazzo document, because the translated spec would replace it:
+
+| `--output` | Where an opened Arazzo document saves |
+|---|---|
+| Not given | `recording.spec.json`, the command's own default. A spec still saves to its `--input` file. |
+| Another file | That file, which must not exist yet |
+| The Arazzo document | Usage error, exit 2 |
+
+A relative `descriptionPath` is rewritten to resolve from the saved file's folder.
+
+```
+$ npx doc-detective inspect --input orders.arazzo.yaml --test create-order
+$ npx doc-detective inspect --input orders.arazzo.yaml --test create-order --stdio
+$ npx doc-detective inspect --input orders.arazzo.yaml --test create-order --output orders.spec.json --no-editor --replay
+
+$ npx doc-detective inspect --input orders.arazzo.yaml --output orders.arazzo.yaml
+Couldn't save to `/docs/orders.arazzo.yaml`: it's the Arazzo document `--input` opened. Choose another file with `--output`.    exit 2
+
+$ npx doc-detective inspect --input nested.arazzo.yaml
+Couldn't open `/docs/nested.arazzo.yaml`: couldn't translate the Arazzo document: <each problem>    exit 1
+```
 
 ### Consequences
 
-- Good: an Arazzo file runs wherever a spec does, with no config, in the CLI and the widget alike.
+- Good: an Arazzo file runs wherever a spec does, with no config, in the CLI, the
+  inspector, the widget, and any later host.
 - Good: an unsupported construct is reported, by name, before anything runs.
 - Good: negative tests keep ADR 00092's behavior: `$statusCode == 404` passes on a 404.
 - Bad: values travel as environment variables, so two workflows that write the same output name
