@@ -430,6 +430,13 @@ describe("Arazzo translator", function () {
     assert.deepEqual(listed.map((i) => i.name), ["id"]);
   });
 
+  it("encodes a literal path parameter whose `$` isn't a variable", function () {
+    const arazzo = doc([{ workflowId: "w", steps: [{ stepId: "s", operationId: "getUser", parameters: [{ name: "id", in: "path", value: "cost $5/a" }] }] }]);
+    const description = { servers: [{ url: "https://api.test" }], paths: { "/users/{id}": { get: { operationId: "getUser" } } } };
+    const { spec } = arazzoToSpec(arazzo, { descriptions: { shop: description } });
+    assert.equal(spec.tests[0].steps[0].httpRequest.url, "https://api.test/users/cost%20%245%2Fa");
+  });
+
   it("encodes a literal path parameter value", function () {
     const description = { servers: [{ url: "http://x/api" }], paths: { "/users/{id}": { get: { operationId: "getUser" } } } };
     const arazzo = doc([{ workflowId: "w", steps: [{ stepId: "s", operationId: "getUser", parameters: [{ name: "id", in: "path", value: "a/b?x=y" }] }] }]);

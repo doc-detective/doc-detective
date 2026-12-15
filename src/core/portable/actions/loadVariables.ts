@@ -66,8 +66,9 @@ function parseDotenv(src: string): Record<string, string> {
     const m = line.match(/^\s*(?:export\s+)?([\w.-]+)\s*(?:=|:\s)\s*(.*)$/);
     if (!m) continue;
     let value = m[2]!.trim();
-    // A backslash-escaped quote doesn't close the value, and stays in it, as in dotenv.
-    const quoted = value.match(/^(["'`])((?:\\.|(?!\1)[^\\])*)\1/);
+    // A backslash-escaped quote doesn't close the value, and stays in it, unless
+    // no other quote does (`"C:\Temp\"`), as in dotenv.
+    const quoted = value.match(/^(["'`])((?:\\\1|(?!\1).)*)\1/);
     if (quoted) {
       value = quoted[2]!;
       if (quoted[1] === '"') value = value.replace(/\\n/g, "\n").replace(/\\r/g, "\r");

@@ -273,7 +273,7 @@ export function arazzoToSpec(
         else {
           const server = String(found.description.servers?.[0]?.url ?? "").replace(/\/$/, "");
           // A literal value is encoded; a `$VAR` is substituted at run time, as is.
-          const segment = (v: any) => (typeof v === "string" && v.includes("$") ? v : encodeURIComponent(String(v)));
+          const segment = (v: any) => (typeof v === "string" && /\$[A-Za-z_]/.test(v) ? v : encodeURIComponent(String(v)));
           http.url = server + found.path.replace(/\{([^}]+)\}/g, (x: string, name: string) => (Object.hasOwn(pathValues, name) ? segment(pathValues[name]) : x));
         }
       }

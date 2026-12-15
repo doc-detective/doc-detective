@@ -410,6 +410,8 @@ describe("runSpec (portable)", function () {
       "ESC_S='it\\'s'",
       "ESC_B=`a\\`b`",
       'TRAIL="x" # "y"',
+      'DIR="C:\\Temp\\"',
+      "DIR_S='C:\\Temp\\' # c",
       "",
     ].join("\r\n");
     assert.deepEqual(parseDotenv(text), dotenv.parse(text));

@@ -71,6 +71,16 @@ describe("portable openapi", function () {
     assert.deepEqual(definition.components.schemas.M, { type: "object", properties: { child: { type: "string" } } });
   });
 
+  it("keeps a YAML alias cycle in a redirected $ref document", async function () {
+    const definition = await portable.loadDescriptionFromUrl("http://x.test/desc.json", async (url) =>
+      url.endsWith("desc.json")
+        ? JSON.stringify({ openapi: "3.0.3", components: { schemas: { N: { $ref: "alias/node.yaml" } } } })
+        : { text: "&n\ntype: object\nproperties:\n  next: *n\n", url: "http://x.test/v2/node.yaml" }
+    );
+    const node = definition.components.schemas.N;
+    assert.equal(node.properties.next.properties.next.type, "object");
+  });
+
   it("names the URL and the cause when a description isn't an object or isn't valid", async function () {
     await assert.rejects(portable.loadDescriptionFromUrl("http://x.test/a.json", async () => "[1]"), {
       message: "Couldn't read http://x.test/a.json: it's empty or isn't a JSON or YAML object.",

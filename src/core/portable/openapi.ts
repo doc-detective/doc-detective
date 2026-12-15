@@ -92,15 +92,16 @@ async function loadDescriptionFromUrl(url: string, readText: (url: string) => Pr
   } as any);
 }
 
-function rebaseRefs(node: any, base: string): any {
-  if (Array.isArray(node)) return node.map((item) => rebaseRefs(item, base));
+// `seen` maps each object to its copy: a YAML alias can point back at its own parent.
+function rebaseRefs(node: any, base: string, seen = new WeakMap<object, any>()): any {
   if (!node || typeof node !== "object") return node;
-  return Object.fromEntries(
-    Object.entries(node).map(([key, value]) => [
-      key,
-      key === "$ref" && typeof value === "string" && !value.startsWith("#") ? new URL(value, base).href : rebaseRefs(value, base),
-    ])
-  );
+  if (seen.has(node)) return seen.get(node);
+  const copy: any = Array.isArray(node) ? [] : {};
+  seen.set(node, copy);
+  for (const [key, value] of Object.entries<any>(node)) {
+    copy[key] = key === "$ref" && typeof value === "string" && !value.startsWith("#") ? new URL(value, base).href : rebaseRefs(value, base, seen);
+  }
+  return copy;
 }
 
 /**
