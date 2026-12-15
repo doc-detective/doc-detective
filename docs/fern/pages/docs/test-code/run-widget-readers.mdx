@@ -39,17 +39,17 @@ Each step shows `PASS`, `FAIL`, `WARNING`, or `SKIPPED`. Usually, after a step f
 |---|---|---|
 | A `401` or `403` status | The API rejected your key, or the key lacks a permission. | Check the key and its scopes, then run again. |
 | A `400` or `404` status | A value you typed, such as an ID, is wrong or doesn't exist. | Fix the value and run again. |
-| The request "was blocked (often CORS…) or the server was unreachable" | Your browser blocked the request, because the API doesn't allow calls from this docs site. Or the API didn't answer. | Retry the step with **Copy as curl**. If curl works, tell the site owner that the API needs to allow their docs site. |
-| A step `SKIPPED` with "which the browser host can't check" | That part of the procedure is only for certain systems or browsers. A page can't check which one it's in. | Nothing. The rest of the procedure still runs. |
+| The request "was blocked (often CORS…) or the server was unreachable" | Your browser blocked the request, because the API doesn't allow calls from this docs site. Or the API didn't answer. | If the step has a **Copy as curl** button, retry it that way. If curl works, tell the site owner that the API needs to allow their docs site. |
+| A step `SKIPPED` with "which the browser host can't check" | This test is only for certain systems or browsers. A page can't check which one it's in, so the widget skips every step in the test. | Nothing. If the procedure has other tests, they still run. |
 | A step `SKIPPED` with "isn't available in the browser host" | The procedure includes a step that only runs outside a browser, such as a shell command. | Nothing. The steps around it still run. |
 
 The widget can't tell a blocked request from an API that's down, because the browser reports both the same way. Your browser's developer tools can: the console names the problem.
 
 ## Copy a step as curl
 
-Every request step has a **Copy as curl** button. It copies the request as a `curl` command that you can run in a terminal or adapt for your own code. Running it outside the browser shows whether the request works when the browser's rules don't apply.
+Every step that sends an HTTP request and checks the response has a **Copy as curl** button. A step that only checks a link doesn't. It copies the request as a `curl` command that you can run in a terminal or adapt for your own code. Running it outside the browser shows whether the request works when the browser's rules don't apply.
 
-The copied command never contains your secrets. Values from secret-looking fields appear as placeholders such as `$API_KEY`. Replace each placeholder with your value before you run the command.
+Values from secret-looking fields, such as `API_KEY`, appear as placeholders such as `$API_KEY`. Replace each placeholder with your value before you run the command. Everything else is copied as it is. That includes a value from a field whose name doesn't look secret, such as `SESSIONID`, and any credential the procedure itself contains. Read the command before you share it.
 
 ## Questions about a procedure
 
