@@ -1,6 +1,6 @@
 # Multi-host runner (web widget first)
 
-- **Status:** **in progress**. Phases 0–2 are built ([ADR 01290](../../adrs/01290-embeddable-web-widget-and-portable-core.md)).
+- **Status:** **in progress**. Phases 0–2 are built ([ADR 01294](../../adrs/01294-embeddable-web-widget-and-portable-core.md)).
 - **Date:** 2026-12-14.
 - **Owners:** the Doc Detective maintainers.
 - **Personas / CUJs:** Diego, for [D2 · Test API requests and responses](../content-strategy/cujs.md)

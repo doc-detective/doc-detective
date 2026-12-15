@@ -18,7 +18,7 @@ outputs, and every success criterion but `$statusCode`. The code left the tree i
 documents, and the v3 schemas have no field that names one.
 
 The [multi-host runner design](../docs/design/multi-host-runner.md) §5.3 asks for the translator back,
-as a pure function both the CLI and the `<doc-detective-run>` widget ([ADR 01290](01290-embeddable-web-widget-and-portable-core.md))
+as a pure function both the CLI and the `<doc-detective-run>` widget ([ADR 01294](01294-embeddable-web-widget-and-portable-core.md))
 share. How should an Arazzo document reach the runner, and what happens to constructs that don't map?
 
 ## Decision Drivers

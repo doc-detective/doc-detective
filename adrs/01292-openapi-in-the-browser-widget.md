@@ -8,7 +8,7 @@ decision-makers: hawkeyexl
 
 ## Context and Problem Statement
 
-[ADR 01290](01290-embeddable-web-widget-and-portable-core.md) shipped the `<doc-detective-run>`
+[ADR 01294](01294-embeddable-web-widget-and-portable-core.md) shipped the `<doc-detective-run>`
 widget on a portable core. A host without `openApi` makes OpenAPI-backed `httpRequest` steps
 `SKIPPED`, and the browser host had none. `src/core/openapi.ts` mixed two kinds of code. Operation
 lookup and example generation are pure. Loading is Node's: local files, YAML through a lazy
@@ -104,4 +104,4 @@ Chosen option: **A**.
 ### C. Resolve on a server
 
 - Good, because the page never loads the OpenAPI libraries.
-- Bad, because it needs infrastructure, which ADR 01290 rules out for v1.
+- Bad, because it needs infrastructure, which ADR 01294 rules out for v1.

@@ -32,7 +32,7 @@ function createServer(options = {}) {
     app.use(express.static(staticDir));
   }
 
-  // The built <doc-detective-run> widget (ADR 01290): demo.html is the index.
+  // The built <doc-detective-run> widget (ADR 01294): demo.html is the index.
   // Checked per request, so a server started before the widget build still
   // serves it once the build lands.
   app.use("/widget", (req, res, next) => {
@@ -40,7 +40,7 @@ function createServer(options = {}) {
     express.static(widgetDir, { index: "demo.html" })(req, res, next);
   });
 
-  // CORS for the API fixtures (ADR 01290): the widget runs in a browser page on
+  // CORS for the API fixtures (ADR 01294): the widget runs in a browser page on
   // one origin and calls these routes on another. Expose every custom header
   // the echo route sets, or a browser hides them from header assertions.
   app.use(["/api", "/status"], (req, res, next) => {
