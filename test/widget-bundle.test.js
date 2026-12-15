@@ -125,6 +125,21 @@ describe("widget bundle", function () {
     }
   });
 
+  it("leaves no Node import for a site's own bundler to resolve", async function () {
+    // A site can `import "doc-detective/widget"` and bundle it. json-schema-ref-parser
+    // hides a `node:dns/promises` import in a variable, which minifying inlines.
+    const outfile = path.join(dir, "site.mjs");
+    const shared = { bundle: true, format: "esm", platform: "browser", target: "es2022", write: true, logLevel: "silent" };
+    await build({
+      ...shared,
+      stdin: { contents: 'export { loadDescriptionFromUrl } from "./src/core/portable/openapi.ts";', resolveDir: root },
+      minify: true,
+      outfile,
+      plugins: widgetPlugins(),
+    });
+    await build({ ...shared, entryPoints: [outfile], outfile: path.join(dir, "site-bundled.mjs") });
+  });
+
   it("refuses to bundle the dereferenced schemas outside normalize", async function () {
     await assert.rejects(bundle(dir, "schemas", 'export { schemas } from "./src/common/src/schemas/index.ts";'), /55 MB/);
   });

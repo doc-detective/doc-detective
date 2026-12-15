@@ -87,7 +87,16 @@ module.exports = Object.fromEntries(Object.entries(mutating).map(([key, check]) 
         // shim says no; the binary parser and the http resolver's own read,
         // which build Buffers, never run.
         b.onLoad({ filter: /[\\/]json-schema-ref-parser[\\/]dist[\\/]lib[\\/].*\.js$/ }, async (args) => {
-          const source = await readFile(args.path, "utf8");
+          let source = await readFile(args.path, "utf8");
+          // Its DNS check runs only in Node, and hides the import in a variable.
+          // Minifying inlines the name, which a site's own bundler then can't
+          // resolve, so put a throw there instead.
+          if (source.includes("node:dns/promises")) {
+            const call = "await import(dnsModuleName)";
+            if (!source.includes(call)) throw new Error(`Couldn't remove the Node DNS import from ${args.path}: the code around it changed.`);
+            source = source.replace(call, `await Promise.reject(new Error("Couldn't look up a host: the browser widget has no DNS access."))`);
+            return { contents: source, loader: "js" };
+          }
           if (!/\bBuffer\./.test(source)) return undefined;
           return { contents: `const Buffer = globalThis.Buffer ?? { isBuffer: () => false };\n${source}`, loader: "js" };
         });
