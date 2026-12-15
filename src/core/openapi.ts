@@ -69,6 +69,9 @@ async function loadDescription(descriptionPath: string = "") {
     const [a, b] = [given, final].map(redactUrlForOutput);
     return a === b ? a : `${a} (redirected to ${b})`;
   };
+  // What the description's relative $refs resolve against: its own path or URL
+  // (ADR 01296).
+  let base = descriptionPath;
   let definition: any;
   if (guard && /^https?:\/\//i.test(descriptionPath)) {
     // A remote root goes through the same guarded fetch as its $refs, so its
@@ -85,6 +88,7 @@ async function loadDescription(descriptionPath: string = "") {
     // one message, naming the cause.
     definition = parseFileContent(content, descriptionPath, { throwOnError: true });
     if (root.reachedPublic) lastPublic = docName(descriptionPath, root.url);
+    base = root.url;
   } else {
     // A local path, or in allow mode a remote root through readFile's plain
     // axios. Allow mode turns the guard off, its 50 MB cap and 30 s timeout
@@ -135,7 +139,7 @@ async function loadDescription(descriptionPath: string = "") {
   }
   // Bound to its owner, so it keeps working if `read` ever uses `this`.
   const readLocalFile = FileResolver.read.bind(FileResolver);
-  const dereferencedDefinition = await parser.dereference(definition as any, {
+  const dereferencedDefinition = await parser.dereference(base, definition as any, {
     resolve: {
       file: {
         async read(file: FileInfo) {

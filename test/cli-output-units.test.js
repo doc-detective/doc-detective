@@ -88,6 +88,13 @@ describe("verdictLine", function () {
   it("reports nothing run", function () {
     expect(verdictLine(null)).to.include("No tests ran");
   });
+  // ADR 01275.
+  it("names the shard before its counts", function () {
+    const tests = { pass: 1, fail: 0, warning: 0, skipped: 0 };
+    const line = verdictLine({ summary: { tests }, shard: { index: 2, total: 4, specs: 1, runSpecs: 5 } });
+    expect(line.replace(/\x1b\[[0-9;]*m/g, "")).to.match(/^Shard 2\/4: 1 of 1 test passed./);
+    expect(verdict(tests)).to.not.include("Shard");
+  });
 });
 
 // One line format for every schema error, config and spec alike (ADR 01150).

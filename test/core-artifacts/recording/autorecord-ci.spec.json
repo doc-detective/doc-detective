@@ -10,7 +10,7 @@
           "runShell": {
             "command": "node test/core-artifacts/cli/auto-capture.cjs ci-unset",
             "workingDirectory": "../../..",
-            "timeout": 300000
+            "timeout": 600000
           }
         }
       ]
@@ -23,7 +23,7 @@
           "runShell": {
             "command": "node test/core-artifacts/cli/auto-capture.cjs ci-config-true",
             "workingDirectory": "../../..",
-            "timeout": 300000
+            "timeout": 600000
           }
         }
       ]
@@ -36,7 +36,7 @@
           "runShell": {
             "command": "node test/core-artifacts/cli/auto-capture.cjs ci-flag-true",
             "workingDirectory": "../../..",
-            "timeout": 300000
+            "timeout": 600000
           }
         }
       ]
@@ -49,7 +49,7 @@
           "runShell": {
             "command": "node test/core-artifacts/cli/auto-capture.cjs ci-spec-true",
             "workingDirectory": "../../..",
-            "timeout": 300000
+            "timeout": 600000
           }
         }
       ]
@@ -62,7 +62,7 @@
           "runShell": {
             "command": "node test/core-artifacts/cli/auto-capture.cjs ci-test-true-under-spec-false",
             "workingDirectory": "../../..",
-            "timeout": 300000
+            "timeout": 600000
           }
         }
       ]

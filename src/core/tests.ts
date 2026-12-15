@@ -2,6 +2,8 @@ import kill from "tree-kill";
 import { noteContextDone } from "./progress.js";
 import { maskDeep, registerExport } from "./masking.js";
 import { envFlag } from "../envFlag.js";
+import { diag } from "../cliOutput.js";
+import { CITATIONS_DOCS, CITE_COMMAND, deriveStepIds, findChanges, loadCitations, pagesOf, referencedFiles, selectAffected, type CitationsFor, uncitedSpecs } from "./affected.js";
 import { createInterruptHandler } from "./signals.js";
 import fs from "node:fs";
 // webdriverio is loaded lazily via loadHeavyDep at the driverStart() call
@@ -13,6 +15,7 @@ import fs from "node:fs";
 // skip on a CI runner, and a hard compile-time type reference would otherwise
 // turn that skipped install into an intermittent build failure.
 import { loadHeavyDep, prefetchHeavyDep, resolveHeavyDepPath, type Logger } from "../runtime/loader.js";
+import { requiresToolchain, resolveToolchain } from "../runtime/toolchains.js";
 import { resolveTheme } from "./annotations/model.js";
 import { annotate, pruneExpired, renderLayer } from "./tests/annotate.js";
 import type { WdioModule } from "./tests/wdioTypes.js";
@@ -37,6 +40,12 @@ import {
   logLevelEnabled,
   replaceEnvs,
   selectSpecsForRun,
+  phaseOf,
+  parseShard,
+  selectShard,
+  shardRunKey,
+  shardConfigKey,
+  type ShardResult,
   findFreePort,
   runConcurrent,
   runResourceAware,
@@ -49,6 +58,7 @@ import {
   sanitizeFilesystemName,
   hasVariable,
   evaluateContextRequirements,
+  commandOnPath,
   isRetryableSessionError,
   classifyStepFailure,
   classifyContextRetry,
@@ -224,12 +234,12 @@ import {
   APPIUM_WATCHDOG_IMPORT,
 } from "./appiumReuse.js";
 import type { Server as AppiumServer } from "./appiumReuse.js";
-import { contentHash } from "../common/src/textUtils.js";
 import { resolveExpression, resolveExpressionOrThrow } from "./expressions.js";
 import {
   evaluateCustomAssertions,
   evaluateGuard,
   guardReferencesSteps,
+  guardReferencesEnv,
   customAssertionsReferenceSteps,
   resolveStepRouting,
   resolveTestRouting,
@@ -276,6 +286,10 @@ const APPIUM_READY_POLL_MS = 50;
 export {
   runSpecs,
   runViaApi,
+  androidContextPreflight,
+  iosContextPreflight,
+  shardSpecs,
+  affectedSpecs,
   emptyReport,
   getRunner,
   useEffectiveStep,
@@ -296,6 +310,7 @@ export {
   shouldRepairBeforeFallback,
   isSupportedContext,
   contextRequirementsSkipMessage,
+  resolveContextRequirements,
   resolveAutoScreenshot,
   resolveAutoRecord,
   buildAutoRecordStep,
@@ -911,6 +926,66 @@ function contextRequirementsSkipMessage({
   return `Skipped: unmet requirements: ${missing.join(", ")}.`;
 }
 
+// The toolchain env a context's `requires` downloads brought in, for every
+// step in that context: runStep passes it to runShell and runCode (ADR 01260).
+const contextToolchainEnv = new WeakMap<object, Record<string, string>>();
+
+// The `requires` gate, downloading the pinned toolchain for a missing command
+// that one ships, unless `codeToolchains` is `installed` (ADR 01260). Returns
+// the skip message (null when met) and, after a download, the env that puts
+// the toolchains first on PATH. A failed download keeps the skip and adds the
+// reason to that command.
+async function resolveContextRequirements({
+  context,
+  config,
+  deps = {},
+}: {
+  context: any;
+  config: any;
+  deps?: { requirements?: any; resolveToolchain?: typeof resolveToolchain };
+}): Promise<{ skip: string | null; env?: Record<string, string> }> {
+  const skip = contextRequirementsSkipMessage({ context, deps: deps.requirements });
+  if (!skip || (config?.codeToolchains ?? "auto") === "installed") return { skip };
+  const { missing } = evaluateContextRequirements({ requires: context.requires, deps: deps.requirements });
+  const resolve = deps.resolveToolchain ?? resolveToolchain;
+  const binDirs: string[] = [];
+  const vars: Record<string, string> = {};
+  const failures = new Map<string, string>();
+  const tried = new Set<string>();
+  for (const entry of missing) {
+    const command = /^command `(.+)`$/.exec(entry)?.[1];
+    const tool = command ? requiresToolchain(command) : undefined;
+    if (!tool || tried.has(tool)) continue;
+    tried.add(tool);
+    try {
+      const toolchain = await resolve(tool, {
+        cacheDir: config?.cacheDir,
+        command,
+        deps: { logger: (message: string, level?: any) => log(config, level ?? "info", message) },
+      });
+      binDirs.push(...toolchain.binDirs);
+      Object.assign(vars, toolchain.env);
+    } catch (error: any) {
+      failures.set(tool, error?.reason ?? String(error?.message ?? error));
+    }
+  }
+  const existsSync = deps.requirements?.existsSync ?? fs.existsSync;
+  const still = missing.flatMap((entry) => {
+    const command = /^command `(.+)`$/.exec(entry)?.[1];
+    const tool = command ? requiresToolchain(command) : undefined;
+    if (!tool) return [entry];
+    if (failures.has(tool)) return [`${entry} (${failures.get(tool)})`];
+    return commandOnPath(command!, { PATH: binDirs.join(path.delimiter), PATHEXT: process.env.PATHEXT }, existsSync) ? [] : [entry];
+  });
+  // Only the toolchain folders: every spawn merges `env` through
+  // mergeSpawnEnv(), which puts this PATH in front of the system PATH.
+  const env = binDirs.length ? { ...vars, PATH: binDirs.join(path.delimiter) } : undefined;
+  return {
+    skip: still.length ? `Skipped: unmet requirements: ${still.join(", ")}.` : null,
+    ...(env && !still.length ? { env } : {}),
+  };
+}
+
 // The device descriptors a test needs: each APP startSurface descriptor's
 // `device` (undefined when it omits one — the context default / auto device),
 // across both the object form and the Phase 6 parallel array form. Browser /
@@ -1456,6 +1531,132 @@ async function allowUnsafeSteps({ config }: { config: any }) {
   return config.allowUnsafeSteps === true;
 }
 
+// A run's `affected` object in its results (ADR 01295).
+export type AffectedInfo = {
+  base: string | null;
+  mergeBase: string | null;
+  changedFiles: string[];
+  relatedFiles: string[];
+  all: null | "config" | "setup" | "no-base" | "no-citations";
+  specs: number;
+  runSpecs: number;
+  // Specs `changed` can't see code changes for: they reach your app or run
+  // commands, from pages with no citation. `changed` marks the ones this
+  // change touched, so CI can require citations on new tests.
+  uncited?: { specId: string; page: string; reaches: string[]; changed: boolean }[];
+};
+export type AffectedResult = { specs: any[]; affected: AffectedInfo; empty: boolean };
+
+// The specs `changed` or `related` select from already-filtered specs (ADR
+// 01295), or undefined when neither is set. `empty` means the run has specs
+// but the change reaches none of them.
+async function affectedSpecs(specs: any[], config: any, { configFiles = [] }: { configFiles?: string[] } = {}): Promise<AffectedResult | undefined> {
+  const changed = config?.changed === true || typeof config?.changed === "string";
+  if (!changed && config?.related !== true && !Array.isArray(config?.related)) return undefined;
+  const found = findChanges(config);
+  const runSpecs = specs.filter((spec) => phaseOf(spec) === "main").length;
+  const n = (count: number, noun: string) => `${count} ${noun}${count === 1 ? "" : "s"}`;
+  const affected: AffectedInfo = {
+    base: found.fallback ? null : found.base,
+    mergeBase: found.fallback ? null : found.mergeBase,
+    changedFiles: found.changedFiles,
+    relatedFiles: found.relatedFiles,
+    all: null,
+    specs: runSpecs,
+    runSpecs,
+  };
+  // Fail open: no base means every spec runs (behavior 7).
+  if (found.fallback) {
+    const key = changed ? "changed" : "related";
+    log(
+      config,
+      "warning",
+      found.fallback === "no-git"
+        ? `\`${key}\` needs a git repository, and this isn't one. Running all specs.`
+        : found.fallback === "no-diff"
+        ? `Couldn't list the changed files, because ${found.error}. Running all specs.`
+        : `Couldn't find \`${found.base}\` to compare against. Fetch it, for example with \`fetch-depth: 0\`, to run only affected specs. Running all specs.`
+    );
+    return { specs, affected: { ...affected, all: "no-base" }, empty: false };
+  }
+  if (found.wholeFiles) {
+    log(
+      config,
+      "warning",
+      `Couldn't read the changed lines, because ${found.wholeFiles}. A citation matches any change to its file, so more specs may run than the change needs.`
+    );
+  }
+  let citationsFor: CitationsFor;
+  try {
+    citationsFor = await loadCitations(specs.flatMap(pagesOf), { cacheDir: config?.cacheDir });
+  } catch (error: any) {
+    // Without citations, a skip could be wrong: every spec runs.
+    log(config, "warning", `Couldn't read citations with manni: ${String(error?.message ?? error).replace(/\.$/, "")}. Running all specs.`);
+    return { specs, affected: { ...affected, all: "no-citations" }, empty: false };
+  }
+  const failed: string[] = (config?._failedDescriptions ?? []).filter((file: string) => !/^https?:/i.test(file));
+  const selection = selectAffected(specs, {
+    changed: found.files,
+    // A description that didn't load has no spec to belong to, so a change to
+    // it, or to a file it refers to, runs everything.
+    configPaths: [...configFiles, ...[...new Set<string>(failed.map((file) => path.resolve(file)))].flatMap(referencedFiles)],
+    setupPaths: [config?.beforeAll, config?.afterAll]
+      .flat()
+      .filter((file): file is string => typeof file === "string" && file !== "" && !/^https?:/i.test(file))
+      .map((file) => path.resolve(file)),
+    citationsFor,
+    outputDir: config?.outputDir,
+    baseText: found.baseText,
+  });
+  affected.all = selection.all;
+  affected.specs = selection.mainCount;
+  const relative = (file: string) => path.relative(process.cwd(), file).split(path.sep).join("/");
+  const uncited = uncitedSpecs(specs, { citationsFor, origin: config?.origin, changed: found.files, outputDir: config?.outputDir });
+  affected.uncited = uncited.map((u) => ({ ...u, page: relative(u.page), changed: u.changed === true }));
+  if (uncited.length > 0) {
+    const pages = [...new Set(affected.uncited.map((u) => u.page))].sort();
+    const shown = pages.slice(0, 5).join(", ") + (pages.length > 5 ? `, and ${pages.length - 5} more` : "");
+    const specsWord =
+      uncited.length === 1
+        ? "1 spec runs commands or reaches your app from a page that cites no source code, so `changed` runs it"
+        : `${uncited.length} specs run commands or reach your app from pages that cite no source code, so \`changed\` runs them`;
+    log(
+      config,
+      "warning",
+      `${specsWord} on every change: ${shown}. ` +
+        `Cite the code each one exercises, for example with \`${CITE_COMMAND}\`, so \`changed\` can skip it when that code didn't change. See ${CITATIONS_DOCS}.`
+    );
+  }
+  // When every spec runs anyway, the encrypted pages need no warning.
+  if (selection.encryptedPages > 0 && !selection.all) {
+    const pages = selection.encryptedPages === 1 ? "1 page cites encrypted sources, so its specs" : `${selection.encryptedPages} pages cite encrypted sources, so their specs`;
+    log(config, "warning", `${pages} always run.`);
+  }
+  if (selection.repoPages > 0 && !selection.all) {
+    const pages = selection.repoPages === 1 ? "1 page cites sources in another repository, so its specs" : `${selection.repoPages} pages cite sources in another repository, so their specs`;
+    log(config, "warning", `${pages} always run.`);
+  }
+  const since = found.base ? ` since \`${found.base}\`` : "";
+  const reasons = [
+    found.base !== null ? `${n(found.changedFiles.length, "changed file")}${since}` : "",
+    found.relatedFiles.length > 0 ? n(found.relatedFiles.length, "related file") : "",
+  ].filter(Boolean);
+  const empty = selection.mainCount === 0 && runSpecs > 0;
+  // Not logLevelEnabled: the skip lines survive `-q`, like a verdict.
+  const skip = (text: string) => config.logLevel !== "silent" && diag(text);
+  if (selection.all) {
+    const file = path.relative(process.cwd(), selection.allFile ?? "").split(path.sep).join("/");
+    log(config, "info", `Affected: running all ${n(runSpecs, "spec")}, because \`${file}\` ${selection.unmatchedSetup === "encrypted" ? "cites an encrypted source" : selection.unmatchedSetup === "repo" ? "cites a source in another repository" : "changed"}.`);
+  } else if (empty && found.files.size === 0 && found.base !== null) {
+    skip(`Skipped: no files changed${since}.`);
+  } else if (empty) {
+    skip(`Skipped: no specs are affected by ${reasons.join(" and ")}.`);
+  } else if (runSpecs > 0) {
+    log(config, "info", `Affected: running ${selection.mainCount} of ${n(runSpecs, "spec")}, for ${reasons.join(" and ")}.`);
+  }
+  return { specs: selection.specs, affected, empty };
+}
+
 // A run that tested nothing still returns a report (ADR 01152), with the
 // metadata every report has (ADR 01186).
 function emptyReport(runStart = Date.now()) {
@@ -1469,8 +1670,48 @@ function emptyReport(runStart = Date.now()) {
   };
 }
 
-// Run specifications via API.
-async function runViaApi({ resolvedTests, apiKey, config = {} }: { resolvedTests: any; apiKey: any; config?: any }): Promise<any> {
+// A sharded run's results always carry `shard` (ADR 01275), even when the
+// filters left no specs to deal out. Both counts are then 0, so it exits 2.
+function filteredOutShard(config: any, presharded?: ShardResult) {
+  if (presharded?.shard) return { shard: presharded.shard };
+  if (!config?.shard) return {};
+  return { shard: { ...parseShard(config.shard), specs: 0, runSpecs: 0, specKeys: [], specDigests: [], runKey: shardRunKey([]), configKey: shardConfigKey(config) } };
+}
+
+// This shard's slice of already-filtered specs (ADR 01275). Unsharded, the
+// specs pass through and `shard` is undefined. An empty slice of a non-empty
+// run prints its skip line here, so it survives -q like a verdict.
+function shardSpecs(specs: any[], config: any): ShardResult {
+  if (!config?.shard) return { specs };
+  const { index, total } = parseShard(config.shard);
+  const selected = selectShard(specs, { index, total }, config._remoteFiles);
+  const shard = {
+    index,
+    total,
+    specs: selected.mainCount,
+    runSpecs: selected.runSpecs,
+    specKeys: selected.specKeys,
+    specDigests: selected.specDigests,
+    runKey: selected.runKey,
+    configKey: shardConfigKey(config),
+  };
+  const n = (count: number) => `${count} spec${count === 1 ? "" : "s"}`;
+  if (shard.specs === 0 && shard.runSpecs > 0) {
+    // Not logLevelEnabled: this line survives `-q`, like a verdict.
+    if (config.logLevel !== "silent") {
+      diag(`Skipped: shard \`${index}/${total}\` got no specs, because the run has ${n(shard.runSpecs)} for ${total} shards.`);
+    }
+    return { specs: [], shard, empty: true };
+  }
+  // A run with no main specs, such as one the filters left only setup in,
+  // gets no line: "running 0 of 0" says nothing.
+  if (shard.runSpecs > 0) log(config, "info", `Shard \`${index}/${total}\`: running ${shard.specs} of ${n(shard.runSpecs)}.`);
+  return { specs: selected.specs, shard };
+}
+
+// Run specifications via API. `sharded` is runTests' shardSpecs result, so the
+// slice isn't computed, or announced, twice.
+async function runViaApi({ resolvedTests, apiKey, config = {}, sharded: presharded }: { resolvedTests: any; apiKey: any; config?: any; sharded?: ShardResult }): Promise<any> {
   const axios = await loadAxios();
   // Apply specFilter / testFilter before sending. Without this the API run
   // path silently ignores --test / --spec, since the orchestration server
@@ -1479,18 +1720,24 @@ async function runViaApi({ resolvedTests, apiKey, config = {} }: { resolvedTests
   const filtersActive =
     (Array.isArray(runConfig?.specFilter) && runConfig.specFilter.length > 0) ||
     (Array.isArray(runConfig?.testFilter) && runConfig.testFilter.length > 0);
+  if (presharded?.empty) return { ...emptyReport(), shard: presharded.shard };
   if (filtersActive) {
-    const filteredSpecs = selectSpecsForRun(resolvedTests?.specs ?? [], runConfig);
+    // A presharded slice is already filtered; filtering it again could only
+    // mislead. It's empty here only when the filters matched nothing.
+    const filteredSpecs = presharded ? presharded.specs : selectSpecsForRun(resolvedTests?.specs ?? [], runConfig);
     if (filteredSpecs.length === 0) {
       log(
         runConfig,
         "warning",
         "No specs or tests matched the configured filters. Nothing was sent to the Doc Detective API."
       );
-      return emptyReport();
+      return { ...emptyReport(), ...filteredOutShard(runConfig, presharded) };
     }
     resolvedTests = { ...resolvedTests, specs: filteredSpecs };
   }
+  const sharded = presharded ?? shardSpecs(resolvedTests?.specs ?? [], runConfig);
+  if (sharded.empty) return { ...emptyReport(), shard: sharded.shard };
+  if (sharded.shard) resolvedTests = { ...resolvedTests, specs: sharded.specs };
 
   const baseUrl =
     process.env.DOC_DETECTIVE_API_URL || "https://api.doc-detective.com";
@@ -1565,11 +1812,14 @@ async function runViaApi({ resolvedTests, apiKey, config = {} }: { resolvedTests
 
   // TODO: Handle file downloads/placement, if any
 
+  let report: any;
   try {
-    return JSON.parse(response.data.report);
+    report = JSON.parse(response.data.report);
   } catch {
     throw apiError("its report isn't valid JSON");
   }
+  if (sharded.shard && report && typeof report === "object") report.shard = sharded.shard;
+  return report;
 }
 
 /**
@@ -1590,7 +1840,7 @@ async function runViaApi({ resolvedTests, apiKey, config = {} }: { resolvedTests
  *    specs: [ { specId, description, contentPath, result, tests: [ { testId, description, contentPath, result, contexts: [ { platform, browser, result, steps: [...] } ] } ] } ]
  *  }
  */
-async function runSpecs({ resolvedTests }: { resolvedTests: any }) {
+async function runSpecs({ resolvedTests, sharded: presharded }: { resolvedTests: any; sharded?: ShardResult }) {
   const config: any = resolvedTests.config;
   // Run-level wall clock, scoped to the EXECUTION phase — detection,
   // resolution, and JIT dependency installs happen in runTests before this
@@ -1606,8 +1856,10 @@ async function runSpecs({ resolvedTests }: { resolvedTests: any }) {
   const filtersActive =
     (Array.isArray(config?.specFilter) && config.specFilter.length > 0) ||
     (Array.isArray(config?.testFilter) && config.testFilter.length > 0);
-  const specs = selectSpecsForRun(resolvedTests.specs, config);
-  if (filtersActive && specs.length === 0) {
+  // runTests' presharded slice is already filtered.
+  const filtered = presharded ? presharded.specs : selectSpecsForRun(resolvedTests.specs, config);
+  if (presharded?.empty) return { ...emptyReport(runStart), shard: presharded.shard };
+  if (filtersActive && filtered.length === 0) {
     log(
       config,
       "warning",
@@ -1618,8 +1870,14 @@ async function runSpecs({ resolvedTests }: { resolvedTests: any }) {
     // getAvailableApps and friends — wasted work, plus an avoidable error
     // path if discovery fails on the host. Mirrors the runViaApi early
     // return so both run paths behave the same way.
-    return emptyReport(runStart);
+    return { ...emptyReport(runStart), ...filteredOutShard(config, presharded) };
   }
+  // Shard after filtering (ADR 01275), before anything sizes the run, so the
+  // worker pool, warm-up, and Appium pool see only this shard's slice.
+  // runTests passes the slice it already took for its preflight.
+  const sharded = presharded ?? shardSpecs(filtered, config);
+  if (sharded.empty) return { ...emptyReport(runStart), shard: sharded.shard };
+  const specs = sharded.specs;
 
   // Get runner details. Browser detection is skipped when no context can use
   // its result (ADR 01133); APPIUM_HOME is still set, as detection would have.
@@ -1674,6 +1932,8 @@ async function runSpecs({ resolvedTests }: { resolvedTests: any }) {
     // it, so a consumer can tell product drift from environment drift.
     startedAt: new Date(runStart).toISOString(),
     environment: runnerDetails.environment,
+    // Only a sharded run carries it (ADR 01275).
+    ...(sharded.shard && { shard: sharded.shard }),
     summary: {
       specs: {
         pass: 0,
@@ -1827,6 +2087,8 @@ async function runSpecs({ resolvedTests }: { resolvedTests: any }) {
             test,
             specGuardSkip,
             platform,
+            // A variable guard can turn true after beforeAll, so size for it.
+            deferEnvGuard: true,
           });
         test.contexts.forEach((context: any, slot: number) => {
           const result = prepareContextSlot({
@@ -1869,13 +2131,14 @@ async function runSpecs({ resolvedTests }: { resolvedTests: any }) {
         contexts: new Array(test.contexts.length),
       };
       specReport.tests.push(testReport);
-      const { testGuardSkip, recordingNameConflict, usedContextIds } =
+      const { testGuardSkip, deferredGuard, recordingNameConflict, usedContextIds } =
         await prepareTestPreflight({
           config,
           spec,
           test,
           specGuardSkip,
           platform,
+          deferEnvGuard: true,
         });
       test.contexts.forEach((context: any, slot: number) => {
         const result = prepareContextSlot({
@@ -1899,6 +2162,7 @@ async function runSpecs({ resolvedTests }: { resolvedTests: any }) {
 
           noteContextDone(specReport.specId, testReport.testId, result.contextReport);
         } else {
+          if (deferredGuard) result.job.deferredGuard = true;
           jobs.push(result.job);
         }
       });
@@ -2207,7 +2471,7 @@ async function runSpecs({ resolvedTests }: { resolvedTests: any }) {
         }
         if (entry?.tempPath) {
           try {
-            fs.unlinkSync(entry.tempPath);
+            fs.rmSync(entry.tempPath, { recursive: true, force: true });
           } catch {
             // best-effort
           }
@@ -2313,8 +2577,32 @@ async function runSpecs({ resolvedTests }: { resolvedTests: any }) {
     // stay computed over the full `jobs[]`. Untagged jobs (programmatic callers
     // that bypass detection) default to "main". With limit===1 this is identical
     // ordering to a single pool over input-ordered jobs.
+    // A test guard that reads `$VAR` is checked when the test's first context
+    // starts, once per test so every context agrees (ADR 01264).
+    const deferredGuards = new Map<any, Promise<boolean>>();
     const runJob = async (job: any) => {
       try {
+        if (job.deferredGuard) {
+          if (!deferredGuards.has(job.test)) {
+            deferredGuards.set(
+              job.test,
+              evaluateGuard(job.test.if, buildConditionContext({ platform }))
+            );
+          }
+          if (!(await deferredGuards.get(job.test))) {
+            const { context } = job;
+            job.contexts[job.slot] = {
+              contextId: context.contextId,
+              platform: context.platform,
+              browser: context.browser,
+              ...(context.matrix && { matrix: context.matrix }),
+              result: "SKIPPED",
+              resultDescription: "Skipped: test guard `if` condition not met.",
+              steps: [],
+            };
+            return;
+          }
+        }
         job.contexts[job.slot] = await runContextWithRetries({
           config,
           spec: job.spec,
@@ -2358,16 +2646,9 @@ async function runSpecs({ resolvedTests }: { resolvedTests: any }) {
     };
 
     const PHASES = ["beforeAll", "main", "afterAll"];
-    // Constrain to the known set before indexing: a programmatic caller could
-    // set `_phase` to a prototype key (e.g. "__proto__" / "toString") where
-    // jobsByPhase[phase] is truthy-but-not-an-array and .push would throw. A plan
-    // resolved before ADR 01169 still says "beforeAny", which is "beforeAll".
-    // Matching is exact, since the runtime only writes these names: any other
-    // value, a differently cased "BEFOREANY" included, runs as "main".
-    const phaseOf = (spec: any) => {
-      const phase = spec?._phase === "beforeAny" ? "beforeAll" : spec?._phase;
-      return PHASES.includes(phase) ? phase : "main";
-    };
+    // phaseOf constrains to the known set before indexing: a programmatic caller
+    // could set `_phase` to a prototype key (e.g. "__proto__" / "toString")
+    // where jobsByPhase[phase] is truthy-but-not-an-array and .push would throw.
     const jobsByPhase: { [phase: string]: any[] } = {
       beforeAll: [],
       main: [],
@@ -3722,14 +4003,17 @@ async function prepareTestPreflight({
   test,
   specGuardSkip,
   platform,
+  deferEnvGuard = false,
 }: {
   config: any;
   spec: any;
   test: any;
   specGuardSkip: boolean;
   platform: string | undefined;
+  deferEnvGuard?: boolean;
 }): Promise<{
   testGuardSkip: boolean;
+  deferredGuard: boolean;
   recordingNameConflict: string | null;
   usedContextIds: Set<string>;
 }> {
@@ -3741,6 +4025,7 @@ async function prepareTestPreflight({
   // presence: a test with no `if` is byte-identical (no evaluation,
   // `testGuardSkip` stays false).
   let testGuardSkip = false;
+  let deferredGuard = false;
   if (!specGuardSkip && test.if) {
     if (guardReferencesSteps(test.if)) {
       log(
@@ -3749,11 +4034,17 @@ async function prepareTestPreflight({
         `Test '${test.testId}': 'if' references '$$steps.*', which is not available at test scope — the guard will always fail closed (the test is always skipped). Use '$$steps.*' only in step-level 'if'.`
       );
     }
-    const guardPassed = await evaluateGuard(
-      test.if,
-      buildConditionContext({ platform })
-    );
-    testGuardSkip = !guardPassed;
+    // A guard that reads `$VAR` waits for the test to start (the flat pool's
+    // runJob), so it sees variables earlier phases set (ADR 01264).
+    if (deferEnvGuard && guardReferencesEnv(test.if)) {
+      deferredGuard = true;
+    } else {
+      const guardPassed = await evaluateGuard(
+        test.if,
+        buildConditionContext({ platform })
+      );
+      testGuardSkip = !guardPassed;
+    }
   }
   // Preflight: a `record` step that reuses a recording `name` while one is still
   // active makes a later `stopRecord: "<name>"` ambiguous. Catch it statically
@@ -3785,7 +4076,7 @@ async function prepareTestPreflight({
   const usedContextIds = new Set<string>(
     test.contexts.map((c: any) => c.contextId).filter(Boolean)
   );
-  return { testGuardSkip, recordingNameConflict, usedContextIds };
+  return { testGuardSkip, deferredGuard, recordingNameConflict, usedContextIds };
 }
 
 /**
@@ -4655,7 +4946,9 @@ async function runContext({
     }
   }
   if (mobileTarget) {
-    const requirementsSkip = contextRequirementsSkipMessage({ context });
+    const requirements = await resolveContextRequirements({ context, config });
+    if (requirements.env) contextToolchainEnv.set(context, requirements.env);
+    const requirementsSkip = requirements.skip;
     if (requirementsSkip) {
       clog("warning", requirementsSkip);
       contextReport.result = "SKIPPED";
@@ -4738,7 +5031,9 @@ async function runContext({
   // targets — a different-platform context keeps its platform skip reason, and
   // requirements are host facts that would be meaningless to probe elsewhere.
   if (context.platform === platform) {
-    const requirementsSkip = contextRequirementsSkipMessage({ context });
+    const requirements = await resolveContextRequirements({ context, config });
+    if (requirements.env) contextToolchainEnv.set(context, requirements.env);
+    const requirementsSkip = requirements.skip;
     if (requirementsSkip) {
       clog("warning", requirementsSkip);
       contextReport.result = "SKIPPED";
@@ -5453,33 +5748,16 @@ async function runContext({
     // non-failure routing `stop` (e.g. onPass/onSkip stop) overwrites it with an
     // accurate message so a passing step's stop isn't mislabeled as a failure.
     let stopReason = "Skipped: a prior step failed.";
-    const usedStepIds = new Set(
-      context.steps.map((s: any) => s.stepId).filter(Boolean)
-    );
     // Pre-assign stepIds for every step BEFORE the loop. `goToStep` routing
     // needs a stepId -> index map up front so a jump can target a not-yet-run
     // step. Safe because the same derivation + order-preserving de-dup is used
     // as the (previous) in-loop assignment, and `contentHash` excludes `stepId`
     // (stepId is in detectTests' HASH_EXCLUDED_KEYS) — so existing specs get
-    // byte-identical ids. Derived from the test ID and a hash of the step's
-    // authored definition so the same step keeps the same ID (and any
-    // `screenshot: true` default filename) across runs. Sanitized because the
-    // ID doubles as a screenshot filename; identical steps in one test get an
-    // ordinal suffix.
-    for (const step of context.steps as any[]) {
-      if (!step.stepId) {
-        const baseId = sanitizeFilesystemName(
-          `${test.testId}~s${contentHash(step)}`,
-          `step-${randomUUID()}`
-        );
-        let stepId = baseId;
-        let suffix = 2;
-        while (usedStepIds.has(stepId)) {
-          stepId = `${baseId}-${suffix++}`;
-        }
-        step.stepId = stepId;
-      }
-      usedStepIds.add(step.stepId);
+    // byte-identical ids. Affected selection derives the same IDs, to find the
+    // default files of captures (ADR 01295).
+    const stepIds = deriveStepIds(context.steps, test.testId);
+    for (const [index, step] of (context.steps as any[]).entries()) {
+      step.stepId = stepIds[index];
       // After the ID, which hashes the authored step: steps that never run
       // still report their effective form (ADR 01167).
       useEffectiveStep(step);
@@ -6426,8 +6704,42 @@ async function runStep({
   surfaceTracker?: ActiveSurfaceTracker;
 }): Promise<any> {
   let actionResult: any;
-  // Load values from environment variables
-  step = replaceEnvs(step);
+  // Load values from environment variables, except in conditions: the step's
+  // `if` and `assertions`, and its routing entries' `if`. Those bind variables
+  // as data when they're evaluated (ADR 01264); splicing a raw value in here
+  // would let it run as code.
+  const conditions: Array<[any, string, any]> = [];
+  const holdCondition = (owner: any, key: string) => {
+    // Detach the value, so `replaceEnvs` never walks it: it rewrites arrays in
+    // place, and a self-referencing variable would recurse without end.
+    if (owner && typeof owner === "object" && key in owner) {
+      conditions.push([owner, key, owner[key]]);
+      delete owner[key];
+    }
+  };
+  holdCondition(step, "if");
+  holdCondition(step, "assertions");
+  for (const key of ["onPass", "onFail", "onWarning", "onSkip"]) {
+    if (Array.isArray(step?.[key])) step[key].forEach((entry: any) => holdCondition(entry, "if"));
+  }
+  // A live shell expands its own variables (ADR 01265). replaceEnvs still
+  // walks these fields, which registers what it substitutes for masking, and
+  // then they get their authored text back.
+  const liveShellFields: [any, string, any][] = [];
+  for (const action of ["runShell", "runCode"]) {
+    const payload = step?.[action];
+    if (payload && typeof payload === "object" && payload.surface !== undefined) {
+      for (const key of ["command", "args", "code"]) {
+        if (key in payload) liveShellFields.push([payload, key, structuredClone(payload[key])]);
+      }
+    }
+  }
+  try {
+    step = replaceEnvs(step);
+  } finally {
+    for (const [owner, key, condition] of conditions) owner[key] = condition;
+    for (const [owner, key, authored] of liveShellFields) owner[key] = authored;
+  }
   // Not a redundant re-validation. validate() leaves a whole-variable value such
   // as "goTo": "$URL" as authored, so this pass normalizes it now that it's
   // substituted. It also normalizes the authored steps getRunner() callers pass.
@@ -6586,7 +6898,7 @@ async function runStep({
       delete actionResult.recording;
     }
   } else if (typeof step.runCode !== "undefined") {
-    actionResult = await runCode({ config: config, step: step, driver, processRegistry });
+    actionResult = await runCode({ config: config, step: step, driver, processRegistry, env: contextToolchainEnv.get(context) });
   } else if (typeof step.runBrowserScript !== "undefined") {
     actionResult = await runBrowserScript({
       config: config,
@@ -6594,7 +6906,7 @@ async function runStep({
       driver: driver,
     });
   } else if (typeof step.runShell !== "undefined") {
-    actionResult = await runShell({ config: config, step: step, driver, processRegistry });
+    actionResult = await runShell({ config: config, step: step, driver, processRegistry, env: contextToolchainEnv.get(context) });
   } else if (typeof step.closeSurface !== "undefined") {
     actionResult = await closeSurface({ config: config, step: step, driver, processRegistry, appSession });
   } else if (typeof step.startSurface !== "undefined") {
@@ -6610,6 +6922,7 @@ async function runStep({
         driver,
         processRegistry,
         surfaceTracker,
+        env: contextToolchainEnv.get(context),
         platform: context?.platform ?? "",
         serverDeps: {
           startServer: async (appiumEntry: string, appiumHome: string) => {
@@ -7375,6 +7688,10 @@ async function getRunner(options: any = {}) {
   appium.on("error", (err: any) => {
     log(config, "warning", `Appium process error: ${err?.stack ?? err?.message ?? String(err)}`);
   });
+  // Appium logs every command. Unread, its output fills the pipe and Appium
+  // stops answering, a hundred or so commands in.
+  appium.stdout?.on("data", () => {});
+  appium.stderr?.on("data", () => {});
   prefetchHeavyDep("webdriverio", { cacheDir: config?.cacheDir }); // ADR 01135
 
   // Wait for Appium to be ready. Same kill-on-throw guard as in

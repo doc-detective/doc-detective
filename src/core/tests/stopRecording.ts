@@ -1,5 +1,5 @@
 import { validate } from "../../common/src/validate.js";
-import { log, invalidStepMessage } from "../utils.js";
+import { log, invalidStepMessage, releaseWindowFromSharingBar } from "../utils.js";
 import { maskString } from "../masking.js";
 import { syncHandles } from "./browserSurface.js";
 import { spawn } from "node:child_process";
@@ -303,10 +303,13 @@ async function endRecording({
           await driver.switchToWindow(pickReturnHandle(remainingHandles));
         }
         await syncHandles(driver);
-        // The capture is over, so the sharing bar is gone: shrink the window
+        // The capture is over: once the sharing bar leaves, shrink the window
         // that startRecording grew to make room for it.
-        const size = recording.restoreWindow;
-        if (size) await driver.setWindowSize(size.width, size.height).catch(() => {});
+        await releaseWindowFromSharingBar(
+          driver,
+          recording.restoreWindow,
+          recording.heldViewport
+        );
       };
 
       // Switch to recording tab

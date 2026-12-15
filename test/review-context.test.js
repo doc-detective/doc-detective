@@ -1,0 +1,203 @@
+import assert from "node:assert/strict";
+import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
+const {
+  reviewRound,
+  reviewEffort,
+  priorFindings,
+  canApprove,
+  openFindings,
+  contextFile,
+  wasPosted,
+} = require("../scripts/review-context.cjs");
+
+const BOT = "claude[bot]";
+const review = (login, commit_id, state = "COMMENTED") => ({
+  user: { login },
+  commit_id,
+  state,
+  body: "1 Nit",
+});
+
+describe("review-context", function () {
+  describe("reviewRound", function () {
+    it("is round 1 with no base commit when the bot hasn't reviewed", function () {
+      assert.deepEqual(reviewRound([review("hawkeyexl", "a1")], BOT), {
+        round: 1,
+        lastSha: "",
+      });
+    });
+
+    it("counts only the bot's reviews and returns the last one's commit", function () {
+      const reviews = [
+        review(BOT, "a1"),
+        review("coderabbitai[bot]", "a2"),
+        review(BOT, "b2"),
+        review("hawkeyexl", "c3", "APPROVED"),
+      ];
+      assert.deepEqual(reviewRound(reviews, BOT), { round: 3, lastSha: "b2" });
+    });
+
+    it("skips pending reviews, and counts an approval a later push dismissed", function () {
+      const reviews = [review(BOT, "a1"), review(BOT, "b2", "PENDING"), review(BOT, "c3", "DISMISSED")];
+      assert.deepEqual(reviewRound(reviews, BOT), { round: 3, lastSha: "c3" });
+    });
+  });
+
+  describe("reviewEffort", function () {
+    it("is light when every file is prose", function () {
+      assert.equal(reviewEffort(["docs/fern/pages/a.mdx", "README.md", "adrs/01000-x.md"]), "light");
+    });
+
+    it("is deep when any file is high-blast-radius", function () {
+      for (const f of [
+        "src/core/tests.ts",
+        "src/runtime/install.ts",
+        "src/common/src/schemas/src_schemas/config_v3.schema.json",
+        ".github/workflows/release.yml",
+        "bin/doc-detective.js",
+      ]) {
+        assert.equal(reviewEffort(["docs/a.md", f]), "deep", f);
+      }
+    });
+
+    it("is standard otherwise", function () {
+      assert.equal(reviewEffort(["src/recorder/capture.ts", "test/x.test.js"]), "standard");
+    });
+
+    it("is standard for an empty list, so a lookup failure never skips review", function () {
+      assert.equal(reviewEffort([]), "standard");
+    });
+  });
+
+  describe("priorFindings", function () {
+    const comment = (login, path, line, body, in_reply_to_id) => ({
+      user: { login },
+      path,
+      line,
+      body,
+      in_reply_to_id,
+    });
+
+    it("lists the bot's top-level findings by location and first line", function () {
+      const out = priorFindings(
+        [
+          comment(BOT, "src/a.ts", 10, "**Important** swallowed error\n\nmore detail"),
+          comment("hawkeyexl", "src/a.ts", 10, "Fixed in abc", 1),
+          comment(BOT, "src/b.ts", null, "**Nit** naming"),
+          comment(BOT, "src/a.ts", 12, "reply from bot", 5),
+        ],
+        BOT
+      );
+      assert.equal(out, "- src/a.ts:10 **Important** swallowed error\n- src/b.ts **Nit** naming");
+    });
+
+    it("is empty when there are none", function () {
+      assert.equal(priorFindings([], BOT), "");
+    });
+
+    it("appends the bot's last submitted review summary, where older reviews listed findings", function () {
+      const reviews = [
+        { ...review(BOT, "a1"), body: "old summary" },
+        { ...review(BOT, "b2"), body: "1 Important: src/a.ts:10 swallowed error" },
+        { ...review(BOT, "c3", "PENDING"), body: "draft" },
+      ];
+      assert.equal(
+        priorFindings([], BOT, reviews),
+        "Last review summary:\n1 Important: src/a.ts:10 swallowed error"
+      );
+    });
+  });
+
+  describe("canApprove", function () {
+    // author_association isn't used: with a workflow token it reads CONTRIBUTOR
+    // for an org member whose membership is private, as on PR #1240.
+    const pr = (type = "User") => ({ user: { type } });
+
+    it("lets the bot approve a PR from someone who can push", function () {
+      for (const p of ["admin", "write"]) assert.equal(canApprove(pr(), p), true, p);
+    });
+
+    it("never lets it approve a bot's PR, so Promptless PRs still need a person", function () {
+      assert.equal(canApprove(pr("Bot"), "admin"), false);
+    });
+
+    it("never lets it approve an outside contributor's PR", function () {
+      for (const p of ["read", "none", undefined]) {
+        assert.equal(canApprove(pr(), p), false, String(p));
+      }
+      assert.equal(canApprove(undefined, "admin"), false);
+    });
+
+    it("never lets it approve when the security pass didn't succeed", function () {
+      assert.equal(canApprove(pr(), "admin", "success"), true);
+      for (const r of ["failure", "cancelled", "skipped", ""]) assert.equal(canApprove(pr(), "admin", r), false, r);
+    });
+  });
+
+  it("doesn't count security reviews as rounds, or as the last summary", function () {
+    const reviews = [
+      { user: { login: BOT }, state: "COMMENTED", commit_id: "a", body: "1 Important" },
+      { user: { login: BOT }, state: "COMMENTED", commit_id: "b", body: "No security findings" },
+      { user: { login: BOT }, state: "COMMENTED", commit_id: "b", body: "**2 Security findings**\nx" },
+    ];
+    assert.deepEqual(reviewRound(reviews, BOT), { round: 2, lastSha: "a" });
+    assert.match(priorFindings([], BOT, reviews), /1 Important/);
+  });
+
+  it("doesn't count an inline comment as a round: GitHub wraps each in a review with no body", function () {
+    const reviews = [review(BOT, "a"), { ...review(BOT, "b"), body: "" }, { ...review(BOT, "b"), body: null }];
+    assert.deepEqual(reviewRound(reviews, BOT), { round: 2, lastSha: "a" });
+  });
+
+  describe("wasPosted", function () {
+    const want = { head: "h1", since: "2026-12-15T10:00:00Z", kind: "review" };
+    const posted = (over = {}) => ({
+      user: { login: BOT }, state: "COMMENTED", commit_id: "h1", submitted_at: "2026-12-15T10:05:00Z", body: "Nothing to fix", ...over,
+    });
+
+    it("accepts a review this run submitted on the head commit", function () {
+      assert.equal(wasPosted([posted()], want), true);
+      assert.equal(wasPosted([posted({ state: "APPROVED" })], want), true);
+      assert.equal(wasPosted([posted({ body: "No security findings" })], { ...want, kind: "security" }), true);
+    });
+
+    it("rejects everything else", function () {
+      const cases = {
+        "no review": [],
+        "another commit": [posted({ commit_id: "h0" })],
+        "an earlier run, as when a PR reopens": [posted({ submitted_at: "2026-12-15T09:00:00Z" })],
+        "the other pass": [posted({ body: "1 Security finding" })],
+        "an unsubmitted draft": [posted({ state: "PENDING", submitted_at: undefined })],
+        "only an inline comment, with no summary": [posted({ body: "" })],
+        "someone else": [posted({ user: { login: "hawkeyexl" } })],
+      };
+      for (const [name, reviews] of Object.entries(cases)) assert.equal(wasPosted(reviews, want), false, name);
+      assert.equal(wasPosted([posted()], { ...want, kind: "security" }), false, "a bug review isn't a security review");
+    });
+  });
+
+  it("says when the open threads couldn't be read, rather than that there are none", function () {
+    assert.match(contextFile(null, ""), /Still open[^\n]*\n\(unknown/);
+    assert.match(contextFile([], ""), /Still open[^\n]*\n\(none\)/);
+    assert.match(contextFile(["- a.ts:1 x"], "- b"), /- a\.ts:1 x[\s\S]*- b/);
+  });
+
+  describe("openFindings", function () {
+    const thread = (body, { isResolved = false, login = "claude" } = {}) => ({
+      isResolved, path: "src/a.ts", line: 4, comments: { nodes: [{ body, author: { login } }] },
+    });
+
+    it("lists the bot's unresolved Important and Security threads only", function () {
+      const open = openFindings([
+        thread("**Important**: drops the error\nmore"),
+        thread("**Security** injection"),
+        thread("**Nit** name"),
+        thread("**Important** fixed", { isResolved: true }),
+        thread("**Important** not the bot", { login: "someone" }),
+      ]);
+      assert.deepEqual(open, ["- src/a.ts:4 **Important**: drops the error", "- src/a.ts:4 **Security** injection"]);
+    });
+  });
+});

@@ -1,0 +1,8 @@
+{
+  "type": "object",
+  "required": ["name", "size"],
+  "properties": {
+    "name": { "type": "string", "default": "gear" },
+    "size": { "$ref": "size.json" }
+  }
+}

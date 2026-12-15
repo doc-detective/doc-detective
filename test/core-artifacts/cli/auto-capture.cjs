@@ -414,39 +414,52 @@ const root = path.resolve(__dirname, "../../..");
 // A short folder: the run folder nests deep, and the bundled ffmpeg can't
 // write past Windows' 260-character path limit.
 const dir = path.join(root, ".tmp", "fac", name);
-fs.rmSync(dir, { recursive: true, force: true });
-fs.mkdirSync(dir, { recursive: true });
-fs.writeFileSync(path.join(dir, "case.spec.json"), JSON.stringify(c.spec, null, 2));
+// A hosted Windows runner sometimes freezes for minutes (ADR 01105). A nested
+// browser call caught in the freeze times out, and the run reports its context
+// as crashed: `Context '...' crashed: script timeout`. No case expects a crash,
+// so the case runs once more from a clean folder. A real fault crashes both
+// times, and the second run's result is the one checked.
+function runCase() {
+  fs.rmSync(dir, { recursive: true, force: true });
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, "case.spec.json"), JSON.stringify(c.spec, null, 2));
 
-// Each run clears its temp folder as it starts (cleanTemp), and this nested
-// run shares a host with the fixture job's own recordings and the other
-// cases. A temp folder of its own keeps it from deleting their in-progress
-// recordings. It's short and under the system temp folder: Chrome on Linux
-// puts a socket there, and socket paths can't pass about 108 characters.
-const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "ddfac-"));
-const env = {
-  ...process.env,
-  TMPDIR: tmp,
-  TEMP: tmp,
-  TMP: tmp,
-  DOC_DETECTIVE_CONFIG: JSON.stringify({ telemetry: { send: false }, autoUpdate: false }),
-  DOC_DETECTIVE_SKIP_AUTO_UPDATE: "1",
-};
-delete env.DOC_DETECTIVE;
-// Cases model a run outside CI unless they set CI themselves: the fixture job
-// runs in CI, where unset autoRecord is off (ADR 01251).
-delete env.CI;
-c.env?.(env, dir);
-const run = spawnSync(
-  process.execPath,
-  [path.join(root, "bin", "doc-detective.js"), "-i", "case.spec.json", "-o", "results.json", ...(c.args ?? [])],
-  { cwd: dir, env, encoding: "utf8", timeout: 280_000 }
-);
-// A browser the run left behind can hold this folder for a moment on Windows.
-// Cleaning up isn't what a case checks, so a leftover folder doesn't fail it.
-try {
-  fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 500 });
-} catch {}
+  // Each run clears its temp folder as it starts (cleanTemp), and this nested
+  // run shares a host with the fixture job's own recordings and the other
+  // cases. A temp folder of its own keeps it from deleting their in-progress
+  // recordings. It's short and under the system temp folder: Chrome on Linux
+  // puts a socket there, and socket paths can't pass about 108 characters.
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "ddfac-"));
+  const env = {
+    ...process.env,
+    TMPDIR: tmp,
+    TEMP: tmp,
+    TMP: tmp,
+    DOC_DETECTIVE_CONFIG: JSON.stringify({ telemetry: { send: false }, autoUpdate: false }),
+    DOC_DETECTIVE_SKIP_AUTO_UPDATE: "1",
+  };
+  delete env.DOC_DETECTIVE;
+  // Cases model a run outside CI unless they set CI themselves: the fixture job
+  // runs in CI, where unset autoRecord is off (ADR 01251).
+  delete env.CI;
+  c.env?.(env, dir);
+  const run = spawnSync(
+    process.execPath,
+    [path.join(root, "bin", "doc-detective.js"), "-i", "case.spec.json", "-o", "results.json", ...(c.args ?? [])],
+    { cwd: dir, env, encoding: "utf8", timeout: 280_000 }
+  );
+  // A browser the run left behind can hold this folder for a moment on Windows.
+  // Cleaning up isn't what a case checks, so a leftover folder doesn't fail it.
+  try {
+    fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 500 });
+  } catch {}
+  return run;
+}
+let run = runCase();
+if (/Context '[^']+' crashed: /.test(String(run.stderr))) {
+  console.error(`Case ${name}: the nested run crashed, so it runs again. stderr: ${String(run.stderr).slice(-1500)}`);
+  run = runCase();
+}
 const failures = [];
 const check = (ok, what) => {
   if (!ok) failures.push(what);

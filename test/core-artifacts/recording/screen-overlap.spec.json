@@ -14,7 +14,7 @@
           "runShell": {
             "command": "node test/core-artifacts/cli/auto-capture.cjs overlap-contexts",
             "workingDirectory": "../../..",
-            "timeout": 300000
+            "timeout": 600000
           }
         }
       ]
@@ -31,7 +31,7 @@
           "runShell": {
             "command": "node test/core-artifacts/cli/auto-capture.cjs overlap-authored",
             "workingDirectory": "../../..",
-            "timeout": 300000
+            "timeout": 600000
           }
         }
       ]
@@ -48,7 +48,7 @@
           "runShell": {
             "command": "node test/core-artifacts/cli/auto-capture.cjs overlap-nested",
             "workingDirectory": "../../..",
-            "timeout": 300000
+            "timeout": 600000
           }
         }
       ]

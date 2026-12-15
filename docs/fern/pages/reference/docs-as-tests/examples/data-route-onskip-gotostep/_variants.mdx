@@ -191,7 +191,7 @@ Jump past the help steps
    ```shell
    node --help
    ```
-   <!-- step {"if":"$$steps.version.outputs.exitCode != 0","runShell":"node --help","onSkip":[{"goToStep":"path"}]} -->
+   <!-- step {"if":"$$$steps.version.outputs.exitCode != 0","runShell":"node --help","onSkip":[{"goToStep":"path"}]} -->
 3. Print the npm version:
 
    ```shell
@@ -227,7 +227,7 @@ Jump past the help steps
    ```shell
    node --help
    ```
-   {/* step {"if":"$$steps.version.outputs.exitCode != 0","runShell":"node --help","onSkip":[{"goToStep":"path"}]} */}
+   {/* step {"if":"$$$steps.version.outputs.exitCode != 0","runShell":"node --help","onSkip":[{"goToStep":"path"}]} */}
 3. Print the npm version:
 
    ```shell
@@ -267,7 +267,7 @@ node --version
 node --help
 ----
 +
-// (step {"if":"$$steps.version.outputs.exitCode != 0","runShell":"node --help","onSkip":[{"goToStep":"path"}]})
+// (step {"if":"$$$steps.version.outputs.exitCode != 0","runShell":"node --help","onSkip":[{"goToStep":"path"}]})
 . Print the npm version:
 +
 [source,shell]
@@ -304,7 +304,7 @@ command -v node
     <!-- step {"runShell":"node --version","stepId":"version"} --></li>
   <li>If that failed, print the help for <code>node</code>:
     <pre><code class="language-shell">node --help</code></pre>
-    <!-- step {"if":"$$steps.version.outputs.exitCode != 0","runShell":"node --help","onSkip":[{"goToStep":"path"}]} --></li>
+    <!-- step {"if":"$$$steps.version.outputs.exitCode != 0","runShell":"node --help","onSkip":[{"goToStep":"path"}]} --></li>
   <li>Print the npm version:
     <pre><code class="language-shell">npm --version</code></pre>
     <!-- step {"stepId":"npm","runShell":"npm --version"} --></li>
@@ -340,7 +340,7 @@ Jump past the help steps
 
       node --help
 
-   .. step {"if":"$$steps.version.outputs.exitCode != 0","runShell":"node --help","onSkip":[{"goToStep":"path"}]}
+   .. step {"if":"$$$steps.version.outputs.exitCode != 0","runShell":"node --help","onSkip":[{"goToStep":"path"}]}
 
 #. Print the npm version:
 
@@ -377,7 +377,7 @@ Jump past the help steps
           <data name="doc-detective" value='step {"runShell":"node --version","stepId":"version"}'/></info></step>
       <step><cmd>If that failed, print the help for <codeph>node</codeph>:</cmd>
         <info><codeblock outputclass="language-shell">node --help</codeblock>
-          <data name="doc-detective" value='step {"if":"$$steps.version.outputs.exitCode != 0","runShell":"node --help","onSkip":[{"goToStep":"path"}]}'/></info></step>
+          <data name="doc-detective" value='step {"if":"$$$steps.version.outputs.exitCode != 0","runShell":"node --help","onSkip":[{"goToStep":"path"}]}'/></info></step>
       <step><cmd>Print the npm version:</cmd>
         <info><codeblock outputclass="language-shell">npm --version</codeblock>
           <data name="doc-detective" value='step {"stepId":"npm","runShell":"npm --version"}'/></info></step>
@@ -413,7 +413,7 @@ Jump past the help steps
    ```shell
    node --help
    ```
-   <!-- step {"if":"$$steps.version.outputs.exitCode != 0","runShell":"node --help","onSkip":[{"goToStep":"path"}]} -->
+   <!-- step {"if":"$$$steps.version.outputs.exitCode != 0","runShell":"node --help","onSkip":[{"goToStep":"path"}]} -->
 3. Print the npm version:
 
    ```shell
@@ -449,7 +449,7 @@ Jump past the help steps
    ```shell
    node --help
    ```
-   {/* step {"if":"$$steps.version.outputs.exitCode != 0","runShell":"node --help","onSkip":[{"goToStep":"path"}]} */}
+   {/* step {"if":"$$$steps.version.outputs.exitCode != 0","runShell":"node --help","onSkip":[{"goToStep":"path"}]} */}
 3. Print the npm version:
 
    ```shell
@@ -489,7 +489,7 @@ node --version
 node --help
 ----
 +
-// (step {"if":"$$steps.version.outputs.exitCode != 0","runShell":"node --help","onSkip":[{"goToStep":"path"}]})
+// (step {"if":"$$$steps.version.outputs.exitCode != 0","runShell":"node --help","onSkip":[{"goToStep":"path"}]})
 . Print the npm version:
 +
 [source,shell]
@@ -526,7 +526,7 @@ command -v node
     <!-- step {"runShell":"node --version","stepId":"version"} --></li>
   <li>If that failed, print the help for <code>node</code>:
     <pre><code class="language-shell">node --help</code></pre>
-    <!-- step {"if":"$$steps.version.outputs.exitCode != 0","runShell":"node --help","onSkip":[{"goToStep":"path"}]} --></li>
+    <!-- step {"if":"$$$steps.version.outputs.exitCode != 0","runShell":"node --help","onSkip":[{"goToStep":"path"}]} --></li>
   <li>Print the npm version:
     <pre><code class="language-shell">npm --version</code></pre>
     <!-- step {"stepId":"npm","runShell":"npm --version"} --></li>
@@ -562,7 +562,7 @@ Jump past the help steps
 
       node --help
 
-   .. step {"if":"$$steps.version.outputs.exitCode != 0","runShell":"node --help","onSkip":[{"goToStep":"path"}]}
+   .. step {"if":"$$$steps.version.outputs.exitCode != 0","runShell":"node --help","onSkip":[{"goToStep":"path"}]}
 
 #. Print the npm version:
 
@@ -599,7 +599,7 @@ Jump past the help steps
           <data name="doc-detective" value='step {"runShell":"node --version","stepId":"version"}'/></info></step>
       <step><cmd>If that failed, print the help for <codeph>node</codeph>:</cmd>
         <info><codeblock outputclass="language-shell">node --help</codeblock>
-          <data name="doc-detective" value='step {"if":"$$steps.version.outputs.exitCode != 0","runShell":"node --help","onSkip":[{"goToStep":"path"}]}'/></info></step>
+          <data name="doc-detective" value='step {"if":"$$$steps.version.outputs.exitCode != 0","runShell":"node --help","onSkip":[{"goToStep":"path"}]}'/></info></step>
       <step><cmd>Print the npm version:</cmd>
         <info><codeblock outputclass="language-shell">npm --version</codeblock>
           <data name="doc-detective" value='step {"stepId":"npm","runShell":"npm --version"}'/></info></step>
@@ -631,7 +631,7 @@ Jump past the help steps
           "stepId": "version"
         },
         {
-          "if": "$$steps.version.outputs.exitCode != 0",
+          "if": "$$$steps.version.outputs.exitCode != 0",
           "runShell": "node --help",
           "onSkip": [
             {
@@ -663,7 +663,7 @@ tests:
     steps:
       - runShell: node --version
         stepId: version
-      - if: $$steps.version.outputs.exitCode != 0
+      - if: $$$steps.version.outputs.exitCode != 0
         runShell: node --help
         onSkip:
           - goToStep: path

@@ -55,6 +55,21 @@ function parseConcurrentRunners(value: string): string {
   throw new InvalidArgumentError("Expected a positive whole number, or auto.");
 }
 
+// `<index>/<total>`, 1-based, index ≤ total (ADR 01275).
+function parseShardArg(value: string): string {
+  // No leading zeros, as in `parseShard`. A bare `0` index still parses, so it
+  // gets the range message below.
+  const match = /^(0|[1-9]\d*)\/([1-9]\d*)$/.exec(value);
+  if (!match) throw new InvalidArgumentError("Expected `<index>/<total>`, like `2/4`.");
+  const index = Number(match[1]);
+  const total = Number(match[2]);
+  if (!Number.isSafeInteger(index) || !Number.isSafeInteger(total)) {
+    throw new InvalidArgumentError(`Expected whole numbers up to ${Number.MAX_SAFE_INTEGER}.`);
+  }
+  if (index < 1 || index > total) throw new InvalidArgumentError(`Expected an index from 1 to ${total}.`);
+  return value;
+}
+
 export const REPORTER_NAMES = ["terminal", "json", "html", "runFolder", "junit", "markdown", "cucumber"];
 
 // A list option takes one comma-separated value, given once (ADR 01166). A
@@ -163,6 +178,33 @@ export function addRunOptions(command: Command): Command {
       grouped(RUN_GROUP, "-s, --spec <patterns>", "Run only specs with a matching ID, comma-separated").argParser(
         commaList()
       )
+    )
+    .addOption(
+      grouped(RUN_GROUP, "--ignore <patterns>", "Leave out files and folders matching these globs, comma-separated").argParser(
+        commaList()
+      )
+    )
+    .addOption(
+      grouped(
+        RUN_GROUP,
+        "--shard <index/total>",
+        "Run one slice of the specs, like 2/4, to split a run across machines, then join the slices with doc-detective merge"
+      ).argParser(parseShardArg)
+    )
+    // Bare, both find the pull request's changes (ADR 01295).
+    .addOption(
+      grouped(
+        RUN_GROUP,
+        "--changed [ref]",
+        "Run only specs affected by changes since a git ref, or the pull request's base when no ref is given"
+      )
+    )
+    .addOption(
+      grouped(
+        RUN_GROUP,
+        "--related [files]",
+        "Run only specs affected by these files, or by the pull request's changes when no files are given"
+      ).argParser(commaList())
     );
   addBooleanPair(
     command,

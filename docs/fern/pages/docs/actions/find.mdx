@@ -46,7 +46,7 @@ Specify the target element directly with a string for basic text or selector loo
 `elementText` (and the string shorthand's text form) matches an element's
 **full visible text** with whitespace normalized. Doc Detective trims leading and
 trailing whitespace and collapses internal runs of spaces, tabs, and newlines to a
-single space. Two consequences follow from this:
+single space. Three consequences follow from this:
 
 - **Framework-rendered text just works.** Frameworks like React and Svelte often
   split an element's text across several DOM text nodes, sometimes with an empty
@@ -59,6 +59,13 @@ single space. Two consequences follow from this:
   `body` combined with `elementText` therefore won't match, since the body's text
   is the whole page. Target a tighter element, or match a substring with
   a regular expression by wrapping the value in slashes: `"elementText": "/Garden companion API/"`.
+- **Text that CSS restyles matches either way.** With `text-transform: uppercase`, a
+  button written as `Get started` in the HTML displays `GET STARTED`. Both strings
+  find it, but another mix of case, such as `get STARTED`, doesn't. If your string fits
+  several elements, `elementText` prefers one that the CSS doesn't change. A regular
+  expression and `elementAria` match only the displayed form, `GET STARTED`.
+  Safari on macOS reports the HTML text as the element's text, so use `Get started`
+  in tests that run there.
 
 ## Elements inside an iframe
 
@@ -389,6 +396,44 @@ Combine `elementClass` with `elementAttribute` to pin down an element by how it'
 
 {/* step {"stepId":"goto-find-regex-id","description":"Open the enhanced elements test page","goTo":"http://localhost:8092/enhanced-elements.html"} */}
 {/* step {"stepId":"find-regex-id","description":"Find a button by an ID regular expression","find":{"elementId":"/^submit-.*-action$/"}} */}
+{/* test end */}
+
+### Find an element in a table row
+
+A table often repeats a control, such as an **Edit** button, in every row. To act on one row's control, find the row by the exact text of one of its cells. CSS selectors can't match an element by its text, so use an [XPath selector](/docs/selectors/xpath).
+
+In the following example, `//tr[td[normalize-space()='Billing']]` selects the row with a cell whose whole text is `Billing`. `//button[normalize-space()='Edit']` then selects the **Edit** button in that row. `normalize-space()` trims the text and collapses internal whitespace, so stray spaces or line breaks don't break the match. For your own table, replace the cell text and the button label.
+
+{/* test {"testId":"find-table-row","detectSteps":false} */}
+
+```json
+{
+  "tests": [
+    {
+      "steps": [
+        {
+          "description": "Click Edit in the row with a cell whose text is exactly Billing.",
+          "find": {
+            "selector": "//tr[td[normalize-space()='Billing']]//button[normalize-space()='Edit']",
+            "click": true
+          }
+        }
+      ]
+    }
+  ]
+}
+```
+
+Don't find the row with `contains()`. It matches a substring, so `//tr[contains(., 'Billing')]` also matches a row named `Billing Admin`. The step acts on the first row that matches. If that's the `Billing Admin` row, the step clicks the wrong button and still passes.
+
+The exact match checks every cell in the row. If the same text can appear in another column, name the column by its position, as in `//tr[td[1][normalize-space()='Billing']]` for the first column. To confirm that the step clicked the right row, follow it with a step that finds something only that row's button produces, such as `{ "find": "Editing Billing" }`.
+
+{/* step {"stepId":"goto-find-table-row","description":"Open the test page","goTo":"http://localhost:8092"} */}
+{/* step {"stepId":"build-find-table-row","description":"Replace the page with a table whose first row's name starts with the second row's name","runBrowserScript":"const table = document.createElement('table'); const message = document.createElement('p'); ['Billing Admin', 'Billing'].forEach((name) => { const row = table.insertRow(); row.insertCell().textContent = name; const button = document.createElement('button'); button.textContent = 'Edit'; button.onclick = () => { message.textContent = 'Editing ' + name; }; row.insertCell().appendChild(button); }); document.body.replaceChildren(table, message);"} */}
+{/* step {"stepId":"click-find-table-row-contains","description":"contains() matches both rows, so the step clicks Edit in the first one","find":{"selector":"//tr[contains(., 'Billing')]//button[normalize-space()='Edit']","click":true}} */}
+{/* step {"stepId":"verify-find-table-row-contains","description":"The wrong row's button ran","find":{"elementText":"Editing Billing Admin"}} */}
+{/* step {"stepId":"click-find-table-row-exact","description":"The exact match on the name cell clicks Edit in the Billing row","find":{"selector":"//tr[td[normalize-space()='Billing']]//button[normalize-space()='Edit']","click":true}} */}
+{/* step {"stepId":"verify-find-table-row-exact","description":"The right row's button ran","find":{"elementText":"Editing Billing"}} */}
 {/* test end */}
 
 ### Move the cursor to an element

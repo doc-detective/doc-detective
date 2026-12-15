@@ -101,6 +101,7 @@ const OVERRIDE_SPECS: Array<{
   { flag: "reporters", argKey: "reporters", configKey: "reporters", present: (a) => reportersPresent(a.reporters) },
   { flag: "test", argKey: "test", configKey: "testFilter", present: (a) => commaListPresent(a.test) },
   { flag: "spec", argKey: "spec", configKey: "specFilter", present: (a) => commaListPresent(a.spec) },
+  { flag: "shard", argKey: "shard", configKey: "shard", present: (a) => typeof a.shard === "string" },
   {
     flag: "hints",
     argKey: "hints",

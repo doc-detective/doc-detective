@@ -246,25 +246,24 @@ describe("appGestures: key maps", function () {
 describe("appGestures: android", function () {
   const android = APP_GESTURES.android;
 
-  it("directional swipe uses mobile: swipeGesture over the inset window area", async function () {
+  // ADR 01280: centered on the surface, like iOS. swipeGesture started a
+  // downward swipe at the area's top edge, in Chrome's toolbar, which opened
+  // the tab switcher instead of scrolling the page.
+  it("directional swipe is a touch drag centered on the surface", async function () {
     const driver = makeFakeDriver({
       rect: { x: 0, y: 0, width: 1000, height: 2000 },
     });
-    await android.swipe(driver, {
-      direction: "up",
-      distance: 0.8,
-      duration: 500,
-    });
-    const call = driver.calls.find(
-      (c) => c.method === "execute" && c.command === "mobile: swipeGesture"
+    await android.swipe(driver, { direction: "down", distance: 0.4, duration: 500 });
+    assert.ok(
+      !driver.calls.some((c) => c.command === "mobile: swipeGesture"),
+      "expected no mobile: swipeGesture"
     );
-    assert.ok(call, "expected a mobile: swipeGesture call");
-    assert.equal(call.args.direction, "up");
-    assert.equal(call.args.percent, 0.8);
-    assert.equal(call.args.left, 100);
-    assert.equal(call.args.top, 200);
-    assert.equal(call.args.width, 800);
-    assert.equal(call.args.height, 1600);
+    const chain = driver.actions.find((a) => a.performed);
+    assert.ok(chain, "expected a performed pointer action");
+    assert.equal(chain.opts.parameters.pointerType, "touch");
+    const moves = chain.steps.filter((s) => s.kind === "move");
+    assert.deepEqual([moves[0].args.x, moves[0].args.y], [500, 600]);
+    assert.deepEqual([moves.at(-1).args.x, moves.at(-1).args.y], [500, 1400]);
   });
 
   it("point-to-point swipe rides the W3C touch movement engine with pixel coords", async function () {
@@ -335,6 +334,56 @@ describe("appGestures: android", function () {
     );
     assert.equal(call.args.direction, "down");
     assert.ok(call.args.percent > 0 && call.args.percent <= 1);
+  });
+
+  // ADR 01280: Chrome's web content scrolls while scrollGesture reports false.
+  const sourceDriver = (sources) => {
+    const driver = makeFakeDriver({
+      executeResults: { "mobile: scrollGesture": false },
+    });
+    driver.getPageSource = async () => sources.shift();
+    return driver;
+  };
+
+  it("scrollStep reports more content when scrollGesture says no but the page source changed", async function () {
+    const more = await android.scrollStep(sourceDriver(["<a/>", "<b/>"]));
+    assert.equal(more, true);
+  });
+
+  it("scrollStep reports the end when scrollGesture says no and the page source is unchanged", async function () {
+    const more = await android.scrollStep(sourceDriver(["<a/>", "<a/>"]));
+    assert.equal(more, false);
+  });
+
+  // ADR 01280: a gesture over the window lands on an open on-screen keyboard,
+  // which swallows it, so the page under it never moves.
+  const keyboardDriver = (shown) => {
+    const driver = makeFakeDriver({ executeResults: { "mobile: scrollGesture": true } });
+    driver.isKeyboardShown = async () => (driver.calls.push({ method: "isKeyboardShown" }), shown);
+    driver.hideKeyboard = async () => driver.calls.push({ method: "hideKeyboard" });
+    return driver;
+  };
+  const order = (driver) => driver.calls.map((c) => c.command || c.method);
+
+  it("a directional swipe hides an open keyboard before swiping", async function () {
+    const driver = keyboardDriver(true);
+    await android.swipe(driver, { direction: "up", distance: 0.33 });
+    const seen = order(driver);
+    assert.ok(seen.indexOf("hideKeyboard") >= 0, "expected hideKeyboard");
+    assert.ok(seen.indexOf("hideKeyboard") < seen.indexOf("getWindowRect"), "hidden before the swipe is measured");
+    assert.ok(driver.actions.some((a) => a.performed), "expected the swipe");
+  });
+
+  it("scrollStep leaves an open keyboard alone, so a find can't close the UI it waits on", async function () {
+    const driver = keyboardDriver(true);
+    await android.scrollStep(driver);
+    assert.ok(!order(driver).includes("hideKeyboard"));
+  });
+
+  it("a swipe leaves the keyboard alone when it isn't shown", async function () {
+    const driver = keyboardDriver(false);
+    await android.swipe(driver, { direction: "up", distance: 0.33 });
+    assert.ok(!order(driver).includes("hideKeyboard"));
   });
 });
 

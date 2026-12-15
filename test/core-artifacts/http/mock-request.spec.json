@@ -1,6 +1,6 @@
 {
   "specId": "mock-request",
-  "description": "mockRequest (ADR 01225): one test per permutation. Chrome is the only browser in BIDI_BROWSERS, so the real mocks run on headless Chrome on every OS. Each fetch goes to the 8092 test server's /api echo route, which would echo the request back, so a PASS proves the mock answered. Firefox and Safari assert the skip.",
+  "description": "mockRequest (ADR 01225, ADR 01257): one test per permutation. Chrome is the only browser in BIDI_BROWSERS, so the real mocks run on headless Chrome on every OS. Each fetch goes to the 8092 test server's /api echo route, which would echo the request back, so a PASS proves the mock answered. Firefox and Safari assert the skip.",
   "tests": [
     {
       "testId": "mock-request-json-body",
@@ -164,7 +164,7 @@
     },
     {
       "testId": "mock-request-navigations",
-      "description": "Navigations while a mock is active (ADR 01233). The mock's full URL can't match the pages, but Chrome pauses every request once any mock exists, so both navigations go through the paused-request path, and the mock still answers afterward.",
+      "description": "Navigations while a mock is active (ADR 01233, ADR 01257). The mock's full URL can't match the pages, so neither navigation is paused, and the mock still answers afterward.",
       "runOn": [
         {
           "platforms": [
@@ -260,6 +260,302 @@
         {
           "description": "The replacing step reported the one request the first mock answered.",
           "runShell": "node -e \"process.exit(process.env.MOCK_SWAP_MATCHED === '1' ? 0 : 1)\""
+        }
+      ]
+    },
+    {
+      "testId": "mock-request-after-load",
+      "description": "A mock set after the page loaded answers that page's next request (ADR 01257). Pages already open need their own intercept.",
+      "runOn": [
+        {
+          "platforms": [
+            "windows",
+            "mac",
+            "linux"
+          ],
+          "browsers": [
+            {
+              "name": "chrome",
+              "headless": true
+            }
+          ]
+        }
+      ],
+      "steps": [
+        {
+          "goTo": "http://localhost:8092/"
+        },
+        {
+          "mockRequest": {
+            "url": "**/api/mock-late",
+            "response": {
+              "body": "late"
+            }
+          }
+        },
+        {
+          "runBrowserScript": {
+            "script": "return fetch('/api/mock-late').then((r) => r.text());",
+            "output": "late"
+          }
+        }
+      ]
+    },
+    {
+      "testId": "mock-request-document",
+      "description": "A mock whose URL is the page itself answers the page load.",
+      "runOn": [
+        {
+          "platforms": [
+            "windows",
+            "mac",
+            "linux"
+          ],
+          "browsers": [
+            {
+              "name": "chrome",
+              "headless": true
+            }
+          ]
+        }
+      ],
+      "steps": [
+        {
+          "mockRequest": {
+            "url": "http://localhost:8092/mock-page",
+            "response": {
+              "headers": {
+                "content-type": "text/html"
+              },
+              "body": "<title>Mocked page</title><h1>Mocked page</h1>"
+            }
+          }
+        },
+        {
+          "goTo": "http://localhost:8092/mock-page"
+        },
+        {
+          "find": "Mocked page"
+        }
+      ]
+    },
+    {
+      "testId": "mock-request-iframe",
+      "description": "A mock answers requests from an iframe on another origin, opened before and after the mock.",
+      "runOn": [
+        {
+          "platforms": [
+            "windows",
+            "mac",
+            "linux"
+          ],
+          "browsers": [
+            {
+              "name": "chrome",
+              "headless": true
+            }
+          ]
+        }
+      ],
+      "steps": [
+        {
+          "goTo": "http://localhost:8092/"
+        },
+        {
+          "runBrowserScript": {
+            "script": "const f = document.createElement('iframe'); f.src = 'http://127.0.0.1:8092/find-click.html'; document.body.append(f); return new Promise((r) => { f.onload = () => r('loaded'); });",
+            "output": "loaded"
+          }
+        },
+        {
+          "mockRequest": {
+            "url": "**/mock-frame.html",
+            "response": {
+              "body": "<script>parent.postMessage('framed', '*')</script>"
+            }
+          }
+        },
+        {
+          "runBrowserScript": {
+            "script": "const ask = (f) => new Promise((r) => { onmessage = (e) => r(e.data); f.src = 'http://127.0.0.1:8092/mock-frame.html'; }); const old = document.querySelector('iframe'); const fresh = document.createElement('iframe'); return ask(old).then((a) => { document.body.append(fresh); return ask(fresh).then((b) => a + ' ' + b); });",
+            "output": "framed framed"
+          }
+        }
+      ]
+    },
+    {
+      "testId": "mock-request-popup",
+      "description": "A mock answers requests from a popup, opened before and after the mock.",
+      "runOn": [
+        {
+          "platforms": [
+            "windows",
+            "mac",
+            "linux"
+          ],
+          "browsers": [
+            {
+              "name": "chrome",
+              "headless": true
+            }
+          ]
+        }
+      ],
+      "steps": [
+        {
+          "goTo": "http://localhost:8092/"
+        },
+        {
+          "runBrowserScript": {
+            "script": "window.before = window.open('/find-click.html'); return new Promise((r) => { window.before.onload = () => r('open'); });",
+            "output": "open"
+          }
+        },
+        {
+          "mockRequest": {
+            "url": "**/api/mock-popup",
+            "response": {
+              "body": "popped"
+            }
+          }
+        },
+        {
+          "runBrowserScript": {
+            "script": "const ask = (w) => w.fetch('/api/mock-popup').then((r) => r.text()); return ask(window.before).then((a) => { const w = window.open('/find-click.html'); return new Promise((r) => { w.onload = () => r(); }).then(() => ask(w)).then((b) => { w.close(); window.before.close(); return a + ' ' + b; }); });",
+            "output": "popped popped"
+          }
+        }
+      ]
+    },
+    {
+      "testId": "mock-request-worker",
+      "description": "A mock answers requests from a web worker, started before and after the mock.",
+      "runOn": [
+        {
+          "platforms": [
+            "windows",
+            "mac",
+            "linux"
+          ],
+          "browsers": [
+            {
+              "name": "chrome",
+              "headless": true
+            }
+          ]
+        }
+      ],
+      "steps": [
+        {
+          "goTo": "http://localhost:8092/"
+        },
+        {
+          "runBrowserScript": {
+            "script": "window.before = new Worker(URL.createObjectURL(new Blob(['onmessage = (e) => fetch(e.data).then((r) => r.text()).then(postMessage)']))); return 'started';",
+            "output": "started"
+          }
+        },
+        {
+          "mockRequest": {
+            "url": "**/api/mock-worker",
+            "response": {
+              "body": "worked"
+            }
+          }
+        },
+        {
+          "runBrowserScript": {
+            "script": "const ask = (w) => new Promise((r) => { w.onmessage = (e) => r(e.data); w.postMessage(location.origin + '/api/mock-worker'); }); return ask(window.before).then((a) => ask(new Worker(URL.createObjectURL(new Blob(['onmessage = (e) => fetch(e.data).then((r) => r.text()).then(postMessage)'])))).then((b) => a + ' ' + b));",
+            "output": "worked worked"
+          }
+        }
+      ]
+    },
+    {
+      "testId": "mock-request-cross-origin",
+      "description": "A mock with CORS headers answers a request to another origin, preflight included.",
+      "runOn": [
+        {
+          "platforms": [
+            "windows",
+            "mac",
+            "linux"
+          ],
+          "browsers": [
+            {
+              "name": "chrome",
+              "headless": true
+            }
+          ]
+        }
+      ],
+      "steps": [
+        {
+          "mockRequest": {
+            "url": "http://127.0.0.1:8092/api/mock-cors",
+            "response": {
+              "headers": {
+                "access-control-allow-origin": "*",
+                "access-control-allow-headers": "*"
+              },
+              "body": "crossed"
+            }
+          }
+        },
+        {
+          "goTo": "http://localhost:8092/"
+        },
+        {
+          "runBrowserScript": {
+            "script": "return fetch('http://127.0.0.1:8092/api/mock-cors', { method: 'POST', headers: { 'x-custom': '1' } }).then((r) => r.text());",
+            "output": "crossed"
+          }
+        }
+      ]
+    },
+    {
+      "testId": "mock-request-oldest-wins",
+      "description": "When two mocks match one request, the one set first answers.",
+      "runOn": [
+        {
+          "platforms": [
+            "windows",
+            "mac",
+            "linux"
+          ],
+          "browsers": [
+            {
+              "name": "chrome",
+              "headless": true
+            }
+          ]
+        }
+      ],
+      "steps": [
+        {
+          "mockRequest": {
+            "url": "**/api/mock-overlap*",
+            "response": {
+              "body": "wide"
+            }
+          }
+        },
+        {
+          "mockRequest": {
+            "url": "**/api/mock-overlap-1",
+            "response": {
+              "body": "exact"
+            }
+          }
+        },
+        {
+          "goTo": "http://localhost:8092/"
+        },
+        {
+          "runBrowserScript": {
+            "script": "return fetch('/api/mock-overlap-1').then((r) => r.text());",
+            "output": "wide"
+          }
         }
       ]
     },

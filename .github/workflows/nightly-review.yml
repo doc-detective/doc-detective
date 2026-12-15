@@ -1,0 +1,79 @@
+# Nightly review of existing code (ADR 01294). Each night covers the files
+# directly in one directory, rotating through scripts/review-eval.cjs's list.
+# Pre-existing bugs go into issues labelled review-nightly, instead of landing
+# on whatever unrelated PR touches the file next. It reads the code and can
+# file issues; it can't change code.
+
+name: Nightly review
+
+on:
+  schedule:
+    - cron: '23 11 * * *' # 11:23 UTC
+  workflow_dispatch:
+    inputs:
+      dir:
+        description: Directory to review (default is tonight's)
+        default: ''
+
+permissions:
+  contents: read
+  issues: write
+  id-token: write
+
+concurrency:
+  group: nightly-review
+  cancel-in-progress: false
+
+jobs:
+  review:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Pick tonight's directory
+        id: target
+        env:
+          DIR: ${{ inputs.dir }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          echo "dir=${DIR:-$(node scripts/review-eval.cjs nightly-target)}" >> "$GITHUB_OUTPUT"
+          gh label create review-nightly --force --color BFD4F2 \
+            --description "Pre-existing bug found by the nightly review"
+
+      - name: Review
+        uses: anthropics/claude-code-action@v1
+        env:
+          GH_TOKEN: ${{ github.token }}
+          # A subagent left running in the background ends the run early.
+          CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: '1'
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          prompt: |
+            Review the existing code in the files directly in `${{ steps.target.outputs.dir }}`
+            (not its subdirectories) for bugs that cause wrong behavior today. Read REVIEW.md for
+            what failure looks like in each area and what to skip. CLAUDE.md and the nearest
+            AGENTS.md hold the repo's conventions.
+
+            Method: launch 3 finder subagents in parallel with the Task tool, one lens each:
+            (1) correctness and error handling, (2) contracts: schemas, config and CLI behavior,
+            cross-platform paths and quoting, (3) async code, state, and resource cleanup. Then
+            launch 3 verifier subagents independently, each with every candidate. Each verifier
+            tries to disprove a candidate by reading the code. Keep a finding only if a majority
+            confirm it, with file:line evidence. Drop style-only and cleanup-only findings.
+
+            Before filing, check for an existing issue with
+            `gh issue list --repo ${{ github.repository }} --label review-nightly --state all --search "<file name>"`,
+            and skip a finding it already covers.
+
+            File at most 3 issues, the most severe first, each with
+            `gh issue create --repo ${{ github.repository }} --label review-nightly --title "<file>: <bug>" --body "<body>"`.
+            The body gives the file:line, what goes wrong and for whom, the evidence, and a suggested
+            fix. If nothing survives verification, file nothing.
+          claude_args: |
+            --model claude-opus-5-5
+            --max-turns 80
+            --allowedTools "Task,Agent,Read,Glob,Grep,Bash(git log:*),Bash(git blame:*),Bash(gh issue list:*),Bash(gh issue create:*)"
