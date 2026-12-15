@@ -118,25 +118,25 @@ Give the widget a description in any of these ways:
 - **The spec's or a test's `openApi` array.** The widget reads these just as the CLI does. A test's entry replaces a spec's entry with the same `name`.
 - **A step's `openApi.descriptionPath`.** It names the description for that step alone.
 
-A relative `descriptionPath` resolves against the spec's `src` URL, or against the page for an inline spec. The widget fetches the description, and every file its `$ref`s point to, without the reader's cookies. JSON and YAML both work. The server that hosts them must allow your docs origin, the same as your API. A description on your docs site needs no extra setup.
+A relative `descriptionPath` resolves against the spec's `src` URL, after any redirect, or against the page for an inline spec. The widget fetches the description, and every file its `$ref`s point to, without the reader's cookies. JSON and YAML both work. The server that hosts them must allow your docs origin, the same as your API. A description on your docs site needs no extra setup.
 
-If a description in the attribute or an `openApi` array doesn't load, the widget leaves it out, as the CLI does. A step that needs it fails, for example with `OpenAPI definition not found.` If a step's own `descriptionPath` doesn't load, the run stops. The widget shows the reason, such as `the server returned 404 Not Found`.
+If a description in the attribute or an `openApi` array doesn't load, the widget leaves it out, as the CLI does. A step that needs it fails, for example with `OpenAPI definition not found.` If a step's own `descriptionPath` doesn't load, the run stops. The widget shows the reason, such as `the server returned 404 Not Found`. The widget gives each description, and each file it references, 60 seconds to load. Within one run, it loads each description once, so the requests it sends are the ones the reader confirmed.
 
 ## What readers see
 
-- **Inputs.** The widget shows a field for each variable the spec uses, such as `$API_KEY` and `$ORDER_ID` above, unless a step sets it through `variables`. `$CUSTOMER_ID` gets no field, because the first step sets it.
+- **Inputs.** The widget shows a field for each variable the spec uses, such as `$API_KEY` and `$ORDER_ID` above, unless a step sets it through `variables`. `$CUSTOMER_ID` gets no field, because the first step sets it. If `goToStep` can jump over the step that sets a variable, the variable keeps its field.
 - **A Run button.** Nothing runs when the page loads. The reader starts every run.
 - **One row per step**, marked `PASS`, `FAIL`, `WARNING`, or `SKIPPED`. By default, after a step fails, the rest of that test is `SKIPPED`, as in a CLI run. A step's `onFail` routing can go on instead, as described in [Conditions and routing](#conditions-and-routing).
-- **An overall result.** The element also sets a `status` attribute that your page's CSS or scripts can read. Its values are `idle`, `confirming`, `running`, `PASS`, `FAIL`, `WARNING`, `SKIPPED`, and `error`. It's `confirming` while the widget waits for the reader to confirm a write.
+- **An overall result.** The element also sets a `status` attribute that your page's CSS or scripts can read. Its values are `loading`, `idle`, `confirming`, `running`, `PASS`, `FAIL`, `WARNING`, `SKIPPED`, and `error`. It's `loading` until the spec is ready to run, and `confirming` while the widget waits for the reader to confirm a write.
 
-To start a run from your own script, call `run()` on the element. It returns a promise of the results. If the reader selects **Cancel** when asked to confirm, the promise rejects with the error `Run cancelled.` and `status` goes back to `idle`.
+To start a run from your own script, call `run()` on the element. It returns a promise of the results. In those results, as in the rows, [values whose names look secret](#how-the-widget-protects-readers) are masked. If the reader selects **Cancel** when asked to confirm, the promise rejects with the error `Run cancelled.` and `status` goes back to `idle`.
 
 ## How the widget protects readers
 
 - **No cookies on API requests.** The requests a test sends never carry the reader's cookies or other browser credentials. Neither do the OpenAPI descriptions the widget loads. An embed can't act as the reader on another site. Authenticate with a header, such as an API key the reader types in. The spec file at `src` is the one exception. When it's on your docs site's own origin, the widget sends the reader's cookies for that site. A spec behind your sign-in still loads.
 - **No automatic runs.** The reader selects **Run** every time.
 - **Writes ask first.** A request with any method but `GET`, `HEAD`, or `OPTIONS` waits for the reader to confirm, unless the embed sets `confirm-writes="false"`. For an OpenAPI step, the widget checks the operation's method. It also asks about an operation whose description doesn't load, and about a step whose whole `httpRequest` is a variable, such as `"$REQUEST"`.
-- **Typed values stay on the page.** The widget keeps input values in memory. Values whose names look secret are masked where it shows requests and results and in **Copy as curl**. That includes values a step sets through `variables`. Masking looks for the value as it is. If your API returns it in another form, such as Base64, that copy shows. Other values, such as `$ORDER_ID`, show as they are. A name looks secret when one of its words is `key`, `token`, `secret`, `password`, `auth`, or a similar word, as in `API_KEY`, `accessToken`, and `clientSecret`. The widget splits names into words at `_`, `-`, `.`, digits, and case changes, so `monkey` and `author` don't count.
+- **Typed values stay on the page.** The widget keeps input values in memory. Values whose names look secret are masked where it shows requests and results and in **Copy as curl**. The results that `run()` returns mask them too. That includes values a step sets through `variables`, and values a later step replaced. In request and response data, masking covers field names as well as values. Masking looks for the value as it is. If your API returns it in another form, such as Base64, that copy shows. Other values, such as `$ORDER_ID`, show as they are. A name looks secret when one of its words is `key`, `token`, `secret`, `password`, `auth`, or a similar word, as in `API_KEY`, `accessToken`, and `clientSecret`. The widget splits names into words at `_`, `-`, `.`, digits, and case changes, so `monkey` and `author` don't count.
 
 ## Conditions and routing
 
@@ -180,11 +180,11 @@ If you describe your API's multi-step flows in an [Arazzo](https://spec.openapis
 ```
 
 - **`workflow`** picks one workflow by its `workflowId`. The widget also runs the workflows it lists in `dependsOn`, first. Omit `workflow` to run every workflow in the document.
-- **Inputs.** Each property of a workflow's `inputs` becomes a field. The property's `description` shows as a hint under the field, and its `default` fills the field in.
+- **Inputs.** Each property of a workflow's `inputs` becomes a field. The property's `description` shows as a hint under the field, and its `default` fills the field in. Two workflows that run together can't give one input different defaults.
 - **Chained values.** A step's `outputs`, such as `id: $response.body#/id`, are available to later steps that reference `$steps.<stepId>.outputs.id`.
 - **Success criteria.** `$statusCode == 404` sets the status code the step expects, so a negative test that gets its 404 passes. Other `simple` and `regex` criteria become assertions.
 
-The widget loads the OpenAPI descriptions the document lists in `sourceDescriptions` to find each operation. Some Arazzo features don't translate, such as a step that calls another workflow, a `jsonpath` criterion, or an `onFailure` action that jumps to another workflow. If the document uses one, the widget shows an error that lists each one instead of a Run button.
+The widget loads the OpenAPI descriptions the document lists in `sourceDescriptions` to find each operation. A relative URL there resolves against the document's own URL, after any redirect. Some Arazzo features don't translate, such as a step that calls another workflow, a `jsonpath` criterion, or an `onFailure` action that jumps to another workflow. If the document uses one, the widget shows an error that lists each one instead of a Run button.
 
 The overall result doesn't list a workflow's `outputs`. To see a value, open the row of the step that returned it.
 
@@ -192,6 +192,8 @@ The overall result doesn't list a workflow's `outputs`. To see a value, open the
 
 - **Network steps only.** The widget runs `httpRequest`, `checkLink`, `wait`, and `loadVariables`. Any other step, such as `goTo` or `runShell`, shows as `SKIPPED` with a reason like "Skipped: `runShell` isn't available in the browser host." The rest of the spec still runs, so one spec can serve both CI and the page.
 - **No `before` or `after` steps.** A test with `before` or `after` steps doesn't run in the widget. The widget shows an error that names the test instead.
+- **No `runOn`.** A browser page can't check the contexts in `runOn`. When a test or its spec sets `runOn`, the test's steps show as `SKIPPED` with the reason. Tests with no `runOn` still run.
+- **v3 specs only.** The widget shows an error for a spec whose steps use the v2 `action` key. Write each step in the v3 form, as on this page.
 - **No `$$platform`.** A condition that reads `$$platform` is false in the widget, because a browser page has no platform to report.
 - **No `jq()`.** An assertion that calls `jq()` fails, and so does a step that calls it in `variables`. A step whose `if` calls it is `SKIPPED`. To read a value from a JSON response, use a path such as `$$response.body.customerId`.
 - **Your API must allow your docs origin.** The browser blocks the request otherwise, and the widget can't tell a blocked request from an unreachable server. See [Make your API widget-ready](/docs/test-docs/widget-ready-api).

@@ -50,7 +50,7 @@ describe("test server CORS", function () {
       });
       assert.equal(res.status, 204);
       assert.equal(res.headers.get("access-control-allow-origin"), "*");
-      assert.equal(res.headers.get("access-control-allow-headers"), "*");
+      assert.equal(res.headers.get("access-control-allow-headers"), "*, Authorization");
       assert.match(res.headers.get("access-control-allow-methods") || "", /POST/);
       assert.match(res.headers.get("access-control-allow-methods") || "", /DELETE/);
     });

@@ -97,16 +97,18 @@ CLI still loads, and the reader sees what didn't run and why. Nothing that runs 
 </doc-detective-run>
 ```
 
-- **Spec source:** a `src` URL, or an inline `<script type="application/json">` child.
+- **Spec source:** a `src` URL, or an inline `<script type="application/json">` child. A v2 spec is
+  refused when it loads, and `runSpec` refuses one too. Both run and confirm steps as written, so a
+  converted write would run unconfirmed.
 - **Attributes:** `title`, and `confirm-writes="false"` to turn off write confirmation.
-- **State:** the element reflects a `status` attribute: `idle`, `running`, `PASS`, `FAIL`,
+- **State:** the element reflects a `status` attribute: `loading`, `idle`, `confirming`, `running`, `PASS`, `FAIL`,
   `WARNING`, `SKIPPED`, or `error`.
-- **JS API:** `el.run()` returns a `Promise` of the spec report.
+- **JS API:** `el.run()` returns a `Promise` of the spec report, with its secret-named values masked.
 - **Shadow DOM:** the host site's CSS can't break it. The Run button is `button.dd-run`, each step
   row is a `.dd-step` with a `data-result` attribute, and each input is
   `input.dd-input[name=<VAR>]`.
 - **Inputs:** one per variable the spec references as `$VAR` that no step sets through
-  `variables`. Input values go into `host.env`.
+  `variables`. A setter that an `if` can skip, or a `goToStep` can jump over, doesn't count. Input values go into `host.env`.
 - **Package:** `dist/widget/doc-detective-widget.js`, exported as `doc-detective/widget`.
 
 ### The direct transport only, in v1
@@ -132,8 +134,11 @@ transport needs neither, and it covers the common case: a docs site documenting 
 - **Write confirmation.** A step whose method isn't `GET`, `HEAD`, or `OPTIONS` waits for the
   reader to confirm it, unless the embed sets `confirm-writes="false"`. So does a step whose whole
   `httpRequest` is a variable, which can hold any request.
-- **Secret masking.** Values typed into the inputs stay in memory. The widget masks them where it
-  displays requests and results, and never writes them into URLs or logs.
+- **Secret masking.** Values typed into the inputs stay in memory. The widget masks the ones whose
+  variable names look secret, and shows the rest, such as `$ORDER_ID`. It masks them in the rows, in
+  **Copy as curl**, and in the report `run()` returns. ADR 01178 does the same for the CLI's JS API. The mask covers every value a secret name held during the run, so one that a later export
+  replaced stays hidden. It covers data keys too, and two keys that mask alike get numbers.
+  Masking is for display. A step sends the real value wherever the spec puts it, a URL included.
 
 ### The runner chunk loads lazily
 

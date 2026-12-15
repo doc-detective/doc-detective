@@ -19,7 +19,7 @@ This page explains what happens when you select **Run**, so you can decide what 
 - **It stays in the page's memory.** The widget doesn't save what you type. Reload the page to clear them.
 - **It goes only where the steps send it.** A value you type reaches only the requests that use it. Expand a step's **Request and response** to see the URL and headers it sent.
 - **Your cookies stay behind.** The requests a test sends never carry your browser's cookies or saved sign-ins. The widget can't act as you on another site.
-- **The widget hides secret-looking fields.** Some field names look secret, such as `API_KEY` or `accessToken`: a word in the name is `key`, `token`, `secret`, `password`, `auth`, or similar. For those fields, the widget hides what you type and shows `••••••` in place of the value in step details. If the API returns your value in another form, such as Base64, that copy shows. Other fields, such as an order ID, show as typed.
+- **The widget hides secret-looking fields.** Some field names look secret, such as `API_KEY` or `accessToken`: a word in the name is `key`, `token`, `secret`, `password`, `auth`, or similar. For those fields, the widget hides what you type and shows `••••••` in place of the value in step details. It still does after a step replaces the value with a new one. If the API returns your value in another form, such as Base64, that copy shows. Other fields, such as an order ID, show as typed.
 
 The widget runs inside the site's own page, so typing a key there means trusting that site, as on any page with a form. If the API offers test or limited keys, use one.
 
@@ -40,6 +40,7 @@ Each step shows `PASS`, `FAIL`, `WARNING`, or `SKIPPED`. Usually, after a step f
 | A `401` or `403` status | The API rejected your key, or the key lacks a permission. | Check the key and its scopes, then run again. |
 | A `400` or `404` status | A value you typed, such as an ID, is wrong or doesn't exist. | Fix the value and run again. |
 | The request "was blocked (often CORS…) or the server was unreachable" | Your browser blocked the request, because the API doesn't allow calls from this docs site. Or the API didn't answer. | Retry the step with **Copy as curl**. If curl works, tell the site owner that the API needs to allow their docs site. |
+| A step `SKIPPED` with "which the browser host can't check" | That part of the procedure is only for certain systems or browsers. A page can't check which one it's in. | Nothing. The rest of the procedure still runs. |
 | A step `SKIPPED` with "isn't available in the browser host" | The procedure includes a step that only runs outside a browser, such as a shell command. | Nothing. The steps around it still run. |
 
 The widget can't tell a blocked request from an API that's down, because the browser reports both the same way. Your browser's developer tools can: the console names the problem.

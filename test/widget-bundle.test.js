@@ -70,6 +70,8 @@ describe("widget bundle", function () {
       { loadCookie: "session" },
       { runBrowserScript: "return 1" },
       { swipe: { direction: "up" } },
+      { startSurface: { process: "node server.js", name: "srv", tty: {} } },
+      { startSurface: [{ app: "notepad.exe" }, { browser: "chrome" }] },
     ];
     const cases = [
       { schemaKey: "spec_v3", object: { tests: [{ steps }] } },

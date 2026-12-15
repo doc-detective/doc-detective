@@ -43,16 +43,23 @@
           }
         },
         {
-          "description": "All six embeds are idle.",
+          "description": "An embed that loads its spec is idle only once its form is there.",
           "runBrowserScript": {
-            "script": "return [...document.querySelectorAll('doc-detective-run')].map((e) => e.getAttribute('status')).join(',')",
-            "output": "/^idle(,idle){5}$/"
+            "script": "return String(!!document.querySelector('#w-src').shadowRoot.querySelector('button.dd-run'))",
+            "output": "/^true$/"
           }
         },
         {
-          "description": "Each widget links readers to the page about what it does with their key.",
+          "description": "Every embed is idle, except the v2 spec, which is refused.",
           "runBrowserScript": {
-            "script": "return [...document.querySelectorAll('doc-detective-run')].every((e) => e.shadowRoot.querySelector('a.dd-about')?.href === 'https://docs.doc-detective.com/run-widget') ? 'linked' : 'missing'",
+            "script": "return [...document.querySelectorAll('doc-detective-run')].map((e) => e.getAttribute('status')).join(',')",
+            "output": "/^idle(,idle){7},error$/"
+          }
+        },
+        {
+          "description": "Each widget with a form links readers to the page about what it does with their key.",
+          "runBrowserScript": {
+            "script": "return [...document.querySelectorAll('doc-detective-run:not([status=error])')].every((e) => e.shadowRoot.querySelector('a.dd-about')?.href === 'https://docs.doc-detective.com/run-widget') ? 'linked' : 'missing'",
             "output": "linked"
           }
         }
@@ -259,6 +266,13 @@
           }
         },
         {
+          "description": "Count the requests the widget sends.",
+          "runBrowserScript": {
+            "script": "const real = window.fetch; window.__writes = 0; window.fetch = (...args) => (window.__writes++, real(...args)); return 'counting'",
+            "output": "/^counting$/"
+          }
+        },
+        {
           "description": "Start the w-writes-default run.",
           "click": {
             "selector": ">>>#w-writes-default button.dd-run"
@@ -276,6 +290,13 @@
           "runBrowserScript": {
             "script": "const el = document.querySelector('#w-writes-default'); return String(!el.shadowRoot.querySelector('.dd-step[data-result=\"PASS\"]'))",
             "output": "/^true$/"
+          }
+        },
+        {
+          "description": "Nothing was sent before the reader confirmed.",
+          "runBrowserScript": {
+            "script": "return String(window.__writes)",
+            "output": "/^0$/"
           }
         },
         {
@@ -306,6 +327,13 @@
           }
         },
         {
+          "description": "Nothing was sent after Cancel.",
+          "runBrowserScript": {
+            "script": "return String(window.__writes)",
+            "output": "/^0$/"
+          }
+        },
+        {
           "description": "Start again, to cancel with Escape.",
           "click": {
             "selector": ">>>#w-writes-default button.dd-run"
@@ -320,7 +348,9 @@
         {
           "description": "Escape cancels, as Cancel does.",
           "type": {
-            "keys": ["$ESCAPE$"]
+            "keys": [
+              "$ESCAPE$"
+            ]
           }
         },
         {
@@ -334,6 +364,13 @@
           "runBrowserScript": {
             "script": "const sr = document.querySelector('#w-writes-default').shadowRoot; return String(sr.activeElement === sr.querySelector('button.dd-run') && !sr.querySelector('.dd-confirm') && !sr.querySelector('.dd-step[data-result=\"PASS\"]'))",
             "output": "/^true$/"
+          }
+        },
+        {
+          "description": "Nothing was sent after Escape.",
+          "runBrowserScript": {
+            "script": "return String(window.__writes)",
+            "output": "/^0$/"
           }
         },
         {
@@ -353,6 +390,133 @@
           "find": {
             "selector": "#w-writes-default[status=\"PASS\"]",
             "timeout": 30000
+          }
+        },
+        {
+          "description": "The confirmed write was sent once.",
+          "runBrowserScript": {
+            "script": "return String(window.__writes)",
+            "output": "/^1$/"
+          }
+        }
+      ]
+    },
+    {
+      "testId": "widget-runon-skipped",
+      "description": "The browser host can't check a context, so a test its `runOn` limits is SKIPPED with the reason; a test without one runs.",
+      "steps": [
+        {
+          "goTo": "http://localhost:8092/widget-fixtures.html"
+        },
+        {
+          "find": {
+            "selector": "#w-runon[status=\"idle\"]",
+            "timeout": 15000
+          }
+        },
+        {
+          "description": "Start the w-runon run.",
+          "click": {
+            "selector": ">>>#w-runon button.dd-run"
+          }
+        },
+        {
+          "find": {
+            "selector": "#w-runon[status=\"PASS\"]",
+            "timeout": 30000
+          }
+        },
+        {
+          "description": "The limited test's row is SKIPPED, the other PASSes.",
+          "runBrowserScript": {
+            "script": "return [...document.querySelector('#w-runon').shadowRoot.querySelectorAll('.dd-step')].map((r) => r.getAttribute('data-result')).join(',')",
+            "output": "/^SKIPPED,PASS$/"
+          }
+        },
+        {
+          "description": "The skipped row says why.",
+          "runBrowserScript": {
+            "script": "return [...document.querySelector('#w-runon').shadowRoot.querySelectorAll('.dd-step')][0].querySelector('.dd-desc').textContent",
+            "output": "/^Skipped: `runOn` limits this test to certain contexts, which the browser host can't check\\.$/"
+          }
+        }
+      ]
+    },
+    {
+      "testId": "widget-legacy-refused",
+      "description": "A v2 spec shows an error instead of a form, and run() refuses it, so its write is never sent unconfirmed.",
+      "steps": [
+        {
+          "goTo": "http://localhost:8092/widget-fixtures.html"
+        },
+        {
+          "find": {
+            "selector": "#w-legacy[status=\"error\"]",
+            "timeout": 15000
+          }
+        },
+        {
+          "description": "The error names the format it needs, and there's no Run button.",
+          "runBrowserScript": {
+            "script": "const sr = document.querySelector('#w-legacy').shadowRoot; return `${!!sr.querySelector('button.dd-run')} ${sr.querySelector('.dd-status').textContent}`",
+            "output": "/^false Couldn't run the spec: it's a v2 spec, and only v3 specs run here\\./"
+          }
+        },
+        {
+          "description": "run() sends nothing.",
+          "runBrowserScript": {
+            "script": "const real = window.fetch; let sent = 0; window.fetch = (...args) => (sent++, real(...args)); return document.querySelector('#w-legacy').run().then(() => 'ran', () => `refused, ${sent} sent`)",
+            "output": "/^refused, 0 sent$/"
+          }
+        }
+      ]
+    },
+    {
+      "testId": "widget-secrets",
+      "description": "A step that uses `$API_TOKEN` and exports a new one shows neither value: not in its row, its curl command, or the report run() returns.",
+      "steps": [
+        {
+          "goTo": "http://localhost:8092/widget-fixtures.html"
+        },
+        {
+          "find": {
+            "selector": "#w-secrets[status=\"idle\"]",
+            "timeout": 15000
+          }
+        },
+        {
+          "description": "The first token is the reader's.",
+          "type": {
+            "keys": "first-token-1",
+            "selector": ">>>#w-secrets input.dd-input[name=\"CLIENT_SECRET\"]"
+          }
+        },
+        {
+          "description": "The report has the ordinary value and the mask, and no token.",
+          "runBrowserScript": {
+            "script": "return document.querySelector('#w-secrets').run().then((report) => { const text = JSON.stringify(report); return [report.result, /first-token-1|next-token-2/.test(text), text.includes('order-7'), text.includes('••••••')].join(',') })",
+            "output": "/^PASS,false,true,true$/"
+          }
+        },
+        {
+          "description": "No row shows a token.",
+          "runBrowserScript": {
+            "script": "return String(/first-token-1|next-token-2/.test([...document.querySelector('#w-secrets').shadowRoot.querySelectorAll('.dd-step')].map((r) => r.textContent).join(' ')))",
+            "output": "/^false$/"
+          }
+        },
+        {
+          "description": "No curl command holds one, and the rotating step's names both by variable.",
+          "runBrowserScript": {
+            "script": "const copied = []; Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async (text) => void copied.push(text) } }); for (const b of document.querySelector('#w-secrets').shadowRoot.querySelectorAll('.dd-curl')) b.click(); return [copied.length, /first-token-1|next-token-2/.test(copied.join(' ')), copied[1].includes('used=' + '$' + 'API_TOKEN')].join(',')",
+            "output": "/^3,false,true$/"
+          }
+        },
+        {
+          "description": "A second run clears the last results while it waits.",
+          "runBrowserScript": {
+            "script": "window.fetch = () => new Promise(() => {}); const el = document.querySelector('#w-secrets'); el.run(); return new Promise((done) => setTimeout(done, 500)).then(() => `${el.getAttribute('status')} ${el.shadowRoot.querySelectorAll('.dd-result, pre').length}`)",
+            "output": "/^running 0$/"
           }
         }
       ]

@@ -33,7 +33,7 @@ export function serializeParams(params: Record<string, any>): string {
   return pairs.join("&");
 }
 
-function withParams(url: string, params?: Record<string, any>): string {
+export function withParams(url: string, params?: Record<string, any>): string {
   const query = params ? serializeParams(params) : "";
   if (!query) return url;
   const bare = url.split("#")[0];
@@ -42,6 +42,9 @@ function withParams(url: string, params?: Record<string, any>): string {
 
 const failure = (message: string, code: string, response?: HttpResponse) =>
   Object.assign(new Error(message), { code }, response ? { response } : {});
+
+// A description's server may answer and never finish; nothing else ends that read.
+const DESCRIPTION_TIMEOUT_MS = 60_000;
 
 /**
  * `maxRedirects` is ignored: fetch follows redirects itself and can't cap them
@@ -61,20 +64,25 @@ export function createBrowserHost({
   // An OpenAPI description or $ref, read with the reader's credentials left out, like every request.
   const readText = async (url: string) => {
     let res: Response;
+    let text: string;
     try {
-      res = await fetch(url, { credentials: "omit" });
-    } catch {
+      res = await fetch(url, { credentials: "omit", signal: AbortSignal.timeout(DESCRIPTION_TIMEOUT_MS) });
+      // In the try: the timeout also covers reading the body.
+      text = await res.text();
+    } catch (err: any) {
+      if (err?.name === "TimeoutError" || err?.name === "AbortError")
+        throw new Error(`Couldn't read ${redactUrlForOutput(url)}: the server didn't finish answering within ${DESCRIPTION_TIMEOUT_MS / 1000} seconds.`);
       throw new Error(
         `Couldn't read ${redactUrlForOutput(url)}: the request was blocked (often CORS: the server must allow this page's origin) or the server was unreachable.`
       );
     }
     if (!res.ok) throw new Error(`Couldn't read ${redactUrlForOutput(url)}: the server returned ${`${res.status} ${res.statusText}`.trim()}.`);
     // The URL it ended at, after any redirect: relative $refs resolve against it.
-    return { text: await res.text(), url: res.url || url };
+    return { text, url: res.url || url };
   };
-  // Each description loads once per host, so a run sends the operations its
-  // confirmation checked, even if the server's copy changes in between. A
-  // failed load isn't kept.
+  // Each description loads once per host, and a host serves one run. So the run
+  // sees what its confirmation saw, a failed load included, even if the server
+  // answers differently in between.
   const descriptions = new Map<string, Promise<any>>();
   const loadDescription = async (descriptionPath: string) => {
     const url = descriptionPath && new URL(descriptionPath, baseUrl).href;
@@ -82,7 +90,6 @@ export function createBrowserHost({
     if (!loading) {
       loading = loadDescriptionFromUrl(url, readText);
       descriptions.set(url, loading);
-      loading.catch(() => descriptions.delete(url));
     }
     return loading;
   };

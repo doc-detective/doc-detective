@@ -1,9 +1,9 @@
 // <doc-detective-run>: runs a Doc Detective spec's network steps in the reader's
 // browser. Nothing runs on load; the runner chunk (core + validators) loads with
 // import() on the first run, so this entry stays small.
-import { collectVariables, isSecretName, isYamlSource, maskSecrets, operationMethod, toCurl, writeSteps } from "./helpers.js";
+import { collectVariables, isSecretName, isYamlSource, maskReport, maskSecrets, noteSecrets, operationMethod, toCurl, writeSteps, type Secrets } from "./helpers.js";
 import type { Host, SpecReport, RunEvent, StepResult } from "../core/portable/index.js";
-import { redactUrlForOutput } from "../core/portable/helpers.js";
+import { isLegacySpec, LEGACY_SPEC, redactUrlForOutput } from "../core/portable/helpers.js";
 
 // A status line for an error: its own message when that already says what
 // couldn't happen, or the message under `prefix`.
@@ -65,15 +65,19 @@ export class DocDetectiveRun extends Base {
   #status!: HTMLParagraphElement;
   #loaded?: Promise<void>;
   #running?: Promise<SpecReport>;
-  // The latest run's variables: the inputs as the run started, plus what its
-  // steps exported. Its results mask these, not what the form says now.
-  #runEnv?: Record<string, string | undefined>;
+  // What the spec's relative URLs resolve against: where `src` ended after any
+  // redirect, or the page for an inline spec.
+  #base = "";
+  // The latest run's variables, and every secret value they've held so far: a
+  // step can replace one that an earlier request sent.
+  #runEnv: Record<string, string | undefined> = {};
+  #runSecrets: Secrets = [];
 
   connectedCallback() {
     if (this.#root) return;
     this.#root = this.attachShadow({ mode: "open" });
     this.#root.append(el("style", { textContent: STYLE }));
-    this.#setStatus("idle", "Loading the test…");
+    this.#setStatus("loading", "Loading the test…");
     this.#root.append(this.#status);
     this.#loaded = this.#load().catch((err) => this.#fail(because("Couldn't load the test", err)));
   }
@@ -81,10 +85,13 @@ export class DocDetectiveRun extends Base {
   async #load() {
     if (document.readyState === "loading") await new Promise((done) => document.addEventListener("DOMContentLoaded", done, { once: true }));
     const src = this.getAttribute("src");
+    this.#base = document.baseURI;
+    let spec: any;
     let text: string;
     let contentType: string | null = null;
     if (src) {
       const res = await fetch(src, { credentials: "same-origin" });
+      this.#base = res.url || new URL(src, document.baseURI).href;
       if (!res.ok) throw new Error(`${redactUrlForOutput(new URL(src, document.baseURI).href)} returned ${res.status}.`);
       contentType = res.headers.get("content-type");
       text = await res.text();
@@ -94,34 +101,36 @@ export class DocDetectiveRun extends Base {
       text = inline.textContent ?? "";
     }
     try {
-      this.#spec = JSON.parse(text);
+      spec = JSON.parse(text);
     } catch (err: any) {
       const yaml = isYamlSource(src, contentType);
       try {
         if (!yaml) throw err;
-        this.#spec = (await import("yaml")).parse(text);
+        spec = (await import("yaml")).parse(text);
       } catch (parseError: any) {
         throw new Error(`it isn't valid ${yaml ? "YAML" : "JSON"} (${String(parseError?.message).split("\n")[0]}).`);
       }
     }
-    if (this.#spec && typeof this.#spec === "object" && "arazzo" in this.#spec) await this.#fromArazzo(this.#spec, src);
+    // Refused here, so a legacy write is never shown, or run, as something else.
+    if (isLegacySpec(spec)) throw new Error(LEGACY_SPEC);
+    // Set once it's ready: run() refuses without it.
+    this.#spec = spec && typeof spec === "object" && "arazzo" in spec ? await this.#fromArazzo(spec) : spec;
     this.#render();
   }
 
   // An Arazzo document runs as the spec it translates to (ADR 01293): the
   // `workflow` attribute picks one workflow (and what it dependsOn), and the
   // workflow inputs become the form's fields.
-  async #fromArazzo(doc: any, src: string | null) {
+  async #fromArazzo(doc: any): Promise<any> {
     const { loadSpec } = await import("../core/portable/loadSpec.js");
-    const base = new URL(src ?? "", document.baseURI);
     const { spec, inputs } = await loadSpec(doc, {
       // The browser host's chunk loads only when the translation needs a description.
       host: { name: "browser", openApi: { loadDescription: async (url) => (await import("./browserHost.js")).createBrowserHost().openApi!.loadDescription(url) } },
-      locate: (url) => new URL(url, base).href,
+      locate: (url) => new URL(url, this.#base).href,
       workflowId: this.getAttribute("workflow") ?? undefined,
     });
-    this.#spec = spec;
     this.#fields = inputs;
+    return spec;
   }
 
   #render() {
@@ -171,16 +180,16 @@ export class DocDetectiveRun extends Base {
     this.#setStatus("idle", "Ready. Nothing runs until you select Run.");
   }
 
-  // The secret-named values in `env`: a run's variables, or else the form's.
-  #secrets(env?: Record<string, string | undefined>) {
-    const source = env ?? Object.fromEntries(this.#inputs.map((input) => [input.name, input.value]));
-    return Object.fromEntries(Object.entries(source).filter(([name, value]) => isSecretName(name) && value)) as Record<string, string>;
+  #formSecrets(): Secrets {
+    return noteSecrets([], Object.fromEntries(this.#inputs.map((input) => [input.name, input.value])));
   }
 
   #fillRow(row: HTMLLIElement, step: any, result?: StepResult) {
     const action = actionOf(step);
-    const env = result ? this.#runEnv : undefined;
-    const shown = maskSecrets(result ?? step, Object.values(this.#secrets(env)));
+    // A result keeps the secrets the run had held when it arrived. A row that
+    // hasn't run reads the form, which can still change.
+    const held: Secrets | undefined = result && [...this.#runSecrets];
+    const shown = maskSecrets(result ?? step, held ?? this.#formSecrets());
     const head = el("div", { className: "dd-head" }, el("span", { className: "dd-action", textContent: action }));
     if (action === "httpRequest") {
       const req = typeof shown.httpRequest === "string" ? { url: shown.httpRequest } : shown.httpRequest ?? {};
@@ -209,7 +218,7 @@ export class DocDetectiveRun extends Base {
       copy.addEventListener("click", async () => {
         // No clipboard on insecure pages; say so rather than claim a copy.
         const copied = navigator.clipboard
-          ? await navigator.clipboard.writeText(toCurl((result ?? step).httpRequest, this.#secrets(env))).then(() => true, () => false)
+          ? await navigator.clipboard.writeText(toCurl((result ?? step).httpRequest, held ?? this.#formSecrets())).then(() => true, () => false)
           : false;
         copy.textContent = copied ? "Copied" : "Couldn't copy";
         setTimeout(() => (copy.textContent = "Copy as curl"), 1500);
@@ -232,7 +241,10 @@ export class DocDetectiveRun extends Base {
     this.#status.classList.add("dd-error");
   }
 
-  /** Runs the spec. Resolves with the report; rejects if the reader cancels or the run can't start. */
+  /**
+   * Runs the spec. Resolves with the report, its secret-named values masked as
+   * the widget shows them; rejects if the reader cancels or the run can't start.
+   */
   run(): Promise<SpecReport> {
     this.#running ??= this.#run().finally(() => {
       this.#running = undefined;
@@ -306,8 +318,6 @@ export class DocDetectiveRun extends Base {
     await this.#loaded;
     if (!this.#spec) throw new Error(this.#status?.textContent ?? "Couldn't load the test.");
     // A relative OpenAPI path resolves against the spec's URL; the `openapi` attribute, against the page's.
-    const src = this.getAttribute("src");
-    const baseUrl = src ? new URL(src, document.baseURI).href : document.baseURI;
     const openapi = this.getAttribute("openapi");
     const config = openapi ? { integrations: { openApi: [{ name: "openapi", descriptionPath: new URL(openapi, document.baseURI).href }] } } : {};
     const confirm = this.getAttribute("confirm-writes") !== "false";
@@ -321,7 +331,7 @@ export class DocDetectiveRun extends Base {
     try {
       runner = await import("./runner.js");
       // One host for the confirmation and the run, so both read the same OpenAPI descriptions.
-      host = runner.createBrowserHost({ env, baseUrl });
+      host = runner.createBrowserHost({ env, baseUrl: this.#base });
       // Secret inputs stay as `$NAME`, so the prompt never shows them.
       const shown = Object.fromEntries(Object.entries(inputs).filter(([name]) => !isSecretName(name)));
       if (confirm) writes = writeSteps(this.#spec, await this.#methodOf(runner, config, host), shown);
@@ -338,22 +348,30 @@ export class DocDetectiveRun extends Base {
     this.#button.disabled = true;
     this.#setStatus("running", "Running…");
     this.#status.classList.remove("dd-error");
-    for (const row of this.#rows.flat()) {
-      row.dataset.result = "";
-    }
+    this.#runEnv = env;
+    this.#runSecrets = noteSecrets([], env);
+    // Back to the steps as written, so no row shows the last run's result.
+    this.#rows.forEach((rows, t) =>
+      rows.forEach((row, s) => {
+        row.dataset.result = "";
+        this.#fillRow(row, this.#spec.tests[t].steps[s]);
+      })
+    );
     try {
-      this.#runEnv = env;
       const report = await runner.runSpec(this.#spec, { host, config, onEvent: (event) => this.#onEvent(event) });
       const counts = report.tests.flatMap((t) => t.steps).reduce((acc: Record<string, number>, s) => ({ ...acc, [s.result]: (acc[s.result] ?? 0) + 1 }), {});
       this.#setStatus(report.result, `${report.result}: ${Object.entries(counts).map(([r, n]) => `${n} ${r}`).join(", ")}.`);
-      return report;
+      return maskReport(report, this.#runSecrets);
     } catch (err: any) {
-      this.#fail(because("Couldn't finish the run", err));
-      throw err;
+      const masked = new Error(maskSecrets(String(err?.message ?? err), this.#runSecrets));
+      this.#fail(because("Couldn't finish the run", masked));
+      throw masked;
     }
   }
 
   #onEvent(event: RunEvent) {
+    // Before a step exports over a name its request used, and after.
+    noteSecrets(this.#runSecrets, this.#runEnv);
     if (event.type === "step-start" || event.type === "step-retry") {
       const row = this.#rows[event.testIndex]?.[event.stepIndex];
       if (!row) return;

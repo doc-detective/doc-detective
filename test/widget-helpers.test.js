@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { collectVariables, isSecretName, maskSecrets, operationMethod, toCurl, writeSteps } from "../dist/widget/helpers.js";
+import { collectVariables, isSecretName, maskReport, maskSecrets, noteSecrets, operationMethod, toCurl, writeSteps } from "../dist/widget/helpers.js";
 
 describe("widget helpers", function () {
   describe("collectVariables", function () {
@@ -50,6 +50,21 @@ describe("widget helpers", function () {
       assert.deepEqual(collectVariables(spec), ["GATE", "BASE", "TOKEN", "OTHER"]);
     });
 
+    it("keeps a name whose setter a `goToStep` can jump over, and not one it can't", function () {
+      const steps = (onPass) => [
+        { wait: 1, onPass },
+        { wait: 1, variables: { ID: "x" } },
+        { stepId: "use", httpRequest: "http://x/$ID" },
+      ];
+      assert.deepEqual(collectVariables({ tests: [{ steps: steps([{ goToStep: "use" }]) }] }), ["ID"]);
+      assert.deepEqual(collectVariables({ tests: [{ steps: steps([{ retry: { limit: 1 } }]) }] }), []);
+      // A jump back runs the setter again, and a jump to the setter runs it.
+      const poll = [{ stepId: "a", wait: 1, variables: { ID: "x" } }, { httpRequest: "http://x/$ID", onFail: [{ goToStep: "a" }] }];
+      assert.deepEqual(collectVariables({ tests: [{ steps: poll }] }), []);
+      const onto = [{ wait: 1, onPass: [{ goToStep: "set" }] }, { wait: 1 }, { stepId: "set", wait: 1, variables: { ID: "x" } }, { httpRequest: "http://x/$ID" }];
+      assert.deepEqual(collectVariables({ tests: [{ steps: onto }] }), []);
+    });
+
     it("returns nothing for a spec without tests", function () {
       assert.deepEqual(collectVariables({}), []);
     });
@@ -71,25 +86,61 @@ describe("widget helpers", function () {
 
   it("masks secret values anywhere in a value, without changing the original", function () {
     const value = { headers: { Authorization: "Bearer s3cr3t" }, list: ["s3cr3t", 1], keep: "public" };
-    assert.deepEqual(maskSecrets(value, ["s3cr3t", ""]), { headers: { Authorization: "Bearer ••••••" }, list: ["••••••", 1], keep: "public" });
+    assert.deepEqual(maskSecrets(value, [["TOKEN", "s3cr3t"], ["EMPTY", ""]]), { headers: { Authorization: "Bearer ••••••" }, list: ["••••••", 1], keep: "public" });
     assert.equal(value.headers.Authorization, "Bearer s3cr3t");
   });
 
   it("masks the longest overlapping secret first, leaving no fragment", function () {
-    assert.equal(maskSecrets("passw0rd and pass", ["pass", "passw0rd"]), "•••••• and ••••••");
+    assert.equal(maskSecrets("passw0rd and pass", [["A_KEY", "pass"], ["B_KEY", "passw0rd"]]), "•••••• and ••••••");
   });
 
   it("masks a number whose digits hold a secret, in masking and in curl", function () {
-    assert.deepEqual(maskSecrets({ token: 12345, other: 7 }, ["12345"]), { token: "••••••", other: 7 });
-    const curl = toCurl({ url: "http://x/", method: "post", request: { body: { token: 12345 } } }, { API_TOKEN: "12345" });
+    assert.deepEqual(maskSecrets({ token: 12345, other: 7 }, [["TOKEN", "12345"]]), { token: "••••••", other: 7 });
+    const curl = toCurl({ url: "http://x/", method: "post", request: { body: { token: 12345 } } }, [["API_TOKEN", "12345"]]);
     assert.match(curl, /--data '\{"token":"\$API_TOKEN"\}'/);
   });
 
+  it("keeps every value a secret name has held", function () {
+    const env = { API_TOKEN: "old-token", ORDER_ID: "7", EMPTY_KEY: "" };
+    const secrets = noteSecrets([], env);
+    env.API_TOKEN = "new-token";
+    noteSecrets(noteSecrets(secrets, env), env);
+    assert.deepEqual(secrets, [["API_TOKEN", "old-token"], ["API_TOKEN", "new-token"]]);
+    const req = { url: "http://x/?a=old-token&b=new-token" };
+    assert.equal(toCurl(req, secrets), "curl 'http://x/?a=$API_TOKEN&b=$API_TOKEN'");
+  });
+
+  it("masks keys in request and response data, with no collision showing the original", function () {
+    const step = { httpRequest: { url: "http://x/", method: "post", request: { body: { k1: 1, k2: { k1: 2 }, "••••••": 3, keep: 4 }, headers: { "X-k1": "a" } } } };
+    const secrets = [["A_KEY", "k1"], ["B_KEY", "k2"]];
+    const { request } = maskSecrets(step, secrets).httpRequest;
+    assert.deepEqual(request.body, { "•••••• (2)": 1, "•••••• (3)": { "••••••": 2 }, "••••••": 3, keep: 4 });
+    assert.deepEqual(request.headers, { "X-••••••": "a" });
+    assert.deepEqual(Object.keys(step.httpRequest.request.body), ["k1", "k2", "••••••", "keep"], "the request itself is unchanged");
+    assert.doesNotMatch(toCurl(step.httpRequest, secrets), /k1|k2/);
+    // The step's own structure stays, whatever the secret says.
+    assert.equal(maskSecrets(step, [["A_KEY", "url"]]).httpRequest.url, "http://x/");
+  });
+
+  it("masks a report's secret values, old and new, and keeps its shape", function () {
+    const step = { stepId: "s", result: "PASS", resultDescription: "Sent old-token.", httpRequest: { request: { headers: { Authorization: "old-token" } } }, outputs: { response: { body: { "new-token": "new-token", id: "7" } } } };
+    const report = { result: "PASS", tests: [{ result: "PASS", steps: [step] }, { result: "SKIPPED", steps: [] }] };
+    const masked = maskReport(report, [["API_TOKEN", "old-token"], ["API_TOKEN", "new-token"], ["PASS_KEY", "PASS"]]);
+    assert.doesNotMatch(JSON.stringify(masked), /old-token|new-token/);
+    assert.deepEqual([masked.result, masked.tests.map((t) => t.result), masked.tests[0].steps[0].result], ["PASS", ["PASS", "SKIPPED"], "PASS"]);
+    assert.equal(masked.tests[0].steps[0].outputs.response.body.id, "7");
+    assert.equal(step.resultDescription, "Sent old-token.");
+  });
+
   describe("toCurl", function () {
+    it("puts parameters before a fragment, as the browser host sends them", function () {
+      assert.equal(toCurl({ url: "http://x/orders#details", request: { parameters: { q: "active" } } }), "curl 'http://x/orders?q=active'");
+    });
+
     it("names secrets before encoding them into the query, the JSON body, or shell quotes", function () {
       const curl = toCurl(
         { url: "http://x/a", method: "post", request: { parameters: { api_key: "a b&c" }, body: { pw: "it's\"x" } } },
-        { API_KEY: "a b&c", PASSWORD: "it's\"x" }
+        [["API_KEY", "a b&c"], ["PASSWORD", "it's\"x"]]
       );
       assert.doesNotMatch(curl, /a\+b|%26|it'/);
       assert.match(curl, /api_key=\$API_KEY/);
@@ -97,7 +148,7 @@ describe("widget helpers", function () {
     });
 
     it("names the longest overlapping secret", function () {
-      assert.equal(toCurl("http://x/passw0rd", { SHORT: "pass", LONG: "passw0rd" }), "curl 'http://x/$LONG'");
+      assert.equal(toCurl("http://x/passw0rd", [["SHORT", "pass"], ["LONG", "passw0rd"]]), "curl 'http://x/$LONG'");
     });
 
     it("reads headers written as a string", function () {
@@ -128,7 +179,7 @@ describe("widget helpers", function () {
 
     it("writes a plain GET from a string step, and names secrets by variable", function () {
       assert.equal(toCurl("http://x/a"), "curl 'http://x/a'");
-      const curl = toCurl({ url: "http://x/a", request: { headers: { Authorization: "Bearer s3cr3t" } } }, { API_KEY: "s3cr3t" });
+      const curl = toCurl({ url: "http://x/a", request: { headers: { Authorization: "Bearer s3cr3t" } } }, [["API_KEY", "s3cr3t"]]);
       assert.equal(curl, "curl 'http://x/a' \\\n  -H 'Authorization: Bearer $API_KEY'");
     });
   });

@@ -45,12 +45,34 @@ describe("browser host openApi", function () {
     const [first, again] = [await openApi.loadDescription("api.json"), await openApi.loadDescription("https://docs.test/api.json")];
     assert.ok(first.paths["/x"].get && again.paths["/x"].get);
     assert.equal(loads, 1);
-    // A failed load isn't kept.
+    // A failed load is kept too: the confirmation and the run it's for agree.
     let up = false;
     const flaky = createBrowserHost({ baseUrl: "https://docs.test/", fetch: async () => (up ? Response.json(description("get")) : new Response("", { status: 503 })) });
     await assert.rejects(flaky.openApi.loadDescription("api.json"), /503/);
     up = true;
-    assert.ok(await flaky.openApi.loadDescription("api.json"));
+    await assert.rejects(flaky.openApi.loadDescription("api.json"), /503/);
+  });
+
+  it("gives up on a description or $ref that never finishes, headers or body", async function () {
+    const real = AbortSignal.timeout;
+    const limits = [];
+    AbortSignal.timeout = (ms) => (limits.push(ms), real.call(AbortSignal, 20));
+    const stalls = (signal) => new Promise((_, reject) => signal.addEventListener("abort", () => reject(signal.reason)));
+    const message = (file) => ({ message: `Couldn't read https://docs.test/${file}: the server didn't finish answering within 60 seconds.` });
+    try {
+      const noHeaders = createBrowserHost({ baseUrl: "https://docs.test/", fetch: (_url, { signal }) => stalls(signal) });
+      await assert.rejects(noHeaders.openApi.loadDescription("api.json"), message("api.json"));
+      const noBody = createBrowserHost({ baseUrl: "https://docs.test/", fetch: async (_url, { signal }) => ({ ok: true, url: "", text: () => stalls(signal) }) });
+      await assert.rejects(noBody.openApi.loadDescription("api.json"), message("api.json"));
+      const ref = createBrowserHost({
+        baseUrl: "https://docs.test/",
+        fetch: async (url, { signal }) => (String(url).endsWith("ref.json") ? stalls(signal) : new Response(description({ $ref: "./ref.json" }))),
+      });
+      await assert.rejects(ref.openApi.loadDescription("api.json"), /ref\.json: the server didn't finish answering/);
+      assert.deepEqual([...new Set(limits)], [60000]);
+    } finally {
+      AbortSignal.timeout = real;
+    }
   });
 
   it("resolves a relative description against the base URL, omits credentials, and fetches remote $refs", async function () {
@@ -137,9 +159,9 @@ describe("OpenAPI specs: CLI and browser host give the same step results", funct
     [httpDir, "openapi-string-shorthand.spec.json"],
     [httpDir, "openapi-shared-description-multitest.spec.json"],
     [httpDir, "openapi-mock-defaults.spec.json"],
-    [null, "levels.spec.json"],
+    [null, "levels.spec.json", [["PASS", "PASS", "PASS"], ["FAIL"], ["FAIL"]]],
   ];
-  for (const [dirOrNull, name] of cases) {
+  for (const [dirOrNull, name, expected] of cases) {
     it(name, async function () {
       const dir = dirOrNull ?? tmp;
       const integration = { name: "widgets", descriptionPath: path.join(tmp, "widgets-defaults.openapi.json"), mockResponse: true };
@@ -155,7 +177,10 @@ describe("OpenAPI specs: CLI and browser host give the same step results", funct
       const fromBrowser = report.tests.map((test) => test.steps.map((s) => [s.result, s.resultDescription]));
 
       assert.deepEqual(fromBrowser, fromCli);
-      assert.ok(fromCli.flat().length > 0);
+      const results = fromCli.map((steps) => steps.map(([result]) => result));
+      // Both hosts could be wrong the same way, so each case has an outcome of its own.
+      assert.deepEqual(results, expected ?? results.map((steps) => steps.map(() => "PASS")));
+      assert.ok(results.flat().length > 0);
     });
   }
 });

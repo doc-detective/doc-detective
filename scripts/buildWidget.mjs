@@ -13,11 +13,15 @@ const root = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
 const commonDist = path.join(root, "src", "common", "dist", "schemas");
 const outdir = path.join(root, "dist", "widget");
 
+// The component schemas normalize reads: an action's object form, and
+// startSurface's descriptors (src/common/src/normalize/startSurface.ts).
+const COMPONENTS = new Set(["object", "appDescriptor", "browserDescriptor", "processDescriptor"]);
+
 /**
  * A copy of `schema` holding only what normalize's applyDefaults reads (see
  * plainDefaults in src/common/src/normalize/helpers.ts): `default`, `type`,
  * `required`, whether `oneOf` or `if` is set, and the `anyOf`, `allOf`,
- * `properties` and `components.schemas.object` it walks. Defaults come out the
+ * `properties` and the component schemas it walks. Defaults come out the
  * same, from ~100 kB instead of the 55 MB dereferenced schemas.json.
  */
 export function pruneForDefaults(schema) {
@@ -29,7 +33,8 @@ export function pruneForDefaults(schema) {
   if (schema.anyOf) out.anyOf = schema.anyOf.map(pruneForDefaults);
   if (schema.allOf) out.allOf = schema.allOf.map(pruneForDefaults);
   if (schema.properties) out.properties = Object.fromEntries(Object.entries(schema.properties).map(([k, v]) => [k, pruneForDefaults(v)]));
-  if (schema.components?.schemas?.object) out.components = { schemas: { object: pruneForDefaults(schema.components.schemas.object) } };
+  const kept = Object.entries(schema.components?.schemas ?? {}).filter(([key]) => COMPONENTS.has(key));
+  if (kept.length) out.components = { schemas: Object.fromEntries(kept.map(([key, value]) => [key, pruneForDefaults(value)])) };
   return out;
 }
 

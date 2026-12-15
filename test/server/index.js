@@ -32,6 +32,10 @@ function createServer(options = {}) {
     app.use(express.static(staticDir));
   }
 
+  // A document that moved (ADR 01294): only the document, so a description
+  // looked for beside the old URL isn't there.
+  app.get("/moved-widget-arazzo/orders.arazzo.yaml", (req, res) => res.redirect("/widget-arazzo/orders.arazzo.yaml"));
+
   // The built <doc-detective-run> widget (ADR 01294): demo.html is the index.
   // Checked per request, so a server started before the widget build still
   // serves it once the build lands.
@@ -46,7 +50,8 @@ function createServer(options = {}) {
   app.use(["/api", "/status"], (req, res, next) => {
     res.set({
       "Access-Control-Allow-Origin": "*",
-      "Access-Control-Allow-Headers": "*",
+      // `*` doesn't cover Authorization, so name it.
+      "Access-Control-Allow-Headers": "*, Authorization",
       "Access-Control-Allow-Methods": "GET, HEAD, POST, PUT, PATCH, DELETE, OPTIONS",
       "Access-Control-Expose-Headers":
         "x-server, x-echo-path, x-echo-test, x-echo-authorization",

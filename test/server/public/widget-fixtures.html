@@ -133,5 +133,73 @@
         }
       </script>
     </doc-detective-run>
+
+    <h2>A test limited by runOn</h2>
+    <doc-detective-run id="w-runon">
+      <script type="application/json">
+        {
+          "tests": [
+            {
+              "testId": "limited",
+              "runOn": [{ "platforms": ["windows", "mac", "linux"] }],
+              "steps": [{ "httpRequest": "http://localhost:8093/api/limited" }]
+            },
+            {
+              "testId": "unlimited",
+              "steps": [{ "httpRequest": "http://localhost:8093/api/unlimited" }]
+            }
+          ]
+        }
+      </script>
+    </doc-detective-run>
+
+    <h2>A secret that a step replaces</h2>
+    <doc-detective-run id="w-secrets">
+      <script type="application/json">
+        {
+          "tests": [
+            {
+              "testId": "rotate",
+              "steps": [
+                {
+                  "httpRequest": {
+                    "url": "http://localhost:8093/api/sign-in",
+                    "request": { "parameters": { "token": "$CLIENT_SECRET" } }
+                  },
+                  "variables": { "API_TOKEN": "$$response.body.token" }
+                },
+                {
+                  "httpRequest": {
+                    "url": "http://localhost:8093/api/rotate",
+                    "request": { "parameters": { "used": "$API_TOKEN", "next": "next-token-2" } },
+                    "response": { "body": { "used": "$API_TOKEN" } }
+                  },
+                  "variables": { "API_TOKEN": "$$response.body.next" }
+                },
+                {
+                  "httpRequest": {
+                    "url": "http://localhost:8093/api/orders",
+                    "request": { "parameters": { "key": "$API_TOKEN", "order": "order-7" } }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      </script>
+    </doc-detective-run>
+
+    <h2>A v2 spec</h2>
+    <doc-detective-run id="w-legacy">
+      <script type="application/json">
+        {
+          "tests": [
+            {
+              "steps": [{ "action": "httpRequest", "url": "http://localhost:8093/api/orders", "method": "post" }]
+            }
+          ]
+        }
+      </script>
+    </doc-detective-run>
   </body>
 </html>
