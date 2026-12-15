@@ -84,9 +84,9 @@ the workflows' triggers and permissions.
   workflow it runs in, so PR #1248 reported 0 of 8 bugs found without reviewing anything. A missing
   or unreadable findings file now shows as "did not run", and recall leaves that case out.
 * **The reviewer can't see the answers.** The job had the full history, which holds each fix, and
-  `cases.json`, which names each bug. It now fetches only the case's two commits, allows only the
-  diff between them, denies `git log`, `git show`, `git blame`, and `git cat-file`, and reads
-  `cases.json` after the review. Scores from before this change aren't comparable.
+  `cases.json`, which names each bug. It now fetches only the case's two commits and allows only
+  the diff between them. `git log`, `git show`, `git blame`, and `git cat-file` are denied. The job
+  reads `cases.json` after the review. Scores from before this change aren't comparable.
 * **Dismissed approvals count as rounds.** See the same change in
   [ADR 01291](01291-verified-convergent-review-and-security-pass.md).
 
