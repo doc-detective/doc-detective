@@ -3,10 +3,11 @@
 // manni citations on the pages it tests.
 import fs from "node:fs";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { execFileSync } from "node:child_process";
 import { requireYaml } from "./lazyYaml.js";
 
-// An inclusive line range, 1-based.
+// An inclusive line range, 1-based. N.5 is the gap between lines N and N+1.
 export type Range = [number, number];
 // A changed file's new-side line ranges, or null for the whole file.
 export type Changes = Map<string, Range[] | null>;
@@ -85,6 +86,9 @@ export function parseDiff(text: string, root: string): Changes {
       const old: Range = [Number(match[1]), Number(match[1]) + oldLeft - 1];
       const last = ranges[ranges.length - 1];
       if (oldLeft > 0 && !(old[0] >= last[0] && old[1] <= last[1])) ranges.push(old);
+      // An insertion sits between two old lines, so it keeps the gap: N.5
+      // falls only in a citation that holds both lines N and N+1.
+      if (oldLeft === 0 && old[0] + 1 !== start) ranges.push([old[0] + 0.5, old[0] + 0.5]);
     }
   }
   for (const [file, ranges] of files) if (ranges?.length === 0) files.set(file, null);
@@ -100,30 +104,63 @@ export function parseLineRange(lines: unknown): Range | null {
 
 // Keys whose string value is a file a resolved spec reads. Resolution makes
 // them absolute; a URL or a relative value isn't tracked.
-const PATH_KEYS = new Set(["_specFile", "contentPath", "before", "after", "loadVariables", "descriptionPath", "screenshot", "bodyPath", "harPath", "elementImage"]);
+const PATH_KEYS = new Set(["_specFile", "contentPath", "before", "after", "loadVariables", "descriptionPath", "bodyPath", "harPath", "elementImage", "includeSteps", "checkFile"]);
+// Steps whose `path` is one file they read, or a list of them. The commands
+// and requests compare their output with the copy saved there.
+const PATH_STEPS = new Set(["includeSteps", "elementImage", "checkFile", "upload", "runShell", "runCode", "httpRequest", "runBrowserScript"]);
 
-// Every file a resolved spec reads (ADR 01295, behavior 4).
+// Every file or folder a resolved spec reads (ADR 01295, behavior 4).
 export function specDependencies(spec: any, { outputDir }: { outputDir?: string } = {}): string[] {
   const out = new Set<string>();
   const add = (value: unknown) => {
     if (typeof value === "string" && path.isAbsolute(value)) out.add(path.resolve(value));
   };
+  // A relative path still here resolves at run time: a state file or a capture
+  // under its `directory`, else `outputDir`.
+  const underOutput = (file: unknown, directory?: unknown) =>
+    typeof file === "string" && !/^https?:\/\//i.test(file)
+      ? path.resolve(outputDir ?? ".", typeof directory === "string" ? directory : "", file)
+      : undefined;
+  // Where a screenshot or recording goes. With no `path`, it's named for its step.
+  const capture = (value: any, stepId: unknown, extension: string) => {
+    if (!value) return undefined;
+    const file = typeof value === "string" ? value : (value.path ?? (stepId ? `${stepId}${extension}` : undefined));
+    return underOutput(file, value.directory);
+  };
   const walk = (node: any) => {
     if (Array.isArray(node)) return node.forEach(walk);
     if (!node || typeof node !== "object") return;
-    for (const [key, value] of Object.entries(node)) {
+    for (const [key, value] of Object.entries<any>(node)) {
       if (PATH_KEYS.has(key)) add(value);
-      if (["screenshot", "includeSteps", "elementImage", "checkFile"].includes(key) && value && typeof value === "object") add((value as any).path);
-      // Detection leaves a state file's relative `path` with no `directory`
-      // for the run, which reads it from `outputDir`, as here.
-      if ((key === "loadState" || key === "loadCookie") && typeof (value as any)?.path === "string") {
-        const { path: file, directory } = value as any;
-        add(path.resolve(directory || outputDir || process.cwd(), file));
+      if (PATH_STEPS.has(key)) [value?.path].flat().forEach(add);
+      if (key === "screenshot") add(capture(value, node.stepId, ".png"));
+      // A recording compares its checkpoints with a folder of baselines, as
+      // resolveCheckpointsConfig finds it.
+      if (key === "record" && (value?.checkpoints || value?.overwrite === "aboveVariation")) {
+        const target = capture(value, node.stepId, ".mp4");
+        const directory = value.checkpoints?.directory;
+        if (target) add(directory ? path.resolve(path.dirname(target), directory) : `${target}.checkpoints`);
       }
-      if (key === "location" && value && typeof value === "object") add((value as any).file);
-      if (key === "includeSteps" || key === "checkFile") add(value);
+      if (key === "loadState") add(underOutput(value?.path ?? value, value?.directory));
+      // A string that isn't a `.txt` path names an environment variable.
+      if (key === "loadCookie") add(underOutput(value?.path ?? (String(value).endsWith(".txt") ? value : undefined), value?.directory));
+      // The run resolves these from the working directory. An app ID resolves
+      // to a path that no change names.
+      if (key === "startSurface") for (const surface of [value].flat()) for (const file of [surface?.app, surface?.install]) if (typeof file === "string") add(path.resolve(file));
+      if (key === "requires" && Array.isArray(value?.files)) for (const file of value.files) if (typeof file === "string") add(path.resolve(file));
+      if (key === "goTo") {
+        const url = value?.url ?? value;
+        if (typeof url === "string" && /^file:/i.test(url)) {
+          try {
+            add(fileURLToPath(url));
+          } catch {
+            // Not a local file's URL.
+          }
+        }
+      }
+      if (key === "location") add(value?.file);
       // A matrix `{ file }` source is a file the spec reads (ADR 01241).
-      if (key === "matrix" && value && typeof value === "object") for (const source of Object.values(value)) add((source as any)?.file);
+      if (key === "matrix" && value && typeof value === "object") for (const source of Object.values<any>(value)) add(source?.file);
       // Every file an includeSteps chain read, stamped at detection.
       if (key === "_includedFiles" && Array.isArray(value)) value.forEach(add);
       if (value && typeof value === "object") walk(value);
@@ -134,11 +171,17 @@ export function specDependencies(spec: any, { outputDir }: { outputDir?: string 
 }
 
 // Whether a changed set (normalized paths) holds a dependency: the file
-// itself, or, for a glob such as a `checkFile` pattern, a file it matches.
+// itself, a file inside it when it's a folder, or, for a glob such as a
+// `checkFile` pattern, a file it matches.
 function touched(dep: string, changed: Set<string>): boolean {
-  if (changed.has(norm(dep))) return true;
-  const pattern = slash(norm(dep));
-  for (const file of changed) if (path.matchesGlob(slash(file), pattern)) return true;
+  const file = norm(dep);
+  if (changed.has(file)) return true;
+  // Every glob, extglobs included, holds one of these.
+  const pattern = /[*?[{(]/.test(file) ? slash(file) : undefined;
+  for (const other of changed) {
+    if (other.startsWith(file + path.sep)) return true;
+    if (pattern && path.matchesGlob(slash(other), pattern)) return true;
+  }
   return false;
 }
 

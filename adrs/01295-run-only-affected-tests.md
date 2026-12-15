@@ -117,7 +117,9 @@ same direction as the rollout this feature aims at, where new tests carry citati
      `git diff --name-status`, so a file with no hunks counts too. That covers a pure rename, a
      mode change, or an empty file. Each file then carries its changed line ranges, read from
      `git diff -U0` on the new side. A pure deletion marks the lines on either side of where it
-     was. A hunk that removes lines also keeps its old-side lines. A citation still pinned to them
+     was. A hunk that only adds lines also keeps the gap it filled between two old lines, which
+     matches a citation that holds both.
+     A hunk that removes lines also keeps its old-side lines. A citation still pinned to them
      then matches, even after an earlier insertion moved them. If git can't return the patch, for
      example because it's too large, every changed file matches whole. Files in `.doc-detective/` folders are left out. They hold a run's own output,
      and detection never reads them.
@@ -148,7 +150,18 @@ same direction as the rollout this feature aims at, where new tests carry citati
      `matrix` values. A relative state file with no `directory` resolves against `outputDir`, as
      the run reads it;
    * the file a `checkFile` step checks. When the step's `path` is a glob, any changed file the
-     glob matches counts.
+     glob matches counts;
+   * the files an `upload` step sends;
+   * the saved output that a `runShell`, `runCode`, `httpRequest`, or `runBrowserScript` step
+     compares against, at its `path`;
+   * the folder of baselines that a recording's checkpoints compare against. A screenshot or
+     recording with no `path` is named for its step, as the run names it;
+   * the `app` and `install` files of a `startSurface` step, from the working directory;
+   * a page a `goTo` step opens with a `file://` URL, and the files `requires` names.
+
+   A dependency that's a folder, such as a `.app` bundle, counts when any file in it changed. A
+   file that only a command names isn't tracked, so a citation has to cover it. A test walks the
+   schemas and fails on a field that names a file and is neither tracked nor exempt with a reason.
 
    Paths that are URLs, or that are built from variables at run time, aren't tracked. Steps that
    reach them run when the spec runs for another reason.
@@ -404,6 +417,12 @@ gains the optional `affected` object. No new exports.
   * Selection from a changed set over fake specs, for each dependency kind in Behavior 4, each
     run-everything trigger, encrypted sources, and an empty result. An uncited spec runs on a
     change that doesn't reach it, and a spec file cited through a manifest can skip.
+* Unit, `test/affected.test.js`: every file field in the step, test, and spec schemas is tracked or
+  listed as exempt.
+* Stress, `test/affected-stress.test.js`: seeded random edits to a real git repository with 300
+  specs. The edits insert, delete, replace, move, and rename, and leave the change uncommitted,
+  staged, or committed. No spec may be skipped when its cited lines or files changed, and none may
+  run when they didn't. A second test bounds the time to select from 5,000 citations.
 * Unit, `setConfig`: bare `--changed` and bare `--related` set `true`, a `--changed` value sets the
   string, and a `--related` value splits, trims, and drops empties.
 * Schema, `src/common/test/validate.test.js`: `changed` accepts `true`, `false`, and a ref, and

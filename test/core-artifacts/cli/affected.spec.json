@@ -159,6 +159,18 @@
       ]
     },
     {
+      "testId": "step-files",
+      "description": "Every other file a step reads, such as an upload or saved output, selects the cited spec that reads it, in a dry run.",
+      "steps": [
+        {
+          "runShell": {
+            "command": "node test/core-artifacts/cli/affected.cjs step-files",
+            "workingDirectory": "../../.."
+          }
+        }
+      ]
+    },
+    {
       "testId": "related-bare",
       "description": "Bare `--related` finds changes as bare `--changed` does.",
       "steps": [

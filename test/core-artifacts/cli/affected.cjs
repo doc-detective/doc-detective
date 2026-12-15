@@ -243,6 +243,55 @@ const cases = {
     const missed = plan({ "out/notes.md": "b" });
     check(same(ids(missed), ["docs/secret.md"]), `checkfile-glob: planned ${ids(missed)} for a file the glob doesn't match`);
   },
+  // Each other file a step reads selects its pinned spec, and only that one:
+  // an upload, saved output, recording baselines, an unnamed screenshot's
+  // reference, an app to install, a required file, and state and cookie files
+  // named by a plain string. Dry runs, so no step runs.
+  "step-files"() {
+    const dir = setup("step-files");
+    // Spec ID → the step or context that reads the file, and the file.
+    const reads = {
+      upload: [{ upload: { selector: "#f", path: ["../in/a.csv", "../in/b.csv"] } }, "in/b.csv"],
+      "shell-output": [{ runShell: { command: "echo ok", path: "../saved/shell.txt" } }, "saved/shell.txt"],
+      "code-output": [{ runCode: { language: "javascript", code: "1", path: "code.txt", directory: "../saved" } }, "saved/code.txt"],
+      "http-output": [{ httpRequest: { url: "http://localhost:8092", path: "../saved/http.json" } }, "saved/http.json"],
+      "script-output": [{ runBrowserScript: { script: "return 1", path: "../saved/script.json" } }, "saved/script.json"],
+      baselines: [{ record: { path: "../video/demo.mp4", checkpoints: true } }, "video/demo.mp4.checkpoints/01-goTo-a.png"],
+      "unnamed-shot": [{ stepId: "home", screenshot: true }, "home.png"],
+      install: [{ startSurface: { app: "com.example.app", install: "apps/my.apk" } }, "apps/my.apk"],
+      state: [{ loadState: "auth.json" }, "auth.json"],
+      cookie: [{ loadCookie: "session.txt" }, "session.txt"],
+      requires: [null, "seed/data.db"],
+    };
+    const files = {};
+    let pins = BASE["citations.yaml"];
+    for (const [id, [step, file]] of Object.entries(reads)) {
+      const runOn = [{ platforms: ["windows", "mac", "linux"], requires: { files: [file] } }];
+      files[`docs/${id}.spec.json`] = JSON.stringify({ specId: id, tests: [{ ...(step ? {} : { runOn }), steps: [step ?? { runShell: "echo ok" }] }] });
+      files[file] = "old";
+      pins += `docs/${id}.spec.json:\n  citations:\n    - source: { file: src/pinned.ts }\n`;
+    }
+    write(dir, { ...files, "citations.yaml": pins });
+    execFileSync("git", ["add", "."], { cwd: dir });
+    execFileSync("git", ["commit", "-q", "-m", "add step files"], { cwd: dir });
+    execFileSync("git", ["branch", "-q", "-f", "main"], { cwd: dir });
+    for (const [id, [, file]] of Object.entries(reads)) {
+      write(dir, { [file]: "new" });
+      const r = spawnSync(process.execPath, [CLI, "--changed", "main", "--dry-run", "-c", "config.json"], {
+        cwd: dir,
+        encoding: "utf8",
+        env: { ...process.env, NO_COLOR: "1", GITHUB_BASE_REF: "" },
+      });
+      execFileSync("git", ["checkout", "-q", "--", "."], { cwd: dir });
+      let plan = null;
+      try {
+        plan = JSON.parse(r.stdout);
+      } catch {
+        check(false, `step-files: ${id}: stdout isn't JSON: ${r.stdout}${r.stderr}`);
+      }
+      check(same(ids(plan), [id, "docs/secret.md"]), `step-files: planned ${ids(plan)} when ${file} changed`);
+    }
+  },
   // Bare `--related` finds the changes as bare `--changed` does: here, with no
   // pull request and no remote, uncommitted changes against HEAD.
   "related-bare"() {

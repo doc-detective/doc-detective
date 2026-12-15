@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { pathToFileURL } from "node:url";
 import { execFileSync, spawnSync } from "node:child_process";
 import {
   parseDiff,
@@ -15,6 +16,7 @@ import {
   findChanges,
   uncitedSpecs,
 } from "../dist/core/affected.js";
+import { schemas } from "../dist/common/src/index.js";
 
 const root = path.resolve("/repo");
 const abs = (p) => path.join(root, p);
@@ -1043,5 +1045,159 @@ describe("affected: a matrix source file selects its spec end to end (ADR 01295)
       process.chdir(cwd);
       fs.rmSync(dir, { recursive: true, force: true });
     }
+  });
+});
+
+describe("affected: every file a spec reads (ADR 01295, behavior 4)", function () {
+  const outputDir = abs("out");
+  const pinned = () => [{ file: abs("src/pinned.ts"), range: null }];
+  const selects = (step, changedFile) =>
+    selectAffected([{ specId: "s", _specFile: abs("s.spec.json"), tests: [{ steps: [{ stepId: "step1", ...step }] }] }], {
+      changed: new Map([[changedFile, null]]), configPaths: [], citationsFor: pinned, outputDir,
+    }).specs.length === 1;
+
+  it("tracks the files an upload sends, one or several", function () {
+    assert.ok(selects({ upload: { selector: "#f", path: abs("a.csv") } }, abs("a.csv")));
+    assert.ok(selects({ upload: { selector: "#f", path: [abs("a.csv"), abs("b.csv")] } }, abs("b.csv")));
+    assert.ok(!selects({ upload: { selector: "#f", path: abs("a.csv") } }, abs("c.csv")));
+  });
+
+  it("tracks the saved output a step compares against", function () {
+    for (const key of ["runShell", "runCode", "httpRequest", "runBrowserScript"]) {
+      assert.ok(selects({ [key]: { path: abs("saved.txt") } }, abs("saved.txt")), key);
+      assert.ok(!selects({ [key]: { path: abs("saved.txt") } }, abs("other.txt")), key);
+    }
+  });
+
+  it("tracks a recording's checkpoint baselines, where the run reads them", function () {
+    const baseline = (dir) => path.join(dir, "01-goTo-x.png");
+    assert.ok(selects({ record: { path: abs("v.mp4"), checkpoints: true } }, baseline(abs("v.mp4.checkpoints"))));
+    assert.ok(selects({ record: { path: abs("v.mp4"), checkpoints: { directory: abs("cp") } } }, baseline(abs("cp"))));
+    assert.ok(selects({ record: { path: abs("rec/v.mp4"), checkpoints: { directory: "cp" } } }, baseline(abs("rec/cp"))));
+    // `aboveVariation` turns checkpoints on, even over `false`.
+    assert.ok(selects({ record: { path: abs("v.mp4"), overwrite: "aboveVariation", checkpoints: false } }, baseline(abs("v.mp4.checkpoints"))));
+    // With no `path`, the run names the recording for its step, under outputDir.
+    assert.ok(selects({ record: { checkpoints: true } }, baseline(abs("out/step1.mp4.checkpoints"))));
+    for (const record of [true, false, abs("v.mp4"), { path: abs("v.mp4") }, { path: abs("v.mp4"), checkpoints: false }]) {
+      assert.ok(!selects({ record }, baseline(abs("v.mp4.checkpoints"))), JSON.stringify(record));
+    }
+    assert.ok(!selects({ record: { path: abs("v.mp4"), checkpoints: true } }, abs("v.mp4.checkpoints-old/a.png")));
+  });
+
+  it("tracks the reference image of a screenshot with no path", function () {
+    assert.ok(selects({ screenshot: true }, abs("out/step1.png")));
+    assert.ok(selects({ screenshot: { directory: abs("shots") } }, abs("shots/step1.png")));
+    assert.ok(!selects({ screenshot: false }, abs("out/step1.png")));
+    assert.ok(!selects({ screenshot: "https://example.com/a.png" }, path.resolve("https:/example.com/a.png")));
+  });
+
+  it("tracks the app a startSurface opens or installs, resolved from the working directory", function () {
+    assert.ok(selects({ startSurface: { app: "./build/my.exe" } }, path.resolve("build/my.exe")));
+    assert.ok(selects({ startSurface: [{ app: "com.x.y", install: "my.apk" }] }, path.resolve("my.apk")));
+    // A `.app` bundle is a folder.
+    assert.ok(selects({ startSurface: { app: abs("My.app") } }, abs("My.app/Contents/Info.plist")));
+    assert.ok(!selects({ startSurface: { app: "com.x.y" } }, abs("My.app")));
+  });
+
+  it("tracks a state or cookie file named by a plain string", function () {
+    assert.ok(selects({ loadState: "auth.json" }, abs("out/auth.json")));
+    assert.ok(selects({ loadCookie: "jar/session.txt" }, abs("out/jar/session.txt")));
+    // Without `.txt`, the string names an environment variable.
+    assert.ok(!selects({ loadCookie: "SESSION" }, abs("out/SESSION")));
+  });
+
+  it("tracks a file:// page, and the files a context requires", function () {
+    const url = pathToFileURL(abs("my page.html")).href;
+    assert.ok(selects({ goTo: url }, abs("my page.html")));
+    assert.ok(selects({ goTo: { url: `${url}?q=1#top` } }, abs("my page.html")));
+    assert.ok(!selects({ goTo: "file://%%%" }, abs("my page.html")));
+    assert.deepEqual(specDependencies({ tests: [{ contexts: [{ requires: { files: ["data/seed.db"] } }] }] }), [path.resolve("data/seed.db")]);
+  });
+});
+
+// Fails when a schema gains a field that names a file, until someone decides
+// whether a change to that file can change a spec's result.
+describe("affected: every file field in the schemas is tracked or exempt (ADR 01295, behavior 4)", function () {
+  // Fields, as `<owner>.<field>`, that name no file a change can reach.
+  const because = (reason, ...fields) => fields.map((field) => [field, reason]);
+  const EXEMPT = Object.fromEntries([
+    ...because("a folder: the file fields resolve against it", "httpRequest.directory", "runShell.directory", "runCode.directory", "runBrowserScript.directory", "screenshot.directory", "record.directory", "loadCookie.directory", "loadState.directory"),
+    ...because("written, and never compared", "autoScreenshotPath", "badge", "record.path", "saveCookie.path", "saveCookie.directory", "saveState.path", "saveState.directory"),
+    ...because("a command can read any file there, so a citation covers it", "runShell.workingDirectory", "runCode.workingDirectory", "startSurface.workingDirectory", "startSurface.args"),
+    ...because("a file the run itself downloads", "checkFile.download"),
+    ...because("a name on PATH", "requires.commands", "runOn.requires"),
+    ...because("the spec's own file, tracked as _specFile", "specPath"),
+    ...because("a file in the CMS", "sourceIntegration.filePath", "sourceIntegration.fileId", "sourceIntegration.integrationName", "screenshot.sourceIntegration"),
+    ...because("the name of an open surface", "surface.app", "closeSurface.app", "runShell.surface", "runCode.surface"),
+    ...because("a URL", "checkLink.url", "httpRequest.url", "mockRequest.url"),
+    ...because("an object, or a string that names no file", "loadCookie", "saveCookie", "saveState", "mockRequest", "startSurface", "upload", "location", "record.checkpoints", "record.verify"),
+    ...because("a setting whose description mentions a file",
+      "checkFile.content", "detectSteps", "elementImage.color", "includeSteps.testId", "loadCookie.domain", "location.line", "location.startIndex", "location.endIndex", "response.required",
+      "httpRequest.maxVariation", "httpRequest.overwrite", "runShell.maxVariation", "runShell.overwrite", "runShell.background", "runCode.maxVariation", "runCode.overwrite", "runCode.background",
+      "runBrowserScript.maxVariation", "runBrowserScript.overwrite", "record.overwrite", "saveCookie.overwrite", "saveState.overwrite",
+      "screenshot.mask", "screenshot.maxDiffPixels", "screenshot.maxVariation", "screenshot.overwrite", "screenshot.threshold",
+      "upload.elementId", "upload.elementTestId", "upload.elementText", "upload.selector"),
+  ]);
+  const named = /path|file|director|folder|^(app|install)$/i;
+  const described = /\b(files?|folders?|director(y|ies)|paths?)\b/i;
+
+  // Every property whose name or description mentions a file, as a key path.
+  function fileFields(schema, skip = []) {
+    const out = new Set();
+    const walk = (node, keys, seen) => {
+      if (!node || typeof node !== "object" || seen.has(node)) return;
+      const inner = new Set(seen).add(node);
+      for (const key of ["anyOf", "oneOf", "allOf"]) for (const sub of node[key] ?? []) walk(sub, keys, inner);
+      for (const sub of [node.items].flat()) walk(sub, keys, inner);
+      if (typeof node.additionalProperties === "object") walk(node.additionalProperties, [...keys, "*"], inner);
+      for (const [key, sub] of Object.entries(node.properties ?? {})) {
+        if (keys.length === 0 && skip.includes(key)) continue;
+        if (named.test(key) || described.test(sub?.description ?? "")) out.add([...keys, key].join("."));
+        walk(sub, [...keys, key], inner);
+      }
+    };
+    walk(schema, [], new Set());
+    return [...out];
+  }
+
+  const owner = (field) => field.split(".").slice(-2).join(".");
+  const file = abs("input/file.bin");
+  const build = (field) => field.split(".").reduceRight((value, key) => ({ [key]: value }), field.endsWith("goTo.url") ? pathToFileURL(file).href : field.endsWith(".files") ? [file] : file);
+  const cases = [
+    ...fileFields(schemas.step_v3).map((field) => [field, { tests: [{ steps: [{ stepId: "s", ...build(field) }] }] }]),
+    ...fileFields(schemas.test_v3, ["steps", "contexts"]).filter((f) => !/^(before|after)\./.test(f)).map((field) => [field, { tests: [build(field)] }]),
+    ...fileFields(schemas.spec_v3, ["tests", "contexts"]).map((field) => [field, build(field)]),
+  ];
+
+  it("finds the fields", function () {
+    const fields = cases.map(([field]) => field);
+    for (const known of ["upload.path", "runShell.path", "record.checkpoints.directory", "startSurface.install", "before", "runOn.matrix.*.file"]) assert.ok(fields.includes(known), known);
+  });
+
+  it("tracks each one that isn't exempt", function () {
+    const missed = cases.filter(([field, spec]) => !(owner(field) in EXEMPT) && !specDependencies(spec).includes(file)).map(([field]) => field);
+    assert.deepEqual([...new Set(missed.map(owner))].sort(), [], "Track each field in specDependencies (src/core/affected.ts), or add it to EXEMPT with the reason a change to it can't change a result.");
+  });
+
+  it("exempts only fields that exist and aren't tracked", function () {
+    const untracked = new Set(cases.filter(([, spec]) => !specDependencies(spec).includes(file)).map(([field]) => owner(field)));
+    assert.deepEqual(Object.keys(EXEMPT).filter((key) => !untracked.has(key)), []);
+  });
+});
+
+describe("affected: an insertion inside a cited range, below an earlier edit (ADR 01295)", function () {
+  // Five lines added at the top, then one between old lines 10 and 11.
+  const diff = ["diff --git a/a.ts b/a.ts", "--- a/a.ts", "+++ b/a.ts", "@@ -0,0 +1,5 @@", "+1", "+2", "+3", "+4", "+5", "@@ -10,0 +16 @@", "+x"].join("\n");
+  const spec = { specId: "s", contentPath: abs("p.md"), tests: [] };
+  const runs = (range) => selectAffected([spec], { changed: parseDiff(diff, root), configPaths: [], citationsFor: () => [{ file: abs("a.ts"), range }] }).specs.length === 1;
+
+  it("selects the citation that holds both lines around it, by their old numbers", function () {
+    assert.ok(runs([8, 12]));
+    assert.ok(runs([10, 11]));
+  });
+
+  it("doesn't select a citation that ends or starts at the insertion", function () {
+    assert.ok(!runs([8, 10]));
+    assert.ok(!runs([11, 12]));
   });
 });
