@@ -68,6 +68,42 @@ describe("all-checks", function () {
       assert.equal(r.state, "pass");
     });
 
+    it("keeps two workflows' checks apart when they share a name", function () {
+      // Seen on doc-detective/online: CI and Commitlint both have a `lint` job.
+      const r = evaluate(
+        [
+          { ...run("lint", "completed", "failure"), workflow: "ci", id: 1, started_at: "2026-12-01T10:00:00Z" },
+          { ...run("lint", "completed", "success"), workflow: "commitlint", id: 2, started_at: "2026-12-01T10:01:00Z" },
+        ],
+        []
+      );
+      assert.equal(r.state, "fail");
+    });
+
+    it("keeps same-named checks from one run apart", function () {
+      const suite = { check_suite: { id: 7 }, workflow: "ci" };
+      const r = evaluate(
+        [
+          { ...run("leg", "completed", "failure"), ...suite, id: 1, started_at: "2026-12-01T10:00:00Z" },
+          { ...run("leg", "completed", "success"), ...suite, id: 2, started_at: "2026-12-01T10:01:00Z" },
+        ],
+        []
+      );
+      assert.equal(r.state, "fail");
+    });
+
+    it("doesn't let a skipped re-run hide a failure", function () {
+      // A label that isn't ci:* starts a run whose jobs all skip (ADR 01269).
+      const r = evaluate(
+        [
+          { ...run("test", "completed", "failure"), id: 1, started_at: "2026-12-01T10:00:00Z" },
+          { ...run("test", "completed", "skipped"), id: 2, started_at: "2026-12-01T10:01:00Z" },
+        ],
+        []
+      );
+      assert.equal(r.state, "fail");
+    });
+
     it("ignores the CLA status, which stays pending on maintainer PRs", function () {
       // PR #1230's head still has license/cla pending; it would hold the gate
       // until its timeout. Outside contributors need a maintainer's approval anyway.
@@ -92,8 +128,12 @@ describe("all-checks", function () {
       assert.match(String(wf.jobs["all-checks"].steps.at(-1).run), /scripts\/all-checks\.cjs/);
     });
 
+    it("runs again when a label or the title changes, since both re-run checks on the same commit", function () {
+      for (const t of ["labeled", "unlabeled", "edited"]) assert.ok(wf.on.pull_request.types.includes(t), t);
+    });
+
     it("can only read checks and statuses", function () {
-      assert.deepEqual(wf.permissions, { checks: "read", statuses: "read", contents: "read" });
+      assert.deepEqual(wf.permissions, { checks: "read", statuses: "read", contents: "read", actions: "read" });
     });
   });
 });

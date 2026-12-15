@@ -19,21 +19,29 @@ const IGNORE_STATUSES = ["license/cla"];
 
 // `filter=latest` keeps the newest attempt per workflow run, not per name. A
 // re-triggered workflow (a PR title edit re-runs commitlint) leaves the
-// cancelled first run beside the new one, so keep the newest run of each name.
-function newestByName(runs) {
-  const key = (r) => [r.started_at ?? "", r.id ?? 0];
-  const newest = new Map();
-  for (const r of runs) {
-    const prev = newest.get(r.name);
-    if (!prev || key(r)[0] > key(prev)[0] || (key(r)[0] === key(prev)[0] && key(r)[1] > key(prev)[1])) {
-      newest.set(r.name, r);
-    }
+// cancelled first run beside the new one, so keep only the newest run of each.
+// Two workflows can share a job name, so the workflow is part of the key, and
+// one run can report a name twice, so keep all of that run's. A skipped check
+// never replaces another: a label that isn't ci:* starts a run that skips
+// every job (ADR 01269).
+function newestRuns(runs) {
+  const when = (r) => [r.started_at ?? "", r.id ?? 0];
+  const newer = (a, b) => when(a)[0] > when(b)[0] || (when(a)[0] === when(b)[0] && when(a)[1] > when(b)[1]);
+  const suite = (r) => r.check_suite?.id ?? r.id;
+  const groups = new Map();
+  for (const r of runs.filter((r) => r.conclusion !== "skipped")) {
+    const key = `${r.workflow ?? r.app?.slug ?? ""}/${r.name}`;
+    groups.set(key, [...(groups.get(key) ?? []), r]);
   }
-  return [...newest.values()];
+  return [...groups.values()].flatMap((group) => {
+    const newest = group.reduce((a, b) => (newer(b, a) ? b : a));
+    return group.filter((r) => suite(r) === suite(newest));
+  });
 }
 
 function evaluate(checkRuns, statuses) {
-  const runs = newestByName(checkRuns.filter((r) => !IGNORE.includes(r.name)));
+  const reported = checkRuns.filter((r) => !IGNORE.includes(r.name));
+  const runs = newestRuns(reported);
   statuses = statuses.filter((s) => !IGNORE_STATUSES.includes(s.context));
   const failing = [];
   const pending = [];
@@ -47,7 +55,7 @@ function evaluate(checkRuns, statuses) {
   }
   // Nothing reported yet means the other workflows haven't started: wait.
   if (failing.length) return { state: "fail", failing, pending };
-  if (pending.length || runs.length + statuses.length === 0) return { state: "pending", failing, pending };
+  if (pending.length || reported.length + statuses.length === 0) return { state: "pending", failing, pending };
   return { state: "pass", failing, pending };
 }
 
@@ -70,7 +78,15 @@ async function main() {
   for (;;) {
     let result;
     try {
-      const runs = gh(`repos/${repo}/commits/${sha}/check-runs?per_page=100`).flatMap((p) => p.check_runs);
+      // A check run doesn't name its workflow. Its check suite links the two.
+      const workflows = new Map(
+        gh(`repos/${repo}/actions/runs?head_sha=${sha}&per_page=100`)
+          .flatMap((p) => p.workflow_runs)
+          .map((w) => [w.check_suite_id, w.workflow_id])
+      );
+      const runs = gh(`repos/${repo}/commits/${sha}/check-runs?per_page=100`)
+        .flatMap((p) => p.check_runs)
+        .map((r) => ({ ...r, workflow: workflows.get(r.check_suite?.id) }));
       const statuses = gh(`repos/${repo}/commits/${sha}/status?per_page=100`).flatMap((p) => p.statuses);
       result = evaluate(runs, statuses);
     } catch (err) {

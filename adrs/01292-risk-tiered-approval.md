@@ -114,3 +114,14 @@ Every tier also needs the `all-checks` gate, the security review, and every revi
 
 * Bad: the repo has two maintainers, and the author can't approve, so High PRs would only ever merge
   by bypass.
+
+## Amendment: who can be approved, and what counts as failed (2026-12-15)
+
+* **Maintainers.** The bot's approval now depends on the author's permission on the repo. The first
+  version read `author_association`. With a workflow token, that field hides private org membership, so
+  the bot could never approve a maintainer's PR.
+* **Open findings.** The context step lists the bot's unresolved **Important** and **Security** threads.
+  The reviewer checks in the code that each is fixed before it approves.
+* **`all-checks`.** It keeps two workflows' checks apart when they share a name. A skipped re-run no
+  longer hides a failure. A label change re-runs the gate, because a `ci:*` label starts more checks on
+  the same commit.
