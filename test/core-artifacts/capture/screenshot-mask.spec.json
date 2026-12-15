@@ -16,12 +16,31 @@
             {
               "name": "chrome",
               "headless": true
-            },
+            }
+          ],
+          "matrix": {
+            "engine": [
+              "chrome"
+            ]
+          }
+        },
+        {
+          "platforms": [
+            "windows",
+            "mac",
+            "linux"
+          ],
+          "browsers": [
             {
               "name": "firefox",
               "headless": true
             }
-          ]
+          ],
+          "matrix": {
+            "engine": [
+              "firefox"
+            ]
+          }
         }
       ],
       "steps": [
@@ -31,7 +50,7 @@
         {
           "stepId": "mask-string-seed",
           "screenshot": {
-            "path": "mask-string.png",
+            "path": "mask-string-$$matrix.engine.png",
             "directory": "static/images",
             "overwrite": "true"
           }
@@ -44,7 +63,7 @@
           "stepId": "mask-string-unmasked",
           "description": "Unmasked control: the reload changed the page by more than 0.001. maxVariation 1 keeps it a PASS and leaves the reference alone.",
           "screenshot": {
-            "path": "mask-string.png",
+            "path": "mask-string-$$matrix.engine.png",
             "directory": "static/images",
             "maxVariation": 1,
             "overwrite": "aboveVariation"
@@ -60,7 +79,7 @@
         {
           "stepId": "mask-string-compare",
           "screenshot": {
-            "path": "mask-string.png",
+            "path": "mask-string-$$matrix.engine.png",
             "directory": "static/images",
             "maxVariation": 0.001,
             "overwrite": "aboveVariation",
@@ -94,12 +113,31 @@
             {
               "name": "chrome",
               "headless": true
-            },
+            }
+          ],
+          "matrix": {
+            "engine": [
+              "chrome"
+            ]
+          }
+        },
+        {
+          "platforms": [
+            "windows",
+            "mac",
+            "linux"
+          ],
+          "browsers": [
             {
               "name": "firefox",
               "headless": true
             }
-          ]
+          ],
+          "matrix": {
+            "engine": [
+              "firefox"
+            ]
+          }
         }
       ],
       "steps": [
@@ -109,7 +147,7 @@
         {
           "stepId": "mask-object-seed",
           "screenshot": {
-            "path": "mask-object.png",
+            "path": "mask-object-$$matrix.engine.png",
             "directory": "static/images",
             "overwrite": "true"
           }
@@ -121,7 +159,7 @@
         {
           "stepId": "mask-object-compare",
           "screenshot": {
-            "path": "mask-object.png",
+            "path": "mask-object-$$matrix.engine.png",
             "directory": "static/images",
             "maxVariation": 0.001,
             "overwrite": "aboveVariation",
@@ -158,12 +196,31 @@
             {
               "name": "chrome",
               "headless": true
-            },
+            }
+          ],
+          "matrix": {
+            "engine": [
+              "chrome"
+            ]
+          }
+        },
+        {
+          "platforms": [
+            "windows",
+            "mac",
+            "linux"
+          ],
+          "browsers": [
             {
               "name": "firefox",
               "headless": true
             }
-          ]
+          ],
+          "matrix": {
+            "engine": [
+              "firefox"
+            ]
+          }
         }
       ],
       "steps": [
@@ -173,7 +230,7 @@
         {
           "stepId": "mask-locator-seed",
           "screenshot": {
-            "path": "mask-locator.png",
+            "path": "mask-locator-$$matrix.engine.png",
             "directory": "static/images",
             "overwrite": "true"
           }
@@ -185,7 +242,7 @@
         {
           "stepId": "mask-locator-compare",
           "screenshot": {
-            "path": "mask-locator.png",
+            "path": "mask-locator-$$matrix.engine.png",
             "directory": "static/images",
             "maxVariation": 0.001,
             "overwrite": "aboveVariation",
@@ -224,12 +281,31 @@
             {
               "name": "chrome",
               "headless": true
-            },
+            }
+          ],
+          "matrix": {
+            "engine": [
+              "chrome"
+            ]
+          }
+        },
+        {
+          "platforms": [
+            "windows",
+            "mac",
+            "linux"
+          ],
+          "browsers": [
             {
               "name": "firefox",
               "headless": true
             }
-          ]
+          ],
+          "matrix": {
+            "engine": [
+              "firefox"
+            ]
+          }
         }
       ],
       "steps": [
@@ -239,7 +315,7 @@
         {
           "stepId": "mask-crop-seed",
           "screenshot": {
-            "path": "mask-crop.png",
+            "path": "mask-crop-$$matrix.engine.png",
             "directory": "static/images",
             "overwrite": "true",
             "crop": "#panel"
@@ -252,7 +328,7 @@
         {
           "stepId": "mask-crop-compare",
           "screenshot": {
-            "path": "mask-crop.png",
+            "path": "mask-crop-$$matrix.engine.png",
             "directory": "static/images",
             "maxVariation": 0.001,
             "overwrite": "aboveVariation",

@@ -58,5 +58,6 @@ Don't raise:
 ## Summary format
 
 The review body opens with the count, for example "2 Important, 1 Nit, 0 Pre-existing". Then it
-lists one line per finding with its file:line link. If there's nothing to fix, say "Nothing to fix" plainly
+lists one line per finding with its file:line link. If earlier **Important** threads are still unresolved,
+link them and add their count to the first line, for example "1 earlier Important still open". If there's nothing to fix and none are still open, say "Nothing to fix" plainly
 and stop. Don't pad it with praise or a recap of the diff.
