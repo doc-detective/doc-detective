@@ -51,7 +51,7 @@ realities around them.
   the approval gate. `--delete-branch` prints a harmless "failed to delete local branch" when the
   branch is checked out in another worktree; the remote branch still gets deleted.
 - **Risk tiers** ([ADR 01292](../../adrs/01292-risk-tiered-approval.md)). `.github/CODEOWNERS` lists
-  the High paths: workflows, actions, `.releaserc.json`, `scripts/`, `bin/`, `src/runtime/`, schemas, and
+  the High paths: workflows, actions, `.releaserc.json`, `bin/`, `src/runtime/`, schemas, and
   telemetry. Code-owner review is required, so a PR that touches one needs a maintainer as well as the
   bot. Everything else is Low or Medium, and the bot's approval is enough. Every tier needs `all-checks`,
   which fails if any check on the head commit failed, not just a required one. That makes `vale` a blocker too. After re-running a failed

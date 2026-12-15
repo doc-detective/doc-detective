@@ -8,7 +8,6 @@
 /.github/actions/                   @hawkeyexl @jstjoe
 /.github/CODEOWNERS                 @hawkeyexl @jstjoe
 /.releaserc.json                    @hawkeyexl @jstjoe
-/scripts/                           @hawkeyexl @jstjoe
 
 # Installers and entry points: run on every user's machine.
 /bin/                               @hawkeyexl @jstjoe

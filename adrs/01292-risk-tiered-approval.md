@@ -41,8 +41,8 @@ Chosen: **A**.
 | Tier | Paths | Approval |
 |---|---|---|
 | Low | docs, copy, test- and fixture-only | The Claude bot |
-| Medium | everything not High, including `package.json` | The Claude bot |
-| High | `.github/workflows/`, `.github/actions/`, `CODEOWNERS`, `.releaserc.json`, `scripts/`, `bin/`, `src/runtime/`, `src/common/src/schemas/`, telemetry | The Claude bot and a maintainer, or an admin bypass with the reason in the PR |
+| Medium | everything not High, including `package.json` and `scripts/` | The Claude bot |
+| High | `.github/workflows/`, `.github/actions/`, `CODEOWNERS`, `.releaserc.json`, `bin/`, `src/runtime/`, `src/common/src/schemas/`, telemetry | The Claude bot and a maintainer, or an admin bypass with the reason in the PR |
 
 Every tier also needs the `all-checks` gate, the security review, and every review thread resolved.
 
