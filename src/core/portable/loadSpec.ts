@@ -1,0 +1,48 @@
+// The one way a host opens a document (ADR 01293): an Arazzo document comes
+// back as the spec it translates to, and anything else as it is. It doesn't
+// check the spec, and mustn't import the validators: the widget loads this
+// with the page, and the validators on the first run.
+import { arazzoToSpec, arazzoNeedsDescriptions, isArazzo, unknownWorkflow, ArazzoTranslationError, type ArazzoInput } from "./arazzo.js";
+import type { Host } from "./host.js";
+
+export interface LoadSpecOptions {
+  host: { name: string; openApi?: Pick<NonNullable<Host["openApi"]>, "loadDescription"> };
+  /** What the host loads for a `sourceDescriptions` URL. An http(s) result is also the spec's `descriptionPath`. */
+  locate?(url: string): string;
+  /** Translate this workflow, and what it depends on, instead of every workflow. */
+  workflowId?: string;
+}
+
+export async function loadSpec(
+  doc: any,
+  { host, locate = (url) => url, workflowId }: LoadSpecOptions
+): Promise<{ spec: any; inputs: ArazzoInput[] }> {
+  if (!isArazzo(doc)) return { spec: doc, inputs: [] };
+  // An unknown workflow fails before anything loads.
+  if (workflowId && !doc.workflows?.some((wf: any) => wf.workflowId === workflowId)) {
+    throw new ArazzoTranslationError([unknownWorkflow(workflowId)]);
+  }
+  let descriptions: Record<string, any> | undefined;
+  if (arazzoNeedsDescriptions(doc)) {
+    if (!host.openApi) {
+      throw new Error(`Couldn't load the OpenAPI descriptions the Arazzo document needs: the ${host.name} host can't read them.`);
+    }
+    descriptions = {};
+    for (const source of doc.sourceDescriptions ?? []) {
+      if ((source.type ?? "openapi") === "openapi") descriptions[source.name] = await host.openApi.loadDescription(locate(source.url));
+    }
+  }
+  const { spec, inputs } = arazzoToSpec(doc, { workflowId, descriptions });
+  for (const entry of spec.openApi ?? []) {
+    const located = locate(entry.descriptionPath);
+    if (/^https?:\/\//i.test(located)) entry.descriptionPath = located;
+  }
+  return { spec, inputs };
+}
+
+/** Sets each input's default in `env`, unless it's set there. Call it once the spec is valid. */
+export function applyInputDefaults(inputs: ArazzoInput[], env: Record<string, string | undefined>): void {
+  for (const input of inputs) {
+    if (input.default !== undefined && env[input.name] === undefined) env[input.name] = String(input.default);
+  }
+}

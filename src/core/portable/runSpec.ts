@@ -9,6 +9,7 @@ import { log, rollUpResults } from "./helpers.js";
 import { prepareStep, finishStep, PORTABLE_ACTIONS, PORTABLE_REGISTRY, portableActionOf } from "./pipeline.js";
 import { runStepLoop, prepareSteps, visitStamper, scopeGuardPasses } from "./loop.js";
 import { openApiDefinitionsFor } from "./openapiDefinitions.js";
+import { loadSpec, applyInputDefaults, type LoadSpecOptions } from "./loadSpec.js";
 
 export { runSpec, PORTABLE_ACTIONS };
 
@@ -40,7 +41,7 @@ export type RunEvent =
   | { type: "test-end"; testIndex: number; result: Result; resultDescription?: string }
   | { type: "done"; report: SpecReport };
 
-type RunOptions = { host: Host; config?: any; signal?: AbortSignal; onEvent?(e: RunEvent): void };
+type RunOptions = { host: Host; config?: any; signal?: AbortSignal; onEvent?(e: RunEvent): void } & Pick<LoadSpecOptions, "locate" | "workflowId">;
 
 // Variables and logs reach the shared helpers through the active host, so runs
 // take turns: two widgets on one page would otherwise read each other's
@@ -48,6 +49,7 @@ type RunOptions = { host: Host; config?: any; signal?: AbortSignal; onEvent?(e: 
 // threaded through every helper, if two widgets need to run concurrently.
 let queue: Promise<unknown> = Promise.resolve();
 
+// `spec` is a spec or an Arazzo document, opened with loadSpec (ADR 01293).
 // `config.allowUnsafeSteps: true` runs unsafe steps, as in the CLI. Without it
 // they're SKIPPED: a page shouldn't run them for a reader by default.
 function runSpec(spec: any, opts: RunOptions): Promise<SpecReport> {
@@ -56,9 +58,10 @@ function runSpec(spec: any, opts: RunOptions): Promise<SpecReport> {
   return run;
 }
 
-async function runSpecNow(spec: any, opts: RunOptions): Promise<SpecReport> {
-  const { host, config = {}, signal } = opts;
+async function runSpecNow(doc: any, opts: RunOptions): Promise<SpecReport> {
+  const { host, config = {}, signal, locate, workflowId } = opts;
   const emit = (event: RunEvent) => opts.onEvent?.(event);
+  const { spec, inputs } = await loadSpec(doc, { host, locate, workflowId });
   const validation = validate({ schemaKey: "spec_v3", object: spec });
   if (!validation.valid) throw new Error(`Couldn't run the spec: it isn't a valid spec (${validation.errors}).`);
   // The authored spec, not the validated one: a generated stepId hashes the
@@ -73,6 +76,7 @@ async function runSpecNow(spec: any, opts: RunOptions): Promise<SpecReport> {
     const key = ["before", "after"].find((k) => test[k] !== undefined);
     if (key) throw new Error(`Couldn't run the spec: test \`${test.testId ?? index + 1}\` has \`${key}\` steps, which the ${host.name} host can't run.`);
   }
+  applyInputDefaults(inputs, host.env);
 
   const previousHost = getHost();
   setHost(host);

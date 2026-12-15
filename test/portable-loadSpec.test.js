@@ -1,0 +1,114 @@
+// loadSpec, the one way every host opens a document (ADR 01293): an Arazzo
+// document translates, a spec comes back as it is.
+import assert from "node:assert/strict";
+import { loadSpec, applyInputDefaults, runSpec } from "../dist/core/portable/index.js";
+import { getOperation } from "../dist/core/portable/openapi.js";
+import { ArazzoTranslationError, unknownWorkflow } from "../dist/core/portable/arazzo.js";
+
+// `read` needs the description (a path parameter); `list` doesn't.
+const read = {
+  workflowId: "read",
+  inputs: { type: "object", properties: { id: { type: "string", default: "42" } } },
+  steps: [{ stepId: "get", operationId: "getUser", parameters: [{ name: "id", in: "path", value: "$inputs.id" }] }],
+};
+const list = { workflowId: "list", steps: [{ stepId: "all", operationId: "listUsers" }] };
+const doc = (workflows = [read, list], url = "./api.yaml") => ({
+  arazzo: "1.0.0",
+  sourceDescriptions: [
+    { name: "api", url },
+    { name: "other", url: "./other.arazzo.yaml", type: "arazzo" },
+  ],
+  workflows,
+});
+const API = {
+  servers: [{ url: "https://api.test" }],
+  paths: { "/users": { get: { operationId: "listUsers", responses: { 200: { description: "OK" } } } }, "/users/{id}": { get: { operationId: "getUser", responses: { 200: { description: "OK" } } } } },
+};
+function fakeHost({ openApi = true } = {}) {
+  const host = { name: "fake", env: {}, loaded: [], requests: [], log: () => {} };
+  host.http = async (req) => (host.requests.push(req), { status: 200, statusText: "OK", headers: {}, data: {} });
+  if (openApi)
+    host.openApi = {
+      loadDescription: async (path) => (host.loaded.push(path), API),
+      getOperation,
+    };
+  return host;
+}
+
+describe("loadSpec (portable)", function () {
+  it("returns a document with no `arazzo` key as it is, with no inputs", async function () {
+    const spec = { tests: [{ steps: [{ wait: 1 }] }] };
+    const loaded = await loadSpec(spec, { host: fakeHost() });
+    assert.equal(loaded.spec, spec);
+    assert.deepEqual(loaded.inputs, []);
+  });
+
+  it("translates an Arazzo document, loading only its OpenAPI descriptions, and only when it needs them", async function () {
+    const host = fakeHost();
+    const { spec, inputs } = await loadSpec(doc(), { host });
+    assert.deepEqual(host.loaded, ["./api.yaml"]);
+    assert.deepEqual(spec.tests.map((t) => t.testId), ["read", "list"]);
+    assert.equal(spec.tests[0].steps[0].httpRequest.url, "https://api.test/users/$id");
+    assert.deepEqual(inputs.map((i) => [i.name, i.default]), [["id", "42"]]);
+
+    const plain = fakeHost();
+    await loadSpec(doc([list]), { host: plain });
+    assert.deepEqual(plain.loaded, []);
+  });
+
+  it("loads what `locate` returns, and keeps it as the `descriptionPath` only when it's an http(s) URL", async function () {
+    const local = fakeHost();
+    const kept = await loadSpec(doc(), { host: local, locate: (url) => `/docs/${url.slice(2)}` });
+    assert.deepEqual(local.loaded, ["/docs/api.yaml"]);
+    assert.equal(kept.spec.openApi[0].descriptionPath, "./api.yaml");
+
+    const remote = fakeHost();
+    const moved = await loadSpec(doc(), { host: remote, locate: (url) => new URL(url, "https://x.test/docs/a.arazzo.yaml").href });
+    assert.deepEqual(remote.loaded, ["https://x.test/docs/api.yaml"]);
+    assert.equal(moved.spec.openApi[0].descriptionPath, "https://x.test/docs/api.yaml");
+  });
+
+  it("translates the chosen workflow, and refuses an unknown one before anything loads", async function () {
+    const { spec } = await loadSpec(doc(), { host: fakeHost(), workflowId: "list" });
+    assert.deepEqual(spec.tests.map((t) => t.testId), ["list"]);
+    const host = fakeHost();
+    await assert.rejects(
+      loadSpec(doc(), { host, workflowId: "nope" }),
+      (err) => err instanceof ArazzoTranslationError && err.message === new ArazzoTranslationError([unknownWorkflow("nope")]).message
+    );
+    assert.deepEqual(host.loaded, []);
+  });
+
+  it("says when the host can't load the descriptions the document needs", async function () {
+    await assert.rejects(loadSpec(doc(), { host: fakeHost({ openApi: false }) }), {
+      message: "Couldn't load the OpenAPI descriptions the Arazzo document needs: the fake host can't read them.",
+    });
+    const { spec } = await loadSpec(doc([list]), { host: fakeHost({ openApi: false }) });
+    assert.equal(spec.tests.length, 1);
+  });
+
+  it("applyInputDefaults sets only the variables `env` doesn't have", function () {
+    const env = { set: "mine", empty: "" };
+    applyInputDefaults([{ name: "set", default: "x" }, { name: "empty", default: "x" }, { name: "n", default: 3 }, { name: "none" }], env);
+    assert.deepEqual(env, { set: "mine", empty: "", n: "3" });
+  });
+});
+
+describe("runSpec with an Arazzo document", function () {
+  it("runs the chosen workflow, with its input defaults in `host.env`", async function () {
+    const host = fakeHost();
+    const report = await runSpec(doc(), { host, workflowId: "read", locate: (url) => new URL(url, "https://x.test/a.yaml").href });
+    assert.equal(report.result, "PASS", JSON.stringify(report));
+    assert.deepEqual(report.tests.map((t) => t.testId), ["read"]);
+    assert.equal(host.env.id, "42");
+    assert.equal(host.requests[0].url, "https://api.test/users/42");
+    assert.deepEqual([...new Set(host.loaded)], ["https://x.test/api.yaml"]);
+  });
+
+  it("sets no defaults when the translated spec isn't valid", async function () {
+    const host = fakeHost();
+    const invalid = { ...read, steps: [{ ...read.steps[0], description: { not: "text" } }] };
+    await assert.rejects(runSpec(doc([invalid]), { host }), /^Error: Couldn't run the spec: it isn't a valid spec/);
+    assert.deepEqual(host.env, {});
+  });
+});
