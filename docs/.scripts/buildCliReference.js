@@ -123,25 +123,27 @@ const REFERENCE_DESCRIPTIONS = {
 
 // A commander Option in the shape the tables below render. Hidden options (the
 // `--no-` forms and alternate spellings) aren't documented as rows.
-function readOption(option) {
+// `own`: use the command's own help text, not the run-flag reference text of a
+// flag with the same name.
+function readOption(option, own = false) {
   const name = option.long.replace(/^--/, "");
   return {
     name,
     alias: option.short ? option.short.replace(/^-/, "") : undefined,
     type: option.required || option.optional ? "string" : "boolean",
     array: option.variadic,
-    description: REFERENCE_DESCRIPTIONS[name] ?? option.description,
+    description: (!own && REFERENCE_DESCRIPTIONS[name]) || option.description,
     default: option.defaultValue,
   };
 }
 
-function readOptions(command, { except = new Set() } = {}) {
+function readOptions(command, { except = new Set(), own = false } = {}) {
   return command.options
     .filter(
       (option) =>
         !option.hidden && option.long !== "--version" && !except.has(option.long)
     )
-    .map(readOption);
+    .map((option) => readOption(option, own));
 }
 
 // A command's help description, without the examples and line breaks that are
@@ -284,7 +286,7 @@ function installSummary(subcommands) {
 }
 
 function buildPage(data) {
-  const { runFlags, audit, lsp, debug, merge, installSubcommands, configSchema } = data;
+  const { runFlags, audit, lsp, debug, merge, record, installSubcommands, configSchema } = data;
 
   const negatable = negatableFlags(runFlags);
 
@@ -320,7 +322,7 @@ function buildPage(data) {
     "npx doc-detective [command] [options]",
     "```",
     "",
-    "A bare invocation with no command runs tests; the available commands are `run`, `audit`, `install`, `validate`, `merge`, `lsp`, `debug`, and `help`. Use `--version` to print the installed version, and `--help` or `-h` to print usage. For one command's usage, add `--help` after it or name it after `help`, including nested commands (for example, `npx doc-detective help install browsers`). The CLI is strict: unknown flags cause an error instead of being ignored.",
+    "A bare invocation with no command runs tests; the available commands are `run`, `audit`, `install`, `validate`, `merge`, `inspect`, `lsp`, `debug`, and `help`. Use `--version` to print the installed version, and `--help` or `-h` to print usage. For one command's usage, add `--help` after it or name it after `help`, including nested commands (for example, `npx doc-detective help install browsers`). The CLI is strict: unknown flags cause an error instead of being ignored.",
     ""
   );
 
@@ -454,6 +456,28 @@ function buildPage(data) {
   parts.push(
     "```bash",
     "npx doc-detective debug --include-env",
+    "```",
+    ""
+  );
+
+  // inspect.
+  parts.push(
+    "### inspect",
+    "",
+    record.describe
+      ? escapeMdxBraces(record.describe)
+      : "Record clicks and typing on a web page in Chrome, and save them as a test.",
+    "",
+    "Opens the page in Chrome. Interactive runs open the Recorder window beside it, where you edit the steps, add more by picking elements, run or step through the test, and save. With `--input`, it opens a spec's test instead, runs the test's opening `goTo` or `startSurface` steps, and saves the whole spec back to the file, or to `--output`. Without the window, the test runs to the end before recording starts. Press Enter in the terminal, or close the page window, to stop and save. With `--no-editor`, interactive runs show a checklist of the recorded steps to keep instead. `--yes` or `--no-input` saves them all with no review. With `--stdio`, no window opens and Chrome runs headless: an agent builds the test step by step, sending one JSON request per line on stdin and reading one JSON reply per line on stdout. Only steps that pass join the test, and `--app` then takes any app `startSurface` starts. `inspect --help` lists the protocol's requests. For the full workflow, see [Record a test](/docs/get-started/record-a-test).",
+    ""
+  );
+  if (record.options.length > 0) {
+    parts.push(optionTable(record.options), "");
+  }
+  parts.push(
+    "```bash",
+    "npx doc-detective inspect https://example.com --output sign-in.spec.json",
+    "npx doc-detective inspect https://example.com --stdio --output example.spec.json",
     "```",
     ""
   );
@@ -632,6 +656,10 @@ async function main() {
   const { buildProgram } = await import(
     pathToFileURL(path.join(repoRoot, "dist", "cliProgram.js")).href
   );
+  const { addGlobalOptions } = await import(
+    pathToFileURL(path.join(repoRoot, "dist", "cliOptions.js")).href
+  );
+  const { Command } = await import("commander");
   const program = buildProgram({ runTests: () => {} });
   const runFlags = readOptions(program);
   const runFlagNames = new Set(program.options.map((option) => option.long));
@@ -648,6 +676,19 @@ async function main() {
   const debug = {
     describe: prose(debugCommand.description()),
     options: readOptions(debugCommand, { except: runFlagNames }),
+  };
+
+  const recordCommand = subcommand(program, "inspect");
+  const record = {
+    describe: prose(recordCommand.description()),
+    // `inspect --output` is its own flag (the spec file), not the run flag, so
+    // only the global flags, documented once above, are left out.
+    options: readOptions(recordCommand, {
+      except: new Set(
+        addGlobalOptions(new Command()).options.map((option) => option.long)
+      ),
+      own: true,
+    }),
   };
 
   const merge = { describe: prose(subcommand(program, "merge").description()) };
@@ -668,6 +709,7 @@ async function main() {
       lsp,
       debug,
       merge,
+      record,
       installSubcommands,
       configSchema,
     })

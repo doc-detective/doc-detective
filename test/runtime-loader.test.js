@@ -314,6 +314,27 @@ describe("runtime/loader", function () {
       expect(spawner.calls).to.deep.equal([]);
     });
 
+    it("keeps stdout clean: the default logger writes install progress to stderr (ADR 01146)", async function () {
+      // A just-in-time install with no injected logger (e.g. loadHeavyDep from
+      // `run --json`) must not print to stdout, or the JSON document breaks.
+      const spawner = makeFakeSpawner();
+      const out = [];
+      const err = [];
+      const origOut = process.stdout.write;
+      const origErr = process.stderr.write;
+      process.stdout.write = (chunk) => (out.push(String(chunk)), true);
+      process.stderr.write = (chunk) => (err.push(String(chunk)), true);
+      try {
+        await ensureRuntimeInstalled(["pngjs"], { force: true, deps: { spawn: spawner } }).catch(() => {});
+      } finally {
+        process.stdout.write = origOut;
+        process.stderr.write = origErr;
+      }
+      expect(spawner.calls.length).to.equal(1);
+      expect(out.join("")).to.equal("");
+      expect(err.join("")).to.include("Installing dependencies");
+    });
+
     it("spawns `npm install --prefix <runtimeDir> <pkg>@<declared>` for missing packages and writes installed.json", async function () {
       // The fake spawner reports exit 0 and creates the expected
       // <runtimeDir>/node_modules/<pkg>/package.json so the post-install

@@ -1934,11 +1934,11 @@ export type StepRouting19 = (
 export type Condition34 = string | [string, ...string[]];
 export type GoTo1 = GoToURLSimple | GoToURLDetailed;
 /**
- * Navigate to a URL: an absolute `http://` or `https://` URL, a path that starts with one `/`, or a value that starts with an environment variable or a `$$matrix.<key>` or `$$with.<key>` reference. A path is joined to `origin` from the config.
+ * Navigate to a URL: an absolute `http://`, `https://`, or `file://` URL, a path that starts with one `/`, or a value that starts with an environment variable or a `$$matrix.<key>` or `$$with.<key>` reference. A path is joined to `origin` from the config.
  */
 export type GoToURLSimple = string;
 /**
- * Navigate to an HTTP or HTTPS URL.
+ * Navigate to an HTTP, HTTPS, or file URL.
  */
 export type GoToURLDetailed = {
   /**
@@ -1973,7 +1973,7 @@ export type GoToURLDetailed = {
          */
         tab?: string;
       };
-  url: TargetURL1;
+  url: PageURL;
   /**
    * Protocol and domain to join to a `url` that starts with `/`. Overrides `origin` in the config.
    */
@@ -2094,9 +2094,9 @@ export type ByIndex10 = number;
  */
 export type ByName10 = string;
 /**
- * An absolute `http://` or `https://` URL, a path that starts with one `/`, or a value that starts with an environment variable, such as `$BASE_URL/docs`, or a `$$matrix.<key>` or `$$with.<key>` reference. A path is joined to `origin`.
+ * An absolute `http://`, `https://`, or `file://` URL, a path that starts with one `/`, or a value that starts with an environment variable, such as `$PAGE_URL`, or a `$$matrix.<key>` or `$$with.<key>` reference. A path is joined to `origin`. A `file://` path works only on machines that have the file there, so take it from a variable.
  */
-export type TargetURL1 = string;
+export type PageURL = string;
 /**
  * A picture of the element to find. Doc Detective looks for it on screen, matching both its shape and its color. Works on browser surfaces on desktop. If combined with other element finding fields, the match must lie inside an element that meets them.
  */
@@ -2298,7 +2298,7 @@ export type HTTPRequestDetailed = (
       [k: string]: unknown;
     }
 ) & {
-  url?: TargetURL2;
+  url?: TargetURL1;
   openApi?: (string & OperationID) | (OpenApi1 & OpenAPIDefinitionHttpRequest);
   /**
    * Accepted status codes. If the specified URL returns a code other than what is specified here, the action fails. A single integer is treated as a one-item list.
@@ -2339,7 +2339,7 @@ export type HTTPRequestDetailed = (
 /**
  * An absolute `http://` or `https://` URL, a path that starts with one `/`, or a value that starts with an environment variable, such as `$BASE_URL/docs`, or a `$$matrix.<key>` or `$$with.<key>` reference. A path is joined to `origin`.
  */
-export type TargetURL2 = string;
+export type TargetURL1 = string;
 /**
  * OpenAPI description and configuration.
  */
@@ -9079,7 +9079,7 @@ export type CheckLinkSimple1 = string;
 /**
  * An absolute `http://` or `https://` URL, a path that starts with one `/`, or a value that starts with an environment variable, such as `$BASE_URL/docs`, or a `$$matrix.<key>` or `$$with.<key>` reference. A path is joined to `origin`.
  */
-export type TargetURL3 = string;
+export type TargetURL2 = string;
 /**
  * Additional HTTP headers to include in the request: an object with string values, or a string with one `Name: value` header per line. Merged on top of Doc Detective's default browser-mimicking headers. Useful for sites behind bot protection or WAFs that allowlist specific headers (for example, a Cloudflare Access service token or a `Cookie` with a `cf_clearance` value).
  */
@@ -9967,11 +9967,11 @@ export type StepRouting127 = {
 export type Condition196 = string | [string, ...string[]];
 export type GoTo3 = GoToURLSimple1 | GoToURLDetailed1;
 /**
- * Navigate to a URL: an absolute `http://` or `https://` URL, a path that starts with one `/`, or a value that starts with an environment variable or a `$$matrix.<key>` or `$$with.<key>` reference. A path is joined to `origin` from the config.
+ * Navigate to a URL: an absolute `http://`, `https://`, or `file://` URL, a path that starts with one `/`, or a value that starts with an environment variable or a `$$matrix.<key>` or `$$with.<key>` reference. A path is joined to `origin` from the config.
  */
 export type GoToURLSimple1 = string;
 /**
- * Navigate to an HTTP or HTTPS URL.
+ * Navigate to an HTTP, HTTPS, or file URL.
  */
 export type GoToURLDetailed1 = {
   /**
@@ -10006,7 +10006,7 @@ export type GoToURLDetailed1 = {
          */
         tab?: string;
       };
-  url: TargetURL4;
+  url: PageURL1;
   /**
    * Protocol and domain to join to a `url` that starts with `/`. Overrides `origin` in the config.
    */
@@ -10104,9 +10104,9 @@ export type ByIndex49 = number;
  */
 export type ByName49 = string;
 /**
- * An absolute `http://` or `https://` URL, a path that starts with one `/`, or a value that starts with an environment variable, such as `$BASE_URL/docs`, or a `$$matrix.<key>` or `$$with.<key>` reference. A path is joined to `origin`.
+ * An absolute `http://`, `https://`, or `file://` URL, a path that starts with one `/`, or a value that starts with an environment variable, such as `$PAGE_URL`, or a `$$matrix.<key>` or `$$with.<key>` reference. A path is joined to `origin`. A `file://` path works only on machines that have the file there, so take it from a variable.
  */
-export type TargetURL4 = string;
+export type PageURL1 = string;
 /**
  * A picture of the element to find. Doc Detective looks for it on screen, matching both its shape and its color. Works on browser surfaces on desktop. If combined with other element finding fields, the match must lie inside an element that meets them.
  */
@@ -10254,7 +10254,7 @@ export type HTTPRequestSimple1 = string;
 export type HTTPRequestDetailed1 = {
   [k: string]: unknown;
 } & {
-  url?: TargetURL5;
+  url?: TargetURL3;
   openApi?: (string & OperationID1) | (OpenApi3 & OpenAPIDefinitionHttpRequest1);
   /**
    * Accepted status codes. If the specified URL returns a code other than what is specified here, the action fails. A single integer is treated as a one-item list.
@@ -10295,7 +10295,7 @@ export type HTTPRequestDetailed1 = {
 /**
  * An absolute `http://` or `https://` URL, a path that starts with one `/`, or a value that starts with an environment variable, such as `$BASE_URL/docs`, or a `$$matrix.<key>` or `$$with.<key>` reference. A path is joined to `origin`.
  */
-export type TargetURL5 = string;
+export type TargetURL3 = string;
 /**
  * OpenAPI description and configuration.
  */
@@ -25613,7 +25613,7 @@ export interface CheckLink2 {
  * Check if an HTTP or HTTPS URL returns an acceptable status code from a GET request.
  */
 export interface CheckLinkDetailed1 {
-  url: TargetURL3;
+  url: TargetURL2;
   /**
    * Protocol and domain to join to a `url` that starts with `/`. Overrides `origin` in the config.
    */

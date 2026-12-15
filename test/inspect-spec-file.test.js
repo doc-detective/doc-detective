@@ -1,0 +1,98 @@
+// Opening and saving a spec for `inspect --input` (ADR 01284).
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+
+let readSpecFile, chooseTest, testChoices, writeSpecFile;
+
+describe("inspect spec files", function () {
+  let dir;
+  before(async function () {
+    ({ readSpecFile, chooseTest, testChoices, writeSpecFile } = await import("../dist/recorder/specFile.js"));
+  });
+  beforeEach(function () {
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), "dd-spec-file-"));
+  });
+  afterEach(function () {
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+  const file = (name, text) => {
+    const p = path.join(dir, name);
+    fs.writeFileSync(p, text);
+    return p;
+  };
+  const spec = { specId: "shop", tests: [{ testId: "login", steps: [{ goTo: "https://a.test" }] }, { description: "Cart", steps: [{ click: "Add" }, { find: "Cart" }] }] };
+
+  it("reads JSON and YAML specs, and keeps every field", function () {
+    const json = readSpecFile(file("a.spec.json", JSON.stringify(spec)));
+    assert.equal(json.format, "json");
+    assert.deepEqual(json.spec, spec);
+    assert.equal(json.path, path.join(dir, "a.spec.json"));
+    const yaml = readSpecFile(file("b.spec.yaml", "specId: shop\ntests:\n  - testId: login\n    steps:\n      - goTo: https://a.test\n"));
+    assert.equal(yaml.format, "yaml");
+    assert.deepEqual(yaml.spec, { specId: "shop", tests: [{ testId: "login", steps: [{ goTo: "https://a.test" }] }] });
+    assert.equal(readSpecFile(file("c.yml", "tests:\n  - steps:\n      - wait: 1\n")).format, "yaml");
+  });
+
+  it("names each open problem, with its exit code", function () {
+    const fail = (p, message, exitCode) => assert.throws(() => readSpecFile(p), (e) => e.message === message && e.exitCode === exitCode);
+    const md = file("doc.md", "# Doc");
+    fail(md, `Couldn't open \`${md}\`: \`--input\` takes a spec file (.json, .yaml, or .yml).`, 2);
+    const missing = path.join(dir, "none.spec.json");
+    fail(missing, `Couldn't open \`${missing}\`: the file doesn't exist.`, 1);
+    const badJson = file("bad.spec.json", "{");
+    fail(badJson, `Couldn't open \`${badJson}\`: it isn't valid JSON.`, 1);
+    const badYaml = file("bad.spec.yaml", "tests: [");
+    fail(badYaml, `Couldn't open \`${badYaml}\`: it isn't valid YAML.`, 1);
+    const invalid = file("invalid.spec.json", JSON.stringify({ tests: [{ steps: [{ goTo: {} }] }] }));
+    assert.throws(
+      () => readSpecFile(invalid),
+      (e) => e.exitCode === 1 && e.message.startsWith(`Couldn't open \`${invalid}\`: it isn't a valid spec. `) && e.message.endsWith(".")
+    );
+  });
+
+  it("labels tests by testId, or by position", function () {
+    assert.deepEqual(testChoices(spec), [
+      { index: 0, testId: "login", label: "login", steps: 1 },
+      { index: 1, label: "Test 2", description: "Cart", steps: 2 },
+    ]);
+  });
+
+  it("chooses the test: by --test, the only test, or none when there are several", function () {
+    const p = "/abs/shop.spec.json";
+    assert.equal(chooseTest(spec, p, "login"), 0);
+    assert.equal(chooseTest({ tests: [{ steps: [] }] }, p), 0);
+    assert.equal(chooseTest(spec, p), null);
+    assert.throws(
+      () => chooseTest({ tests: [{ testId: "login" }, { testId: "cart" }, {}] }, p, "ship"),
+      (e) => e.exitCode === 2 && e.message === "Couldn't find test `ship` in `/abs/shop.spec.json`. Its tests are `login`, `cart`, Test 3."
+    );
+  });
+
+  it("words the usage error for several tests and no way to ask", async function () {
+    const { severalTests } = await import("../dist/recorder/specFile.js");
+    assert.equal(
+      severalTests({ tests: [{ testId: "login" }, { testId: "cart" }, { testId: "pay" }] }, "/abs/docs.spec.json"),
+      "Couldn't choose a test: `/abs/docs.spec.json` has 3. Pick one with `--test`: `login`, `cart`, `pay`."
+    );
+  });
+
+  it("writes JSON or YAML by the file's extension", async function () {
+    const j = path.join(dir, "out.spec.json");
+    await writeSpecFile(j, spec);
+    assert.equal(fs.readFileSync(j, "utf8"), JSON.stringify(spec, null, 2) + "\n");
+    const y = path.join(dir, "deeper", "out.spec.yaml");
+    await writeSpecFile(y, spec);
+    assert.deepEqual(readSpecFile(y).spec, spec);
+  });
+
+  it("never overwrites a file unless told to", async function () {
+    const j = path.join(dir, "keep.spec.json");
+    fs.writeFileSync(j, "keep");
+    await assert.rejects(writeSpecFile(j, spec), { code: "EEXIST" });
+    assert.equal(fs.readFileSync(j, "utf8"), "keep");
+    await writeSpecFile(j, spec, { overwrite: true });
+    assert.deepEqual(readSpecFile(j).spec, spec);
+  });
+});

@@ -18,7 +18,7 @@ This page documents every Doc Detective command and flag. The primary invocation
 npx doc-detective [command] [options]
 ```
 
-A bare invocation with no command runs tests; the available commands are `run`, `audit`, `install`, `validate`, `merge`, `lsp`, `debug`, and `help`. Use `--version` to print the installed version, and `--help` or `-h` to print usage. For one command's usage, add `--help` after it or name it after `help`, including nested commands (for example, `npx doc-detective help install browsers`). The CLI is strict: unknown flags cause an error instead of being ignored.
+A bare invocation with no command runs tests; the available commands are `run`, `audit`, `install`, `validate`, `merge`, `inspect`, `lsp`, `debug`, and `help`. Use `--version` to print the installed version, and `--help` or `-h` to print usage. For one command's usage, add `--help` after it or name it after `help`, including nested commands (for example, `npx doc-detective help install browsers`). The CLI is strict: unknown flags cause an error instead of being ignored.
 
 ## Run flags
 
@@ -144,6 +144,30 @@ Print diagnostics about your system, install, and config, without running tests.
 
 ```bash
 npx doc-detective debug --include-env
+```
+
+### inspect
+
+Open a test or build one, run it or step through it, and record new steps from clicks and typing on a web page or in an app.
+
+Opens the page in Chrome. Interactive runs open the Recorder window beside it, where you edit the steps, add more by picking elements, run or step through the test, and save. With `--input`, it opens a spec's test instead, runs the test's opening `goTo` or `startSurface` steps, and saves the whole spec back to the file, or to `--output`. Without the window, the test runs to the end before recording starts. Press Enter in the terminal, or close the page window, to stop and save. With `--no-editor`, interactive runs show a checklist of the recorded steps to keep instead. `--yes` or `--no-input` saves them all with no review. With `--stdio`, no window opens and Chrome runs headless: an agent builds the test step by step, sending one JSON request per line on stdin and reading one JSON reply per line on stdout. Only steps that pass join the test, and `--app` then takes any app `startSurface` starts. `inspect --help` lists the protocol's requests. For the full workflow, see [Record a test](/docs/get-started/record-a-test).
+
+| Option | Type | Default | Description |
+|--------|------|---------|-------------|
+| `--app` | string |  | App to start and record, as `startSurface`'s `app`: a Windows path or AUMID, a macOS bundle id or `.app` path, or an Android package or iOS bundle id with `--platform`. With `--stdio`, any app `startSurface` starts. |
+| `--device` | string |  | Android emulator or iOS simulator to use, as `startSurface`'s `device.name`. Needs `--app`. |
+| `--platform` | string |  | Mobile platform for `--app`, as `startSurface`'s `device.platform`. |
+| `--input` | string |  | Spec file to open (.json, .yaml, or .yml). Nothing runs until asked. |
+| `--test` | string |  | Test in the `--input` spec to open. Needs `--input`. |
+| `--output` | string | `recording.spec.json` | File to save the spec to. With `--input`, defaults to the `--input` file. Any other file must not exist yet. |
+| `--yes` | boolean | `false` | Save every recorded step without the review checklist. |
+| `--replay` | boolean | `false` | Run the saved spec right after recording. |
+| `--no-editor` | boolean |  | Review the steps in the terminal checklist instead of the Recorder window. |
+| `--stdio` | boolean | `false` | Read JSON requests on stdin and write replies on stdout, one per line, with no window. Chrome runs headless. |
+
+```bash
+npx doc-detective inspect https://example.com --output sign-in.spec.json
+npx doc-detective inspect https://example.com --stdio --output example.spec.json
 ```
 
 ### validate

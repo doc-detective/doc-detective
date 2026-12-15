@@ -3404,8 +3404,15 @@
               "trim"
             ]
           },
+          "pageUrl": {
+            "type": "string",
+            "pattern": "^(https?://|file://|/(?!/)|\\$[A-Za-z0-9_]+|\\$\\$(matrix|with)\\.[A-Za-z0-9_]+)",
+            "transform": [
+              "trim"
+            ]
+          },
           "string": {
-            "$ref": "#/components/schemas/url"
+            "$ref": "#/components/schemas/pageUrl"
           },
           "object": {
             "allOf": [
@@ -3495,7 +3502,7 @@
                     ]
                   },
                   "url": {
-                    "$ref": "#/components/schemas/url"
+                    "$ref": "#/components/schemas/pageUrl"
                   },
                   "origin": {
                     "type": "string",
@@ -13212,8 +13219,15 @@
               "trim"
             ]
           },
+          "pageUrl": {
+            "type": "string",
+            "pattern": "^(https?://|file://|/(?!/)|\\$[A-Za-z0-9_]+|\\$\\$(matrix|with)\\.[A-Za-z0-9_]+)",
+            "transform": [
+              "trim"
+            ]
+          },
           "string": {
-            "$ref": "goTo_v3.nodefaults.schema.json#/components/schemas/url"
+            "$ref": "goTo_v3.nodefaults.schema.json#/components/schemas/pageUrl"
           },
           "object": {
             "allOf": [
@@ -13303,7 +13317,7 @@
                     ]
                   },
                   "url": {
-                    "$ref": "goTo_v3.nodefaults.schema.json#/components/schemas/url"
+                    "$ref": "goTo_v3.nodefaults.schema.json#/components/schemas/pageUrl"
                   },
                   "origin": {
                     "type": "string",
