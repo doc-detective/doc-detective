@@ -44,6 +44,10 @@ Chosen option: **A**.
 * Bad: a description whose `$ref`s were written for the working directory stops loading when that
   isn't its folder. The error names the path it tried. Such a description didn't work in other tools.
 
+* Neutral: a `$ref` can itself redirect. The relative `$ref`s inside the file it leads to still
+  resolve from the URL that was asked for, not the final one. The parser has no way for a resolver to report
+  the final URL. That was already so for an absolute `$ref`. An absolute URL inside that file avoids it.
+
 ### Confirmation
 
 * Unit, `test/openapi-coverage.test.js`: a chain of relative refs, one back to the description, from
