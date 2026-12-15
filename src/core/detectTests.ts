@@ -29,7 +29,8 @@ import {
 import { diag } from "../cliOutput.js";
 import { loadHerettoContent, createApiClient, createRestApiClient, findScenario, getResourceDependencies, DEFAULT_SCENARIO_NAME } from "./integrations/heretto.js";
 import { requireYaml } from "./lazyYaml.js";
-import { arazzoToSpec, arazzoNeedsDescriptions, isArazzo } from "./portable/arazzo.js";
+import { isArazzo } from "./portable/arazzo.js";
+import { loadSpec, applyInputDefaults } from "./portable/loadSpec.js";
 import { nodeHost } from "./nodeHost.js";
 import { expandIncludes, remapLocations, realpath } from "./includes.js";
 import { expandIncludeSteps, stepLocations, testKey } from "./includeSteps.js";
@@ -202,9 +203,7 @@ function skipInvalidSpec(config: any, file: string, message: string, validation:
 }
 
 // An Arazzo document (top-level `arazzo` key) runs as the spec it translates
-// to (ADR 01293). Its sourceDescriptions load only when the translation needs
-// them (operationPath, path parameters). An input's `default` applies when the
-// variable isn't set. Returns null, noted as an invalid spec, when it can't
+// to (ADR 01293). Returns null, noted as an invalid spec, when it can't
 // translate.
 async function arazzoFileToSpec(config: any, source: string, doc: any): Promise<any> {
   try {
@@ -212,23 +211,12 @@ async function arazzoFileToSpec(config: any, source: string, doc: any): Promise<
     const remote = config._remoteUrls?.get(path.resolve(source));
     const locate = (url: string) =>
       /^https?:\/\//i.test(url) ? url : remote ? new URL(url, remote).href : path.resolve(path.dirname(source), url);
-    let descriptions: Record<string, any> | undefined;
-    if (arazzoNeedsDescriptions(doc)) {
-      descriptions = {};
-      for (const s of doc.sourceDescriptions ?? []) {
-        if ((s.type ?? "openapi") !== "openapi") continue;
-        descriptions[s.name] = await nodeHost.openApi!.loadDescription(locate(s.url));
-      }
-    }
-    const { spec, inputs } = arazzoToSpec(doc, { descriptions });
-    if (remote) for (const entry of spec.openApi ?? []) entry.descriptionPath = locate(entry.descriptionPath);
+    const { spec, inputs } = await loadSpec(doc, { host: nodeHost, locate });
     // Defaults apply only once the translated spec is valid, so a rejected
     // file can't set variables for the files after it.
     const validation = validate({ schemaKey: "spec_v3", object: spec, addDefaults: false, structuredErrors: true });
     if (!validation.valid) throw new Error(summarizeSchemaErrors(validation.errorObjects, spec));
-    for (const input of inputs) {
-      if (input.default !== undefined && process.env[input.name] === undefined) process.env[input.name] = String(input.default);
-    }
+    applyInputDefaults(inputs, process.env);
     return spec;
   } catch (error: any) {
     noteInvalidSpec(config, source, error.message);
