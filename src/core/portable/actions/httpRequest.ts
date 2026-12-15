@@ -41,7 +41,7 @@ async function httpRequest({
   const notLoaded = (name?: string) =>
     (config?.integrations?.openApiFailures ?? [])
       .filter((failure: any) => !name || failure.name === name)
-      .map((failure: any) => ` ${failure.reason}`)
+      .map((failure: any) => ` ${redactUrls(failure.reason)}`)
       .join("");
 
   // Identify OpenAPI definition. `step` is the effective step (ADR 01167), so
@@ -183,7 +183,10 @@ async function httpRequest({
           ...operation.example.response.headers,
           ...(step.httpRequest.response.headers || {}),
         };
-      const body = withExample(step.httpRequest.response.body, operation.example.response?.body);
+      // `response.body` has no default, so a `{}` is the step's own: only an object example adds to it.
+      const example = operation.example.response?.body;
+      const own = step.httpRequest.response.body;
+      const body = own !== undefined && !isPlainObject(example) ? own : withExample(own, example);
       if (body !== undefined) step.httpRequest.response.body = body;
     }
     // Set status code
@@ -823,9 +826,12 @@ function arrayExistsInArray(expected: any, actual: any): any {
   return { result };
 }
 
+// A host's error can quote the URL it read, with its credentials and query.
+const redactUrls = (text: string) => text.replace(/https?:\/\/\S+?(?=[)\]>"'`.,;:]*(?:\s|$))/gi, (url) => redactUrlForOutput(url));
+
 // An error's message when it already says what couldn't happen, or `prefix` with it.
 function becauseOf(prefix: string, error: any): string {
-  const message = String(error?.message ?? error).replace(/([^.])$/, "$1.");
+  const message = redactUrls(String(error?.message ?? error)).replace(/([^.])$/, "$1.");
   return /^Couldn't /.test(message) ? message : `${prefix}: ${message}`;
 }
 

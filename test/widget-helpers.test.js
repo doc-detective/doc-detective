@@ -147,6 +147,10 @@ describe("widget helpers", function () {
     const body = { "••••••": 1, "•••••• (2)": 2 };
     const shown = maskSecrets({ body }, [["API_KEY", "•••••• (2)"]]).body;
     assert.deepEqual(Object.keys(shown), ["••••••", "•••••• (3)"]);
+    // Nor into another secret, which needn't be a key here. One the numbering always holds can't be avoided.
+    const keys = (secrets) => Object.keys(maskSecrets({ body: { alpha: 1, "••••••": 2 } }, [["A_KEY", "alpha"], ...secrets]).body);
+    assert.deepEqual(keys([["B_KEY", "•••••• (2)"]]), ["•••••• (3)", "••••••"]);
+    assert.equal(keys([["B_KEY", "("]]).length, 2);
   });
 
   it("masks a report's secret values, old and new, and keeps its shape", function () {

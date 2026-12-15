@@ -369,6 +369,19 @@ describe("runSpec (portable)", function () {
       assert.equal(empty.requests.length, 0);
     });
 
+    it("keeps credentials and query tokens in a host's error out of the result", async function () {
+      const secretUrl = "https://user:hunt)er'2@x.test/api.json?token=t0ken";
+      const load = async () => { throw new Error(`Request to ${secretUrl} failed (${secretUrl}).`); };
+      const { step } = await call({ load });
+      assert.equal(step.resultDescription, "Couldn't load the OpenAPI description: Request to https://x.test/api.json failed (https://x.test/api.json).");
+      const host = { ...fakeHost(() => ok({})), openApi: { getOperation: () => null, loadDescription: load } };
+      const spec = { openApi: [{ name: "bad", descriptionPath: "bad.json" }], tests: [{ steps: [{ httpRequest: { openApi: { operationId: "op", name: "bad" } } }] }] };
+      assert.equal(
+        (await runSpec(spec, { host })).tests[0].steps[0].resultDescription,
+        "OpenAPI definition not found. Request to https://x.test/api.json failed (https://x.test/api.json)."
+      );
+    });
+
     it("says why an `openApi` entry the step needs is missing, and runs steps that don't need it", async function () {
       const { getOperation } = await import("../dist/core/portable/openapi.js");
       const good = { servers: [{ url: "https://api.test" }], paths: { "/x": { get: { operationId: "op", responses: { 200: { description: "" } } } } } };
@@ -420,6 +433,9 @@ describe("runSpec (portable)", function () {
       assert.equal(await sent("plain"), "plain");
       const responses = { 200: json({ type: "array" }, { example: [1, 2] }) };
       assert.equal((await call({ operation: { responses }, openApi: { useExample: "response" }, respond: () => ok([1, 2]) })).step.result, "PASS");
+      // `response.body` has no default, so `{}` there is the step's own.
+      const empty = await call({ operation: { responses }, openApi: { useExample: "response" }, request: { response: { body: {} } }, respond: () => ok([1, 2]) });
+      assert.deepEqual(empty.step.httpRequest.response.body, {});
     });
 
     it("reads a `false` schema as one that allows no body", async function () {

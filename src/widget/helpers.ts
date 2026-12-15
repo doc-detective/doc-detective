@@ -128,8 +128,10 @@ function replaceDeep(value: any, pairs: Array<[string, string]>): any {
     for (const [key, entry] of Object.entries(item)) {
       const shown = inData ? replace(key) : key;
       let name = shown;
-      // Two keys can read the same once replaced; number the later ones.
-      for (let n = 2; shown !== key && (out.has(name) || Object.hasOwn(item, name)); n++) name = `${shown} (${n})`;
+      // Two keys can read the same once replaced; number the later ones, skipping
+      // a number that spells out a secret. Past 1000, a secret is in every number.
+      const spellsSecret = (n: number) => n < 1000 && live.some(([text]) => name.includes(text) && !shown.includes(text));
+      for (let n = 2; shown !== key && (out.has(name) || Object.hasOwn(item, name) || spellsSecret(n)); n++) name = `${shown} (${n})`;
       out.set(name, walk(entry, inData || DATA_FIELDS.has(key)));
     }
     return Object.fromEntries(out);
