@@ -30,7 +30,7 @@ describe("review-metrics", function () {
     });
 
     it("skips pending reviews, and counts a dismissed one as the approval it was", function () {
-      assert.equal(roundsToApproval([rv(BOT, "PENDING"), rv(BOT, "COMMENTED"), rv(BOT, "DISMISSED"), rv(BOT, "APPROVED")]), 2);
+      assert.equal(roundsToApproval([rv(BOT, "PENDING"), rv(BOT, "COMMENTED"), rv(BOT, "DISMISSED"), rv(BOT, "COMMENTED"), rv(BOT, "APPROVED")]), 2);
     });
   });
 
