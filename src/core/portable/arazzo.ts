@@ -307,7 +307,7 @@ export function arazzoToSpec(
           if (text === undefined) continue;
           assertions.push(text);
           // Another status check: allow every code, and let the assertion decide.
-          if (/\$statusCode\b/.test(c.condition) && !codes) codes = STATUS_CODES;
+          if (/\$statusCode\b/.test(String(c.condition)) && !codes) codes = STATUS_CODES;
         }
       }
       if (codes) http.statusCodes = codes;

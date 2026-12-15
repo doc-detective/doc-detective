@@ -304,7 +304,7 @@ export class DocDetectiveRun extends Base {
 
   async #run(): Promise<SpecReport> {
     await this.#loaded;
-    if (!this.#spec) throw new Error(this.#status.textContent ?? "Couldn't load the test.");
+    if (!this.#spec) throw new Error(this.#status?.textContent ?? "Couldn't load the test.");
     // A relative OpenAPI path resolves against the spec's URL; the `openapi` attribute, against the page's.
     const src = this.getAttribute("src");
     const baseUrl = src ? new URL(src, document.baseURI).href : document.baseURI;
