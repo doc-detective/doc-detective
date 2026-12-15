@@ -77,8 +77,8 @@ procedure and has no `procedure` index. So `summary.procedures.total` is always
 ### JSON
 
 Each entry in `files` gains `procedures`, one record per list in document order. A file that isn't
-measured has `[]`. Each record has its tier, its start line, its state, and its item counts. The counts
-use the same keys as `summary.procedureSteps`:
+measured has `[]`. Each record has its tier (`source`), its start line, its state, and its item
+counts. The counts use the same keys as `summary.procedureSteps`:
 
 ```json
 {
