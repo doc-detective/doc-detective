@@ -32,6 +32,7 @@ describe("Review guidance files", function () {
     it("opens the summary with a count and says plainly when nothing needs fixing", function () {
       assert.match(doc, /opens? with (the|a) count/i);
       assert.match(doc, /nothing to fix/i);
+      assert.match(doc, /earlier Important still open/);
     });
 
     it("lists paths to skip", function () {
@@ -44,11 +45,7 @@ describe("Review guidance files", function () {
     it("assigns an owner to CI workflows and release config", function () {
       const owners = read(".github", "CODEOWNERS");
       for (const p of ["/.github/workflows/", "/.releaserc.json"]) {
-        assert.match(
-          owners,
-          new RegExp(`^${p.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&")}\\S*\\s+@\\S+`, "m"),
-          `${p} needs an owner`
-        );
+        assert.ok(owners.split("\n").some((l) => l.startsWith(p + " ") && l.includes("@")), `${p} needs an owner`);
       }
     });
 
