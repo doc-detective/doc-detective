@@ -1,7 +1,7 @@
 # Plan: adopt the Claude Code team's review practices
 
 Source: "How the Claude Code team does code review" (claude.dev blog, 2026-10-15).
-Status: **decisions recorded 2026-12-14**. Phases 1 to 3 are implemented. Phase 1 is ADR 01290 and Phase 2 is ADR 01291. Phase 3 is ADR 01292 (tiers and the `all-checks` gate) and ADR 01293 (the merge queue). ADR 01292's tier table replaces items 12, 14, and 15 below. Item 10's formatter hook is skipped: the repo has no formatter. Item 6 is a ruleset change a maintainer applies in GitHub settings. See [Decisions](#decisions).
+Status: **decisions recorded 2026-12-14**. Phases 1 to 3 are implemented. Phase 1 is ADR 01290 and Phase 2 is ADR 01291. Phase 3 is ADR 01292 (tiers and the `all-checks` gate) and ADR 01293 (the merge queue). Phase 4 is ADR 01294. ADR 01292's tier table replaces items 12, 14, and 15 below. Item 10's formatter hook is skipped: the repo has no formatter. Item 6 is a ruleset change a maintainer applies in GitHub settings. See [Decisions](#decisions).
 
 Goal (from the post): least human review time per PR **without** raising revert or incident rates.
 

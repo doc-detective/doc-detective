@@ -88,5 +88,10 @@ describe("Review guidance files", function () {
         assert.match(tpl, new RegExp(`^## ${h}\\s*$`, "m"), `missing "## ${h}"`);
       }
     });
+
+    it("asks for an outcome tag on each bot finding (ADR 01294)", function () {
+      assert.match(read(".github", "pull_request_template.md"), /`outcome:`/);
+      assert.match(read("CLAUDE.md"), /outcome: fixed.*outcome: wrong.*outcome: intentional.*outcome: didn't matter/s);
+    });
   });
 });
