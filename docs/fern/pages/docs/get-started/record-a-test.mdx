@@ -89,6 +89,18 @@ When the test starts with [`goTo`](/docs/actions/goto) or [`startSurface`](/docs
 
 A URL works with `--input` too. Chrome goes there first, and no `goTo` step is added, because the test has its own. With `--app`, the app starts, and no `startSurface` step is added. The test's own `startSurface` for that app counts as already run. It shows as passed and doesn't run again, because the app is already open. A `startSurface` for another app runs as usual.
 
+### Open an Arazzo document
+
+`--input` also opens an [Arazzo](https://spec.openapis.org/arazzo/latest.html) document, as the spec it translates to. Each workflow is a test, so `--test` takes a `workflowId`:
+
+```bash
+npx doc-detective inspect --input orders.arazzo.yaml --test create-order
+```
+
+An input's `default` applies when its variable isn't set. The saved spec reads the inputs from the environment too, but doesn't keep their defaults. Set the variables before you run it. For what each part of the document becomes, see [Run Arazzo workflows](/docs/test-code/generate-tests-from-openapi#run-arazzo-workflows).
+
+Saving writes a spec, and never changes the Arazzo document. Without `--output`, it writes `recording.spec.json`. If `--output` names the document itself, `inspect` exits with code 2. If the document uses something Doc Detective can't run, `inspect` exits with code 1 and lists each problem.
+
 ### Run and step through the test
 
 The toolbar above the steps runs the test in the recording browser or app. It runs one step at a time, the way **Try it** does. Clicks and typing that a step causes aren't recorded.
@@ -137,7 +149,7 @@ Couldn't choose a test: `/abs/docs.spec.json` has 3. Pick one with `--test`: `lo
 
 ### Save the test
 
-**Save test**, or the end of a terminal run, writes the whole spec. Every test and field stays as it was, and the opened test gets its steps as they are now. Without `--output`, it overwrites the file you opened. Any other `--output` file must not exist yet. A `.json` file gets JSON, and a `.yaml` or `.yml` file gets YAML. YAML comments aren't kept, so commit the file before you save if you want to compare.
+**Save test**, or the end of a terminal run, writes the whole spec. Every test and field stays as it was, and the opened test gets its steps as they are now. Without `--output`, it overwrites the spec you opened. [An Arazzo document](#open-an-arazzo-document) is never overwritten. Any other `--output` file must not exist yet. A `.json` file gets JSON, and a `.yaml` or `.yml` file gets YAML. YAML comments aren't kept, so commit the file before you save if you want to compare.
 
 The save line counts the new steps:
 

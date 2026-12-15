@@ -149,7 +149,16 @@ Couldn't open `/docs/nested.arazzo.yaml`: couldn't translate the Arazzo document
   errors, the old core sample, and detection. It also runs
   [arazzo-orders.arazzo.yaml](../test/core-artifacts/http/arazzo-orders.arazzo.yaml) end to end
   through the CLI against the echo server.
-- That file is also a fixture in the `http` bundle. The widget fixture is
+- [test/portable-loadSpec.test.js](../test/portable-loadSpec.test.js) covers `loadSpec`,
+  `applyInputDefaults`, and `runSpec` with an Arazzo document.
+- [test/inspect-spec-file.test.js](../test/inspect-spec-file.test.js),
+  [test/recorder-command.test.js](../test/recorder-command.test.js), and
+  [test/inspect-session.test.js](../test/inspect-session.test.js) cover opening an Arazzo document and
+  the `--output` rules. [test/inspect-engine.test.js](../test/inspect-engine.test.js) covers the
+  inspector's OpenAPI definitions.
+- [inspect-arazzo.spec.json](../test/core-artifacts/cli/inspect-arazzo.spec.json) drives
+  `inspect --input <arazzo> --stdio` through the real CLI.
+- The orders document is also a fixture in the `http` bundle. The widget fixture is
   [widget-arazzo.spec.json](../test/core-artifacts/widget/widget-arazzo.spec.json).
 
 ## Pros and Cons of the Options

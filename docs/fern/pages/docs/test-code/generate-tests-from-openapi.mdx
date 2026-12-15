@@ -240,6 +240,12 @@ Doc Detective treats any JSON or YAML file with a top-level `arazzo` key as an A
 
 A document that uses something Doc Detective can't run, such as a step that calls another workflow, is skipped. The warning lists everything that didn't translate.
 
+To step through a workflow, or to save it as a spec you can extend, open the document with [`inspect`](/docs/get-started/record-a-test#open-an-arazzo-document):
+
+```bash
+npx doc-detective inspect --input orders.arazzo.yaml --test create-order
+```
+
 ## Verify it works
 
 Each step that resolved its operation, sent the request (or returned a mock), and matched its schema and response expectations reports `PASS`. A request that fails schema validation reports `FAIL` with the validation error. To see where results land, see [Reporters and artifacts](/docs/ci/reporters-and-artifacts).
