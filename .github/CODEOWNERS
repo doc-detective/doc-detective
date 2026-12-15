@@ -9,6 +9,11 @@
 /.github/CODEOWNERS                 @hawkeyexl @jstjoe
 /.releaserc.json                    @hawkeyexl @jstjoe
 
+# The merge gate itself: who the bot may approve, and whether CI passed. Both
+# run from the PR's own branch. The rest of scripts/ is Medium.
+/scripts/review-context.cjs         @hawkeyexl @jstjoe
+/scripts/all-checks.cjs             @hawkeyexl @jstjoe
+
 # Installers and entry points: run on every user's machine.
 /bin/                               @hawkeyexl @jstjoe
 /src/runtime/                       @hawkeyexl @jstjoe

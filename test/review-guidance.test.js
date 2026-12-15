@@ -58,6 +58,8 @@ describe("Review guidance files", function () {
         "/.github/actions/",
         "/.github/CODEOWNERS",
         "/.releaserc.json",
+        "/scripts/review-context.cjs",
+        "/scripts/all-checks.cjs",
         "/bin/",
         "/src/runtime/",
         "/src/common/src/schemas/",
