@@ -68,6 +68,62 @@ describe("Claude PR review workflow", function () {
     assert.match(allowed, /claude\[bot\]/);
   });
 
+  describe("review prompt (review-practices Phase 1)", function () {
+    let prompt;
+    before(function () {
+      prompt = String(runClaude.with.prompt ?? "");
+    });
+
+    it("has no checks copied from another project", function () {
+      // The original prompt asked about Supabase RLS and checkSession, neither
+      // of which exists in this repo.
+      assert.doesNotMatch(prompt, /supabase|checkSession|return_to/i);
+    });
+
+    it("defers review rules to REVIEW.md and CLAUDE.md", function () {
+      assert.match(prompt, /REVIEW\.md/);
+      assert.match(prompt, /CLAUDE\.md/);
+    });
+
+    it("never submits an APPROVE review", function () {
+      // An agent's approval never stands in for a person's.
+      assert.doesNotMatch(prompt, /event\s*=\s*APPROVE/);
+      assert.match(prompt, /never submit `APPROVE`/i);
+    });
+
+    it("always submits COMMENT, never REQUEST_CHANGES", function () {
+      // A bot's CHANGES_REQUESTED sticks in reviewDecision until an APPROVED
+      // review or a dismissal clears it; a later COMMENTED review doesn't. With
+      // no bot approvals, it would never clear. Findings gate through
+      // unresolved threads instead.
+      assert.match(prompt, /event = COMMENT\b/);
+      assert.doesNotMatch(prompt, /event\s*=\s*REQUEST_CHANGES/);
+    });
+
+    it("can post inline findings with the GitHub MCP server's current tool names", function () {
+      // The server consolidated its PR tools. Under the old names the bot
+      // posted 31 reviews on PR #1183 and not one inline comment, so no
+      // finding ever became a thread that could gate the merge.
+      const args = String(runClaude.with.claude_args ?? "");
+      for (const tool of [
+        "mcp__github__pull_request_read",
+        "mcp__github__pull_request_review_write",
+        "mcp__github__add_comment_to_pending_review",
+      ]) {
+        assert.match(args, new RegExp(`\\b${tool}\\b`), `${tool} must be allowed`);
+        assert.match(prompt, new RegExp(`\\b${tool}\\b`), `prompt must name ${tool}`);
+      }
+      assert.doesNotMatch(prompt, /create_pending_pull_request_review|submit_pending_pull_request_review/);
+    });
+
+    it("tags @Promptless only for Important findings", function () {
+      // Promptless answers an @Promptless tag with a fix push, which triggers
+      // the next review. Tagging it for nits or pre-existing bugs loops.
+      assert.match(prompt, /at least one \*\*Important\*\* finding[^.]*`@Promptless`/);
+      assert.match(prompt, /only \*\*Nit\*\* or \*\*Pre-existing\*\* findings[^.]*do not write `@Promptless`/);
+    });
+  });
+
   it("keeps tracking comments enabled", function () {
     // track_progress is what surfaces review progress on the PR. The fix
     // trims what that mode pulls in, rather than turning the mode off.

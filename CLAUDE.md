@@ -8,6 +8,7 @@ Repo-wide guidance for AI agents. Package-specific rules live alongside the code
 - [test/AGENTS.md](test/AGENTS.md): testing environment gotchas, fixture concurrency, coverage ratchets, and the CI flake-triage playbook.
 - [docs/AGENTS.md](docs/AGENTS.md): docs-site authoring conventions (Fern, MDX, Vale) and the user-impact lens.
 - [docs/maintenance/](docs/maintenance/): maintainer operations. Merge gating, release recovery, branch promotion, lockfile regeneration.
+- [REVIEW.md](REVIEW.md): what reviewers flag, what they skip, and how findings are reported. Read it before opening a PR.
 - [docs/content-strategy/](docs/content-strategy/): audiences, personas, CUJs, and the information architecture that govern every documentation change. Consult it before writing docs (see ["Documentation content strategy"](#documentation-content-strategy-required)).
 
 ## Environment setup (required)
@@ -322,10 +323,11 @@ All commits must follow [Conventional Commits](https://www.conventionalcommits.o
 
 Open your PRs and carry them through approval and merge.
 
-- **Earn the Claude review's approval.** Approval means a review from the Claude review bot (`claude[bot]`)
-  on the PR's current head commit, either `APPROVED` or `COMMENTED` with nothing marked blocking. The
-  maintainer's own approval also counts. A `CHANGES_REQUESTED` review, or a comment that marks a finding
-  blocking, never counts.
+- **Earn a clean Claude review.** That means a `COMMENTED` review from the Claude review bot (`claude[bot]`)
+  on the PR's current head commit whose summary counts 0 **Important** findings (see [REVIEW.md](REVIEW.md)).
+  The bot never approves ([ADR 01290](adrs/01290-review-guidance-and-no-bot-approvals.md)). Its review is
+  evidence for the maintainer's approval, not a substitute for it. Older bot reviews that are `APPROVED`, or
+  `COMMENTED` with nothing marked blocking, count the same way.
 - **Get there by fixing.** Fix its findings and push. The bot reviews again after each push.
 - **Other bots don't count,** including CodeRabbit. Still fix CodeRabbit's valid findings, though. They're
   often real bugs, even when its verdict doesn't gate the merge.
