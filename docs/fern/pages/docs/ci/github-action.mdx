@@ -552,6 +552,8 @@ The results carry an `affected` object. It has the `base`, the `changedFiles`, a
 
 You can also set these in config, as `"changed": true`, `"changed": "origin/main"`, or `"related": ["src/a.ts"]`. The flags override them.
 
+The action has no input for `--changed`. To use it with the action, set `"changed": true` in the file its [`config`](#step-2-point-the-action-at-your-tests) input names, and check out with `fetch-depth: 0`.
+
 ## Tests are code
 
 Running Doc Detective on a repository runs that repository's tests, the same way `npm test` runs its test suite. Tests can run shell commands, run code, and send HTTP requests. That's true of inline tests in your docs and of standalone spec files alike. Anyone who can change your tests can change what your workflow runs.
