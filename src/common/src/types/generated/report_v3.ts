@@ -17288,7 +17288,7 @@ export interface Report {
      */
     runSpecs: number;
     /**
-     * Main-phase specs that run commands or reach your app, from pages that carry no citation, so a code change can't select them. A URL counts when it's relative, on localhost, on the config's `origin`, or built from a variable.
+     * Main-phase specs that run commands or reach your app, from pages that carry no citation, so they run on every change. A URL counts when it's relative, on localhost, on the config's `origin`, or built from a variable.
      */
     uncited?: {
       /**

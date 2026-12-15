@@ -23,7 +23,7 @@ import { freezeAllowanceMs } from "./freeze-allowance.js";
 
 // A CLI child's environment, without this machine's Doc Detective config.
 const cliEnv = (dir) => {
-  const { DOC_DETECTIVE, DOC_DETECTIVE_CONFIG, DOC_DETECTIVE_API, ...env } = process.env;
+  const { DOC_DETECTIVE, DOC_DETECTIVE_CONFIG, DOC_DETECTIVE_API, DOC_DETECTIVE_API_FILE, ...env } = process.env;
   return { ...env, NO_COLOR: "1", XDG_CONFIG_HOME: path.join(dir, ".git", "no-user-config"), DOC_DETECTIVE_SKIP_AUTO_UPDATE: "1" };
 };
 
@@ -734,7 +734,7 @@ describe("affected: follow-ups from review (ADR 01295)", function () {
       if (args[0] === "ls-files") return "";
       throw new Error(`unexpected ${args.join(" ")}`);
     };
-    assert.equal(findChanges({ changed: "main" }, { cwd: root, env: {}, git }).wholeFiles, "spawnSync git ENOBUFS");
+    assert.equal(findChanges({ changed: "main" }, { cwd: root, env: {}, git }).wholeFiles, "git's output is too large");
   });
 
   for (const phase of ["beforeAll", "afterAll"]) {
@@ -1322,8 +1322,10 @@ describe("affected: eleventh review round (ADR 01295)", function () {
   const sha = (text) => `sha256-${createHash("sha256").update(text).digest("hex")}`;
   const cites = (source) => `---\ncitations:\n  - source: ${JSON.stringify(source)}\n---\n# P\n`;
   const spec = (page, extra = {}) => ({ specId: page, contentPath: at(page), tests: [{ steps: [] }], ...extra });
-  const select = async (specs, base = "HEAD") => {
-    const found = findChanges({ changed: base }, { cwd: dir, env: {} });
+  // `hide` leaves a changed file out, so only the rest can select a spec.
+  const select = async (specs, hide) => {
+    const found = findChanges({ changed: "HEAD" }, { cwd: dir, env: {} });
+    if (hide) found.files.delete(at(hide));
     return selectAffected(specs, { changed: found.files, configPaths: [], citationsFor: await loadCitations(specs.map((s) => s.contentPath), { cwd: dir }), baseText: found.baseText });
   };
   beforeEach(function () {
@@ -1365,7 +1367,7 @@ describe("affected: eleventh review round (ADR 01295)", function () {
     commit();
     write("src/a.ts", "a\nNEW\nc\nd\n");
     write("p.md", cites({ file: "src/a.ts", lines: 2, integrity: sha("NEW") }));
-    assert.deepEqual((await select([spec("p.md"), spec("q.md")])).specs.map((s) => s.specId), ["p.md"]);
+    assert.deepEqual((await select([spec("p.md"), spec("q.md")], "p.md")).specs.map((s) => s.specId), ["p.md"]);
   });
 
   it("applies a joined manifest only to its collection's members", async function () {
@@ -1408,12 +1410,12 @@ describe("affected: eleventh review round (ADR 01295)", function () {
   for (const failing of ["--name-status", "ls-files"]) {
     it(`fails open when git ${failing} can't list the changed files`, function () {
       const git = (args) => {
-        if (args.includes(failing)) throw new Error("spawnSync git ENOBUFS");
+        if (args.includes(failing)) throw Object.assign(new Error("spawnSync git EACCES"), { code: "EACCES" });
         if (args.includes("--show-toplevel")) return dir;
         return args.includes("--name-status") ? "M\0a.ts\0" : "";
       };
       const out = findChanges({ changed: "main" }, { cwd: dir, env: {}, git: (args) => (args[0] === "merge-base" ? "base" : git(args)) });
-      assert.deepEqual([out.fallback, out.error], ["no-diff", "spawnSync git ENOBUFS"]);
+      assert.deepEqual([out.fallback, out.error], ["no-diff", "git failed"]);
     });
   }
 
@@ -1471,4 +1473,96 @@ describe("affected: eleventh review round (ADR 01295)", function () {
       });
     }
   }
+});
+
+describe("affected: twelfth review round (ADR 01295)", function () {
+  this.timeout(60000);
+  let dir;
+  const git = (...args) => execFileSync("git", args, { cwd: dir, encoding: "utf8" });
+  const at = (file) => path.join(dir, file);
+  const write = (file, text) => {
+    fs.mkdirSync(path.dirname(at(file)), { recursive: true });
+    fs.writeFileSync(at(file), text);
+  };
+  const commit = () => {
+    git("add", "-A");
+    git("commit", "-q", "-m", "c");
+  };
+  const spec = (page, extra = {}) => ({ specId: page, contentPath: at(page), tests: [{ steps: [] }], ...extra });
+  const select = async (specs) => {
+    const found = findChanges({ changed: "HEAD" }, { cwd: dir, env: {} });
+    const citationsFor = await loadCitations(specs.map((s) => s.contentPath), { cwd: dir });
+    return selectAffected(specs, { changed: found.files, configPaths: [], citationsFor, baseText: found.baseText });
+  };
+  beforeEach(function () {
+    dir = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), "dd-affected-r12-")));
+    git("init", "-q", "-b", "main");
+    for (const [key, value] of [["user.email", "t@example.com"], ["user.name", "t"], ["commit.gpgsign", "false"], ["core.autocrlf", "false"]]) git("config", key, value);
+  });
+  afterEach(function () {
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+
+  it("matches every place a pin's lines appear, since any could be the moved one", async function () {
+    const integrity = `sha256-${createHash("sha256").update("same").digest("hex")}`;
+    write("src/a.ts", "same\nb\nc\nsame\ne\n");
+    write("p.md", `---\ncitations:\n  - source: { file: src/a.ts, lines: 1, integrity: ${integrity} }\n---\n`);
+    commit();
+    write("src/a.ts", "same\nb\nc\nEDITED\ne\n");
+    assert.equal((await select([spec("p.md")])).mainCount, 1);
+    write("src/a.ts", "same\nb\nC\nsame\ne\n");
+    assert.equal((await select([spec("p.md")])).mainCount, 0);
+  });
+
+  it("counts a deleted manni config as a change to a cited page", async function () {
+    write("p.md", "---\ncitations:\n  - source: { file: a.ts }\n---\n");
+    write("manni.config.yaml", "cite:\n  root: code\n");
+    commit();
+    fs.rmSync(at("manni.config.yaml"));
+    assert.equal((await select([spec("p.md")])).mainCount, 1);
+  });
+
+  it("runs everything when a setup page loses its last citation, but not for another page's", async function () {
+    write("setup.md", "# S\n");
+    write("p.md", "---\ncitations:\n  - source: { file: a.ts }\n---\n");
+    write("q.md", "# Q\n");
+    const specs = [spec("setup.md", { _phase: "beforeAll" }), spec("p.md")];
+    const entry = (page) => `${page}:\n  citations:\n    - source: { file: a.ts }\n`;
+    write("manni.config.yaml", "collections:\n  - name: s\n    paths: ['*.md']\n    externalMetadata:\n      - { file: '{page}.citations.yaml', keys: [citations] }\n");
+    write("setup.citations.yaml", entry("setup.md"));
+    commit();
+    fs.rmSync(at("setup.citations.yaml"));
+    assert.equal((await select(specs)).all, "setup");
+    // A shared manifest that never held the setup page's entry.
+    write("manni.config.yaml", "collections:\n  - name: s\n    paths: ['setup.md', 'q.md']\n    externalMetadata:\n      - { file: c.yaml, keys: [citations] }\n");
+    write("c.yaml", entry("q.md"));
+    commit();
+    write("c.yaml", `${entry("q.md")}# edited\n`);
+    assert.equal((await select(specs)).all, null);
+  });
+
+  it("walks a dereferenced description that refers to itself", function () {
+    const node = { type: "object" };
+    node.properties = { child: node };
+    assert.deepEqual(specDependencies({ openApi: [{ descriptionPath: at("api.json"), definition: { node } }] }), [at("api.json")]);
+  });
+
+  it("tracks a relative description, and a sibling named by a file: URL, but not a remote one", function () {
+    write("api.json", JSON.stringify({ a: { $ref: `${pathToFileURL(at("sib ling.json")).href}#/A` }, b: { $ref: "https://example.com/x.json" } }));
+    const relative = path.relative(process.cwd(), at("api.json"));
+    assert.deepEqual(specDependencies({ openApi: [{ descriptionPath: relative }, { descriptionPath: "https://example.com/api.json" }] }).sort(), [at("api.json"), at("sib ling.json")].sort());
+  });
+
+  it("keeps an untracked file whose name is a space, and a carriage return in a POSIX root", function () {
+    const root = path.join(dir, "repo\r");
+    const git = (args) => {
+      if (args.includes("--show-toplevel")) return `${root}\n`;
+      if (args[0] === "merge-base") return "base";
+      return args[0] === "ls-files" ? " \0" : "";
+    };
+    const found = findChanges({ changed: "main" }, { cwd: dir, env: {}, git });
+    if (process.platform === "win32") assert.equal(found.root, path.resolve(path.join(dir, "repo")));
+    else assert.equal(found.root, root);
+    assert.equal(found.files.size, 1);
+  });
 });

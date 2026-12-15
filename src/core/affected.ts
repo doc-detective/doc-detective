@@ -141,8 +141,14 @@ export function referencedFiles(description: string): string[] {
       if (!node || typeof node !== "object" || visited.has(node)) return;
       visited.add(node);
       const ref = typeof node.$ref === "string" ? node.$ref.split("#")[0] : "";
-      // A URL, but not a Windows drive, isn't a local file.
-      if (ref && !/^[a-z][a-z\d+.-]+:/i.test(ref)) {
+      if (/^file:/i.test(ref)) {
+        try {
+          seen.add(fileURLToPath(ref));
+        } catch {
+          // Not a local file's URL.
+        }
+        // Any other URL, but not a Windows drive, isn't a local file.
+      } else if (ref && !/^[a-z][a-z\d+.-]+:/i.test(ref)) {
         let name = ref;
         try {
           name = decodeURIComponent(ref);
@@ -184,15 +190,20 @@ export function specDependencies(spec: any, { outputDir, refs = new Map() }: { o
     const file = typeof value === "string" ? value : (value.path ?? (stepId ? `${stepId}${extension}` : undefined));
     return underOutput(file, value.directory);
   };
+  // A loaded OpenAPI definition can refer to itself.
+  const walked = new Set<any>();
   const walk = (node: any) => {
+    if (!node || typeof node !== "object" || walked.has(node)) return;
+    walked.add(node);
     if (Array.isArray(node)) return node.forEach(walk);
-    if (!node || typeof node !== "object") return;
     const stepId = node.stepId ?? stepIds.get(node);
     for (const [key, value] of Object.entries<any>(node)) {
       if (PATH_KEYS.has(key)) add(value);
-      if (key === "descriptionPath" && typeof value === "string" && path.isAbsolute(value)) {
-        if (!refs.has(value)) refs.set(value, referencedFiles(value));
-        refs.get(value)!.forEach(add);
+      // A config's description path can be relative to the working directory.
+      if (key === "descriptionPath" && typeof value === "string" && !/^https?:/i.test(value)) {
+        const file = path.resolve(value);
+        if (!refs.has(file)) refs.set(file, referencedFiles(file));
+        refs.get(file)!.forEach(add);
       }
       if (PATH_STEPS.has(key)) [value?.path].flat().forEach(add);
       if (key === "screenshot") add(capture(value, stepId, ".png"));
@@ -304,8 +315,11 @@ export type FoundChanges = {
 };
 
 // `git rev-parse --show-toplevel`'s path. Only the newline is git's: a folder's
-// name can end in a space.
-const rootPath = (output: string) => path.resolve(output.replace(/\r?\n$/, ""));
+// name can end in a space or, outside Windows, a carriage return.
+const rootPath = (output: string) => path.resolve(output.replace(process.platform === "win32" ? /\r?\n$/ : /\n$/, ""));
+
+// Why a git command failed, for a message.
+const gitFailure = (error: any) => (error?.code === "ENOBUFS" ? "git's output is too large" : "git failed");
 
 const slash = (p: string) => p.split(path.sep).join("/");
 
@@ -367,7 +381,7 @@ export function findChanges(
         } catch (error: any) {
           // Without the full list, a skip could be wrong: every spec runs.
           out.fallback = "no-diff";
-          out.error = String(error?.message ?? error);
+          out.error = gitFailure(error);
           return out;
         }
         for (let i = 0; i < names.length - 1; ) {
@@ -382,12 +396,12 @@ export function findChanges(
           for (const [file, ranges] of parseDiff(patch, root)) if (ranges) files.set(file, ranges);
         } catch (error: any) {
           // Too large to read: every changed file matches whole, and the run says so.
-          out.wholeFiles = String(error?.message ?? error);
+          out.wholeFiles = gitFailure(error);
         }
         // A run's own output lands in `.doc-detective/` folders, untracked. A
         // tracked file there is an input, such as a `loadState` step's.
         for (const file of untracked) {
-          if (file.trim() && !file.split("/").includes(".doc-detective")) files.set(path.join(root, file), null);
+          if (file && !file.split("/").includes(".doc-detective")) files.set(path.join(root, file), null);
         }
         out.changedFiles = [...files.keys()].map((file) => slash(path.relative(root!, file))).sort();
       }
@@ -420,8 +434,9 @@ function readYaml(file: string): any {
 type FileCitation = Extract<Citation, { file: string }>;
 
 export type CitationsFor = ((page: string) => Citation[]) & {
-  // The files outside a page that its citations can come from.
-  inputs?: (page: string) => string[];
+  // The files outside a page that its citations can come from. `entry` is the
+  // page's key in a manifest.
+  inputs?: (page: string) => { file: string; entry?: string }[];
   // Where a pin's lines are in the revisions a diff compares (behavior 5), or
   // null when they're in neither, so any change to the file counts.
   locate?: (citation: FileCitation & { range: Range }, baseText: (file: string) => string | undefined) => Range[] | null;
@@ -440,13 +455,17 @@ async function loadCite(cacheDir?: string): Promise<any> {
   return cite;
 }
 
-// Whether a manni config sits in `cwd` or a folder above it, up to the
-// repository's root. manni finds and reads the config itself: this only says
-// whether to load manni.
-function hasManniConfig(cwd: string): boolean {
+// Where a manni config could govern `cwd`: in it, or in a folder above, up to
+// the first that has one or the repository's root. manni finds and reads the
+// config itself. This says whether to load manni, and names a config that the
+// change deleted.
+function manniConfigs(cwd: string): { exists: boolean; paths: string[] } {
+  const paths: string[] = [];
   for (let dir = path.resolve(cwd); ; dir = path.dirname(dir)) {
-    if (["yaml", "yml"].some((extension) => fs.existsSync(path.join(dir, `manni.config.${extension}`)))) return true;
-    if (path.dirname(dir) === dir || fs.existsSync(path.join(dir, ".git"))) return false;
+    const here = ["yaml", "yml"].map((extension) => path.join(dir, `manni.config.${extension}`));
+    paths.push(...here);
+    if (here.some((file) => fs.existsSync(file))) return { exists: true, paths };
+    if (path.dirname(dir) === dir || fs.existsSync(path.join(dir, ".git"))) return { exists: false, paths };
   }
 }
 
@@ -465,7 +484,11 @@ export async function loadCitations(
       // Gone or unreadable: it cites nothing.
     }
   }
-  if (!hasManniConfig(cwd) && ![...texts.values()].some(({ text }) => text.includes("citations"))) return () => [];
+  const configs = manniConfigs(cwd);
+  const configInputs = configs.paths.map((file) => ({ file }));
+  if (!configs.exists && ![...texts.values()].some(({ text }) => text.includes("citations"))) {
+    return Object.assign(() => [], { inputs: () => configInputs });
+  }
 
   const cite = await load(cacheDir);
   // `-` keeps manni from selecting a collection's pages: these are the pages.
@@ -478,7 +501,7 @@ export async function loadCitations(
     if (repo !== undefined) return { repo: String(repo) };
     return { file: path.resolve(run.root, file), range: parseLineRange(lines), ...(typeof integrity === "string" && { integrity }) };
   };
-  const found = new Map<string, { citations: Citation[]; inputs: string[] }>();
+  const found = new Map<string, { citations: Citation[]; manifest?: { file: string; entry?: string } }>();
   for (const [key, { page, text }] of texts) {
     const label = slash(path.relative(cwd, page));
     // manni has no format for a spec file, which has no metadata of its own.
@@ -499,7 +522,7 @@ export async function loadCitations(
     const entries: any[] = cite.citationInputs(label, extracted, sidecar?.citations).map(({ entry }: any) => entry);
     found.set(key, {
       citations: entries.map(toCitation).filter((c): c is Citation => c !== null),
-      inputs: [run.configPath, sidecar?.owner?.path].filter((file): file is string => typeof file === "string"),
+      ...(sidecar?.owner && { manifest: { file: sidecar.owner.path, entry: sidecar.entry } }),
     });
   }
 
@@ -508,8 +531,9 @@ export async function loadCitations(
     if (!integrity) return [[start, end]];
     const base = baseText(file);
     const lines: string[] = base === undefined ? [] : cite.splitLines(base);
-    if (cite.pinOfLines(lines, { start, end }) === integrity) return [[start, end]];
     const length = end - start + 1;
+    // Every place the lines appear: a copy at the pin's own line numbers
+    // doesn't prove that they never moved. manni caps the search.
     const { starts, truncated } = cite.findWindows(lines, length, integrity, undefined, { around: start });
     if (truncated) return null;
     if (starts.length > 0) return [[start, end], ...starts.map((from: number): Range => [from, from + length - 1])];
@@ -522,7 +546,7 @@ export async function loadCitations(
     return null;
   };
   return Object.assign((page: string) => found.get(norm(page))?.citations ?? [], {
-    inputs: (page: string) => found.get(norm(page))?.inputs ?? [],
+    inputs: (page: string) => [...configInputs, ...[found.get(norm(page))?.manifest ?? []].flat()],
     locate,
   });
 }
@@ -563,16 +587,28 @@ export function selectAffected(
   const refs = new Map<string, string[]>();
   const reads = (spec: any) => specDependencies(spec, { outputDir, refs }).find((dep) => touched(dep, keys));
   const main = specs.filter((spec) => !isSetup(spec));
+  // Finding a pin searches its file, and several specs can share a page.
+  const placed = new Map<Citation, Range[] | null>();
+  const place = (citation: FileCitation & { range: Range }) => {
+    if (!baseText || !citationsFor.locate) return [citation.range];
+    if (!placed.has(citation)) placed.set(citation, citationsFor.locate(citation, baseText));
+    return placed.get(citation)!;
+  };
   const cited = (citation: Citation) => {
     if (!("file" in citation)) return true;
     if (!hit(citation.file)) return false;
     const ranges = changes.get(norm(citation.file));
     if (!ranges || !citation.range) return true;
-    const pins = baseText && citationsFor.locate ? citationsFor.locate({ ...citation, range: citation.range }, baseText) : [citation.range];
+    const pins = place(citation as FileCitation & { range: Range });
     return pins === null || pins.some(([start, end]) => ranges.some(([a, b]) => a <= end && start <= b));
   };
   // A changed manifest or manni config that a page's citations can come from.
-  const repinned = (page: string) => citationsFor.inputs?.(page).find(hit);
+  // A page with no citations now may have lost them to the change. A manifest
+  // whose base never named the page can't have held any for it.
+  const repinned = (page: string) =>
+    citationsFor.inputs?.(page).find(
+      ({ file, entry }) => hit(file) && (citationsFor(page).length > 0 || entry === undefined || !baseText || baseText(file)?.includes(entry))
+    )?.file;
   const pagesWith = (kind: "encrypted" | "repo") =>
     new Set(main.flatMap(pagesOf).filter((page) => citationsFor(page).some((c) => kind in c)).map(norm)).size;
   const counts = { encryptedPages: pagesWith("encrypted"), repoPages: pagesWith("repo") };
@@ -590,7 +626,7 @@ export function selectAffected(
     for (const page of pagesOf(spec)) {
       // The real change is the better reason, so an unmatched source comes last.
       const citations = citationsFor(page);
-      const changedFile = citations.find((c): c is FileCitation => "file" in c && cited(c))?.file ?? (citations.length > 0 ? repinned(page) : undefined);
+      const changedFile = citations.find((c): c is FileCitation => "file" in c && cited(c))?.file ?? repinned(page);
       if (changedFile) return runAll("setup", changedFile);
       const unmatched = citations.find((c) => !("file" in c));
       if (unmatched) return runAll("setup", page, "repo" in unmatched ? "repo" : "encrypted");

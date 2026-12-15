@@ -1574,7 +1574,7 @@ async function affectedSpecs(specs: any[], config: any, { configFiles = [] }: { 
       found.fallback === "no-git"
         ? `\`${key}\` needs a git repository, and this isn't one. Running all specs.`
         : found.fallback === "no-diff"
-        ? `Couldn't list the changed files from git (${found.error}). Running all specs.`
+        ? `Couldn't list the changed files, because ${found.error}. Running all specs.`
         : `Couldn't find \`${found.base}\` to compare against. Fetch it, for example with \`fetch-depth: 0\`, to run only affected specs. Running all specs.`
     );
     return { specs, affected: { ...affected, all: "no-base" }, empty: false };
@@ -1583,7 +1583,7 @@ async function affectedSpecs(specs: any[], config: any, { configFiles = [] }: { 
     log(
       config,
       "warning",
-      `Couldn't read the changed lines from git (${found.wholeFiles}), so a citation matches any change to its file. More specs may run than the change needs.`
+      `Couldn't read the changed lines, because ${found.wholeFiles}. A citation matches any change to its file, so more specs may run than the change needs.`
     );
   }
   let citationsFor: CitationsFor;
@@ -1594,11 +1594,12 @@ async function affectedSpecs(specs: any[], config: any, { configFiles = [] }: { 
     log(config, "warning", `Couldn't read citations with manni: ${String(error?.message ?? error).replace(/\.$/, "")}. Running all specs.`);
     return { specs, affected: { ...affected, all: "no-citations" }, empty: false };
   }
+  const failed: string[] = (config?._failedDescriptions ?? []).filter((file: string) => !/^https?:/i.test(file));
   const selection = selectAffected(specs, {
     changed: found.files,
     // A description that didn't load has no spec to belong to, so a change to
     // it, or to a file it refers to, runs everything.
-    configPaths: [...configFiles, ...(config?._failedDescriptions ?? []).filter((file: string) => !/^https?:/i.test(file)).flatMap((file: string) => referencedFiles(path.resolve(file)))],
+    configPaths: [...configFiles, ...[...new Set<string>(failed.map((file) => path.resolve(file)))].flatMap(referencedFiles)],
     citationsFor,
     outputDir: config?.outputDir,
     baseText: found.baseText,

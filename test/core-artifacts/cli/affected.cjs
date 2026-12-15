@@ -84,7 +84,7 @@ function setup(name, { parent = path.join(ROOT, ".tmp", "fixture-affected") } = 
 // Every child's environment, without the caller's Doc Detective config or pull
 // request base. `env` adds a case's own values.
 function isolated(env = {}) {
-  const { DOC_DETECTIVE, DOC_DETECTIVE_CONFIG, DOC_DETECTIVE_API, ...rest } = process.env;
+  const { DOC_DETECTIVE, DOC_DETECTIVE_CONFIG, DOC_DETECTIVE_API, DOC_DETECTIVE_API_FILE, ...rest } = process.env;
   const userConfig = path.join(ROOT, ".tmp", "fixture-affected", "no-user-config");
   return { ...rest, NO_COLOR: "1", GITHUB_BASE_REF: "", CI_MERGE_REQUEST_DIFF_BASE_SHA: "", XDG_CONFIG_HOME: userConfig, ...env };
 }

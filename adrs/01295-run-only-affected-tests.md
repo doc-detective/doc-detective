@@ -195,12 +195,15 @@ same direction as the rollout this feature aims at, where new tests carry citati
    * `source.file` resolves from the root that manni finds. That's `cite.root`, else the git root, else
      the working directory.
    * A pin's line numbers can be older than the base. manni finds a pin's lines by its
-     `source.integrity` hash in the merge-base's copy of the file. Both places then match. A pin added
+     `source.integrity` hash in the merge-base's copy of the file. Every place they appear then matches,
+     because a copy at the old line numbers doesn't prove they never moved. A pin added
      along with its code is found in the working tree. If the lines are in neither, any change to the
      file matches. A pin with no hash matches by its line numbers alone.
    * A cited page is affected when `manni.config.yaml` changes, or a manifest its citations can come
      from. Either change can add or remove a pin. Entries aren't compared, so a change to a shared
      manifest affects every page it serves. A `{page}` manifest affects only its own page.
+     Deleting the config or a manifest counts. A setup page that had a citation and lost it this way runs
+     everything.
    * An encrypted source (`~…`) can't be matched without the family key, and a source with a `repo` is in another
      repository. Either way, the page's specs always run, and the run warns once.
    * Selection is per page. One affected citation selects every spec that tests that page. A
@@ -308,10 +311,10 @@ Those changes land in their own repos.
 | Files changed, none affects a spec | stderr | ``Skipped: no specs are affected by 6 changed files since `origin/main`.`` | `0` |
 | Not a git repository, or git missing | stderr | ``Warning: `changed` needs a git repository, and this isn't one. Running all specs.`` | per results |
 | Auto-detected base not in the clone | stderr | ``Warning: couldn't find `origin/main` to compare against. Fetch it, for example with `fetch-depth: 0`, to run only affected specs. Running all specs.`` | per results |
-| git can't list the changed files | stderr | ``Warning: Couldn't list the changed files from git (spawnSync git ENOBUFS). Running all specs.`` | per results |
+| git can't list the changed files | stderr | ``Warning: Couldn't list the changed files, because git failed. Running all specs.`` | per results |
 | manni can't load, or refuses the config or a manifest | stderr | ``Warning: Couldn't read citations with manni: manni.config.yaml: "collections" must be a list. Running all specs.`` | per results |
 | A source in another repository | stderr | ``Warning: 1 page cites sources in another repository, so its specs always run.`` | per results |
-| git can't return the patch | stderr | ``Warning: Couldn't read the changed lines from git (spawnSync git ENOBUFS), so a citation matches any change to its file. More specs may run than the change needs.`` | per results |
+| git can't return the patch | stderr | ``Warning: Couldn't read the changed lines, because git's output is too large. A citation matches any change to its file, so more specs may run than the change needs.`` | per results |
 | Encrypted citation sources | stderr | ``Warning: 2 pages cite encrypted sources, so their specs always run.`` | per results |
 | Uncited specs | stderr | ``Warning: 2 specs run commands or reach your app from pages that cite no source code, so `changed` runs them on every change: docs/install.md, docs/signup.md. Cite the code each one exercises, for example with `manni cite add <page>:<line> <file>:<lines>`, so `changed` can skip it when that code didn't change. See https://docs.doc-detective.com/docs/ci/citations.`` Lists five pages, then `and N more`. | per results |
 | A named ref, from the flag or config, doesn't resolve | stderr | ``Error: Couldn't start the run: `changed` is `nosuchref`, which isn't a commit, branch, or tag in this repository.`` | `2` |
