@@ -150,7 +150,7 @@ export function buildInspectCommand(): Command {
     )
     .option("--device <name>", "Android emulator or iOS simulator to use, as `startSurface`'s `device.name`. Needs `--app`.")
     .addOption(platformOption())
-    .option("-i, --input <file>", "Spec file or Arazzo document to open (.json, .yaml, or .yml). Nothing runs until asked.")
+    .option("-i, --input <file>", "Spec file or Arazzo document to open (.json, .yaml, or .yml). With `--no-editor` or `--yes`, the opened test runs to its end before recording starts.")
     .option("-t, --test <testId>", "Test in the `--input` spec to open, by `testId`, or by `workflowId` in an Arazzo document. Needs `--input`.")
     .addOption(
       new Option(

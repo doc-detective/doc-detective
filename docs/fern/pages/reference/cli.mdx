@@ -155,7 +155,7 @@ Opens the page in Chrome. Interactive runs open the Recorder window beside it, w
 | `--app` | string |  | App to start and record, as `startSurface`'s `app`: a Windows path or AUMID, a macOS bundle id or `.app` path, or an Android package or iOS bundle id with `--platform`. With `--stdio`, any app `startSurface` starts. |
 | `--device` | string |  | Android emulator or iOS simulator to use, as `startSurface`'s `device.name`. Needs `--app`. |
 | `--platform` | string |  | Mobile platform for `--app`, as `startSurface`'s `device.platform`. |
-| `--input` | string |  | Spec file or Arazzo document to open (.json, .yaml, or .yml). Nothing runs until asked. |
+| `--input` | string |  | Spec file or Arazzo document to open (.json, .yaml, or .yml). With `--no-editor` or `--yes`, the opened test runs to its end before recording starts. |
 | `--test` | string |  | Test in the `--input` spec to open, by `testId`, or by `workflowId` in an Arazzo document. Needs `--input`. |
 | `--output` | string | `recording.spec.json` | File to save the spec to. With `--input`, defaults to the `--input` file, unless that's an Arazzo document. Any other file must not exist yet. |
 | `--yes` | boolean | `false` | Save every recorded step without the review checklist. |
