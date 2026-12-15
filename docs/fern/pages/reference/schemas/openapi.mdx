@@ -24,7 +24,7 @@ name | string | Optional. Name of the OpenAPI description, as defined in your co
 descriptionPath | string | Optional. URL or local path to the OpenAPI description. | —
 definition | object | ReadOnly. OpenAPI definition object loaded from the `descriptionPath`. This is a resolved version of the OpenAPI description and should not be user-defined. | —
 operationId | string | Optional. ID of the operation to use for the request. | —
-server | string | Optional. Server to use for example requests. Only valid if `useExample` is `request` or `both`. If not specified but an example is used for the request, uses the first server defined in the OpenAPI description. | —
+server | string | Optional. Server to use for example requests. Only valid if `useExample` is `request` or `both`. If not specified but an example is used for the request, uses the first server the operation defines, then its path, then the OpenAPI description. | —
 validateAgainstSchema | string | Optional. Validates the request and/or response against the schema in the OpenAPI description. If the request or response doesn't match the schema, the step fails.<br/><br/>Accepted values: `request`, `response`, `both`, `none` | `both`
 mockResponse | boolean | Optional. If `true`, doesn't make the HTTP request, but instead uses the response example or schema from the OpenAPI description as the response data. Useful for writing tests before the API is built. If `statusCode` isn't specified, uses the first defined response code. | —
 statusCode | integer | Optional. Response code to use for validation, examples, and status code checking. If the response code doesn't match, the step fails. An httpRequest's `statusCodes` adds more accepted codes. | —
