@@ -111,4 +111,19 @@ describe("runSpec with an Arazzo document", function () {
     await assert.rejects(runSpec(doc([invalid]), { host }), /^Error: Couldn't run the spec: it isn't a valid spec/);
     assert.deepEqual(host.env, {});
   });
+
+  it("names what's malformed in an Arazzo document, not a JavaScript error", async function () {
+    const host = { name: "test" };
+    const problem = async (doc, needle) =>
+      assert.rejects(loadSpec({ arazzo: "1.0.0", ...doc }, { host, workflowId: doc.pick }), (error) => {
+        assert.equal(error.name, "ArazzoTranslationError");
+        assert.match(error.message, needle);
+        return true;
+      });
+    await problem({ workflows: 5 }, /`workflows` must be a list of objects\./);
+    await problem({ workflows: 5, pick: "a" }, /`workflows` must be a list of objects\./);
+    await problem({ workflows: [null] }, /`workflows` must be a list of objects\./);
+    await problem({ workflows: [{ workflowId: "a", steps: 3 }] }, /workflow `a`'s `steps` must be a list of objects\./);
+    await problem({ sourceDescriptions: 4, workflows: [{ workflowId: "a", steps: [] }] }, /`sourceDescriptions` must be a list of objects\./);
+  });
 });

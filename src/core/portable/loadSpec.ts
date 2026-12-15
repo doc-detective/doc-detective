@@ -2,7 +2,7 @@
 // back as the spec it translates to, and anything else as it is. It doesn't
 // check the spec, and mustn't import the validators: the widget loads this
 // with the page, and the validators on the first run.
-import { arazzoToSpec, arazzoNeedsDescriptions, isArazzo, unknownWorkflow, ArazzoTranslationError, type ArazzoInput } from "./arazzo.js";
+import { arazzoToSpec, arazzoNeedsDescriptions, isArazzo, malformedLists, unknownWorkflow, ArazzoTranslationError, type ArazzoInput } from "./arazzo.js";
 import type { Host } from "./host.js";
 
 export interface LoadSpecOptions {
@@ -18,6 +18,8 @@ export async function loadSpec(
   { host, locate = (url) => url, workflowId }: LoadSpecOptions
 ): Promise<{ spec: any; inputs: ArazzoInput[] }> {
   if (!isArazzo(doc)) return { spec: doc, inputs: [] };
+  const malformed = malformedLists(doc);
+  if (malformed.length) throw new ArazzoTranslationError(malformed);
   // An unknown workflow fails before anything loads.
   if (workflowId && !doc.workflows?.some((wf: any) => wf.workflowId === workflowId)) {
     throw new ArazzoTranslationError([unknownWorkflow(workflowId)]);

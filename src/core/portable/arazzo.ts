@@ -42,6 +42,17 @@ export const unknownWorkflow = (id: string) => `no workflow has the \`workflowId
 
 export const isArazzo = (doc: any): boolean => !!doc && typeof doc === "object" && !Array.isArray(doc) && "arazzo" in doc;
 
+/** The lists translation walks that aren't lists of objects, so a malformed document says what's wrong. */
+export function malformedLists(doc: any): string[] {
+  const bad = (list: any) =>
+    list !== undefined && !(Array.isArray(list) && list.every((item) => item && typeof item === "object" && !Array.isArray(item)));
+  const problems = ["sourceDescriptions", "workflows"].filter((key) => bad(doc[key])).map((key) => `\`${key}\` must be a list of objects.`);
+  if (problems.length) return problems;
+  return (doc.workflows ?? []).flatMap((wf: any) =>
+    bad(wf.steps) ? [`workflow \`${wf.workflowId}\`'s \`steps\` must be a list of objects.`] : []
+  );
+}
+
 /** A name usable as a Doc Detective variable: `^[A-Za-z0-9_]+$`. */
 const varName = (...parts: string[]) => parts.join("_").replace(/[^A-Za-z0-9_]/g, "_");
 
