@@ -201,7 +201,7 @@ export function computeCoverage({ content, fileType, filePath, steps, tests = []
       const { state, navigationOnly } = stateOf(stepsIn(item.startIndex, item.endIndex), item.startIndex, item.endIndex, false, true);
       return { kind: "procedureStep", source: list.source, line: lineOf(item.startIndex), text: item.text, state, procedure: procedures.length, ...(navigationOnly && { navigationOnly }) };
     });
-    items.push(...own);
+    for (const item of own) items.push(item);
     procedures.push(rollUp(list.source, lineOf(list.startIndex), own));
   }
   const inList = (start: number) => (lists ?? []).some((list) => start >= list.startIndex && start < list.endIndex);
