@@ -32,6 +32,7 @@ describe("Review guidance files", function () {
     it("opens the summary with a count and says plainly when nothing needs fixing", function () {
       assert.match(doc, /opens? with (the|a) count/i);
       assert.match(doc, /nothing to fix/i);
+      assert.match(doc, /earlier Important still open/);
     });
 
     it("lists paths to skip", function () {
@@ -44,11 +45,7 @@ describe("Review guidance files", function () {
     it("assigns an owner to CI workflows and release config", function () {
       const owners = read(".github", "CODEOWNERS");
       for (const p of ["/.github/workflows/", "/.releaserc.json"]) {
-        assert.match(
-          owners,
-          new RegExp(`^${p.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&")}\\S*\\s+@\\S+`, "m"),
-          `${p} needs an owner`
-        );
+        assert.ok(owners.split("\n").some((l) => l.startsWith(p + " ") && l.includes("@")), `${p} needs an owner`);
       }
     });
 
@@ -61,7 +58,6 @@ describe("Review guidance files", function () {
         "/.github/actions/",
         "/.github/CODEOWNERS",
         "/.releaserc.json",
-        "/scripts/",
         "/bin/",
         "/src/runtime/",
         "/src/common/src/schemas/",
@@ -77,7 +73,7 @@ describe("Review guidance files", function () {
         .split("\n")
         .filter((l) => l.trim() && !l.startsWith("#"))
         .map((l) => l.split(/\s+/)[0]);
-      for (const p of ["*", "/package.json", "/src/common/package.json", "/src/"]) {
+      for (const p of ["*", "/package.json", "/src/common/package.json", "/scripts/", "/src/"]) {
         assert.ok(!owned.includes(p), `${p} is Medium tier and must stay unowned`);
       }
     });
