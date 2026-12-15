@@ -13,7 +13,7 @@ decision-makers: doc-detective maintainers
 documented procedures are fully covered, partly covered, or not covered at all? The report can't
 answer it. Each `procedureStep` item has a file and a line, but nothing says which list it belongs
 to. A consumer can't group steps into procedures without parsing the docs again. On a 942-page
-GitBook docs set, 1,545 lists read as procedures, and only 9 have a step on every item. That was the
+GitBook docs set, 1,545 lists read as procedures. How many of them had a step on every item was the
 number the reader wanted, and the report couldn't give it.
 
 How should `audit` report procedures, and how do item states roll up to a procedure?
