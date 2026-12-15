@@ -101,7 +101,7 @@ but makes a bare `--related` a usage error that a Jest user hits first.
 
 **G** asks whether this change touched the cited lines. **H** asks whether the lines still match
 their pin, whichever change broke them. That's the wrong question here. A pin that drifted last month
-would count on every pull request, and a pin updated in the same change as its code would never count.
+would count on every pull request. A pin updated in the same change as its code would never count.
 G still uses manni's pins, to find cited lines that an earlier commit moved.
 
 **L** keeps one implementation of manni's rules. The first version of this feature took **K**, and its

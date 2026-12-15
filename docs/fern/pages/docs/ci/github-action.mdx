@@ -538,7 +538,7 @@ Some changes run every spec instead, with a line that says why:
 - The base isn't in the clone, such as a shallow checkout without `fetch-depth: 0`, or the folder isn't a git repository. You get a warning that names the fix.
 - [manni](https://hawkeyexl.github.io/manni/), which reads the citations, can't install or finds a mistake in your citation config. You get a warning with the reason.
 
-Doc Detective can't match a citation with an encrypted source path or a source in another repository, so that page's specs always run, with a warning.
+Doc Detective can't match a citation with an encrypted source path or a source in another repository. That page's specs always run, with a warning.
 
 When the change reaches no spec, nothing runs, not even `beforeAll` or `afterAll`. The run prints `Skipped: no specs are affected by 3 changed files since origin/main.` and exits `0`. A ref you name that doesn't exist exits `2`.
 
