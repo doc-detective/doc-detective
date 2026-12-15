@@ -368,6 +368,60 @@ describe("recorder eventsToSteps", function () {
       );
     });
 
+    it("records an address-bar goTo in a blank tab the page opened, and not the page's own load", function () {
+      const at = (event, ms) => ({ ...event, at: ms });
+      const opened = [at(nav("http://a/"), 0), at({ ...click({ elementText: "Blank" }), navigates: false }, 100), t(at(nav("about:blank"), 150), 1)];
+      // The user types a URL into the blank tab's address bar, seconds later.
+      assert.deepEqual(eventsToSteps([...opened, t(at({ ...nav("http://c/"), direct: true }, 5000), 1), t(click({ elementText: "C" }), 1)]), [
+        { goTo: "http://a/" },
+        { click: { elementText: "Blank" } },
+        { goTo: { url: "http://c/", surface: chrome(1) } },
+        { click: { elementText: "C" } },
+      ]);
+      // The page's own load right after its blank first page is the click's.
+      assert.deepEqual(eventsToSteps([...opened, t(at({ ...nav("http://c/"), direct: true }, 300), 1), t(click({ elementText: "C" }), 1)]), [
+        { goTo: "http://a/" },
+        { click: { elementText: "Blank" } },
+        { click: { elementText: "C", surface: chrome({ url: "http://c/" }) } },
+      ]);
+    });
+
+    it("counts blank tabs the page opened, and not blank tabs the user opened, in a later tab's `index`", function () {
+      const at = (event, ms) => ({ ...event, at: ms });
+      const blank = (opens, tab, ms) => [at({ ...click({ elementText: opens }), navigates: false }, ms), t(at(nav("about:blank"), ms + 50), tab)];
+      const typed = (tab) => t(at({ ...nav("http://c/"), direct: true }, 5000), tab);
+      // Clicks open blank tabs A and B; only B gets an address-bar visit. Replay has A open too.
+      assert.deepEqual(eventsToSteps([at(nav("http://a/"), 0), ...blank("A", 1, 100), ...blank("B", 2, 200), typed(2)]).at(-1), {
+        goTo: { url: "http://c/", surface: chrome(2) },
+      });
+      // A blank tab the user opened has no step that opens it on replay.
+      const user = t(at({ ...nav("about:blank"), newTab: true }, 100), 1);
+      assert.deepEqual(eventsToSteps([at(nav("http://a/"), 0), user, ...blank("B", 2, 200), typed(2)]).at(-1), {
+        goTo: { url: "http://c/", surface: chrome(1) },
+      });
+    });
+
+    it("ties a click's navigation to its own tab, when another tab navigates on its own first", function () {
+      const at = (event, ms) => ({ ...event, at: ms });
+      assert.deepEqual(
+        eventsToSteps([
+          at(nav("http://a/"), 0),
+          at({ ...click({ elementText: "Open" }), navigates: false }, 100),
+          t(at(nav("http://b/"), 200), 1),
+          // A click in the first tab starts loading a page, while tab 1 navigates on its own.
+          at({ ...click({ elementText: "Go" }), navigates: true }, 1000),
+          t(at(nav("http://b/2"), 1100), 1),
+          at(nav("http://a/2"), 1200),
+        ]),
+        [
+          { goTo: "http://a/" },
+          { click: { elementText: "Open" } },
+          { click: { elementText: "Go" } },
+          { goTo: { url: "http://b/2", surface: chrome({ url: "http://b/" }) } },
+        ]
+      );
+    });
+
     it("adds the tab's `index` when another tab has the same URL without query or hash", function () {
       assert.deepEqual(
         eventsToSteps([
@@ -474,6 +528,10 @@ describe("recorder eventsToSteps", function () {
       ]);
       // Right after: the page closed it.
       assert.deepEqual(closeOf([...opened, t(at({ type: "closing" }, 1000), 1), t(at({ type: "close" }, 1300), 1)]), []);
+      // The browser closed the tab before the call: the call didn't close it.
+      assert.deepEqual(closeOf([...opened, t(at({ type: "closing" }, 1000), 1), t(at({ type: "close" }, 900), 1)]), [
+        { closeSurface: chrome({ url: "http://b/" }) },
+      ]);
     });
 
     it("names the tab of the first step after a `closeSurface`, even the tab it was in before", function () {
