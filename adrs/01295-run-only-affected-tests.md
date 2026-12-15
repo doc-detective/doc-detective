@@ -186,8 +186,8 @@ same direction as the rollout this feature aims at, where new tests carry citati
      `source.integrity` hash is found by that hash in the merge-base's copy of the file. Both places
      then match. A pin added along with its code is found in the working tree. If the lines are in
      neither, any change to the file matches. A pin with no hash matches by its line numbers alone.
-   * A change to `manni.config.yaml`, or to a manifest the page's citations can come from, affects a
-     cited page, since it can add or remove a pin. Entries aren't compared, so a change to a shared
+   * A cited page is affected when `manni.config.yaml` changes, or a manifest its citations can come
+     from. Either change can add or remove a pin. Entries aren't compared, so a change to a shared
      manifest affects every cited page. A `{page}` manifest affects only its own page.
    * An encrypted source (`~…`) can't be matched without the family key. Its page's specs always
      run, and the run warns once.
