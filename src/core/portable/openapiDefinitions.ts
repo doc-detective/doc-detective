@@ -9,10 +9,13 @@ import type { Host } from "./host.js";
 export { openApiDefinitionsFor };
 
 type Load = (descriptionPath: string) => Promise<any>;
+export type OpenApiFailure = { name?: string; reason: string };
 
 /**
  * Returns `config` with `integrations.openApi` set to the test's definitions.
  * `cache` holds each description's load, by path, for the whole run.
+ * `integrations.openApiFailures` says why each entry that didn't load is missing,
+ * for the step that needs it: a browser host has no log to look in.
  */
 async function openApiDefinitionsFor({
   config,
@@ -43,6 +46,7 @@ async function openApiDefinitionsFor({
   };
   // config.ts: entries that don't load are dropped.
   const loaded: any[] = [];
+  const failures: OpenApiFailure[] = [];
   // A loaded description goes on a copy of the entry: the caller's config may
   // be reused with another host.
   for (const entry of fromConfig) {
@@ -52,16 +56,17 @@ async function openApiDefinitionsFor({
         loaded.push({ ...entry, definition: await load(entry.descriptionPath) });
       } catch (error: any) {
         log(config, "error", `Failed to load OpenAPI description from ${entry.descriptionPath}: ${error.message}`);
+        failures.push({ name: entry.name, reason: error.message });
       }
     }
   }
-  const forSpec = await merge(config, loaded, spec.openApi, load);
-  const forTest = await merge(config, loaded, [...forSpec, ...(test.openApi ?? [])], load);
-  return { ...config, integrations: { ...config.integrations, openApi: [...forTest, ...loaded] } };
+  const forSpec = await merge(config, loaded, spec.openApi, load, failures);
+  const forTest = await merge(config, loaded, [...forSpec, ...(test.openApi ?? [])], load, failures);
+  return { ...config, integrations: { ...config.integrations, openApi: [...forTest, ...loaded], openApiFailures: failures } };
 }
 
 // fetchOpenApiDocuments in resolveTests.ts.
-async function merge(config: any, base: any[], documents: any[] = [], load: Load) {
+async function merge(config: any, base: any[], documents: any[] = [], load: Load, failures: OpenApiFailure[]) {
   const merged = [...base];
   for (let document of documents) {
     if (!document.definition) {
@@ -69,6 +74,7 @@ async function merge(config: any, base: any[], documents: any[] = [], load: Load
         document = { ...document, definition: await load(document.descriptionPath) };
       } catch (error: any) {
         log(config, "error", `Failed to load OpenAPI definition from ${document.descriptionPath}: ${error.message}`);
+        failures.push({ name: document.name, reason: error.message });
         continue;
       }
     }

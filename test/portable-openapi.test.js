@@ -37,7 +37,9 @@ describe("portable openapi", function () {
         assert.equal(a.error, b.error, operationId);
         if (a.error) continue;
         for (const key of ["path", "method", "definition", "schemas"]) assert.deepEqual(a.value[key], b.value[key], `${operationId}.${key}`);
-        assert.equal(a.value.example.url, b.value.example.url);
+        // A path parameter with no example gets a random value.
+        assert.doesNotMatch(a.value.example.url + b.value.example.url, /[{}]/);
+        if (!a.value.path.includes("{")) assert.equal(a.value.example.url, b.value.example.url);
       }
     });
   }
@@ -81,7 +83,7 @@ describe("portable openapi", function () {
         : { text: "&n\ntype: object\nproperties:\n  next: *n\n", url: "http://x.test/v2/node.yaml" }
     );
     const node = definition.components.schemas.N;
-    assert.equal(node.properties.next.properties.next.type, "object");
+    assert.equal(node.properties.next, node);
   });
 
   it("picks the format by the URL a redirect ended at, then by the one asked for", async function () {

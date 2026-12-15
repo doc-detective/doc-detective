@@ -29,6 +29,11 @@ export const isLegacySpec = (spec: any): boolean =>
 export const LEGACY_SPEC =
   "Couldn't run the spec: it's a v2 spec, and only v3 specs run here. Write each step as `{ \"<action>\": … }`, such as `{ \"httpRequest\": { … } }`, instead of with an `action` key.";
 
+// Whether a `runOn` list limits where a test runs. An entry that sets none of
+// these is just the default context, which any host is.
+export const limitsContexts = (runOn: any): boolean =>
+  Array.isArray(runOn) && runOn.some((entry) => ["platforms", "browsers", "device", "requires", "matrix"].some((key) => entry?.[key] !== undefined));
+
 // Replace characters that are invalid in filenames on Windows (and often
 // problematic on other platforms) with `_`. Keeps dots, hyphens, and
 // alphanumerics untouched so names stay recognizable. Also rejects leading
@@ -266,14 +271,16 @@ async function log(config: any, level: string, message?: any) {
 // on or leave mutated `lastIndex` state.
 const ENV_VAR_REGEX = /\$[a-zA-Z0-9_]+(?![a-zA-Z0-9_$])/g;
 
-function replaceEnvs(stringOrObject: any): any {
+// `expanding` names the variables whose values this call is inside, so one that
+// refers to itself, directly or through others, throws instead of never ending.
+function replaceEnvs(stringOrObject: any, expanding: string[] = []): any {
   if (!stringOrObject) return stringOrObject;
   if (typeof stringOrObject === "object") {
     // Iterate through object and recursively resolve variables
     Object.keys(stringOrObject).forEach((key) => {
       if (key === "__proto__" || key === "constructor" || key === "prototype") return;
       // Resolve all variables in key value
-      stringOrObject[key] = replaceEnvs(stringOrObject[key]);
+      stringOrObject[key] = replaceEnvs(stringOrObject[key], expanding);
     });
   } else if (typeof stringOrObject === "string") {
     const matches = stringOrObject.match(ENV_VAR_REGEX);
@@ -288,6 +295,7 @@ function replaceEnvs(stringOrObject: any): any {
       let value: any = Object.hasOwn(env, name) ? env[name] : undefined;
       noteVariableReference(name);
       if (value) {
+        if (expanding.includes(name)) throw new Error(`Couldn't expand the variable \`${name}\`: its value refers back to itself.`);
         // A substituted value is masked in output (ADR 01178).
         registerEnvValue(name, value);
         // If match is the entire string instead of just being a substring, try to convert value to object
@@ -300,7 +308,7 @@ function replaceEnvs(stringOrObject: any): any {
           }
         } catch {}
         // Attempt to load additional variables in value
-        value = replaceEnvs(value);
+        value = replaceEnvs(value, [...expanding, name]);
         // Replace match with variable value
         if (typeof value === "string") {
           // Replace match with value. Supports whole- and sub-string matches.

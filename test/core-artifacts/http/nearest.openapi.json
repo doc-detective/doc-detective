@@ -1,0 +1,109 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "Servers, inherited parameters, and a schema per status",
+    "version": "0.0.1"
+  },
+  "servers": [
+    {
+      "url": "http://localhost:1"
+    }
+  ],
+  "paths": {
+    "/api/regions/{region}": {
+      "servers": [
+        {
+          "url": "http://localhost:8093"
+        }
+      ],
+      "parameters": [
+        {
+          "name": "region",
+          "in": "path",
+          "required": true,
+          "example": "emea"
+        },
+        {
+          "name": "size",
+          "in": "query",
+          "example": "small"
+        }
+      ],
+      "get": {
+        "operationId": "getRegion",
+        "parameters": [
+          {
+            "name": "size",
+            "in": "query",
+            "example": "large"
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Echoed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "neverSent"
+                  ]
+                }
+              }
+            }
+          },
+          "2XX": {
+            "description": "Echoed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "size"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "addTags",
+        "servers": [
+          {
+            "url": "http://localhost:8093"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "array"
+              },
+              "example": [
+                "a",
+                "b"
+              ]
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Echoed tags.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array"
+                },
+                "example": [
+                  "a",
+                  "b"
+                ]
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

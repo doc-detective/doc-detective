@@ -302,6 +302,156 @@ describe("runSpec (portable)", function () {
     assert.deepEqual(await run({ tests: [{ runOn, steps }, { steps }] }), [[reason, "PASS"], 1]);
     assert.deepEqual(await run({ runOn, tests: [{ steps }, { runOn: [], steps }] }), [[reason, "PASS"], 1]);
     assert.deepEqual(await run({ tests: [{ steps }] }, { runOn }), [[reason], 0]);
+    // An entry that limits nothing is the default context.
+    assert.deepEqual(await run({ tests: [{ runOn: [{}], steps }, { runOn: [{ contextId: "x" }], steps }] }), [["PASS", "PASS"], 2]);
+    for (const limit of [{ browsers: ["chrome"] }, { device: {} }, { requires: ["git"] }, { matrix: {} }])
+      assert.equal((await import("../dist/core/portable/helpers.js")).limitsContexts([{}, limit]), true, JSON.stringify(limit));
+  });
+
+  it("fails a step whose variable refers back to itself, and routes on it", async function () {
+    const host = fakeHost(() => ok({}));
+    Object.assign(host.env, { LOOP: "$LOOP", A: "x$B", B: "$A", HOST: "api.test", TWICE: "$HOST/$HOST" });
+    const steps = [
+      { httpRequest: "https://$LOOP/", onFail: [{ continue: true }] },
+      { httpRequest: "https://$A/", onFail: [{ continue: true }] },
+      { httpRequest: { url: "https://$TWICE", request: { headers: { h: "$HOST" } } } },
+    ];
+    const ends = [];
+    const report = await runSpec({ tests: [{ steps }] }, { host, onEvent: (e) => e.type === "step-end" && ends.push(e.result.result) });
+    assert.deepEqual(ends, ["FAIL", "FAIL", "PASS"]);
+    assert.equal(report.tests[0].steps[0].resultDescription, "Couldn't expand the variable `LOOP`: its value refers back to itself.");
+    assert.equal(host.requests[0].url, "https://api.test/api.test");
+  });
+
+  it("doesn't retry when a subscriber stops the run on `step-retry`", async function () {
+    const controller = new AbortController();
+    const host = fakeHost(() => ok({}, 500));
+    const spec = { tests: [{ steps: [{ httpRequest: "https://api.test/", onFail: [{ retry: { limit: 3 } }] }] }] };
+    const { tests } = await runSpec(spec, { host, signal: controller.signal, onEvent: (e) => e.type === "step-retry" && controller.abort() });
+    assert.equal(host.requests.length, 1);
+    assert.equal(tests[0].steps[0].result, "FAIL");
+    assert.equal(tests[0].steps[0].attempts, undefined);
+  });
+
+  it("stops before anything runs when the page blocks compiling code, and says why", async function () {
+    const host = fakeHost(() => ok({}));
+    const real = globalThis.Function;
+    globalThis.Function = function () {
+      throw new EvalError("blocked");
+    };
+    try {
+      await assert.rejects(runSpec({ tests: [{ steps: [{ httpRequest: "https://api.test/" }] }] }, { host }), /Content Security Policy blocks `'unsafe-eval'`/);
+    } finally {
+      globalThis.Function = real;
+    }
+    assert.equal(host.requests.length, 0);
+  });
+
+  describe("OpenAPI steps", function () {
+    // One `POST /x`, changed by `operation` and `item`, and the step that calls it.
+    const call = async ({ operation = {}, item = {}, request = {}, openApi = {}, respond = () => ok({}), load } = {}) => {
+      const { getOperation } = await import("../dist/core/portable/openapi.js");
+      const definition = { servers: [{ url: "https://global.test" }], paths: { "/x": { ...item, post: { operationId: "op", responses: { 200: { description: "OK" } }, ...operation } } } };
+      const host = { ...fakeHost(respond), openApi: { loadDescription: load ?? (async () => definition), getOperation } };
+      const steps = [{ httpRequest: { openApi: { operationId: "op", descriptionPath: "api.json", ...openApi }, ...request }, onFail: [{ continue: true }] }, { wait: 1 }];
+      const { tests } = await runSpec({ tests: [{ steps }] }, { host });
+      return { step: tests[0].steps[0], after: tests[0].steps[1], requests: host.requests };
+    };
+    const json = (schema, more = {}) => ({ description: "", content: { "application/json": { schema, ...more } } });
+
+    it("fails the step, and routes on it, when its description or operation can't be read", async function () {
+      const gone = await call({ load: async () => { throw new Error("Couldn't read https://x.test/api.json: the server returned 404."); } });
+      assert.deepEqual([gone.step.result, gone.after.result], ["FAIL", "PASS"]);
+      assert.equal(gone.step.resultDescription, "Couldn't read https://x.test/api.json: the server returned 404.");
+      const empty = await call({ operation: { responses: {} } });
+      assert.equal(empty.step.result, "FAIL");
+      assert.match(empty.step.resultDescription, /^Couldn't /);
+      assert.equal(empty.requests.length, 0);
+    });
+
+    it("says why an `openApi` entry the step needs is missing, and runs steps that don't need it", async function () {
+      const { getOperation } = await import("../dist/core/portable/openapi.js");
+      const good = { servers: [{ url: "https://api.test" }], paths: { "/x": { get: { operationId: "op", responses: { 200: { description: "" } } } } } };
+      const host = {
+        ...fakeHost(() => ok({})),
+        openApi: { getOperation, loadDescription: async (p) => { if (p === "bad.json") throw new Error("Couldn't read bad.json: blocked."); return good; } },
+      };
+      const openApi = [{ name: "bad", descriptionPath: "bad.json" }, { name: "good", descriptionPath: "good.json" }];
+      const step = (name, operationId = "op") => ({ httpRequest: { openApi: { operationId, ...(name ? { name } : {}) } }, onFail: [{ continue: true }] });
+      const [named, fine, unnamed] = (await runSpec({ openApi, tests: [{ steps: [step("bad"), step("good"), step(undefined, "nope")] }] }, { host })).tests[0].steps;
+      assert.equal(named.resultDescription, "OpenAPI integration 'bad' not found in config. Couldn't read bad.json: blocked.");
+      assert.equal(fine.result, "PASS");
+      assert.equal(unnamed.resultDescription, "OpenAPI definition not found. Couldn't read bad.json: blocked.");
+    });
+
+    it("loads no second description once the run is stopped during the first", async function () {
+      const controller = new AbortController();
+      const loads = [];
+      const host = { ...fakeHost(() => ok({})), openApi: { getOperation: () => null, loadDescription: async (p) => (loads.push(p), controller.abort(), { paths: {} }) } };
+      const openApi = [{ name: "a", descriptionPath: "a.json" }, { name: "b", descriptionPath: "b.json" }];
+      const { tests } = await runSpec({ tests: [{ openApi, steps: [{ wait: 1 }] }] }, { host, signal: controller.signal });
+      assert.deepEqual(loads, ["a.json"]);
+      assert.equal(tests[0].steps[0].result, "SKIPPED");
+    });
+
+    it("uses the nearest server, unless the step sets one", async function () {
+      const url = async (options) => (await call(options)).requests[0].url;
+      const servers = (host) => ({ servers: [{ url: `https://${host}.test` }] });
+      assert.equal(await url(), "https://global.test/x");
+      assert.equal(await url({ item: servers("path") }), "https://path.test/x");
+      assert.equal(await url({ item: servers("path"), operation: servers("op") }), "https://op.test/x");
+      assert.equal(await url({ operation: servers("op"), openApi: { server: "https://mine.test" } }), "https://mine.test/x");
+    });
+
+    it("inherits its path's parameters, and replaces one by name and place", async function () {
+      const param = (example, where = "query") => ({ name: "id", in: where, example });
+      const params = async (options) => (await call({ openApi: { useExample: "request" }, ...options })).requests[0].params;
+      assert.deepEqual(await params({ item: { parameters: [param("a")] } }), { id: "a" });
+      assert.deepEqual(await params({ item: { parameters: [param("a")] }, operation: { parameters: [param("b"), param("h", "header")] } }), { id: "b" });
+    });
+
+    it("keeps array and text example bodies as they are, and merges only objects", async function () {
+      const sent = async (example, body) =>
+        (await call({ operation: { requestBody: { content: { "application/json": { example } } } }, openApi: { useExample: "request" }, request: body === undefined ? {} : { request: { body } } })).requests[0].data;
+      assert.deepEqual(await sent([1, 2]), [1, 2]);
+      assert.deepEqual(await sent([1, 2], []), []);
+      assert.deepEqual(await sent({ a: 1, b: 1 }, { b: 2 }), { a: 1, b: 2 });
+      assert.deepEqual(await sent({ a: 1 }, [3]), [3]);
+      assert.equal(await sent("plain"), "plain");
+      const responses = { 200: json({ type: "array" }, { example: [1, 2] }) };
+      assert.equal((await call({ operation: { responses }, openApi: { useExample: "response" }, respond: () => ok([1, 2]) })).step.result, "PASS");
+    });
+
+    it("reads a `false` schema as one that allows no body", async function () {
+      const request = await call({ operation: { requestBody: json(false) }, request: { request: { body: { a: 1 } } } });
+      assert.deepEqual([request.step.result, request.requests.length], ["FAIL", 0]);
+      assert.match((await call({ operation: { responses: { 200: json(false) } } })).step.resultDescription, /didn't match the OpenAPI schema/);
+    });
+
+    it("waits for an async request schema, and sends nothing when a schema fails or can't compile", async function () {
+      const schema = { $async: true, type: "object", required: ["a"] };
+      const send = (requestSchema, body) => call({ operation: { requestBody: json(requestSchema) }, request: { request: { body } } });
+      const bad = await send(schema, { b: 1 });
+      assert.deepEqual([bad.step.result, bad.requests.length], ["FAIL", 0]);
+      assert.match(bad.step.resultDescription, /didn't match the OpenAPI schema/);
+      assert.equal((await send(schema, { a: 1 })).step.result, "PASS");
+      const broken = await send({ type: "object", minProperties: "x" }, { a: 1 });
+      assert.deepEqual([broken.step.result, broken.requests.length], ["FAIL", 0]);
+      assert.match(broken.step.resultDescription, /^Couldn't check the request body against the OpenAPI schema, so the request wasn't sent/);
+    });
+
+    it("checks a response against the schema for the status it has", async function () {
+      const needs = (key) => json({ type: "object", required: [key] });
+      const check = async (status, data, { responses = { 200: needs("a"), 201: needs("b"), "4XX": needs("c") }, openApi } = {}) =>
+        (await call({ operation: { responses }, openApi, request: { statusCodes: [200, 201, 204, 404, 500] }, respond: () => ok(data, status) })).step.result;
+      assert.equal(await check(201, { b: 1 }), "PASS");
+      assert.equal(await check(201, { a: 1 }), "FAIL");
+      assert.equal(await check(404, { c: 1 }), "PASS");
+      // Undeclared: the first schema still applies. Picked by the step: that one does.
+      assert.equal(await check(500, { b: 1 }), "FAIL");
+      assert.equal(await check(201, { a: 1 }, { openApi: { statusCode: 200 } }), "PASS");
+      assert.equal(await check(204, "", { responses: { 200: needs("a"), 204: { description: "" } } }), "PASS");
+    });
   });
 
   it("refuses a v2 spec before anything runs", async function () {
@@ -524,6 +674,8 @@ describe("runSpec (portable)", function () {
       "",
     ].join("\r\n");
     assert.deepEqual(parseDotenv(text), dotenv.parse(text));
+    for (const each of ['A="first\\"\nsecond"\nB=2', 'A="C:\\Temp\\"\nB="C:\\U\\"', "A='x\ny' # c\nB=1", 'A="x', 'A="a" b\nB=1'])
+      assert.deepEqual(parseDotenv(each), dotenv.parse(each), each);
     assert.equal(parseDotenv(text).MULTI, "first\n# inside\nsecond");
     const files = { exists: (p) => p === ".env", read: () => text };
     const host = { ...fakeHost(() => ok({})), files };

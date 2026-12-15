@@ -62,11 +62,27 @@ Chosen option: **A**.
   schema no longer stops the step. The debug log names the operation instead of printing it. The
   schema check gets a copy with `$ref`s in place of the cycles. Variables in an example are
   substituted into a copy, so a later lookup reads their current values.
+- More fixes to the shared code change what the CLI does:
+  - **Server.** A step with no `server` uses the nearest `servers` entry: the operation's, then its
+    path's, then the description's. It used to read only the description's.
+  - **Inherited parameters.** An operation uses its path's parameters, and replaces one by `name` and `in`.
+    Like any other, an inherited path parameter with no example gets a generated value.
+  - **Response schema.** A live response is checked against the schema for the status it has: the exact
+    code, its range, then `default`. A status the description doesn't declare keeps the operation's first
+    schema, so no check is lost. `response.schema` and `openApi.statusCode` still win. A declared
+    response with no schema has no check.
+  - **Example bodies.** Only two objects merge. An array or text example is used as it is, and a body
+    the step sets wins whole. A bare number or boolean example still isn't used.
+  - **Schemas.** `false` is a schema that allows no body. A `$async` request schema is awaited. A request
+    schema that doesn't compile fails the step, and no request is sent.
+  - **Load errors.** A step FAILs, with the reason, when its own `descriptionPath` doesn't load or its
+    operation can't be read. So `onFail` can route on it. It used to crash the context.
 - `runSpec` gathers each test's definitions through `openApiDefinitionsFor`
   (`src/core/portable/openapiDefinitions.ts`) the way the CLI does. That's the config integrations
   (loaded, with failures dropped), then the spec's and the test's arrays, then the config
   integrations again. A later `name` replaces an earlier one. A description that won't load is logged and
-  left out, so the step FAILs with the CLI's message. Each description loads once per run.
+  left out, so the step FAILs with the CLI's message. A browser has no log, so there the message also
+  gives the reason the description didn't load. Each description loads once per run.
 - The element's `openapi` attribute adds one config integration, named `openapi`, resolved against
   the page.
 - The widget build stubs what's Node-only, explicitly. `fs`, which the parser's file resolver
@@ -80,8 +96,8 @@ Chosen option: **A**.
   same specs both ways.
 - Good, because the runner chunk didn't grow. json-schema-faker (about 16 kB gzipped) and the ref
   parser with js-yaml (about 32 kB gzipped) are lazy chunks. They load on the first OpenAPI step.
-- Neutral, because a step's own `descriptionPath` that doesn't load throws, as in the CLI, where
-  it crashes the context. In the widget, the run stops and shows the reason.
+- Neutral, because the CLI can now call another server for an operation that names its own. That's the
+  server the description says to use. Set `server` to choose one.
 - Bad, because the parser can't be capped in a browser. Fetch follows redirects itself. There's
   no size limit, and the 60 seconds are per file.
 
@@ -94,6 +110,8 @@ Chosen option: **A**.
   spec-level, test-level, config, and missing definitions.
 - `test/widget-bundle.test.js`: the `fs` stub, and dereferencing with no global `Buffer`.
 - `test/portable-browser-bundle.test.js` also bundles `src/core/portable/openapi.ts`.
+- `test/portable-runSpec.test.js` covers the server, parameter, schema, example, and load-error rules.
+  `test/core-artifacts/http/openapi-nearest.spec.json` runs them through the CLI.
 - `test/core-artifacts/widget/widget-openapi.spec.json` drives
   `test/server/public/widget-openapi.html` in headless Chrome and Firefox.
 

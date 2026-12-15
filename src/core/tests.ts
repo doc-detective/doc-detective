@@ -6197,7 +6197,11 @@ async function runStep({
   let actionResult: any;
   // The shared pipeline (src/core/portable/pipeline.ts): substitution with
   // conditions held, then the effective step.
-  step = prepareStep(step);
+  try {
+    step = prepareStep(step);
+  } catch (error: any) {
+    return { status: "FAIL", description: error.message };
+  }
   placeCapturePaths(step, config);
   // The portable actions run through the shared registry, the same code every
   // host runs. The active host is the Node host here.

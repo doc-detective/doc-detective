@@ -274,6 +274,11 @@ async function runStepLoop(steps: any[], hooks: StepLoopHooks): Promise<{ stoppe
         break;
       }
       hooks.onRetry?.(step, stepIndex, attempts + 1, decision.limit);
+      // A subscriber can abort on that event too.
+      if (hooks.aborted?.()) {
+        decision = { action: "stop", scope: "test" };
+        break;
+      }
       attempts++;
       report = await runOnce();
     }

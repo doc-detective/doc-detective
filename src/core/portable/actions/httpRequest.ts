@@ -19,6 +19,7 @@ import {
 } from "../../routing.js";
 import type { ImplicitAssertionSpec } from "../../routing.js";
 import { maskDeep } from "../../masking.js";
+import { findResponse, responseSchema as schemaOf } from "../openapi.js";
 
 export { httpRequest };
 
@@ -36,6 +37,12 @@ async function httpRequest({
   let result: any = { status: "", description: "", outputs: {} };
   let openApiDefinition: any;
   let operation: any;
+  // Why an entry the step could have used isn't among the definitions.
+  const notLoaded = (name?: string) =>
+    (config?.integrations?.openApiFailures ?? [])
+      .filter((failure: any) => !name || failure.name === name)
+      .map((failure: any) => ` ${failure.reason}`)
+      .join("");
 
   // Identify OpenAPI definition. `step` is the effective step (ADR 01167), so
   // `openApi` is an object.
@@ -48,9 +55,15 @@ async function httpRequest({
     }
     if (step.httpRequest.openApi.descriptionPath) {
       // Load OpenAPI definition from step
-      openApiDefinition = await openApi.loadDescription(
-        step.httpRequest.openApi.descriptionPath
-      );
+      try {
+        openApiDefinition = await openApi.loadDescription(
+          step.httpRequest.openApi.descriptionPath
+        );
+      } catch (error: any) {
+        result.status = "FAIL";
+        result.description = becauseOf("Couldn't load the OpenAPI description", error);
+        return result;
+      }
     } else if (step.httpRequest.openApi.name && openApiDefinitions.length > 0) {
       // Load OpenAPI definition from config
       let integration = openApiDefinitions.find(
@@ -58,7 +71,7 @@ async function httpRequest({
       );
       if (!integration) {
         result.status = "FAIL";
-        result.description = `OpenAPI integration '${step.httpRequest.openApi.name}' not found in config.`;
+        result.description = `OpenAPI integration '${step.httpRequest.openApi.name}' not found in config.${notLoaded(step.httpRequest.openApi.name)}`;
         return result;
       }
       openApiDefinition = integration.definition;
@@ -94,20 +107,26 @@ async function httpRequest({
 
     if (!openApiDefinition) {
       result.status = "FAIL";
-      result.description = `OpenAPI definition not found.`;
+      result.description = `OpenAPI definition not found.${notLoaded(step.httpRequest.openApi.name)}`;
       return result;
     }
     // The schema's default, applied after the merge so that an integration's
     // own value wins (validate() leaves it unset; ADR 01174).
     step.httpRequest.openApi.validateAgainstSchema ??= "both";
 
-    operation = await openApi.getOperation(
-      openApiDefinition,
-      step.httpRequest.openApi.operationId,
-      step.httpRequest.openApi.statusCode,
-      step.httpRequest.openApi.exampleKey,
-      step.httpRequest.openApi.server
-    );
+    try {
+      operation = await openApi.getOperation(
+        openApiDefinition,
+        step.httpRequest.openApi.operationId,
+        step.httpRequest.openApi.statusCode,
+        step.httpRequest.openApi.exampleKey,
+        step.httpRequest.openApi.server
+      );
+    } catch (error: any) {
+      result.status = "FAIL";
+      result.description = becauseOf(`Couldn't read operation \`${step.httpRequest.openApi.operationId}\` from the OpenAPI description`, error);
+      return result;
+    }
     if (!operation) {
       result.status = "FAIL";
       result.description = `Couldn't find operation '${step.httpRequest.openApi.operationId}' in OpenAPI definition.`;
@@ -150,11 +169,7 @@ async function httpRequest({
           ...operation.example.request.headers,
           ...parseHeaders(step.httpRequest.request.headers),
         };
-      if (Object.keys(operation.example.request?.body ?? {}).length > 0)
-        step.httpRequest.request.body = {
-          ...operation.example.request.body,
-          ...(step.httpRequest?.request?.body || {}),
-        };
+      step.httpRequest.request.body = withExample(step.httpRequest.request.body, operation.example.request?.body);
     }
     // Set response info
     if (
@@ -168,11 +183,8 @@ async function httpRequest({
           ...operation.example.response.headers,
           ...(step.httpRequest.response.headers || {}),
         };
-      if (Object.keys(operation.example.response?.body ?? {}).length > 0)
-        step.httpRequest.response.body = {
-          ...operation.example.response.body,
-          ...(step.httpRequest.response.body || {}),
-        };
+      const body = withExample(step.httpRequest.response.body, operation.example.response?.body);
+      if (body !== undefined) step.httpRequest.response.body = body;
     }
     // Set status code
     if (step.httpRequest.openApi.statusCode) {
@@ -208,7 +220,13 @@ async function httpRequest({
 
   // Load environment variables
   // Have to do it again to catch any changes made to the OpenAPI config
-  step = await replaceEnvs(step);
+  try {
+    step = replaceEnvs(step);
+  } catch (error: any) {
+    result.status = "FAIL";
+    result.description = error.message;
+    return result;
+  }
 
   // Validate step payload
   const isValidStep = validate({ schemaKey: "step_v3", object: step });
@@ -279,26 +297,22 @@ async function httpRequest({
   if (
     (step.httpRequest.openApi?.validateAgainstSchema === "request" ||
       step.httpRequest.openApi?.validateAgainstSchema === "both") &&
-    operation.schemas.request
+    // `false` is a schema too: it allows no body at all.
+    operation.schemas.request !== undefined
   ) {
-    const ajv = new Ajv({
-      strictSchema: false,
-      logger: false,
-      useDefaults: true,
-      allErrors: true,
-      allowUnionTypes: true,
-      coerceTypes: false,
-    });
-    addFormats(ajv);
-    const validateFn = ajv.compile(operation.schemas.request);
-    const valid = validateFn(step.httpRequest.request.body);
+    const { valid, errors, compileError } = await checkSchema(operation.schemas.request, step.httpRequest.request.body, { useDefaults: true });
+    if (compileError) {
+      result.status = "FAIL";
+      result.description = `Couldn't check the request body against the OpenAPI schema, so the request wasn't sent: the schema isn't valid JSON Schema (${compileError}). Fix the request schema in the OpenAPI description.`;
+      return result;
+    }
     if (valid) {
       descriptions.push(`Request body matched the OpenAPI schema.`);
     } else {
       // Preserve prior behavior: execution error, FAIL, no assertion records.
       result.status = "FAIL";
       result.description = ` Request body didn't match the OpenAPI schema. ${JSON.stringify(
-        validateFn.errors,
+        errors,
         null,
         2
       )}`;
@@ -406,61 +420,32 @@ async function httpRequest({
   // operation has a response schema. The inline schema wins over OpenAPI.
   // Structurally-complex check -> compute the boolean, EXPOSE it as
   // `outputs.responseSchemaValid`, assert a trivial expression over it.
+  // A live response is checked against the schema for the status it has, unless
+  // the step picked one. A status the description doesn't declare keeps the
+  // operation's first schema, so the check isn't lost.
+  const openApiSchemaFor = (status: number) => {
+    const { statusCode, mockResponse } = step.httpRequest.openApi;
+    const declared = statusCode || mockResponse ? undefined : findResponse(operation.definition, status);
+    return declared ? withoutCycles(schemaOf(declared)) : operation.schemas.response;
+  };
   const inlineResponseSchema = step.httpRequest.response?.schema;
   const openApiResponseSchema =
     step.httpRequest.openApi?.validateAgainstSchema === "response" ||
     step.httpRequest.openApi?.validateAgainstSchema === "both"
-      ? operation?.schemas?.response
+      ? openApiSchemaFor(response.status)
       : undefined;
   const responseSchema = inlineResponseSchema ?? openApiResponseSchema;
-  if (responseSchema) {
+  if (responseSchema !== undefined) {
     const schemaName = inlineResponseSchema ? "response" : "OpenAPI";
     // A check, not a transform: useDefaults would fill a missing field before
     // `required` runs (a false PASS) and write defaults into the response.
-    const ajv = new Ajv({
-      strictSchema: false,
-      logger: false,
-      useDefaults: false,
-      allErrors: true,
-      allowUnionTypes: true,
-      coerceTypes: false,
-    });
-    // Without formats, strictSchema: false silently ignores `format`.
-    addFormats(ajv);
-    // An author-written schema can be invalid (`minimum: "x"`), which makes
-    // compile throw. Report that as a FAIL rather than crashing the step.
-    let validateFn: ReturnType<typeof ajv.compile> | undefined;
-    let compileError = "";
-    try {
-      validateFn = ajv.compile(responseSchema);
-    } catch (error: any) {
-      validateFn = undefined;
-      compileError = ajv.errors
-        ? ajv.errorsText(ajv.errors)
-        : String(error?.message ?? error);
-    }
-    // A `$async` schema returns a promise that rejects with the errors, so
-    // await it rather than reading the promise as a pass.
-    let valid = false;
-    let validationErrors: any = null;
-    if (validateFn) {
-      try {
-        const outcome = await validateFn(response.data);
-        // An async validator resolves with the data itself (maybe `0` or
-        // `false`), so resolving at all means valid.
-        valid = (validateFn as any).$async ? true : !!outcome;
-        validationErrors = validateFn.errors;
-      } catch (error: any) {
-        valid = false;
-        validationErrors = error?.errors ?? String(error?.message ?? error);
-      }
-    }
+    const { valid, errors, compileError } = await checkSchema(responseSchema, response.data, { useDefaults: false });
     result.outputs.responseSchemaValid = valid;
     specs.push({
       statement: `$$outputs.responseSchemaValid == true`,
       severity: "fail",
     });
-    if (!validateFn) {
+    if (compileError) {
       const fix = inlineResponseSchema
         ? "Fix `response.schema`."
         : "Fix the response schema in the OpenAPI description.";
@@ -472,7 +457,7 @@ async function httpRequest({
     } else {
       descriptions.push(
         `Response data didn't match the ${schemaName} schema. ${JSON.stringify(
-          validationErrors,
+          errors,
           null,
           2
         )}`
@@ -836,6 +821,53 @@ function arrayExistsInArray(expected: any, actual: any): any {
   }
   const result = { status, description };
   return { result };
+}
+
+// An error's message when it already says what couldn't happen, or `prefix` with it.
+function becauseOf(prefix: string, error: any): string {
+  const message = String(error?.message ?? error).replace(/([^.])$/, "$1.");
+  return /^Couldn't /.test(message) ? message : `${prefix}: ${message}`;
+}
+
+// The step's body, with what it leaves out filled in from an example. Only two
+// objects merge; any other body the step sets wins whole. `{}` means unset on
+// either side: it's the default of `request.body`, and of an example with no body.
+// An example that's a bare number or boolean isn't used.
+function withExample(body: any, example: any): any {
+  const unset = (value: any) => value == null || (isPlainObject(value) && !Object.keys(value).length);
+  if (unset(example) || !["object", "string"].includes(typeof example)) return body;
+  if (unset(body)) return example;
+  return isPlainObject(body) && isPlainObject(example) ? { ...example, ...body } : body;
+}
+
+/** Checks `data` against a JSON Schema. `compileError` says why an invalid schema couldn't check anything. */
+async function checkSchema(schema: any, data: any, { useDefaults }: { useDefaults: boolean }): Promise<{ valid: boolean; errors?: any; compileError?: string }> {
+  const ajv = new Ajv({
+    strictSchema: false,
+    logger: false,
+    useDefaults,
+    allErrors: true,
+    allowUnionTypes: true,
+    coerceTypes: false,
+  });
+  // Without formats, strictSchema: false silently ignores `format`.
+  addFormats(ajv);
+  // A schema can be invalid (`minimum: "x"`), which makes compile throw.
+  let validateFn: ReturnType<typeof ajv.compile>;
+  try {
+    validateFn = ajv.compile(schema);
+  } catch (error: any) {
+    return { valid: false, compileError: (ajv.errors ? ajv.errorsText(ajv.errors) : String(error?.message ?? error)) || "it doesn't compile" };
+  }
+  // A `$async` schema returns a promise that rejects with the errors, so
+  // await it rather than reading the promise as a pass. It resolves with the
+  // data itself (maybe `0` or `false`), so resolving at all means valid.
+  try {
+    const outcome = await validateFn(data);
+    return { valid: (validateFn as any).$async ? true : !!outcome, errors: validateFn.errors };
+  } catch (error: any) {
+    return { valid: false, errors: error?.errors ?? String(error?.message ?? error) };
+  }
 }
 
 // Keywords that hold a map of schemas, rather than a schema.

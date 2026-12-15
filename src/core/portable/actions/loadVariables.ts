@@ -66,27 +66,43 @@ function loadFromFiles(host: Host, file: string) {
 // expands `\n` and `\r`. A quoted value can span lines. An unquoted value ends at `#`.
 function parseDotenv(src: string): Record<string, string> {
   const obj: Record<string, string> = {};
-  const lines = src.split(/\r\n?|\n/);
-  for (let i = 0; i < lines.length; i++) {
-    const m = lines[i]!.match(/^\s*(?:export\s+)?([\w.-]+)\s*(?:=|:\s)\s*(.*)$/);
+  const text = src.replace(/\r\n?/g, "\n");
+  for (let at = 0; at < text.length; ) {
+    const newline = text.indexOf("\n", at);
+    const end = newline < 0 ? text.length : newline;
+    const m = text.slice(at, end).match(/^\s*(?:export\s+)?([\w.-]+)\s*(?:=|:\s)\s*(.*)$/);
+    const start = end - (m?.[2]!.length ?? 0);
+    at = end + 1;
     if (!m) continue;
-    let value = m[2]!.trim();
-    // A backslash-escaped quote doesn't close the value, and stays in it, unless
-    // no other quote does (`"C:\Temp\"`), as in dotenv.
-    let quoted = value.match(/^(["'`])((?:\\\1|(?!\1).)*)\1/);
-    if (!quoted && /^["'`]/.test(value)) {
-      // No closing quote on the line: the value ends where a later line has one
-      // with nothing but a comment after it. With none, the line is the value.
-      quoted = [m[2], ...lines.slice(i + 1)].join("\n").match(/^(["'`])((?:\\\1|(?!\1)[^])*)\1[^\S\n]*(?:#.*)?(?:\n|$)/);
-      if (quoted) i += quoted[2]!.split("\n").length - 1;
-    }
-    if (quoted) {
-      value = quoted[2]!;
-      if (quoted[1] === '"') value = value.replace(/\\n/g, "\n").replace(/\\r/g, "\r");
+    const quote = text[start];
+    const close = /["'`]/.test(quote ?? "") && start < end ? closingQuote(text, start) : -1;
+    let value: string;
+    if (close > 0) {
+      value = text.slice(start + 1, close);
+      if (close > end) at = text.indexOf("\n", close) < 0 ? text.length : text.indexOf("\n", close) + 1;
     } else {
-      value = value.split("#")[0]!.trim();
+      // No quotes, or text after the closing one: it's unquoted.
+      value = m[2]!.split("#")[0]!.trim();
+      if (value.length > 1 && /["'`]/.test(value[0]!) && value.endsWith(value[0]!)) value = value.slice(1, -1);
     }
+    if (quote === '"') value = value.replace(/\\n/g, "\n").replace(/\\r/g, "\r");
     obj[m[1]!] = value;
   }
   return obj;
+}
+
+// Where the quote at `start` closes, or -1. A backslash-escaped quote doesn't
+// close the value, and stays in it, unless no other quote does (`"C:\Temp\"`).
+// Only a comment can follow the closing quote on its line. As in dotenv.
+function closingQuote(text: string, start: number): number {
+  const quote = text[start];
+  const endsLine = (after: number) => /^[^\S\n]*(?:#|\n|$)/.test(text.slice(after, text.indexOf("\n", after) < 0 ? undefined : text.indexOf("\n", after)));
+  let escaped = -1;
+  for (let i = start + 1; i < text.length; i++) {
+    if (text[i] === "\\" && text[i + 1] === quote) {
+      i++;
+      if (endsLine(i + 1)) escaped = i;
+    } else if (text[i] === quote) return endsLine(i + 1) ? i : escaped;
+  }
+  return escaped;
 }

@@ -68,6 +68,37 @@ describe("loadSpec (portable)", function () {
     assert.equal(moved.spec.openApi[0].descriptionPath, "https://x.test/docs/api.yaml");
   });
 
+  it("keeps a chosen workflow's unused descriptions out of its spec, unless a step could need any of them", async function () {
+    const two = (operationId) => ({
+      ...doc([{ workflowId: "w", steps: [{ stepId: "s", operationId }] }, list]),
+      sourceDescriptions: [{ name: "catalog", url: "./catalog.json" }, { name: "orders", url: "./orders.json" }],
+    });
+    const names = async (d, workflowId) => (await loadSpec(d, { host: fakeHost(), workflowId })).spec.openApi.map((e) => e.name);
+    assert.deepEqual(await names(two("$sourceDescriptions.catalog.read"), "w"), ["catalog"]);
+    assert.deepEqual(await names(two("read"), "w"), ["catalog", "orders"]);
+    assert.deepEqual(await names(two("$sourceDescriptions.catalog.read")), ["catalog", "orders"]);
+  });
+
+  it("leaves no defaults behind in a host that runs again, and keeps what the caller set or a step exported", async function () {
+    const host = fakeHost();
+    const withDefault = (value) => doc([{ ...read, inputs: { type: "object", properties: { id: { type: "string", default: value } } } }]);
+    await runSpec(withDefault("42"), { host });
+    assert.deepEqual(host.env, {});
+    await runSpec(withDefault("43"), { host });
+    assert.deepEqual(host.requests.map((r) => r.url), ["https://api.test/users/42", "https://api.test/users/43"]);
+    host.env.id = "mine";
+    await runSpec(withDefault("44"), { host });
+    assert.deepEqual([host.env.id, host.requests[2].url], ["mine", "https://api.test/users/mine"]);
+  });
+
+  it("sends an object or array default as JSON, not text", async function () {
+    const host = fakeHost();
+    const inputs = { type: "object", properties: { filter: { default: { id: 1 } }, tags: { default: ["a"] } } };
+    const step = { stepId: "s", operationId: "listUsers", requestBody: { payload: { filter: "$inputs.filter", tags: "$inputs.tags" } } };
+    await runSpec(doc([{ workflowId: "w", inputs, steps: [step] }]), { host });
+    assert.deepEqual(host.requests[0].data, { filter: { id: 1 }, tags: ["a"] });
+  });
+
   it("translates the chosen workflow, and refuses an unknown one before anything loads", async function () {
     const { spec } = await loadSpec(doc(), { host: fakeHost(), workflowId: "list" });
     assert.deepEqual(spec.tests.map((t) => t.testId), ["list"]);
@@ -116,12 +147,11 @@ describe("loadSpec (portable)", function () {
 });
 
 describe("runSpec with an Arazzo document", function () {
-  it("runs the chosen workflow, with its input defaults in `host.env`", async function () {
+  it("runs the chosen workflow, with its input defaults", async function () {
     const host = fakeHost();
     const report = await runSpec(doc(), { host, workflowId: "read", locate: (url) => new URL(url, "https://x.test/a.yaml").href });
     assert.equal(report.result, "PASS", JSON.stringify(report));
     assert.deepEqual(report.tests.map((t) => t.testId), ["read"]);
-    assert.equal(host.env.id, "42");
     assert.equal(host.requests[0].url, "https://api.test/users/42");
     assert.deepEqual([...new Set(host.loaded)], ["https://x.test/api.yaml"]);
   });

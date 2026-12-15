@@ -1,0 +1,63 @@
+{
+  "specId": "openapi-nearest",
+  "description": "An OpenAPI step uses the nearest server, its path's parameters, the received status's schema, and array examples. The description's own server doesn't answer.",
+  "tests": [
+    {
+      "testId": "openapi-path-server-and-parameters",
+      "steps": [
+        {
+          "httpRequest": {
+            "openApi": {
+              "descriptionPath": "./nearest.openapi.json",
+              "operationId": "getRegion",
+              "useExample": "request"
+            },
+            "statusCodes": [
+              200
+            ],
+            "response": {
+              "body": {
+                "size": "large"
+              }
+            }
+          },
+          "assertions": [
+            "$$outputs.response.statusCode == 200"
+          ]
+        }
+      ]
+    },
+    {
+      "testId": "openapi-array-example",
+      "steps": [
+        {
+          "httpRequest": {
+            "openApi": {
+              "descriptionPath": "./nearest.openapi.json",
+              "operationId": "addTags",
+              "useExample": "both"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "testId": "openapi-step-server-wins",
+      "steps": [
+        {
+          "httpRequest": {
+            "openApi": {
+              "descriptionPath": "./nearest.openapi.json",
+              "operationId": "getRegion",
+              "useExample": "request",
+              "server": "http://localhost:8092"
+            },
+            "statusCodes": [
+              200
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

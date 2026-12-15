@@ -4,7 +4,7 @@
 import { replaceEnvs, redactUrlForOutput } from "./helpers.js";
 import { getHost } from "./host.js";
 
-export { getOperation, loadDescriptionFromUrl };
+export { getOperation, findResponse, loadDescriptionFromUrl };
 
 // `json-schema-faker` and `@apidevtools/json-schema-ref-parser` are heavy and
 // were previously imported at module load — and `createGenerator` even ran at
@@ -135,17 +135,21 @@ async function getOperation(
     for (const method in definition.paths[path]) {
       if (definition.paths[path][method].operationId === operationId) {
         const operation = definition.paths[path][method];
+        const item = definition.paths[path];
+        // The nearest `servers` wins: the operation's, the path's, then the description's.
+        server ||= [operation, item, definition].find((level) => level.servers?.length)?.servers[0].url;
         if (!server) {
-          if (definition.servers && definition.servers.length > 0) {
-            server = definition.servers[0].url;
-          } else {
-            throw new Error(
-              "No server URL provided and no servers defined in the OpenAPI definition."
-            );
-          }
+          throw new Error(
+            "No server URL provided and no servers defined in the OpenAPI definition."
+          );
+        }
+        // An operation inherits its path's parameters, and can replace one by name and place.
+        const parameters = new Map<string, any>();
+        for (const parameter of [...(item.parameters ?? []), ...(operation.parameters ?? [])]) {
+          parameters.set(`${parameter.in}:${parameter.name}`, parameter);
         }
         const example = await compileExample(
-          operation,
+          { ...operation, parameters: [...parameters.values()] },
           server + path,
           responseCode,
           exampleKey
@@ -175,18 +179,23 @@ function getSchemas(definition: any = {}, responseCode: string = "") {
       throw new Error("No responses defined for the operation.");
     }
   }
-  // A response with no body (a 204, say) has no content, and so no schema.
-  const content = responseFor(definition, responseCode).content;
-  if (content) schemas.response = content[Object.keys(content)[0]].schema;
+  schemas.response = responseSchema(responseFor(definition, responseCode));
 
   return schemas;
 }
 
+// A response's schema. One with no body (a 204, say) has no content, and so no schema.
+export const responseSchema = (response: any): any => Object.values<any>(response?.content ?? {})[0]?.schema;
+
 // The response a status code gets: its own, its range's (`2XX`), or `default`.
-function responseFor(operation: any, code: string | number) {
-  const responses = operation.responses ?? {};
+function findResponse(operation: any, code: string | number): any {
+  const responses = operation?.responses ?? {};
   const range = Object.keys(responses).find((key) => key.toUpperCase() === `${String(code)[0]}XX`);
-  const response = responses[code] ?? responses[range ?? "default"] ?? responses.default;
+  return responses[code] ?? responses[range ?? "default"] ?? responses.default;
+}
+
+function responseFor(operation: any, code: string | number) {
+  const response = findResponse(operation, code);
   if (!response) {
     const which = code === undefined ? "a response" : `a response for status code \`${code}\``;
     throw new TypeError(`Couldn't find ${which} in operation \`${operation.operationId}\`.`);

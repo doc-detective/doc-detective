@@ -135,12 +135,14 @@ describe("step loop parity: CLI runContext and portable runSpec (ADR 01295)", fu
     fs.writeFileSync(file, JSON.stringify(spec));
 
     calls.clear();
+    const gate = process.env.DD_FLOW_GATE;
     process.env.DD_FLOW_GATE = "off";
     let cli;
     try {
       cli = await runTests({ input: file, logLevel: "silent", autoScreenshot: false, autoRecord: false });
     } finally {
-      delete process.env.DD_FLOW_GATE;
+      if (gate === undefined) delete process.env.DD_FLOW_GATE;
+      else process.env.DD_FLOW_GATE = gate;
     }
     const cliTests = cli.specs[0].tests.map((t) => ({
       testId: t.testId,
@@ -180,6 +182,24 @@ describe("step loop parity: CLI runContext and portable runSpec (ADR 01295)", fu
     assert.match(byId.guards.steps[1][0], /^guards~s[0-9a-f]{8}$/);
   });
 
+  it("fails only the step whose variable refers back to itself, in both", async function () {
+    const spec = { tests: [{ testId: "loop", steps: [{ checkLink: `${base}/$DD_LOOP`, onFail: [{ continue: true }] }, { wait: 1 }] }] };
+    const file = path.join(tempDir, "loop.spec.json");
+    fs.writeFileSync(file, JSON.stringify(spec));
+    process.env.DD_LOOP = "$DD_LOOP";
+    let cli;
+    try {
+      cli = await runTests({ input: file, logLevel: "silent", autoScreenshot: false, autoRecord: false });
+    } finally {
+      delete process.env.DD_LOOP;
+    }
+    const portable = await runSpec(structuredClone(spec), { host: fetchHost({ DD_LOOP: "$DD_LOOP" }) });
+    for (const steps of [cli.specs[0].tests[0].contexts[0].steps, portable.tests[0].steps]) {
+      assert.deepEqual(steps.map((s) => s.result), ["FAIL", "PASS"]);
+      assert.equal(steps[0].resultDescription, "Couldn't expand the variable `DD_LOOP`: its value refers back to itself.");
+    }
+  });
+
   it("skips every test of a spec whose own `if` is false, in both, with no requests", async function () {
     const spec = {
       specId: "spec-if",
@@ -193,12 +213,14 @@ describe("step loop parity: CLI runContext and portable runSpec (ADR 01295)", fu
     fs.writeFileSync(file, JSON.stringify(spec));
 
     calls.clear();
+    const gate = process.env.DD_SPEC_GATE;
     process.env.DD_SPEC_GATE = "off";
     let cli;
     try {
       cli = await runTests({ input: file, logLevel: "silent", autoScreenshot: false, autoRecord: false });
     } finally {
-      delete process.env.DD_SPEC_GATE;
+      if (gate === undefined) delete process.env.DD_SPEC_GATE;
+      else process.env.DD_SPEC_GATE = gate;
     }
     assert.deepEqual(cli.specs[0].tests.map((t) => t.result), ["SKIPPED", "SKIPPED"]);
     assert.equal(calls.size, 0);

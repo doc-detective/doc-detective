@@ -53,10 +53,16 @@ Chosen option: **1, one loop with hooks**.
 - **`runOn`.** A portable host can't check a context either, so `runOn` fails closed too. `runSpec`
   skips a test whose effective `runOn` is set: the test's, else the spec's, else the config's, as in
   `resolveTests`. The reason is ``Skipped: `runOn` limits this test to certain contexts, which the
-  <host> host can't check.`` A test with no `runOn`, or an empty one, runs.
-- **Abort.** An abort during a retry delay ends the delay, so the next queued run can start. An
+  <host> host can't check.`` A test runs when it has no `runOn`, or when no entry sets `platforms`,
+  `browsers`, `device`, `requires`, or `matrix`: such an entry is just the default context.
+- **Abort.** An abort during a retry delay ends the delay, so the next queued run can start. One from
+  a `step-retry` subscriber stops that retry. An
   aborted run loads no more OpenAPI descriptions. Its steps report `SKIPPED`. An Arazzo document
   that can't translate without its descriptions rejects instead.
+- **Self-references.** A variable can refer back to itself, directly or through others. In every host,
+  that fails the step that uses it:
+  ``Couldn't expand the variable `LOOP`: its value refers back to itself.``
+  The step reports and routes as any FAIL does. It used to overflow the stack.
 - **Unsafe default:** `runSpec` runs `unsafe` steps only when `config.allowUnsafeSteps` is `true`,
   the CLI's own rule. The widget passes no such config, so its unsafe steps are always `SKIPPED`.
 - Events: every visit to a step emits `step-start`, including skipped steps. A retry emits
