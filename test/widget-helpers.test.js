@@ -135,7 +135,7 @@ describe("widget helpers", function () {
     const step = { httpRequest: { url: "http://x/", method: "post", request: { body: { k1: 1, k2: { k1: 2 }, "••••••": 3, keep: 4 }, headers: { "X-k1": "a" } } } };
     const secrets = [["A_KEY", "k1"], ["B_KEY", "k2"]];
     const { request } = maskSecrets(step, secrets).httpRequest;
-    assert.deepEqual(request.body, { "•••••• (2)": 1, "•••••• (3)": { "••••••": 2 }, "••••••": 3, keep: 4 });
+    assert.deepEqual(request.body, { "•••••••": 1, "••••••••": { "••••••": 2 }, "••••••": 3, keep: 4 });
     assert.deepEqual(request.headers, { "X-••••••": "a" });
     assert.deepEqual(Object.keys(step.httpRequest.request.body), ["k1", "k2", "••••••", "keep"], "the request itself is unchanged");
     assert.doesNotMatch(toCurl(step.httpRequest, secrets), /k1|k2/);
@@ -143,14 +143,11 @@ describe("widget helpers", function () {
     assert.equal(maskSecrets(step, [["A_KEY", "url"]]).httpRequest.url, "http://x/");
   });
 
-  it("never numbers a masked key back into the secret it hid", function () {
-    const body = { "••••••": 1, "•••••• (2)": 2 };
-    const shown = maskSecrets({ body }, [["API_KEY", "•••••• (2)"]]).body;
-    assert.deepEqual(Object.keys(shown), ["••••••", "•••••• (3)"]);
-    // Nor into another secret, which needn't be a key here. One the numbering always holds can't be avoided.
-    const keys = (secrets) => Object.keys(maskSecrets({ body: { alpha: 1, "••••••": 2 } }, [["A_KEY", "alpha"], ...secrets]).body);
-    assert.deepEqual(keys([["B_KEY", "•••••• (2)"]]), ["•••••• (3)", "••••••"]);
-    assert.equal(keys([["B_KEY", "("]]).length, 2);
+  it("tells masked keys apart without spelling out any secret", function () {
+    const keys = (body, ...secrets) => Object.keys(maskSecrets({ body }, secrets.map((secret) => ["A_KEY", secret])).body);
+    assert.deepEqual(keys({ "••••••": 1, alpha: 2 }, "alpha"), ["••••••", "•••••••"]);
+    // Secrets that a number, or the brackets around one, would show.
+    assert.deepEqual(keys({ alpha: 1, "••••••": 2 }, "alpha", "(", "2", "•••••• (2)"), ["•••••••", "••••••"]);
   });
 
   it("masks a report's secret values, old and new, and keeps its shape", function () {

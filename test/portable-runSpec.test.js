@@ -374,6 +374,8 @@ describe("runSpec (portable)", function () {
       const load = async () => { throw new Error(`Request to ${secretUrl} failed (${secretUrl}).`); };
       const { step } = await call({ load });
       assert.equal(step.resultDescription, "Couldn't load the OpenAPI description: Request to https://x.test/api.json failed (https://x.test/api.json).");
+      const list = await call({ load: async () => { throw new Error('Tried ["https://safe.test/a.json","https://alice:pa55@private.test/b.json?token=t0ken"].'); } });
+      assert.equal(list.step.resultDescription, 'Couldn\'t load the OpenAPI description: Tried ["https://safe.test/a.json","https://private.test/b.json"].');
       const host = { ...fakeHost(() => ok({})), openApi: { getOperation: () => null, loadDescription: load } };
       const spec = { openApi: [{ name: "bad", descriptionPath: "bad.json" }], tests: [{ steps: [{ httpRequest: { openApi: { operationId: "op", name: "bad" } } }] }] };
       assert.equal(
@@ -428,12 +430,14 @@ describe("runSpec (portable)", function () {
         (await call({ operation: { requestBody: { content: { "application/json": { example } } } }, openApi: { useExample: "request" }, request: body === undefined ? {} : { request: { body } } })).requests[0].data;
       assert.deepEqual(await sent([1, 2]), [1, 2]);
       assert.deepEqual(await sent([1, 2], []), []);
+      // An OpenAPI step has no default body, so `{}` is the step's own.
+      assert.deepEqual(await sent([1, 2], {}), {});
+      assert.deepEqual(await sent({ a: 1 }, {}), { a: 1 });
       assert.deepEqual(await sent({ a: 1, b: 1 }, { b: 2 }), { a: 1, b: 2 });
       assert.deepEqual(await sent({ a: 1 }, [3]), [3]);
       assert.equal(await sent("plain"), "plain");
       const responses = { 200: json({ type: "array" }, { example: [1, 2] }) };
       assert.equal((await call({ operation: { responses }, openApi: { useExample: "response" }, respond: () => ok([1, 2]) })).step.result, "PASS");
-      // `response.body` has no default, so `{}` there is the step's own.
       const empty = await call({ operation: { responses }, openApi: { useExample: "response" }, request: { response: { body: {} } }, respond: () => ok([1, 2]) });
       assert.deepEqual(empty.step.httpRequest.response.body, {});
     });

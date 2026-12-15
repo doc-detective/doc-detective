@@ -183,10 +183,7 @@ async function httpRequest({
           ...operation.example.response.headers,
           ...(step.httpRequest.response.headers || {}),
         };
-      // `response.body` has no default, so a `{}` is the step's own: only an object example adds to it.
-      const example = operation.example.response?.body;
-      const own = step.httpRequest.response.body;
-      const body = own !== undefined && !isPlainObject(example) ? own : withExample(own, example);
+      const body = withExample(step.httpRequest.response.body, operation.example.response?.body);
       if (body !== undefined) step.httpRequest.response.body = body;
     }
     // Set status code
@@ -827,7 +824,7 @@ function arrayExistsInArray(expected: any, actual: any): any {
 }
 
 // A host's error can quote the URL it read, with its credentials and query.
-const redactUrls = (text: string) => text.replace(/https?:\/\/\S+?(?=[)\]>"'`.,;:]*(?:\s|$))/gi, (url) => redactUrlForOutput(url));
+const redactUrls = (text: string) => text.replace(/https?:\/\/\S+?(?=[)\]>"'`.,;:]*(?:\s|$|https?:\/\/))/gi, (url) => redactUrlForOutput(url));
 
 // An error's message when it already says what couldn't happen, or `prefix` with it.
 function becauseOf(prefix: string, error: any): string {
@@ -836,13 +833,12 @@ function becauseOf(prefix: string, error: any): string {
 }
 
 // The step's body, with what it leaves out filled in from an example. Only two
-// objects merge; any other body the step sets wins whole. `{}` means unset on
-// either side: it's the default of `request.body`, and of an example with no body.
-// An example that's a bare number or boolean isn't used.
+// objects merge; any other body the step sets wins whole. An OpenAPI step has no
+// default body, so a `{}` is its own. An example of `{}` means there isn't one,
+// and one that's a bare number or boolean isn't used.
 function withExample(body: any, example: any): any {
-  const unset = (value: any) => value == null || (isPlainObject(value) && !Object.keys(value).length);
-  if (unset(example) || !["object", "string"].includes(typeof example)) return body;
-  if (unset(body)) return example;
+  if (!["object", "string"].includes(typeof example) || !example || (isPlainObject(example) && !Object.keys(example).length)) return body;
+  if (body == null) return example;
   return isPlainObject(body) && isPlainObject(example) ? { ...example, ...body } : body;
 }
 

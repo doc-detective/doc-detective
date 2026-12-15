@@ -138,7 +138,7 @@ transport needs neither, and it covers the common case: a docs site documenting 
   variable names look secret, and shows the rest, such as `$ORDER_ID`. It masks them in the rows, in
   **Copy as curl**, and in the report `run()` returns. ADR 01178 does the same for the CLI's JS API. The mask covers every value a secret name held during the run, so one that a later export
   replaced stays hidden. When a step exports a value that an earlier row shows, that row is masked again.
-  The mask covers data keys too, and two keys that mask alike get numbers.
+  The mask covers data keys too, and two keys that mask alike get masks of different lengths.
   Masking is for display. A step sends the real value wherever the spec puts it, a URL included.
 
 ### The page must allow `'unsafe-eval'`
@@ -146,7 +146,8 @@ transport needs neither, and it covers the common case: a docs site documenting 
 Every check compiles code. Assertions and conditions, including
 the status check each `httpRequest` makes, are expressions that `new Function` evaluates. Ajv compiles the
 OpenAPI schemas, which are known only at run time. So precompiling the spec validators doesn't remove the
-need. On a page whose Content Security Policy blocks it, the run stops before any request:
+need. On a page whose Content Security Policy blocks it, the run stops before any step. The widget may
+already have loaded the test and its OpenAPI descriptions:
 
 ```
 Couldn't run the spec: this page's Content Security Policy blocks `'unsafe-eval'`, which the checks need. Add `'unsafe-eval'` to the policy's `script-src`.
