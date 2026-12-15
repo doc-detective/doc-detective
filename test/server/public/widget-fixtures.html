@@ -189,6 +189,25 @@
       </script>
     </doc-detective-run>
 
+    <h2>A value a later step shows is secret</h2>
+    <doc-detective-run id="w-late-secret">
+      <script type="application/json">
+        {
+          "tests": [
+            {
+              "steps": [
+                { "httpRequest": { "url": "http://localhost:8093/api/first", "request": { "parameters": { "v": "shared-value-9" } } } },
+                {
+                  "httpRequest": { "url": "http://localhost:8093/api/second", "request": { "parameters": { "v": "shared-value-9" } } },
+                  "variables": { "API_TOKEN": "$$response.body.v" }
+                }
+              ]
+            }
+          ]
+        }
+      </script>
+    </doc-detective-run>
+
     <h2>A v2 spec</h2>
     <doc-detective-run id="w-legacy">
       <script type="application/json">

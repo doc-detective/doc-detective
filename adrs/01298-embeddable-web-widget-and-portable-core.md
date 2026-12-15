@@ -137,8 +137,23 @@ transport needs neither, and it covers the common case: a docs site documenting 
 - **Secret masking.** Values typed into the inputs stay in memory. The widget masks the ones whose
   variable names look secret, and shows the rest, such as `$ORDER_ID`. It masks them in the rows, in
   **Copy as curl**, and in the report `run()` returns. ADR 01178 does the same for the CLI's JS API. The mask covers every value a secret name held during the run, so one that a later export
-  replaced stays hidden. It covers data keys too, and two keys that mask alike get numbers.
+  replaced stays hidden. When a step exports a value that an earlier row shows, that row is masked again.
+  The mask covers data keys too, and two keys that mask alike get numbers.
   Masking is for display. A step sends the real value wherever the spec puts it, a URL included.
+
+### The page must allow `'unsafe-eval'`
+
+Every check compiles code. Assertions and conditions, including
+the status check each `httpRequest` makes, are expressions that `new Function` evaluates. Ajv compiles the
+OpenAPI schemas, which are known only at run time. So precompiling the spec validators doesn't remove the
+need. On a page whose Content Security Policy blocks it, the run stops before any request:
+
+```
+Couldn't run the spec: this page's Content Security Policy blocks `'unsafe-eval'`, which the checks need. Add `'unsafe-eval'` to the policy's `script-src`.
+```
+
+Removing the requirement takes an interpreter for both the expressions and the schemas. That's a separate
+decision.
 
 ### The runner chunk loads lazily
 

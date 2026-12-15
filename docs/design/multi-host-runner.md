@@ -105,9 +105,11 @@ The core stays portable only if something checks it automatically:
 - **Build gate:** CI bundles the core with `esbuild --platform=browser` and fails if any Node
   built-in gets pulled in.
 - **Package `exports` conditions** (`"node"`, `"browser"`) pick the host at build time.
-- **Ajv:** the browser build ships **precompiled standalone validators**. Ajv's runtime compiler
-  uses `new Function`, which an extension's Content Security Policy forbids, and it also inflates
-  the bundle.
+- **Ajv:** the browser build ships **precompiled standalone validators** for the Doc Detective schemas,
+  which keeps the bundle smaller. It isn't free of `new Function`, though. The expression evaluator uses it for
+  every assertion and condition, and Ajv's runtime compiler uses it for OpenAPI schemas. So the widget
+  needs a page that allows `'unsafe-eval'`, and an extension, whose policy forbids it, needs an
+  interpreter for both first.
 
 ## 4. Capability matrix
 

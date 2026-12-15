@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import axios from "axios";
-import { createBrowserHost } from "../dist/widget/browserHost.js";
+import { createBrowserHost, serializeParams } from "../dist/widget/browserHost.js";
 
 // A fetch double: records each call and answers with `respond(url, init)`.
 function fakeFetch(respond = () => new Response("{}", { status: 200 })) {
@@ -27,6 +27,9 @@ describe("widget browser host", function () {
       await createBrowserHost({ fetch }).http({ url, params });
       assert.equal(calls[0].url, axios.getUri({ url, params }));
     }
+    // Suffixes on a parameter's own name, and arrays inside other values.
+    for (const odd of [{ "t[]": ["a", "b"] }, { "f{}": { id: 1 } }, { "t[]": [[1, 2], 3] }, { "t[]": { x: 1 } }, { a: { "b[]": [1, 2], "c{}": { d: 1 } } }, { a: [[1], [2]] }, { "d{}": new Date(0) }, { "t[]": "x" }])
+      assert.equal("http://x/?" + serializeParams(odd), axios.getUri({ url: "http://x/", params: odd }), JSON.stringify(odd));
   });
 
   it("defaults to GET and omits credentials", async function () {

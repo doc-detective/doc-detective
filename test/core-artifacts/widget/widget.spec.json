@@ -53,7 +53,7 @@
           "description": "Every embed is idle, except the v2 spec, which is refused.",
           "runBrowserScript": {
             "script": "return [...document.querySelectorAll('doc-detective-run')].map((e) => e.getAttribute('status')).join(',')",
-            "output": "/^idle(,idle){7},error$/"
+            "output": "/^idle(,idle){8},error$/"
           }
         },
         {
@@ -517,6 +517,71 @@
           "runBrowserScript": {
             "script": "window.fetch = () => new Promise(() => {}); const el = document.querySelector('#w-secrets'); el.run(); return new Promise((done) => setTimeout(done, 500)).then(() => `${el.getAttribute('status')} ${el.shadowRoot.querySelectorAll('.dd-result, pre').length}`)",
             "output": "/^running 0$/"
+          }
+        }
+      ]
+    },
+    {
+      "testId": "widget-late-secret",
+      "description": "A value an earlier step showed is masked there too, once a later step exports it under a secret name.",
+      "steps": [
+        {
+          "goTo": "http://localhost:8092/widget-fixtures.html"
+        },
+        {
+          "find": {
+            "selector": "#w-late-secret[status=\"idle\"]",
+            "timeout": 15000
+          }
+        },
+        {
+          "click": {
+            "selector": ">>>#w-late-secret button.dd-run"
+          }
+        },
+        {
+          "find": {
+            "selector": "#w-late-secret[status=\"PASS\"]",
+            "timeout": 30000
+          }
+        },
+        {
+          "description": "No row shows the value, and the first row has the mask.",
+          "runBrowserScript": {
+            "script": "const rows = [...document.querySelector('#w-late-secret').shadowRoot.querySelectorAll('.dd-step')].map((r) => r.textContent); return [rows.some((t) => t.includes('shared-value-9')), rows[0].includes('••••••')].join(',')",
+            "output": "/^false,true$/"
+          }
+        }
+      ]
+    },
+    {
+      "testId": "widget-csp",
+      "description": "On a page whose policy blocks `unsafe-eval`, the run stops with an error that names the fix, and sends nothing.",
+      "steps": [
+        {
+          "goTo": "http://localhost:8092/widget-csp.html"
+        },
+        {
+          "find": {
+            "selector": "#w-csp[status=\"idle\"]",
+            "timeout": 15000
+          }
+        },
+        {
+          "click": {
+            "selector": ">>>#w-csp button.dd-run"
+          }
+        },
+        {
+          "find": {
+            "selector": "#w-csp[status=\"error\"]",
+            "timeout": 30000
+          }
+        },
+        {
+          "runBrowserScript": {
+            "script": "return document.querySelector('#w-csp').shadowRoot.querySelector('.dd-status').textContent + ' Sent ' + performance.getEntriesByType('resource').filter((e) => e.name.includes(':8093')).length",
+            "output": "/^Couldn't run the spec: this page's Content Security Policy blocks `'unsafe-eval'`.* Sent 0$/"
           }
         }
       ]

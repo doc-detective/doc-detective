@@ -3,6 +3,7 @@
 // import() on the first run, so this entry stays small.
 import { collectVariables, isSecretName, isYamlSource, maskReport, maskSecrets, noteSecrets, operationMethod, toCurl, writeSteps, type Secrets } from "./helpers.js";
 import type { Host, SpecReport, RunEvent, StepResult } from "../core/portable/index.js";
+import { defaultText } from "../core/portable/arazzo.js";
 import { isLegacySpec, LEGACY_SPEC, redactUrlForOutput } from "../core/portable/helpers.js";
 
 // A status line for an error: its own message when that already says what
@@ -72,6 +73,9 @@ export class DocDetectiveRun extends Base {
   // step can replace one that an earlier request sent.
   #runEnv: Record<string, string | undefined> = {};
   #runSecrets: Secrets = [];
+  // Each row's latest result in this run, to draw again when a later step
+  // shows that a value in it is secret.
+  #results = new Map<HTMLLIElement, [step: any, result: StepResult]>();
 
   connectedCallback() {
     if (this.#root) return;
@@ -146,7 +150,7 @@ export class DocDetectiveRun extends Base {
     this.#inputs = fields.map(({ name, description, default: value }) => {
       const secret = isSecretName(name);
       const input = el("input", { className: "dd-input", name, type: secret ? "password" : "text", autocomplete: "off", spellcheck: false });
-      if (value !== undefined) input.value = String(value);
+      if (value !== undefined) input.value = defaultText(value);
       const label = el("label", {}, name, input);
       if (description) {
         const hint = el("span", { className: "dd-hint", id: `dd-hint-${name}`, textContent: description });
@@ -186,9 +190,10 @@ export class DocDetectiveRun extends Base {
 
   #fillRow(row: HTMLLIElement, step: any, result?: StepResult) {
     const action = actionOf(step);
-    // A result keeps the secrets the run had held when it arrived. A row that
+    if (result) this.#results.set(row, [step, result]);
+    // A result uses its run's list, which grows as the run goes. A row that
     // hasn't run reads the form, which can still change.
-    const held: Secrets | undefined = result && [...this.#runSecrets];
+    const held: Secrets | undefined = result && this.#runSecrets;
     const shown = maskSecrets(result ?? step, held ?? this.#formSecrets());
     const head = el("div", { className: "dd-head" }, el("span", { className: "dd-action", textContent: action }));
     if (action === "httpRequest") {
@@ -350,6 +355,7 @@ export class DocDetectiveRun extends Base {
     this.#status.classList.remove("dd-error");
     this.#runEnv = env;
     this.#runSecrets = noteSecrets([], env);
+    this.#results.clear();
     // Back to the steps as written, so no row shows the last run's result.
     this.#rows.forEach((rows, t) =>
       rows.forEach((row, s) => {
@@ -371,7 +377,9 @@ export class DocDetectiveRun extends Base {
 
   #onEvent(event: RunEvent) {
     // Before a step exports over a name its request used, and after.
+    const known = this.#runSecrets.length;
     noteSecrets(this.#runSecrets, this.#runEnv);
+    if (this.#runSecrets.length > known) for (const [row, [step, result]] of this.#results) this.#fillRow(row, step, result);
     if (event.type === "step-start" || event.type === "step-retry") {
       const row = this.#rows[event.testIndex]?.[event.stepIndex];
       if (!row) return;

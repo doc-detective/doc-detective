@@ -65,6 +65,27 @@ describe("widget helpers", function () {
       assert.deepEqual(collectVariables({ tests: [{ steps: onto }] }), []);
     });
 
+    it("keeps a name whose setter is sure to be skipped on a page", function () {
+      const set = (more, test = {}) => ({ tests: [{ steps: [{ wait: 1, variables: { ID: "x" }, ...more }], ...test }, { steps: [{ httpRequest: "http://x/$ID" }] }] });
+      assert.deepEqual(collectVariables(set({})), []);
+      assert.deepEqual(collectVariables(set({ unsafe: true })), ["ID"]);
+      assert.deepEqual(collectVariables(set({ wait: undefined, runShell: "x" })), ["ID"]);
+      assert.deepEqual(collectVariables(set({}, { runOn: [{ platforms: ["mac"] }] })), ["ID"]);
+      assert.deepEqual(collectVariables(set({}, { runOn: [{}] })), []);
+    });
+
+    it("includes names in the `openApi` entries a step uses", function () {
+      const openApi = [
+        { name: "a", descriptionPath: "$UNUSED/a.json", server: "https://$API_HOST", headers: { Authorization: "$API_KEY" } },
+        { name: "b", descriptionPath: "b.json", server: "https://$OTHER" },
+      ];
+      const spec = (op, test = {}) => ({ openApi, tests: [{ steps: [{ httpRequest: { openApi: op } }], ...test }] });
+      assert.deepEqual(collectVariables(spec({ name: "a", operationId: "x" })), ["API_HOST", "API_KEY"]);
+      assert.deepEqual(collectVariables(spec({ operationId: "x" })), ["API_HOST", "API_KEY", "OTHER"]);
+      assert.deepEqual(collectVariables(spec({ name: "a", operationId: "x" }, { openApi: [{ name: "a", server: "$MINE" }] })), ["MINE"]);
+      assert.deepEqual(collectVariables({ openApi, tests: [{ steps: [{ httpRequest: "http://x" }] }] }), []);
+    });
+
     it("returns nothing for a spec without tests", function () {
       assert.deepEqual(collectVariables({}), []);
     });
@@ -120,6 +141,12 @@ describe("widget helpers", function () {
     assert.doesNotMatch(toCurl(step.httpRequest, secrets), /k1|k2/);
     // The step's own structure stays, whatever the secret says.
     assert.equal(maskSecrets(step, [["A_KEY", "url"]]).httpRequest.url, "http://x/");
+  });
+
+  it("never numbers a masked key back into the secret it hid", function () {
+    const body = { "••••••": 1, "•••••• (2)": 2 };
+    const shown = maskSecrets({ body }, [["API_KEY", "•••••• (2)"]]).body;
+    assert.deepEqual(Object.keys(shown), ["••••••", "•••••• (3)"]);
   });
 
   it("masks a report's secret values, old and new, and keeps its shape", function () {

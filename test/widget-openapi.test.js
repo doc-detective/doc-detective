@@ -176,7 +176,10 @@ describe("OpenAPI specs: CLI and browser host give the same step results", funct
       const report = await runSpec(spec, { host, config });
       const fromBrowser = report.tests.map((test) => test.steps.map((s) => [s.result, s.resultDescription]));
 
-      assert.deepEqual(fromBrowser, fromCli);
+      // The CLI logs why a description is missing. A page has no log, so its step says it.
+      const why = " Couldn't read http://fixtures.test/missing.openapi.json: the server returned 404.";
+      assert.equal(fromBrowser.flat().filter(([, text]) => text.endsWith(why)).length, name === "levels.spec.json" ? 2 : 0);
+      assert.deepEqual(fromBrowser.map((steps) => steps.map(([result, text]) => [result, text.replace(why, "")])), fromCli);
       const results = fromCli.map((steps) => steps.map(([result]) => result));
       // Both hosts could be wrong the same way, so each case has an outcome of its own.
       assert.deepEqual(results, expected ?? results.map((steps) => steps.map(() => "PASS")));

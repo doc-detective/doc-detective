@@ -214,10 +214,10 @@
           }
         },
         {
-          "description": "The step says no definition was found.",
+          "description": "The step says no definition was found, and why.",
           "runBrowserScript": {
             "script": "return document.querySelector('#w-unreachable').shadowRoot.querySelector('.dd-step .dd-desc').textContent",
-            "output": "/^OpenAPI definition not found\\.$/"
+            "output": "/^OpenAPI definition not found\\. Couldn't read /"
           }
         }
       ]

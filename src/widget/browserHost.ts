@@ -12,24 +12,26 @@ const encode = (value: string) =>
 const isPlainObject = (value: any) => value !== null && typeof value === "object" && !(value instanceof Date) && !Array.isArray(value);
 
 /**
- * `params` as axios's default serializer writes them: arrays of plain values as
- * `key[]=a&key[]=b`, other arrays and objects as bracketed paths (`a[b]`,
- * `a[0][b]`), dates as ISO strings, and null or undefined left out.
+ * `params` as axios's default serializer writes them: an array of plain values
+ * as `key[]=a&key[]=b`, anything nested as a bracketed path (`a[b]`, `a[0][b]`),
+ * dates as ISO strings, and null or undefined left out. A parameter named `x[]`
+ * is an array already, so it gets no second suffix, and one named `x{}` is JSON.
  */
 export function serializeParams(params: Record<string, any>): string {
   const pairs: string[] = [];
+  const bare = (key: string) => (key.endsWith("[]") ? key.slice(0, -2) : key);
   const visit = (key: string, value: any) => {
     if (value === null || value === undefined) return;
-    if (Array.isArray(value)) {
-      const flat = value.every((item) => !isPlainObject(item) && !Array.isArray(item));
-      value.forEach((item, i) => visit(flat ? `${key}[]` : `${key}[${i}]`, item));
-    } else if (isPlainObject(value)) {
-      for (const [sub, item] of Object.entries(value)) visit(`${key}[${sub}]`, item);
-    } else {
-      pairs.push(`${encodeURIComponent(key)}=${encode(value instanceof Date ? value.toISOString() : String(value))}`);
-    }
+    if (Array.isArray(value)) value.forEach((item, i) => visit(`${key}[${i}]`, item));
+    else if (isPlainObject(value)) for (const [sub, item] of Object.entries(value)) visit(`${key}[${bare(sub)}]`, item);
+    else pairs.push(`${encodeURIComponent(key)}=${encode(value instanceof Date ? value.toISOString() : String(value))}`);
   };
-  for (const [key, value] of Object.entries(params)) visit(key, value);
+  for (const [key, value] of Object.entries(params)) {
+    if (value && typeof value === "object" && key.endsWith("{}")) visit(key, JSON.stringify(value));
+    else if (Array.isArray(value) && (key.endsWith("[]") || value.every((item) => !isPlainObject(item) && !Array.isArray(item)))) {
+      for (const item of value) visit(`${bare(key)}[]`, isPlainObject(item) || Array.isArray(item) ? String(item) : item);
+    } else visit(value && typeof value === "object" ? bare(key) : key, value);
+  }
   return pairs.join("&");
 }
 

@@ -1,6 +1,6 @@
 // Pure helpers for the <doc-detective-run> element: no DOM, so they unit-test in Node.
 import { withParams } from "./browserHost.js";
-import { parseHeaders } from "../core/portable/helpers.js";
+import { limitsContexts, parseHeaders } from "../core/portable/helpers.js";
 import { isWholeVariable } from "../common/src/normalize/helpers.js";
 
 // A `$VAR` reference, as the runner substitutes it, but not a `$$meta.value`.
@@ -12,10 +12,22 @@ function strings(value: any, out: string[] = []): string[] {
   return out;
 }
 
+// What an OpenAPI step takes from the spec's and the test's `openApi` entries,
+// such as a `server` or `headers`: the runner merges an entry into the step.
+function openApiFields(spec: any, test: any, step: any): any[] {
+  const op = step?.httpRequest?.openApi;
+  if (!op || op.descriptionPath) return [];
+  const byName = new Map([...(spec?.openApi ?? []), ...(test?.openApi ?? [])].map((entry) => [entry?.name, entry]));
+  return [...byName.values()]
+    .filter((entry) => entry && (!op.name || entry.name === op.name))
+    .map(({ descriptionPath: _path, definition: _definition, ...fields }) => fields);
+}
+
 /**
  * The variables a reader must supply: each `$VAR` the spec's string values
  * reference, in order, minus the names an earlier step's `variables` sets.
- * A step behind a test or step `if` may not run, so what it sets still counts.
+ * What a step sets still counts when the step may not run here: behind a test or
+ * step `if`, in a test `runOn` limits, `unsafe`, or an action a page can't do.
  * So does what a step sets when an earlier step's `goToStep` can jump over it.
  */
 export function collectVariables(spec: any): string[] {
@@ -35,10 +47,14 @@ export function collectVariables(spec: any): string[] {
     );
     for (const [index, step] of steps.entries()) {
       const jumpedOver = jumps.some(({ from, to }) => from < index && index < to);
-      for (const text of strings(step)) {
+      for (const text of strings([step, openApiFields(spec, test, step)])) {
         for (const [, name] of text.matchAll(VARIABLE)) if (!set.has(name)) found.add(name);
       }
-      if (test?.if === undefined && step?.if === undefined && !jumpedOver) for (const name of Object.keys(step?.variables ?? {})) set.add(name);
+      const runs =
+        test?.if === undefined && step?.if === undefined && !step?.unsafe && !jumpedOver &&
+        !limitsContexts(test?.runOn ?? spec?.runOn) &&
+        ["httpRequest", "checkLink", "wait", "loadVariables"].some((action) => step?.[action] !== undefined);
+      if (runs) for (const name of Object.keys(step?.variables ?? {})) set.add(name);
     }
   }
   return [...found];
@@ -113,7 +129,7 @@ function replaceDeep(value: any, pairs: Array<[string, string]>): any {
       const shown = inData ? replace(key) : key;
       let name = shown;
       // Two keys can read the same once replaced; number the later ones.
-      for (let n = 2; name !== key && (out.has(name) || Object.hasOwn(item, name)); n++) name = `${shown} (${n})`;
+      for (let n = 2; shown !== key && (out.has(name) || Object.hasOwn(item, name)); n++) name = `${shown} (${n})`;
       out.set(name, walk(entry, inData || DATA_FIELDS.has(key)));
     }
     return Object.fromEntries(out);
