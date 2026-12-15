@@ -112,8 +112,10 @@ After this merged, 11 review runs on PR #1240 passed without posting a review. F
 
 * **Tool names.** The action starts its own `github` MCP server, v0.17.1, and a `github` entry in the
   workflow doesn't replace it. The workflow now uses that release's tool names.
+* **No pending review.** That release looks up the bot's oldest review on a PR, so its pending-review
+  tools fail from the second review on. Each finding now posts as its own inline comment. One
+  submitted review carries the summary. Only reviews with a body count as rounds.
 * **A check that it posted.** Each job fails if Claude ran but submitted no review during that run.
-* **One workflow.** `security-review` is now a job that runs before `review`. Both post as
-  `claude[bot]`, and GitHub allows one pending review per user on a PR. The review can approve, so it
-  also has to see the security findings first. Security reviews don't count toward the round cap.
+* **One workflow.** `security-review` is now a job that runs before `review`. The review can
+  approve, so it has to see the security findings first. If the security pass fails, it can't approve. Security reviews don't count toward the round cap.
 * **Foreground subagents.** One run ended while its finders were still working in the background.

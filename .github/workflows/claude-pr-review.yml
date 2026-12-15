@@ -80,19 +80,16 @@ jobs:
             attacker controls it to where it's used, and drop it if any step is uncertain.
 
             Post a GitHub Pull Request Review:
-            1. mcp__github__create_pending_pull_request_review. If it says a pending review already
-               exists, call mcp__github__delete_pending_pull_request_review, then try again.
-            2. mcp__github__add_comment_to_pending_review, one per finding, on a line in the diff
-               (subjectType LINE),
-               starting with **Security**, then: the attack in one sentence, the input's path
-               with file:line, and the fix.
-            3. mcp__github__submit_pending_pull_request_review with event = COMMENT.
+            1. mcp__github_inline_comment__create_inline_comment with confirmed = true, one per
+               finding, on a line in the diff, starting with **Security**, then: the attack in one
+               sentence, the input's path with file:line, and the fix.
+            2. mcp__github__create_and_submit_pull_request_review with event = COMMENT, once, always.
                The body opens with the count ("1 Security finding", or "No security findings").
             Never approve or request changes; findings gate the merge as unresolved threads.
           claude_args: |
             --model claude-opus-5-5
             --max-turns 60
-            --allowedTools "Bash(git diff:*),Bash(git log:*),Bash(git blame:*),Read,Glob,Grep,mcp__github__get_pull_request,mcp__github__get_pull_request_diff,mcp__github__get_pull_request_review_comments,mcp__github__create_pending_pull_request_review,mcp__github__add_comment_to_pending_review,mcp__github__submit_pending_pull_request_review,mcp__github__delete_pending_pull_request_review"
+            --allowedTools "Bash(git diff:*),Bash(git log:*),Bash(git blame:*),Read,Glob,Grep,mcp__github__get_pull_request,mcp__github__get_pull_request_diff,mcp__github__get_pull_request_review_comments,mcp__github_inline_comment__create_inline_comment,mcp__github__create_and_submit_pull_request_review"
 
       # A review that can't post looks like a clean one: after the stack merged,
       # 11 runs passed without posting (ADR 01291). The action sets
@@ -110,9 +107,9 @@ jobs:
         run: node "$RUNNER_TEMP/review-context.cjs" posted "$REPO" "$PR" "$HEAD" "$SINCE" security
 
   review:
-    # After the security pass, for two reasons. Both post as claude[bot], and
-    # GitHub allows one pending review per user on a PR. And this review can
-    # approve, so it has to see the security findings first.
+    # After the security pass, because this review can approve, so it has to see
+    # the security findings first. It runs even if that pass failed, but then it
+    # can't approve.
     needs: security-review
     if: ${{ !cancelled() && !github.event.pull_request.draft }}
     runs-on: ubuntu-latest
@@ -134,6 +131,7 @@ jobs:
         id: ctx
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          SECURITY_RESULT: ${{ needs.security-review.result }}
         run: |
           cp scripts/review-context.cjs "$RUNNER_TEMP/"
           node scripts/review-context.cjs "${{ github.repository }}" "${{ github.event.pull_request.number }}" "${{ runner.temp }}/prior-findings.md"
@@ -241,12 +239,12 @@ jobs:
             verifier, it must confirm). Drop findings that are style-only, cleanup-only, or only
             diagnostic. On light, apply the same test to your own findings before posting.
 
-            You MUST submit a proper GitHub Pull Request Review, with every finding as an inline
-            comment so it becomes a thread the author must resolve. Flow:
+            You MUST post every finding as an inline comment, so it becomes a thread the author must
+            resolve, and then submit one GitHub Pull Request Review as the summary. Flow:
             1. mcp__github__get_pull_request_diff — load exact changed lines before commenting.
-            2. mcp__github__create_pending_pull_request_review — start a pending review. If it says one already exists, call mcp__github__delete_pending_pull_request_review, then try again.
-            3. mcp__github__add_comment_to_pending_review — one call per finding, on a line present in the diff (subjectType LINE), starting with its tag (**Important**, **Nit**, or **Pre-existing**).
-            4. mcp__github__submit_pending_pull_request_review — submit with the event the approval rule below picks.
+            2. mcp__github_inline_comment__create_inline_comment with confirmed = true — one call per finding, on a line present in the diff, starting with its tag (**Important**, **Nit**, or **Pre-existing**).
+            3. mcp__github__create_and_submit_pull_request_review — once, always, even with nothing to fix. The body is your summary, and the event is the one the approval rule below picks.
+            Only you post. Tell the subagents to return their findings and post nothing.
 
             Approval (ADR 01292). APPROVE ALLOWED: ${{ steps.ctx.outputs.approve_allowed }}
             OPEN FINDINGS: ${{ steps.ctx.outputs.open_findings }}
@@ -268,12 +266,12 @@ jobs:
             the review or its comments, so Promptless doesn't push again for findings it doesn't need to fix.
             The round cap overrides this: from round 4, never tag `@Promptless`; a person takes over.
 
-            Prefer the pending-review flow over create_issue_comment / inline_comment tools — we want a single cohesive review on the PR, not scattered comments.
+            Use only those tools to post. Don't repeat the findings in an issue comment.
           claude_args: |
             --model ${{ steps.ctx.outputs.model }}
             --max-turns 100
             --mcp-config /tmp/mcp-config.json
-            --allowedTools "Task,Agent,Bash(git diff:*),Bash(git log:*),Bash(git blame:*),Read,Glob,Grep,mcp__github__get_pull_request,mcp__github__get_pull_request_diff,mcp__github__get_pull_request_review_comments,mcp__github__get_issue,mcp__github__create_pending_pull_request_review,mcp__github__add_comment_to_pending_review,mcp__github__submit_pending_pull_request_review,mcp__github__delete_pending_pull_request_review,mcp__context7__resolve-library-id,mcp__context7__query-docs"
+            --allowedTools "Task,Agent,Bash(git diff:*),Bash(git log:*),Bash(git blame:*),Read,Glob,Grep,mcp__github__get_pull_request,mcp__github__get_pull_request_diff,mcp__github__get_pull_request_review_comments,mcp__github__get_issue,mcp__github_inline_comment__create_inline_comment,mcp__github__create_and_submit_pull_request_review,mcp__context7__resolve-library-id,mcp__context7__query-docs"
 
       # ADR 01292: the prompt lets the bot approve only when the context step
       # allowed it, but PR text can steer a model, so the prompt isn't a trust

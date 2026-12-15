@@ -22,10 +22,11 @@ const BOT = "claude[bot]";
 // findings" or "2 Security findings".
 const isSecurityReview = (r) => /^\W*(no|\d+) security finding/i.test(r.body ?? "");
 
-// A review counts as a round once submitted. PENDING is the action's own
-// in-flight draft; DISMISSED was withdrawn.
+// A review counts as a round once submitted. PENDING is a draft; DISMISSED was
+// withdrawn. GitHub wraps each inline comment in a review with no body, and
+// only the summary has one.
 const submittedBy = (reviews, bot) =>
-  reviews.filter((r) => r.user?.login === bot && r.state !== "PENDING" && r.state !== "DISMISSED" && !isSecurityReview(r));
+  reviews.filter((r) => r.user?.login === bot && r.state !== "PENDING" && r.state !== "DISMISSED" && r.body && !isSecurityReview(r));
 
 function reviewRound(reviews, bot) {
   const mine = submittedBy(reviews, bot);
@@ -86,6 +87,7 @@ const wasPosted = (reviews, { head, since, kind }) =>
     (r) =>
       r.user?.login === BOT &&
       r.state !== "PENDING" &&
+      Boolean(r.body) &&
       r.commit_id === head &&
       Date.parse(r.submitted_at) >= Date.parse(since) &&
       isSecurityReview(r) === (kind === "security")
@@ -95,8 +97,9 @@ const wasPosted = (reviews, { head, since, kind }) =>
 // (Promptless, an app-opened agent PR) or an outside contributor needs a person.
 // This asks for the author's permission, not `author_association`, which reads
 // CONTRIBUTOR to a workflow token when the author's org membership is private.
-const canApprove = (pr, permission) =>
-  Boolean(pr?.user) && pr.user.type !== "Bot" && (permission === "admin" || permission === "write");
+// The security pass also has to have succeeded.
+const canApprove = (pr, permission, security = "success") =>
+  Boolean(pr?.user) && pr.user.type !== "Bot" && security === "success" && (permission === "admin" || permission === "write");
 
 // ponytail: a stronger model for deep diffs only; revisit once the incident
 // eval set (plan item 19) can score the difference.
@@ -153,7 +156,7 @@ function main() {
     open = openFindings(reviewThreads(repo, pr));
     const pull = ghPaged(base)[0];
     const { permission } = ghPaged(`repos/${repo}/collaborators/${pull.user.login}/permission`)[0];
-    approveAllowed = canApprove(pull, permission);
+    approveAllowed = canApprove(pull, permission, process.env.SECURITY_RESULT);
   } catch (err) {
     console.error(`Couldn't read the PR's author or threads, so the bot won't approve: ${err.message}`);
   }

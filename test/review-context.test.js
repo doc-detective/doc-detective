@@ -17,6 +17,7 @@ const review = (login, commit_id, state = "COMMENTED") => ({
   user: { login },
   commit_id,
   state,
+  body: "1 Nit",
 });
 
 describe("review-context", function () {
@@ -128,6 +129,11 @@ describe("review-context", function () {
       }
       assert.equal(canApprove(undefined, "admin"), false);
     });
+
+    it("never lets it approve when the security pass didn't succeed", function () {
+      assert.equal(canApprove(pr(), "admin", "success"), true);
+      for (const r of ["failure", "cancelled", "skipped", ""]) assert.equal(canApprove(pr(), "admin", r), false, r);
+    });
   });
 
   it("doesn't count security reviews as rounds, or as the last summary", function () {
@@ -138,6 +144,11 @@ describe("review-context", function () {
     ];
     assert.deepEqual(reviewRound(reviews, BOT), { round: 2, lastSha: "a" });
     assert.match(priorFindings([], BOT, reviews), /1 Important/);
+  });
+
+  it("doesn't count an inline comment as a round: GitHub wraps each in a review with no body", function () {
+    const reviews = [review(BOT, "a"), { ...review(BOT, "b"), body: "" }, { ...review(BOT, "b"), body: null }];
+    assert.deepEqual(reviewRound(reviews, BOT), { round: 2, lastSha: "a" });
   });
 
   describe("wasPosted", function () {
@@ -159,6 +170,7 @@ describe("review-context", function () {
         "an earlier run, as when a PR reopens": [posted({ submitted_at: "2026-12-15T09:00:00Z" })],
         "the other pass": [posted({ body: "1 Security finding" })],
         "an unsubmitted draft": [posted({ state: "PENDING", submitted_at: undefined })],
+        "only an inline comment, with no summary": [posted({ body: "" })],
         "someone else": [posted({ user: { login: "hawkeyexl" } })],
       };
       for (const [name, reviews] of Object.entries(cases)) assert.equal(wasPosted(reviews, want), false, name);

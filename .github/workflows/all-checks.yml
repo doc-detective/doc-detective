@@ -13,8 +13,8 @@ name: All checks
 on:
   pull_request:
     # A ci:* label starts more checks on the same commit (ADR 01269), so a label
-    # change re-runs this.
-    types: [opened, reopened, synchronize, ready_for_review, labeled, unlabeled]
+    # change re-runs this. So does a title edit, which re-runs commitlint.
+    types: [opened, reopened, synchronize, ready_for_review, labeled, unlabeled, edited]
   # Required, so it must report on the queue's commit too (ADR 01293). There it
   # waits only for what runs in the queue.
   merge_group:

@@ -22,13 +22,14 @@ function percentile(values, p) {
 }
 const spread = (values) => ({ median: percentile(values, 50), p95: percentile(values, 95) });
 
-// The security pass posts as the same bot, so its reviews aren't rounds.
+// The security pass posts as the same bot, so its reviews aren't rounds. Nor
+// are the reviews with no body that GitHub wraps around inline comments.
 const submitted = (r) =>
   r.state !== "PENDING" && r.state !== "DISMISSED" && !/^\W*(no|\d+) security finding/i.test(r.body ?? "");
 
-// The bot's reviews up to and including its first approval, or all of them.
+// The bot's summaries up to and including its first approval, or all of them.
 function roundsToApproval(reviews) {
-  const mine = reviews.filter((r) => r.user?.login === BOT && submitted(r));
+  const mine = reviews.filter((r) => r.user?.login === BOT && submitted(r) && r.body !== "");
   const first = mine.findIndex((r) => r.state === "APPROVED");
   return first === -1 ? mine.length : first + 1;
 }
@@ -78,7 +79,7 @@ function markdown(s, days) {
     "| Metric | Median | p95 |",
     "|---|---|---|",
     row("Human approvals per PR", s.humanApprovals),
-    row("Bot rounds to approval", s.botRounds),
+    row("Bot review rounds", s.botRounds),
     row("Hours from open to merge", s.hoursToMerge),
     "",
     `Reverts on main: **${s.reverts}**`,
@@ -98,9 +99,9 @@ function main() {
     process.exit(2);
   }
   const days = Number(daysArg) || 30;
-  const since = new Date(Date.now() - days * 864e5).toISOString();
+  const since = new Date(Date.now() - days * 864e5).toISOString().replace(/\.\d+Z$/, "Z");
   // The search API pages as objects with `items`.
-  const found = gh(`search/issues?q=${encodeURIComponent(`repo:${repo} is:pr is:merged base:main merged:>=${since.slice(0, 10)}`)}&per_page=100`)
+  const found = gh(`search/issues?q=${encodeURIComponent(`repo:${repo} is:pr is:merged base:main merged:>=${since}`)}&per_page=100`)
     .flatMap((page) => page.items ?? []);
   const prs = found.map((it) => {
     const base = `repos/${repo}/pulls/${it.number}`;

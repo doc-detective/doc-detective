@@ -128,8 +128,8 @@ describe("all-checks", function () {
       assert.match(String(wf.jobs["all-checks"].steps.at(-1).run), /scripts\/all-checks\.cjs/);
     });
 
-    it("runs again when a label changes, since a ci:* label adds checks to the same commit", function () {
-      for (const t of ["labeled", "unlabeled"]) assert.ok(wf.on.pull_request.types.includes(t), t);
+    it("runs again when a label or the title changes, since both re-run checks on the same commit", function () {
+      for (const t of ["labeled", "unlabeled", "edited"]) assert.ok(wf.on.pull_request.types.includes(t), t);
     });
 
     it("can only read checks and statuses", function () {

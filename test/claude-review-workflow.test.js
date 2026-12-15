@@ -113,19 +113,23 @@ describe("Claude PR review workflow", function () {
     it("names only tools the action's own GitHub server has", function () {
       // The action starts github-mcp-server v0.17.1 as `github`, whatever this
       // workflow configures. With a newer release's names, 11 runs in a row
-      // passed without posting a review (PR #1240).
-      const TOOLS = [
-        "get_pull_request", "get_pull_request_diff", "get_pull_request_review_comments", "get_issue",
-        "create_pending_pull_request_review", "add_comment_to_pending_review",
-        "submit_pending_pull_request_review", "delete_pending_pull_request_review",
-      ];
+      // passed without posting a review (PR #1240). That release's pending-review
+      // tools look up the bot's oldest review on the PR, so they fail from its
+      // second review on. Findings post one by one, then one summary review.
+      const READ = ["mcp__github__get_pull_request", "mcp__github__get_pull_request_diff", "mcp__github__get_pull_request_review_comments", "mcp__github__get_issue"];
+      const POST = ["mcp__github_inline_comment__create_inline_comment", "mcp__github__create_and_submit_pull_request_review"];
       for (const job of ["review", "security-review"]) {
         const { prompt, claude_args: args } = workflow.jobs[job].steps.find((s) => s.id === "claude").with;
-        const named = (text) => [...text.matchAll(/mcp__github__(\w+)/g)].map((m) => m[1]);
-        for (const tool of named(prompt + args)) assert.ok(TOOLS.includes(tool), `${job}: ${tool}`);
+        const named = (text) => text.match(/mcp__github\w+/g) ?? [];
+        for (const tool of named(prompt + args)) assert.ok([...READ, ...POST].includes(tool), `${job}: ${tool}`);
         for (const tool of named(prompt)) assert.ok(named(args).includes(tool), `${job} must allow ${tool}`);
-        for (const tool of TOOLS.slice(4)) assert.ok(named(prompt).includes(tool), `${job} must use ${tool}`);
+        for (const tool of POST) assert.ok(named(prompt).includes(tool), `${job} must use ${tool}`);
       }
+    });
+
+    it("tells the context step how the security pass ended, so a failed one blocks approval", function () {
+      const ctx = workflow.jobs.review.steps.find((s) => s.id === "ctx");
+      assert.equal(ctx.env.SECURITY_RESULT, "${{ needs.security-review.result }}");
     });
 
     it("fails when Claude ran but posted no review", function () {
