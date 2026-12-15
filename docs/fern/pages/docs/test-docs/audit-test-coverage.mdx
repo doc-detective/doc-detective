@@ -120,7 +120,7 @@ The **Procedures** lines count lists, not items, so you can see how many procedu
 | Has a step on every item | Every item has a step. The report counts separately the procedures covered only by `goTo` or `checkLink` steps. |
 | Inside a test | Every item has a step or sits inside a test, and at least one sits inside a test. |
 | Partly covered | Some items have a step or sit inside a test, and some don't. |
-| Untested | No item has a step or sits inside a test. An item whose only steps are unsafe isn't covered. |
+| Untested | No item has a step or sits inside a test. With `allowUnsafeSteps` off, an item whose only steps are unsafe isn't covered unless it sits inside a test. |
 | Ignored | Every item is ignored. |
 
 Lists in **Possible procedures** stay out of these counts. A code block tagged `procedure` outside a list is a procedure step, but not a procedure.
