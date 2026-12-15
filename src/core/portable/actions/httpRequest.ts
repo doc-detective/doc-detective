@@ -427,7 +427,8 @@ async function httpRequest({
   const openApiSchemaFor = ({ status, headers }: any) => {
     const { statusCode, mockResponse } = step.httpRequest.openApi;
     const declared = mockResponse ? undefined : findResponse(operation.definition, statusCode || status);
-    return declared ? withoutCycles(schemaOf(declared, headers?.["content-type"])) : operation.schemas.response;
+    const contentType = Object.entries(headers ?? {}).find(([name]) => name.toLowerCase() === "content-type")?.[1] as string | undefined;
+    return declared ? withoutCycles(schemaOf(declared, contentType)) : operation.schemas.response;
   };
   const inlineResponseSchema = step.httpRequest.response?.schema;
   const openApiResponseSchema =
@@ -838,7 +839,7 @@ function becauseOf(prefix: string, error: any): string {
 // default body, so a `{}` is its own. An example of `{}` means there isn't one,
 // and one that's a bare number or boolean isn't used.
 function withExample(body: any, example: any): any {
-  if (!["object", "string"].includes(typeof example) || !example || (isPlainObject(example) && !Object.keys(example).length)) return body;
+  if (!["object", "string"].includes(typeof example) || example === null || (isPlainObject(example) && !Object.keys(example).length)) return body;
   if (body == null) return example;
   return isPlainObject(body) && isPlainObject(example) ? { ...example, ...body } : body;
 }

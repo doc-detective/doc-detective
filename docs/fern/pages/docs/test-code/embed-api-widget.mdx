@@ -13,7 +13,7 @@ The widget calls your API straight from the reader's browser, so your API must a
 Make sure you have the following:
 
 - A docs site where you can add a `<script>` tag and HTML to a page. Any static site generator that passes HTML through works, including MDX-based sites.
-- Pages whose Content Security Policy allows the widget. If your site sends a policy, its `script-src` must allow the widget's script and `'unsafe-eval'`, which the widget uses to evaluate assertions, conditions, and schemas. Its `connect-src` must allow your API. If your site can't allow `'unsafe-eval'`, the widget shows an error instead of running the test.
+- Pages whose Content Security Policy allows the widget. If your site sends a policy, its `script-src` must allow the widget's script and `'unsafe-eval'`, which the widget uses to evaluate assertions, conditions, and schemas. Its `connect-src` must allow every origin the widget reads from: your API, the site that hosts the spec file, and any that host OpenAPI descriptions. If your site can't allow `'unsafe-eval'`, the widget shows an error instead of running the test.
 - An API that sends CORS headers for your docs origin. See [Make your API widget-ready](/docs/test-docs/widget-ready-api).
 - A Doc Detective spec that uses only `httpRequest`, `checkLink`, `wait`, and `loadVariables` steps. To write one, see [Test HTTP and APIs](/docs/test-docs/http-and-api).
 

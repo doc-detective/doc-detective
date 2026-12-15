@@ -422,10 +422,11 @@ describe("runSpec (portable)", function () {
 
     it("checks a response against the schema for its media type", async function () {
       const content = { "application/json": { schema: { type: "object" } }, "text/*": { schema: { type: "string" } } };
-      const check = async (type, data, openApi) =>
-        (await call({ openApi, operation: { responses: { 200: { description: "", content } } }, respond: () => ({ ...ok(data), headers: { "content-type": type } }) })).step.result;
+      const check = async (type, data, openApi, header = "content-type") =>
+        (await call({ openApi, operation: { responses: { 200: { description: "", content } } }, respond: () => ({ ...ok(data), headers: { [header]: type } }) })).step.result;
       assert.equal(await check("text/plain; charset=utf-8", "hi"), "PASS");
       assert.equal(await check("text/plain", "hi", { statusCode: 200 }), "PASS");
+      assert.equal(await check("text/plain", "hi", undefined, "Content-Type"), "PASS");
       assert.equal(await check("Application/JSON", "hi"), "FAIL");
       // Undeclared: the first one still applies.
       assert.equal(await check("image/png", "hi"), "FAIL");
@@ -468,8 +469,12 @@ describe("runSpec (portable)", function () {
       assert.deepEqual(await sent({ a: 1, b: 1 }, { b: 2 }), { a: 1, b: 2 });
       assert.deepEqual(await sent({ a: 1 }, [3]), [3]);
       assert.equal(await sent("plain"), "plain");
+      assert.equal(await sent(""), "");
       const responses = { 200: json({ type: "array" }, { example: [1, 2] }) };
       assert.equal((await call({ operation: { responses }, openApi: { useExample: "response" }, respond: () => ok([1, 2]) })).step.result, "PASS");
+      const none = { 200: json({ type: "string" }, { example: "" }) };
+      const gets = async (data) => (await call({ operation: { responses: none }, openApi: { useExample: "response" }, respond: () => ok(data) })).step.result;
+      assert.deepEqual([await gets(""), await gets("unexpected")], ["PASS", "FAIL"]);
       const empty = await call({ operation: { responses }, openApi: { useExample: "response" }, request: { response: { body: {} } }, respond: () => ok([1, 2]) });
       assert.deepEqual(empty.step.httpRequest.response.body, {});
     });
