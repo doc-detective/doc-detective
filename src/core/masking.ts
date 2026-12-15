@@ -268,14 +268,21 @@ function maskString<T>(text: T): T {
 // A masked copy of the values. Keys are never masked: they're report structure,
 // and a value such as `pass` or `test` would rename `summary.specs.pass` or
 // `tests`. Logs still mask a key's text, since diag() masks the whole line.
-function maskDeep<T>(value: T): T {
+// A number that is a secret is masked only in request and response data: under a
+// `body` key, or everywhere when `data` says the value is such data. A report's
+// own numbers, such as a `timeout`, stay numbers.
+function maskDeep<T>(value: T, { data = false }: { data?: boolean } = {}): T {
   rebuild();
   if (needles.length === 0) return value;
-  return deepMask(value, new WeakMap()) as T;
+  return deepMask(value, new WeakMap(), data) as T;
 }
 
-function deepMask(value: unknown, seen: WeakMap<object, unknown>): unknown {
+function deepMask(value: unknown, seen: WeakMap<object, unknown>, inData: boolean): unknown {
   if (typeof value === "string") return maskString(value);
+  if (typeof value === "number" && inData) {
+    const text = String(value);
+    return secrets.some((secret) => secret.value === text) ? maskString(text) : value;
+  }
   if (value === null || typeof value !== "object") return value;
   // A Buffer is a Uint8Array, so isView covers it.
   if (ArrayBuffer.isView(value) || value instanceof Date || value instanceof RegExp) {
@@ -293,7 +300,7 @@ function deepMask(value: unknown, seen: WeakMap<object, unknown>): unknown {
     }
     if (json !== value) {
       seen.set(value, undefined);
-      const out = deepMask(json, seen);
+      const out = deepMask(json, seen, inData);
       seen.set(value, out);
       return out;
     }
@@ -301,7 +308,7 @@ function deepMask(value: unknown, seen: WeakMap<object, unknown>): unknown {
   if (Array.isArray(value)) {
     const out: unknown[] = [];
     seen.set(value, out);
-    for (const entry of value) out.push(deepMask(entry, seen));
+    for (const entry of value) out.push(deepMask(entry, seen, inData));
     return out;
   }
   // Plain objects and other class instances alike: their own enumerable
@@ -311,7 +318,10 @@ function deepMask(value: unknown, seen: WeakMap<object, unknown>): unknown {
   for (const key of Object.keys(value)) {
     // defineProperty, not assignment: a `__proto__` key stays plain data.
     Object.defineProperty(out, key, {
-      value: deepMask((value as Record<string, unknown>)[key], seen),
+      // Its own `seen`: a copy made outside the data may hold the secret number.
+      value: key === "body" && !inData
+        ? deepMask((value as Record<string, unknown>)[key], new WeakMap(), true)
+        : deepMask((value as Record<string, unknown>)[key], seen, inData),
       writable: true,
       enumerable: true,
       configurable: true,

@@ -80,6 +80,10 @@ describe("widget browser host", function () {
     assert.ok(multipart.body instanceof FormData);
     assert.deepEqual([...multipart.body], [["grant_type", "client_credentials"], ["scope[]", "a b"], ["scope[]", "c&d"], ["o[x]", "1"], ["t", "true"]]);
     assert.deepEqual(multipart.headers, {});
+    // Two spellings of the header: either one left would hide the boundary.
+    const { fetch, calls } = fakeFetch();
+    await createBrowserHost({ fetch }).http({ url: "http://x/", method: "POST", data: { a: 1 }, headers: { "Content-Type": "multipart/form-data", "content-type": "multipart/form-data", "X-A": "1" } });
+    assert.deepEqual(calls[0].init.headers, { "X-A": "1" });
   });
 
   it("sends no body or JSON content type on GET and HEAD, as axios's browser adapter does", async function () {

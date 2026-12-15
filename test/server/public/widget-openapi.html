@@ -112,7 +112,7 @@
     </doc-detective-run>
 
     <h2>A relative server and a form body</h2>
-    <doc-detective-run id="w-relative" openapi="widget-openapi/relative.openapi.json" confirm-writes="false">
+    <doc-detective-run id="w-relative" openapi="api/relative/openapi.json" confirm-writes="false">
       <script type="application/json">
         {
           "tests": [
@@ -125,7 +125,10 @@
                       "headers": { "Content-Type": "application/x-www-form-urlencoded" },
                       "body": { "grant_type": "client_credentials", "scope": "read write" }
                     },
-                    "response": { "body": { "grant_type": "client_credentials", "scope": "read write" } }
+                    "response": {
+                      "headers": { "x-echo-path": "/api/relative/v1/token" },
+                      "body": { "grant_type": "client_credentials", "scope": "read write" }
+                    }
                   }
                 }
               ]

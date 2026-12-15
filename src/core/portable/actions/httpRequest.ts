@@ -19,7 +19,7 @@ import {
   evaluateImplicitAssertions,
 } from "../../routing.js";
 import type { ImplicitAssertionSpec } from "../../routing.js";
-import { maskDeep, maskString } from "../../masking.js";
+import { maskDeep } from "../../masking.js";
 import { findResponse, responseSchema as schemaOf } from "../openapi.js";
 
 export { httpRequest };
@@ -309,8 +309,8 @@ async function httpRequest({
       if (body) {
         valid = true;
         step.httpRequest.request.body = request.data = body;
-        // The report shows what was sent, except a secret, which is masked only as text.
-        if (authored.httpRequest?.request) authored.httpRequest.request.body = withSecretsAsText(body);
+        // The report shows what was sent.
+        if (authored.httpRequest?.request) authored.httpRequest.request.body = body;
       }
     }
     if (compileError) {
@@ -623,7 +623,7 @@ async function httpRequest({
     log(config, "debug", `Saving output to file: ${filePath}`);
     // The file holds the masked body, and a comparison is masked against
     // masked (ADR 01178).
-    const saved = JSON.stringify(maskDeep(response.data), null, 2);
+    const saved = JSON.stringify(maskDeep(response.data, { data: true }), null, 2);
 
     // Check if file already exists
     if (!fs.exists(filePath)) {
@@ -873,12 +873,6 @@ async function withVariableTypes(schema: any, body: any, paths: string[][]): Pro
   }
   return (await checkSchema(schema, typed, { useDefaults: false })).valid ? typed : undefined;
 }
-
-const withSecretsAsText = (value: any): any => {
-  if (typeof value === "number") return maskString(String(value)) === String(value) ? value : String(value);
-  if (Array.isArray(value)) return value.map(withSecretsAsText);
-  return value && typeof value === "object" ? Object.fromEntries(Object.entries(value).map(([key, item]) => [key, withSecretsAsText(item)])) : value;
-};
 
 async function checkSchema(schema: any, data: any, { useDefaults, coerceTypes = false }: { useDefaults: boolean; coerceTypes?: boolean }): Promise<{ valid: boolean; errors?: any; compileError?: string }> {
   const ajv = new Ajv({

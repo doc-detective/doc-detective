@@ -124,7 +124,8 @@ response headers the API exposes through `Access-Control-Expose-Headers`.
 It encodes a body as axios does. An object goes as JSON, unless the step's `Content-Type` is
 `application/x-www-form-urlencoded` or `multipart/form-data`, which send it as that kind of form. Text
 in a `POST`, `PUT`, or `PATCH` with no `Content-Type` is labeled `application/x-www-form-urlencoded`.
-**Copy as curl** writes the same body, with `--data-raw` so a leading `@` isn't read as a file name.
+**Copy as curl** writes the same body: `--data-raw`, or one `--form-string` per field of a multipart form.
+Neither reads a leading `@` as a file name.
 
 The relay transport (a server makes the request) and the pipe transport (TLS inside the widget,
 over a byte relay) are deferred. Each needs infrastructure and its own security review. The direct

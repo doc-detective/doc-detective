@@ -846,6 +846,7 @@ export async function runRecording(args: RecordArgv, deps: RecordDeps = defaultD
   if (args.input) {
     try {
       const file = await readSpecFile(args.input);
+      if (!args.quiet) for (const warning of file.warnings ?? []) deps.diag(`Warning: ${warning}`);
       if (file.arazzo) saveArazzoTo(file, output);
       else output = args.output ?? file.path;
       opened = { ...file, test: chooseTest(file.spec, file.path, args.test) };

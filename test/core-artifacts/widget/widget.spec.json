@@ -86,8 +86,15 @@
         },
         {
           "runBrowserScript": {
-            "script": "return (async () => { const el = document.querySelector('#w-chain'); const sr = el.shadowRoot; const error = await el.run().catch((e) => e.message); return [el.getAttribute('status'), sr.querySelector('.dd-status').textContent, error, sr.activeElement?.name, sr.querySelector('input[name=ORDER_ID]').required, sr.querySelectorAll('.dd-step:not([data-result=\"\"])').length].join('|'); })()",
-            "output": "idle|Couldn't run the test: fill in `ORDER_ID`.|Couldn't run the test: fill in `ORDER_ID`.|ORDER_ID|true|0"
+            "script": "const el = document.querySelector('#w-chain'); const sr = el.shadowRoot; return [el.getAttribute('status'), sr.querySelector('.dd-status').textContent, sr.activeElement?.name, sr.querySelector('input[name=ORDER_ID]').required, sr.querySelectorAll('.dd-step:not([data-result=\"\"])').length].join('|')",
+            "output": "idle|Couldn't run the test: fill in `ORDER_ID`.|ORDER_ID|true|0"
+          }
+        },
+        {
+          "description": "A page's own run() rejects with the same message.",
+          "runBrowserScript": {
+            "script": "return document.querySelector('#w-chain').run().catch((e) => e.message)",
+            "output": "Couldn't run the test: fill in `ORDER_ID`."
           }
         }
       ]

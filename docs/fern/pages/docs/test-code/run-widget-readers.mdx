@@ -37,7 +37,7 @@ Each step shows `PASS`, `FAIL`, `WARNING`, or `SKIPPED`. Usually, after a step f
 
 | What you see | What it usually means | What to do |
 |---|---|---|
-| "Couldn't run the test: fill in" a field | A request uses that field, and it's blank. Nothing was sent. | Fill in the field and run again. |
+| "Couldn't run the test: fill in" a field | The procedure needs that field, and it's blank. Nothing was sent. | Fill in the field and run again. |
 | A `401` or `403` status | The API rejected your key, or the key lacks a permission. | Check the key and its scopes, then run again. |
 | A `400` or `404` status | A value you typed, such as an ID, is wrong or doesn't exist. | Fix the value and run again. |
 | The request "was blocked (often CORS…) or the server was unreachable" | Your browser blocked the request, because the API doesn't allow calls from this docs site. Or the API didn't answer. | If the step has a **Copy as curl** button, retry it that way. If curl works, tell the site owner that the API needs to allow their docs site. |
@@ -50,7 +50,13 @@ The widget can't tell a blocked request from an API that's down, because the bro
 
 Every step that sends an HTTP request and checks the response has a **Copy as curl** button. A step that only checks a link doesn't. If a step shows an operation name instead of a URL, its button appears once the step has run. The button copies the request as a `curl` command that you can run in a terminal or adapt for your own code. Running it outside the browser shows whether the request works when the browser's rules don't apply.
 
-Values from secret-looking fields, such as `API_KEY`, appear as placeholders such as `$API_KEY`. Replace each placeholder with your value before you run the command, and keep the quotes around it. In a URL, percent-encode the value first: `a&b` becomes `a%26b`. Everything else is copied as it is. That includes a value from a field whose name doesn't look secret, such as `SESSIONID`, and any credential the procedure itself contains. Read the command before you share it.
+Values from secret-looking fields, such as `API_KEY`, appear as placeholders such as `$API_KEY`. Replace each placeholder with your value before you run the command, and keep the quotes around it. Some characters need changing first, depending on where the placeholder is:
+
+- **In a URL or a URL-encoded form body:** percent-encode the value. `a&b` becomes `a%26b`.
+- **In a JSON body:** put a backslash before each `"` and `\`. `a"b` becomes `a\"b`.
+- **Anywhere:** after that, replace each `'` with `'\''`. Otherwise it ends the quoted text, and your terminal could run the rest of the value as a command.
+
+Everything else is copied as it is. That includes a value from a field whose name doesn't look secret, such as `SESSIONID`, and any credential the procedure itself contains. Read the command before you share it.
 
 ## Questions about a procedure
 

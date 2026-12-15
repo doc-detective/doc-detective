@@ -1,7 +1,7 @@
 {
   "openapi": "3.0.3",
   "info": { "title": "A relative server and a form body (ADRs 01296 and 01298 fixture)", "version": "0.0.1" },
-  "servers": [{ "url": "../api" }],
+  "servers": [{ "url": "v1" }],
   "paths": {
     "/token": {
       "post": {

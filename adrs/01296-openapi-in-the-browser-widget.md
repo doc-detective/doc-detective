@@ -71,7 +71,7 @@ Chosen option: **A**.
     code, its range, then `default`. A status the description doesn't declare keeps the operation's first
     schema, so no check is lost. `response.schema` and `openApi.statusCode` still win. A declared
     response with no schema has no check. When a response declares several media types, the one that
-    matches `Content-Type` is used, or else the first.
+    matches `Content-Type` is used: the exact type, its range (`text/*`), then `*/*`. With no match, the first is.
   - **Assertions.** An assertion's variables are no longer substituted into its text before the request.
     The assertion binds them as data, as ADR 01264 says.
   - **Example bodies.** Only two objects merge. An array or text example is used as it is, and a body
@@ -91,7 +91,8 @@ Chosen option: **A**.
 - A whole-string variable in a request body is text, so `"quantity": "$QUANTITY"` didn't match an `integer`
   schema. When the body doesn't match, a value that came from such a variable takes the number or boolean
   type its schema asks for. The text must convert exactly (`2`, not `007`), and the whole body must then match.
-  Text the author wrote as a literal never converts. This changes the CLI only where the step failed.
+  Text the author wrote as a literal never converts. Nor does a body that is itself one variable, such as
+  `"body": "$COUNT"`. A secret sent this way is masked as a number too, in request and response bodies. This changes the CLI only where the step failed.
 - The element's `openapi` attribute adds one config integration, named `openapi`, resolved against
   the page.
 - The widget build stubs what's Node-only, explicitly. `fs`, which the parser's file resolver

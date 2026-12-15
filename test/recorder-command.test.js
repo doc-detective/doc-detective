@@ -1684,6 +1684,27 @@ describe("inspect command", function () {
     assert.equal(argv.output, "recording.spec.json");
   });
 
+  it("warns when a variable hides an Arazzo input's default, except with --quiet", async function () {
+    // Only Windows reads `dd_hidden_input` from `DD_HIDDEN_INPUT`.
+    if (process.platform !== "win32") this.skip();
+    const input = path.join(dir, "w.arazzo.json");
+    const inputs = { type: "object", properties: { dd_hidden_input: { type: "string", default: "demo" } } };
+    fs.writeFileSync(input, JSON.stringify({ arazzo: "1.0.0", sourceDescriptions: [{ name: "a", url: "a.json" }], workflows: [{ workflowId: "w", inputs, steps: [{ stepId: "s", operationId: "x" }] }] }));
+    process.env.DD_HIDDEN_INPUT = "someone";
+    const stderr = async (quiet) => {
+      const lines = [];
+      // `--test` names no workflow, so nothing opens once the file is read.
+      await runRecording({ input, test: "none", quiet }, { ...deps(fakeRunner([])), diag: (line) => lines.push(line) });
+      return lines.join("\n");
+    };
+    try {
+      assert.match(await stderr(false), /^Warning: The input `dd_hidden_input` uses the value of the environment variable `DD_HIDDEN_INPUT`/);
+      assert.doesNotMatch(await stderr(true), /Warning/);
+    } finally {
+      delete process.env.DD_HIDDEN_INPUT;
+    }
+  });
+
   it("leaves out the Recording line with --quiet", async function () {
     const d = deps(fakeRunner([EVENTS]));
     await runRecording({ url: "http://a/", output: path.join(dir, "o.json"), quiet: true }, d);

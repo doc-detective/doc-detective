@@ -113,14 +113,14 @@ The input `color` has a different default in `/docs/a.arazzo.yaml`. Set the `col
 
 A value the caller set before the run always wins over the files' defaults. On Windows, variable names
 ignore case, so an input named `username` reads the system's `USERNAME`. Overwriting a system variable such as
-`PATH` could break the run, so its value still wins, and the CLI and `inspect` warn:
+`PATH` could break the run, so its value still wins, and the CLI and `inspect` warn, unless `--quiet` is set:
 
 ```
 The input `username` uses the value of the environment variable `USERNAME`, not its default, because Windows ignores case in variable names. Rename the input, or set `username` to the value you want.
 ```
 
-**Types.** Variables hold text. A number or boolean input or step output in a JSON body gets its type back
-from the operation's request schema (ADR 01296).
+**Types.** Variables hold text. A number or boolean inside a JSON object or array body gets its type back
+from the operation's request schema (ADR 01296). One that is the whole body stays text.
 
 **A default belongs to its run.** The CLI sets defaults in `process.env`, where steps read variables. When
 `runTests` settles, resolved or rejected, it clears the ones it set, unless something replaced the value.

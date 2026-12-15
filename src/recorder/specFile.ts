@@ -26,6 +26,8 @@ export interface OpenedSpec {
    * file's, or the working directory when the config sets `relativePathBase` to `cwd`.
    */
   base?: string;
+  /** What to tell the author about an Arazzo document's inputs. */
+  warnings?: string[];
 }
 
 export interface TestChoice {
@@ -83,9 +85,10 @@ export async function readSpecFile(file: string): Promise<OpenedSpec> {
     const why = first ? first.message.replace(/\.?$/, ".") : "It doesn't match the spec schema.";
     throw problem(`${opening}: it isn't a valid spec. ${why}`, 1);
   }
-  for (const warning of shadowedInputs(inputs, process.env)) nodeHost.log?.("warning", `Warning: ${warning}`);
+  // Before the defaults go in, which would hide them.
+  const warnings = shadowedInputs(inputs, process.env);
   applyInputDefaults(inputs, process.env);
-  return { spec, format, path: abs, ...(arazzo ? { arazzo } : {}), ...(base ? { base } : {}) };
+  return { spec, format, path: abs, ...(arazzo ? { arazzo } : {}), ...(base ? { base } : {}), ...(warnings.length ? { warnings } : {}) };
 }
 
 /** Whether saving to `output` replaces the opened file. Never for an Arazzo document: the spec would replace it. */

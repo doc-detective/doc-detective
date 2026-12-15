@@ -67,13 +67,14 @@ const conditions = (value: any): any[] =>
 /**
  * The variables a page's requests send, which go out as the text `$NAME` while
  * they have no value. One that a condition reads may be blank on purpose, and
- * an all-digit one, such as `$5`, is likely a price.
+ * an all-digit one, such as `$5`, is likely a price. A test `runOn` limits and
+ * an `unsafe` step are skipped on a page, so they send nothing.
  */
 export function neededVariables(spec: any): Set<string> {
   const names = (value: any) => strings(value).flatMap((text) => [...text.matchAll(VARIABLE)].map(([, name]) => name!));
   const optional = new Set(names(conditions(spec)));
   const sent = (spec?.tests ?? []).flatMap((test: any) =>
-    (test?.steps ?? []).flatMap((step: any) => names([step?.httpRequest, step?.checkLink, step?.wait, openApiFields(spec, test, step)]))
+    (limitsContexts(test?.runOn ?? spec?.runOn) ? [] : test?.steps ?? []).filter((step: any) => !step?.unsafe).flatMap((step: any) => names([step?.httpRequest, step?.checkLink, step?.wait, openApiFields(spec, test, step)]))
   );
   return new Set(sent.filter((name: string) => !optional.has(name) && !/^\d+$/.test(name)));
 }
@@ -187,7 +188,11 @@ export function toCurl(httpRequest: any, secrets: Secrets = []): string {
   const url = withParams(String(req.url ?? ""), req.request?.parameters);
   const parts = [method === "GET" ? `curl ${quote(url)}` : `curl -X ${method} ${quote(url)}`];
   // The headers and body as the browser host sends them.
-  const { headers, body, fields } = encodeBody(method, parseHeaders(req.request?.headers) ?? {}, req.request?.body);
+  const { headers, body: encoded, fields } = encodeBody(method, parseHeaders(req.request?.headers) ?? {}, req.request?.body);
+  // curl has no option for a form with no fields, so write one: just its end marker.
+  const emptyForm = fields?.length === 0;
+  if (emptyForm) headers["Content-Type"] = "multipart/form-data; boundary=empty";
+  const body = emptyForm ? "--empty--" : encoded;
   for (const [name, value] of Object.entries(headers)) parts.push(`-H ${quote(`${name}: ${value}`)}`);
   // Not `--data` or `-F`, which read a file when the text starts with `@`.
   if (body) parts.push(`--data-raw ${quote(body)}`);

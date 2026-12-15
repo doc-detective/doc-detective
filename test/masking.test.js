@@ -230,6 +230,19 @@ describe("masking", function () {
       assert.equal(original.list[0], "pass");
     });
 
+    it("masks a number that is a secret in a request or response body, and nowhere else", function () {
+      // A variable can go out as a number (ADR 01296), and an API can echo it.
+      registerEnvValue("API_TOKEN", "12345");
+      const report = { timeout: 12345, request: { body: { pin: 12345 } }, outputs: { response: { statusCode: 200, body: { list: [{ pin: 12345 }], other: 123456 } } } };
+      assert.deepEqual(maskDeep(report), {
+        timeout: 12345,
+        request: { body: { pin: "***API_TOKEN***" } },
+        outputs: { response: { statusCode: 200, body: { list: [{ pin: "***API_TOKEN***" }], other: 123456 } } },
+      });
+      assert.deepEqual(maskDeep([12345], { data: true }), ["***API_TOKEN***"]);
+      assert.equal(report.request.body.pin, 12345);
+    });
+
     it("masks what toJSON returns, such as axios response headers", function () {
       registerEnvValue("API_TOKEN", "tok-12345");
       class Headers {

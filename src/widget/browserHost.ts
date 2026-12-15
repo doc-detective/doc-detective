@@ -54,7 +54,7 @@ export function encodeBody(method: string, given: Record<string, string>, data: 
   if (typeof data === "object") {
     if (type.includes("application/x-www-form-urlencoded")) return { headers, body: serializeParams(data) };
     if (type.includes("multipart/form-data")) {
-      delete headers[name!];
+      for (const key of Object.keys(headers)) if (key.toLowerCase() === "content-type") delete headers[key];
       return { headers, fields: formPairs(data) };
     }
     if (!name) headers["Content-Type"] = "application/json";

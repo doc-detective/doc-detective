@@ -164,6 +164,11 @@ describe("widget helpers", function () {
     const step = (url, more = {}) => ({ httpRequest: { url, request: { body: { price: "$5", note: "$NOTE" } } }, ...more });
     const spec = { openApi: [{ name: "a", descriptionPath: "$UNUSED", headers: { K: "$KEY" } }], tests: [{ steps: [step("https://x.test/$ID", { description: "$ABOUT", if: "$NOTE != ''" }), { checkLink: "$LINK" }, { runShell: "echo $SHELL_ONLY" }, { httpRequest: { openApi: { operationId: "o" } } }] }] };
     assert.deepEqual([...neededVariables(spec)].sort(), ["ID", "KEY", "LINK"]);
+    // Nothing is sent from a test `runOn` limits or an unsafe step: the page skips both.
+    const runOn = [{ platforms: ["windows"] }];
+    const skipped = { tests: [{ runOn, steps: [step("https://x.test/$A")] }, { steps: [step("https://x.test/$B", { unsafe: true }), step("https://x.test/$C")] }] };
+    assert.deepEqual([...neededVariables(skipped)], ["C", "NOTE"]);
+    assert.deepEqual([...neededVariables({ runOn, tests: [{ steps: [step("https://x.test/$A")] }] })], []);
   });
 
   describe("toCurl", function () {
@@ -201,6 +206,11 @@ describe("widget helpers", function () {
       assert.match(post({ key: "s3 cr", list: ["a b"] }, "application/x-www-form-urlencoded"), /--data-raw 'key=\$API_KEY&list%5B%5D=a\+b'$/);
       const multipart = post({ file: "@/etc/hosts", n: 1 }, "multipart/form-data");
       assert.equal(multipart, "curl -X POST 'http://x/' \\\n  --form-string 'file=@/etc/hosts' \\\n  --form-string 'n=1'");
+    });
+
+    it("writes an empty multipart form as the browser sends it, not as no body", function () {
+      const curl = toCurl({ url: "http://x/", method: "post", request: { headers: { "content-type": "multipart/form-data" }, body: {} } });
+      assert.equal(curl, "curl -X POST 'http://x/' \\\n  -H 'Content-Type: multipart/form-data; boundary=empty' \\\n  --data-raw '--empty--'");
     });
 
     it("leaves out a GET or HEAD body, which the browser doesn't send", function () {
