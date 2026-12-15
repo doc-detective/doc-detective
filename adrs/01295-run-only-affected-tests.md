@@ -366,7 +366,7 @@ it.
 | `affected.all` | Why every spec ran, or `null` when selection narrowed the run. One of `"config"`, `"setup"`, `"no-base"`, or `"no-citations"`. |
 | `affected.specs` | Main-phase specs selected. |
 | `affected.runSpecs` | Main-phase specs in the filtered run before selection. |
-| `affected.uncited` | Uncited specs (behavior 10). Each has `specId`, `page` (relative to the working directory, with `/` separators), `reaches` (the step types), and `changed` (whether this change touched the spec or a file it reads). Absent when the base couldn't be read. |
+| `affected.uncited` | Uncited specs (behavior 10). Each has `specId`, `page` (relative to the working directory, with `/` separators), `reaches` (the step types), and `changed` (whether this change touched the spec or a file it reads). Absent when the base or the citations couldn't be read. |
 
 With `--shard`, the `shard` object counts the selected specs. `shard.runKey` covers only the selected
 specs, not the base. Shards whose bases select different specs produce different keys, and

@@ -150,9 +150,13 @@ Citations can't hold every link, so pair the fast check with a full one:
          - name: Require citations on new and changed tests
            if: always()
            run: |
-             # With no base to compare against, every spec ran and nothing was checked.
+             # Without a base or readable citations, every spec ran and nothing was checked.
              if ! jq -e '.affected.uncited' results.json > /dev/null; then
-               echo "Couldn't check citations: fetch the base branch, for example with fetch-depth: 0."
+               case "$(jq -r '.affected.all' results.json)" in
+                 no-base) echo "Couldn't check citations: fetch the base branch, for example with fetch-depth: 0." ;;
+                 no-citations) echo "Couldn't check citations: manni couldn't read them. The test run's warning says why." ;;
+                 *) echo "Couldn't check citations: the test run didn't finish. See its log." ;;
+               esac
                exit 1
              fi
              missing=$(jq -r '[.affected.uncited[]? | select(.changed) | .page] | unique | .[]' results.json)
