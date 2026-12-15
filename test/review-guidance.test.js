@@ -48,6 +48,37 @@ describe("Review guidance files", function () {
         assert.ok(owners.split("\n").some((l) => l.startsWith(p + " ") && l.includes("@")), `${p} needs an owner`);
       }
     });
+
+    // ADR 01292: CODEOWNERS is the High tier. Code-owner review is required,
+    // so an owned path needs a person on top of the bot's approval.
+    it("owns every High-tier path", function () {
+      const owners = read(".github", "CODEOWNERS");
+      for (const p of [
+        "/.github/workflows/",
+        "/.github/actions/",
+        "/.github/CODEOWNERS",
+        "/.releaserc.json",
+        "/scripts/review-context.cjs",
+        "/scripts/all-checks.cjs",
+        "/bin/",
+        "/src/runtime/",
+        "/src/common/src/schemas/",
+        "/src/core/telem.ts",
+        "/src/core/telemLite.ts",
+      ]) {
+        assert.ok(owners.split("\n").some((l) => l.startsWith(p + " ")), `${p} must be owned`);
+      }
+    });
+
+    it("leaves Medium-tier paths unowned, so the bot's approval is enough", function () {
+      const owned = read(".github", "CODEOWNERS")
+        .split("\n")
+        .filter((l) => l.trim() && !l.startsWith("#"))
+        .map((l) => l.split(/\s+/)[0]);
+      for (const p of ["*", "/package.json", "/src/common/package.json", "/scripts/", "/src/"]) {
+        assert.ok(!owned.includes(p), `${p} is Medium tier and must stay unowned`);
+      }
+    });
   });
 
   describe("pull request template", function () {
@@ -56,6 +87,11 @@ describe("Review guidance files", function () {
       for (const h of ["Testing", "Risk", "How to revert"]) {
         assert.match(tpl, new RegExp(`^## ${h}\\s*$`, "m"), `missing "## ${h}"`);
       }
+    });
+
+    it("asks for an outcome tag on each bot finding (ADR 01294)", function () {
+      assert.match(read(".github", "pull_request_template.md"), /`outcome:`/);
+      assert.match(read("CLAUDE.md"), /outcome: fixed.*outcome: wrong.*outcome: intentional.*outcome: didn't matter/s);
     });
   });
 });

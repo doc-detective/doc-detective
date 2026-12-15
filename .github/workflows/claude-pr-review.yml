@@ -145,10 +145,15 @@ jobs:
             1. mcp__github__pull_request_read with method get_diff — load exact changed lines before commenting.
             2. mcp__github__pull_request_review_write with method create — start a pending review.
             3. mcp__github__add_comment_to_pending_review — one call per finding, on a line present in the diff, starting with its tag (**Important**, **Nit**, or **Pre-existing**).
-            4. mcp__github__pull_request_review_write with method submit_pending — submit with event = COMMENT.
-            Never submit `APPROVE`. A bot's approval never stands in for a person's. Don't request
-            changes either: a bot's changes-requested state can't be cleared by its own later review.
-            Findings gate the merge as unresolved review threads.
+            4. mcp__github__pull_request_review_write with method submit_pending — submit with the event the approval rule below picks.
+
+            Approval (ADR 01292). APPROVE ALLOWED: ${{ steps.ctx.outputs.approve_allowed }}
+            Submit with event = APPROVE only when all three hold: APPROVE ALLOWED is true, this
+            review has no **Important** finding, and no earlier **Important** or **Security** thread
+            is still unresolved (check with mcp__github__pull_request_read method get_review_comments).
+            Otherwise submit with event = COMMENT. Nits and Pre-existing findings don't hold the
+            approval back. Never request changes: a bot's changes-requested state can't be cleared
+            by its own later review. Findings gate the merge as unresolved review threads.
 
             The review body is your summary, in the format REVIEW.md gives.
 
@@ -166,3 +171,23 @@ jobs:
             --max-turns 100
             --mcp-config /tmp/mcp-config.json
             --allowedTools "Task,Agent,Bash(git diff:*),Bash(git log:*),Bash(git blame:*),Read,Glob,Grep,mcp__github__pull_request_read,mcp__github__pull_request_review_write,mcp__github__add_comment_to_pending_review,mcp__github__issue_read,mcp__context7__resolve-library-id,mcp__context7__query-docs"
+
+      # ADR 01292: the prompt lets the bot approve only when the context step
+      # allowed it, but PR text can steer a model, so the prompt isn't a trust
+      # boundary. This step is. It also runs when the context step failed, whose
+      # empty output means "not allowed".
+      - name: Dismiss a bot approval the context didn't allow
+        id: approval-guard
+        if: always() && steps.ctx.outputs.approve_allowed != 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          ids=$(gh api --paginate "repos/$REPO/pulls/$PR/reviews" \
+            --jq '.[] | select(.user.login == "claude[bot]" and .state == "APPROVED") | .id')
+          for id in $ids; do
+            gh api -X PUT "repos/$REPO/pulls/$PR/reviews/$id/dismissals" \
+              -f event=DISMISS \
+              -f message="The Claude bot can't approve this PR: its author is a bot or not a maintainer (ADR 01292). A maintainer must approve."
+          done
