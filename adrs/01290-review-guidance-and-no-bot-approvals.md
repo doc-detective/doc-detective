@@ -6,6 +6,9 @@ decision-makers: [hawkeyexl]
 
 # Give the automated reviewer repo-specific rules, and stop it approving
 
+> [ADR 01292](01292-risk-tiered-approval.md) replaces this ADR's rule that the bot never approves.
+> The rest still stands.
+
 ## Context and Problem Statement
 
 The "Claude PR Review - Auto" workflow
