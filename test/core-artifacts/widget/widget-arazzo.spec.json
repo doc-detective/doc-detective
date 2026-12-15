@@ -36,6 +36,13 @@
           }
         },
         {
+          "description": "The page has the form, but not the runner chunk, which loads on the first run.",
+          "runBrowserScript": {
+            "script": "return String(performance.getEntriesByType('resource').some((r) => r.name.includes('/chunks/runner-')))",
+            "output": "/^false$/"
+          }
+        },
+        {
           "description": "orderId and item get fields; the chained step output doesn't.",
           "runBrowserScript": {
             "script": "return [...document.querySelector('#a-one').shadowRoot.querySelectorAll('input.dd-input')].map((i) => `${i.name}=${i.value}`).join(',')",

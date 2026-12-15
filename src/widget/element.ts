@@ -112,26 +112,14 @@ export class DocDetectiveRun extends Base {
   // `workflow` attribute picks one workflow (and what it dependsOn), and the
   // workflow inputs become the form's fields.
   async #fromArazzo(doc: any, src: string | null) {
-    const { arazzoToSpec, arazzoNeedsDescriptions, ArazzoTranslationError, unknownWorkflow } = await import("../core/portable/arazzo.js");
+    const { loadSpec } = await import("../core/portable/loadSpec.js");
     const base = new URL(src ?? "", document.baseURI);
-    const absolute = (url: string) => new URL(url, base).href;
-    const workflowId = this.getAttribute("workflow") ?? undefined;
-    // An unknown workflow fails translation before anything loads.
-    if (workflowId && !doc.workflows?.some((wf: any) => wf.workflowId === workflowId)) {
-      throw new ArazzoTranslationError([unknownWorkflow(workflowId)]);
-    }
-    let descriptions: Record<string, any> | undefined;
-    if (arazzoNeedsDescriptions(doc)) {
-      const { createBrowserHost } = await import("./browserHost.js");
-      const openApi = createBrowserHost({ env: {} }).openApi;
-      if (!openApi) throw new Error("this page can't load the OpenAPI descriptions the Arazzo document needs.");
-      descriptions = {};
-      for (const s of doc.sourceDescriptions ?? []) {
-        if ((s.type ?? "openapi") === "openapi") descriptions[s.name] = await openApi.loadDescription(absolute(s.url));
-      }
-    }
-    const { spec, inputs } = arazzoToSpec(doc, { workflowId, descriptions });
-    for (const entry of spec.openApi ?? []) entry.descriptionPath = absolute(entry.descriptionPath);
+    const { spec, inputs } = await loadSpec(doc, {
+      // The browser host's chunk loads only when the translation needs a description.
+      host: { name: "browser", openApi: { loadDescription: async (url) => (await import("./browserHost.js")).createBrowserHost().openApi!.loadDescription(url) } },
+      locate: (url) => new URL(url, base).href,
+      workflowId: this.getAttribute("workflow") ?? undefined,
+    });
     this.#spec = spec;
     this.#fields = inputs;
   }
