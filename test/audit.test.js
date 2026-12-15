@@ -323,7 +323,7 @@ describe("audit buildIndex", function () {
   });
 });
 
-describe("audit: tests without citations (ADR 01289)", function () {
+describe("audit: tests without citations (ADR 01295)", function () {
   let dir, cwd, out, err;
   beforeEach(function () {
     dir = fs.mkdtempSync(path.join(os.tmpdir(), "dd-audit-cite-"));

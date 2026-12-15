@@ -1532,7 +1532,7 @@ async function allowUnsafeSteps({ config }: { config: any }) {
   return config.allowUnsafeSteps === true;
 }
 
-// A run's `affected` object in its results (ADR 01289).
+// A run's `affected` object in its results (ADR 01295).
 export type AffectedInfo = {
   base: string | null;
   mergeBase: string | null;
@@ -1549,7 +1549,7 @@ export type AffectedInfo = {
 export type AffectedResult = { specs: any[]; affected: AffectedInfo; empty: boolean };
 
 // The specs `changed` or `related` select from already-filtered specs (ADR
-// 01289), or undefined when neither is set. `empty` means the run has specs
+// 01295), or undefined when neither is set. `empty` means the run has specs
 // but the change reaches none of them.
 function affectedSpecs(specs: any[], config: any, { configFiles = [] }: { configFiles?: string[] } = {}): AffectedResult | undefined {
   const changed = config?.changed === true || typeof config?.changed === "string";

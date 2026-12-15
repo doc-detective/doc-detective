@@ -942,7 +942,7 @@ import { schemas } from "../dist/index.js";
         }
       });
 
-      it("should validate config_v3 changed and related (ADR 01289)", function () {
+      it("should validate config_v3 changed and related (ADR 01295)", function () {
         const check = (object) => validate({ schemaKey: "config_v3", object: { input: ".", ...object } }).valid;
         for (const changed of [true, false, "origin/main", "abc123"]) {
           expect(check({ changed }), `changed: ${JSON.stringify(changed)}`).to.be.true;
@@ -963,7 +963,7 @@ import { schemas } from "../dist/index.js";
         }
       });
 
-      it("should validate a report_v3 affected object and reject a malformed one (ADR 01289)", function () {
+      it("should validate a report_v3 affected object and reject a malformed one (ADR 01295)", function () {
         const counts = { pass: 0, fail: 0, warning: 0, skipped: 0 };
         const summary = { specs: counts, tests: counts, contexts: counts, steps: counts };
         const good = { base: "origin/main", mergeBase: "a".repeat(40), changedFiles: ["docs/a.md"], relatedFiles: [], all: null, specs: 1, runSpecs: 3 };

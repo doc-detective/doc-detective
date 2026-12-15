@@ -1,4 +1,4 @@
-// `--changed` / `--related` permutations (ADR 01289), run by affected.spec.json
+// `--changed` / `--related` permutations (ADR 01295), run by affected.spec.json
 // in this directory.
 //
 //   node test/core-artifacts/cli/affected.cjs <case>
