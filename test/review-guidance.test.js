@@ -58,7 +58,6 @@ describe("Review guidance files", function () {
         "/.github/actions/",
         "/.github/CODEOWNERS",
         "/.releaserc.json",
-        "/scripts/",
         "/bin/",
         "/src/runtime/",
         "/src/common/src/schemas/",
@@ -74,7 +73,7 @@ describe("Review guidance files", function () {
         .split("\n")
         .filter((l) => l.trim() && !l.startsWith("#"))
         .map((l) => l.split(/\s+/)[0]);
-      for (const p of ["*", "/package.json", "/src/common/package.json", "/src/"]) {
+      for (const p of ["*", "/package.json", "/src/common/package.json", "/scripts/", "/src/"]) {
         assert.ok(!owned.includes(p), `${p} is Medium tier and must stay unowned`);
       }
     });
