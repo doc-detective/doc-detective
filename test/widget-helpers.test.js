@@ -61,7 +61,7 @@ describe("widget helpers", function () {
   });
 
   it("matches secret words whole, across case and separator styles", function () {
-    for (const name of ["API_KEY", "apiKey", "accessToken", "AUTH_HEADER", "Authorization", "clientSecret", "db_password", "APIKEY", "apitoken", "x-api-key", "BEARER"]) {
+    for (const name of ["API_KEY", "apiKey", "accessToken", "AUTH_HEADER", "Authorization", "clientSecret", "db_password", "APIKEY", "apitoken", "x-api-key", "BEARER", "PRIVATEKEY", "accesskey", "AWS_SECRETKEY"]) {
       assert.ok(isSecretName(name), name);
     }
     for (const name of ["monkey", "keynote", "authority", "tokenize", "ORDER_ID", "BASE_URL", "author", "passenger"]) {

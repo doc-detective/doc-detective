@@ -72,12 +72,25 @@ export function createBrowserHost({
     // The URL it ended at, after any redirect: relative $refs resolve against it.
     return { text: await res.text(), url: res.url || url };
   };
+  // Each description loads once per host, so a run sends the operations its
+  // confirmation checked, even if the server's copy changes in between. A
+  // failed load isn't kept.
+  const descriptions = new Map<string, Promise<any>>();
+  const loadDescription = async (descriptionPath: string) => {
+    const url = descriptionPath && new URL(descriptionPath, baseUrl).href;
+    let loading = descriptions.get(url);
+    if (!loading) {
+      loading = loadDescriptionFromUrl(url, readText);
+      descriptions.set(url, loading);
+      loading.catch(() => descriptions.delete(url));
+    }
+    return loading;
+  };
   return {
     name: "browser",
     env,
     openApi: {
-      loadDescription: (descriptionPath) =>
-        loadDescriptionFromUrl(descriptionPath && new URL(descriptionPath, baseUrl).href, readText),
+      loadDescription,
       getOperation,
     },
     async http(req: HttpRequestConfig): Promise<HttpResponse> {

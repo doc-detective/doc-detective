@@ -2,7 +2,7 @@
 // browser. Nothing runs on load; the runner chunk (core + validators) loads with
 // import() on the first run, so this entry stays small.
 import { collectVariables, isSecretName, isYamlSource, maskSecrets, operationMethod, toCurl, writeSteps } from "./helpers.js";
-import type { SpecReport, RunEvent, StepResult } from "../core/portable/index.js";
+import type { Host, SpecReport, RunEvent, StepResult } from "../core/portable/index.js";
 import { redactUrlForOutput } from "../core/portable/helpers.js";
 
 // A status line for an error: its own message when that already says what
@@ -262,7 +262,10 @@ export class DocDetectiveRun extends Base {
       box.addEventListener("close", () => {
         box.remove();
         this.#button.disabled = false;
-        resolve(box.returnValue === "yes");
+        const confirmed = box.returnValue === "yes";
+        // Run was disabled when the dialog opened, so the browser can't return focus to it.
+        if (!confirmed) this.#button.focus();
+        resolve(confirmed);
       });
       yes.addEventListener("click", () => box.close("yes"));
       no.addEventListener("click", () => box.close());
@@ -276,10 +279,9 @@ export class DocDetectiveRun extends Base {
 
   // How writeSteps learns an OpenAPI step's method: from the descriptions the
   // step would use, loaded as the run loads them. Undefined when no step needs it.
-  async #methodOf(runner: typeof import("./runner.js"), config: any, baseUrl: string) {
+  async #methodOf(runner: typeof import("./runner.js"), config: any, host: Host) {
     const tests: any[] = this.#spec.tests ?? [];
     if (!tests.some((test) => (test.steps ?? []).some((step: any) => step?.httpRequest?.openApi))) return undefined;
-    const host = runner.createBrowserHost({ env: {}, baseUrl });
     const cache = new Map<string, Promise<any>>();
     const definitions = new Map<any, any[]>();
     // A step's own `descriptionPath` wins, as in httpRequest.
@@ -310,15 +312,19 @@ export class DocDetectiveRun extends Base {
     const config = openapi ? { integrations: { openApi: [{ name: "openapi", descriptionPath: new URL(openapi, document.baseURI).href }] } } : {};
     const confirm = this.getAttribute("confirm-writes") !== "false";
     let runner: typeof import("./runner.js");
+    let host: Host;
     let writes: Array<{ method: string; url: string }> = [];
     // One snapshot of the inputs, taken before anything awaits, so the run
     // sends exactly what the confirmation showed.
     const inputs: Record<string, string> = Object.fromEntries(this.#inputs.map((input) => [input.name, input.value]));
+    const env: Record<string, string | undefined> = { ...inputs };
     try {
       runner = await import("./runner.js");
+      // One host for the confirmation and the run, so both read the same OpenAPI descriptions.
+      host = runner.createBrowserHost({ env, baseUrl });
       // Secret inputs stay as `$NAME`, so the prompt never shows them.
       const shown = Object.fromEntries(Object.entries(inputs).filter(([name]) => !isSecretName(name)));
-      if (confirm) writes = writeSteps(this.#spec, await this.#methodOf(runner, config, baseUrl), shown);
+      if (confirm) writes = writeSteps(this.#spec, await this.#methodOf(runner, config, host), shown);
     } catch (err: any) {
       this.#fail(because("Couldn't finish the run", err));
       throw err;
@@ -336,9 +342,8 @@ export class DocDetectiveRun extends Base {
       row.dataset.result = "";
     }
     try {
-      const env: Record<string, string | undefined> = { ...inputs };
       this.#runEnv = env;
-      const report = await runner.runSpec(this.#spec, { host: runner.createBrowserHost({ env, baseUrl }), config, onEvent: (event) => this.#onEvent(event) });
+      const report = await runner.runSpec(this.#spec, { host, config, onEvent: (event) => this.#onEvent(event) });
       const counts = report.tests.flatMap((t) => t.steps).reduce((acc: Record<string, number>, s) => ({ ...acc, [s.result]: (acc[s.result] ?? 0) + 1 }), {});
       this.#setStatus(report.result, `${report.result}: ${Object.entries(counts).map(([r, n]) => `${n} ${r}`).join(", ")}.`);
       return report;

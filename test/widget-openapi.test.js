@@ -37,6 +37,22 @@ const description = (schema) =>
   });
 
 describe("browser host openApi", function () {
+  it("loads a description once per host, so a run uses the one its confirmation checked", async function () {
+    let loads = 0;
+    const description = (method) => ({ openapi: "3.0.3", servers: [{ url: "https://api.test" }], paths: { "/x": { [method]: { operationId: "op", responses: { 200: { description: "ok" } } } } } });
+    const fetch = async () => Response.json(description(loads++ ? "post" : "get"));
+    const { openApi } = createBrowserHost({ fetch, baseUrl: "https://docs.test/" });
+    const [first, again] = [await openApi.loadDescription("api.json"), await openApi.loadDescription("https://docs.test/api.json")];
+    assert.ok(first.paths["/x"].get && again.paths["/x"].get);
+    assert.equal(loads, 1);
+    // A failed load isn't kept.
+    let up = false;
+    const flaky = createBrowserHost({ baseUrl: "https://docs.test/", fetch: async () => (up ? Response.json(description("get")) : new Response("", { status: 503 })) });
+    await assert.rejects(flaky.openApi.loadDescription("api.json"), /503/);
+    up = true;
+    assert.ok(await flaky.openApi.loadDescription("api.json"));
+  });
+
   it("resolves a relative description against the base URL, omits credentials, and fetches remote $refs", async function () {
     const { fetch, calls } = filesFetch({
       "https://docs.test/specs/api.json": description({ $ref: "./schemas.json#/W" }),

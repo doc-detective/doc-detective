@@ -52,7 +52,7 @@ const SECRET_WORDS = new Set([
  * Whether a variable name looks like it holds a secret. The name splits into
  * words on `_`, `-`, `.`, digits, and case changes (`APIKey` is `api`, `key`),
  * and a whole word must match, so `monkey` and `authority` don't. A word that
- * ends in a run-together secret word (`APIKEY`, `apitoken`) matches too.
+ * ends in a run-together secret word (`APIKEY`, `PRIVATEKEY`, `apitoken`) matches too.
  * Fails safe: `marketKey` counts as secret, since `key` is a whole word.
  */
 export const isSecretName = (name: string) =>
@@ -61,7 +61,7 @@ export const isSecretName = (name: string) =>
     .replace(/([A-Z]+)([A-Z][a-z])/g, "$1 $2")
     .toLowerCase()
     .split(/[^a-z]+/)
-    .some((word) => SECRET_WORDS.has(word) || /(?:apikey|secret|password|token)$/.test(word));
+    .some((word) => SECRET_WORDS.has(word) || /(?:(?:api|access|private|secret)key|secret|password|token)$/.test(word));
 
 const MASK = "••••••";
 

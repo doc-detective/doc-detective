@@ -330,9 +330,9 @@
           }
         },
         {
-          "description": "Escape removes the dialog, and nothing ran.",
+          "description": "Escape removes the dialog, returns focus to Run, and nothing ran.",
           "runBrowserScript": {
-            "script": "const sr = document.querySelector('#w-writes-default').shadowRoot; return String(!sr.querySelector('.dd-confirm') && !sr.querySelector('.dd-step[data-result=\"PASS\"]'))",
+            "script": "const sr = document.querySelector('#w-writes-default').shadowRoot; return String(sr.activeElement === sr.querySelector('button.dd-run') && !sr.querySelector('.dd-confirm') && !sr.querySelector('.dd-step[data-result=\"PASS\"]'))",
             "output": "/^true$/"
           }
         },
