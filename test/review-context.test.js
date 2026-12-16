@@ -10,13 +10,13 @@ const require = createRequire(import.meta.url);
 const {
   reviewRound,
   reviewEffort,
-  reviewModel,
   priorFindings,
   canApprove,
   openFindings,
   contextFile,
   wasPosted,
   missingAgents,
+  REVIEW_MODEL,
 } = require("../scripts/review-context.cjs");
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -93,13 +93,10 @@ describe("review-context", function () {
       }
     });
 
-    it("uses Opus for sensitive paths and Sonnet for the rest", function () {
-      assert.equal(reviewModel(["README.md", "src/core/tests.ts"]), "claude-opus-5-5");
-      for (const files of [["src/hints/hints.ts"], ["README.md"], []]) assert.equal(reviewModel(files), "claude-sonnet-5-5");
+    it("uses Opus for every review, whatever the paths", function () {
       const script = path.join(repoRoot, "scripts", "review-context.cjs");
-      const cli = (input) => execFileSync(process.execPath, [script, "model"], { input, encoding: "utf8" }).trim();
-      assert.equal(cli("README.md\nsrc/core/tests.ts\n"), "claude-opus-5-5");
-      assert.equal(cli("scripts/\n"), "claude-sonnet-5-5");
+      assert.equal(execFileSync(process.execPath, [script, "model"], { encoding: "utf8" }).trim(), "claude-opus-5-5");
+      assert.equal(REVIEW_MODEL, "claude-opus-5-5");
     });
 
     it("is standard for an empty list, so a lookup failure never skips review", function () {
