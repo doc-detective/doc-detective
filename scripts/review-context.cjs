@@ -16,8 +16,8 @@
 // Runs after the action. Exits 1 if the reviewer launched fewer subagents than
 // its effort needs.
 //
-// CLI: node scripts/review-context.cjs model < <changed files, one per line>
-// Prints the model for a review of those files.
+// CLI: node scripts/review-context.cjs model
+// Prints the model every review uses.
 "use strict";
 
 const { execFileSync } = require("node:child_process");
@@ -44,7 +44,7 @@ function reviewRound(reviews, bot, passed = () => true) {
 }
 
 const PROSE = /\.(md|mdx)$/i;
-// The sensitive paths: deep reviews, on the stronger model. Every path in
+// The sensitive paths, which get deep reviews. Every path in
 // CODEOWNERS has to match, plus code where bugs reach every run.
 const DEEP = [
   /^src\/(core|runtime|recorder)\//, // runs specs, installs software, records user input
@@ -66,7 +66,9 @@ function reviewEffort(files) {
   return "standard";
 }
 
-const reviewModel = (files) => (reviewEffort(files) === "deep" ? "claude-opus-5-5" : "claude-sonnet-5-5");
+// Every review uses the stronger model: Sonnet 5.5 found half as many of the eval's
+// bugs, and the bot's approval can merge a PR (ADR 01291).
+const REVIEW_MODEL = "claude-opus-5-5";
 
 // Inline findings, plus the last summary: before ADR 01290 the bot listed
 // findings only in its review body.
@@ -188,11 +190,7 @@ function checkAgents([log, effort, findingsFile]) {
 function main() {
   if (process.argv[2] === "agents") return checkAgents(process.argv.slice(3));
   if (process.argv[2] === "posted") return checkPosted(process.argv.slice(3));
-  if (process.argv[2] === "model") {
-    const files = fs.readFileSync(0, "utf8").split("\n").filter(Boolean);
-    process.stdout.write(reviewModel(files) + "\n");
-    return;
-  }
+  if (process.argv[2] === "model") return console.log(REVIEW_MODEL);
   const started = new Date().toISOString();
   const [repo, pr, findingsFile] = process.argv.slice(2);
   if (!repo || !pr || !findingsFile) {
@@ -223,7 +221,7 @@ function main() {
   }
   const earlier = priorFindings(ghPaged(`${base}/comments`), BOT, reviews);
   fs.writeFileSync(findingsFile, contextFile(open, earlier));
-  const out = { started, round, last_sha: lastSha, effort, model: reviewModel(files), findings_file: findingsFile, approve_allowed: approveAllowed, open_findings: open ? open.length : "unknown" };
+  const out = { started, round, last_sha: lastSha, effort, model: REVIEW_MODEL, findings_file: findingsFile, approve_allowed: approveAllowed, open_findings: open ? open.length : "unknown" };
   const lines = Object.entries(out).map(([k, v]) => `${k}=${v}`).join("\n") + "\n";
   if (process.env.GITHUB_OUTPUT) fs.appendFileSync(process.env.GITHUB_OUTPUT, lines);
   process.stdout.write(lines);
@@ -233,4 +231,4 @@ if (require.main === module) {
   main();
 }
 
-module.exports = { reviewRound, reviewEffort, reviewModel, priorFindings, openFindings, contextFile, wasPosted, missingAgents, canApprove };
+module.exports = { reviewRound, reviewEffort, REVIEW_MODEL, priorFindings, openFindings, contextFile, wasPosted, missingAgents, canApprove };

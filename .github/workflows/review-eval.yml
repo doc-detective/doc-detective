@@ -13,7 +13,7 @@ on:
   workflow_dispatch:
     inputs:
       model:
-        description: Model for every case. Leave empty to use each case's live model.
+        description: Model for every case. Leave empty to use the live reviews' model.
   pull_request:
     paths:
       - REVIEW.md
@@ -74,7 +74,7 @@ jobs:
           git fetch --depth=1 --no-tags origin "$base" "$head"
           git checkout --detach "$head"
           git diff "$base" "$head" > "$EVAL/change.diff"
-          live=$(git diff --name-only "$base" "$head" | node "$EVAL/review-context.cjs" model)
+          live=$(node "$EVAL/review-context.cjs" model)
           echo "model=${MODEL:-$live}" >> "$GITHUB_OUTPUT"
 
       - name: Review

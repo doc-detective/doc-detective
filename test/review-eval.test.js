@@ -158,7 +158,7 @@ describe("review-eval", function () {
     });
 
     // Otherwise the score says nothing about the live reviews.
-    it("picks every review's model from the paths it covers", function () {
+    it("uses the live review model for every review", function () {
       const models = (f) =>
         Object.values(wf(f).jobs)
           .flatMap((j) => j.steps)
