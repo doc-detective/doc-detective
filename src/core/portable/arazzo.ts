@@ -222,7 +222,11 @@ export function arazzoToSpec(
     const where = (stepId?: string) => (stepId ? `workflow \`${wfId}\` step \`${stepId}\`` : `workflow \`${wfId}\``);
     const schema = resolveRef(doc, wf.inputs);
     // A schema that composes others, or lists no properties, can hold inputs this can't see.
-    const closedInputs = !!schema?.properties && !["allOf", "anyOf", "oneOf", "$ref"].some((key) => key in schema);
+    const OPEN = ["allOf", "anyOf", "oneOf", "if", "then", "else", "$ref", "$dynamicRef", "patternProperties", "dependentSchemas"];
+    const closedInputs = !!schema?.properties && !schema.additionalProperties && !OPEN.some((key) => key in schema);
+    // The workflows that have run by now: what this one depends on, directly or not.
+    const before = new Set<string>(wf.dependsOn ?? []);
+    for (const id of before) for (const dep of byId.get(id)?.dependsOn ?? []) before.add(dep);
     const declares = (owner: any, output: string) => Object.hasOwn(owner?.outputs ?? {}, output);
     const outputExpr = new Map<string, string>(); // `<stepId>.<output>` → variable expression
 
@@ -240,9 +244,9 @@ export function arazzoToSpec(
       if ((m = expr.match(/^\$inputs\.(.+)$/)) && closedInputs && !Object.hasOwn(schema.properties, m[1]!)) return missing("isn't one of the workflow's `inputs`.");
       if ((m = expr.match(/^\$steps\.([^.]+)\.outputs\.(.+)$/)) && !declares((wf.steps ?? []).find((s: any) => s.stepId === m![1]), m[2]!))
         return missing("isn't an output of a step in this workflow.");
-      if ((m = expr.match(/^\$workflows\.([^.]+)\.outputs\.(.+)$/)) && !declares(ordered.find((other) => other.workflowId === m![1]), m[2]!))
+      if ((m = expr.match(/^\$workflows\.([^.]+)\.outputs\.(.+)$/)) && !(before.has(m[1]!) && declares(byId.get(m[1]!), m[2]!)))
         return missing(
-          declares(byId.get(m[1]!), m[2]!) ? `needs workflow \`${m[1]}\` to run too. Add it to \`dependsOn\`.` : "isn't an output of a workflow in this document."
+          declares(byId.get(m[1]!), m[2]!) ? `needs workflow \`${m[1]}\` to run first. Add it to \`dependsOn\`.` : "isn't an output of a workflow in this document."
         );
       if ((m = expr.match(/^\$inputs\.(.+)$/))) return `$${varName(m[1]!)}`;
       if ((m = expr.match(/^\$steps\.([^.]+)\.outputs\.(.+)$/))) return `$${varName(wfId, m[1]!, m[2]!)}`;

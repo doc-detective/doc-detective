@@ -71,9 +71,9 @@ covers `jsonpath` and `xpath` criteria, and runtime expressions with no Doc Dete
 two names that normalize to one variable, and a replacement target that isn't an own key of the
 payload. A repeated `workflowId` is an error, and so is a `stepId` repeated within a workflow. A list that isn't one, such
 as `dependsOn: {}`, is named too. So is a reference that leads nowhere. That covers an output, step, or
-workflow that isn't declared or won't run, and a `goto` to a missing step. It also covers an input missing from
+workflow that isn't declared, a workflow that `dependsOn` doesn't put first, and a `goto` to a missing step. It also covers an input missing from
 a schema that lists its `properties`. Each would otherwise send the variable's own name, and the step could pass. A schema that uses
-`allOf`, `anyOf`, `oneOf`, or no `properties` isn't checked. A `$response.body` pointer segment must be word characters.
+`allOf`, `additionalProperties`, or another keyword that can add inputs isn't checked. A `$response.body` pointer segment must be word characters.
 Text right after an embedded expression can't start with a letter, digit, `_`, or `$`: `{$inputs.id}x`
 would read as the variable `$idx`. A replacement target is a bare JSON pointer, so `%20` in it is
 literal.
@@ -154,9 +154,9 @@ a value. URLs resolve against where `src` ended, after any redirect. Without `wo
 
 **Inspector.** `doc-detective inspect --input` opens an Arazzo document as the spec it translates to.
 Each workflow is a test, so `--test` takes a `workflowId`. The inspector also resolves `openApi` steps
-now, in Arazzo documents and in specs, from the same definitions the CLI uses, with the config's `origin` and
-`originParams`. `inspect` loads the project's `.env`, unless the new `--no-env-file` flag is set, and the config's
-`loadVariables` file for these. As under `run`, their values win over an input's default.
+now, in Arazzo documents and in specs, from the same definitions the CLI uses. Each step
+also gets the config's `origin` and `originParams`. `inspect` loads the project's `.env`, unless the new `--no-env-file` flag is set, and the config's
+`loadVariables` file. As under `run`, their values win over an input's default.
 
 Saving never writes to the Arazzo document, because the translated spec would replace it:
 

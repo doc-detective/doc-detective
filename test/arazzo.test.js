@@ -327,19 +327,21 @@ describe("Arazzo translator", function () {
     const query = (value) => ({ name: "q", in: "query", value });
     const step = (stepId, value, more = {}) => ({ stepId, operationId: "x", parameters: [query(value)], ...more });
     const other = { workflowId: "other", steps: [{ stepId: "o", operationId: "x", outputs: { id: "$response.body#/id" } }], outputs: { id: "$steps.o.outputs.id" } };
-    const translate = (value, more, options) =>
+    const translate = (value, more, options, dependsOn) =>
       arazzoToSpec(
-        doc([{ workflowId: "w", inputs: { type: "object", properties: { known: {} } }, steps: [step("s", value, { outputs: { id: "$response.body#/id" }, ...more })] }, other]),
+        doc([{ workflowId: "w", dependsOn, inputs: { type: "object", properties: { known: {} } }, steps: [step("s", value, { outputs: { id: "$response.body#/id" }, ...more })] }, other]),
         options
       );
     for (const value of ["$steps.s.outputs.idd", "$steps.nope.outputs.id", "$inputs.missing", "$workflows.other.outputs.nope", "$workflows.nope.outputs.id", "id-{$steps.nope.outputs.id}"])
       unsupported(() => translate(value), /isn't (an output of|one of)/);
     unsupported(() => translate("$steps.s.outputs.id#/0"), /has a JSON pointer/);
-    unsupported(() => translate("$workflows.other.outputs.id", {}, { workflowId: "w" }), /needs workflow `other` to run too/);
+    // Nothing says `other` runs first, whether every workflow runs or only this one.
+    for (const options of [undefined, { workflowId: "w" }]) unsupported(() => translate("$workflows.other.outputs.id", {}, options), /needs workflow `other` to run first\. Add it to `dependsOn`/);
+    assert.ok(translate("$workflows.other.outputs.id", {}, undefined, ["other"]).spec);
     unsupported(() => translate("1", { onSuccess: [{ name: "go", type: "goto", stepId: "nah" }] }), /`onSuccess` goes to `nah`, which isn't a step in this workflow/);
-    for (const value of ["$steps.s.outputs.id", "$inputs.known", "$workflows.other.outputs.id"]) assert.ok(translate(value).spec);
+    for (const value of ["$steps.s.outputs.id", "$inputs.known"]) assert.ok(translate(value).spec);
     // A workflow without `inputs`, or one that composes them, reads the environment.
-    for (const inputs of [undefined, { allOf: [{ properties: { a: {} } }], properties: { b: {} } }])
+    for (const inputs of [undefined, { properties: { b: {} }, additionalProperties: { type: "string" } }, { allOf: [{ properties: { a: {} } }], properties: { b: {} } }])
       assert.ok(arazzoToSpec(doc([{ workflowId: "w", inputs, steps: [step("s", "$inputs.anything")] }])).spec);
   });
 

@@ -252,7 +252,7 @@ Doc Detective treats any JSON or YAML file with a top-level `arazzo` key as an A
 - **Text around a variable** needs a separator. Doc Detective can't translate `{$inputs.id}suffix`, because nothing marks where the variable's name ends. `{$inputs.id}-suffix` works.
 - **Success criteria** set `statusCodes` and assertions. A step that expects `$statusCode == 404` passes on a 404. A step with no `$statusCode` criterion must also get a success status that the operation declares.
 - **`onSuccess` and `onFailure`** actions map to `onPass` and `onFail` routing. Both can end the workflow or go to a step. `onFailure` can also retry. A workflow's `successActions` and `failureActions` apply to every step, after the step's own actions. A step's action replaces the workflow's action of the same `name`.
-- **References** must lead somewhere. A reference to a step, output, or workflow that doesn't exist makes the document invalid. So does an input that's missing from the workflow's `inputs`.
+- **References** must lead somewhere. A reference to a step, output, or workflow that doesn't exist makes the document invalid. A workflow that reads another one's output must list it in `dependsOn`. The document is also invalid with an input that's missing from the workflow's `inputs`.
 
 A document that uses something Doc Detective can't run, such as a step that calls another workflow, is invalid. By default, one invalid file stops the run before any test starts, and the error lists everything that didn't translate. To skip invalid files with a warning and run the rest, use `--no-exit-on-fail` or set `exitOnFail` to `false`.
 

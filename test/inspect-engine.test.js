@@ -328,7 +328,7 @@ describe("inspect engine", function () {
     }
   });
 
-  it("gives an `openApi` step the config's `origin`, and reads a config again after it failed", async function () {
+  it("gives a step the config's `origin`, with its variables filled in, and reads a config again after it failed", async function () {
     const previous = process.env.DOC_DETECTIVE_CONFIG;
     try {
       const { deps, calls } = fakeCore();
@@ -336,10 +336,16 @@ describe("inspect engine", function () {
       const step = { httpRequest: { openApi: { operationId: "getUser" } } };
       process.env.DOC_DETECTIVE_CONFIG = JSON.stringify({ logLevel: "loud" });
       assert.equal((await engine.run(step)).status, "FAIL");
-      process.env.DOC_DETECTIVE_CONFIG = JSON.stringify({ origin: "https://staging.test", originParams: { a: "1" } });
-      assert.equal((await engine.run(step)).status, "PASS");
-      const { config } = calls.runStep.at(-1);
-      assert.deepEqual([config.origin, config.originParams, !!config.environment], ["https://staging.test", { a: "1" }, true]);
+      // A step that doesn't need the config still runs while it's broken.
+      assert.equal((await engine.run({ wait: 1 })).status, "PASS");
+      process.env.ENGINE_ORIGIN = "https://staging.test";
+      process.env.DOC_DETECTIVE_CONFIG = JSON.stringify({ origin: "$ENGINE_ORIGIN", originParams: { a: "1" } });
+      for (const next of [step, { httpRequest: { url: "/orders" } }]) {
+        assert.equal((await engine.run(next)).status, "PASS");
+        const { config } = calls.runStep.at(-1);
+        assert.deepEqual([config.origin, config.originParams, !!config.environment], ["https://staging.test", { a: "1" }, true]);
+      }
+      delete process.env.ENGINE_ORIGIN;
     } finally {
       if (previous === undefined) delete process.env.DOC_DETECTIVE_CONFIG;
       else process.env.DOC_DETECTIVE_CONFIG = previous;

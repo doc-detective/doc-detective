@@ -5,10 +5,14 @@ import type { OpenedSpec } from "./specFile.js";
 
 /** The config `run` would use, which says where relative paths resolve from. Loads its `loadVariables`, as `run` does. */
 export async function runSettings(): Promise<any> {
-  const [{ discoverConfigPath, setConfig }, { loadEnvs }] = await Promise.all([import("../utils.js"), import("../core/nodeHost.js")]);
+  const [{ discoverConfigPath, setConfig }, { loadEnvs }, { replaceEnvs }] = await Promise.all([
+    import("../utils.js"),
+    import("../core/nodeHost.js"),
+    import("../core/portable/helpers.js"),
+  ]);
   const config = await setConfig({ configPath: discoverConfigPath(), args: {}, readCredentials: false });
   if (config.loadVariables) await loadEnvs(config.loadVariables, { override: false });
-  return config;
+  return replaceEnvs(config);
 }
 
 export type StepOpenApi = (step: any, test?: number | null) => Promise<{ step: any; openApiDefinitions?: any[]; config?: any }>;
@@ -16,25 +20,29 @@ export type StepOpenApi = (step: any, test?: number | null) => Promise<{ step: a
 /**
  * Returns a function that takes a step, and the index of its test in `opened`,
  * and gives the step's definitions. A step's own relative `descriptionPath`
- * comes back resolved, and `config` is what joins a relative server. The config and the descriptions load on the first step
+ * comes back resolved, and `config` is what joins a path to its origin. The config and the descriptions load on the first step
  * that needs them, and once.
  */
 export function stepOpenApi(opened?: OpenedSpec): StepOpenApi {
   const cache = new Map<string, Promise<any>>();
   let settings: Promise<any> | undefined;
   return async (step, test) => {
+    const settle = () =>
+      (settings ??= runSettings().catch((error) => {
+        // So the next step reads the config again, once it's fixed.
+        settings = undefined;
+        throw error;
+      }));
+    const origins = ({ origin, originParams }: any) => ({ origin, originParams });
     const openApi = step?.httpRequest?.openApi;
-    if (!openApi) return { step };
+    // A step that needs nothing else from the config still runs when the config is broken.
+    if (!openApi) return { step, config: origins(await settle().catch(() => ({}))) };
     const [{ openApiDefinitionsFor }, { nodeHost }, { replaceEnvs }] = await Promise.all([
       import("../core/portable/openapiDefinitions.js"),
       import("../core/nodeHost.js"),
       import("../core/portable/helpers.js"),
     ]);
-    const config = await (settings ??= runSettings().catch((error) => {
-      // So the next step reads the config again, once it's fixed.
-      settings = undefined;
-      throw error;
-    }));
+    const config = await settle();
     // As `run` resolves them: from the spec's folder, unless the config says `relativePathBase: "cwd"`.
     const base = opened?.base ?? (opened && config.relativePathBase !== "cwd" ? path.dirname(opened.path) : process.cwd());
     // Variables first: one can hold a URL or an absolute path.
@@ -53,7 +61,7 @@ export function stepOpenApi(opened?: OpenedSpec): StepOpenApi {
     return {
       step: { ...step, httpRequest: { ...step.httpRequest, openApi: locate(openApi) } },
       openApiDefinitions: found.integrations?.openApi ?? [],
-      config: { origin: config.origin, originParams: config.originParams },
+      config: origins(config),
     };
   };
 }

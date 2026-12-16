@@ -385,16 +385,20 @@ export class DocDetectiveRun extends Base {
       this.#fail(because("Couldn't finish the run", err));
       throw err;
     }
+    const stopIfRemoved = () => {
+      if (!signal.aborted) return;
+      this.#setStatus("idle", "Run stopped.");
+      throw new Error("Run stopped: the page removed the widget.");
+    };
+    // A dialog can't open once the widget is off the page.
+    stopIfRemoved();
     if (writes.length) {
       if (!(await this.#confirmWrites(writes))) {
         this.#setStatus("idle", "Run cancelled.");
         throw new Error("Run cancelled.");
       }
     }
-    if (signal.aborted) {
-      this.#setStatus("idle", "Run stopped.");
-      throw new Error("Run stopped: the page removed the widget.");
-    }
+    stopIfRemoved();
     this.#button.disabled = true;
     this.#setStatus("running", "Running…");
     this.#status.classList.remove("dd-error");

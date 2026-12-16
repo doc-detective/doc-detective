@@ -58,6 +58,7 @@ Chosen option: **1, one loop with hooks**.
 - **Variables on a second run of a step.** Each retry and each `goToStep` visit starts from the step as
   authored, so it reads the variables' current values, and routing reads them too. The CLI used to keep
   the first run's values, so a loop that pages through results asked for the same page every time.
+  Each context gets its own copy of the steps, so a second browser reads current values too.
 - **Abort.** An abort during a `wait`, a `checkLink` retry, or a retry delay ends it, so the next queued run can start. One from
   a `step-retry` subscriber stops that retry. An
   aborted run loads no more OpenAPI descriptions. Its steps report `SKIPPED`. An Arazzo document

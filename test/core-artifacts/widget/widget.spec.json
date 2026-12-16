@@ -690,8 +690,16 @@
         {
           "description": "Removing a widget that's asking ends its run.",
           "runBrowserScript": {
-            "script": "return (async () => { const el = document.querySelector('#w-removed-asking'); const asking = el.run().then(() => 'ran', (e) => e.message); el.remove(); return (await asking) + ' ' + el.getAttribute('status') + ' ' + window.__sent; })()",
+            "script": "return (async () => { const el = document.querySelector('#w-removed-asking'); const asking = el.run().then(() => 'ran', (e) => e.message); el.remove(); window.__gone = el; return (await asking) + ' ' + el.getAttribute('status') + ' ' + window.__sent; })()",
             "output": "/^Run cancelled\\. idle 1$/",
+            "timeout": 10000
+          }
+        },
+        {
+          "description": "Removing a widget before it asks ends its run too, and it's ready again once it's back.",
+          "runBrowserScript": {
+            "script": "return (async () => { const el = window.__gone; document.body.append(el); const early = el.run().then(() => 'ran', (e) => e.message); el.remove(); const said = await early; document.body.append(el); return said + ' ' + el.getAttribute('status') + ' ' + el.shadowRoot.querySelectorAll('dialog').length + ' ' + window.__sent; })()",
+            "output": "/^Run stopped: the page removed the widget\\. idle 0 1$/",
             "timeout": 10000
           }
         }
