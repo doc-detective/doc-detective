@@ -104,11 +104,14 @@ the workflows' triggers and permissions.
 On Sonnet 5.5, the eval found 0 of 8 bugs. Nine of its 10 cases finished in under 30 seconds, too fast
 for three finders and a verifier. The prompt asked for them, but nothing checked.
 
-* **A check counts the launches.** It reads the action's execution file after each review. Standard
+* **A check counts the launches.** It reads the action's execution file after each review. A launch
+  that returned an error doesn't count. Standard
   effort needs 3 finders and deep needs 4. A review that reports a finding also needs its verifiers: 1
   for standard, 3 for deep. Light needs none.
 * **A live review that falls short fails, and loses its approval.** The `all-checks` gate ignores the
   review job. Failing the job alone would still let the approval merge the PR.
+* **A rejected review doesn't cover its commit.** The next review starts from the last commit whose
+  review job passed. Otherwise a re-run would see an empty diff, and could approve it.
 * **An eval case that falls short isn't scored.** It shows as "skipped its subagents", and its job
   fails. Its findings stay in the artifact.
 * **The prompts say the launches are required.** Scores from before this change aren't strictly

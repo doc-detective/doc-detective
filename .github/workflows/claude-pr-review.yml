@@ -115,6 +115,7 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
+      checks: read # whether each earlier review passed
       pull-requests: write
       id-token: write
     steps:
@@ -215,6 +216,7 @@ jobs:
 
             Scope. On round 1, review the whole diff. From round 2, review only what changed since
             the last reviewed commit: `git diff ${{ steps.ctx.outputs.last_sha }} ${{ github.event.pull_request.head.sha }}`.
+            If LAST REVIEWED COMMIT is empty, no earlier review passed, so review the whole diff.
             If that command fails (the branch was rewritten), review the whole diff and say so.
             Don't repeat a finding listed in the earlier findings file, whether or not it was fixed.
             Report a bug class once, listing every place it occurs.

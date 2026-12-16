@@ -4,7 +4,7 @@
 // CLI:
 //   node scripts/review-eval.cjs score <cases.json> <case-id> <findings.json> <model> [agents-outcome]
 //     Prints one case's result, with its model and findings, as JSON. findings.json is [{path, line}, ...].
-//     An agents-outcome of "failure" means the review skipped its subagents, so it isn't scored.
+//     An agents-outcome other than "success" means the subagent check didn't pass, so it isn't scored.
 //   node scripts/review-eval.cjs aggregate <result.json>...
 //     Prints a Markdown summary of the results.
 //   node scripts/review-eval.cjs nightly-target
@@ -104,7 +104,7 @@ function main() {
     if (!c) throw new Error(`no case ${id}`);
     const findings = readFindings(findingsFile);
     const skippedAgents = agents === "failure";
-    const result = { ...scoreCase(c, skippedAgents ? null : findings), model, findings, ...(skippedAgents && { skippedAgents }) };
+    const result = { ...scoreCase(c, agents && agents !== "success" ? null : findings), model, findings, ...(skippedAgents && { skippedAgents }) };
     process.stdout.write(JSON.stringify(result) + "\n");
   } else if (cmd === "aggregate") {
     process.stdout.write(report(args.map(readJson)));

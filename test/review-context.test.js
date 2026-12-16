@@ -47,6 +47,12 @@ describe("review-context", function () {
       assert.deepEqual(reviewRound(reviews, BOT), { round: 3, lastSha: "b2" });
     });
 
+    it("starts from the last commit whose review passed, so a rejected review gets redone", function () {
+      const reviews = [review(BOT, "aaa"), review(BOT, "bbb"), review(BOT, "ccc")];
+      assert.deepEqual(reviewRound(reviews, BOT, (sha) => sha === "aaa"), { round: 4, lastSha: "aaa" });
+      assert.deepEqual(reviewRound(reviews, BOT, () => false), { round: 4, lastSha: "" });
+    });
+
     it("skips pending reviews, and counts an approval a later push dismissed", function () {
       const reviews = [review(BOT, "a1"), review(BOT, "b2", "PENDING"), review(BOT, "c3", "DISMISSED")];
       assert.deepEqual(reviewRound(reviews, BOT), { round: 3, lastSha: "c3" });
@@ -210,7 +216,12 @@ describe("review-context", function () {
 
   describe("missingAgents", function () {
     const use = (name, parent = null) => ({ type: "assistant", parent_tool_use_id: parent, message: { content: [{ type: "text", text: "x" }, { type: "tool_use", name }] } });
-    const agents = (n) => Array.from({ length: n }, (_, i) => use(i % 2 ? "Task" : "Agent"));
+    const launch = (id, result) => {
+      const call = use(id % 2 ? "Task" : "Agent");
+      call.message.content[1].id = `t${id}`;
+      return result ? [call, { type: "user", message: { content: [{ type: "tool_result", tool_use_id: `t${id}`, ...result }] } }] : [call];
+    };
+    const agents = (n) => Array.from({ length: n }, (_, i) => launch(i, { is_error: false })).flat();
     const COMMENT = use("mcp__github_inline_comment__create_inline_comment");
 
     it("needs every finder, whatever the review found", function () {
@@ -227,6 +238,11 @@ describe("review-context", function () {
       assert.equal(missingAgents([...agents(7), COMMENT], "deep"), 0);
       // The eval writes its findings to a file instead.
       assert.equal(missingAgents(agents(3), "standard", 2), 1);
+    });
+
+    it("doesn't count a launch that failed or never returned", function () {
+      assert.equal(missingAgents([...agents(2), ...launch(2, { is_error: true })], "standard"), 1);
+      assert.equal(missingAgents([...agents(2), ...launch(2)], "standard"), 1);
     });
 
     it("needs none for a light review", function () {

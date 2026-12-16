@@ -98,6 +98,9 @@ describe("review-eval", function () {
       const script = path.join(repoRoot, "scripts", "review-eval.cjs");
       const score = (agents) => JSON.parse(execFileSync(process.execPath, [script, "score", casesFile, "a", findingsFile, "m", agents], { encoding: "utf8" }));
       assert.equal(score("success").hit, true);
+      for (const outcome of ["skipped", "cancelled"]) {
+        assert.deepEqual(score(outcome), { id: "a", ran: false, hit: null, falsePositives: 0, model: "m", findings }, outcome);
+      }
       const r = score("failure");
       assert.deepEqual(r, { id: "a", ran: false, hit: null, falsePositives: 0, model: "m", findings, skippedAgents: true });
       assert.match(report([r]), /\| a \| skipped its subagents \| - \|/);

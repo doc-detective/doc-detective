@@ -158,6 +158,11 @@ describe("Claude PR review workflow", function () {
       assert.equal(guard.if, "always() && (steps.ctx.outputs.approve_allowed != 'true' || steps.agents.outcome != 'success')");
     });
 
+    it("can tell which commits had a passing review, and reviews everything when none did", function () {
+      assert.equal(workflow.jobs.review.permissions.checks, "read");
+      assert.match(prompt, /If LAST REVIEWED COMMIT is empty[^.]*review the whole diff/);
+    });
+
     it("keeps subagents in the foreground, so the run can't end before the review", function () {
       assert.equal(runClaude.env.CLAUDE_CODE_DISABLE_BACKGROUND_TASKS, "1");
     });
