@@ -2,8 +2,9 @@
 // Reviewer evals and the nightly review's target (ADR 01294).
 //
 // CLI:
-//   node scripts/review-eval.cjs score <cases.json> <case-id> <findings.json> <model>
+//   node scripts/review-eval.cjs score <cases.json> <case-id> <findings.json> <model> [agents-outcome]
 //     Prints one case's result, with its model and findings, as JSON. findings.json is [{path, line}, ...].
+//     An agents-outcome of "failure" means the review skipped its subagents, so it isn't scored.
 //   node scripts/review-eval.cjs aggregate <result.json>...
 //     Prints a Markdown summary of the results.
 //   node scripts/review-eval.cjs nightly-target
@@ -39,13 +40,13 @@ function aggregate(results) {
 function report(results) {
   const missing = results.filter((r) => !r.ran).length;
   const a = aggregate(results);
-  const found = (r) => (!r.ran ? "did not run" : r.hit === null ? "clean case" : r.hit ? "yes" : "no");
+  const found = (r) => (r.skippedAgents ? "skipped its subagents" : !r.ran ? "did not run" : r.hit === null ? "clean case" : r.hit ? "yes" : "no");
   return [
     a.bugCases
       ? `## Reviewer eval: recall ${a.hits}/${a.bugCases} (${Math.round(a.recall * 100)}%), ${a.falsePositives} false positives`
       : `## Reviewer eval: no bug case ran, so there is no score. ${a.falsePositives} false positives`,
     "",
-    ...(missing ? [`**${missing} of ${results.length} cases did not run, and aren't scored.**`, ""] : []),
+    ...(missing ? [`**${missing} of ${results.length} cases did not run or skipped their subagents, and aren't scored.**`, ""] : []),
     "| Case | Bug found | False positives | Model |",
     "|---|---|---|---|",
     ...results.map((r) => `| ${r.id} | ${found(r)} | ${r.ran ? r.falsePositives : "-"} | ${r.model ?? "-"} |`),
@@ -98,11 +99,13 @@ const readJson = (f) => JSON.parse(fs.readFileSync(f, "utf8"));
 function main() {
   const [cmd, ...args] = process.argv.slice(2);
   if (cmd === "score") {
-    const [casesFile, id, findingsFile, model] = args;
+    const [casesFile, id, findingsFile, model, agents] = args;
     const c = readJson(casesFile).find((x) => x.id === id);
     if (!c) throw new Error(`no case ${id}`);
     const findings = readFindings(findingsFile);
-    process.stdout.write(JSON.stringify({ ...scoreCase(c, findings), model, findings }) + "\n");
+    const skippedAgents = agents === "failure";
+    const result = { ...scoreCase(c, skippedAgents ? null : findings), model, findings, ...(skippedAgents && { skippedAgents }) };
+    process.stdout.write(JSON.stringify(result) + "\n");
   } else if (cmd === "aggregate") {
     process.stdout.write(report(args.map(readJson)));
   } else if (cmd === "nightly-target") {

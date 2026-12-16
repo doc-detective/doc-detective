@@ -12,6 +12,10 @@
 // Runs after the action. Exits 1 if the bot submitted no such review on <head>
 // since <since>.
 //
+// CLI: node scripts/review-context.cjs agents <execution-file> <effort> [findings.json]
+// Runs after the action. Exits 1 if the reviewer launched fewer subagents than
+// its effort needs.
+//
 // CLI: node scripts/review-context.cjs model < <changed files, one per line>
 // Prints the model for a review of those files.
 "use strict";
@@ -105,6 +109,24 @@ const wasPosted = (reviews, { head, since, kind }) =>
       isSecurityReview(r) === (kind === "security")
   );
 
+// How many more subagents the review had to launch (ADR 01294). `messages` is the
+// action's execution file. The verifiers are needed only once there's a finding
+// to verify. An unknown effort counts as standard.
+// ponytail: counts launches, not roles, so a relaunched finder can pass for a
+// verifier. Match on agent names if that happens.
+const AGENTS = { light: [0, 0], standard: [3, 1], deep: [4, 3] };
+function missingAgents(messages, effort, findings = 0) {
+  const calls = messages
+    .filter((m) => m.type === "assistant" && !m.parent_tool_use_id)
+    .flatMap((m) => m.message?.content ?? [])
+    .filter((c) => c.type === "tool_use")
+    .map((c) => c.name);
+  const launched = calls.filter((n) => n === "Task" || n === "Agent").length;
+  const found = findings + calls.filter((n) => n === "mcp__github_inline_comment__create_inline_comment").length;
+  const [finders, verifiers] = AGENTS[effort] ?? AGENTS.standard;
+  return Math.max(0, finders + (found ? verifiers : 0) - launched);
+}
+
 // ADR 01292: the bot may approve only a maintainer's PR. A bot author
 // (Promptless, an app-opened agent PR) or an outside contributor needs a person.
 // This asks for the author's permission, not `author_association`, which reads
@@ -138,7 +160,18 @@ function checkPosted([repo, pr, head, since, kind]) {
   process.exit(1);
 }
 
+function checkAgents([log, effort, findingsFile]) {
+  const read = (f) => JSON.parse(fs.readFileSync(f, "utf8"));
+  // No findings file means the eval's review didn't finish, which its score reports.
+  const findings = findingsFile && fs.existsSync(findingsFile) ? read(findingsFile).length : 0;
+  const missing = missingAgents(read(log), effort, findings);
+  if (!missing) return;
+  console.error(`::error::The review skipped its method: it launched ${missing} too few subagents for ${effort} effort. Re-run it.`);
+  process.exit(1);
+}
+
 function main() {
+  if (process.argv[2] === "agents") return checkAgents(process.argv.slice(3));
   if (process.argv[2] === "posted") return checkPosted(process.argv.slice(3));
   if (process.argv[2] === "model") {
     const files = fs.readFileSync(0, "utf8").split("\n").filter(Boolean);
@@ -185,4 +218,4 @@ if (require.main === module) {
   main();
 }
 
-module.exports = { reviewRound, reviewEffort, reviewModel, priorFindings, openFindings, contextFile, wasPosted, canApprove };
+module.exports = { reviewRound, reviewEffort, reviewModel, priorFindings, openFindings, contextFile, wasPosted, missingAgents, canApprove };

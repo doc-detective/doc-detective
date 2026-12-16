@@ -145,6 +145,19 @@ describe("Claude PR review workflow", function () {
       }
     });
 
+    // all-checks ignores this job, so failing it doesn't stop the bot's approval
+    // from merging the PR. The approval has to go too.
+    it("fails and loses its approval when it skipped its subagents", function () {
+      const steps = workflow.jobs.review.steps;
+      const check = steps.find((s) => s.id === "agents");
+      assert.equal(check.if, "${{ !cancelled() && steps.claude.outputs.execution_file != '' }}");
+      assert.match(check.run, /"\$RUNNER_TEMP\/review-context\.cjs" agents "\$LOG" "\$EFFORT"/);
+      assert.equal(check.env.EFFORT, "${{ steps.ctx.outputs.effort }}");
+      const guard = steps.find((s) => s.id === "approval-guard");
+      assert.ok(steps.indexOf(check) > steps.indexOf(runClaude) && steps.indexOf(guard) > steps.indexOf(check));
+      assert.equal(guard.if, "always() && (steps.ctx.outputs.approve_allowed != 'true' || steps.agents.outcome != 'success')");
+    });
+
     it("keeps subagents in the foreground, so the run can't end before the review", function () {
       assert.equal(runClaude.env.CLAUDE_CODE_DISABLE_BACKGROUND_TASKS, "1");
     });

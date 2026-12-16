@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import { createRequire } from "node:module";
+import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -15,6 +16,7 @@ const {
   openFindings,
   contextFile,
   wasPosted,
+  missingAgents,
 } = require("../scripts/review-context.cjs");
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -203,6 +205,56 @@ describe("review-context", function () {
       };
       for (const [name, reviews] of Object.entries(cases)) assert.equal(wasPosted(reviews, want), false, name);
       assert.equal(wasPosted([posted()], { ...want, kind: "security" }), false, "a bug review isn't a security review");
+    });
+  });
+
+  describe("missingAgents", function () {
+    const use = (name, parent = null) => ({ type: "assistant", parent_tool_use_id: parent, message: { content: [{ type: "text", text: "x" }, { type: "tool_use", name }] } });
+    const agents = (n) => Array.from({ length: n }, (_, i) => use(i % 2 ? "Task" : "Agent"));
+    const COMMENT = use("mcp__github_inline_comment__create_inline_comment");
+
+    it("needs every finder, whatever the review found", function () {
+      assert.equal(missingAgents([], "standard"), 3);
+      assert.equal(missingAgents(agents(3), "standard"), 0);
+      assert.equal(missingAgents(agents(3), "deep"), 1);
+      assert.equal(missingAgents(agents(4), "deep"), 0);
+    });
+
+    it("also needs the verifiers once there is a finding", function () {
+      assert.equal(missingAgents([...agents(3), COMMENT], "standard"), 1);
+      assert.equal(missingAgents([...agents(4), COMMENT], "standard"), 0);
+      assert.equal(missingAgents([...agents(4), COMMENT], "deep"), 3);
+      assert.equal(missingAgents([...agents(7), COMMENT], "deep"), 0);
+      // The eval writes its findings to a file instead.
+      assert.equal(missingAgents(agents(3), "standard", 2), 1);
+    });
+
+    it("needs none for a light review", function () {
+      assert.equal(missingAgents([COMMENT], "light"), 0);
+    });
+
+    it("counts only the reviewer's own calls, and treats an unknown effort as standard", function () {
+      assert.equal(missingAgents([use("Agent", "toolu_1"), { type: "result" }], "standard"), 3);
+      assert.equal(missingAgents([], ""), 3);
+    });
+
+    it("exits 1 when agents are missing or the log can't be read", function () {
+      const dir = fs.mkdtempSync(path.join(os.tmpdir(), "review-agents-"));
+      try {
+        const [log, findings] = ["log.json", "findings.json"].map((f) => path.join(dir, f));
+        const run = (...args) => spawnSync(process.execPath, [path.join(repoRoot, "scripts", "review-context.cjs"), "agents", ...args], { encoding: "utf8" });
+        assert.equal(run(log, "standard").status, 1);
+        fs.writeFileSync(log, JSON.stringify(agents(3)));
+        assert.equal(run(log, "standard").status, 0);
+        fs.writeFileSync(findings, "[{}]");
+        const short = run(log, "standard", findings);
+        assert.equal(short.status, 1);
+        assert.match(short.stderr, /::error::.*1 too few/);
+        fs.writeFileSync(findings, "[]");
+        assert.equal(run(log, "standard", findings).status, 0);
+      } finally {
+        fs.rmSync(dir, { recursive: true, force: true });
+      }
     });
   });
 
