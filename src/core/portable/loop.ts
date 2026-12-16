@@ -140,6 +140,19 @@ async function runStepLoop(steps: any[], hooks: StepLoopHooks): Promise<{ stoppe
   // Each completed step's outputs, for later guards and routing to read
   // through `$$steps.<stepId>.outputs.*`.
   const stepOutputsById: Record<string, any> = {};
+  // Running a step substitutes its variables in place, which its report and
+  // routing then read. So a second visit or a retry first gets the step back as
+  // authored, to read the variables' current values. In place, which keeps the
+  // hidden `_fromAfter`; reports hold the old nested values.
+  const authored: any[] = [];
+  const restore = (index: number) => {
+    const step = steps[index];
+    if (!(index in authored)) authored[index] = structuredClone(step);
+    else {
+      for (const key of Object.keys(step)) delete step[key];
+      Object.assign(step, structuredClone(authored[index]));
+    }
+  };
 
   let i = 0;
   // Apply onSkip for a reached-but-skipped step (unsafe or guard `if` false).
@@ -185,6 +198,7 @@ async function runStepLoop(steps: any[], hooks: StepLoopHooks): Promise<{ stoppe
       stopped = true;
       break;
     }
+    restore(stepIndex);
     hooks.onStepStart?.(step, stepIndex);
     if (!stopped && hooks.aborted?.()) {
       stopped = true;
@@ -287,6 +301,7 @@ async function runStepLoop(steps: any[], hooks: StepLoopHooks): Promise<{ stoppe
         break;
       }
       attempts++;
+      restore(stepIndex);
       report = await runOnce();
     }
     if (attempts > 1) report.attempts = attempts;

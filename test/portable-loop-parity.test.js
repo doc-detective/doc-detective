@@ -24,6 +24,16 @@ const server = http.createServer((req, res) => {
     calls.set(flaky[1], n);
     return send(n > Number(url.searchParams.get("fails") ?? 2) ? 200 : 503, { n });
   }
+  if (url.pathname === "/next") {
+    const n = (calls.get("next") ?? 0) + 1;
+    calls.set("next", n);
+    return send(200, { n, to: n < 3 ? "page" : "end" });
+  }
+  if (url.pathname.startsWith("/page/")) {
+    calls.set("pages", [...(calls.get("pages") ?? []), url.pathname.slice(6)]);
+    const last = url.pathname.endsWith("/3");
+    return send(last ? 200 : 503, {});
+  }
   const status = url.pathname.match(/^\/status\/(\d+)$/);
   if (status) return send(Number(status[1]), {});
   send(200, { value: "abc" });
@@ -180,6 +190,38 @@ describe("step loop parity: CLI runContext and portable runSpec (ADR 01300)", fu
     assert.equal(byId["test-if"].result, "SKIPPED");
     // Generated stepIds match too: the steps with no stepId got the same one.
     assert.match(byId.guards.steps[1][0], /^guards~s[0-9a-f]{8}$/);
+  });
+
+  it("reads a variable's current value on each visit, in the request and the routing, in both", async function () {
+    const steps = [
+      { stepId: "page", httpRequest: { url: `${base}/next` }, variables: { DD_CURSOR: "$$response.body.n", DD_TO: "$$response.body.to" } },
+      // 503 until the cursor reaches 3, so the step's routing decides.
+      { stepId: "follow", httpRequest: { url: `${base}/page/$DD_CURSOR` }, onFail: [{ goToStep: "$DD_TO" }] },
+      { stepId: "end", wait: 1 },
+    ];
+    const spec = { tests: [{ testId: "cursor", steps }] };
+    const file = path.join(tempDir, "cursor.spec.json");
+    fs.writeFileSync(file, JSON.stringify(spec));
+    const results = (list) => list.map((s) => [s.result, s.visit]);
+    const url = (list) => list.filter((s) => s.stepId === "follow").map((s) => s.httpRequest.url.split("/").pop());
+
+    calls.clear();
+    let cli;
+    try {
+      cli = await runTests({ input: file, logLevel: "silent", autoScreenshot: false, autoRecord: false });
+    } finally {
+      delete process.env.DD_CURSOR;
+      delete process.env.DD_TO;
+    }
+    const cliSteps = cli.specs[0].tests[0].contexts[0].steps;
+    assert.deepEqual(calls.get("pages"), ["1", "2", "3"]);
+    assert.deepEqual(url(cliSteps), ["1", "2", "3"]);
+
+    calls.clear();
+    const portable = await runSpec(structuredClone(spec), { host: fetchHost({}) });
+    assert.deepEqual(calls.get("pages"), ["1", "2", "3"]);
+    assert.deepEqual(url(portable.tests[0].steps), ["1", "2", "3"]);
+    assert.deepEqual(results(portable.tests[0].steps), results(cliSteps));
   });
 
   it("fails only the step whose variable refers back to itself, in both", async function () {
