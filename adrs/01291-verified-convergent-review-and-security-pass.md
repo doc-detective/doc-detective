@@ -121,3 +121,13 @@ After this merged, 11 review runs on PR #1240 passed without posting a review. T
 * **Dismissed approvals count.** `main` dismisses approvals on each push (ADR 01292), so leaving
   them out hid rounds from the cap and moved the last reviewed commit back.
 * **Foreground subagents.** One run ended while its finders were still working in the background.
+
+## Amendment: one model for every review (2026-12-15)
+
+Every review now runs on Claude Sonnet 5.5: light, standard, and deep PR reviews, the security pass, and
+the nightly review. Before, light and standard reviews used Sonnet 4.6, and the others used Opus 5.5.
+Effort still sets the number of finders and verifiers.
+
+* Good: the eval's score covers the model that the live reviews use.
+* Bad: deep reviews and the security pass lose the stronger model before the eval has compared the two.
+  The eval's `model` input can score Opus on the same cases.

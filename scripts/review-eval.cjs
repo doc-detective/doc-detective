@@ -3,7 +3,7 @@
 //
 // CLI:
 //   node scripts/review-eval.cjs score <cases.json> <case-id> <findings.json>
-//     Prints one case's result as JSON. findings.json is [{path, line}, ...].
+//     Prints one case's result, with its findings, as JSON. findings.json is [{path, line}, ...].
 //   node scripts/review-eval.cjs aggregate <result.json>...
 //     Prints a Markdown summary of the results.
 //   node scripts/review-eval.cjs nightly-target
@@ -101,7 +101,8 @@ function main() {
     const [casesFile, id, findingsFile] = args;
     const c = readJson(casesFile).find((x) => x.id === id);
     if (!c) throw new Error(`no case ${id}`);
-    process.stdout.write(JSON.stringify(scoreCase(c, readFindings(findingsFile))) + "\n");
+    const findings = readFindings(findingsFile);
+    process.stdout.write(JSON.stringify({ ...scoreCase(c, findings), findings }) + "\n");
   } else if (cmd === "aggregate") {
     process.stdout.write(report(args.map(readJson)));
   } else if (cmd === "nightly-target") {

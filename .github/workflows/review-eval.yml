@@ -14,7 +14,7 @@ on:
     inputs:
       model:
         description: Model to evaluate
-        default: claude-sonnet-4-6
+        default: claude-sonnet-5-5
   pull_request:
     paths:
       - REVIEW.md
@@ -105,7 +105,7 @@ jobs:
           # Claude Code runs read-only commands without an allow rule, so Bash is denied
           # outright. The repo is public, so the web tools are too.
           claude_args: |
-            --model ${{ inputs.model || 'claude-sonnet-4-6' }}
+            --model ${{ inputs.model || 'claude-sonnet-5-5' }}
             --max-turns 60
             --allowedTools "Task,Agent,Read,Glob,Grep,Write"
             --disallowedTools "Bash,WebFetch,WebSearch"

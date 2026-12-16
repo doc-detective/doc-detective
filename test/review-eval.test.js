@@ -3,6 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { createRequire } from "node:module";
+import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { parse as parseYaml } from "yaml";
 
@@ -46,6 +47,24 @@ describe("review-eval", function () {
         fs.writeFileSync(file, text);
         assert.deepEqual(readFindings(file), want, text);
       }
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  // Without them, a near miss can't be told from a real one.
+  it("keeps the findings in each case's result", function () {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "review-eval-"));
+    try {
+      const [casesFile, findingsFile] = ["cases.json", "findings.json"].map((f) => path.join(dir, f));
+      const findings = [{ path: "src/core/x.ts", line: 40, summary: "near miss" }];
+      fs.writeFileSync(casesFile, JSON.stringify([bugCase]));
+      fs.writeFileSync(findingsFile, JSON.stringify(findings));
+      const script = path.join(repoRoot, "scripts", "review-eval.cjs");
+      const score = () => JSON.parse(execFileSync(process.execPath, [script, "score", casesFile, "a", findingsFile], { encoding: "utf8" }));
+      assert.deepEqual(score(), { id: "a", ran: true, hit: false, falsePositives: 1, findings });
+      fs.rmSync(findingsFile);
+      assert.equal(score().findings, null);
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
     }
@@ -115,6 +134,20 @@ describe("review-eval", function () {
       for (const p of ["REVIEW.md", ".github/workflows/claude-pr-review.yml", "test/review-evals/**"]) {
         assert.ok(on.pull_request.paths.includes(p), p);
       }
+    });
+
+    // Otherwise the score says nothing about the live reviews.
+    it("evaluates the model that the reviews use", function () {
+      const models = (f) =>
+        Object.values(wf(f).jobs)
+          .flatMap((j) => j.steps)
+          .filter((s) => String(s.uses ?? "").startsWith("anthropics/claude-code-action"))
+          .map((s) => /--model (.+)/.exec(s.with.claude_args)[1]);
+      const live = [...models("claude-pr-review.yml"), ...models("nightly-review.yml")];
+      assert.equal(live.length, 3);
+      const model = wf("review-eval.yml").on.workflow_dispatch.inputs.model.default;
+      for (const m of live) assert.equal(m, model);
+      assert.deepEqual(models("review-eval.yml"), [`\${{ inputs.model || '${model}' }}`]);
     });
 
     it("never lets the eval post to GitHub", function () {

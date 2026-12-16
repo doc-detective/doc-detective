@@ -102,10 +102,6 @@ const wasPosted = (reviews, { head, since, kind }) =>
 const canApprove = (pr, permission, security = "success") =>
   Boolean(pr?.user) && pr.user.type !== "Bot" && security === "success" && (permission === "admin" || permission === "write");
 
-// ponytail: a stronger model for deep diffs only; revisit once the incident
-// eval set (plan item 19) can score the difference.
-const MODEL = { light: "claude-sonnet-4-6", standard: "claude-sonnet-4-6", deep: "claude-opus-5-5" };
-
 function ghPaged(path) {
   const out = execFileSync("gh", ["api", "--paginate", "--slurp", path], { encoding: "utf8", maxBuffer: 1 << 28 });
   return JSON.parse(out).flat();
@@ -163,7 +159,7 @@ function main() {
   }
   const earlier = priorFindings(ghPaged(`${base}/comments`), BOT, reviews);
   fs.writeFileSync(findingsFile, contextFile(open, earlier));
-  const out = { started, round, last_sha: lastSha, effort, model: MODEL[effort], findings_file: findingsFile, approve_allowed: approveAllowed, open_findings: open ? open.length : "unknown" };
+  const out = { started, round, last_sha: lastSha, effort, findings_file: findingsFile, approve_allowed: approveAllowed, open_findings: open ? open.length : "unknown" };
   const lines = Object.entries(out).map(([k, v]) => `${k}=${v}`).join("\n") + "\n";
   if (process.env.GITHUB_OUTPUT) fs.appendFileSync(process.env.GITHUB_OUTPUT, lines);
   process.stdout.write(lines);

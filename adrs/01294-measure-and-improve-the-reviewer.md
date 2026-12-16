@@ -90,6 +90,14 @@ the workflows' triggers and permissions.
 * **Dismissed approvals count as rounds.** See the same change in
   [ADR 01291](01291-verified-convergent-review-and-security-pass.md).
 
+### Amendment: score the live model, and keep the findings (2026-12-15)
+
+* **Same model as the live reviews.** The first full run found 0 of 8 bugs, on Sonnet 4.6. Most of those
+  bugs are in paths that the live reviewer gave to Opus 5.5. Both now use Sonnet 5.5, and a test keeps
+  them the same.
+* **Findings are kept.** That run saved only counts, so nobody could tell a near miss from a real one.
+  Each case's result artifact now holds its findings.
+
 ## Pros and Cons of the Options
 
 ### A. Workflows and scripts
