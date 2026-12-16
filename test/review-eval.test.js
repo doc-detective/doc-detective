@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
@@ -7,7 +8,7 @@ import { parse as parseYaml } from "yaml";
 
 // ADR 01294: score the reviewer against past PRs that shipped a bug.
 const require = createRequire(import.meta.url);
-const { scoreCase, aggregate, nightlyTarget, NIGHTLY_DIRS } = require("../scripts/review-eval.cjs");
+const { scoreCase, aggregate, readFindings, report, nightlyTarget, NIGHTLY_DIRS } = require("../scripts/review-eval.cjs");
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const wf = (f) => parseYaml(fs.readFileSync(path.join(repoRoot, ".github", "workflows", f), "utf8"));
 
@@ -28,15 +29,51 @@ describe("review-eval", function () {
     });
 
     it("counts every finding on a clean case as a false positive", function () {
-      assert.deepEqual(scoreCase(cleanCase, [{ path: "a", line: 1 }]), { id: "c", hit: null, falsePositives: 1 });
+      assert.deepEqual(scoreCase(cleanCase, [{ path: "a", line: 1 }]), { id: "c", ran: true, hit: null, falsePositives: 1 });
     });
+
+    it("doesn't score a case whose review never ran", function () {
+      assert.deepEqual(scoreCase(bugCase, null), { id: "a", ran: false, hit: null, falsePositives: 0 });
+    });
+  });
+
+  it("reads a missing or broken findings file as a review that didn't run", function () {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "review-eval-"));
+    try {
+      const file = path.join(dir, "findings.json");
+      assert.equal(readFindings(file), null);
+      for (const [text, want] of [["not json", null], ["{}", null], ["[]", []]]) {
+        fs.writeFileSync(file, text);
+        assert.deepEqual(readFindings(file), want, text);
+      }
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("reports the cases that didn't run, and leaves them out of recall", function () {
+    const ran = { id: "a", ran: true, hit: true, falsePositives: 0 };
+    const skipped = { id: "b", ran: false, hit: null, falsePositives: 0 };
+    const some = report([ran, skipped]);
+    assert.match(some, /recall 1\/1 \(100%\)/);
+    assert.match(some, /1 of 2 cases did not run/);
+    assert.match(some, /\| b \| did not run \| - \|/);
+    const none = report([skipped]);
+    assert.match(none, /no bug case ran/i);
+    assert.doesNotMatch(none, /recall/);
+    assert.match(report([]), /no bug case ran/i);
+    // A clean case alone can't give a recall score.
+    const clean = report([skipped, { id: "c", ran: true, hit: null, falsePositives: 1 }]);
+    assert.match(clean, /no bug case ran/i);
+    assert.match(clean, /1 of 2 cases did not run/);
+    assert.match(clean, /1 false positive/);
   });
 
   it("aggregates recall over bug cases and false positives over all", function () {
     const a = aggregate([
-      { id: "a", hit: true, falsePositives: 0 },
-      { id: "b", hit: false, falsePositives: 2 },
-      { id: "c", hit: null, falsePositives: 1 },
+      { id: "a", ran: true, hit: true, falsePositives: 0 },
+      { id: "b", ran: true, hit: false, falsePositives: 2 },
+      { id: "c", ran: true, hit: null, falsePositives: 1 },
     ]);
     assert.deepEqual(a, { bugCases: 2, hits: 1, recall: 0.5, falsePositives: 3 });
   });
@@ -83,6 +120,25 @@ describe("review-eval", function () {
     it("never lets the eval post to GitHub", function () {
       const text = fs.readFileSync(path.join(repoRoot, ".github", "workflows", "review-eval.yml"), "utf8");
       assert.doesNotMatch(text, /mcp__github__|pull-requests: write|issues: write/);
+    });
+
+    // Every case's fix is in main's history, and cases.json names the bug.
+    it("keeps the fixes and the answers away from the eval's reviewer", function () {
+      const steps = wf("review-eval.yml").jobs.eval.steps;
+      const at = (re) => steps.findIndex((s) => re.test(s.name ?? s.uses ?? ""));
+      assert.equal(steps[at(/checkout@/)].with["fetch-depth"], undefined);
+      const prep = steps[at(/^Check out the case$/)].run;
+      assert.match(prep, /git fetch --depth=1 /);
+      assert.doesNotMatch(prep, /cp .*cases\.json/);
+      // The checkout's own commit stays in .git, and the action may fetch main, so
+      // the reviewer gets the diff as a file and no shell to reach either.
+      assert.match(prep, /git diff "\$base" "\$head" > "\$EVAL\/change\.diff"/);
+      const { prompt, claude_args: args } = steps[at(/^Review$/)].with;
+      assert.match(prompt, /eval\/change\.diff/);
+      assert.doesNotMatch(/--allowedTools "([^"]*)"/.exec(args)[1], /Bash|Web/);
+      const denied = /--disallowedTools "([^"]*)"/.exec(args)[1].split(",");
+      for (const t of ["Bash", "WebFetch", "WebSearch"]) assert.ok(denied.includes(t), t);
+      assert.ok(at(/^Score$/) > at(/^Review$/));
     });
 
     it("files nightly findings as issues, and can't touch code", function () {

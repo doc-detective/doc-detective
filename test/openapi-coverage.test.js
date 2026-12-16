@@ -642,5 +642,23 @@ describe("core/openapi coverage", function () {
       assert.equal(op.path, "/widgets");
       assert.equal(op.method, "get");
     });
+
+    // A relative $ref resolves against the file that holds it, not the folder
+    // the run started in (ADR 01296).
+    it("resolves a description's relative $refs from its own folder", async function () {
+      tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "openapi-cov-"));
+      // A space, `#`, and `%` in a folder name are escaped in a URL.
+      const dir = path.join(tmpDir, "my #1 100% api");
+      fs.mkdirSync(path.join(dir, "models"), { recursive: true });
+      const write = (file, value) => fs.writeFileSync(path.join(dir, file), JSON.stringify(value));
+      write("api.json", { components: { A: { $ref: "./models/a.json#/A" }, Own: { $ref: "#/components/B" }, B: { type: "number" } } });
+      write("models/a.json", { A: { properties: { next: { $ref: "b.json" }, back: { $ref: "../api.json#/components/B" } } } });
+      write("models/b.json", { type: "string" });
+      const expected = { A: { properties: { next: { type: "string" }, back: { type: "number" } } }, Own: { type: "number" }, B: { type: "number" } };
+
+      assert.deepEqual((await loadDescription(path.join(dir, "api.json"))).components, expected);
+      const relative = path.relative(process.cwd(), path.join(dir, "api.json"));
+      assert.deepEqual((await loadDescription(relative)).components, expected);
+    });
   });
 });

@@ -1,5 +1,5 @@
 // The OpenAPI definitions a test's httpRequest steps see, gathered the way the
-// CLI gathers them (ADR 01296): config.ts loads `integrations.openApi`,
+// CLI gathers them (ADR 01300): config.ts loads `integrations.openApi`,
 // resolveTests.ts adds the spec's then the test's `openApi` (a later entry
 // replaces an earlier one with the same name), and runContext appends the
 // config entries again. A description that won't load is logged and left out.

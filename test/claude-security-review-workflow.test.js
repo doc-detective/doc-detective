@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 import { parse as parseYaml } from "yaml";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const workflowPath = path.join(repoRoot, ".github", "workflows", "claude-security-review.yml");
+const workflowPath = path.join(repoRoot, ".github", "workflows", "claude-pr-review.yml");
 
 // The security pass from docs/design/review-practices-plan.md Phase 2 (ADR 01291).
 describe("Claude security review workflow", function () {
@@ -15,7 +15,7 @@ describe("Claude security review workflow", function () {
 
   before(function () {
     workflow = parseYaml(fs.readFileSync(workflowPath, "utf8"));
-    job = Object.values(workflow.jobs)[0];
+    job = workflow.jobs["security-review"];
     run = job.steps.find((s) => String(s.uses ?? "").startsWith("anthropics/claude-code-action"));
   });
 
@@ -38,6 +38,11 @@ describe("Claude security review workflow", function () {
     assert.match(prompt, /\*\*Security\*\*/);
     assert.match(prompt, /event = COMMENT\b/);
     assert.doesNotMatch(prompt, /event\s*=\s*(APPROVE|REQUEST_CHANGES)/);
+  });
+
+  it("runs before the review, which can approve and posts as the same bot", function () {
+    assert.equal(workflow.jobs.review.needs, "security-review");
+    assert.match(String(workflow.jobs.review.if), /!cancelled\(\)/);
   });
 
   it("has no shell or write tools", function () {

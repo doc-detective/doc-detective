@@ -190,6 +190,21 @@ export function addRunOptions(command: Command): Command {
         "--shard <index/total>",
         "Run one slice of the specs, like 2/4, to split a run across machines, then join the slices with doc-detective merge"
       ).argParser(parseShardArg)
+    )
+    // Bare, both find the pull request's changes (ADR 01295).
+    .addOption(
+      grouped(
+        RUN_GROUP,
+        "--changed [ref]",
+        "Run only specs affected by changes since a git ref, or the pull request's base when no ref is given"
+      )
+    )
+    .addOption(
+      grouped(
+        RUN_GROUP,
+        "--related [files]",
+        "Run only specs affected by these files, or by the pull request's changes when no files are given"
+      ).argParser(commaList())
     );
   addBooleanPair(
     command,

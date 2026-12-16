@@ -1,3 +1,4 @@
+import path from "node:path";
 import { setConfig, applyCiAutoRecordDefault, getAvailableApps } from "./config.js";
 import { detectTests, startRunDefaults, endRunDefaults } from "./detectTests.js";
 import { resolveTests } from "./resolveTests.js";
@@ -17,6 +18,8 @@ import {
   runSpecs,
   runViaApi,
   shardSpecs,
+  affectedSpecs,
+  type AffectedResult,
   emptyReport,
   getRunner,
   runNeedsAvailableApps,
@@ -34,6 +37,7 @@ import {
 import { readFile, resolvePaths } from "./files.js";
 import { compareWithEarlierRun } from "./compareRuns.js";
 import { displayPath } from "../cliOutput.js";
+import { checkChangedRef } from "./affected.js";
 
 export { runTests, getRunner, detectTests, detectAndResolveTests, resolveTests, readFile, resolvePaths, awaitTelemetryFlush };
 
@@ -109,15 +113,24 @@ async function runTests(config: any, options: any = {}) {
   }
 }
 
+// A shallow copy of resolved tests that keeps non-enumerable bookkeeping, such
+// as `_qualifiedFiles`.
+const copyPlan = (plan: any) => Object.defineProperties({}, Object.getOwnPropertyDescriptors(plan));
+
 async function runTestsAndReport(config: any, options: any, run: object) {
   let resolvedTests: any;
   let results: any;
+  // The config file the caller loaded, read before any merge drops it: a
+  // change to it runs every spec (ADR 01295).
+  const configFile: string | undefined = config?._configFile;
+  const envFile: string | undefined = config?._envFile;
   // An earlier run's public list and hint names don't carry over (ADR 01178).
   beginRunMasking();
 
   if (options.resolvedTests) {
     // TODO(ADR 01168): validate DOC_DETECTIVE_API payloads against the schema; API runs are post-v5.
-    resolvedTests = options.resolvedTests;
+    // A copy, so this run's config and selection don't change the caller's plan.
+    resolvedTests = copyPlan(options.resolvedTests);
     // Caller-provided config wins over the embedded resolved-tests config
     // so CLI overrides like --dry-run / --logLevel are preserved when tests
     // come pre-resolved (DOC_DETECTIVE_API path). Without this merge, a
@@ -188,12 +201,14 @@ async function runTestsAndReport(config: any, options: any, run: object) {
   if (resolvedTests) {
     // Fails fast only; shardSpecs parses the value again when it deals.
     if (effectiveConfig.shard) parseShard(effectiveConfig.shard);
+    checkChangedRef(effectiveConfig);
     startTelemetry(effectiveConfig);
     willRunViaApi = runsViaApi(effectiveConfig);
   } else {
     effectiveConfig = await setConfig({ config, detectApps: false });
     // Fails fast, before detection; shardSpecs parses the value again later.
     if (effectiveConfig.shard) parseShard(effectiveConfig.shard);
+    checkChangedRef(effectiveConfig);
     startTelemetry(effectiveConfig);
     willRunViaApi = runsViaApi(effectiveConfig);
     resolvedTests = await detectAndResolveFromConfig(effectiveConfig, {
@@ -209,19 +224,36 @@ async function runTestsAndReport(config: any, options: any, run: object) {
     }
   }
 
+  // Affected selection narrows the filtered specs before sharding, so every
+  // shard deals from the same list (ADR 01295). A change to the config file,
+  // to the project `.env` the CLI loaded, or to the env file its
+  // `loadVariables` names, runs everything.
+  const runConfig = resolvedTests.config;
+  const configFiles = [configFile, envFile, typeof runConfig?.loadVariables === "string" ? path.resolve(runConfig.loadVariables) : undefined];
+  const affected: AffectedResult | undefined = await affectedSpecs(
+    selectSpecsForRun(resolvedTests.specs, runConfig),
+    runConfig,
+    { configFiles: configFiles.filter((file): file is string => typeof file === "string") }
+  );
+  if (affected) {
+    resolvedTests = copyPlan(resolvedTests);
+    resolvedTests.specs = affected.specs;
+  }
+
   // Shard once, after the filters and before anything provisions the run, so
   // browser detection, the plan, and the runtime preflight see only this
   // shard's slice (ADR 01275). The runners reuse this result. The copy keeps
   // non-enumerable bookkeeping such as `_qualifiedFiles`.
+
   let sharded: ShardResult | undefined;
   if (resolvedTests.config?.shard) {
     sharded = shardSpecs(selectSpecsForRun(resolvedTests.specs, resolvedTests.config), resolvedTests.config);
-    resolvedTests = Object.defineProperties({}, Object.getOwnPropertyDescriptors(resolvedTests));
+    resolvedTests = copyPlan(resolvedTests);
     resolvedTests.specs = sharded.specs;
   }
 
   // An empty shard runs and sends nothing, so it skips detection too.
-  if (!options.resolvedTests && !sharded?.empty) {
+  if (!options.resolvedTests && !sharded?.empty && !affected?.empty) {
     // Browser detection, deferred from setConfig so a run whose contexts
     // can't use it skips it (ADR 01133). Any run that can still gets the same
     // environment.apps, as do API-dispatched runs, which send the resolved
@@ -266,6 +298,7 @@ async function runTestsAndReport(config: any, options: any, run: object) {
         ...resolvedTests,
         config: publicKeys(resolvedTests.config),
         specs: resolvedTests.specs.map(publicKeys),
+        ...(affected && { affected: affected.affected }),
       }),
       sharded?.shard
     );
@@ -284,11 +317,13 @@ async function runTestsAndReport(config: any, options: any, run: object) {
   // Skipped entirely for API-backed runs (willRunViaApi, above): the
   // orchestration API executes tests remotely, so installing browsers/runtime
   // locally would burn network and disk for nothing.
-  if (willRunViaApi) {
+  if (willRunViaApi || affected?.empty) {
     log(
       config,
       "debug",
-      "Skipping runtime pre-flight install — run is dispatched via Doc Detective Orchestration API."
+      affected?.empty
+        ? "Skipping runtime pre-flight install — the change affects no specs."
+        : "Skipping runtime pre-flight install — run is dispatched via Doc Detective Orchestration API."
     );
   } else try {
     const { inferRuntimeNeeds, SCREENSHOT_PACKAGES } = await import("../runtime/inferRuntimeNeeds.js");
@@ -493,7 +528,10 @@ async function runTestsAndReport(config: any, options: any, run: object) {
   /* c8 ignore stop */
 
   // If the effective config carries an API key, run tests via API instead of locally
-  if (willRunViaApi) {
+  if (affected?.empty) {
+    // Nothing affected: the run runs nothing, setup included (ADR 01295).
+    results = { ...emptyReport(), ...(sharded?.shard && { shard: sharded.shard }) };
+  } else if (willRunViaApi) {
     // Run test specs via API
     results = await runViaApi({
       resolvedTests,
@@ -504,6 +542,7 @@ async function runTestsAndReport(config: any, options: any, run: object) {
     // Run test specs locally
     results = await runSpecs({ resolvedTests, sharded });
   }
+  if (affected && results && typeof results === "object") results.affected = affected.affected;
   // Compare with an earlier run before any reporter reads the results (ADR
   // 01244). A run that matched nothing has no runId and nothing to compare.
   if (results?.runId) compareWithEarlierRun(resolvedTests.config ?? config, results);

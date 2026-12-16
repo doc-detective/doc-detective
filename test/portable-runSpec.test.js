@@ -145,7 +145,7 @@ describe("runSpec (portable)", function () {
     assert.equal(getHost(), before);
   });
 
-  it("starts every step it ends, retries with step-retry, and names why a guarded test skipped (ADR 01295)", async function () {
+  it("starts every step it ends, retries with step-retry, and names why a guarded test skipped (ADR 01299)", async function () {
     const events = [];
     const report = await runSpec(
       {

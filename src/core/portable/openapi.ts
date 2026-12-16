@@ -1,4 +1,4 @@
-// OpenAPI code every host shares (ADR 01296): operation lookup, request and
+// OpenAPI code every host shares (ADR 01300): operation lookup, request and
 // response examples, and schemas, plus a loader for descriptions read over a
 // URL. Node's file and guarded-fetch loading stays in src/core/openapi.ts.
 import { replaceEnvs, redactUrlForOutput } from "./helpers.js";

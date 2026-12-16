@@ -110,20 +110,43 @@ describe("Claude PR review workflow", function () {
       assert.match(String(guard.run), /\/dismissals/);
     });
 
-    it("can post inline findings with the GitHub MCP server's current tool names", function () {
-      // The server consolidated its PR tools. Under the old names the bot
-      // posted 31 reviews on PR #1183 and not one inline comment, so no
-      // finding ever became a thread that could gate the merge.
-      const args = String(runClaude.with.claude_args ?? "");
-      for (const tool of [
-        "mcp__github__pull_request_read",
-        "mcp__github__pull_request_review_write",
-        "mcp__github__add_comment_to_pending_review",
-      ]) {
-        assert.match(args, new RegExp(`\\b${tool}\\b`), `${tool} must be allowed`);
-        assert.match(prompt, new RegExp(`\\b${tool}\\b`), `prompt must name ${tool}`);
+    it("names only tools the action's own GitHub server has", function () {
+      // The action starts github-mcp-server v0.17.1 as `github`, whatever this
+      // workflow configures. With a newer release's names, 11 runs in a row
+      // passed without posting a review (PR #1240). That release's pending-review
+      // tools look up the bot's oldest review on the PR, so they fail from its
+      // second review on. Findings post one by one, then one summary review.
+      const READ = ["mcp__github__get_pull_request", "mcp__github__get_pull_request_diff", "mcp__github__get_pull_request_review_comments", "mcp__github__get_issue"];
+      const POST = ["mcp__github_inline_comment__create_inline_comment", "mcp__github__create_and_submit_pull_request_review"];
+      for (const job of ["review", "security-review"]) {
+        const { prompt, claude_args: args } = workflow.jobs[job].steps.find((s) => s.id === "claude").with;
+        const named = (text) => text.match(/mcp__github\w+/g) ?? [];
+        for (const tool of named(prompt + args)) assert.ok([...READ, ...POST].includes(tool), `${job}: ${tool}`);
+        for (const tool of named(prompt)) assert.ok(named(args).includes(tool), `${job} must allow ${tool}`);
+        for (const tool of POST) assert.ok(named(prompt).includes(tool), `${job} must use ${tool}`);
       }
-      assert.doesNotMatch(prompt, /create_pending_pull_request_review|submit_pending_pull_request_review/);
+    });
+
+    it("tells the context step how the security pass ended, so a failed one blocks approval", function () {
+      const ctx = workflow.jobs.review.steps.find((s) => s.id === "ctx");
+      assert.equal(ctx.env.SECURITY_RESULT, "${{ needs.security-review.result }}");
+    });
+
+    it("fails when Claude ran but posted no review", function () {
+      for (const job of ["review", "security-review"]) {
+        const step = workflow.jobs[job].steps.find((s) => s.name === "Fail if no review was posted");
+        assert.equal(step.if, "steps.claude.outputs.execution_file != ''", job);
+        // The action checks out the PR's branch, which may predate this
+        // script, so the check runs the copy the context step made.
+        const ctx = workflow.jobs[job].steps.find((s) => s.id === "ctx");
+        assert.match(ctx.run, /cp scripts\/review-context\.cjs "\$RUNNER_TEMP\/"/);
+        assert.match(step.run, new RegExp(`"\\$RUNNER_TEMP/review-context.cjs" posted .* ${job === "review" ? "review" : "security"}$`, "m"));
+        assert.equal(step.env.SINCE, "${{ steps.ctx.outputs.started }}");
+      }
+    });
+
+    it("keeps subagents in the foreground, so the run can't end before the review", function () {
+      assert.equal(runClaude.env.CLAUDE_CODE_DISABLE_BACKGROUND_TASKS, "1");
     });
 
     it("tags @Promptless only for Important findings", function () {

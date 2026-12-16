@@ -181,7 +181,7 @@ first Run click. A page with a widget the reader never runs never downloads the 
 - Bad, because the direct transport can't reach APIs that don't send CORS headers, and can't set
   forbidden headers such as `Cookie`, `Host`, or `User-Agent`. Header assertions fail on headers
   the API doesn't expose.
-- Neutral: every host runs one step loop (ADR 01295), so a change to step ordering reaches all of them.
+- Neutral: every host runs one step loop (ADR 01299), so a change to step ordering reaches all of them.
 - Neutral: the docs reader is a new audience in the content strategy.
 
 ### Confirmation

@@ -78,6 +78,18 @@ Chosen: **A**.
 the workflows' triggers and permissions.
 [test/review-guidance.test.js](../test/review-guidance.test.js) pins the outcome-tag rule.
 
+### Amendment: a score that can be trusted (2026-12-15)
+
+* **A review that didn't run isn't a miss.** The Claude action skips itself on a PR that edits the
+  workflow it runs in. PR #1248 therefore reported 0 of 8 bugs found without reviewing anything. A
+  missing or unreadable findings file now shows as "did not run", and recall leaves that case out.
+* **The reviewer can't see the answers.** The job had the full history, which holds each fix, and
+  `cases.json`, which names each bug. Both are still in the job's `.git` directory. The reviewer
+  therefore reads the diff from a file, and has no shell or web access. Unlike the real reviewer, it
+  can't use `git log` or `git blame`. Scores from before this change aren't comparable.
+* **Dismissed approvals count as rounds.** See the same change in
+  [ADR 01291](01291-verified-convergent-review-and-security-pass.md).
+
 ## Pros and Cons of the Options
 
 ### A. Workflows and scripts

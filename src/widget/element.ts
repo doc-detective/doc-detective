@@ -210,7 +210,7 @@ export class DocDetectiveRun extends Base {
     if (result) {
       head.append(el("span", { className: "dd-result", textContent: result.result }));
       // Routing can run a step more than once: retries add attempts, and a
-      // `goToStep` jump back adds visits (ADR 01295).
+      // `goToStep` jump back adds visits (ADR 01299).
       const runs = [result.attempts && `${result.attempts} attempts`, result.visit && `visit ${result.visit}`].filter(Boolean).join(", ");
       if (runs) head.append(el("span", { className: "dd-runs", textContent: runs }));
       children.push(el("p", { className: "dd-desc", textContent: shown.resultDescription }));

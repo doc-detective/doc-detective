@@ -1,6 +1,6 @@
 {
   "openapi": "3.0.3",
-  "info": { "title": "Widget echo API (ADR 01296 fixture)", "version": "0.0.1" },
+  "info": { "title": "Widget echo API (ADR 01300 fixture)", "version": "0.0.1" },
   "servers": [{ "url": "http://localhost:8093" }],
   "paths": {
     "/api/widgets": {

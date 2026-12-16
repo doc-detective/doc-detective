@@ -1,4 +1,4 @@
-// The step loop every host shares (ADR 01295): guard `if`, the `unsafe` gate,
+// The step loop every host shares (ADR 01299): guard `if`, the `unsafe` gate,
 // `$$steps.<id>.outputs`, onPass/onFail/onWarning/onSkip routing with retries
 // and `goToStep`, and skip-after-stop. The CLI's runContext and the portable
 // runSpec both run it; each injects how a step runs and what happens around it
@@ -15,7 +15,7 @@ import {
 } from "../routing.js";
 import type { RoutingDecision } from "../routing.js";
 
-export { runStepLoop, prepareSteps, visitStamper, scopeGuardPasses, scopeGuardWarning };
+export { runStepLoop, deriveStepIds, prepareSteps, visitStamper, scopeGuardPasses, scopeGuardWarning };
 
 export interface StepLoopHooks {
   platform?: string;
@@ -47,30 +47,37 @@ export interface StepLoopHooks {
   afterRun?(step: any, stepIndex: number, report: any): Promise<void>;
 }
 
-// Give every step its ID before the loop, since `goToStep` can target a step
-// that hasn't run. Derived from the test ID and a hash of the step's authored
-// definition, so the same step keeps the same ID (and any `screenshot: true`
-// default filename) across runs. `contentHash` skips `stepId`, so specs that
-// name some steps get the same IDs for the rest. Sanitized because the ID
-// doubles as a screenshot filename; identical steps get an ordinal suffix.
-// After the ID, which hashes the authored step, each step becomes its effective
-// form, so steps that never run still report it (ADR 01167).
-function prepareSteps(steps: any[], testId: string): void {
+// The ID each of a test's steps runs under. An authored one stays. Any other
+// comes from the test ID and a hash of the step's authored definition, so the
+// same step keeps the same ID (and any `screenshot: true` default filename)
+// across runs. `contentHash` skips `stepId`, so specs that name some steps get
+// the same IDs for the rest. Sanitized because the ID doubles as a screenshot
+// filename; identical steps get an ordinal suffix. Affected selection derives
+// the same IDs, to find the default files of captures (ADR 01295).
+function deriveStepIds(steps: any[], testId: unknown): string[] {
   const used = new Set(steps.map((s: any) => s.stepId).filter(Boolean));
-  for (const step of steps) {
-    if (!step.stepId) {
-      // getRandomValues, not randomUUID: randomUUID needs a secure context, and
-      // a widget can run on a plain-HTTP page.
-      const random = Array.from(globalThis.crypto.getRandomValues(new Uint8Array(8)), (b) => b.toString(16).padStart(2, "0")).join("");
-      const baseId = sanitizeFilesystemName(`${testId}~s${contentHash(step)}`, `step-${random}`);
-      let stepId = baseId;
-      let suffix = 2;
-      while (used.has(stepId)) stepId = `${baseId}-${suffix++}`;
-      step.stepId = stepId;
-    }
-    used.add(step.stepId);
+  return steps.map((step) => {
+    if (step.stepId) return step.stepId;
+    // getRandomValues, not randomUUID: randomUUID needs a secure context, and
+    // a widget can run on a plain-HTTP page.
+    const random = Array.from(globalThis.crypto.getRandomValues(new Uint8Array(8)), (b) => b.toString(16).padStart(2, "0")).join("");
+    const baseId = sanitizeFilesystemName(`${testId}~s${contentHash(step)}`, `step-${random}`);
+    let stepId = baseId;
+    for (let suffix = 2; used.has(stepId); suffix++) stepId = `${baseId}-${suffix}`;
+    used.add(stepId);
+    return stepId;
+  });
+}
+
+// Give every step its ID before the loop, since `goToStep` can target a step
+// that hasn't run. After the IDs, which hash the authored steps, each step
+// becomes its effective form, so steps that never run still report it (ADR 01167).
+function prepareSteps(steps: any[], testId: string): void {
+  const ids = deriveStepIds(steps, testId);
+  steps.forEach((step, index) => {
+    step.stepId = ids[index];
     useEffectiveStep(step);
-  }
+  });
 }
 
 // Stamps `visit` (1-based) on a report once a `goToStep` loop records the same

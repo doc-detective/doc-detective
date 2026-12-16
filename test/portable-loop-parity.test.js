@@ -1,4 +1,4 @@
-// ADR 01295: the CLI (runTests -> runContext) and the portable runSpec run the
+// ADR 01299: the CLI (runTests -> runContext) and the portable runSpec run the
 // same step loop. One spec goes through both against the same local server,
 // and every test and step must come out the same: guard `if`, routing,
 // retries, `goToStep` visits, the onX handlers, `unsafe`, and test/spec `if`.
@@ -115,7 +115,7 @@ const shape = (tests) =>
     steps: t.steps.map((s) => [s.stepId, s.result, s.resultDescription, s.attempts, s.visit]),
   }));
 
-describe("step loop parity: CLI runContext and portable runSpec (ADR 01295)", function () {
+describe("step loop parity: CLI runContext and portable runSpec (ADR 01299)", function () {
   this.timeout(60000);
   let base;
   let tempDir;

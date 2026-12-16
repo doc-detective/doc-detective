@@ -84,7 +84,7 @@ module.exports = Object.fromEntries(Object.entries(mutating).map(([key, check]) 
         b.onResolve({ filter: /^jq-web$/ }, () => ({ path: "jq", namespace: "dd-widget-jq" }));
         b.onLoad({ filter: /.*/, namespace: "dd-widget-jq" }, () => ({ contents: JQ_STUB, loader: "js" }));
         // json-schema-ref-parser's file resolver import()s fs. The browser host
-        // turns that resolver off and reads every $ref over HTTP (ADR 01296).
+        // turns that resolver off and reads every $ref over HTTP (ADR 01300).
         b.onResolve({ filter: /^(node:)?fs$/ }, () => ({ path: "fs", namespace: "dd-widget-fs" }));
         b.onLoad({ filter: /.*/, namespace: "dd-widget-fs" }, () => ({ contents: FS_STUB, loader: "js" }));
         // It also tests `Buffer.isBuffer(...)` on every document, and browsers

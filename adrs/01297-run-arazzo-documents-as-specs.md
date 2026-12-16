@@ -120,7 +120,7 @@ The input `username` uses the value of the environment variable `USERNAME`, not 
 ```
 
 **Types.** Variables hold text. A number or boolean inside a JSON object or array body gets its type back
-from the operation's request schema (ADR 01296). One that is the whole body stays text.
+from the operation's request schema (ADR 01300). One that is the whole body stays text.
 
 **A default belongs to its run.** The CLI sets defaults in `process.env`, where steps read variables. When
 `runTests` settles, resolved or rejected, it clears the ones it set, unless something replaced the value.

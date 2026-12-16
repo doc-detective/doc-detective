@@ -78,7 +78,7 @@ function createServer(options = {}) {
     res.status(code).json({ status: code });
   });
 
-  // Retry fixture (ADR 01295): per key, returns 503 for `fails` calls (default
+  // Retry fixture (ADR 01299): per key, returns 503 for `fails` calls (default
   // 2), then 200 with the call count, then starts over. A run that retries
   // until it passes therefore passes on every run; use a fresh key per page
   // load so concurrent runs don't share a count.

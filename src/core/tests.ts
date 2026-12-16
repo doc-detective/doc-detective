@@ -6,6 +6,7 @@ import { prepareStep, finishStep, PORTABLE_REGISTRY, useEffectiveStep } from "./
 import { runStepLoop, prepareSteps, visitStamper, scopeGuardPasses, scopeGuardWarning } from "./portable/loop.js";
 import { envFlag } from "../envFlag.js";
 import { diag } from "../cliOutput.js";
+import { CITATIONS_DOCS, CITE_COMMAND, findChanges, loadCitations, pagesOf, referencedFiles, selectAffected, type CitationsFor, uncitedSpecs } from "./affected.js";
 import { createInterruptHandler } from "./signals.js";
 import fs from "node:fs";
 // webdriverio is loaded lazily via loadHeavyDep at the driverStart() call
@@ -278,6 +279,7 @@ export {
   androidContextPreflight,
   iosContextPreflight,
   shardSpecs,
+  affectedSpecs,
   emptyReport,
   getRunner,
   useEffectiveStep,
@@ -1517,6 +1519,132 @@ function driverSkipDiagnostic({
 // config, the lowest layer, so a project can still turn it off (ADR 01165).
 async function allowUnsafeSteps({ config }: { config: any }) {
   return config.allowUnsafeSteps === true;
+}
+
+// A run's `affected` object in its results (ADR 01295).
+export type AffectedInfo = {
+  base: string | null;
+  mergeBase: string | null;
+  changedFiles: string[];
+  relatedFiles: string[];
+  all: null | "config" | "setup" | "no-base" | "no-citations";
+  specs: number;
+  runSpecs: number;
+  // Specs `changed` can't see code changes for: they reach your app or run
+  // commands, from pages with no citation. `changed` marks the ones this
+  // change touched, so CI can require citations on new tests.
+  uncited?: { specId: string; page: string; reaches: string[]; changed: boolean }[];
+};
+export type AffectedResult = { specs: any[]; affected: AffectedInfo; empty: boolean };
+
+// The specs `changed` or `related` select from already-filtered specs (ADR
+// 01295), or undefined when neither is set. `empty` means the run has specs
+// but the change reaches none of them.
+async function affectedSpecs(specs: any[], config: any, { configFiles = [] }: { configFiles?: string[] } = {}): Promise<AffectedResult | undefined> {
+  const changed = config?.changed === true || typeof config?.changed === "string";
+  if (!changed && config?.related !== true && !Array.isArray(config?.related)) return undefined;
+  const found = findChanges(config);
+  const runSpecs = specs.filter((spec) => phaseOf(spec) === "main").length;
+  const n = (count: number, noun: string) => `${count} ${noun}${count === 1 ? "" : "s"}`;
+  const affected: AffectedInfo = {
+    base: found.fallback ? null : found.base,
+    mergeBase: found.fallback ? null : found.mergeBase,
+    changedFiles: found.changedFiles,
+    relatedFiles: found.relatedFiles,
+    all: null,
+    specs: runSpecs,
+    runSpecs,
+  };
+  // Fail open: no base means every spec runs (behavior 7).
+  if (found.fallback) {
+    const key = changed ? "changed" : "related";
+    log(
+      config,
+      "warning",
+      found.fallback === "no-git"
+        ? `\`${key}\` needs a git repository, and this isn't one. Running all specs.`
+        : found.fallback === "no-diff"
+        ? `Couldn't list the changed files, because ${found.error}. Running all specs.`
+        : `Couldn't find \`${found.base}\` to compare against. Fetch it, for example with \`fetch-depth: 0\`, to run only affected specs. Running all specs.`
+    );
+    return { specs, affected: { ...affected, all: "no-base" }, empty: false };
+  }
+  if (found.wholeFiles) {
+    log(
+      config,
+      "warning",
+      `Couldn't read the changed lines, because ${found.wholeFiles}. A citation matches any change to its file, so more specs may run than the change needs.`
+    );
+  }
+  let citationsFor: CitationsFor;
+  try {
+    citationsFor = await loadCitations(specs.flatMap(pagesOf), { cacheDir: config?.cacheDir });
+  } catch (error: any) {
+    // Without citations, a skip could be wrong: every spec runs.
+    log(config, "warning", `Couldn't read citations with manni: ${String(error?.message ?? error).replace(/\.$/, "")}. Running all specs.`);
+    return { specs, affected: { ...affected, all: "no-citations" }, empty: false };
+  }
+  const failed: string[] = (config?._failedDescriptions ?? []).filter((file: string) => !/^https?:/i.test(file));
+  const selection = selectAffected(specs, {
+    changed: found.files,
+    // A description that didn't load has no spec to belong to, so a change to
+    // it, or to a file it refers to, runs everything.
+    configPaths: [...configFiles, ...[...new Set<string>(failed.map((file) => path.resolve(file)))].flatMap(referencedFiles)],
+    setupPaths: [config?.beforeAll, config?.afterAll]
+      .flat()
+      .filter((file): file is string => typeof file === "string" && file !== "" && !/^https?:/i.test(file))
+      .map((file) => path.resolve(file)),
+    citationsFor,
+    outputDir: config?.outputDir,
+    baseText: found.baseText,
+  });
+  affected.all = selection.all;
+  affected.specs = selection.mainCount;
+  const relative = (file: string) => path.relative(process.cwd(), file).split(path.sep).join("/");
+  const uncited = uncitedSpecs(specs, { citationsFor, origin: config?.origin, changed: found.files, outputDir: config?.outputDir });
+  affected.uncited = uncited.map((u) => ({ ...u, page: relative(u.page), changed: u.changed === true }));
+  if (uncited.length > 0) {
+    const pages = [...new Set(affected.uncited.map((u) => u.page))].sort();
+    const shown = pages.slice(0, 5).join(", ") + (pages.length > 5 ? `, and ${pages.length - 5} more` : "");
+    const specsWord =
+      uncited.length === 1
+        ? "1 spec runs commands or reaches your app from a page that cites no source code, so `changed` runs it"
+        : `${uncited.length} specs run commands or reach your app from pages that cite no source code, so \`changed\` runs them`;
+    log(
+      config,
+      "warning",
+      `${specsWord} on every change: ${shown}. ` +
+        `Cite the code each one exercises, for example with \`${CITE_COMMAND}\`, so \`changed\` can skip it when that code didn't change. See ${CITATIONS_DOCS}.`
+    );
+  }
+  // When every spec runs anyway, the encrypted pages need no warning.
+  if (selection.encryptedPages > 0 && !selection.all) {
+    const pages = selection.encryptedPages === 1 ? "1 page cites encrypted sources, so its specs" : `${selection.encryptedPages} pages cite encrypted sources, so their specs`;
+    log(config, "warning", `${pages} always run.`);
+  }
+  if (selection.repoPages > 0 && !selection.all) {
+    const pages = selection.repoPages === 1 ? "1 page cites sources in another repository, so its specs" : `${selection.repoPages} pages cite sources in another repository, so their specs`;
+    log(config, "warning", `${pages} always run.`);
+  }
+  const since = found.base ? ` since \`${found.base}\`` : "";
+  const reasons = [
+    found.base !== null ? `${n(found.changedFiles.length, "changed file")}${since}` : "",
+    found.relatedFiles.length > 0 ? n(found.relatedFiles.length, "related file") : "",
+  ].filter(Boolean);
+  const empty = selection.mainCount === 0 && runSpecs > 0;
+  // Not logLevelEnabled: the skip lines survive `-q`, like a verdict.
+  const skip = (text: string) => config.logLevel !== "silent" && diag(text);
+  if (selection.all) {
+    const file = path.relative(process.cwd(), selection.allFile ?? "").split(path.sep).join("/");
+    log(config, "info", `Affected: running all ${n(runSpecs, "spec")}, because \`${file}\` ${selection.unmatchedSetup === "encrypted" ? "cites an encrypted source" : selection.unmatchedSetup === "repo" ? "cites a source in another repository" : "changed"}.`);
+  } else if (empty && found.files.size === 0 && found.base !== null) {
+    skip(`Skipped: no files changed${since}.`);
+  } else if (empty) {
+    skip(`Skipped: no specs are affected by ${reasons.join(" and ")}.`);
+  } else if (runSpecs > 0) {
+    log(config, "info", `Affected: running ${selection.mainCount} of ${n(runSpecs, "spec")}, for ${reasons.join(" and ")}.`);
+  }
+  return { specs: selection.specs, affected, empty };
 }
 
 // A run that tested nothing still returns a report (ADR 01152), with the
@@ -5561,7 +5689,7 @@ async function runContext({
       test?.annotationDefaults,
     ]);
 
-    // Stable stepIds and effective steps before the loop (ADR 01295), then the
+    // Stable stepIds and effective steps before the loop (ADR 01299), then the
     // Node-only capture paths.
     prepareSteps(context.steps, test.testId);
     for (const step of context.steps as any[]) placeCapturePaths(step, config);
@@ -5617,7 +5745,7 @@ async function runContext({
     // session still runs.
     const navigationStuck = () =>
       sessionDrivers(browserSessions, driver).some((d: any) => d?.state?.navigationTimedOut);
-    // The shared step loop (ADR 01295): guards, the unsafe gate, routing,
+    // The shared step loop (ADR 01299): guards, the unsafe gate, routing,
     // retries, and `goToStep`. The hooks add what only Node has.
     await runStepLoop(context.steps, {
       platform: context.platform,

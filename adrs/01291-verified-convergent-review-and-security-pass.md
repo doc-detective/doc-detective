@@ -57,7 +57,7 @@ Chosen: **A**.
   * It drops style-only, cleanup-only, and diagnostic-only findings.
   * From round 4, it posts only new **Important** findings, asks the author to step back, and never
     tags `@Promptless`.
-* [claude-security-review.yml](../.github/workflows/claude-security-review.yml) is a separate pass on
+* the `security-review` job in [claude-pr-review.yml](../.github/workflows/claude-pr-review.yml) is a separate pass on
   every non-draft PR that changes code. It reports exploitable vulnerabilities this PR introduces, as
   inline **Security** threads, and always submits `COMMENT`.
 * `CLAUDE.md` asks authors to verify and self-review before opening a PR: paste test output, and run
@@ -105,3 +105,19 @@ output.
 * Good: hard cap.
 * Bad: a genuinely new bug in round 5 goes unreviewed. The prompt cap still reports new **Important**
   findings.
+
+## Amendment: make the review post (2026-12-15)
+
+After this merged, 11 review runs on PR #1240 passed without posting a review. These changes fix that:
+
+* **Tool names.** The action starts its own `github` MCP server, v0.17.1, and a `github` entry in the
+  workflow doesn't replace it. The workflow now uses that release's tool names.
+* **No pending review.** That release looks up the bot's oldest review on a PR, so its pending-review
+  tools fail from the second review on. Each finding now posts as its own inline comment. One
+  submitted review carries the summary. Only reviews with a body count as rounds.
+* **A check that it posted.** Each job fails if Claude ran but submitted no review during that run.
+* **One workflow.** `security-review` is now a job that runs before `review`. The review can
+  approve, so it has to see the security findings first. If the security pass fails, it can't approve. Security reviews don't count toward the round cap.
+* **Dismissed approvals count.** `main` dismisses approvals on each push (ADR 01292), so leaving
+  them out hid rounds from the cap and moved the last reviewed commit back.
+* **Foreground subagents.** One run ended while its finders were still working in the background.
