@@ -30,7 +30,8 @@ realities around them.
   the required `test / …` names. If this signature returns, compare the names the ruleset requires against
   `gh pr checks <n> --json name,state` before reaching for `--admin`.
 - Some checks look scary but don't block. The `review` check is the "Claude PR Review - Auto"
-  workflow. A red `review` never blocks merge. Treat it as a real signal anyway. It fails
+  workflow. `all-checks` ignores it, so a red `review` doesn't block merge by itself. Treat it as a real
+  signal anyway. It fails
   deterministically once a PR collects a large automated-comment history. The run reports
   `is_error: true` with `duration_ms: 81`, `total_cost_usd: 0`, and an empty `modelUsage`, so it
   gives up before any model call rather than timing out. `track_progress: true` runs the action in
@@ -41,6 +42,13 @@ realities around them.
   failure as "Claude encountered an error after 0s", with no diagnostic. So read the job log's
   result record before writing a red `review` off. The prompt is printed between
   `===== FINAL PROMPT =====` and its closing rule.
+- **A `review` that skipped its subagents fails and loses its approval**
+  ([ADR 01294](../../adrs/01294-measure-and-improve-the-reviewer.md)). A standard review must launch
+  3 finder subagents, and a deep review 4. Once it posts a finding, it must also launch 1 verifier at
+  standard or 3 at deep. A light review, for a PR that changes only Markdown, needs none. A PR that
+  touches a sensitive path, such as `src/core/` or a workflow, gets a deep review. When too few ran, the
+  job log shows `The review skipped its method`. The job then dismisses the bot's approval. Re-run the
+  review, or have a maintainer approve.
 - **`vale` is a real gate.** It lints the whole repository on every PR, with `fail_on_error: true`
   and `filter_mode: nofilter`, per
   [ADR 01101](../../adrs/01101-vale-gates-the-whole-repo-and-fails-on-errors.md). So an
@@ -54,7 +62,8 @@ realities around them.
   the High paths: workflows, actions, `.releaserc.json`, the two gate scripts (`review-context.cjs` and `all-checks.cjs`), `bin/`, `src/runtime/`, schemas, and
   telemetry. Code-owner review is required, so a PR that touches one needs a maintainer as well as the
   bot. Everything else is Low or Medium, and the bot's approval is enough. Every tier needs `all-checks`,
-  which fails if any check on the head commit failed, not just a required one. That makes `vale` a blocker too. After re-running a failed
+  which fails if any check on the head commit failed, not just a required one. It ignores only the
+  Claude reviews and the CLA check. That makes `vale` a blocker too. After re-running a failed
   check, re-run `all-checks` too.
 - **Merge queue** ([ADR 01293](../../adrs/01293-merge-queue.md)). Once the queue is on, `gh pr merge <n> --merge`
   adds an approved PR to the queue instead of merging it. The queue runs `lint`, the Ubuntu test shards, and
@@ -63,7 +72,8 @@ realities around them.
 - **What counts as approval.** An `APPROVED` review from the Claude review bot (`claude[bot]`, the "Claude
   PR Review - Auto" workflow) on the PR's current head. It approves only a maintainer's PR with no open
   **Important** finding, and never submits `CHANGES_REQUESTED`. A step in the workflow dismisses any bot
-  approval on a PR a bot or an outside contributor opened. That review, or a maintainer's approval, is what
+  approval on a PR a bot or an outside contributor opened. It also dismisses one from a review that
+  skipped its subagents. That review, or a maintainer's approval, is what
   this file calls a qualifying review.
   - Every push sets the layers above it back to unreviewed, so requiring a fresh clean review on every
     layer at once can take several rounds.
