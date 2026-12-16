@@ -99,12 +99,12 @@ const readJson = (f) => JSON.parse(fs.readFileSync(f, "utf8"));
 function main() {
   const [cmd, ...args] = process.argv.slice(2);
   if (cmd === "score") {
-    const [casesFile, id, findingsFile, model, agents] = args;
+    const [casesFile, id, findingsFile, model, agents = "success"] = args;
     const c = readJson(casesFile).find((x) => x.id === id);
     if (!c) throw new Error(`no case ${id}`);
     const findings = readFindings(findingsFile);
     const skippedAgents = agents === "failure";
-    const result = { ...scoreCase(c, agents && agents !== "success" ? null : findings), model, findings, ...(skippedAgents && { skippedAgents }) };
+    const result = { ...scoreCase(c, agents !== "success" ? null : findings), model, findings, ...(skippedAgents && { skippedAgents }) };
     process.stdout.write(JSON.stringify(result) + "\n");
   } else if (cmd === "aggregate") {
     process.stdout.write(report(args.map(readJson)));
