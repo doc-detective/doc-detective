@@ -1,4 +1,4 @@
-// OpenAPI in the browser host (ADR 01300): loadDescription over fetch, and
+// OpenAPI in the browser host (ADR 01301): loadDescription over fetch, and
 // parity with the CLI on the repo's OpenAPI specs.
 import assert from "node:assert/strict";
 import fs from "node:fs";

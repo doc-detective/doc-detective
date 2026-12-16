@@ -1,6 +1,6 @@
 {
   "specId": "widget-flow",
-  "description": "Conditions and routing in the <doc-detective-run> widget (ADR 01299): step and test `if`, onFail to goToStep, retries, `$$steps` in routing, and the unsafe gate. Drives test/server/public/widget-flow.html (8092), whose specs call the 8093 API cross-origin. Needs the widget build in dist/widget.",
+  "description": "Conditions and routing in the <doc-detective-run> widget (ADR 01300): step and test `if`, onFail to goToStep, retries, `$$steps` in routing, and the unsafe gate. Drives test/server/public/widget-flow.html (8092), whose specs call the 8093 API cross-origin. Needs the widget build in dist/widget.",
   "runOn": [
     {
       "platforms": [

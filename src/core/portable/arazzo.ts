@@ -1,4 +1,4 @@
-// Arazzo 1.0 → Doc Detective spec (ADR 01297). Pure and browser-safe: the CLI
+// Arazzo 1.0 → Doc Detective spec (ADR 01298). Pure and browser-safe: the CLI
 // and the widget both translate with it, then run the spec as usual.
 //
 // workflows → tests, steps → httpRequest steps, sourceDescriptions → openApi[].

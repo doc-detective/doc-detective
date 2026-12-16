@@ -96,7 +96,7 @@ describe("inspect spec files", function () {
     assert.deepEqual((await readSpecFile(j)).spec, spec);
   });
 
-  describe("Arazzo documents (ADR 01297)", function () {
+  describe("Arazzo documents (ADR 01298)", function () {
     const VAR = "ARAZZO_OPEN_ID";
     afterEach(() => delete process.env[VAR]);
     // A path parameter, so the translation reads the OpenAPI description.

@@ -18,7 +18,7 @@ outputs, and every success criterion but `$statusCode`. The code left the tree i
 documents, and the v3 schemas have no field that names one.
 
 The [multi-host runner design](../docs/design/multi-host-runner.md) §5.3 asks for the translator back,
-as a pure function both the CLI and the `<doc-detective-run>` widget ([ADR 01298](01298-embeddable-web-widget-and-portable-core.md))
+as a pure function both the CLI and the `<doc-detective-run>` widget ([ADR 01299](01299-embeddable-web-widget-and-portable-core.md))
 share. How should an Arazzo document reach the runner, and what happens to constructs that don't map?
 
 ## Decision Drivers
@@ -120,7 +120,7 @@ The input `username` uses the value of the environment variable `USERNAME`, not 
 ```
 
 **Types.** Variables hold text. A number or boolean inside a JSON object or array body gets its type back
-from the operation's request schema (ADR 01300). One that is the whole body stays text.
+from the operation's request schema (ADR 01301). One that is the whole body stays text.
 
 **A default belongs to its run.** The CLI sets defaults in `process.env`, where steps read variables. When
 `runTests` settles, resolved or rejected, it clears the ones it set, unless something replaced the value.

@@ -1,6 +1,6 @@
 {
   "specId": "widget-openapi",
-  "description": "OpenAPI-backed httpRequest steps in the <doc-detective-run> widget (ADR 01300). Each test drives one embed on test/server/public/widget-openapi.html (8092). The descriptions are served from 8092 and $ref a second file; the API calls go to the 8093 echo API. Needs the widget build in dist/widget.",
+  "description": "OpenAPI-backed httpRequest steps in the <doc-detective-run> widget (ADR 01301). Each test drives one embed on test/server/public/widget-openapi.html (8092). The descriptions are served from 8092 and $ref a second file; the API calls go to the 8093 echo API. Needs the widget build in dist/widget.",
   "runOn": [
     {
       "platforms": [

@@ -231,7 +231,7 @@ describe("masking", function () {
     });
 
     it("masks a number that is a secret in a request or response body, and nowhere else", function () {
-      // A variable can go out as a number (ADR 01300), and an API can echo it.
+      // A variable can go out as a number (ADR 01301), and an API can echo it.
       registerEnvValue("API_TOKEN", "12345");
       const report = { timeout: 12345, request: { body: { pin: 12345 } }, outputs: { response: { statusCode: 200, body: { list: [{ pin: 12345 }], other: 123456 } } } };
       assert.deepEqual(maskDeep(report), {

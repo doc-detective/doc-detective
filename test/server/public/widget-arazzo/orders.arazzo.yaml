@@ -1,4 +1,4 @@
-# Served to the <doc-detective-run> Arazzo fixtures (ADR 01297). The page is on
+# Served to the <doc-detective-run> Arazzo fixtures (ADR 01298). The page is on
 # 8092; every request goes to the 8093 echo server.
 arazzo: 1.0.0
 info:

@@ -1,6 +1,6 @@
 {
   "specId": "widget-arazzo",
-  "description": "The <doc-detective-run> widget runs an Arazzo document (ADR 01297). Each test drives one embed on test/server/public/widget-arazzo.html (8092), which loads widget-arazzo/orders.arazzo.yaml; its operations call the 8093 API cross-origin. Needs the widget build in dist/widget, and a browser host that loads OpenAPI descriptions.",
+  "description": "The <doc-detective-run> widget runs an Arazzo document (ADR 01298). Each test drives one embed on test/server/public/widget-arazzo.html (8092), which loads widget-arazzo/orders.arazzo.yaml; its operations call the 8093 API cross-origin. Needs the widget build in dist/widget, and a browser host that loads OpenAPI descriptions.",
   "runOn": [
     {
       "platforms": [

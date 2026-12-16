@@ -1,4 +1,4 @@
-// The Arazzo 1.0 → Doc Detective translator (ADR 01297), and the CLI input
+// The Arazzo 1.0 → Doc Detective translator (ADR 01298), and the CLI input
 // wiring that runs an Arazzo file as a spec.
 import assert from "node:assert/strict";
 import path from "node:path";
@@ -673,7 +673,7 @@ describe("Arazzo input files (CLI)", function () {
       assert.equal(process.env[VAR], "blue");
     });
 
-    // ADR 01297: a run's defaults are its own.
+    // ADR 01298: a run's defaults are its own.
     const waits = (p, ms = 1) => {
       const d = JSON.parse(fs.readFileSync(p, "utf8"));
       d.sourceDescriptions = [{ name: "shop", url: "./shop.json" }];

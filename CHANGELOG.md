@@ -1,3 +1,33 @@
+## [5.18.0](https://github.com/doc-detective/doc-detective/compare/v5.17.1...v5.18.0) (2026-12-16)
+
+### Features
+
+* **affected:** run uncited specs on every change ([227e069](https://github.com/doc-detective/doc-detective/commit/227e0693cc1246a64f830c56db4925614ca35828))
+* point out tests without citations in --changed runs and audit ([41c052f](https://github.com/doc-detective/doc-detective/commit/41c052fd973275545fc843e9b17b8383479b2cc8))
+* run only affected tests with --changed and --related ([1c3ced5](https://github.com/doc-detective/doc-detective/commit/1c3ced593ce60297fef84d05a69c88b0e4580b64))
+
+### Bug Fixes
+
+* **affected:** close the gaps where a change could skip its spec ([2a25344](https://github.com/doc-detective/doc-detective/commit/2a25344d42ef56cf90c7f98b1d734132471f0035))
+* **affected:** close the remaining ways a citation or description could be missed ([93f9f3a](https://github.com/doc-detective/doc-detective/commit/93f9f3a56563389ea5fdce6aad9bf1dd619f1b88))
+* **affected:** count citation and config files inside a changed submodule ([3c08ab5](https://github.com/doc-detective/doc-detective/commit/3c08ab5cce9c49f51e0727610f75f8798febb704))
+* **affected:** count deleted setup files, submodules, and unreadable bases ([e33b17c](https://github.com/doc-detective/doc-detective/commit/e33b17c0e271316f3bf79d87410eb8f68faa981f))
+* **affected:** cover uncited pages, $ref files, and unnamed captures ([e6b2341](https://github.com/doc-detective/doc-detective/commit/e6b23412b54e4f8c5f0a41ecdf266f6a21792358))
+* **affected:** keep moved replacements' old lines and match localhost subdomains with ports ([4f965bd](https://github.com/doc-detective/doc-detective/commit/4f965bd7779306375d7af859a09683a03a11bdac))
+* **affected:** match checkFile extglobs and outputDir-relative state files ([bd9db07](https://github.com/doc-detective/doc-detective/commit/bd9db07408568786aaf31b19648e53528ddbecbf))
+* **affected:** match the whole file for a citation with no hash ([89dd4fd](https://github.com/doc-detective/doc-detective/commit/89dd4fd041e7594b2fcf11fafb09e55a5d89333b))
+* **affected:** pass the cited source to manni cite add as a positional argument ([a33b685](https://github.com/doc-detective/doc-detective/commit/a33b6854387df65ff01cb3be81c661d9069baab1))
+* **affected:** track elementImage files and a deleted project .env ([18eeb0f](https://github.com/doc-detective/doc-detective/commit/18eeb0fbd17c260f5c358ba866f52af00b74b28b))
+* **affected:** track every file a spec reads, and shifted insertions ([cfeac53](https://github.com/doc-detective/doc-detective/commit/cfeac53278381bb4fed43b00c8b5403fb7f22134))
+* **affected:** track mock files and .env, keep deleted cited lines ([5d08584](https://github.com/doc-detective/doc-detective/commit/5d08584cadf2c743c1d67c51af41c33bb6a1c24d))
+* **affected:** track state, cookie, matrix, and checkFile inputs ([77e16cd](https://github.com/doc-detective/doc-detective/commit/77e16cdefa5a07b4e5a98fd66b2178752a129792))
+* close selection gaps found in review ([deb8f16](https://github.com/doc-detective/doc-detective/commit/deb8f16df3eec05147333a1f22cc88853a26921d))
+* find untracked changes from a subdirectory, as paths from the root ([fd62528](https://github.com/doc-detective/doc-detective/commit/fd625286b21098c3e3c50434dfae9e0521c3725c))
+* ignore textconv when reading changed lines, and count OpenAPI requests as reaching your app ([8eca6ce](https://github.com/doc-detective/doc-detective/commit/8eca6ce31e91dda4516ab4a2c40d6171deecadb7))
+* keep each page's {page} citation manifest to that page's lookup ([131d9d4](https://github.com/doc-detective/doc-detective/commit/131d9d4e8c5c8ad4ac2951dabdf5fd8f591f2b4a))
+* **openapi:** resolve a description's relative $refs from its own location ([f29c9ef](https://github.com/doc-detective/doc-detective/commit/f29c9efa15e0c605d91e0e80cb73f68ccd954c12))
+* warn when git can't return the patch, and count encrypted setup citations ([093e5d5](https://github.com/doc-detective/doc-detective/commit/093e5d5ef1ea586cc1d8817d86472d1c49ffd2d0))
+
 ## [5.17.1](https://github.com/doc-detective/doc-detective/compare/v5.17.0...v5.17.1) (2026-12-15)
 
 ### Bug Fixes

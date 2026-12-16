@@ -195,7 +195,7 @@ describe("recorder editor server", function () {
       assert.deepEqual(await call("/api/run", { step: { find: "Nope" } }), { ok: false, message: "Couldn't run the step. Couldn't find element `Nope`." });
       // Try it says so, since its step isn't in the test.
       assert.deepEqual(await call("/api/run", { step: { find: "Go" }, tryIt: true }), { ok: true });
-      // And which test the window shows, for the test's own `openApi` (ADR 01297).
+      // And which test the window shows, for the test's own `openApi` (ADR 01298).
       await call("/api/run", { step: { find: "Go" }, test: 1 });
       assert.deepEqual(given, { test: 1 });
       assert.deepEqual(ran, [{ find: "Go" }, { find: "Nope" }, { find: "Go", tryIt: true }, { find: "Go" }]);

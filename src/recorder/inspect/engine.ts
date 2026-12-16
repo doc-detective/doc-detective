@@ -36,7 +36,7 @@ export interface InspectEngine {
   start(surface: any): Promise<{ status: string; description: string; name?: string }>;
   // Opens Chrome on this page, as the `chrome` surface.
   openPage(url: string): Promise<{ status: string; description: string; name: string }>;
-  // `test` is the index of the step's test in the opened spec, whose `openApi` it reads (ADR 01297).
+  // `test` is the index of the step's test in the opened spec, whose `openApi` it reads (ADR 01298).
   run(step: any, test?: number | null): Promise<StepResult>;
   // `surface` names a surface; omitted means the active one (ADR 01081).
   pageSource(surface?: string): Promise<string>;

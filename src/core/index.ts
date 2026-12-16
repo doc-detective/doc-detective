@@ -59,7 +59,7 @@ async function detectAndResolveTests({ config, detectApps = true }: any) {
 async function detectAndResolveFromConfig(config: any, { strictSpecs = false, run }: { strictSpecs?: boolean; run?: object } = {}) {
   // Non-enumerable, so it stays out of serialized payloads.
   Object.defineProperty(config, "_strictSpecs", { value: strictSpecs, enumerable: false, configurable: true });
-  // The run that owns the input defaults detection sets (ADR 01297).
+  // The run that owns the input defaults detection sets (ADR 01298).
   Object.defineProperty(config, "_run", { value: run, enumerable: false, configurable: true });
   const detectedTests = await detectTests({ config });
   rejectInvalidSpecs(config, strictSpecs);

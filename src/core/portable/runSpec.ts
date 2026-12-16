@@ -49,7 +49,7 @@ type RunOptions = { host: Host; config?: any; signal?: AbortSignal; onEvent?(e: 
 // threaded through every helper, if two widgets need to run concurrently.
 let queue: Promise<unknown> = Promise.resolve();
 
-// `spec` is a spec or an Arazzo document, opened with loadSpec (ADR 01297).
+// `spec` is a spec or an Arazzo document, opened with loadSpec (ADR 01298).
 // `config.allowUnsafeSteps: true` runs unsafe steps, as in the CLI. Without it
 // they're SKIPPED: a page shouldn't run them for a reader by default.
 function runSpec(spec: any, opts: RunOptions): Promise<SpecReport> {

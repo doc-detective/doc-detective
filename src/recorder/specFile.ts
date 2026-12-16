@@ -1,5 +1,5 @@
 // Opening and saving a spec for `inspect --input` (ADR 01284). An Arazzo document
-// opens as the spec it translates to (ADR 01297). Errors carry the
+// opens as the spec it translates to (ADR 01298). Errors carry the
 // exit code the command returns: 2 for a usage problem, 1 for a file problem.
 import fs from "node:fs";
 import path from "node:path";
@@ -96,7 +96,7 @@ export const savesOver = (opened: OpenedSpec | undefined, output: string) =>
   !!opened && !opened.arazzo && path.resolve(output) === opened.path;
 
 /**
- * Readies an opened Arazzo document to save to `output` (ADR 01297): refuses the document
+ * Readies an opened Arazzo document to save to `output` (ADR 01298): refuses the document
  * itself, and rewrites relative `descriptionPath`s to resolve from the saved file's folder.
  * Ones that resolve from the working directory already do, wherever the file is.
  */

@@ -334,7 +334,7 @@ const cases = {
     }
   },
 
-  // An Arazzo document opens as the spec it translates to (ADR 01297): `--test` takes a
+  // An Arazzo document opens as the spec it translates to (ADR 01298): `--test` takes a
   // workflowId, `openApi` steps resolve, and the document never changes.
   async arazzo() {
     const { file, text } = writeArazzo();

@@ -290,7 +290,7 @@ describe("inspect engine", function () {
     await assert.rejects(engine.tabs("chrome"), /driver went away/);
   });
 
-  it("gives an `openApi` step the definitions from the config, the spec, and its test, as `run` does (ADR 01297)", async function () {
+  it("gives an `openApi` step the definitions from the config, the spec, and its test, as `run` does (ADR 01298)", async function () {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "dd-engine-openapi-"));
     const previous = process.env.DOC_DETECTIVE_CONFIG;
     const api = (name) => {
