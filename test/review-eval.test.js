@@ -61,8 +61,8 @@ describe("review-eval", function () {
       fs.writeFileSync(casesFile, JSON.stringify([bugCase]));
       fs.writeFileSync(findingsFile, JSON.stringify(findings));
       const script = path.join(repoRoot, "scripts", "review-eval.cjs");
-      const score = () => JSON.parse(execFileSync(process.execPath, [script, "score", casesFile, "a", findingsFile], { encoding: "utf8" }));
-      assert.deepEqual(score(), { id: "a", ran: true, hit: false, falsePositives: 1, findings });
+      const score = () => JSON.parse(execFileSync(process.execPath, [script, "score", casesFile, "a", findingsFile, "some-model"], { encoding: "utf8" }));
+      assert.deepEqual(score(), { id: "a", ran: true, hit: false, falsePositives: 1, model: "some-model", findings });
       fs.rmSync(findingsFile);
       assert.equal(score().findings, null);
     } finally {
@@ -137,17 +137,17 @@ describe("review-eval", function () {
     });
 
     // Otherwise the score says nothing about the live reviews.
-    it("evaluates the model that the reviews use", function () {
+    it("picks every review's model from the paths it covers", function () {
       const models = (f) =>
         Object.values(wf(f).jobs)
           .flatMap((j) => j.steps)
           .filter((s) => String(s.uses ?? "").startsWith("anthropics/claude-code-action"))
           .map((s) => /--model (.+)/.exec(s.with.claude_args)[1]);
-      const live = [...models("claude-pr-review.yml"), ...models("nightly-review.yml")];
-      assert.equal(live.length, 3);
-      const model = wf("review-eval.yml").on.workflow_dispatch.inputs.model.default;
-      for (const m of live) assert.equal(m, model);
-      assert.deepEqual(models("review-eval.yml"), [`\${{ inputs.model || '${model}' }}`]);
+      const ctx = "${{ steps.ctx.outputs.model }}";
+      assert.deepEqual(models("claude-pr-review.yml"), [ctx, ctx]);
+      assert.deepEqual(models("nightly-review.yml"), ["${{ steps.target.outputs.model }}"]);
+      assert.deepEqual(models("review-eval.yml"), ["${{ steps.case.outputs.model }}"]);
+      assert.ok(!wf("review-eval.yml").on.workflow_dispatch.inputs.model.default, "the default is the live choice");
     });
 
     it("never lets the eval post to GitHub", function () {

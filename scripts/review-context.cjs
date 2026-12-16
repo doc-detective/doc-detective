@@ -11,6 +11,9 @@
 // CLI: node scripts/review-context.cjs posted <owner/repo> <pr> <head> <since> <review|security>
 // Runs after the action. Exits 1 if the bot submitted no such review on <head>
 // since <since>.
+//
+// CLI: node scripts/review-context.cjs model < <changed files, one per line>
+// Prints the model for a review of those files.
 "use strict";
 
 const { execFileSync } = require("node:child_process");
@@ -35,12 +38,18 @@ function reviewRound(reviews, bot) {
 }
 
 const PROSE = /\.(md|mdx)$/i;
+// The sensitive paths: deep reviews, on the stronger model. Every path in
+// CODEOWNERS has to match, plus code where bugs reach every run.
 const DEEP = [
-  /^src\/core\//,
-  /^src\/runtime\//,
-  /^src\/common\/src\/schemas\/src_schemas\//,
-  /^\.github\/workflows\//,
+  /^src\/(core|runtime|recorder)\//, // runs specs, installs software, records user input
+  /^src\/common\/src\//, // schemas, validation, and test detection
+  /^src\/utils\.ts$/, // config merging and the results output
+  /^src\/debug\/redact\.ts$/, // keeps secrets out of debug reports
   /^bin\//,
+  /^\.github\/(workflows\/|actions\/|CODEOWNERS$)/,
+  /^\.releaserc\.json$/,
+  /^scripts\/(all-checks|review-context)\.cjs$/, // the merge gate
+  /^scripts\/(postinstall|publish-[\w-]+|verify-major-release)\.js$/,
 ];
 
 // Empty means the file list couldn't be read: review at the default effort
@@ -50,6 +59,8 @@ function reviewEffort(files) {
   if (files.length > 0 && files.every((f) => PROSE.test(f))) return "light";
   return "standard";
 }
+
+const reviewModel = (files) => (reviewEffort(files) === "deep" ? "claude-opus-5-5" : "claude-sonnet-5-5");
 
 // Inline findings, plus the last summary: before ADR 01290 the bot listed
 // findings only in its review body.
@@ -129,6 +140,11 @@ function checkPosted([repo, pr, head, since, kind]) {
 
 function main() {
   if (process.argv[2] === "posted") return checkPosted(process.argv.slice(3));
+  if (process.argv[2] === "model") {
+    const files = fs.readFileSync(0, "utf8").split("\n").filter(Boolean);
+    process.stdout.write(reviewModel(files) + "\n");
+    return;
+  }
   const started = new Date().toISOString();
   const [repo, pr, findingsFile] = process.argv.slice(2);
   if (!repo || !pr || !findingsFile) {
@@ -159,7 +175,7 @@ function main() {
   }
   const earlier = priorFindings(ghPaged(`${base}/comments`), BOT, reviews);
   fs.writeFileSync(findingsFile, contextFile(open, earlier));
-  const out = { started, round, last_sha: lastSha, effort, findings_file: findingsFile, approve_allowed: approveAllowed, open_findings: open ? open.length : "unknown" };
+  const out = { started, round, last_sha: lastSha, effort, model: reviewModel(files), findings_file: findingsFile, approve_allowed: approveAllowed, open_findings: open ? open.length : "unknown" };
   const lines = Object.entries(out).map(([k, v]) => `${k}=${v}`).join("\n") + "\n";
   if (process.env.GITHUB_OUTPUT) fs.appendFileSync(process.env.GITHUB_OUTPUT, lines);
   process.stdout.write(lines);
@@ -169,4 +185,4 @@ if (require.main === module) {
   main();
 }
 
-module.exports = { reviewRound, reviewEffort, priorFindings, openFindings, contextFile, wasPosted, canApprove };
+module.exports = { reviewRound, reviewEffort, reviewModel, priorFindings, openFindings, contextFile, wasPosted, canApprove };

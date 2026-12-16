@@ -40,7 +40,9 @@ jobs:
           DIR: ${{ inputs.dir }}
           GH_TOKEN: ${{ github.token }}
         run: |
-          echo "dir=${DIR:-$(node scripts/review-eval.cjs nightly-target)}" >> "$GITHUB_OUTPUT"
+          dir=${DIR:-$(node scripts/review-eval.cjs nightly-target)}
+          echo "dir=$dir" >> "$GITHUB_OUTPUT"
+          echo "model=$(echo "$dir/" | node scripts/review-context.cjs model)" >> "$GITHUB_OUTPUT"
           gh label create review-nightly --force --color BFD4F2 \
             --description "Pre-existing bug found by the nightly review"
 
@@ -74,6 +76,6 @@ jobs:
             The body gives the file:line, what goes wrong and for whom, the evidence, and a suggested
             fix. If nothing survives verification, file nothing.
           claude_args: |
-            --model claude-sonnet-5-5
+            --model ${{ steps.target.outputs.model }}
             --max-turns 80
             --allowedTools "Task,Agent,Read,Glob,Grep,Bash(git log:*),Bash(git blame:*),Bash(gh issue list:*),Bash(gh issue create:*)"

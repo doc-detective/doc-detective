@@ -92,11 +92,12 @@ the workflows' triggers and permissions.
 
 ### Amendment: score the live model, and keep the findings (2026-12-15)
 
-* **Same model as the live reviews.** The first full run found 0 of 8 bugs, on Sonnet 4.6. Most of those
-  bugs are in paths that the live reviewer gave to Opus 5.5. Both now use Sonnet 5.5, and a test keeps
-  them the same.
+* **Same model as the live reviews.** The first full run found 0 of 8 bugs, on Sonnet 4.6. The live
+  reviewer gave most of those paths to Opus 5.5. Each case now uses the model its live review would
+  use. Today that's Opus for every case, so the default run doesn't score Sonnet.
+* **One model on demand.** The `model` input runs every case on one model, to compare two.
 * **Findings are kept.** That run saved only counts, so nobody could tell a near miss from a real one.
-  Each case's result artifact now holds its findings.
+  Each case's result artifact now holds its model and findings.
 
 ## Pros and Cons of the Options
 

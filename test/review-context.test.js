@@ -1,10 +1,15 @@
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import fs from "node:fs";
 import { createRequire } from "node:module";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 
 const require = createRequire(import.meta.url);
 const {
   reviewRound,
   reviewEffort,
+  reviewModel,
   priorFindings,
   canApprove,
   openFindings,
@@ -12,6 +17,7 @@ const {
   wasPosted,
 } = require("../scripts/review-context.cjs");
 
+const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const BOT = "claude[bot]";
 const review = (login, commit_id, state = "COMMENTED") => ({
   user: { login },
@@ -57,13 +63,35 @@ describe("review-context", function () {
         "src/common/src/schemas/src_schemas/config_v3.schema.json",
         ".github/workflows/release.yml",
         "bin/doc-detective.js",
+        "src/common/src/detectTests.ts",
+        "src/recorder/capture.ts",
+        "src/utils.ts",
+        "scripts/postinstall.js",
       ]) {
         assert.equal(reviewEffort(["docs/a.md", f]), "deep", f);
       }
     });
 
     it("is standard otherwise", function () {
-      assert.equal(reviewEffort(["src/recorder/capture.ts", "test/x.test.js"]), "standard");
+      assert.equal(reviewEffort(["src/hints/hints.ts", "test/x.test.js"]), "standard");
+    });
+
+    it("is deep for every path that needs a code owner", function () {
+      const owned = fs.readFileSync(path.join(repoRoot, ".github", "CODEOWNERS"), "utf8").match(/^\/\S+/gm);
+      assert.ok(owned.length > 5);
+      for (const p of owned) {
+        const file = p.slice(1).replace(/\*/g, "x").replace(/\/$/, "/x");
+        assert.equal(reviewEffort([file]), "deep", file);
+      }
+    });
+
+    it("uses Opus for sensitive paths and Sonnet for the rest", function () {
+      assert.equal(reviewModel(["README.md", "src/core/tests.ts"]), "claude-opus-5-5");
+      for (const files of [["src/hints/hints.ts"], ["README.md"], []]) assert.equal(reviewModel(files), "claude-sonnet-5-5");
+      const script = path.join(repoRoot, "scripts", "review-context.cjs");
+      const cli = (input) => execFileSync(process.execPath, [script, "model"], { input, encoding: "utf8" }).trim();
+      assert.equal(cli("README.md\nsrc/core/tests.ts\n"), "claude-opus-5-5");
+      assert.equal(cli("scripts/\n"), "claude-sonnet-5-5");
     });
 
     it("is standard for an empty list, so a lookup failure never skips review", function () {

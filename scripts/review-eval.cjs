@@ -2,8 +2,8 @@
 // Reviewer evals and the nightly review's target (ADR 01294).
 //
 // CLI:
-//   node scripts/review-eval.cjs score <cases.json> <case-id> <findings.json>
-//     Prints one case's result, with its findings, as JSON. findings.json is [{path, line}, ...].
+//   node scripts/review-eval.cjs score <cases.json> <case-id> <findings.json> <model>
+//     Prints one case's result, with its model and findings, as JSON. findings.json is [{path, line}, ...].
 //   node scripts/review-eval.cjs aggregate <result.json>...
 //     Prints a Markdown summary of the results.
 //   node scripts/review-eval.cjs nightly-target
@@ -46,9 +46,9 @@ function report(results) {
       : `## Reviewer eval: no bug case ran, so there is no score. ${a.falsePositives} false positives`,
     "",
     ...(missing ? [`**${missing} of ${results.length} cases did not run, and aren't scored.**`, ""] : []),
-    "| Case | Bug found | False positives |",
-    "|---|---|---|",
-    ...results.map((r) => `| ${r.id} | ${found(r)} | ${r.ran ? r.falsePositives : "-"} |`),
+    "| Case | Bug found | False positives | Model |",
+    "|---|---|---|---|",
+    ...results.map((r) => `| ${r.id} | ${found(r)} | ${r.ran ? r.falsePositives : "-"} | ${r.model ?? "-"} |`),
     "",
   ].join("\n");
 }
@@ -98,11 +98,11 @@ const readJson = (f) => JSON.parse(fs.readFileSync(f, "utf8"));
 function main() {
   const [cmd, ...args] = process.argv.slice(2);
   if (cmd === "score") {
-    const [casesFile, id, findingsFile] = args;
+    const [casesFile, id, findingsFile, model] = args;
     const c = readJson(casesFile).find((x) => x.id === id);
     if (!c) throw new Error(`no case ${id}`);
     const findings = readFindings(findingsFile);
-    process.stdout.write(JSON.stringify({ ...scoreCase(c, findings), findings }) + "\n");
+    process.stdout.write(JSON.stringify({ ...scoreCase(c, findings), model, findings }) + "\n");
   } else if (cmd === "aggregate") {
     process.stdout.write(report(args.map(readJson)));
   } else if (cmd === "nightly-target") {
