@@ -8,7 +8,6 @@ import { pathToFileURL } from "node:url";
 import { createHash } from "node:crypto";
 import { execFileSync, spawnSync } from "node:child_process";
 import {
-  deriveStepIds,
   parseDiff,
   parseLineRange,
   specDependencies,
@@ -18,6 +17,7 @@ import {
   findChanges,
   uncitedSpecs,
 } from "../dist/core/affected.js";
+import { deriveStepIds } from "../dist/core/portable/loop.js";
 import { schemas } from "../dist/common/src/index.js";
 import { freezeAllowanceMs } from "./freeze-allowance.js";
 
@@ -1181,7 +1181,7 @@ describe("affected: every file field in the schemas is tracked or exempt (ADR 01
     ...because("the spec's own file, tracked as _specFile", "specPath"),
     ...because("a file in the CMS", "sourceIntegration.filePath", "sourceIntegration.fileId", "sourceIntegration.integrationName", "screenshot.sourceIntegration"),
     ...because("the name of an open surface", "surface.app", "closeSurface.app", "runShell.surface", "runCode.surface"),
-    ...because("a URL", "checkLink.url", "httpRequest.url", "mockRequest.url"),
+    ...because("a URL", "checkLink.url", "httpRequest.url", "mockRequest.url", "openApi.server"),
     ...because("an object, or a string that names no file", "loadCookie", "saveCookie", "saveState", "mockRequest", "startSurface", "upload", "location", "record.checkpoints", "record.verify"),
     ...because("a setting whose description mentions a file",
       "checkFile.content", "detectSteps", "elementImage.color", "includeSteps.testId", "loadCookie.domain", "location.line", "location.startIndex", "location.endIndex", "response.required",

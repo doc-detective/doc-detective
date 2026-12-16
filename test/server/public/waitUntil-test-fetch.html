@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Fetch during goTo</title>
+  </head>
+  <body>
+    <h1>Fetch during goTo</h1>
+    <p id="result">Sending requests.</p>
+    <!-- A module, so a bare fetch() has no `this`. The requests outlast the
+         moment goTo starts watching the network. -->
+    <script type="module">
+      const result = document.querySelector("#result");
+      try {
+        for (let i = 0; i < 40; i++) {
+          await fetch("/waitUntil-test-static.html");
+          await new Promise((done) => setTimeout(done, 50));
+        }
+        result.textContent = "Every request worked.";
+      } catch (error) {
+        result.textContent = error.message;
+      }
+    </script>
+  </body>
+</html>

@@ -345,7 +345,8 @@ async function resolveContext({ config, test, context, usedContextIds, openApi }
     // so httpRequest would receive an empty openApiDefinitions. See ADR 01044.
     openApi: openApi ?? test.openApi ?? [],
     // A matrix context carries its own substituted copy (ADR 01240).
-    steps: context.steps ?? [...test.steps],
+    // Any other gets its own too: a run substitutes variables into it in place.
+    steps: context.steps ?? test.steps.map((step: any) => keepMarkers(step, structuredClone(step))),
     contextId: contextId,
   };
   if (logLevelEnabled(config, "debug")) log(config, "debug", `RESOLVED CONTEXT ${contextId}:\n${JSON.stringify(resolvedContext, null, 2)}`);

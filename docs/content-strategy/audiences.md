@@ -1,8 +1,9 @@
 # Target audiences
 
-Doc Detective serves five distinct audiences. The **lead audience** drives the primary IA track and
+Doc Detective serves six distinct audiences. The **lead audience** drives the primary IA track and
 gets the deepest coverage. Secondary audiences have dedicated tracks, scoped to what they
-actually need from the tool.
+actually need from the tool. The sixth, docs readers, is **indirect**: they never adopt Doc
+Detective, and they meet it only inside someone else's docs site.
 
 **Audiences 1 and 2 do the same job, testing docs, through different interfaces.** Both own
 documentation and want it to stay correct automatically. They differ only in the **kind of interface
@@ -63,3 +64,35 @@ contribution and review process, and land a change.
 
 This audience is secondary. It does not intersect the end-user journeys, and a single
 self-contained track in its own tab serves it.
+
+## 6. Docs readers: people running an embedded procedure (indirect)
+
+Read a third-party docs site, such as Acme's API docs, that embeds the `<doc-detective-run>` widget.
+They aren't Doc Detective users and may never have heard of it. The site owner, a Wren or a Diego,
+embedded the widget for them. They arrive from a search result or a link into that docs page, never
+from our site.
+
+**Goals:**
+
+- Follow a documented procedure and trust that it works, because they can run it on the page and
+  watch each step pass.
+- Try the API with their own key or account, without setting up a client first.
+- Work out why a step fails *for them*: a wrong input, a missing permission, or a request the
+  browser blocked.
+
+**Constraints:**
+
+- Nothing to install, and no Doc Detective knowledge. Every word they need has to be on the docs page
+  or inside the widget. Most never follow a link to our site.
+- Possibly anonymous, and on a page they don't control.
+- Security-wary. Pasting a production API key into a box on a web page is a real risk. A careful
+  reader asks where it goes before they do it.
+- Bound by the browser: CORS, no cookies, and only the request headers a page may set.
+
+**How they differ from the site-owner personas.** Wren and Diego *configure*: they write the spec,
+embed it, make their API widget-ready, and test the same spec in CI. The reader *consumes*: they fill
+in inputs, select **Run**, and read results. The relationship is two-sided. The owner sets most of what the
+reader experiences: the spec's variables, the step descriptions, `confirm-writes`, and the API's
+CORS headers. So most reader needs are met through the owner's
+pages and through text inside the widget, not through a reader track. See the "Docs readers" section
+of [`information-architecture.md`](./information-architecture.md).

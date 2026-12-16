@@ -392,7 +392,7 @@ describe("core/openapi coverage", function () {
             count: { type: "integer", default: 0 },
             active: { type: "boolean", default: false },
             note: { type: "string", default: "" },
-            flags: { type: "array", items: { type: "boolean", default: false } },
+            flags: { type: "array", minItems: 1, items: { type: "boolean", default: false } },
           },
         }),
       });

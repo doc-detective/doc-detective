@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Widget under a strict policy</title>
+    <!-- ADR 01299. The policy allows the widget's script, and not 'unsafe-eval' or inline styles. -->
+    <meta http-equiv="Content-Security-Policy" content="script-src 'self'; style-src 'self'" />
+    <script type="module" src="/widget/doc-detective-widget.js"></script>
+  </head>
+  <body>
+    <h1>Widget under a strict policy</h1>
+    <doc-detective-run id="w-csp">
+      <script type="application/json">
+        { "tests": [{ "steps": [{ "httpRequest": "http://localhost:8093/api/csp" }] }] }
+      </script>
+    </doc-detective-run>
+  </body>
+</html>

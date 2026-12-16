@@ -1,0 +1,227 @@
+---
+title: Embed a runnable API procedure in your docs
+sidebar-title: Embed an API widget
+description: Add the doc-detective-run widget to a docs page so readers can run your documented API calls in their own browser and see each step pass or fail.
+---
+
+Your docs walk a reader through a sequence of API calls. With the `<doc-detective-run>` widget, the reader runs that sequence on the page, in their own browser. They fill in their values, select **Run**, and see each step pass or fail. The widget runs the same Doc Detective spec you test in CI, with the same assertions and chained values.
+
+<Info>
+
+**Preview**: The widget is in preview. Its attributes, events, styling, and files can change in any minor release, so pin an exact version. The specs you embed are ordinary Doc Detective specs, and aren't part of the preview.
+
+</Info>
+
+The widget calls your API straight from the reader's browser, so your API must allow requests from your docs site. Set that up first with [Make your API widget-ready](/docs/test-docs/widget-ready-api).
+
+## Before you begin
+
+Make sure you have the following:
+
+- A docs site where you can add a `<script>` tag and HTML to a page. Any static site generator that passes HTML through works, including MDX-based sites.
+- Pages whose Content Security Policy allows the widget. If your site sends a policy, its `script-src` must allow the widget's whole folder, not only the script in Step 1. The widget loads more files from its `chunks/` folder as it needs them. `script-src` must also allow `'unsafe-eval'`, which the widget uses to evaluate assertions, conditions, and schemas. Its `connect-src` must allow every origin the widget reads from: your API, the site that hosts the spec file, and any that host OpenAPI descriptions. If your site can't allow `'unsafe-eval'`, the widget shows an error instead of running the test.
+- An API that sends CORS headers for your docs origin. See [Make your API widget-ready](/docs/test-docs/widget-ready-api).
+- A Doc Detective spec that uses only `httpRequest`, `checkLink`, and `wait` steps. To write one, see [Test HTTP and APIs](/docs/test-docs/http-and-api).
+
+## Step 1: Load the widget
+
+Add the widget script to the page, or to your site's shared layout. It ships in the `doc-detective` npm package as `dist/widget/doc-detective-widget.js`. You can load it from a CDN that serves npm packages:
+
+```html
+<script
+  type="module"
+  src="https://cdn.jsdelivr.net/npm/doc-detective@latest/dist/widget/doc-detective-widget.js"
+></script>
+```
+
+To host it yourself, copy the whole `dist/widget/` folder to your site and point `src` at your copy. Keep the files together. The first time a reader runs a procedure, the script loads the rest of the runner from the same folder. Pages where nobody selects **Run** stay light. In production, replace `@latest` with an exact version. The widget is in preview, so a range such as `@5` can pick up a breaking change.
+
+If your site uses a bundler, install `doc-detective` and import the widget from your own script instead:
+
+```js
+import "doc-detective/widget";
+```
+
+## Step 2: Write the procedure
+
+The widget runs a regular Doc Detective spec. This one looks up an order by an ID the reader supplies, saves a value from the response, and uses it in a second request:
+
+```json title="order-lookup.spec.json"
+{
+  "tests": [
+    {
+      "testId": "order-lookup",
+      "steps": [
+        {
+          "description": "Look up the order.",
+          "httpRequest": {
+            "url": "https://api.example.com/orders",
+            "request": {
+              "headers": { "Authorization": "Bearer $API_KEY" },
+              "parameters": { "id": "$ORDER_ID" }
+            },
+            "statusCodes": [200]
+          },
+          "variables": { "CUSTOMER_ID": "$$response.body.customerId" }
+        },
+        {
+          "description": "Get the customer who placed it.",
+          "httpRequest": {
+            "url": "https://api.example.com/customers/$CUSTOMER_ID",
+            "request": { "headers": { "Authorization": "Bearer $API_KEY" } },
+            "statusCodes": [200]
+          }
+        }
+      ]
+    }
+  ]
+}
+```
+
+The same spec runs in CI with `doc-detective run`, so the procedure readers run is the procedure you test.
+
+## Step 3: Embed the procedure
+
+Point the widget at the spec with `src`:
+
+```html
+<doc-detective-run src="/specs/order-lookup.spec.json" title="Look up an order"></doc-detective-run>
+```
+
+Or put the spec inside the element, so the page carries everything:
+
+```html
+<doc-detective-run title="Look up an order">
+  <script type="application/json">
+    { "tests": [ { "steps": [ { "httpRequest": { "url": "https://api.example.com/health" } } ] } ] }
+  </script>
+</doc-detective-run>
+```
+
+An inline spec must be JSON. A spec at `src` can be JSON or YAML. For YAML, end the URL in `.yaml` or `.yml`, or serve the file with a YAML `Content-Type`, such as `application/yaml`.
+
+The element takes these attributes:
+
+| Attribute | What it does |
+|---|---|
+| `src` | URL of the spec to run. Omit it to use the inline `<script type="application/json">` child. |
+| `title` | Heading the widget shows above the procedure. |
+| `openapi` | URL of an OpenAPI description for the spec's steps to use. See [OpenAPI operations](#openapi-operations). |
+| `workflow` | The `workflowId` to run when `src` is an Arazzo document. See [Arazzo workflows](#arazzo-workflows). |
+| `confirm-writes` | Set to `"false"` to run write requests without asking the reader first. By default the widget asks. |
+
+The widget reads its attributes once, when it's first added to the page. To show another spec, add a new element. In a framework such as React, give each one its own `key`.
+
+## OpenAPI operations
+
+A step can name an operation from your OpenAPI description instead of spelling out the request, as in the CLI. The widget fetches the description, finds the operation, and checks the request and response against its schemas. To learn how OpenAPI steps work, see [Test HTTP and APIs](/docs/test-docs/http-and-api).
+
+Give the widget a description in any of these ways:
+
+- **The `openapi` attribute.** It adds a description for the whole embed, under the name `openapi`. A relative URL resolves against the page.
+
+  ```html
+  <doc-detective-run src="/specs/orders.spec.json" openapi="https://api.example.com/openapi.json"></doc-detective-run>
+  ```
+
+- **The spec's or a test's `openApi` array.** The widget reads these just as the CLI does. A test's entry replaces a spec's entry with the same `name`.
+- **A step's `openApi.descriptionPath`.** It names the description for that step alone.
+
+A relative `descriptionPath` resolves against the spec's `src` URL, after any redirect, or against the page for an inline spec. The widget fetches the description, and every file its `$ref`s point to, without the reader's cookies. JSON and YAML both work. The server that hosts them must allow your docs origin, the same as your API. A description on your docs site needs no extra setup.
+
+A relative server URL in the description, such as `/api/v3`, resolves against the URL the description loaded from.
+
+If a description in the attribute or an `openApi` array doesn't load, the widget leaves it out, as the CLI does. A step that needs it fails, and its message gives the reason, such as `the server returned 404 Not Found`. A step whose own `descriptionPath` doesn't load fails the same way. The widget gives each description, and each file it references, 60 seconds to load. Within one run, it loads each description once, so the requests it sends are the ones the reader confirmed.
+
+## What readers see
+
+- **Inputs.** The widget shows a field for each variable the spec uses, such as `$API_KEY` and `$ORDER_ID` above, unless a step sets it through `variables`. `$CUSTOMER_ID` gets no field, because the first step sets it. A variable keeps its field when the step that sets it might not run on the page. Examples are a step with an `if` and one that `goToStep` can jump over. The fields include variables in the `server` and `headers` of an `openApi` entry that a step uses. A run doesn't start while a field that a request uses is blank. A field that an `if` also reads can stay blank, unless an Arazzo document marks it `required`.
+- **A Run button.** Nothing runs when the page loads. The reader starts every run.
+- **One row per step**, marked `PASS`, `FAIL`, `WARNING`, or `SKIPPED`. By default, after a step fails, the rest of that test is `SKIPPED`, as in a CLI run. A step's `onFail` routing can go on instead, as described in [Conditions and routing](#conditions-and-routing).
+- **An overall result.** The element also sets a `status` attribute that your page's CSS or scripts can read. Its values are `loading`, `idle`, `confirming`, `running`, `PASS`, `FAIL`, `WARNING`, `SKIPPED`, and `error`. It's `loading` until the spec is ready to run, and `confirming` while the widget waits for the reader to confirm a write.
+
+To start a run from your own script, call `run()` on the element. It returns a promise of the results. In those results, as in the rows, [values whose names look secret](#how-the-widget-protects-readers) are masked. If the reader selects **Cancel** when asked to confirm, the promise rejects with the error `Run cancelled.` and `status` goes back to `idle`.
+
+If your site removes the widget from the page during a run, the run stops. Single-page sites do this when the reader goes to another page. A request it already sent can still finish, but the widget sends no more.
+
+## How the widget protects readers
+
+- **No cookies on API requests.** The requests a test sends never carry the reader's cookies or other browser credentials. Neither do the OpenAPI descriptions the widget loads. An embed can't act as the reader on another site. Authenticate with a header, such as an API key the reader types in. The spec file at `src` is the one exception. When it's on your docs site's own origin, the widget sends the reader's cookies for that site. A spec behind your sign-in still loads.
+- **No automatic runs.** The reader selects **Run** every time.
+- **Writes ask first.** A request with any method but `GET`, `HEAD`, or `OPTIONS` waits for the reader to confirm, unless the embed sets `confirm-writes="false"`. For an OpenAPI step, the widget checks the operation's method. It also asks about an operation whose description doesn't load, and about a step whose whole `httpRequest` is a variable, such as `"$REQUEST"`.
+- **Typed values stay on the page.** The widget keeps input values in memory. Values whose names look secret are masked where it shows requests and results and in **Copy as curl**. The results that `run()` returns mask them too. That includes values a step sets through `variables`, and values a later step replaced. In request and response data, masking covers field names as well as values. Masking looks for the value as it is. If your API returns it in another form, such as Base64, that copy shows. Other values, such as `$ORDER_ID`, show as they are. A name looks secret when one of its words is `key`, `token`, `secret`, `password`, `auth`, or a similar word, as in `API_KEY`, `accessToken`, and `clientSecret`. The widget splits names into words at `_`, `-`, `.`, digits, and case changes, so `monkey` and `author` don't count.
+
+## Conditions and routing
+
+The widget runs a spec's steps the way the CLI does. The [conditions and routing](/reference/docs-as-tests/data-control-flow) you test in CI work the same on the page, except for [routing between tests](#limits):
+
+- **`if` on a step, test, or spec.** A step whose `if` is false shows as `SKIPPED`, and the steps after it still run. A test whose `if` is false shows every row as `SKIPPED`. A step's `if` can read an earlier step's results through `$$steps.<stepId>.outputs`.
+- **Routing on a step's result.** `onPass`, `onFail`, `onWarning`, and `onSkip` can `continue`, `stop` the test, `retry` the step, or jump with `goToStep`. See [step routing](/reference/schemas/step-routing) for every option.
+- **Retries.** A retried step's row shows how many attempts it took, such as `3 attempts`, and the result of the last one.
+- **Jumps.** A step that `goToStep` jumps over keeps an empty row. A step that a jump runs again shows its latest result and which visit it was, such as `visit 2`. A failed step still fails the run, even when its routing goes on to another step.
+
+This test polls a job until it reports `done`, then gets the result:
+
+```json
+{
+  "tests": [
+    {
+      "steps": [
+        {
+          "stepId": "ready",
+          "httpRequest": { "url": "https://api.example.com/jobs/$JOB_ID", "statusCodes": [200] },
+          "assertions": ["$$outputs.response.body.state == done"],
+          "onFail": [{ "retry": { "limit": 5, "delay": 1000 } }]
+        },
+        {
+          "httpRequest": { "url": "https://api.example.com/jobs/$JOB_ID/result" }
+        }
+      ]
+    }
+  ]
+}
+```
+
+**Unsafe steps don't run.** The widget skips every step marked `unsafe: true` and shows why. A reader can't review what such a step does before selecting **Run**. The CLI skips them too, unless you allow them with `allowUnsafeSteps`.
+
+## Arazzo workflows
+
+If you describe your API's multi-step flows in an [Arazzo](https://spec.openapis.org/arazzo/latest.html) document, point `src` at it. The widget translates the document into a spec and runs it like any other:
+
+```html
+<doc-detective-run src="/api/orders.arazzo.yaml" workflow="create-order"></doc-detective-run>
+```
+
+- **`workflow`** picks one workflow by its `workflowId`. The widget also runs the workflows it lists in `dependsOn`, first. Omit `workflow` to run every workflow in the document.
+- **Inputs.** Each property of a workflow's `inputs` becomes a field. The property's `description` shows as a hint under the field, and its `default` fills the field in. Two workflows that run together can't give one input different defaults.
+- **Chained values.** A step's `outputs`, such as `id: $response.body#/id`, are available to later steps that reference `$steps.<stepId>.outputs.id`.
+- **Success criteria.** `$statusCode == 404` sets the status code the step expects, so a negative test that gets its 404 passes. Other `simple` and `regex` criteria become assertions.
+
+The widget loads the OpenAPI descriptions the document lists in `sourceDescriptions` to find each operation. A relative URL there resolves against the document's own URL, after any redirect. Some Arazzo features don't translate, such as a step that calls another workflow, a `jsonpath` criterion, or an `onFailure` action that jumps to another workflow. If the document uses one, the widget shows an error that lists each one instead of a Run button.
+
+The overall result doesn't list a workflow's `outputs`. To see a value, open the row of the step that returned it.
+
+## Limits
+
+- **Network steps only.** The widget runs `httpRequest`, `checkLink`, and `wait`. Any other step, such as `goTo` or `runShell`, shows as `SKIPPED` with a reason like "Skipped: `runShell` isn't available in the browser host." The rest of the spec still runs, so one spec can serve both CI and the page.
+- **No `before` or `after` steps.** A test with `before` or `after` steps doesn't run in the widget. The widget shows an error that names the test instead.
+- **No `loadVariables`.** A page has no file to read, so the step shows as `SKIPPED`. Each variable the spec uses gets a field for the reader instead.
+- **No routing between tests.** When a test's `onPass`, `onFail`, `onWarning`, or `onSkip` uses `goToTest` or `stop: "spec"`, the widget shows an error that names the test, and runs nothing.
+- **Absolute URLs.** The widget has no `origin` setting, so an `httpRequest` to a path such as `/orders` fails. A relative server in an [OpenAPI description](#openapi-operations) works.
+- **No `runOn`.** A browser page can't check the contexts in `runOn`. When a test or its spec sets a `runOn` that names platforms, browsers, or other requirements, the whole test shows as `SKIPPED` with the reason. Tests with no `runOn` still run.
+- **v3 specs only.** The widget shows an error for a spec whose steps use the v2 `action` key. Write each step in the v3 form, as on this page.
+- **No `$$platform`.** A condition that reads `$$platform` is false in the widget, because a browser page has no platform to report.
+- **No `jq()`.** An assertion that calls `jq()` fails, and so does a step that calls it in `variables`. A step whose `if` calls it is `SKIPPED`. To read a value from a JSON response, use a path such as `$$response.body.customerId`.
+- **Your API must allow your docs origin.** The browser blocks the request otherwise, and the widget can't tell a blocked request from an unreachable server. See [Make your API widget-ready](/docs/test-docs/widget-ready-api).
+- **`checkLink` needs the same permission.** A `checkLink` step can read a page's status only when that site allows your docs origin. Most sites don't, so a `checkLink` to a typical web page fails in the widget even when the link works.
+- **One run at a time.** When a page has several widgets, a run waits until the run before it finishes.
+- **Response headers must be exposed.** A response-header assertion sees only the headers your API lists in `Access-Control-Expose-Headers`.
+- **Some request headers can't be set.** Browsers don't let a page set headers such as `Cookie`, `Host`, or `User-Agent`.
+- **No files or OpenAPI descriptions from disk.** `httpRequest` steps that save a response to `path` don't work the same way as in the CLI. OpenAPI descriptions load from URLs only, as described in [OpenAPI operations](#openapi-operations).
+
+## Next steps
+
+- [Make your API widget-ready](/docs/test-docs/widget-ready-api)
+- [What happens to your key in a Doc Detective widget](/run-widget), a page for your readers to link to
+- [Test HTTP and APIs](/docs/test-docs/http-and-api)
+- [`httpRequest` action reference](/docs/actions/httprequest)

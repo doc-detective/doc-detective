@@ -1,0 +1,709 @@
+{
+  "specId": "widget",
+  "description": "The <doc-detective-run> widget (ADR 01299) in a real browser. Each test drives one embed on test/server/public/widget-fixtures.html (8092), whose specs call the 8093 API cross-origin. Needs the widget build in dist/widget.",
+  "runOn": [
+    {
+      "platforms": [
+        "windows",
+        "mac",
+        "linux"
+      ],
+      "browsers": [
+        {
+          "name": "chrome",
+          "headless": true
+        },
+        {
+          "name": "firefox",
+          "headless": true
+        }
+      ]
+    }
+  ],
+  "tests": [
+    {
+      "testId": "widget-no-autorun",
+      "description": "Nothing runs on page load: every embed stays idle.",
+      "steps": [
+        {
+          "goTo": "http://localhost:8092/widget-fixtures.html"
+        },
+        {
+          "description": "The w-chain element upgrades and waits for the reader.",
+          "find": {
+            "selector": "#w-chain[status=\"idle\"]",
+            "timeout": 15000
+          }
+        },
+        {
+          "description": "The w-src element upgrades and waits for the reader.",
+          "find": {
+            "selector": "#w-src[status=\"idle\"]",
+            "timeout": 15000
+          }
+        },
+        {
+          "description": "An embed that loads its spec is idle only once its form is there.",
+          "runBrowserScript": {
+            "script": "return String(!!document.querySelector('#w-src').shadowRoot.querySelector('button.dd-run'))",
+            "output": "/^true$/"
+          }
+        },
+        {
+          "description": "Every embed is idle, except the v2 spec, which is refused.",
+          "runBrowserScript": {
+            "script": "return [...document.querySelectorAll('doc-detective-run')].map((e) => e.getAttribute('status')).join(',')",
+            "output": "/^idle(,idle){10},error$/"
+          }
+        },
+        {
+          "description": "Each widget with a form links readers to the page about what it does with their key.",
+          "runBrowserScript": {
+            "script": "return [...document.querySelectorAll('doc-detective-run:not([status=error])')].every((e) => e.shadowRoot.querySelector('a.dd-about')?.href === 'https://docs.doc-detective.com/run-widget') ? 'linked' : 'missing'",
+            "output": "linked"
+          }
+        }
+      ]
+    },
+    {
+      "testId": "widget-blank-input",
+      "description": "A run doesn't start while a field its requests use is blank: the status names the field, which takes focus, and no step runs.",
+      "steps": [
+        {
+          "goTo": "http://localhost:8092/widget-fixtures.html"
+        },
+        {
+          "find": {
+            "selector": "#w-chain[status=\"idle\"]",
+            "timeout": 15000
+          }
+        },
+        {
+          "description": "Select Run with ORDER_ID blank.",
+          "click": {
+            "selector": ">>>#w-chain button.dd-run"
+          }
+        },
+        {
+          "runBrowserScript": {
+            "script": "const el = document.querySelector('#w-chain'); const sr = el.shadowRoot; return [el.getAttribute('status'), sr.querySelector('.dd-status').textContent, sr.activeElement?.name, sr.querySelector('input[name=ORDER_ID]').required, sr.querySelectorAll('.dd-step:not([data-result=\"\"])').length].join('|')",
+            "output": "idle|Couldn't run the test: fill in `ORDER_ID`.|ORDER_ID|true|0"
+          }
+        },
+        {
+          "description": "A page's own run() rejects with the same message.",
+          "runBrowserScript": {
+            "script": "return document.querySelector('#w-chain').run().catch((e) => e.message)",
+            "output": "Couldn't run the test: fill in `ORDER_ID`."
+          }
+        }
+      ]
+    },
+    {
+      "testId": "widget-chain",
+      "description": "An inline spec with a reader input, a chained variable, a response-header assertion, checkLink, and wait passes.",
+      "steps": [
+        {
+          "goTo": "http://localhost:8092/widget-fixtures.html"
+        },
+        {
+          "description": "The w-chain element upgrades and waits for the reader.",
+          "find": {
+            "selector": "#w-chain[status=\"idle\"]",
+            "timeout": 15000
+          }
+        },
+        {
+          "description": "Fill the ORDER_ID input inside the shadow root.",
+          "type": {
+            "keys": "widget-42",
+            "selector": ">>>#w-chain input.dd-input[name=\"ORDER_ID\"]"
+          }
+        },
+        {
+          "description": "Only ORDER_ID gets an input; ORDER_PATH is set by a step.",
+          "runBrowserScript": {
+            "script": "return [...document.querySelector('#w-chain').shadowRoot.querySelectorAll('input.dd-input')].map((i) => i.name).join(',')",
+            "output": "/^ORDER_ID$/"
+          }
+        },
+        {
+          "description": "Start the w-chain run.",
+          "click": {
+            "selector": ">>>#w-chain button.dd-run"
+          }
+        },
+        {
+          "description": "w-chain ends PASS.",
+          "find": {
+            "selector": "#w-chain[status=\"PASS\"]",
+            "timeout": 30000
+          }
+        },
+        {
+          "description": "All four steps pass.",
+          "runBrowserScript": {
+            "script": "return [...document.querySelector('#w-chain').shadowRoot.querySelectorAll('.dd-step')].map((r) => r.getAttribute('data-result')).join(',')",
+            "output": "/^PASS,PASS,PASS,PASS$/"
+          }
+        }
+      ]
+    },
+    {
+      "testId": "widget-expected-fail",
+      "description": "A failing step shows FAIL, and the step after it is SKIPPED. The fixture itself passes.",
+      "steps": [
+        {
+          "goTo": "http://localhost:8092/widget-fixtures.html"
+        },
+        {
+          "description": "The w-fail element upgrades and waits for the reader.",
+          "find": {
+            "selector": "#w-fail[status=\"idle\"]",
+            "timeout": 15000
+          }
+        },
+        {
+          "description": "Start the w-fail run.",
+          "click": {
+            "selector": ">>>#w-fail button.dd-run"
+          }
+        },
+        {
+          "description": "w-fail ends FAIL.",
+          "find": {
+            "selector": "#w-fail[status=\"FAIL\"]",
+            "timeout": 30000
+          }
+        },
+        {
+          "description": "FAIL, then SKIPPED.",
+          "runBrowserScript": {
+            "script": "return [...document.querySelector('#w-fail').shadowRoot.querySelectorAll('.dd-step')].map((r) => r.getAttribute('data-result')).join(',')",
+            "output": "/^FAIL,SKIPPED$/"
+          }
+        }
+      ]
+    },
+    {
+      "testId": "widget-unsupported-action",
+      "description": "goTo and runShell aren't in the browser host, so they're SKIPPED and the run still passes.",
+      "steps": [
+        {
+          "goTo": "http://localhost:8092/widget-fixtures.html"
+        },
+        {
+          "description": "The w-unsupported element upgrades and waits for the reader.",
+          "find": {
+            "selector": "#w-unsupported[status=\"idle\"]",
+            "timeout": 15000
+          }
+        },
+        {
+          "description": "Start the w-unsupported run.",
+          "click": {
+            "selector": ">>>#w-unsupported button.dd-run"
+          }
+        },
+        {
+          "description": "w-unsupported ends PASS.",
+          "find": {
+            "selector": "#w-unsupported[status=\"PASS\"]",
+            "timeout": 30000
+          }
+        },
+        {
+          "description": "SKIPPED, SKIPPED, PASS.",
+          "runBrowserScript": {
+            "script": "return [...document.querySelector('#w-unsupported').shadowRoot.querySelectorAll('.dd-step')].map((r) => r.getAttribute('data-result')).join(',')",
+            "output": "/^SKIPPED,SKIPPED,PASS$/"
+          }
+        },
+        {
+          "description": "The SKIPPED rows are present in the shadow DOM.",
+          "find": {
+            "selector": ">>>#w-unsupported .dd-step[data-result=\"SKIPPED\"]"
+          }
+        }
+      ]
+    },
+    {
+      "testId": "widget-src-embed",
+      "description": "A spec loaded from the src attribute runs like an inline one.",
+      "steps": [
+        {
+          "goTo": "http://localhost:8092/widget-fixtures.html"
+        },
+        {
+          "description": "The w-src element upgrades and waits for the reader.",
+          "find": {
+            "selector": "#w-src[status=\"idle\"]",
+            "timeout": 15000
+          }
+        },
+        {
+          "description": "Start the w-src run.",
+          "click": {
+            "selector": ">>>#w-src button.dd-run"
+          }
+        },
+        {
+          "description": "w-src ends PASS.",
+          "find": {
+            "selector": "#w-src[status=\"PASS\"]",
+            "timeout": 30000
+          }
+        }
+      ]
+    },
+    {
+      "testId": "widget-writes-confirm-off",
+      "description": "With confirm-writes=\"false\", a POST runs without asking.",
+      "steps": [
+        {
+          "goTo": "http://localhost:8092/widget-fixtures.html"
+        },
+        {
+          "description": "The w-writes-off element upgrades and waits for the reader.",
+          "find": {
+            "selector": "#w-writes-off[status=\"idle\"]",
+            "timeout": 15000
+          }
+        },
+        {
+          "description": "Start the w-writes-off run.",
+          "click": {
+            "selector": ">>>#w-writes-off button.dd-run"
+          }
+        },
+        {
+          "description": "w-writes-off ends PASS.",
+          "find": {
+            "selector": "#w-writes-off[status=\"PASS\"]",
+            "timeout": 30000
+          }
+        }
+      ]
+    },
+    {
+      "testId": "widget-writes-confirm-default",
+      "description": "By default a POST waits for the reader's confirmation, so it doesn't pass on its own.",
+      "steps": [
+        {
+          "goTo": "http://localhost:8092/widget-fixtures.html"
+        },
+        {
+          "description": "The w-writes-default element upgrades and waits for the reader.",
+          "find": {
+            "selector": "#w-writes-default[status=\"idle\"]",
+            "timeout": 15000
+          }
+        },
+        {
+          "description": "Count the requests the widget sends.",
+          "runBrowserScript": {
+            "script": "const real = window.fetch; window.__writes = 0; window.fetch = (...args) => (window.__writes++, real(...args)); return 'counting'",
+            "output": "/^counting$/"
+          }
+        },
+        {
+          "description": "Start the w-writes-default run.",
+          "click": {
+            "selector": ">>>#w-writes-default button.dd-run"
+          }
+        },
+        {
+          "description": "The widget asks before sending the write, and nothing has run yet.",
+          "find": {
+            "selector": "#w-writes-default[status=\"confirming\"]",
+            "timeout": 5000
+          }
+        },
+        {
+          "description": "No step ran without confirmation.",
+          "runBrowserScript": {
+            "script": "const el = document.querySelector('#w-writes-default'); return String(!el.shadowRoot.querySelector('.dd-step[data-result=\"PASS\"]'))",
+            "output": "/^true$/"
+          }
+        },
+        {
+          "description": "Nothing was sent before the reader confirmed.",
+          "runBrowserScript": {
+            "script": "return String(window.__writes)",
+            "output": "/^0$/"
+          }
+        },
+        {
+          "description": "The confirmation is a modal dialog, labelled by its text, with focus on Run it.",
+          "runBrowserScript": {
+            "script": "const sr = document.querySelector('#w-writes-default').shadowRoot; const d = sr.querySelector('.dd-confirm'); return [d.localName, d.matches(':modal'), !!sr.getElementById(d.getAttribute('aria-labelledby'))?.textContent, sr.activeElement?.className].join(',')",
+            "output": "/^dialog,true,true,dd-confirm-yes$/"
+          }
+        },
+        {
+          "description": "Cancel the write.",
+          "click": {
+            "selector": ">>>#w-writes-default button.dd-confirm-no"
+          }
+        },
+        {
+          "description": "A cancelled run goes back to idle.",
+          "find": {
+            "selector": "#w-writes-default[status=\"idle\"]",
+            "timeout": 5000
+          }
+        },
+        {
+          "description": "Cancel removes the dialog.",
+          "runBrowserScript": {
+            "script": "return String(!document.querySelector('#w-writes-default').shadowRoot.querySelector('.dd-confirm'))",
+            "output": "/^true$/"
+          }
+        },
+        {
+          "description": "Nothing was sent after Cancel.",
+          "runBrowserScript": {
+            "script": "return String(window.__writes)",
+            "output": "/^0$/"
+          }
+        },
+        {
+          "description": "Start again, to cancel with Escape.",
+          "click": {
+            "selector": ">>>#w-writes-default button.dd-run"
+          }
+        },
+        {
+          "find": {
+            "selector": "#w-writes-default[status=\"confirming\"]",
+            "timeout": 5000
+          }
+        },
+        {
+          "description": "Escape cancels, as Cancel does.",
+          "type": {
+            "keys": [
+              "$ESCAPE$"
+            ]
+          }
+        },
+        {
+          "find": {
+            "selector": "#w-writes-default[status=\"idle\"]",
+            "timeout": 5000
+          }
+        },
+        {
+          "description": "Escape removes the dialog, returns focus to Run, and nothing ran.",
+          "runBrowserScript": {
+            "script": "const sr = document.querySelector('#w-writes-default').shadowRoot; return String(sr.activeElement === sr.querySelector('button.dd-run') && !sr.querySelector('.dd-confirm') && !sr.querySelector('.dd-step[data-result=\"PASS\"]'))",
+            "output": "/^true$/"
+          }
+        },
+        {
+          "description": "Nothing was sent after Escape.",
+          "runBrowserScript": {
+            "script": "return String(window.__writes)",
+            "output": "/^0$/"
+          }
+        },
+        {
+          "description": "Start again and confirm this time.",
+          "click": {
+            "selector": ">>>#w-writes-default button.dd-run"
+          }
+        },
+        {
+          "click": {
+            "selector": ">>>#w-writes-default button.dd-confirm-yes",
+            "timeout": 5000
+          }
+        },
+        {
+          "description": "A confirmed write runs and passes.",
+          "find": {
+            "selector": "#w-writes-default[status=\"PASS\"]",
+            "timeout": 30000
+          }
+        },
+        {
+          "description": "The confirmed write was sent once.",
+          "runBrowserScript": {
+            "script": "return String(window.__writes)",
+            "output": "/^1$/"
+          }
+        }
+      ]
+    },
+    {
+      "testId": "widget-runon-skipped",
+      "description": "The browser host can't check a context, so a test its `runOn` limits is SKIPPED with the reason; a test without one runs.",
+      "steps": [
+        {
+          "goTo": "http://localhost:8092/widget-fixtures.html"
+        },
+        {
+          "find": {
+            "selector": "#w-runon[status=\"idle\"]",
+            "timeout": 15000
+          }
+        },
+        {
+          "description": "Start the w-runon run.",
+          "click": {
+            "selector": ">>>#w-runon button.dd-run"
+          }
+        },
+        {
+          "find": {
+            "selector": "#w-runon[status=\"PASS\"]",
+            "timeout": 30000
+          }
+        },
+        {
+          "description": "The limited test's row is SKIPPED, the other PASSes.",
+          "runBrowserScript": {
+            "script": "return [...document.querySelector('#w-runon').shadowRoot.querySelectorAll('.dd-step')].map((r) => r.getAttribute('data-result')).join(',')",
+            "output": "/^SKIPPED,PASS$/"
+          }
+        },
+        {
+          "description": "The skipped row says why.",
+          "runBrowserScript": {
+            "script": "return [...document.querySelector('#w-runon').shadowRoot.querySelectorAll('.dd-step')][0].querySelector('.dd-desc').textContent",
+            "output": "/^Skipped: `runOn` limits this test to certain contexts, which the browser host can't check\\.$/"
+          }
+        }
+      ]
+    },
+    {
+      "testId": "widget-legacy-refused",
+      "description": "A v2 spec shows an error instead of a form, and run() refuses it, so its write is never sent unconfirmed.",
+      "steps": [
+        {
+          "goTo": "http://localhost:8092/widget-fixtures.html"
+        },
+        {
+          "find": {
+            "selector": "#w-legacy[status=\"error\"]",
+            "timeout": 15000
+          }
+        },
+        {
+          "description": "The error names the format it needs, and there's no Run button.",
+          "runBrowserScript": {
+            "script": "const sr = document.querySelector('#w-legacy').shadowRoot; return `${!!sr.querySelector('button.dd-run')} ${sr.querySelector('.dd-status').textContent}`",
+            "output": "/^false Couldn't run the spec: it's a v2 spec, and only v3 specs run here\\./"
+          }
+        },
+        {
+          "description": "run() sends nothing.",
+          "runBrowserScript": {
+            "script": "const real = window.fetch; let sent = 0; window.fetch = (...args) => (sent++, real(...args)); return document.querySelector('#w-legacy').run().then(() => 'ran', () => `refused, ${sent} sent`)",
+            "output": "/^refused, 0 sent$/"
+          }
+        }
+      ]
+    },
+    {
+      "testId": "widget-secrets",
+      "description": "A step that uses `$API_TOKEN` and exports a new one shows neither value: not in its row, its curl command, or the report run() returns.",
+      "steps": [
+        {
+          "goTo": "http://localhost:8092/widget-fixtures.html"
+        },
+        {
+          "find": {
+            "selector": "#w-secrets[status=\"idle\"]",
+            "timeout": 15000
+          }
+        },
+        {
+          "description": "The first token is the reader's.",
+          "type": {
+            "keys": "first-token-1",
+            "selector": ">>>#w-secrets input.dd-input[name=\"CLIENT_SECRET\"]"
+          }
+        },
+        {
+          "description": "The report has the ordinary value and the mask, and no token.",
+          "runBrowserScript": {
+            "script": "return document.querySelector('#w-secrets').run().then((report) => { const text = JSON.stringify(report); return [report.result, /first-token-1|next-token-2/.test(text), text.includes('order-7'), text.includes('••••••')].join(',') })",
+            "output": "/^PASS,false,true,true$/"
+          }
+        },
+        {
+          "description": "No row shows a token.",
+          "runBrowserScript": {
+            "script": "return String(/first-token-1|next-token-2/.test([...document.querySelector('#w-secrets').shadowRoot.querySelectorAll('.dd-step')].map((r) => r.textContent).join(' ')))",
+            "output": "/^false$/"
+          }
+        },
+        {
+          "description": "No curl command holds one, and the rotating step's names both by variable.",
+          "runBrowserScript": {
+            "script": "const copied = []; Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async (text) => void copied.push(text) } }); for (const b of document.querySelector('#w-secrets').shadowRoot.querySelectorAll('.dd-curl')) b.click(); return [copied.length, /first-token-1|next-token-2/.test(copied.join(' ')), copied[1].includes('used=' + '$' + 'API_TOKEN')].join(',')",
+            "output": "/^3,false,true$/"
+          }
+        },
+        {
+          "description": "A second run clears the last results while it waits.",
+          "runBrowserScript": {
+            "script": "window.fetch = () => new Promise(() => {}); const el = document.querySelector('#w-secrets'); el.run(); return new Promise((done) => setTimeout(done, 500)).then(() => `${el.getAttribute('status')} ${el.shadowRoot.querySelectorAll('.dd-result, pre').length}`)",
+            "output": "/^running 0$/"
+          }
+        }
+      ]
+    },
+    {
+      "testId": "widget-late-secret",
+      "description": "A value an earlier step showed is masked there too, once a later step exports it under a secret name.",
+      "steps": [
+        {
+          "goTo": "http://localhost:8092/widget-fixtures.html"
+        },
+        {
+          "find": {
+            "selector": "#w-late-secret[status=\"idle\"]",
+            "timeout": 15000
+          }
+        },
+        {
+          "click": {
+            "selector": ">>>#w-late-secret button.dd-run"
+          }
+        },
+        {
+          "find": {
+            "selector": "#w-late-secret[status=\"PASS\"]",
+            "timeout": 30000
+          }
+        },
+        {
+          "description": "No row shows the value, and the first row has the mask.",
+          "runBrowserScript": {
+            "script": "const rows = [...document.querySelector('#w-late-secret').shadowRoot.querySelectorAll('.dd-step')].map((r) => r.textContent); return [rows.some((t) => t.includes('shared-value-9')), rows[0].includes('••••••')].join(',')",
+            "output": "/^false,true$/"
+          }
+        }
+      ]
+    },
+    {
+      "testId": "widget-csp",
+      "description": "On a page whose policy blocks `unsafe-eval`, the run stops with an error that names the fix, and sends nothing.",
+      "steps": [
+        {
+          "goTo": "http://localhost:8092/widget-csp.html"
+        },
+        {
+          "find": {
+            "selector": "#w-csp[status=\"idle\"]",
+            "timeout": 15000
+          }
+        },
+        {
+          "description": "The widget's styles apply, though the policy blocks inline ones.",
+          "runBrowserScript": {
+            "script": "const el = document.querySelector('#w-csp'); return getComputedStyle(el).display + ' ' + getComputedStyle(el).borderTopStyle",
+            "output": "/^block solid$/"
+          }
+        },
+        {
+          "click": {
+            "selector": ">>>#w-csp button.dd-run"
+          }
+        },
+        {
+          "find": {
+            "selector": "#w-csp[status=\"error\"]",
+            "timeout": 30000
+          }
+        },
+        {
+          "runBrowserScript": {
+            "script": "return document.querySelector('#w-csp').shadowRoot.querySelector('.dd-status').textContent + ' Sent ' + performance.getEntriesByType('resource').filter((e) => e.name.includes(':8093')).length",
+            "output": "/^Couldn't run the spec: this page's Content Security Policy blocks `'unsafe-eval'`.* Sent 0$/"
+          }
+        }
+      ]
+    },
+    {
+      "testId": "widget-demo-page",
+      "description": "The demo page the widget build ships loads at /widget/ and waits for the reader.",
+      "steps": [
+        {
+          "goTo": "http://localhost:8092/widget/"
+        },
+        {
+          "find": {
+            "selector": "doc-detective-run[status=\"idle\"]",
+            "timeout": 15000
+          }
+        }
+      ]
+    },
+    {
+      "testId": "widget-removed",
+      "description": "Moving a widget keeps its run going. Removing it stops the run before the next request, and answers an open confirmation as Cancel does.",
+      "steps": [
+        {
+          "goTo": "http://localhost:8092/widget-fixtures.html"
+        },
+        {
+          "find": {
+            "selector": "#w-removed[status=\"idle\"]",
+            "timeout": 15000
+          }
+        },
+        {
+          "find": {
+            "selector": "#w-removed-asking[status=\"idle\"]",
+            "timeout": 15000
+          }
+        },
+        {
+          "description": "Count the requests the page sends to the API.",
+          "runBrowserScript": {
+            "script": "const real = window.fetch; window.__sent = 0; window.fetch = (...args) => (String(args[0]?.url ?? args[0]).includes(':8093') && window.__sent++, real(...args)); return 'counting'",
+            "output": "/^counting$/"
+          }
+        },
+        {
+          "description": "Move a running widget, let it finish, then remove it during a second run.",
+          "runBrowserScript": {
+            "script": "return (async () => { const el = document.querySelector('#w-removed'); const moved = el.run(); await new Promise((r) => setTimeout(r, 300)); document.body.append(el); const first = await moved; const sent = window.__sent; const again = el.run(); await new Promise((r) => setTimeout(r, 300)); el.remove(); const second = await again; return [first.result, sent, second.tests[0].steps.map((s) => s.result).join('+'), window.__sent].join(' '); })()",
+            "output": "/^PASS 1 SKIPPED\\+SKIPPED 1$/",
+            "timeout": 30000
+          }
+        },
+        {
+          "click": {
+            "selector": ">>>#w-removed-asking button.dd-run"
+          }
+        },
+        {
+          "find": {
+            "selector": "#w-removed-asking[status=\"confirming\"]",
+            "timeout": 15000
+          }
+        },
+        {
+          "description": "Removing a widget that's asking ends its run.",
+          "runBrowserScript": {
+            "script": "return (async () => { const el = document.querySelector('#w-removed-asking'); const asking = el.run().then(() => 'ran', (e) => e.message); el.remove(); window.__gone = el; return (await asking) + ' ' + el.getAttribute('status') + ' ' + window.__sent; })()",
+            "output": "/^Run cancelled\\. idle 1$/",
+            "timeout": 10000
+          }
+        },
+        {
+          "description": "Removing a widget before it asks ends its run too, and it's ready again once it's back.",
+          "runBrowserScript": {
+            "script": "return (async () => { const el = window.__gone; document.body.append(el); const early = el.run().then(() => 'ran', (e) => e.message); el.remove(); const said = await early; document.body.append(el); return said + ' ' + el.getAttribute('status') + ' ' + el.shadowRoot.querySelectorAll('dialog').length + ' ' + window.__sent; })()",
+            "output": "/^Run stopped: the page removed the widget\\. idle 0 1$/",
+            "timeout": 10000
+          }
+        }
+      ]
+    }
+  ]
+}
