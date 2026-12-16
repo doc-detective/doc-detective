@@ -24,6 +24,11 @@ const READY = { event: "ready", tests: [{ steps: 1 }], test: "Test 1" };
 fs.rmSync(dir, { recursive: true, force: true });
 fs.mkdirSync(dir, { recursive: true });
 
+// A run that also detects http/arazzo-orders.arazzo.yaml passes its input
+// defaults down, and they'd win over the ones these cases set.
+delete process.env.orderId;
+delete process.env.item;
+
 // A CLI that dies leaves a request unanswered, and Node then exits on its own: that's a failure.
 process.exitCode = 1;
 let failed = false;
