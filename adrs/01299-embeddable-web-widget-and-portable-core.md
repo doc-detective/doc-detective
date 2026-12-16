@@ -81,9 +81,20 @@ the active host is shared.
 ### Unsupported actions are SKIPPED with a reason
 
 `PORTABLE_ACTIONS` is `httpRequest`, `checkLink`, `wait`, and `loadVariables` in v1. Any other
-step is `SKIPPED` with `"<action> isn't available in the <host> host."`. A spec written for the
+step is `SKIPPED` with `"<action> isn't available in the <host> host."`. `loadVariables` needs a host with files,
+so the browser host skips it too. A spec written for the
 CLI still loads, and the reader sees what didn't run and why. Nothing that runs code (`runShell`,
 `runCode`) or drives a browser is in the browser host.
+
+### Removal and attributes
+
+- Removing the element from the page aborts its run, which sends no more requests, and answers an open
+  confirmation as **Cancel** does. A move, which disconnects and connects the element at once, doesn't.
+- The element reads its attributes once, when it loads the test. A framework that patches them in place
+  would otherwise pair the old test with a new `confirm-writes="false"`.
+- Its styles are a constructed style sheet, which a page's `style-src` policy doesn't block.
+- **Copy as curl** quotes a method that isn't a plain word. An OpenAPI description names the method, and
+  a hostile one could otherwise put a shell command there.
 
 ### The widget element
 

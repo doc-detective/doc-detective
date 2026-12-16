@@ -3,18 +3,20 @@
 import path from "node:path";
 import type { OpenedSpec } from "./specFile.js";
 
-/** The config `run` would use, which says where relative paths resolve from. */
+/** The config `run` would use, which says where relative paths resolve from. Loads its `loadVariables`, as `run` does. */
 export async function runSettings(): Promise<any> {
-  const { discoverConfigPath, setConfig } = await import("../utils.js");
-  return setConfig({ configPath: discoverConfigPath(), args: {}, readCredentials: false });
+  const [{ discoverConfigPath, setConfig }, { loadEnvs }] = await Promise.all([import("../utils.js"), import("../core/nodeHost.js")]);
+  const config = await setConfig({ configPath: discoverConfigPath(), args: {}, readCredentials: false });
+  if (config.loadVariables) await loadEnvs(config.loadVariables, { override: false });
+  return config;
 }
 
-export type StepOpenApi = (step: any, test?: number | null) => Promise<{ step: any; openApiDefinitions?: any[] }>;
+export type StepOpenApi = (step: any, test?: number | null) => Promise<{ step: any; openApiDefinitions?: any[]; config?: any }>;
 
 /**
  * Returns a function that takes a step, and the index of its test in `opened`,
  * and gives the step's definitions. A step's own relative `descriptionPath`
- * comes back resolved. The config and the descriptions load on the first step
+ * comes back resolved, and `config` is what joins a relative server. The config and the descriptions load on the first step
  * that needs them, and once.
  */
 export function stepOpenApi(opened?: OpenedSpec): StepOpenApi {
@@ -28,7 +30,11 @@ export function stepOpenApi(opened?: OpenedSpec): StepOpenApi {
       import("../core/nodeHost.js"),
       import("../core/portable/helpers.js"),
     ]);
-    const config = await (settings ??= runSettings());
+    const config = await (settings ??= runSettings().catch((error) => {
+      // So the next step reads the config again, once it's fixed.
+      settings = undefined;
+      throw error;
+    }));
     // As `run` resolves them: from the spec's folder, unless the config says `relativePathBase: "cwd"`.
     const base = opened?.base ?? (opened && config.relativePathBase !== "cwd" ? path.dirname(opened.path) : process.cwd());
     // Variables first: one can hold a URL or an absolute path.
@@ -47,6 +53,7 @@ export function stepOpenApi(opened?: OpenedSpec): StepOpenApi {
     return {
       step: { ...step, httpRequest: { ...step.httpRequest, openApi: locate(openApi) } },
       openApiDefinitions: found.integrations?.openApi ?? [],
+      config: { origin: config.origin, originParams: config.originParams },
     };
   };
 }

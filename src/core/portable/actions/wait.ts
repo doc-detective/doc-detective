@@ -1,13 +1,11 @@
 import { validate } from "../../../common/src/validate.js";
-import { invalidStepMessage } from "../helpers.js";
+import { invalidStepMessage, sleep } from "../helpers.js";
 
 export { wait };
 
-const MAX_TIMER_MS = 2 ** 31 - 1;
-
 // Wait for a specified duration
 // Uses driver.pause() when a driver is available for proper browser synchronization
-async function wait({ config, step, driver }: { config?: any; step: any; driver?: any }) {
+async function wait({ step, driver, signal }: { config?: any; step: any; driver?: any; signal?: AbortSignal }) {
   let result = { status: "PASS", description: "Waited." };
 
   // Validate step payload
@@ -42,10 +40,8 @@ async function wait({ config, step, driver }: { config?: any; step: any; driver?
     if (driver) {
       await driver.pause(duration);
     } else {
-      // One timer holds at most 2^31 - 1 ms; a longer one fires at once.
-      for (let left = duration; left > 0; left -= MAX_TIMER_MS) {
-        await new Promise((r) => setTimeout(r, Math.min(left, MAX_TIMER_MS)));
-      }
+      await sleep(duration, signal);
+      if (signal?.aborted) return { status: "SKIPPED", description: "Skipped: the run was stopped." };
     }
   } catch (error: any) {
     // FAIL: Error waiting

@@ -21,6 +21,8 @@ export type PortableActionArgs = {
   host: Host;
   driver?: any;
   openApiDefinitions?: any[];
+  /** Ends a `wait` or a retry delay early. */
+  signal?: AbortSignal;
 };
 
 // One entry per action the portable core runs. A host runs any of these; the
@@ -28,8 +30,8 @@ export type PortableActionArgs = {
 export const PORTABLE_REGISTRY: Record<string, (args: PortableActionArgs) => Promise<any>> = {
   httpRequest: ({ config, step, host, openApiDefinitions }) =>
     httpRequest({ config, step, host, openApiDefinitions }),
-  checkLink: ({ config, step, host }) => checkLink({ config, step, host }),
-  wait: ({ step, driver }) => wait({ step, driver }),
+  checkLink: ({ config, step, host, signal }) => checkLink({ config, step, host, signal }),
+  wait: ({ step, driver, signal }) => wait({ step, driver, signal }),
   loadVariables: ({ step, host }) => loadVariables({ step, host }),
 };
 export const PORTABLE_ACTIONS: string[] = Object.keys(PORTABLE_REGISTRY);

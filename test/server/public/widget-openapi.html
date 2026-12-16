@@ -138,6 +138,26 @@
       </script>
     </doc-detective-run>
 
+    <h2>A write that asks first</h2>
+    <doc-detective-run id="w-confirm" openapi="widget-openapi/echo.openapi.json">
+      <script type="application/json">
+        {
+          "tests": [
+            {
+              "steps": [
+                {
+                  "httpRequest": {
+                    "openApi": { "operationId": "createWidget" },
+                    "request": { "body": { "name": "bolt", "count": 2 } }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      </script>
+    </doc-detective-run>
+
     <h2>A description that isn't there</h2>
     <doc-detective-run id="w-unreachable" openapi="widget-openapi/missing.openapi.json" confirm-writes="false">
       <script type="application/json">

@@ -67,6 +67,7 @@ export async function readSpecFile(file: string): Promise<OpenedSpec> {
   let inputs: Awaited<ReturnType<typeof loadSpec>>["inputs"];
   try {
     // As `run` resolves a document's paths, so translating reads the descriptions the steps do.
+    // This also loads the config's variables, which win over the inputs' defaults.
     if (arazzo && (await runSettings()).relativePathBase === "cwd") base = process.cwd();
     ({ spec, inputs } = await loadSpec(spec, {
       host: nodeHost,

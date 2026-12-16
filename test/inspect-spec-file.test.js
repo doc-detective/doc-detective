@@ -132,6 +132,18 @@ describe("inspect spec files", function () {
       assert.equal((await readSpecFile(file("s.json", JSON.stringify(spec)))).arazzo, undefined);
     });
 
+    it("keeps a value from the config's `loadVariables` file over an input's default, as `run` does", async function () {
+      const previous = process.env.DOC_DETECTIVE_CONFIG;
+      process.env.DOC_DETECTIVE_CONFIG = JSON.stringify({ loadVariables: file("my.env", `${VAR}=from-file\n`) });
+      try {
+        await readSpecFile(open(arazzo()));
+        assert.equal(process.env[VAR], "from-file");
+      } finally {
+        if (previous === undefined) delete process.env.DOC_DETECTIVE_CONFIG;
+        else process.env.DOC_DETECTIVE_CONFIG = previous;
+      }
+    });
+
     it("names each problem when it can't translate, and sets no defaults when the spec isn't valid", async function () {
       const input = open(arazzo({ operationId: undefined, parameters: undefined, workflowId: "other" }));
       await assert.rejects(readSpecFile(input), {

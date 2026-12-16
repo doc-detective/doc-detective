@@ -40,6 +40,19 @@
           }
         }
       ]
+    },
+    {
+      "testId": "inspect-arazzo-env-file",
+      "description": "A workflow input set in the project's `.env` wins over its default, as it does under `run`. `--no-env-file` leaves the default.",
+      "steps": [
+        {
+          "runShell": {
+            "command": "node test/core-artifacts/cli/inspect.cjs arazzoEnvFile",
+            "workingDirectory": "../../..",
+            "timeout": 120000
+          }
+        }
+      ]
     }
   ]
 }

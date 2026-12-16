@@ -1,3 +1,4 @@
+import { sleep } from "../helpers.js";
 import { validate } from "../../../common/src/validate.js";
 import {
   isRelativeUrl,
@@ -85,10 +86,6 @@ function parseRetryAfter(value: unknown): number | null {
   return null;
 }
 
-function sleep(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms));
-}
-
 function shouldRetry(statusCode: number | null): boolean {
   if (statusCode === null) return false;
   return statusCode === 429 || statusCode >= 500;
@@ -136,7 +133,7 @@ async function attemptRequest(
 
 // `step` is the effective step (ADR 01167): checkLink is an object, and its
 // defaults, including the `statusCodes` list, are filled.
-async function checkLink({ config, step, host = getHost() }: { config: any; step: any; host?: Host }) {
+async function checkLink({ config, step, host = getHost(), signal }: { config: any; step: any; host?: Host; signal?: AbortSignal }) {
   let result: any = { status: "PASS", description: "Checked link." };
 
   const relative = isRelativeUrl(step.checkLink.url);
@@ -215,7 +212,7 @@ async function checkLink({ config, step, host = getHost() }: { config: any; step
     if (attempt < MAX_ATTEMPTS - 1) {
       const backoff =
         last.retryAfter ?? baseBackoffMs * Math.pow(2, attempt);
-      await sleep(backoff);
+      await sleep(backoff, signal);
     }
   }
 

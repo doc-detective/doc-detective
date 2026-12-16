@@ -172,6 +172,11 @@ describe("widget helpers", function () {
   });
 
   describe("toCurl", function () {
+    it("quotes a method that isn't a plain word, since an OpenAPI description can name any", function () {
+      assert.equal(toCurl({ url: "http://x/", method: "get; touch pwned;#" }), "curl -X 'GET; TOUCH PWNED;#' 'http://x/'");
+      assert.equal(toCurl({ url: "http://x/", method: "post" }), "curl -X POST 'http://x/'");
+    });
+
     it("puts parameters before a fragment, as the browser host sends them", function () {
       assert.equal(toCurl({ url: "http://x/orders#details", request: { parameters: { q: "active" } } }), "curl 'http://x/orders?q=active'");
     });

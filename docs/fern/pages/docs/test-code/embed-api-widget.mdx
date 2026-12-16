@@ -21,7 +21,7 @@ Make sure you have the following:
 - A docs site where you can add a `<script>` tag and HTML to a page. Any static site generator that passes HTML through works, including MDX-based sites.
 - Pages whose Content Security Policy allows the widget. If your site sends a policy, its `script-src` must allow the widget's whole folder, not only the script in Step 1. The widget loads more files from its `chunks/` folder as it needs them. `script-src` must also allow `'unsafe-eval'`, which the widget uses to evaluate assertions, conditions, and schemas. Its `connect-src` must allow every origin the widget reads from: your API, the site that hosts the spec file, and any that host OpenAPI descriptions. If your site can't allow `'unsafe-eval'`, the widget shows an error instead of running the test.
 - An API that sends CORS headers for your docs origin. See [Make your API widget-ready](/docs/test-docs/widget-ready-api).
-- A Doc Detective spec that uses only `httpRequest`, `checkLink`, `wait`, and `loadVariables` steps. To write one, see [Test HTTP and APIs](/docs/test-docs/http-and-api).
+- A Doc Detective spec that uses only `httpRequest`, `checkLink`, and `wait` steps. To write one, see [Test HTTP and APIs](/docs/test-docs/http-and-api).
 
 ## Step 1: Load the widget
 
@@ -110,6 +110,8 @@ The element takes these attributes:
 | `workflow` | The `workflowId` to run when `src` is an Arazzo document. See [Arazzo workflows](#arazzo-workflows). |
 | `confirm-writes` | Set to `"false"` to run write requests without asking the reader first. By default the widget asks. |
 
+The widget reads its attributes once, when it's first added to the page. To show another spec, add a new element. In a framework such as React, give each one its own `key`.
+
 ## OpenAPI operations
 
 A step can name an operation from your OpenAPI description instead of spelling out the request, as in the CLI. The widget fetches the description, finds the operation, and checks the request and response against its schemas. To learn how OpenAPI steps work, see [Test HTTP and APIs](/docs/test-docs/http-and-api).
@@ -140,6 +142,8 @@ If a description in the attribute or an `openApi` array doesn't load, the widget
 
 To start a run from your own script, call `run()` on the element. It returns a promise of the results. In those results, as in the rows, [values whose names look secret](#how-the-widget-protects-readers) are masked. If the reader selects **Cancel** when asked to confirm, the promise rejects with the error `Run cancelled.` and `status` goes back to `idle`.
 
+If your site removes the widget from the page during a run, the run stops. Single-page sites do this when the reader goes to another page. A request it already sent can still finish, but the widget sends no more.
+
 ## How the widget protects readers
 
 - **No cookies on API requests.** The requests a test sends never carry the reader's cookies or other browser credentials. Neither do the OpenAPI descriptions the widget loads. An embed can't act as the reader on another site. Authenticate with a header, such as an API key the reader types in. The spec file at `src` is the one exception. When it's on your docs site's own origin, the widget sends the reader's cookies for that site. A spec behind your sign-in still loads.
@@ -149,7 +153,7 @@ To start a run from your own script, call `run()` on the element. It returns a p
 
 ## Conditions and routing
 
-The widget runs a spec's steps the way the CLI does. The [conditions and routing](/reference/docs-as-tests/data-control-flow) you test in CI work the same on the page:
+The widget runs a spec's steps the way the CLI does. The [conditions and routing](/reference/docs-as-tests/data-control-flow) you test in CI work the same on the page, except for [routing between tests](#limits):
 
 - **`if` on a step, test, or spec.** A step whose `if` is false shows as `SKIPPED`, and the steps after it still run. A test whose `if` is false shows every row as `SKIPPED`. A step's `if` can read an earlier step's results through `$$steps.<stepId>.outputs`.
 - **Routing on a step's result.** `onPass`, `onFail`, `onWarning`, and `onSkip` can `continue`, `stop` the test, `retry` the step, or jump with `goToStep`. See [step routing](/reference/schemas/step-routing) for every option.
@@ -199,8 +203,11 @@ The overall result doesn't list a workflow's `outputs`. To see a value, open the
 
 ## Limits
 
-- **Network steps only.** The widget runs `httpRequest`, `checkLink`, `wait`, and `loadVariables`. Any other step, such as `goTo` or `runShell`, shows as `SKIPPED` with a reason like "Skipped: `runShell` isn't available in the browser host." The rest of the spec still runs, so one spec can serve both CI and the page.
+- **Network steps only.** The widget runs `httpRequest`, `checkLink`, and `wait`. Any other step, such as `goTo` or `runShell`, shows as `SKIPPED` with a reason like "Skipped: `runShell` isn't available in the browser host." The rest of the spec still runs, so one spec can serve both CI and the page.
 - **No `before` or `after` steps.** A test with `before` or `after` steps doesn't run in the widget. The widget shows an error that names the test instead.
+- **No `loadVariables`.** A page has no file to read, so the step shows as `SKIPPED`. Each variable the spec uses gets a field for the reader instead.
+- **No routing between tests.** When a test's `onPass`, `onFail`, `onWarning`, or `onSkip` uses `goToTest` or `stop: "spec"`, the widget shows an error that names the test, and runs nothing.
+- **Absolute URLs.** The widget has no `origin` setting, so an `httpRequest` to a path such as `/orders` fails. A relative server in an [OpenAPI description](#openapi-operations) works.
 - **No `runOn`.** A browser page can't check the contexts in `runOn`. When a test or its spec sets a `runOn` that names platforms, browsers, or other requirements, the whole test shows as `SKIPPED` with the reason. Tests with no `runOn` still run.
 - **v3 specs only.** The widget shows an error for a spec whose steps use the v2 `action` key. Write each step in the v3 form, as on this page.
 - **No `$$platform`.** A condition that reads `$$platform` is false in the widget, because a browser page has no platform to report.

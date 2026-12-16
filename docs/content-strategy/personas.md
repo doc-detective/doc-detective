@@ -134,9 +134,9 @@ in to anything. She reads the page, fills in the inputs form, and selects **Run*
 row per step, each marked `PASS`, `FAIL`, `WARNING`, or `SKIPPED`. She opens the request and response
 on a step that fails. She copies a step as curl to retry it in her terminal or reuse it in her code.
 When a step writes data, the widget lists the requests and asks her to confirm before it sends
-them. Today the widget runs Doc Detective specs made of network steps. Arazzo workflows, OpenAPI
-operations, and conditions and routing between steps are being added. The procedures she runs will
-get longer and branch. That makes knowing *which* step failed, and why, matter more.
+them. The widget runs Doc Detective specs made of network steps, and Arazzo workflows. Its steps can
+use OpenAPI operations, conditions, and routing, so the procedures she runs can be long and branch.
+That makes knowing *which* step failed, and why, matter more.
 
 **Quote:** "Before I put my key in that box, tell me where it goes. And if it fails, tell me whether
 it's me or you."

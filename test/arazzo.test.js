@@ -309,9 +309,49 @@ describe("Arazzo translator", function () {
     assert.deepEqual(poll.onPass, [{ if: ["$$outputs.response.body#/state == 'done'"], goToStep: "fin" }]);
     assert.deepEqual(poll.onFail, [{ retry: { limit: 3, delay: 1500 } }]);
     assert.deepEqual(mid.onPass, [{ stop: "test" }]);
-    assert.deepEqual(mid.onFail, [{ goToStep: "poll" }]);
+    // The step's action first, then the workflow's, which a step can't remove.
+    assert.deepEqual(mid.onFail, [{ goToStep: "poll" }, { retry: { limit: 3, delay: 1500 } }]);
     assert.deepEqual(fin.onFail, [{ retry: { limit: 3, delay: 1500 } }]);
     assert.ok(validate({ schemaKey: "spec_v3", object: structuredClone(spec) }).valid);
+  });
+
+  it("lets a step's action replace the workflow's action of the same name, and an empty list replace none", function () {
+    const retry = (retryLimit) => ({ name: "again", type: "retry", retryLimit });
+    const { spec } = arazzoToSpec(
+      doc([{ workflowId: "w", failureActions: [retry(5)], steps: [{ stepId: "a", operationId: "x", onFailure: [retry(1)] }, { stepId: "b", operationId: "y", onFailure: [] }] }])
+    );
+    assert.deepEqual(spec.tests[0].steps.map((s) => s.onFail), [[{ retry: { limit: 1 } }], [{ retry: { limit: 5 } }]]);
+  });
+
+  it("reports each reference that leads nowhere, rather than send its name", function () {
+    const query = (value) => ({ name: "q", in: "query", value });
+    const step = (stepId, value, more = {}) => ({ stepId, operationId: "x", parameters: [query(value)], ...more });
+    const other = { workflowId: "other", steps: [{ stepId: "o", operationId: "x", outputs: { id: "$response.body#/id" } }], outputs: { id: "$steps.o.outputs.id" } };
+    const translate = (value, more, options) =>
+      arazzoToSpec(
+        doc([{ workflowId: "w", inputs: { type: "object", properties: { known: {} } }, steps: [step("s", value, { outputs: { id: "$response.body#/id" }, ...more })] }, other]),
+        options
+      );
+    for (const value of ["$steps.s.outputs.idd", "$steps.nope.outputs.id", "$inputs.missing", "$workflows.other.outputs.nope", "$workflows.nope.outputs.id", "id-{$steps.nope.outputs.id}"])
+      unsupported(() => translate(value), /isn't (an output of|one of)/);
+    unsupported(() => translate("$steps.s.outputs.id#/0"), /has a JSON pointer/);
+    unsupported(() => translate("$workflows.other.outputs.id", {}, { workflowId: "w" }), /needs workflow `other` to run too/);
+    unsupported(() => translate("1", { onSuccess: [{ name: "go", type: "goto", stepId: "nah" }] }), /`onSuccess` goes to `nah`, which isn't a step in this workflow/);
+    for (const value of ["$steps.s.outputs.id", "$inputs.known", "$workflows.other.outputs.id"]) assert.ok(translate(value).spec);
+    // A workflow without `inputs`, or one that composes them, reads the environment.
+    for (const inputs of [undefined, { allOf: [{ properties: { a: {} } }], properties: { b: {} } }])
+      assert.ok(arazzoToSpec(doc([{ workflowId: "w", inputs, steps: [step("s", "$inputs.anything")] }])).spec);
+  });
+
+  it("lists a regex criterion with no context, and a pointer that can't be decoded, as problems", function () {
+    unsupported(
+      () =>
+        arazzoToSpec(
+          doc([{ workflowId: "w", steps: [{ stepId: "a", operationId: "x", successCriteria: [{ type: "regex", condition: "^a$" }] }, { stepId: "b", operationPath: "{$sourceDescriptions.api.url}#/paths/%zz/get" }] }]),
+          { descriptions: { api: { paths: {} } } }
+        ),
+      /step `a`: the `regex` criterion `\^a\$` needs a `context`[\s\S]*step `b`: `operationPath`/
+    );
   });
 
   it("names keys and values in backticks, under a Couldn't header", function () {

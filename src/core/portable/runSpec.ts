@@ -5,7 +5,7 @@ import { validate } from "../../common/src/validate.js";
 import { stepActions } from "../../common/src/stepActions.js";
 import { contentHash } from "../../common/src/textUtils.js";
 import { getHost, setHost, type Host } from "./host.js";
-import { isLegacySpec, LEGACY_SPEC, limitsContexts, log, rollUpResults } from "./helpers.js";
+import { isLegacySpec, LEGACY_SPEC, limitsContexts, log, rollUpResults, sleep } from "./helpers.js";
 import { prepareStep, finishStep, PORTABLE_ACTIONS, PORTABLE_REGISTRY, portableActionOf } from "./pipeline.js";
 import { runStepLoop, prepareSteps, visitStamper, scopeGuardPasses } from "./loop.js";
 import { openApiDefinitionsFor } from "./openapiDefinitions.js";
@@ -91,6 +91,9 @@ async function runSpecNow(doc: any, opts: RunOptions): Promise<SpecReport> {
   for (const [index, test] of (resolved.tests ?? []).entries()) {
     const key = ["before", "after"].find((k) => test[k] !== undefined);
     if (key) throw new Error(`Couldn't run the spec: test \`${test.testId ?? index + 1}\` has \`${key}\` steps, which the ${host.name} host can't run.`);
+    // Nor does it route between tests, so a test the author meant to skip would run.
+    const handler = ["onPass", "onFail", "onWarning", "onSkip"].find((k) => test[k]?.some((entry: any) => entry.goToTest !== undefined || entry.stop === "spec"));
+    if (handler) throw new Error(`Couldn't run the spec: test \`${test.testId ?? index + 1}\` has an \`${handler}\` that routes to other tests (\`goToTest\` or \`stop: "spec"\`), which the ${host.name} host can't do.`);
   }
 
   const previousHost = getHost();
@@ -182,16 +185,7 @@ async function runTestSteps(
       emit({ type: "step-start", testIndex, stepIndex, step });
     },
     aborted: () => Boolean(signal?.aborted),
-    delay: (ms) =>
-      new Promise((resolve) => {
-        const done = () => {
-          clearTimeout(timer);
-          signal?.removeEventListener("abort", done);
-          resolve();
-        };
-        const timer = setTimeout(done, ms);
-        signal?.addEventListener("abort", done);
-      }),
+    delay: (ms) => sleep(ms, signal),
     onRetry: (_step, stepIndex, attempt, limit) => emit({ type: "step-retry", testIndex, stepIndex, attempt, limit }),
     runStep: async (step) => {
       const action = portableActionOf(step);
@@ -199,10 +193,10 @@ async function runTestSteps(
         const name = stepActions.find((key) => key in step);
         return { status: "SKIPPED", description: `Skipped: ${name ? `\`${name}\`` : "this step"} isn't available in the ${host.name} host.` };
       }
-      // Each attempt starts from the authored step, as the CLI's retries do.
+      // In place: the loop gives each attempt the authored step, and routing reads this one.
       let attempt: any;
       try {
-        attempt = prepareStep(structuredClone(step));
+        attempt = prepareStep(step);
       } catch (error: any) {
         return { status: "FAIL", description: error.message };
       }
@@ -218,6 +212,7 @@ async function runTestSteps(
         step: attempt,
         host: { ...host, http },
         openApiDefinitions: config.integrations?.openApi,
+        signal,
       });
       if (stopped) return { ...attempt, status: "SKIPPED", description: "Skipped: the run was stopped." };
       return { ...attempt, ...(await finishStep({ config, step: attempt, actionResult, host })) };

@@ -208,6 +208,24 @@
       </script>
     </doc-detective-run>
 
+    <h2>Removed while it runs, and while it asks</h2>
+    <doc-detective-run id="w-removed" confirm-writes="false">
+      <script type="application/json">
+        {
+          "tests": [
+            {
+              "steps": [{ "wait": 1500 }, { "httpRequest": { "url": "http://localhost:8093/api/removed", "method": "post" } }]
+            }
+          ]
+        }
+      </script>
+    </doc-detective-run>
+    <doc-detective-run id="w-removed-asking">
+      <script type="application/json">
+        { "tests": [{ "steps": [{ "httpRequest": { "url": "http://localhost:8093/api/removed", "method": "post" } }] }] }
+      </script>
+    </doc-detective-run>
+
     <h2>A v2 spec</h2>
     <doc-detective-run id="w-legacy">
       <script type="application/json">

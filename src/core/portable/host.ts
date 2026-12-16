@@ -39,7 +39,7 @@ export interface Host {
   };
   openApi?: {
     loadDescription(path: string): Promise<any>;
-    getOperation(definition: any, operationId: string, responseCode?: string, exampleKey?: string, statusCode?: string): any;
+    getOperation(definition: any, operationId: string, responseCode?: string, exampleKey?: string, server?: string): any;
   };
   // Not in the v1 contract: loads a dotenv file into `env` the way the host
   // always has. Node keeps dotenv's own parser through it; without it,

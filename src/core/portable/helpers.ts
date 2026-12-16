@@ -356,6 +356,21 @@ function calculateFractionalDifference(text1: string, text2: string) {
   return fractionalDiff;
 }
 
+/** Waits `ms`, or until `signal` aborts. One timer holds at most 2^31 - 1 ms, and a longer one fires at once. */
+export async function sleep(ms: number, signal?: AbortSignal): Promise<void> {
+  for (let left = ms; left > 0 && !signal?.aborted; left -= 2 ** 31 - 1) {
+    await new Promise<void>((resolve) => {
+      const done = () => {
+        clearTimeout(timer);
+        signal?.removeEventListener("abort", done);
+        resolve();
+      };
+      const timer = setTimeout(done, Math.min(left, 2 ** 31 - 1));
+      signal?.addEventListener("abort", done);
+    });
+  }
+}
+
 function llevenshteinDistance(s: string, t: string) {
   if (!s.length) return t.length;
   if (!t.length) return s.length;

@@ -153,7 +153,14 @@ function resolveRef(doc: any, item: any): any {
 const getPath = (obj: any, dotted: string) => dotted.split(".").reduce((o, k) => o?.[k], obj);
 const unescape = (key: string) => key.replace(/~1/g, "/").replace(/~0/g, "~");
 // A pointer in a URI fragment (`#/a%20b`) is percent-encoded too; a bare one isn't.
-const pointer = (obj: any, ptr: string) => ptr.split("/").slice(1).map((key) => unescape(decodeURIComponent(key))).reduce((o, k) => o?.[k], obj);
+// One that can't be decoded leads nowhere.
+const pointer = (obj: any, ptr: string) => {
+  try {
+    return ptr.split("/").slice(1).map((key) => unescape(decodeURIComponent(key))).reduce((o, k) => o?.[k], obj);
+  } catch {
+    return undefined;
+  }
+};
 // `$VAR` before one of these characters would read as a longer name, or as no variable.
 const RUNS_ON = /^[A-Za-z0-9_$]/;
 
@@ -213,6 +220,10 @@ export function arazzoToSpec(
   const tests = ordered.map((wf) => {
     const wfId = String(wf.workflowId);
     const where = (stepId?: string) => (stepId ? `workflow \`${wfId}\` step \`${stepId}\`` : `workflow \`${wfId}\``);
+    const schema = resolveRef(doc, wf.inputs);
+    // A schema that composes others, or lists no properties, can hold inputs this can't see.
+    const closedInputs = !!schema?.properties && !["allOf", "anyOf", "oneOf", "$ref"].some((key) => key in schema);
+    const declares = (owner: any, output: string) => Object.hasOwn(owner?.outputs ?? {}, output);
     const outputExpr = new Map<string, string>(); // `<stepId>.<output>` → variable expression
 
     // One runtime expression. `mode`: a request value (`$VAR` only), a
@@ -220,6 +231,19 @@ export function arazzoToSpec(
     // (context: { outputs, steps }).
     const token = (expr: string, mode: "value" | "variable" | "condition", at: string): string => {
       let m: RegExpMatchArray | null;
+      // A variable nobody sets would go out as its own name, so each reference has to lead somewhere.
+      const missing = (why: string) => {
+        problems.push(`${at}: \`${expr}\` ${why}`);
+        return expr;
+      };
+      if (/^\$(?:inputs|steps|workflows)\..*#/.test(expr)) return missing("has a JSON pointer, which Doc Detective reads only in `$response.body`.");
+      if ((m = expr.match(/^\$inputs\.(.+)$/)) && closedInputs && !Object.hasOwn(schema.properties, m[1]!)) return missing("isn't one of the workflow's `inputs`.");
+      if ((m = expr.match(/^\$steps\.([^.]+)\.outputs\.(.+)$/)) && !declares((wf.steps ?? []).find((s: any) => s.stepId === m![1]), m[2]!))
+        return missing("isn't an output of a step in this workflow.");
+      if ((m = expr.match(/^\$workflows\.([^.]+)\.outputs\.(.+)$/)) && !declares(ordered.find((other) => other.workflowId === m![1]), m[2]!))
+        return missing(
+          declares(byId.get(m[1]!), m[2]!) ? `needs workflow \`${m[1]}\` to run too. Add it to \`dependsOn\`.` : "isn't an output of a workflow in this document."
+        );
       if ((m = expr.match(/^\$inputs\.(.+)$/))) return `$${varName(m[1]!)}`;
       if ((m = expr.match(/^\$steps\.([^.]+)\.outputs\.(.+)$/))) return `$${varName(wfId, m[1]!, m[2]!)}`;
       if ((m = expr.match(/^\$workflows\.([^.]+)\.outputs\.(.+)$/))) return `$${varName(m[1]!, m[2]!)}`;
@@ -271,6 +295,7 @@ export function arazzoToSpec(
       if (isStatusRegex(c)) return `$$outputs.response.statusCode oneOf ${JSON.stringify(codesMatching(c, at))}`;
       const type = typeof c?.type === "object" ? c.type.type : c?.type ?? "simple";
       // Escape each unescaped `/`, which would otherwise end the regex literal.
+      if (type === "regex" && typeof c.context !== "string") return void problems.push(`${at}: the \`regex\` criterion \`${c.condition}\` needs a \`context\`.`);
       if (type === "regex")
         return `${token(c.context, "condition", at)} matches /${String(c.condition).replace(/(?<!\\)((?:\\\\)*)\//g, "$1\\/")}/`;
       if (type !== "simple") return void problems.push(`${at}: \`${type}\` criteria aren't supported. Use \`simple\` or \`regex\`.`);
@@ -278,7 +303,6 @@ export function arazzoToSpec(
     };
 
     // workflow.inputs → variables the reader supplies.
-    const schema = resolveRef(doc, wf.inputs);
     for (const [name, prop] of Object.entries<any>(schema?.properties ?? {})) {
       const p = resolveRef(doc, prop);
       const input: ArazzoInput = { name: claim(varName(name), name, "input"), required: (schema.required ?? []).includes(name), workflowId: wfId };
@@ -294,13 +318,20 @@ export function arazzoToSpec(
     }
 
     // onSuccess / onFailure → onPass / onFail routing.
-    const routing = (actions: any[] | undefined, kind: "onSuccess" | "onFailure", at: string) => {
-      if (!actions?.length) return undefined;
-      return actions.map((raw) => {
-        const a = resolveRef(doc, raw);
+    // A step's action replaces the workflow's action of the same name. It goes
+    // first, because the first entry whose criteria match wins.
+    const routing = (own: any[] | undefined, shared: any[] | undefined, kind: "onSuccess" | "onFailure", at: string) => {
+      const mine = (own ?? []).map((raw) => resolveRef(doc, raw));
+      const named = new Set(mine.map((a) => a.name).filter(Boolean));
+      const actions = [...mine, ...(shared ?? []).map((raw) => resolveRef(doc, raw)).filter((a) => !named.has(a.name))];
+      if (!actions.length) return undefined;
+      return actions.map((a) => {
         let entry: any;
         if (a.type === "end") entry = { stop: "test" };
-        else if (a.type === "goto" && a.stepId && !a.workflowId) entry = { goToStep: a.stepId };
+        else if (a.type === "goto" && a.stepId && !a.workflowId) {
+          if (!wf.steps.some((s: any) => s.stepId === a.stepId)) problems.push(`${at}: \`${kind}\` goes to \`${a.stepId}\`, which isn't a step in this workflow.`);
+          entry = { goToStep: a.stepId };
+        }
         else if (a.type === "retry" && kind === "onFailure" && !a.stepId && !a.workflowId) {
           entry = { retry: { limit: Math.max(1, a.retryLimit ?? 1) } };
           if (a.retryAfter) entry.retry.delay = Math.round(a.retryAfter * 1000);
@@ -419,8 +450,8 @@ export function arazzoToSpec(
         outputExpr.set(`${s.stepId}.${name}`, translated);
       }
 
-      const onPass = routing(s.onSuccess ?? wf.successActions, "onSuccess", at);
-      const onFail = routing(s.onFailure ?? wf.failureActions, "onFailure", at);
+      const onPass = routing(s.onSuccess, wf.successActions, "onSuccess", at);
+      const onFail = routing(s.onFailure, wf.failureActions, "onFailure", at);
       if (onPass) step.onPass = onPass;
       if (onFail) step.onFail = onFail;
       return step;

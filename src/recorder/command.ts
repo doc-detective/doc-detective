@@ -167,11 +167,14 @@ export function buildInspectCommand(): Command {
       "Read JSON requests on stdin and write replies on stdout, one per line, with no window. Chrome runs headless.",
       false
     )
+    .option("--no-env-file", "Don't load .env from the current directory")
     .addHelpText("after", AGENT_PROTOCOL)
     /* c8 ignore start - thin lazy-load; runRecording is covered in test/recorder-command.test.js */
     .action(async (url: string | undefined, _options, command: Command) => {
-      const { runRecording } = await import("./record.js");
-      process.exitCode = await runRecording(recordArgv(url, command));
+      const [{ runRecording }, { loadProjectEnv }] = await Promise.all([import("./record.js"), import("../utils.js")]);
+      const argv = recordArgv(url, command);
+      await loadProjectEnv(argv);
+      process.exitCode = await runRecording(argv);
     });
   /* c8 ignore stop */
 }

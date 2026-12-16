@@ -53,7 +53,7 @@
           "description": "Every embed is idle, except the v2 spec, which is refused.",
           "runBrowserScript": {
             "script": "return [...document.querySelectorAll('doc-detective-run')].map((e) => e.getAttribute('status')).join(',')",
-            "output": "/^idle(,idle){8},error$/"
+            "output": "/^idle(,idle){10},error$/"
           }
         },
         {
@@ -602,6 +602,13 @@
           }
         },
         {
+          "description": "The widget's styles apply, though the policy blocks inline ones.",
+          "runBrowserScript": {
+            "script": "const el = document.querySelector('#w-csp'); return getComputedStyle(el).display + ' ' + getComputedStyle(el).borderTopStyle",
+            "output": "/^block solid$/"
+          }
+        },
+        {
           "click": {
             "selector": ">>>#w-csp button.dd-run"
           }
@@ -631,6 +638,61 @@
           "find": {
             "selector": "doc-detective-run[status=\"idle\"]",
             "timeout": 15000
+          }
+        }
+      ]
+    },
+    {
+      "testId": "widget-removed",
+      "description": "Moving a widget keeps its run going. Removing it stops the run before the next request, and answers an open confirmation as Cancel does.",
+      "steps": [
+        {
+          "goTo": "http://localhost:8092/widget-fixtures.html"
+        },
+        {
+          "find": {
+            "selector": "#w-removed[status=\"idle\"]",
+            "timeout": 15000
+          }
+        },
+        {
+          "find": {
+            "selector": "#w-removed-asking[status=\"idle\"]",
+            "timeout": 15000
+          }
+        },
+        {
+          "description": "Count the requests the page sends to the API.",
+          "runBrowserScript": {
+            "script": "const real = window.fetch; window.__sent = 0; window.fetch = (...args) => (String(args[0]?.url ?? args[0]).includes(':8093') && window.__sent++, real(...args)); return 'counting'",
+            "output": "/^counting$/"
+          }
+        },
+        {
+          "description": "Move a running widget, let it finish, then remove it during a second run.",
+          "runBrowserScript": {
+            "script": "return (async () => { const el = document.querySelector('#w-removed'); const moved = el.run(); await new Promise((r) => setTimeout(r, 300)); document.body.append(el); const first = await moved; const sent = window.__sent; const again = el.run(); await new Promise((r) => setTimeout(r, 300)); el.remove(); const second = await again; return [first.result, sent, second.tests[0].steps.map((s) => s.result).join('+'), window.__sent].join(' '); })()",
+            "output": "/^PASS 1 SKIPPED\\+SKIPPED 1$/",
+            "timeout": 30000
+          }
+        },
+        {
+          "click": {
+            "selector": ">>>#w-removed-asking button.dd-run"
+          }
+        },
+        {
+          "find": {
+            "selector": "#w-removed-asking[status=\"confirming\"]",
+            "timeout": 15000
+          }
+        },
+        {
+          "description": "Removing a widget that's asking ends its run.",
+          "runBrowserScript": {
+            "script": "return (async () => { const el = document.querySelector('#w-removed-asking'); const asking = el.run().then(() => 'ran', (e) => e.message); el.remove(); return (await asking) + ' ' + el.getAttribute('status') + ' ' + window.__sent; })()",
+            "output": "/^Run cancelled\\. idle 1$/",
+            "timeout": 10000
           }
         }
       ]

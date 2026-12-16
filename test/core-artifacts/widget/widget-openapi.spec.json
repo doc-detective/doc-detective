@@ -248,6 +248,58 @@
           }
         }
       ]
+    },
+    {
+      "testId": "widget-openapi-confirms-writes",
+      "description": "The confirmation finds an OpenAPI step's method in its description, so a POST operation asks first and sends nothing until then.",
+      "steps": [
+        {
+          "goTo": "http://localhost:8092/widget-openapi.html"
+        },
+        {
+          "find": {
+            "selector": "#w-confirm[status=\"idle\"]",
+            "timeout": 15000
+          }
+        },
+        {
+          "description": "Count the requests the page sends to the API.",
+          "runBrowserScript": {
+            "script": "const real = window.fetch; window.__sent = 0; window.fetch = (...args) => (String(args[0]?.url ?? args[0]).includes(':8093') && window.__sent++, real(...args)); return 'counting'",
+            "output": "/^counting$/"
+          }
+        },
+        {
+          "click": {
+            "selector": ">>>#w-confirm button.dd-run"
+          }
+        },
+        {
+          "description": "The widget asks first.",
+          "find": {
+            "selector": "#w-confirm[status=\"confirming\"]",
+            "timeout": 15000
+          }
+        },
+        {
+          "description": "The dialog names the operation's method, and nothing was sent.",
+          "runBrowserScript": {
+            "script": "return document.querySelector('#w-confirm').shadowRoot.querySelector('.dd-confirm li').textContent + ' sent ' + window.__sent",
+            "output": "/^POST .*createWidget.* sent 0$/"
+          }
+        },
+        {
+          "click": {
+            "selector": ">>>#w-confirm button.dd-confirm-no"
+          }
+        },
+        {
+          "find": {
+            "selector": "#w-confirm[status=\"idle\"]",
+            "timeout": 15000
+          }
+        }
+      ]
     }
   ]
 }

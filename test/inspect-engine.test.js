@@ -328,6 +328,24 @@ describe("inspect engine", function () {
     }
   });
 
+  it("gives an `openApi` step the config's `origin`, and reads a config again after it failed", async function () {
+    const previous = process.env.DOC_DETECTIVE_CONFIG;
+    try {
+      const { deps, calls } = fakeCore();
+      const engine = await createEngine({ headless: true }, deps);
+      const step = { httpRequest: { openApi: { operationId: "getUser" } } };
+      process.env.DOC_DETECTIVE_CONFIG = JSON.stringify({ logLevel: "loud" });
+      assert.equal((await engine.run(step)).status, "FAIL");
+      process.env.DOC_DETECTIVE_CONFIG = JSON.stringify({ origin: "https://staging.test", originParams: { a: "1" } });
+      assert.equal((await engine.run(step)).status, "PASS");
+      const { config } = calls.runStep.at(-1);
+      assert.deepEqual([config.origin, config.originParams, !!config.environment], ["https://staging.test", { a: "1" }, true]);
+    } finally {
+      if (previous === undefined) delete process.env.DOC_DETECTIVE_CONFIG;
+      else process.env.DOC_DETECTIVE_CONFIG = previous;
+    }
+  });
+
   it("runs a step and turns a thrown error into a FAIL", async function () {
     const { deps } = fakeCore();
     const engine = await createEngine({ headless: true }, deps);

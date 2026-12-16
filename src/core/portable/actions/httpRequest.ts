@@ -207,7 +207,7 @@ async function httpRequest({
   if (step.httpRequest.url?.startsWith("/")) {
     if (!config.origin) {
       result.status = "FAIL";
-      result.description = `Couldn't send the request: \`${redactUrlForOutput(step.httpRequest.url)}\` is a path, and the config has no \`origin\`. Set \`origin\` in the config, or use an absolute URL.`;
+      result.description = `Couldn't send the request: \`${redactUrlForOutput(step.httpRequest.url)}\` is a path, ${host.name === "browser" ? "and the widget has no `origin` to join it to. Use" : "and the config has no `origin`. Set `origin` in the config, or use"} an absolute URL.`;
       return result;
     }
     // A loop, not /\/+$/, which backtracks quadratically on a run of slashes.

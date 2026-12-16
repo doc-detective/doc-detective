@@ -70,10 +70,19 @@ covers `jsonpath` and `xpath` criteria, and runtime expressions with no Doc Dete
 `$method`, `$request.*`). An unknown `workflowId` and a `dependsOn` cycle are errors too. So are
 two names that normalize to one variable, and a replacement target that isn't an own key of the
 payload. A repeated `workflowId` is an error, and so is a `stepId` repeated within a workflow. A list that isn't one, such
-as `dependsOn: {}`, is named too. A `$response.body` pointer segment must be word characters.
+as `dependsOn: {}`, is named too. So is a reference that leads nowhere. That covers an output, step, or
+workflow that isn't declared or won't run, and a `goto` to a missing step. It also covers an input missing from
+a schema that lists its `properties`. Each would otherwise send the variable's own name, and the step could pass. A schema that uses
+`allOf`, `anyOf`, `oneOf`, or no `properties` isn't checked. A `$response.body` pointer segment must be word characters.
 Text right after an embedded expression can't start with a letter, digit, `_`, or `$`: `{$inputs.id}x`
 would read as the variable `$idx`. A replacement target is a bare JSON pointer, so `%20` in it is
 literal.
+
+A step's actions come first, then the workflow's, except those whose `name` the step also uses. Arazzo lets
+a step override a workflow action but never remove it.
+
+A step with no `$statusCode` criterion still needs one of the operation's declared success codes. A weak body
+check then can't pass on a 500.
 
 A literal path parameter value is URL-encoded into the path. A `$VAR` value is substituted as is.
 
@@ -136,7 +145,8 @@ process share `process.env`, as they do for step exports, so each can read the o
 translate, or whose translation isn't a valid spec, is skipped as an invalid spec. The error is its
 reason. A downloaded document's relative URLs resolve against its own URL. A local one's resolve as a
 spec's paths do: from the working directory when `relativePathBase` is `cwd`, else from the document's
-folder. Translation and execution read the same description.
+folder. Translation and execution read the same description. A file found by scanning a folder counts too.
+So Arazzo files that a run ignored before now run, or stop the run when they can't translate.
 
 **Widget.** `<doc-detective-run src="x.arazzo.yaml" workflow="id">` loads the document before it draws
 the form. The workflow inputs become the form's fields, each `description` a hint and each `default`
@@ -144,7 +154,9 @@ a value. URLs resolve against where `src` ended, after any redirect. Without `wo
 
 **Inspector.** `doc-detective inspect --input` opens an Arazzo document as the spec it translates to.
 Each workflow is a test, so `--test` takes a `workflowId`. The inspector also resolves `openApi` steps
-now, in Arazzo documents and in specs, from the same definitions the CLI uses.
+now, in Arazzo documents and in specs, from the same definitions the CLI uses, with the config's `origin` and
+`originParams`. `inspect` loads the project's `.env`, unless the new `--no-env-file` flag is set, and the config's
+`loadVariables` file for these. As under `run`, their values win over an input's default.
 
 Saving never writes to the Arazzo document, because the translated spec would replace it:
 

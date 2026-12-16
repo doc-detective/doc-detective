@@ -56,7 +56,7 @@ describe("inspect command", function () {
     assert.equal(cmd.name(), "inspect");
     assert.deepEqual(cmd.registeredArguments.map((a) => a.name()), ["url"]);
     const longs = cmd.options.map((o) => o.long);
-    for (const flag of ["--output", "--replay", "--yes", "--no-editor"]) assert.ok(longs.includes(flag), flag);
+    for (const flag of ["--output", "--replay", "--yes", "--no-editor", "--no-env-file"]) assert.ok(longs.includes(flag), flag);
     // Like every other command, it takes the global flags.
     for (const flag of ["--quiet", "--json", "--no-input"]) assert.ok(longs.includes(flag), flag);
     assert.equal(cmd.options.find((o) => o.long === "--output").defaultValue, "recording.spec.json");

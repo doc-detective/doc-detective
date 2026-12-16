@@ -263,9 +263,9 @@ export async function createEngine(
     const before = descriptors.some((d) => d?.app !== undefined) ? await deps!.listPids?.() : undefined;
     const known = new Set(appSession?.surfaces.keys() ?? []);
     try {
-      const { step: ready, openApiDefinitions } = await openApiFor(step, test);
+      const { step: ready, openApiDefinitions, config: origins } = await openApiFor(step, test);
       return await deps!.runStep({
-        config,
+        config: { ...config, ...origins },
         context,
         step: ready,
         options: { openApiDefinitions },

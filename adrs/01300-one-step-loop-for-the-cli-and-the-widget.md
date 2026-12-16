@@ -55,7 +55,10 @@ Chosen option: **1, one loop with hooks**.
   `resolveTests`. The reason is ``Skipped: `runOn` limits this test to certain contexts, which the
   <host> host can't check.`` A test runs when it has no `runOn`, or when no entry sets `platforms`,
   `browsers`, `device`, `requires`, or `matrix`: such an entry is just the default context.
-- **Abort.** An abort during a retry delay ends the delay, so the next queued run can start. One from
+- **Variables on a second run of a step.** Each retry and each `goToStep` visit starts from the step as
+  authored, so it reads the variables' current values, and routing reads them too. The CLI used to keep
+  the first run's values, so a loop that pages through results asked for the same page every time.
+- **Abort.** An abort during a `wait`, a `checkLink` retry, or a retry delay ends it, so the next queued run can start. One from
   a `step-retry` subscriber stops that retry. An
   aborted run loads no more OpenAPI descriptions. Its steps report `SKIPPED`. An Arazzo document
   that can't translate without its descriptions rejects instead.
@@ -71,7 +74,12 @@ Chosen option: **1, one loop with hooks**.
 - The widget shows `N attempts` and `visit N` on a row, and fills a skipped test's rows as
   `SKIPPED` with the reason. A step that a jump skips over keeps an empty row.
 
-Out of scope: test-level routing between tests (`goToTest`, `runRoutedSpec`). The inspector keeps
+Out of scope: test-level routing between tests (`goToTest`, `runRoutedSpec`). `runSpec` refuses a spec
+that uses it, because a test the author meant to skip could otherwise send a write. The message is:
+
+``Couldn't run the spec: test `<id>` has an `onFail` that routes to other tests (`goToTest` or `stop: "spec"`), which the <host> host can't do.``
+
+A handler that only restates the default, such as `stop: "test"`, still runs. The inspector keeps
 its own breakpoint-driven run control; it already shares `runStep`.
 
 ### Consequences
@@ -86,8 +94,8 @@ its own breakpoint-driven run control; it already shares `runStep`.
 
 - `test/portable-loop-parity.test.js` runs one spec through `runTests` and through `runSpec`. It
   asserts identical tests and steps (results, descriptions, stepIds, `attempts`, `visit`). It covers step
-  `if`, retries, `goToStep` loops and jumps, onPass, onFail, onSkip, unknown targets, `unsafe`, and
-  test `if`.
+  `if`, retries, `goToStep` loops and jumps, onPass, onFail, onSkip, unknown targets, `unsafe`,
+  test `if`, and a loop whose variable changes.
 - `test/portable-runSpec.test.js` covers the events and the unsafe config switch.
 - `test/core-artifacts/widget/widget-flow.spec.json` drives `test/server/public/widget-flow.html` in
   headless Chrome and Firefox.

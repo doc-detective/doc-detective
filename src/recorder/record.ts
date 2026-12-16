@@ -457,8 +457,8 @@ async function recordPage(args: RecordArgv, output: string, deps: RecordDeps, op
       // Whether the test keeps the step: a step that fails isn't added either.
       let kept = false;
       try {
-        const { step, openApiDefinitions } = await openApiFor(checked.object, test);
-        const result = await runStep!({ config: { environment: getEnvironment() }, context: { platform: ({ win32: "windows", darwin: "mac" } as any)[process.platform] ?? process.platform }, step, driver: runner, options: { openApiDefinitions } });
+        const { step, openApiDefinitions, config } = await openApiFor(checked.object, test);
+        const result = await runStep!({ config: { ...config, environment: getEnvironment() }, context: { platform: ({ win32: "windows", darwin: "mac" } as any)[process.platform] ?? process.platform }, step, driver: runner, options: { openApiDefinitions } });
         if (result?.status === "PASS" || result?.status === "WARNING") {
           kept = inTest;
           return { ok: true };

@@ -184,9 +184,11 @@ export function toCurl(httpRequest: any, secrets: Secrets = []): string {
   const pairs = secrets.map(([name, value]): [string, string] => [value, `$${name}`]);
   const req = replaceDeep(typeof httpRequest === "string" ? { url: httpRequest } : httpRequest, pairs);
   const method = String(req.method ?? "get").toUpperCase();
+  // An OpenAPI description names the method, and it can hold any text.
+  const verb = /^[A-Z]+$/.test(method) ? method : quote(method);
   // The URL as the browser host builds it.
   const url = withParams(String(req.url ?? ""), req.request?.parameters);
-  const parts = [method === "GET" ? `curl ${quote(url)}` : `curl -X ${method} ${quote(url)}`];
+  const parts = [method === "GET" ? `curl ${quote(url)}` : `curl -X ${verb} ${quote(url)}`];
   // The headers and body as the browser host sends them.
   const { headers, body: encoded, fields } = encodeBody(method, parseHeaders(req.request?.headers) ?? {}, req.request?.body);
   // curl has no option for a form with no fields, so write one: just its end marker.

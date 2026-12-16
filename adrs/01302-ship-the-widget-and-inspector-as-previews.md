@@ -68,8 +68,8 @@ No flag, config key, or runtime warning is added, and no output changes except h
   release.
   ```
 
-- Three docs pages say the feature is in preview and can change in a minor release: the `inspect` CLI
-  reference, "Record a test", and "Embed a runnable API procedure in your docs".
+- Three docs pages say the same: the `inspect` CLI reference, "Record a test", and "Embed a runnable
+  API procedure in your docs".
 - The widget page tells site owners to pin an exact version.
 
 Leaving preview takes an ADR that supersedes this one.

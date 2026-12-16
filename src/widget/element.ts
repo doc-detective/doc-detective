@@ -66,6 +66,12 @@ export class DocDetectiveRun extends Base {
   #status!: HTMLParagraphElement;
   #loaded?: Promise<void>;
   #running?: Promise<SpecReport>;
+  // Read once with the test, so a later change can't pair new settings with the old test.
+  #openapi: string | null = null;
+  #confirm = true;
+  // Stops the current run, and closes its open confirmation as Cancel does.
+  #stop?: AbortController;
+  #dismiss?: () => void;
   // What the spec's relative URLs resolve against: where `src` ended after any
   // redirect, or the page for an inline spec.
   #base = "";
@@ -80,15 +86,30 @@ export class DocDetectiveRun extends Base {
   connectedCallback() {
     if (this.#root) return;
     this.#root = this.attachShadow({ mode: "open" });
-    this.#root.append(el("style", { textContent: STYLE }));
+    // Not a <style>, which a page's `style-src` can block.
+    const sheet = new CSSStyleSheet();
+    sheet.replaceSync(STYLE);
+    this.#root.adoptedStyleSheets = [sheet];
     this.#setStatus("loading", "Loading the test…");
     this.#root.append(this.#status);
     this.#loaded = this.#load().catch((err) => this.#fail(because("Couldn't load the test", err)));
   }
 
+  // A page that takes the widget away, as a single-page site does, ends its run:
+  // nobody can see it or stop it. A move also disconnects, then connects again.
+  disconnectedCallback() {
+    queueMicrotask(() => {
+      if (this.isConnected) return;
+      this.#stop?.abort();
+      this.#dismiss?.();
+    });
+  }
+
   async #load() {
     if (document.readyState === "loading") await new Promise((done) => document.addEventListener("DOMContentLoaded", done, { once: true }));
     const src = this.getAttribute("src");
+    this.#openapi = this.getAttribute("openapi");
+    this.#confirm = this.getAttribute("confirm-writes") !== "false";
     this.#base = document.baseURI;
     let spec: any;
     let text: string;
@@ -281,7 +302,14 @@ export class DocDetectiveRun extends Base {
         el("div", { className: "dd-bar" }, yes, no),
       );
       box.setAttribute("aria-labelledby", text.id);
+      // A dialog that left the page with the widget may never fire `close`.
+      this.#dismiss = () => {
+        this.#dismiss = undefined;
+        box.remove();
+        resolve(false);
+      };
       box.addEventListener("close", () => {
+        this.#dismiss = undefined;
         box.remove();
         this.#button.disabled = false;
         const confirmed = box.returnValue === "yes";
@@ -325,6 +353,7 @@ export class DocDetectiveRun extends Base {
   }
 
   async #run(): Promise<SpecReport> {
+    const { signal } = (this.#stop = new AbortController());
     await this.#loaded;
     if (!this.#spec) throw new Error(this.#status?.textContent ?? "Couldn't load the test.");
     // Substitution leaves a variable with no value as written, so the API would get the text `$NAME`.
@@ -336,9 +365,8 @@ export class DocDetectiveRun extends Base {
       throw new Error(message);
     }
     // A relative OpenAPI path resolves against the spec's URL; the `openapi` attribute, against the page's.
-    const openapi = this.getAttribute("openapi");
+    const openapi = this.#openapi;
     const config = openapi ? { integrations: { openApi: [{ name: "openapi", descriptionPath: new URL(openapi, document.baseURI).href }] } } : {};
-    const confirm = this.getAttribute("confirm-writes") !== "false";
     let runner: typeof import("./runner.js");
     let host: Host;
     let writes: Array<{ method: string; url: string }> = [];
@@ -352,7 +380,7 @@ export class DocDetectiveRun extends Base {
       host = runner.createBrowserHost({ env, baseUrl: this.#base });
       // Secret inputs stay as `$NAME`, so the prompt never shows them.
       const shown = Object.fromEntries(Object.entries(inputs).filter(([name]) => !isSecretName(name)));
-      if (confirm) writes = writeSteps(this.#spec, await this.#methodOf(runner, config, host), shown);
+      if (this.#confirm) writes = writeSteps(this.#spec, await this.#methodOf(runner, config, host), shown);
     } catch (err: any) {
       this.#fail(because("Couldn't finish the run", err));
       throw err;
@@ -362,6 +390,10 @@ export class DocDetectiveRun extends Base {
         this.#setStatus("idle", "Run cancelled.");
         throw new Error("Run cancelled.");
       }
+    }
+    if (signal.aborted) {
+      this.#setStatus("idle", "Run stopped.");
+      throw new Error("Run stopped: the page removed the widget.");
     }
     this.#button.disabled = true;
     this.#setStatus("running", "Running…");
@@ -377,7 +409,7 @@ export class DocDetectiveRun extends Base {
       })
     );
     try {
-      const report = await runner.runSpec(this.#spec, { host, config, onEvent: (event) => this.#onEvent(event) });
+      const report = await runner.runSpec(this.#spec, { host, config, signal, onEvent: (event) => this.#onEvent(event) });
       const counts = report.tests.flatMap((t) => t.steps).reduce((acc: Record<string, number>, s) => ({ ...acc, [s.result]: (acc[s.result] ?? 0) + 1 }), {});
       this.#setStatus(report.result, `${report.result}: ${Object.entries(counts).map(([r, n]) => `${n} ${r}`).join(", ")}.`);
       return maskReport(report, this.#runSecrets);

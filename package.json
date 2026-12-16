@@ -30,7 +30,10 @@
         "default": "./dist/index.cjs"
       }
     },
-    "./widget": "./dist/widget/doc-detective-widget.js"
+    "./widget": {
+      "types": "./dist/widget/element.d.ts",
+      "default": "./dist/widget/doc-detective-widget.js"
+    }
   },
   "scripts": {
     "postinstall": "node --disable-warning=DEP0190 scripts/postinstall.js",

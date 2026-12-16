@@ -360,6 +360,19 @@ const cases = {
     Object.assign(process.env, { orderId: "ord-42", item: "widget" });
     replays(out);
   },
+  // The project's `.env` sets a workflow input over its default, as it does for `run`.
+  async arazzoEnvFile() {
+    const { file } = writeArazzo();
+    fs.writeFileSync(file, fs.readFileSync(file, "utf8").replace("default: ord-42", "default: other"));
+    fs.writeFileSync(path.join(dir, ".env"), "orderId=ord-42\n");
+    for (const [flags, status] of [[[], "PASS"], [["--no-env-file"], "FAIL"]]) {
+      const s = inspect("--input", file, "--test", "create-order", "--stdio", "-o", path.join(dir, "env.spec.json"), ...flags);
+      await s.next();
+      const run = await s.ask({ op: "run" });
+      check(run?.result?.ran?.at(-1)?.status === status, `${flags[0] ?? "with the .env file"}: the order's ID step is a ${status}`);
+      check((await s.end()).status === 0, "exit code 0");
+    }
+  },
   // With no `--output`, an Arazzo document saves to the command's own default.
   async arazzoDefaultOutput() {
     const { file, text } = writeArazzo();

@@ -12,7 +12,8 @@
   [`cujs.md`](../content-strategy/cujs.md) (see [§11](#11-open-questions)).
 
 > Roadmap/design doc (per `CLAUDE.md`: *roadmaps and design → `docs/design/`*). Each phase ships
-> with its own ADR and docs change. The ADR is authoritative once it lands.
+> with its own ADR and docs change. The ADR is authoritative once it lands. For the widget, Arazzo, and
+> OpenAPI, sections 3 to 11 record the original design. ADRs 01298 to 01302 describe what was built.
 
 ## 1. Problem
 
@@ -115,7 +116,7 @@ The core stays portable only if something checks it automatically:
 
 | Action | Node (CLI, inspector) | Browser widget | Extension (later) |
 |---|---|---|---|
-| `httpRequest`, `checkLink`, `wait`, `loadVariables`, expressions, routing | ✅ | ✅ (with a transport, see [§6](#6-network-transports)) | ✅ |
+| `httpRequest`, `checkLink`, `wait`, expressions, step routing | ✅ | ✅ (with a transport, see [§6](#6-network-transports)) | ✅ |
 | `httpRequest.path`, OpenAPI from a file | ✅ | Partial: URL or in-memory only | Partial |
 | `runCode` Python | ✅ | Later: Pyodide in a Worker | Later |
 | `runCode` JavaScript | ✅ | Later: Worker or QuickJS-wasm | Later |

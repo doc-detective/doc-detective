@@ -263,6 +263,38 @@ describe("runSpec (portable)", function () {
     assert.equal(host.requests.length, 0);
   });
 
+  it("refuses a test that routes to other tests, and runs one whose handler only stops itself", async function () {
+    const host = fakeHost(() => ok({}));
+    const step = { httpRequest: { url: "https://api.test/a" } };
+    for (const onFail of [[{ stop: "spec" }], [{ continue: true, if: "1 == 2" }, { goToTest: "two" }]])
+      await assert.rejects(runSpec({ tests: [{ testId: "one", onFail, steps: [step] }, { testId: "two", steps: [step] }] }, { host }), {
+        message: "Couldn't run the spec: test `one` has an `onFail` that routes to other tests (`goToTest` or `stop: \"spec\"`), which the fake host can't do.",
+      });
+    assert.equal(host.requests.length, 0);
+    // What an Arazzo `dependsOn` translates to.
+    const report = await runSpec({ tests: [{ testId: "one", onFail: [{ stop: "test" }], steps: [step] }] }, { host });
+    assert.equal(report.result, "PASS");
+  });
+
+  it("ends a wait, and a link check's retry delay, once the signal aborts", async function () {
+    for (const [step, reply] of [[{ wait: 60000 }], [{ checkLink: "https://api.test/busy" }, { status: 429, headers: { "retry-after": "10" }, data: "" }]]) {
+      const controller = new AbortController();
+      const host = fakeHost(() => reply);
+      const started = Date.now();
+      setTimeout(() => controller.abort(), 50);
+      const report = await runSpec({ tests: [{ steps: [step, { httpRequest: "https://api.test/next" }] }] }, { host, signal: controller.signal });
+      assert.ok(Date.now() - started < 5000);
+      assert.deepEqual(report.tests[0].steps.map((s) => [s.result, s.resultDescription]), Array(2).fill(["SKIPPED", "Skipped: the run was stopped."]));
+      assert.ok(host.requests.length <= 1);
+    }
+  });
+
+  it("gives a page's author advice they can follow for a path with no origin", async function () {
+    const host = { ...fakeHost(() => ok({})), name: "browser" };
+    const report = await runSpec({ tests: [{ steps: [{ httpRequest: "/api/orders" }] }] }, { host });
+    assert.equal(report.tests[0].steps[0].resultDescription, "Couldn't send the request: `/api/orders` is a path, and the widget has no `origin` to join it to. Use an absolute URL.");
+  });
+
   it("doesn't start a retry once the signal aborts during the retry delay", async function () {
     const real = globalThis.setTimeout;
     const spec = { tests: [{ steps: [{ httpRequest: { url: "https://api.test/a", statusCodes: [204] }, onFail: [{ retry: { limit: 3, delay: 45_000 } }] }] }] };
