@@ -102,7 +102,8 @@ describe("check-uncited-changes", function () {
       encoding: "utf8",
     }).trim();
   const write = (page, text) => fs.writeFileSync(path.join(dir, page), text);
-  const test = (id) => `<!-- test {"testId":"${id}"} -->\n\nRun it.\n\n<!-- test end -->\n`;
+  const step = '<!-- step {"runShell":"echo ok"} -->';
+  const test = (id) => `<!-- test {"testId":"${id}"} -->\n\nRun it.\n\n${step}\n\n<!-- test end -->\n`;
 
   beforeEach(function () {
     dir = fs.mkdtempSync(path.join(os.tmpdir(), "dd-uncited-gate-"));
@@ -145,18 +146,25 @@ describe("check-uncited-changes", function () {
     assert.equal(gate([entry("new.mdx")]).status, 1);
   });
 
-  for (const [syntax, opener] of [
-    ["HTML comment", '<!-- test {"testId":"two"} -->'],
-    ["MDX comment", '{/* test {"testId":"two"} */}'],
-    ["link definition", '[comment]: # (test {"testId":"two"})'],
+  for (const [syntax, statement] of [
+    ["HTML comment", (text) => `<!-- ${text} -->`],
+    ["MDX comment", (text) => `{/* ${text} */}`],
+    ["link definition", (text) => `[comment]: # (${text})`],
+    ["link definition with <>", (text) => `[comment]: <> (${text})`],
   ]) {
     it(`fails when an existing uncited page gains a test (${syntax})`, function () {
-      fs.appendFileSync(path.join(dir, "old.mdx"), `\n${opener}\n`);
+      const added = ['test {"testId":"two"}', 'step {"runShell":"echo ok"}', "test end"].map(statement).join("\n\n");
+      fs.appendFileSync(path.join(dir, "old.mdx"), `\n${added}\n`);
       const out = gate([entry("old.mdx")]);
       assert.equal(out.status, 1);
       assert.match(out.stderr, /old\.mdx/);
     });
   }
+
+  it("fails when an existing uncited page gains a step outside any test", function () {
+    fs.appendFileSync(path.join(dir, "old.mdx"), `\n${step}\n`);
+    assert.equal(gate([entry("old.mdx")]).status, 1);
+  });
 
   it("only warns when an existing uncited page is edited without adding a test", function () {
     write("old.mdx", `# Old, with a typo fixed\n\n${test("renamed")}`);
@@ -182,7 +190,7 @@ describe("check-uncited-changes", function () {
   it("fails when a moved page gains a test", function () {
     const moved = path.join(dir, "elsewhere.mdx");
     fs.renameSync(path.join(dir, "moved.mdx"), moved);
-    fs.appendFileSync(moved, '\n<!-- test {"testId":"two"} -->\n');
+    fs.appendFileSync(moved, `\n${test("two")}`);
     assert.equal(gate([entry("elsewhere.mdx")]).status, 1);
   });
 
