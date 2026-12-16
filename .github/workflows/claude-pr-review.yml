@@ -87,7 +87,7 @@ jobs:
                The body opens with the count ("1 Security finding", or "No security findings").
             Never approve or request changes; findings gate the merge as unresolved threads.
           claude_args: |
-            --model claude-opus-5-5
+            --model ${{ steps.ctx.outputs.model }}
             --max-turns 60
             --allowedTools "Bash(git diff:*),Bash(git log:*),Bash(git blame:*),Read,Glob,Grep,mcp__github__get_pull_request,mcp__github__get_pull_request_diff,mcp__github__get_pull_request_review_comments,mcp__github_inline_comment__create_inline_comment,mcp__github__create_and_submit_pull_request_review"
 

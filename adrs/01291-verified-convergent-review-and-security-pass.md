@@ -121,3 +121,20 @@ After this merged, 11 review runs on PR #1240 passed without posting a review. T
 * **Dismissed approvals count.** `main` dismisses approvals on each push (ADR 01292), so leaving
   them out hid rounds from the cap and moved the last reviewed commit back.
 * **Foreground subagents.** One run ended while its finders were still working in the background.
+
+## Amendment: Opus for sensitive paths, Sonnet for the rest (2026-12-15)
+
+The changed paths now pick the model for the security pass and the nightly review too. Before, both
+always used Opus 5.5.
+
+* **Models.** Sensitive paths get Opus 5.5 and a deep review. Everything else gets Sonnet 5.5, which
+  replaces Sonnet 4.6. One sensitive file makes the whole PR sensitive.
+* **Sensitive paths.** The list is `DEEP` in
+  [scripts/review-context.cjs](../scripts/review-context.cjs). It now covers every path that needs a
+  code owner, and a test keeps it that way. It also covers code where a bug reaches every run or leaks
+  user data:
+  * `src/core/`, `src/runtime/`, `src/recorder/`, and all of `src/common/src/`;
+  * `src/utils.ts` and `src/debug/redact.ts`;
+  * the install and publish scripts.
+* Good: the stronger model goes where a missed bug costs most.
+* Bad: the security pass uses the weaker model on a PR that touches no sensitive path.
