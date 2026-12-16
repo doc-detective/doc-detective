@@ -74,7 +74,7 @@ jobs:
           npm run docs:coverage-docs-as-tests -- --check
 
       - name: Run Doc Detective on the docs
-        uses: doc-detective/github-action@48a27a39e02c367bd9a7839268397ba5d91b4864 # v2.7.0
+        uses: doc-detective/github-action@36739d21bc7f37f502218ddc74a24c4f99cbd45d # v2.6.0
         with:
           version: "" # bare npx doc-detective -> the linked local build above
           config: docs/.doc-detective.json
@@ -129,7 +129,7 @@ jobs:
       # can't boot here: turn off the lazy SDK install so the Android test
       # skips on this runner instead of downloading the SDK and timing out.
       - name: Run Doc Detective on the docs
-        uses: doc-detective/github-action@48a27a39e02c367bd9a7839268397ba5d91b4864 # v2.7.0
+        uses: doc-detective/github-action@36739d21bc7f37f502218ddc74a24c4f99cbd45d # v2.6.0
         env:
           DOC_DETECTIVE_NO_ANDROID_AUTOINSTALL: '1'
         with:
