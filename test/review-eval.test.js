@@ -207,6 +207,8 @@ describe("review-eval", function () {
 
     it("files nightly findings as issues, and can't touch code", function () {
       const n = wf("nightly-review.yml");
+      // The live review's context looks up a commit's `review` check by name.
+      assert.ok(!n.jobs.review);
       assert.ok(n.on.schedule && n.on.workflow_dispatch !== undefined);
       assert.equal(n.permissions.issues, "write");
       assert.equal(n.permissions.contents, "read");

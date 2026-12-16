@@ -109,7 +109,8 @@ for three finders and a verifier. The prompt asked for them, but nothing checked
   effort needs 3 finders and deep needs 4. A review that reports a finding also needs its verifiers: 1
   for standard, 3 for deep. Light needs none.
 * **A live review that falls short fails, and loses its approval.** The `all-checks` gate ignores the
-  review job. Failing the job alone would still let the approval merge the PR.
+  review job. Failing the job alone would still let the approval merge the PR. The approval exists
+  until the dismissal runs, and stays if GitHub refuses the dismissal.
 * **A rejected review doesn't cover its commit.** The next review starts from the last commit whose
   review job passed. Otherwise a re-run would see an empty diff, and could approve it.
 * **An eval case that falls short isn't scored.** It shows as "skipped its subagents", and its job

@@ -215,7 +215,7 @@ describe("review-context", function () {
   });
 
   describe("missingAgents", function () {
-    const use = (name, parent = null) => ({ type: "assistant", parent_tool_use_id: parent, message: { content: [{ type: "text", text: "x" }, { type: "tool_use", name }] } });
+    const use = (name) => ({ type: "assistant", parent_tool_use_id: null, message: { content: [{ type: "text", text: "x" }, { type: "tool_use", name }] } });
     const launch = (id, result) => {
       const call = use(id % 2 ? "Task" : "Agent");
       call.message.content[1].id = `t${id}`;
@@ -250,7 +250,8 @@ describe("review-context", function () {
     });
 
     it("counts only the reviewer's own calls, and treats an unknown effort as standard", function () {
-      assert.equal(missingAgents([use("Agent", "toolu_1"), { type: "result" }], "standard"), 3);
+      const nested = agents(3).map((m) => ({ ...m, parent_tool_use_id: "toolu_1" }));
+      assert.equal(missingAgents([...nested, { type: "result" }], "standard"), 3);
       assert.equal(missingAgents([], ""), 3);
     });
 
