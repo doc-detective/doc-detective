@@ -88,6 +88,27 @@ describe("review-eval", function () {
     assert.match(clean, /1 false positive/);
   });
 
+  it("doesn't score a review that skipped its subagents, but keeps its findings", function () {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "review-eval-"));
+    try {
+      const [casesFile, findingsFile] = ["cases.json", "findings.json"].map((f) => path.join(dir, f));
+      const findings = [{ path: "src/core/x.ts", line: 11 }];
+      fs.writeFileSync(casesFile, JSON.stringify([bugCase]));
+      fs.writeFileSync(findingsFile, JSON.stringify(findings));
+      const script = path.join(repoRoot, "scripts", "review-eval.cjs");
+      const score = (agents) => JSON.parse(execFileSync(process.execPath, [script, "score", casesFile, "a", findingsFile, "m", agents], { encoding: "utf8" }));
+      assert.equal(score("success").hit, true);
+      for (const outcome of ["skipped", "cancelled", ""]) {
+        assert.deepEqual(score(outcome), { id: "a", ran: false, hit: null, falsePositives: 0, model: "m", findings }, outcome);
+      }
+      const r = score("failure");
+      assert.deepEqual(r, { id: "a", ran: false, hit: null, falsePositives: 0, model: "m", findings, skippedAgents: true });
+      assert.match(report([r]), /\| a \| skipped its subagents \| - \|/);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   it("aggregates recall over bug cases and false positives over all", function () {
     const a = aggregate([
       { id: "a", ran: true, hit: true, falsePositives: 0 },
@@ -174,8 +195,20 @@ describe("review-eval", function () {
       assert.ok(at(/^Score$/) > at(/^Review$/));
     });
 
+    it("checks that the eval's reviewer launched its subagents before scoring it", function () {
+      const steps = wf("review-eval.yml").jobs.eval.steps;
+      const check = steps.findIndex((s) => s.id === "agents");
+      const score = steps.findIndex((s) => s.name === "Score");
+      assert.ok(check > steps.findIndex((s) => s.id === "claude") && score > check);
+      assert.match(steps[check].run, /review-context\.cjs" agents "\$LOG" standard "\$EVAL\/findings\.json"/);
+      assert.equal(steps[score].env.AGENTS, "${{ steps.agents.outcome }}");
+      assert.match(steps[score].run, /"\$MODEL" "\$AGENTS"/);
+    });
+
     it("files nightly findings as issues, and can't touch code", function () {
       const n = wf("nightly-review.yml");
+      // The live review's context looks up a commit's `review` check by name.
+      assert.ok(!n.jobs.review);
       assert.ok(n.on.schedule && n.on.workflow_dispatch !== undefined);
       assert.equal(n.permissions.issues, "write");
       assert.equal(n.permissions.contents, "read");
