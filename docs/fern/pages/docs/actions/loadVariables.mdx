@@ -12,6 +12,8 @@ The `loadVariables` action loads environment variables from a specified `.env` f
 
 Logs and reports show every value a `.env` file loads as `***NAME***`, even if no step uses it. To show a value that isn't secret, list its name in `publicVariables`. See [Keep secrets out of logs, reports, and captures](/docs/ci/secrets).
 
+A value can use another variable, such as `REPORT_URL=$BASE_URL/report`. When a step uses `$REPORT_URL`, Doc Detective also replaces the `$BASE_URL` inside it. A value can't refer back to its own variable, directly or through other variables. For example, `PATH=$PATH:./bin` refers back to `PATH`. A step that uses such a value fails, and its [`onFail` routing](/reference/schemas/step-routing) runs.
+
 ## Example
 
 Assuming a file named `secrets.env` exists in the same directory as the test file or at the specified path:
