@@ -53,9 +53,43 @@ describe("test-docs workflow", function () {
     });
   }
 
-  it("lets the Windows gate pass a selected run that has no Windows tests", function () {
-    const gate = workflow.jobs["test-docs-windows"].steps.find((s) => s.name === "Require every Windows test to run");
-    assert.match(gate.run, /\.affected/);
+  describe("the Windows gate", function () {
+    let dir;
+    beforeEach(function () {
+      dir = fs.mkdtempSync(path.join(os.tmpdir(), "dd-windows-gate-"));
+    });
+    afterEach(function () {
+      fs.rmSync(dir, { recursive: true, force: true });
+    });
+    function windowsGate(results) {
+      const step = workflow.jobs["test-docs-windows"].steps.find((s) => s.name === "Require every Windows test to run");
+      fs.writeFileSync(path.join(dir, "doc-detective-output.json"), JSON.stringify(results));
+      return spawnSync(process.execPath, ["-e", step.run], { encoding: "utf8", env: { ...process.env, RUNNER_TEMP: dir } }).status;
+    }
+    const spec = (platform, result) => ({ specId: "s", tests: [{ testId: "t", contexts: [{ platform, result }] }] });
+    const selected = { all: null, specs: 0, runSpecs: 54 };
+
+    it("passes a selected run that has no specs or no Windows tests", function () {
+      assert.equal(windowsGate({ specs: [], affected: selected }), 0);
+      assert.equal(windowsGate({ specs: [spec("linux", "SKIPPED")], affected: selected }), 0);
+    });
+
+    it("fails with no specs or no Windows tests when every spec ran", function () {
+      for (const affected of [undefined, { ...selected, all: "config" }, { ...selected, all: "no-base" }]) {
+        assert.equal(windowsGate({ specs: [], affected }), 1);
+        assert.equal(windowsGate({ specs: [spec("linux", "PASS")], affected }), 1);
+      }
+    });
+
+    it("fails a selected run that found no specs to select from", function () {
+      assert.equal(windowsGate({ specs: [], affected: { ...selected, runSpecs: 0 } }), 1);
+    });
+
+    it("fails on a skipped Windows test, selected run or not", function () {
+      assert.equal(windowsGate({ specs: [spec("windows", "SKIPPED")] }), 1);
+      assert.equal(windowsGate({ specs: [spec("windows", "SKIPPED")], affected: selected }), 1);
+      assert.equal(windowsGate({ specs: [spec("windows", "PASS")] }), 0);
+    });
   });
 });
 
@@ -134,6 +168,34 @@ describe("check-uncited-changes", function () {
   it("doesn't count a test shown in a code sample", function () {
     fs.appendFileSync(path.join(dir, "old.mdx"), `\n  \`\`\`markdown\n  ${test("sample")}  \`\`\`\n`);
     assert.equal(gate([entry("old.mdx")]).status, 0);
+  });
+
+  it("doesn't count ignore markers or inline code as tests", function () {
+    fs.appendFileSync(
+      path.join(dir, "old.mdx"),
+      "\n<!-- test ignore start -->\n\nSkip.\n\n<!-- test ignore end -->\n\nWrite `<!-- test {} -->` first.\n"
+    );
+    const out = gate([entry("old.mdx")]);
+    assert.equal(out.status, 0, out.stderr);
+  });
+
+  it("fails when a moved page gains a test", function () {
+    const moved = path.join(dir, "elsewhere.mdx");
+    fs.renameSync(path.join(dir, "moved.mdx"), moved);
+    fs.appendFileSync(moved, '\n<!-- test {"testId":"two"} -->\n');
+    assert.equal(gate([entry("elsewhere.mdx")]).status, 1);
+  });
+
+  it("counts the tests in a spec file", function () {
+    const tests = (n) => JSON.stringify({ tests: Array.from({ length: n }, (_, i) => ({ testId: `t${i}`, steps: [{ runShell: "echo" }] })) }, null, 2);
+    write("old.spec.json", tests(3));
+    git("add", ".");
+    git("commit", "-qm", "spec");
+    base = git("rev-parse", "HEAD");
+    write("old.spec.json", `${tests(3)}\n`);
+    assert.equal(gate([entry("old.spec.json")]).status, 0);
+    write("old.spec.json", tests(4));
+    assert.equal(gate([entry("old.spec.json")]).status, 1);
   });
 
   it("doesn't count a moved page as new", function () {

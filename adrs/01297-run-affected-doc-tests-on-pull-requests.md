@@ -38,11 +38,11 @@ Chosen: **option A**.
   full history, so git can find the merge base.
 * **Citation check.** `scripts/check-uncited-changes.cjs` reads the run's results. It fails when a
   page in `affected.uncited` is new, or has more test statements than at the merge base. Test
-  statements in fenced code samples don't count, and a moved page isn't new. Other uncited pages get
+  statements in code samples don't count. A moved page is compared with its old path. Other uncited pages get
   one warning. When the run couldn't read the base or the citations, every spec ran, so the check
   warns and passes.
 * **Windows check.** "Require every Windows test to run" accepts a selected run that includes no
-  Windows test. A skipped Windows test still fails.
+  Windows test. A skipped Windows test still fails, and so does a run of every spec that finds none.
 * **Nightly and manual runs** don't set `changed`, so they run every spec.
 
 ### Consequences

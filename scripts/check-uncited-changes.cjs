@@ -26,22 +26,37 @@ if (!affected.mergeBase || !affected.uncited) {
 }
 
 const git = (...args) => execFileSync("git", args, { encoding: "utf8", maxBuffer: 1 << 28, stdio: ["ignore", "pipe", "ignore"] });
-// ponytail: counts test statements outside fenced code, so a PR that swaps one
+// ponytail: counts test statements outside code samples, so a PR that swaps one
 // test for another on an uncited page passes. Compare test IDs if that matters.
-const countTests = (text) =>
-  (text.replace(/^([ \t]*)(`{3,}|~{3,})[^\n]*\n[\s\S]*?^[ \t]*\2[^\n]*$/gm, "").match(/(?:<!--|\{\/\*|\/\/ *\()\s*test(?!\s+end)\b|^\[comment\]:\s*#\s*\(\s*test(?!\s+end)\b/gm) ?? []).length;
-// `-M` keeps a moved page out of this list.
-const added = new Set(git("diff", "--name-only", "-z", "-M", "--diff-filter=A", affected.mergeBase).split("\0"));
-function testsAtBase(page) {
-  try {
-    return countTests(git("show", `${affected.mergeBase}:${page}`));
-  } catch {
-    return Infinity; // Moved: its tests aren't new.
+const TEST = /(?:<!--|\{\/\*|\/\/ *\()\s*test(?!\s+(?:end|ignore)\b)\b|^\[comment\]:\s*#\s*\(\s*test(?!\s+(?:end|ignore)\b)\b/gm;
+const FENCE = /^([ \t]*)(`{3,}|~{3,})[^\n]*\n[\s\S]*?^[ \t]*\2[^\n]*$/gm;
+const INLINE_CODE = /(`+)[^`\n]+\1/g;
+function countTests(page, text) {
+  if (page.endsWith(".json")) return JSON.parse(text).tests?.length ?? 0;
+  return (text.replace(FENCE, "").replace(INLINE_CODE, "").match(TEST) ?? []).length;
+}
+
+// What each new path was called at the merge base: null for an added file, and
+// the old path for a moved one.
+const before = new Map();
+const changes = git("diff", "--name-status", "-z", "-M", "--diff-filter=AR", affected.mergeBase).split("\0");
+for (let i = 0; i + 1 < changes.length; ) {
+  if (changes[i].startsWith("R")) {
+    before.set(changes[i + 2], changes[i + 1]);
+    i += 3;
+  } else {
+    before.set(changes[i + 1], null);
+    i += 2;
   }
+}
+function gainedTest(page) {
+  const old = before.has(page) ? before.get(page) : page;
+  if (old === null) return true;
+  return countTests(page, fs.readFileSync(page, "utf8")) > countTests(old, git("show", `${affected.mergeBase}:${old}`));
 }
 
 const pages = [...new Set(affected.uncited.map((u) => u.page))].sort();
-const gained = pages.filter((page) => added.has(page) || countTests(fs.readFileSync(page, "utf8")) > testsAtBase(page));
+const gained = pages.filter(gainedTest);
 const existing = pages.length - gained.length;
 
 if (existing > 0) {

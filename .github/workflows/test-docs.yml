@@ -162,7 +162,9 @@ jobs:
           }
           const results = JSON.parse(fs.readFileSync(file, "utf8"));
           const specs = results.specs || [];
-          const selected = Boolean(results.affected);
+          const affected = results.affected;
+          // `all` says why every spec ran anyway, so then nothing was selected.
+          const selected = Boolean(affected && !affected.all && affected.runSpecs > 0);
           if (specs.length === 0 && !selected) {
             console.error("No specs ran. Check the input path.");
             process.exit(1);
