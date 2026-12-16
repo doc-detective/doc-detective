@@ -38,18 +38,21 @@ async function countTests(page, text) {
 
 // What each new path was called at the merge base: null for an added file, and
 // the old path for a moved one.
-const before = new Map();
-const changes = git("diff", "--name-status", "-z", "-M", "--diff-filter=AR", affected.mergeBase).split("\0");
-for (let i = 0; i + 1 < changes.length; ) {
-  if (changes[i].startsWith("R")) {
-    before.set(changes[i + 2], changes[i + 1]);
-    i += 3;
-  } else {
-    before.set(changes[i + 1], null);
-    i += 2;
+function previousPaths() {
+  const before = new Map();
+  const changes = git("diff", "--name-status", "-z", "-M", "--diff-filter=AR", affected.mergeBase).split("\0");
+  for (let i = 0; i + 1 < changes.length; ) {
+    if (changes[i].startsWith("R")) {
+      before.set(changes[i + 2], changes[i + 1]);
+      i += 3;
+    } else {
+      before.set(changes[i + 1], null);
+      i += 2;
+    }
   }
+  return before;
 }
-async function gainedTest(page) {
+async function gainedTest(page, before) {
   const old = before.has(page) ? before.get(page) : page;
   if (old === null) return true;
   return (await countTests(page, fs.readFileSync(page, "utf8"))) > (await countTests(old, git("show", `${affected.mergeBase}:${old}`)));
@@ -57,8 +60,9 @@ async function gainedTest(page) {
 
 async function main() {
   const pages = [...new Set(affected.uncited.map((u) => u.page))].sort();
+  const before = previousPaths();
   const gained = [];
-  for (const page of pages) if (await gainedTest(page)) gained.push(page);
+  for (const page of pages) if (await gainedTest(page, before)) gained.push(page);
   const existing = pages.length - gained.length;
 
   if (existing > 0) {
@@ -72,4 +76,7 @@ async function main() {
   }
   console.log("Every page that gained a test has a citation.");
 }
-main();
+main().catch((err) => {
+  console.error(`Couldn't check that new tests have citations, because ${String(err?.message ?? err).trim().replace(/\.$/, "")}.`);
+  process.exit(1);
+});

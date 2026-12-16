@@ -181,7 +181,7 @@ describe("check-uncited-changes", function () {
   it("doesn't count ignore markers or inline code as tests", function () {
     fs.appendFileSync(
       path.join(dir, "old.mdx"),
-      "\n<!-- test ignore start -->\n\nSkip.\n\n<!-- test ignore end -->\n\nWrite `<!-- test {} -->` first.\n"
+      `\n<!-- test ignore start -->\n\n${step}\n\n<!-- test ignore end -->\n\nWrite \`<!-- test {} -->${step}<!-- test end -->\` first.\n`
     );
     const out = gate([entry("old.mdx")]);
     assert.equal(out.status, 0, out.stderr);
@@ -219,6 +219,13 @@ describe("check-uncited-changes", function () {
       assert.equal(out.status, 0, out.stderr);
       assert.match(out.stdout, /::warning::/);
     }
+  });
+
+  it("says why when git can't read the merge base", function () {
+    const out = gate([entry("old.mdx")], { mergeBase: "0123456789012345678901234567890123456789" });
+    assert.equal(out.status, 1);
+    assert.match(out.stderr, /^Couldn't check that new tests have citations, because /);
+    assert.doesNotMatch(out.stderr, /\n\s+at /);
   });
 
   it("fails when the results file is missing", function () {
