@@ -5,6 +5,12 @@ description: Click through a procedure in Chrome, a Windows or macOS app, or an 
 
 Instead of writing each step by hand, you can click through a procedure in Chrome and let Doc Detective write the test. Record from the command line with `doc-detective inspect`, or from the browser with the Doc Detective Recorder extension. Both produce the same steps for the same clicks and typing. The command line also records apps on Windows and macOS, on Android emulators, and on iOS simulators.
 
+<Info>
+
+**Preview**: `doc-detective inspect` is in preview. Its flags, output, Recorder window, and `--stdio` protocol can change in any minor release. The tests it saves are ordinary Doc Detective specs, so they keep working.
+
+</Info>
+
 For steps that clicks and typing don't make, such as checks and screenshots, pick an element in the Recorder window. To change a test you already have, [open it](#open-run-and-extend-a-test) with `--input`, run it to the point you want, and record from there. An AI agent can build a test the same way with `inspect --stdio`, with no window.
 
 ## Record from the command line

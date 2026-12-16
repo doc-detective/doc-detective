@@ -142,7 +142,8 @@ export function buildInspectCommand(): Command {
   return addGlobalOptions(new Command("inspect"))
     .argument("[url]", "Page to start recording on: an http(s) or file:// URL.")
     .description(
-      "Open a test or build one, run it or step through it, and record new steps from clicks and typing on a web page or in an app."
+      // In preview (ADR 01302): a breaking change here is a `feat:`, not a major release.
+      "(Preview) Open a test or build one, run it or step through it, and record new steps from clicks and typing on a web page or in an app. Its flags, output, and `--stdio` protocol can change in any minor release."
     )
     .option(
       "--app <app>",

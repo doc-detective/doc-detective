@@ -237,7 +237,8 @@ These rules govern plans and every interface a plan defines. They're adapted fro
    - Warning: once per run on stderr, ``Warning: `<old>` is deprecated. Rename it to `<new>`.``
    - Setting both is a usage error (exit 2): ``<path>: set `<new>` or `<old>`, not both.``
 
-   This rule departs from manni's no-alias rule on purpose. It's a maintainer decision.
+   This rule departs from manni's no-alias rule on purpose. It's a maintainer decision. Preview surfaces
+   ([ADR 01302](adrs/01302-ship-the-widget-and-inspector-as-previews.md)) are exempt.
 6. **Subagents.** The main session keeps the decisions, the review, and the final report. Anything
    that produces long output or many file reads goes to a subagent that reports a conclusion, not a
    transcript:
@@ -390,6 +391,11 @@ Versions and releases are fully automated by **semantic-release** based on commi
 | `chore:`, `docs:`, `ci:`, `style:`, `test:`, `refactor:`, `build:`, `perf:` | no release |
 
 Pick the commit type deliberately. It is the **only** signal that decides whether a release is cut, and how.
+
+**Previews don't cut majors.** The `<doc-detective-run>` widget and `doc-detective inspect` are in preview
+([ADR 01302](adrs/01302-ship-the-widget-and-inspector-as-previews.md)). Commit a breaking change to only those
+surfaces as `feat:`, with no `!` and no `BREAKING CHANGE:` footer. Say what changed in the body, the ADR, and the
+docs changelog. Specs they save or embed aren't in preview.
 
 ## Release channels
 

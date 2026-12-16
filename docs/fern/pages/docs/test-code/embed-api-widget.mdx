@@ -6,6 +6,12 @@ description: Add the doc-detective-run widget to a docs page so readers can run 
 
 Your docs walk a reader through a sequence of API calls. With the `<doc-detective-run>` widget, the reader runs that sequence on the page, in their own browser. They fill in their values, select **Run**, and see each step pass or fail. The widget runs the same Doc Detective spec you test in CI, with the same assertions and chained values.
 
+<Info>
+
+**Preview**: The widget is in preview. Its attributes, events, styling, and files can change in any minor release, so pin an exact version. The specs you embed are ordinary Doc Detective specs, and aren't part of the preview.
+
+</Info>
+
 The widget calls your API straight from the reader's browser, so your API must allow requests from your docs site. Set that up first with [Make your API widget-ready](/docs/test-docs/widget-ready-api).
 
 ## Before you begin
@@ -28,7 +34,7 @@ Add the widget script to the page, or to your site's shared layout. It ships in 
 ></script>
 ```
 
-To host it yourself, copy the whole `dist/widget/` folder to your site and point `src` at your copy. Keep the files together. The first time a reader runs a procedure, the script loads the rest of the runner from the same folder. Pages where nobody selects **Run** stay light. In production, pin a version instead of `@latest`.
+To host it yourself, copy the whole `dist/widget/` folder to your site and point `src` at your copy. Keep the files together. The first time a reader runs a procedure, the script loads the rest of the runner from the same folder. Pages where nobody selects **Run** stay light. In production, replace `@latest` with an exact version. The widget is in preview, so a range such as `@5` can pick up a breaking change.
 
 If your site uses a bundler, install `doc-detective` and import the widget from your own script instead:
 

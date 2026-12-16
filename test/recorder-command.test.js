@@ -89,6 +89,12 @@ describe("inspect command", function () {
     assert.deepEqual(JSON.parse(d.state.out), { output, steps: 2, added: 2, variables: [] });
   });
 
+  it("is marked as a preview in its help (ADR 01302)", function () {
+    const text = buildInspectCommand().description();
+    assert.match(text, /^\(Preview\) /);
+    assert.match(text, /can change in any minor release/);
+  });
+
   describe("password variables (ADR 01272)", function () {
     const PW = [
       { type: "navigate", url: "http://a/" },
