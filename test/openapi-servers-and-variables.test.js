@@ -1,0 +1,326 @@
+// ADR 01304: the CLI (runTests) and runSpec with the browser host, on one spec
+// against one local server. Each case compares the requests the server got, the
+// results, and the descriptions, and then what they should be, since both hosts
+// could be wrong the same way.
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import http from "node:http";
+import os from "node:os";
+import path from "node:path";
+import { runTests } from "../dist/core/index.js";
+import { runSpec, prepareStep, replaceEnvs } from "../dist/core/portable/index.js";
+import { runStepLoop } from "../dist/core/portable/loop.js";
+import { createBrowserHost } from "../dist/widget/browserHost.js";
+
+const ok = { 200: { description: "ok" } };
+const describeApi = (servers) => ({
+  openapi: "3.0.3",
+  info: { title: "t", version: "1" },
+  servers,
+  paths: {
+    "/users": { get: { operationId: "list", responses: ok } },
+    "/users/{id}": { get: { operationId: "one", parameters: [{ name: "id", in: "path", required: true, example: "7" }], responses: ok } },
+  },
+});
+
+describe("OpenAPI servers and variables, in the CLI and runSpec (ADR 01304)", function () {
+  this.timeout(60000);
+  let server, base, dir;
+  let hits = [];
+  let next = 0;
+  const descriptions = {};
+  const bodies = {};
+  before(async () => {
+    server = http.createServer((req, res) => {
+      const url = new URL(req.url, "http://x");
+      let text = "";
+      req.on("data", (chunk) => (text += chunk));
+      req.on("end", () => {
+        const send = (status, body, headers = {}) => {
+          res.writeHead(status, { "content-type": "application/json", ...headers });
+          res.end(JSON.stringify(body));
+        };
+        const api = descriptions[url.pathname.replace(/^\/docs\//, "")];
+        if (api) return send(200, api);
+        if (url.pathname === "/moved.json") return send(302, {}, { location: "/docs/relative.json" });
+        // A GET's body isn't part of the comparison: axios sends `{}`, and fetch can't send one.
+        hits.push(req.url + (req.method === "POST" ? ` ${text}` : "") + (req.headers["x-note"] === undefined ? "" : ` [${req.headers["x-note"]}]`));
+        if (url.pathname === "/next") return send(200, { n: ++next });
+        if (bodies[url.pathname]) return send(200, bodies[url.pathname]);
+        send(200, req.method === "POST" ? JSON.parse(text) : {});
+      });
+    });
+    await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+    const { port } = server.address();
+    base = `http://127.0.0.1:${port}`;
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), "dd-openapi-servers-"));
+    Object.assign(descriptions, {
+      "variables.json": describeApi([{ url: "http://{host}:{port}/{version}", variables: { host: { default: "127.0.0.1" }, port: { default: port }, version: { default: "v1", enum: ["v1", "v2"] } } }]),
+      "relative.json": describeApi([{ url: "/v2" }]),
+      "dots.json": describeApi([{ url: "../v3" }]),
+      "both.json": describeApi([{ url: "/{version}", variables: { version: { default: "v4" } } }]),
+      "env.json": describeApi([{ url: "$DD_API_URL/v5" }]),
+      "clash.json": describeApi([{ url: `${base}/{id}`, variables: { id: { default: "tenant" } } }]),
+      "bare.json": describeApi([{ url: `127.0.0.1:${port}/v6` }]),
+    });
+    for (const [name, api] of Object.entries(descriptions)) fs.writeFileSync(path.join(dir, name), JSON.stringify(api));
+  });
+  after(() => {
+    server.closeAllConnections();
+    server.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+
+  const shape = (steps) => steps.map((s) => [s.result, s.resultDescription]);
+  let files = 0;
+  async function cli(spec, { env = {}, name = "spec.json", ...config } = {}) {
+    const file = path.join(dir, `case-${++files}.${name}`);
+    fs.writeFileSync(file, JSON.stringify(spec));
+    const saved = Object.fromEntries(Object.keys(env).map((key) => [key, process.env[key]]));
+    Object.assign(process.env, env);
+    hits = [];
+    next = 0;
+    try {
+      const report = await runTests({ input: file, logLevel: "silent", autoScreenshot: false, autoRecord: false, ...config });
+      return { steps: shape(report.specs[0].tests.flatMap((t) => t.contexts[0].steps)), hits };
+    } finally {
+      for (const [key, value] of Object.entries(saved)) {
+        if (value === undefined) delete process.env[key];
+        else process.env[key] = value;
+      }
+    }
+  }
+  async function portable(spec, { env = {} } = {}) {
+    hits = [];
+    next = 0;
+    const report = await runSpec(structuredClone(spec), { host: createBrowserHost({ baseUrl: `${base}/docs/`, env: { ...env } }) });
+    return { steps: shape(report.tests.flatMap((t) => t.steps)), hits };
+  }
+  async function both(spec, options) {
+    const [fromCli, fromRunSpec] = [await cli(spec, options), await portable(spec, options)];
+    assert.deepEqual(fromRunSpec, fromCli);
+    return fromCli;
+  }
+  const step = (httpRequest) => ({ tests: [{ steps: [{ httpRequest }] }] });
+  const list = (descriptionPath, openApi = {}) => step({ openApi: { descriptionPath, operationId: "list", ...openApi } });
+  const remote = (name) => `${base}/docs/${name}`;
+
+  describe("server variables and relative servers", function () {
+    for (const [name, expected] of [
+      ["variables.json", "/v1/users"],
+      ["relative.json", "/v2/users"],
+      ["dots.json", "/v3/users"],
+      ["both.json", "/v4/users"],
+      ["env.json", "/v5/users"],
+    ]) {
+      it(`sends ${expected} for ${name} at a URL, in both`, async function () {
+        const { steps, hits } = await both(list(remote(name)), { env: { DD_API_URL: base } });
+        assert.deepEqual(hits, [expected]);
+        assert.equal(steps[0][0], "PASS");
+      });
+    }
+
+    it("resolves a relative server against where a redirect ended, in both", async function () {
+      descriptions["relative.json"].servers[0].url = "./v2";
+      try {
+        assert.deepEqual((await both(list(`${base}/moved.json`))).hits, ["/docs/v2/users"]);
+      } finally {
+        descriptions["relative.json"].servers[0].url = "/v2";
+      }
+    });
+
+    it("lets the step's or the integration's `server` win, in both", async function () {
+      assert.deepEqual((await both(list(remote("relative.json"), { server: `${base}/mine` }))).hits, ["/mine/users"]);
+      const integration = { ...step({ openApi: { name: "api", operationId: "list" } }), openApi: [{ name: "api", descriptionPath: remote("variables.json"), server: `${base}/theirs` }] };
+      assert.deepEqual((await both(integration)).hits, ["/theirs/users"]);
+    });
+
+    it("fills a path parameter that shares a server variable's name, in both", async function () {
+      const { hits } = await both(list(remote("clash.json"), { operationId: "one", useExample: "request" }));
+      assert.deepEqual(hits, ["/tenant/users/7"]);
+    });
+
+    it("builds an Arazzo step's URL from the same servers, in both", async function () {
+      const doc = (name) => ({
+        arazzo: "1.0.1",
+        info: { title: "t", version: "1" },
+        sourceDescriptions: [{ name: "api", type: "openapi", url: remote(name) }],
+        workflows: [{ workflowId: "w", steps: [{ stepId: "s", operationId: "one", parameters: [{ name: "id", in: "path", value: "9" }], successCriteria: [{ condition: "$statusCode == 200" }] }] }],
+      });
+      for (const [name, expected] of [["variables.json", "/v1/users/9"], ["relative.json", "/v2/users/9"]]) {
+        assert.deepEqual((await both(doc(name), { name: "arazzo.json" })).hits, [expected]);
+      }
+      // The CLI's `origin` still comes first.
+      assert.deepEqual((await cli(doc("relative.json"), { name: "arazzo.json", origin: `${base}/staging` })).hits, ["/staging/v2/users/9"]);
+    });
+
+    it("keeps the CLI's `origin` first, for a step's, a spec's, and the config's description", async function () {
+      const origin = `${base}/staging`;
+      for (const [name, expected] of [["relative.json", "/staging/v2/users"], ["dots.json", "/staging/v3/users"], ["both.json", "/staging/v4/users"], ["variables.json", "/v1/users"]]) {
+        assert.deepEqual((await cli(list(remote(name)), { origin })).hits, [expected]);
+      }
+      const named = step({ openApi: { name: "api", operationId: "list" } });
+      const entry = { name: "api", descriptionPath: remote("relative.json") };
+      assert.deepEqual((await cli({ ...named, openApi: [entry] }, { origin })).hits, ["/staging/v2/users"]);
+      assert.deepEqual((await cli(named, { origin, integrations: { openApi: [entry] } })).hits, ["/staging/v2/users"]);
+      assert.deepEqual((await cli({ ...named, openApi: [entry] })).hits, ["/v2/users"]);
+      assert.deepEqual((await cli(named, { integrations: { openApi: [entry] } })).hits, ["/v2/users"]);
+    });
+
+    it("keeps `https://` for the CLI's server with no scheme", async function () {
+      const { steps, hits } = await cli(list(remote("bare.json")));
+      assert.deepEqual(hits, []);
+      assert.match(steps[0][1], /^Request to https:\/\/127\.0\.0\.1:\d+\/v6\/users failed/);
+    });
+
+    it("joins a local file's relative server to `origin`, and names `server` when there's none", async function () {
+      const local = (name) => list(path.join(dir, name));
+      assert.deepEqual((await cli(local("variables.json"))).hits, ["/v1/users"]);
+      assert.deepEqual((await cli(local("relative.json"), { origin: base })).hits, ["/v2/users"]);
+      assert.deepEqual((await cli(local("dots.json"), { origin: base })).hits, ["/v3/users"]);
+      const { steps, hits } = await cli(local("relative.json"));
+      assert.deepEqual(hits, []);
+      assert.deepEqual(steps, [
+        ["FAIL", "Couldn't send the request: the server in the OpenAPI description is relative, and the config has no `origin` to join `/v2/users` to. Set `server` in the step's `openApi`, or set `origin` in the config."],
+      ]);
+      // A path the step sets is the author's, so it gets the message about the config.
+      const own = await cli(step({ url: "/mine", openApi: { descriptionPath: path.join(dir, "relative.json"), operationId: "list" } }));
+      assert.match(own.steps[0][1], /^Couldn't send the request: `\/mine` is a path, and the config has no `origin`\. Set `origin` in the config, or use an absolute URL\.$/);
+    });
+  });
+
+  describe("`allowAdditionalFields: false` with arrays", function () {
+    const rows = [
+      ["a root item, by index", [{ id: 1 }], [{ id: 1, secret: "x" }, { id: 2 }], ["[0].secret"]],
+      ["an extra root item isn't a field", [{ id: 1 }], [{ id: 1 }, { id: 2, secret: "x" }], []],
+      ["a nested item, wherever it is", { items: [{ id: 1 }] }, { items: [{ id: 9 }, { id: 1, secret: "x" }] }, ["items[1].secret"]],
+      ["a nested item with an exact match", { items: [{ id: 1 }] }, { items: [{ id: 1, secret: "x" }, { id: 1 }] }, []],
+      ["an array in a root array, by containment", [[{ id: 1 }]], [[{ id: 2 }, { id: 1, secret: "x" }]], ["[0][1].secret"]],
+      ["an object in a nested item", { items: [{ user: { id: 1 } }] }, { items: [{ user: { id: 1, secret: "x" } }] }, ["items[0].user.secret"]],
+      ["two expected items that match one", { items: [{ id: 1 }, { id: 1 }] }, { items: [{ id: 1, secret: "x" }] }, ["items[0].secret"]],
+      ["an empty object in an array allows no keys", [{}], [{ id: 1 }], ["[0].id"]],
+      ["an empty root array sets no constraint", [], [{ id: 1 }], []],
+      ["items that aren't objects", { tags: ["a", null] }, { tags: [null, "b", "a"] }, []],
+    ];
+    for (const [name, expected, actual, fields] of rows) {
+      it(`${name}, in both`, async function () {
+        bodies["/body"] = actual;
+        const { steps } = await both(step({ url: `${base}/body`, allowAdditionalFields: false, response: { body: expected } }));
+        const matched = "Expected response body was present in actual response body.";
+        assert.deepEqual(steps, [[fields.length ? "FAIL" : "PASS", `Returned 200. ${fields.length ? `Response contained unexpected fields: ${fields.join(", ")}. ` : ""}${matched}`]]);
+      });
+    }
+
+    it("leaves an item nothing matches to the body check, in both", async function () {
+      bodies["/body"] = { items: [{ id: 2, secret: "x" }] };
+      const { steps } = await both(step({ url: `${base}/body`, allowAdditionalFields: false, response: { body: { items: [{ id: 1 }] } } }));
+      assert.equal(steps[0][0], "FAIL");
+      assert.doesNotMatch(steps[0][1], /unexpected fields/);
+    });
+  });
+
+  describe("empty variables", function () {
+    const env = { DD_EMPTY: "", DD_ALIAS: "$DD_EMPTY" };
+
+    it("become empty text in a request and its checks, and an unset one stays, in both", async function () {
+      const body = { whole: "$DD_EMPTY", part: "a$DD_EMPTY", alias: "$DD_ALIAS", list: ["$DD_EMPTY"], unset: "$DD_NEVER_SET" };
+      const { steps, hits } = await both(
+        step({
+          url: `${base}/echo?q=$DD_EMPTY.`,
+          method: "post",
+          request: { headers: { "x-note": "n$DD_EMPTY" }, body },
+          response: { body: { whole: "$DD_EMPTY" } },
+        }),
+        { env }
+      );
+      assert.deepEqual(hits, ['/echo?q=. {"whole":"","part":"a","alias":"","list":[""],"unset":"$DD_NEVER_SET"} [n]']);
+      assert.equal(steps[0][0], "PASS");
+    });
+
+    it("come from a step that exported an empty value, in both", async function () {
+      const spec = {
+        tests: [
+          {
+            steps: [
+              { httpRequest: { url: `${base}/echo`, method: "post", request: { body: { cursor: "" } } }, variables: { DD_CURSOR: "$$response.body.cursor" } },
+              { httpRequest: { url: `${base}/page?after=$DD_CURSOR` } },
+            ],
+          },
+        ],
+      };
+      try {
+        assert.deepEqual((await both(spec)).hits, ['/echo {"cursor":""}', "/page?after="]);
+      } finally {
+        delete process.env.DD_CURSOR;
+      }
+    });
+
+    it("are empty in an integration's headers and server, in both", async function () {
+      const spec = {
+        ...step({ openApi: { name: "api", operationId: "list" } }),
+        openApi: [{ name: "api", descriptionPath: remote("relative.json"), server: `${base}/s$DD_EMPTY`, headers: { "x-note": "n$DD_EMPTY" } }],
+      };
+      assert.deepEqual((await both(spec, { env })).hits, ["/s/users [n]"]);
+    });
+
+    it("never make a path's first segment the host, in both", async function () {
+      const run = [await cli(step({ url: "$DD_EMPTY/users" }), { env }), await portable(step({ url: "$DD_EMPTY/users" }), { env })];
+      for (const { steps, hits } of run) {
+        assert.deepEqual(hits, []);
+        assert.match(steps[0][1], /^Couldn't send the request: `\/users` is a path/);
+      }
+    });
+
+    it("stay as written in every other action, so a check can't pass on nothing", async function () {
+      const { steps } = await cli({ tests: [{ steps: [{ runShell: { command: "echo hi", stdio: "$DD_EMPTY" } }] }] }, { env });
+      assert.equal(steps[0][0], "FAIL");
+      const saved = process.env.DD_EMPTY;
+      process.env.DD_EMPTY = "";
+      try {
+        assert.match(JSON.stringify(prepareStep({ find: "$DD_EMPTY" })), /\$DD_EMPTY/);
+        assert.equal(replaceEnvs("$DD_EMPTY"), "$DD_EMPTY");
+      } finally {
+        if (saved === undefined) delete process.env.DD_EMPTY;
+        else process.env.DD_EMPTY = saved;
+      }
+    });
+  });
+
+  describe("steps that run again", function () {
+    it("read current variables when `goToTest` revisits their test", async function () {
+      const spec = {
+        tests: [
+          { testId: "read", steps: [{ httpRequest: `${base}/next`, variables: { DD_N: "$$response.body.n" } }, { httpRequest: `${base}/use/$DD_N` }] },
+          { testId: "again", steps: [{ wait: 1 }], onPass: [{ if: "$DD_N < 3", goToTest: "read" }] },
+        ],
+      };
+      try {
+        assert.deepEqual((await cli(spec)).hits, ["/next", "/use/1", "/next", "/use/2", "/next", "/use/3"]);
+      } finally {
+        delete process.env.DD_N;
+      }
+    });
+
+    it("are as authored after the loop, and reports keep the values they ran with", async function () {
+      const steps = [{ stepId: "a", wait: { for: "$N" } }, { stepId: "never", wait: 1, if: "1 == 2" }];
+      Object.defineProperty(steps[0], "_fromAfter", { value: true });
+      const authored = structuredClone(steps);
+      const reports = [];
+      for (const n of [1, 2]) {
+        await runStepLoop(steps, {
+          allowUnsafe: true,
+          unsafeDescription: "",
+          push: (report) => reports.push(report),
+          failRouted: () => {},
+          runStep: async (s) => {
+            s.wait.for = s.wait.for.replace("$N", n);
+            return { status: "PASS", description: "" };
+          },
+        });
+        assert.deepEqual(steps, authored);
+        assert.equal(steps[0]._fromAfter, true);
+      }
+      assert.deepEqual(reports.filter((r) => r.stepId === "a").map((r) => r.wait.for), ["1", "2"]);
+    });
+  });
+});

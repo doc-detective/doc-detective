@@ -232,7 +232,7 @@ async function httpRequest({
   // Have to do it again to catch any changes made to the OpenAPI config
   try {
     // Only the request: assertions and conditions bind their variables as data (ADR 01264).
-    step.httpRequest = replaceEnvs(step.httpRequest);
+    step.httpRequest = replaceEnvs(step.httpRequest, { fillEmpty: true });
   } catch (error: any) {
     result.status = "FAIL";
     result.description = error.message;

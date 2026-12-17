@@ -336,7 +336,7 @@ async function compileExample(
 
   // Load environment variables, into a copy: an explicit example is the
   // description's own object, which later lookups read with other values.
-  example = replaceEnvs(structuredClone(example));
+  example = replaceEnvs(structuredClone(example), { fillEmpty: true });
   // console.log(JSON.stringify(example, null, 2));
   return example;
 }

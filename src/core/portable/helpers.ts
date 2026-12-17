@@ -289,14 +289,16 @@ const ENV_VAR_REGEX = /\$[a-zA-Z0-9_]+(?![a-zA-Z0-9_$])/g;
 
 // `expanding` names the variables whose values this call is inside, so one that
 // refers to itself, directly or through others, throws instead of never ending.
-function replaceEnvs(stringOrObject: any, expanding: string[] = []): any {
+// An empty variable stays as `$NAME`, unless `fillEmpty`. Only httpRequest sets
+// it (ADR 01304): elsewhere, a check such as `find: "$NAME"` would pass on nothing.
+function replaceEnvs(stringOrObject: any, { fillEmpty = false, expanding = [] }: { fillEmpty?: boolean; expanding?: string[] } = {}): any {
   if (!stringOrObject) return stringOrObject;
   if (typeof stringOrObject === "object") {
     // Iterate through object and recursively resolve variables
     Object.keys(stringOrObject).forEach((key) => {
       if (key === "__proto__" || key === "constructor" || key === "prototype") return;
       // Resolve all variables in key value
-      stringOrObject[key] = replaceEnvs(stringOrObject[key], expanding);
+      stringOrObject[key] = replaceEnvs(stringOrObject[key], { fillEmpty, expanding });
     });
   } else if (typeof stringOrObject === "string") {
     const matches = stringOrObject.match(ENV_VAR_REGEX);
@@ -310,7 +312,7 @@ function replaceEnvs(stringOrObject: any, expanding: string[] = []): any {
       const env = getHost().env;
       let value: any = Object.hasOwn(env, name) ? env[name] : undefined;
       noteVariableReference(name);
-      if (value) {
+      if (value || (fillEmpty && value === "")) {
         if (expanding.includes(name)) throw new Error(`Couldn't expand the variable \`${name}\`: its value refers back to itself.`);
         // A substituted value is masked in output (ADR 01178).
         registerEnvValue(name, value);
@@ -324,7 +326,7 @@ function replaceEnvs(stringOrObject: any, expanding: string[] = []): any {
           }
         } catch {}
         // Attempt to load additional variables in value
-        value = replaceEnvs(value, [...expanding, name]);
+        value = replaceEnvs(value, { fillEmpty, expanding: [...expanding, name] });
         // Replace match with variable value
         if (typeof value === "string") {
           // Replace match with value. Supports whole- and sub-string matches.

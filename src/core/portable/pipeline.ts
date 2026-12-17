@@ -93,6 +93,9 @@ function prepareStep(step: any): any {
   noteBodyVariables(step);
   try {
     step = replaceEnvs(step);
+    // Now, not in the action: an empty `$BASE` in `$BASE/users` has to leave a
+    // path, before anything adds a protocol and makes `users` the host.
+    if (step?.httpRequest) step.httpRequest = replaceEnvs(step.httpRequest, { fillEmpty: true });
   } finally {
     for (const [owner, key, condition] of conditions) owner[key] = condition;
     for (const [owner, key, authored] of liveShellFields) owner[key] = authored;
