@@ -86,7 +86,7 @@ To use another region, set `server`: `"server": "https://us.example.test/v1"`.
 - A default that isn't text, such as `8443`, becomes text.
 - A variable with no `default` isn't valid OpenAPI. It stays as `{name}`, as today.
 - A path parameter with the same name as a server variable now fills the path. Today it fills the server, and
-  `{id}` stays in the path. If the path has no `{id}`, the description isn't valid OpenAPI, but the parameter still fills the server.
+  `{id}` stays in the path. In an invalid description whose path has no `{id}`, the parameter still fills the server.
   That request works today, so it keeps its destination.
 
 **Root cause.** `getOperation` and `arazzoToSpec` both read `servers[0].url` from a loaded description. Both
