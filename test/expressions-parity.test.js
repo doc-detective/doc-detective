@@ -90,7 +90,7 @@ describe("expression parity between the CLI and the widget", function () {
   const SAMPLES = ["abc", "v24.1 O'Re\"il\\ly\nline\u2028", "5", "007", "true", "", 5, 0, -1.5, true, false, null, { a: 1, "b-c": "x" }, [1, "a", null]];
 
   it("gives every expression in the fixtures and docs the same result", async function () {
-    const expressions = expressionsInRepo().filter(({ text }) => !/totp\(/.test(text));
+    const expressions = expressionsInRepo().filter(({ text }) => !/totp\(|\bMath\./.test(text)); // A time-based code, and a call the widget refuses by design.
     assert.ok(expressions.length > 100, `only ${expressions.length} expressions found`);
     const seen = new Set();
     for (const { text, condition } of expressions) {

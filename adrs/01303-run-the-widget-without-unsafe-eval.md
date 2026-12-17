@@ -105,7 +105,7 @@ an Arazzo `simple` criterion reaches the evaluator as written.
 The text rewriting doesn't understand a parenthesis or `!` beside the operands of `contains`, `matches`,
 or `oneOf`. So `!($$a contains b)` is false in every host, and `($$a matches /b/)` is true in the CLI
 whatever `$$a` holds, and false in the widget. A condition with no operator but `&&`, `||`, or `!` is never
-evaluated, so it's always true in every host. That's unchanged, and the docs warn about both.
+evaluated, so it's true in every host whenever its values exist. That's unchanged, and the docs warn about both.
 
 A search of the fixtures, docs, and examples found 207 distinct expressions in `if`, `assertions`,
 `variables`, and `{{...}}`. None uses the last row. An author who does use it gets a CLI pass and a
@@ -232,7 +232,12 @@ JavaScript's own names. Any other text could be part of a substituted value, and
 
 `<condition>` is what the author wrote. The widget has no log today, so it drops every evaluation
 warning. The browser host gets one that writes errors and warnings to the browser console, with
-secrets masked.
+secrets masked. Two messages that quote substituted values in the CLI don't in the widget:
+
+```text
+Couldn't evaluate an expression: it has an invalid regular expression, or reads a field of a missing value.
+Couldn't run `extract()`: its pattern isn't a valid regular expression.
+```
 
 Changed, in every host. A mismatch keeps its sentence. In the list after it, `message` has new wording,
 `params` is gone, and `instancePath`, `schemaPath`, and `keyword` stay:
@@ -304,7 +309,7 @@ The widget change is `feat:`. The widget is in preview, so its part can't break
 - Good, because a docs site can run the widget without weakening its policy.
 - Good, because the CLI and the widget check schemas with the same code, so CI and the page agree.
 - Good, because OpenAPI 3.1 keywords are enforced, and valid 3.0 and price schemas stop failing.
-- Good, because the runner chunk shrinks from 303.4 kB to 280.7 kB gzipped.
+- Good, because the runner chunk shrinks from 303.4 kB to 280.8 kB gzipped.
 - Good, because text from an API response can't run as code in a reader's page.
 - Bad, because undocumented JavaScript in an expression works in the CLI and not in the widget. It works today
   on pages that allow `'unsafe-eval'`.

@@ -47,7 +47,7 @@ describe("widget bundle", function () {
     const files = fs.globSync("dist/widget/{doc-detective-widget,chunks/*}.js", { cwd: root });
     assert.ok(files.length > 5, "run `npm run build:widget` first");
     for (const file of files) {
-      const found = fs.readFileSync(path.join(root, file), "utf8").match(/.{0,40}(?<![\w$.])(?:Function|eval)\(.{0,40}/g);
+      const found = fs.readFileSync(path.join(root, file), "utf8").match(/.{0,40}(?<![\w$])(?:Function|eval)(?![\w$]).{0,40}/g);
       assert.equal(found, null, `${file}: ${found}`);
     }
   });

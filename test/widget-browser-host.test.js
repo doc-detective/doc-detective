@@ -35,18 +35,21 @@ describe("widget browser host", function () {
     assert.deepEqual(logged, ["error doc-detective: error", "warn doc-detective: warning"]);
   });
 
-  it("masks a secret in what it logs", async function () {
-    const host = createBrowserHost({ fetch: async () => new Response("{}", { status: 200 }), env: { API_KEY: "hunter2-secret" } });
+  for (const API_KEY of ["hunter2-secret", 'hunter\t2"x', "hunter\\2\t\n\u2028y"]) it(`masks a secret in what it logs: ${JSON.stringify(API_KEY)}`, async function () {
+    const host = createBrowserHost({ fetch: async () => new Response(JSON.stringify({ field: "hunter(" }), { status: 200 }), env: { API_KEY } });
     const logged = [];
     const { error } = console;
     console.error = (message) => logged.push(message);
     try {
-      await runSpec({ tests: [{ steps: [{ httpRequest: { url: "https://api.test/", request: { headers: { Authorization: "$API_KEY" } } }, assertions: "outputs.none.field == $API_KEY" }] }] }, { host });
+      await runSpec({ tests: [{ steps: [{ httpRequest: { url: "https://api.test/", request: { headers: { Authorization: "$API_KEY" } } }, assertions: "outputs.none.field == $API_KEY" }] }, { steps: [{ httpRequest: "https://api.test/", variables: { X: "extract($$response.body.field, $$response.body.field)" } }] }] }, { host });
     } finally {
       console.error = error;
     }
-    assert.match(logged.join(), /Error evaluating expression 'outputs\.none\.field == "\*\*\*API_KEY\*\*\*"/);
-    assert.ok(!logged.join("\n").includes("hunter2"), logged.join("\n"));
+    assert.deepEqual(logged, [
+      "doc-detective: Error: Couldn't evaluate an expression: it has an invalid regular expression, or reads a field of a missing value.",
+      "doc-detective: Error: Couldn't run `extract()`: its pattern isn't a valid regular expression.",
+    ]);
+    assert.ok(!logged.join("\n").includes("hunter"), logged.join("\n"));
   });
 
   it("serializes params into the query string the way axios does", async function () {

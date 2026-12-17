@@ -102,7 +102,7 @@ $$response.statusCode == 200 && $$response.body.total > 0
 ($$exitCode == 0 || $$exitCode == 1) && $$stdio.stdout contains "ready"
 ```
 
-Compare every value. A condition with no comparison, word, or function operator in it isn't evaluated, so `$$response.body.ok && $$response.body.verified` is always true. Write `$$response.body.ok == true && $$response.body.verified == true` instead.
+Compare every value. A condition with no comparison, word, or function operator in it isn't evaluated, so `$$response.body.ok && $$response.body.verified` is true whenever both values exist, whatever they hold. Write `$$response.body.ok == true && $$response.body.verified == true` instead.
 
 Keep parentheses and `!` off the operands of `contains`, `matches`, and `oneOf`: `!($$stdio.stderr contains "fatal")` gives the same answer whatever `stderr` holds. Put `oneOf` last, because its list runs to the end of the expression. For conditions that must all be true, you can also give `if` or `assertions` an array.
 
