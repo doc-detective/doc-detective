@@ -14,16 +14,21 @@ Release runs. The decision is made in
 On a completed `Test` or `Release` run, it reruns exactly when **all** hold:
 
 - the run concluded `failure` on its **first** attempt (`run_attempt == 1`);
-- **no** job concluded `failure` or `timed_out` (a genuine red stays red);
+- **no** job concluded `failure` or `timed_out` (a genuine red stays red). A failed
+  `merged` leg doesn't count when one of its own shards was cancelled, because a
+  merge can't pass without every shard;
 - **at least one** job concluded `cancelled`.
 
-That combination means at least one lost runner. It does **not** key on step
+That combination almost always means a lost runner. It does **not** key on step
 counts, because a runner can be reaped after running many steps.
 
 A job that hits its `timeout-minutes` also concludes `cancelled`. If timeouts are
 the only problem, the whole run concludes `cancelled` and isn't rerun. Rerun it
 yourself with `gh run rerun <runId> --failed`. For a `Release` run, first check
 that it meets the three conditions below.
+
+A sharded fixture leg is the exception. When a shard times out, its `merged` leg
+fails, so the run concludes `failure` and gets its one rerun.
 
 A `Release` run must also meet all of these:
 
