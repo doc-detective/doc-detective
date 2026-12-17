@@ -504,7 +504,7 @@ async function httpRequest({
     // {}), so only a non-empty expected object is checked; nested {} still
     // rejects extras. Value mismatches stay the concern of the body-match check.
     const unexpectedKeys =
-      isPlainObject(expectedBody) && Object.keys(expectedBody).length > 0
+      expectedBody && typeof expectedBody === "object" && Object.keys(expectedBody).length > 0
         ? findUnexpectedKeys(expectedBody, response.data)
         : [];
     const noUnexpectedFields = unexpectedKeys.length === 0;
@@ -955,9 +955,11 @@ function isPlainObject(value: any): boolean {
  * those the spec author declared in `response.body`. An empty array means "no
  * unexpected fields".
  *
- * Only object-vs-object shapes are compared key-by-key; when either side isn't a
- * plain object (primitive, array, null, mismatched shape) there is no object
- * key-set to compare, so it contributes no extra keys. Value comparison and
+ * Two arrays pair their items as the body-match check does (ADR 01304): by index
+ * at the root, and by containment below it, where an expected item passes if any
+ * item that matches it has no extras. An extra array item isn't a field. Any
+ * other two values that aren't both plain objects have no key-set to compare,
+ * so they contribute no extra keys. Value comparison and
  * type/shape matching are handled elsewhere (the body-match check); this
  * function is concerned solely with the presence of unexpected keys.
  *
@@ -968,6 +970,20 @@ function isPlainObject(value: any): boolean {
  * constraint), not here.
  */
 function findUnexpectedKeys(expected: any, actual: any, prefix = ""): string[] {
+  if (Array.isArray(expected) && Array.isArray(actual)) {
+    const extras = expected.flatMap((item, index) => {
+      if (item === null || typeof item !== "object") return [];
+      const matches = (value: any) =>
+        (Array.isArray(item)
+          ? arrayExistsInArray(item, value)
+          : objectExistsInObject(item, value)
+        ).result.status === "PASS";
+      const places = prefix ? [...actual.keys()].filter((at) => matches(actual[at])) : [index];
+      const found = places.map((at) => findUnexpectedKeys(item, actual[at], `${prefix}[${at}]`));
+      return found.find((keys) => !keys.length) ?? found[0] ?? [];
+    });
+    return [...new Set(extras)];
+  }
   if (!isPlainObject(expected) || !isPlainObject(actual)) {
     return [];
   }
@@ -977,8 +993,8 @@ function findUnexpectedKeys(expected: any, actual: any, prefix = ""): string[] {
     if (!Object.prototype.hasOwnProperty.call(expected, key)) {
       // `actual` has a key the author didn't declare -> unexpected field.
       extras.push(p);
-    } else if (isPlainObject(expected[key]) && isPlainObject(actual[key])) {
-      // Recurse into nested plain objects to flag extras at any depth.
+    } else {
+      // Recurse into nested objects and arrays to flag extras at any depth.
       extras.push(...findUnexpectedKeys(expected[key], actual[key], p));
     }
   }
