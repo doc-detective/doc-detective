@@ -39,6 +39,7 @@ async function httpRequest({
   let result: any = { status: "", description: "", outputs: {} };
   let openApiDefinition: any;
   let operation: any;
+  let urlFromServer = false;
   // Why an entry the step could have used isn't among the definitions.
   const notLoaded = (name?: string) =>
     (config?.integrations?.openApiFailures ?? [])
@@ -59,7 +60,8 @@ async function httpRequest({
       // Load OpenAPI definition from step
       try {
         openApiDefinition = await openApi.loadDescription(
-          step.httpRequest.openApi.descriptionPath
+          step.httpRequest.openApi.descriptionPath,
+          config?.origin
         );
       } catch (error: any) {
         result.status = "FAIL";
@@ -140,7 +142,10 @@ async function httpRequest({
 
     // Set request info from OpenAPI config
     // URL
-    if (!step.httpRequest.url) step.httpRequest.url = operation.example.url;
+    if (!step.httpRequest.url) {
+      step.httpRequest.url = operation.example.url;
+      urlFromServer = true;
+    }
     // Method
     step.httpRequest.method = operation.method;
     // Headers: the step's request headers override the OpenAPI ones by name.
@@ -207,7 +212,10 @@ async function httpRequest({
   if (step.httpRequest.url?.startsWith("/")) {
     if (!config.origin) {
       result.status = "FAIL";
-      result.description = `Couldn't send the request: \`${redactUrlForOutput(step.httpRequest.url)}\` is a path, ${host.name === "browser" ? "and the widget has no `origin` to join it to. Use" : "and the config has no `origin`. Set `origin` in the config, or use"} an absolute URL.`;
+      // A description from a file has no URL for its server to resolve against.
+      result.description = urlFromServer
+        ? `Couldn't send the request: the server in the OpenAPI description is relative, and the config has no \`origin\` to join \`${redactUrlForOutput(step.httpRequest.url)}\` to. Set \`server\` in the step's \`openApi\`, or set \`origin\` in the config.`
+        : `Couldn't send the request: \`${redactUrlForOutput(step.httpRequest.url)}\` is a path, ${host.name === "browser" ? "and the widget has no `origin` to join it to. Use" : "and the config has no `origin`. Set `origin` in the config, or use"} an absolute URL.`;
       return result;
     }
     // A loop, not /\/+$/, which backtracks quadratically on a run of slashes.

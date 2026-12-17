@@ -265,7 +265,7 @@ async function fetchOpenApiDocuments({ config, documentArray }: { config: any; d
             // fetch error) doesn't poison every later test for this path — the
             // next caller re-attempts, matching the old per-call behavior. The
             // success case stays memoized (read + dereferenced once per run).
-            pending = loadDescription(key).catch((err) => {
+            pending = loadDescription(key, config.origin).catch((err) => {
               descriptionCache.delete(key);
               throw err;
             });

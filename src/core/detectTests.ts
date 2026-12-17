@@ -33,7 +33,7 @@ import { requireYaml } from "./lazyYaml.js";
 import { isArazzo, defaultText, sameDefault } from "./portable/arazzo.js";
 import { loadSpec, shadowedInputs } from "./portable/loadSpec.js";
 import type { ArazzoInput } from "./portable/arazzo.js";
-import { nodeHost } from "./nodeHost.js";
+import { hostWithOrigin } from "./nodeHost.js";
 import { expandIncludes, remapLocations, realpath } from "./includes.js";
 import { expandIncludeSteps, stepLocations, testKey } from "./includeSteps.js";
 import { matrixReferences } from "../common/src/matrix.js";
@@ -268,7 +268,7 @@ async function arazzoFileToSpec(config: any, source: string, doc: any): Promise<
     const remote = config._remoteUrls?.get(path.resolve(source));
     const locate = (url: string) =>
       /^https?:\/\//i.test(url) ? url : remote ? new URL(url, remote).href : path.resolve(config.relativePathBase === "cwd" ? "." : path.dirname(source), url);
-    const { spec, inputs } = await loadSpec(doc, { host: nodeHost, locate });
+    const { spec, inputs } = await loadSpec(doc, { host: hostWithOrigin(config.origin), locate });
     for (const entry of spec.openApi ?? []) entry.descriptionPath = locate(entry.descriptionPath);
     // Defaults apply only once the translated spec is valid, so a rejected
     // file can't set variables for the files after it.
