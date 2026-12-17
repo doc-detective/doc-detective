@@ -1601,6 +1601,20 @@ describe("httpRequest coverage (stubbed axios)", function () {
         assert.equal(lastRequestConfig, undefined);
       });
 
+      it("says that a request body is missing when the schema needs one", async function () {
+        stubResponse({ status: 200, data: {} });
+        const schema = { type: "object", properties: {} };
+        const p = writeDefinition({
+          openapi: "3.1.0",
+          servers: [{ url: "https://api.example.com" }],
+          paths: { "/pay": { post: { operationId: "pay", requestBody: { content: { "application/json": { schema } } }, responses: { 200: {} } } } },
+        });
+        const result = await httpRequest({ config, step: { httpRequest: { openApi: { descriptionPath: p, operationId: "pay" } } } });
+        assert.equal(result.status, "FAIL");
+        assert.match(result.description, /Request body didn't match the OpenAPI schema\. \[[^]*There's no body, and the schema needs one\./);
+        assert.equal(lastRequestConfig, undefined);
+      });
+
       it("says what to change when a schema isn't valid", async function () {
         const bad = { properties: { total: { minimum: "x" } } };
         assert.ok(

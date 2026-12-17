@@ -237,6 +237,9 @@ After:  {"instancePath": "/total", "schemaPath": "#/properties/total/type", "key
 
 `schemaPath` is the place the check reached through any `$ref`s, not the place the `$ref` points to.
 
+A missing body that the schema doesn't accept has one entry, for the keyword that needs a body. Its
+`message` is `There's no body, and the schema needs one.`
+
 A schema that isn't valid keeps its sentence. The reason inside it changes:
 
 ```text

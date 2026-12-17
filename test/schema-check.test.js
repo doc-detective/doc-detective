@@ -109,7 +109,7 @@ describe("checkSchema", function () {
   it("enforces formats as ajv-formats does, integer formats included, and ignores one it doesn't know", function () {
     const ajv = new Ajv({ strictSchema: false, logger: false });
     addFormats(ajv);
-    const values = ["2026-12-17", "2026-12-17T10:00:00Z", "a@b.co", "3f2b8c1e-9a4d-4e6f-8b1a-2c3d4e5f6a7b", "1.2.3.4", "YWJj", "", "x y", "https://a.test/", "/a/b", "P1D", "(", 5, 2.5, 3e9, 1e30];
+    const values = ["2026-12-17", "2026-12-17T10:00:00Z", "a@b.co", "3f2b8c1e-9a4d-4e6f-8b1a-2c3d4e5f6a7b", "1.2.3.4", "YWJj", "", "x y", "https://a.test/", "/a/b", "P1D", "(", 5, 2.5, 3.00000001, 2.9999999, -0.0000001, 3e9, 1e30];
     const formats = ["date", "date-time", "time", "email", "uuid", "ipv4", "ipv6", "byte", "uri", "uri-reference", "json-pointer", "duration", "regex", "int32", "int64", "float", "double", "password", "binary", "hostname", "shoe-size"];
     for (const format of formats) {
       for (const value of values) {
@@ -284,6 +284,20 @@ describe("checkSchema", function () {
       assert.equal(valid(schema, undefined), true, JSON.stringify(schema));
     for (const schema of [false, { type: "object" }, { enum: ["a"] }, { const: 1 }, { allOf: [{ type: "object" }] }, { not: {} }, { $defs: { o: { type: "object" } }, $ref: "#/$defs/o" }])
       assert.equal(valid(schema, undefined), false, JSON.stringify(schema));
+  });
+
+  it("says that a body is missing, and which keyword needs one", function () {
+    for (const [schema, schemaPath, keyword] of [
+      [{ type: "object", required: ["id"] }, "#/type", "type"],
+      [{ enum: ["a"] }, "#/enum", "enum"],
+      [{ const: 1 }, "#/const", "const"],
+      [{ allOf: [{ type: "object" }] }, "#/allOf", "allOf"],
+      [{ properties: { a: {} }, not: {} }, "#/not", "not"],
+      [{ if: true, then: { type: "object" } }, "#/if", "if"],
+      [{ $defs: { o: { type: "object" } }, $ref: "#/$defs/o" }, "#/$ref", "$ref"],
+      [false, "#", "false"],
+    ])
+      assert.deepEqual(checkSchema(schema, undefined), { valid: false, errors: [{ instancePath: "", schemaPath, keyword, message: "There's no body, and the schema needs one." }] }, JSON.stringify(schema));
   });
 
   it("returns each problem once, with its place in the data and the schema", function () {

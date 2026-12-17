@@ -290,16 +290,22 @@ function unevaluatedProblems(isolated: any, data: any): SchemaProblem[] {
 }
 
 // A missing body has no type, so a keyword about one type doesn't apply to it.
-function acceptsMissing(schema: any, lookup: Lookup): boolean {
-  if (!isObject(schema)) return schema;
-  if (["type", "enum", "const"].some((key) => key in schema)) return false;
-  const accepts = (item: any) => acceptsMissing(item, lookup);
-  if (schema.$ref !== undefined && !accepts(target(schema, lookup))) return false;
-  if (schema.allOf && !schema.allOf.every(accepts)) return false;
-  if (schema.anyOf && !schema.anyOf.some(accepts)) return false;
-  if (schema.oneOf && schema.oneOf.filter(accepts).length !== 1) return false;
-  if (schema.not !== undefined && accepts(schema.not)) return false;
-  return schema.if === undefined || accepts((accepts(schema.if) ? schema.then : schema.else) ?? true);
+// Returns the keyword that refuses it, or undefined when the schema accepts one.
+function refusesMissing(schema: any, lookup: Lookup): string | undefined {
+  if (!isObject(schema)) return schema ? undefined : "false";
+  const accepts = (item: any) => refusesMissing(item, lookup) === undefined;
+  const refused: Record<string, () => boolean> = {
+    type: () => true,
+    enum: () => true,
+    const: () => true,
+    $ref: () => !accepts(target(schema, lookup)),
+    allOf: () => !schema.allOf.every(accepts),
+    anyOf: () => !schema.anyOf.some(accepts),
+    oneOf: () => schema.oneOf.filter(accepts).length !== 1,
+    not: () => accepts(schema.not),
+    if: () => !accepts((accepts(schema.if) ? schema.then : schema.else) ?? true),
+  };
+  return Object.keys(refused).find((keyword) => keyword in schema && refused[keyword]!());
 }
 
 /** Fills each missing field of `data` that has a `default`, except under a keyword that only tries a schema out. */
@@ -353,7 +359,11 @@ function checkSchema(schema: any, data: any, { useDefaults = false }: { useDefau
   try {
     // Then again for `then` and `else`, as the check itself will read the filled data.
     if (useDefaults) for (const branches of [false, true]) fillDefaults(ready, data, lookup, branches);
-    if (data === undefined) return { valid: acceptsMissing(ready, lookup), errors: [] };
+    if (data === undefined) {
+      const keyword = refusesMissing(ready, lookup);
+      if (keyword === undefined) return { valid: true };
+      return { valid: false, errors: [{ instancePath: "", schemaPath: keyword === "false" ? "#" : `#/${keyword}`, keyword, message: "There's no body, and the schema needs one." }] };
+    }
     // The verdict first, which stops early: collecting the problems of a branch
     // that doesn't matter can run out of stack on large data.
     if (matches(strict, data, strictLookup)) return { valid: true };
