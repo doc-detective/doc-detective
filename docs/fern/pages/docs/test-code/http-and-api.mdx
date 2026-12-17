@@ -227,6 +227,12 @@ Each request that returned an acceptable status code and matched its response ex
 
 **Solution:** Fix the API, the request body, or the OpenAPI description so they agree. To check a different response shape for one step, set `response.schema` on that step. It's used instead of the OpenAPI response schema.
 
+### An OpenAPI 3.1 schema check fails after an upgrade
+
+**Cause:** Doc Detective now enforces the keywords that OpenAPI 3.1 added: `dependentRequired`, `dependentSchemas`, `prefixItems`, `unevaluatedProperties`, `unevaluatedItems`, `minContains`, and `maxContains`. Earlier versions ignored them, so a body that broke one passed. The `keyword` in the failure message names the one that didn't match.
+
+**Solution:** Fix the API, the request body, or the OpenAPI description so they agree. To leave out the response check for one step, set `openApi.validateAgainstSchema` to `request` or `none`. To leave out the request check, set it to `response` or `none`.
+
 ## What's next
 
 - [Generate requests from an OpenAPI description](/docs/test-docs/generate-tests-from-openapi) instead of hand-writing each one, and override the `Authorization` header for authenticated APIs.
