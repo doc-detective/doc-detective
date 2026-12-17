@@ -2298,6 +2298,7 @@ async function runSpecs({ resolvedTests, sharded: presharded }: { resolvedTests:
     }
     const serverCount = Math.min(limit, browserPoolJobCount);
     log(config, "debug", `Starting ${serverCount} Appium server(s).`);
+    let stopping = false;
     // Start servers one at a time rather than all at once: concurrent
     // findFreePort() calls share a close-to-rebind window (two could hand out
     // the same port), and spawning every Appium at once spikes CPU during
@@ -2369,6 +2370,7 @@ async function runSpecs({ resolvedTests, sharded: presharded }: { resolvedTests:
           config,
           appiumHome: process.env.APPIUM_HOME,
           onRestart: (port) => appiumServerCache.resetPort(port),
+          cancelled: () => stopping,
         });
         // Attach a no-op catch so that once Promise.all rejects on the FIRST
         // failing server, the other still-pending readiness rejections don't
@@ -2385,6 +2387,7 @@ async function runSpecs({ resolvedTests, sharded: presharded }: { resolvedTests:
         log(config, "debug", `Appium is ready on port ${server.port}.`);
       }
     } catch (error) {
+      stopping = true;
       await Promise.all(
         appiumServers.map((server) => {
           log(
@@ -6788,12 +6791,16 @@ async function awaitAppiumServer(
     config,
     appiumHome,
     onRestart,
+    cancelled = () => false,
     probe,
     timeoutMs,
   }: {
     config: any;
     appiumHome?: string;
     onRestart?: (port: number) => void;
+    // True once the caller is tearing down: the process was ended on purpose,
+    // and nothing would end a replacement.
+    cancelled?: () => boolean;
     probe?: (port: number) => Promise<boolean>;
     timeoutMs?: number;
   }
@@ -6814,9 +6821,14 @@ async function awaitAppiumServer(
       return;
     }
     const problem = `Couldn't start Appium: the process ${server.startup?.ended} before it was ready.`;
-    if (attempt === 2) throw new Error(problem + startupOutput(server));
+    if (attempt === 2 || cancelled())
+      throw new Error(problem + startupOutput(server));
     log(config, "warning", `${problem} Trying once more.`);
     Object.assign(server, await respawn());
+    if (cancelled()) {
+      await killTree(server.process?.pid);
+      throw new Error(problem);
+    }
     onRestart?.(server.port);
   }
 }

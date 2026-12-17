@@ -54,6 +54,7 @@ surfaces, warm-up, and `getRunner()`.
 - While it waits for a server, Doc Detective also watches the process. If the process exits, the wait ends at
   once.
 - A server that exits before it's ready is started once more, on a new port. A second exit fails the run.
+  A server that the run itself is shutting down isn't restarted.
 - Before and during the wait, Doc Detective deletes the lock file for its own `APPIUM_HOME` once the file is
   more than 60 seconds old. Appium normally holds the lock for under a second, and the slowest local start
   under load held it for less than 20 seconds. The waiting server then takes the lock and starts.
@@ -79,8 +80,10 @@ A process that a signal ended reads `was ended by SIGTERM` in place of `exited w
 - Good: an early exit is reported in about a second, with Appium's own error.
 - Bad: Doc Detective depends on where Appium keeps the lock. If Appium moves it, the cleanup does nothing, and
   the other two parts still work.
-- Bad: a server that holds the lock for over 60 seconds can lose it. Two servers could then write the driver
-  list at once. Appium rebuilds that list from the installed packages.
+- Bad: a process that holds the lock for over 60 seconds can lose it. A slow `appium driver install` run by
+  hand against Doc Detective's cache folder could. Two processes could then write the driver list at once.
+  Appium rebuilds that list from the installed packages. Doc Detective installs drivers with npm, which
+  doesn't take this lock.
 
 ### Confirmation
 

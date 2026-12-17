@@ -152,14 +152,49 @@ describe("Appium startup recovery (ADR 01305)", function () {
       await assert.rejects(
         awaitAppiumServer(server, async () => assert.fail("must not restart"), {
           config,
-          probe: never,
-          timeoutMs: 1500,
+          // Only once it has printed, so a slow runner can't reach the limit first.
+          probe: async () => {
+            while (!server.startup.output) await new Promise((r) => setTimeout(r, 20));
+            return false;
+          },
+          timeoutMs: 0,
         }),
-        /wasn't ready within 1\.5 seconds\. Appium's last output: booting$/
+        /wasn't ready within 0 seconds\. Appium's last output: booting$/
       );
     } finally {
       await killTree(server.process.pid);
     }
+  });
+
+  it("doesn't restart a server that the run's own teardown ended", async function () {
+    let stopping = false;
+    const server = fake("setInterval(() => {}, 1000)", 1001);
+    const wait = awaitAppiumServer(server, async () => assert.fail("must not restart"), {
+      config,
+      probe: never,
+      cancelled: () => stopping,
+    });
+    stopping = true;
+    await killTree(server.process.pid);
+    await assert.rejects(wait, /^Error: Couldn't start Appium: the process /);
+  });
+
+  it("ends a restarted server when teardown began during the restart", async function () {
+    let stopping = false;
+    let second;
+    await assert.rejects(
+      awaitAppiumServer(
+        fake(CRASH, 1001),
+        async () => {
+          stopping = true;
+          second = fake("setInterval(() => {}, 1000)", 1002);
+          return second;
+        },
+        { config, probe: never, cancelled: () => stopping }
+      ),
+      /^Error: Couldn't start Appium: /
+    );
+    assert.throws(() => process.kill(second.process.pid, 0), { code: "ESRCH" });
   });
 
   it("removes a lock only when it's over 60 seconds old", async function () {
