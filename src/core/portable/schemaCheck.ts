@@ -183,10 +183,11 @@ function refResolver(root: any): (ref: string, from: any) => any {
   };
 }
 
-const ISOLATED = ["unevaluatedProperties", "unevaluatedItems", "additionalProperties", "patternProperties", "propertyNames", "contains"];
+const UNEVALUATED = ["unevaluatedProperties", "unevaluatedItems"];
+const ISOLATED = [...UNEVALUATED, "additionalProperties", "patternProperties", "propertyNames", "contains"];
 
 /** `schema` in the form the validator reads, with what it says about the whole. */
-function prepare(schema: any, { isolate }: { isolate: boolean }): { ready: any; unsupported?: string } {
+function prepare(schema: any, isolate: string[] = []): { ready: any; unsupported?: string } {
   const resolve = refResolver(schema);
   const copies = new Map<any, string>();
   const $defs: Record<string, any> = {};
@@ -236,7 +237,7 @@ function prepare(schema: any, { isolate }: { isolate: boolean }): { ready: any; 
     if (also.length) out.allOf = [...(out.allOf ?? []), ...also];
     // In `if`, the validator keeps a subschema from seeing what its parent evaluated,
     // and drops its errors, which can be too many for the engine on large data.
-    return isolate && ISOLATED.some((key) => out[key] !== undefined) ? { if: out, else: false } : out;
+    return isolate.some((key) => out[key] !== undefined) ? { if: out, else: false } : out;
   };
   const ready = convert(schema);
   return { ready: copies.size ? { ...ready, $defs } : ready, unsupported };
@@ -276,8 +277,8 @@ function problems(schema: any, data: any, lookup: Lookup): SchemaProblem[] {
 
 // What fails only once isolated, as `prepare` does it: an `unevaluated` keyword
 // that can't count what its parent evaluated.
-function unevaluatedProblems(strict: any, data: any, lookup: Lookup): SchemaProblem[] {
-  const wrappers = problems(strict, data, lookup).filter(({ keyword }) => keyword === "if");
+function unevaluatedProblems(isolated: any, data: any): SchemaProblem[] {
+  const wrappers = problems(isolated, data, dereference(isolated)).filter(({ keyword }) => keyword === "if");
   // An author's own `if` around one reports it too.
   return wrappers
     .filter(({ schemaPath }) => !wrappers.some((other) => other.schemaPath !== schemaPath && other.schemaPath.startsWith(schemaPath.replace(/if$/, ""))))
@@ -302,9 +303,9 @@ function acceptsMissing(schema: any, lookup: Lookup): boolean {
 }
 
 /** Fills each missing field of `data` that has a `default`, except under a keyword that only tries a schema out. */
-function fillDefaults(schema: any, data: any, lookup: Lookup): void {
+function fillDefaults(schema: any, data: any, lookup: Lookup, branches: boolean): void {
   if (!isObject(schema) || typeof data !== "object" || data === null) return;
-  const fill = (item: any, value: any) => fillDefaults(item, value, lookup);
+  const fill = (item: any, value: any) => fillDefaults(item, value, lookup, branches);
   if (schema.$ref !== undefined) fill(target(schema, lookup), data);
   for (const item of schema.allOf ?? []) fill(item, data);
   const set = (key: string | number, item: any) => {
@@ -326,8 +327,7 @@ function fillDefaults(schema: any, data: any, lookup: Lookup): void {
       if (!Object.hasOwn(properties, key) && !patterns.length) fill(schema.additionalProperties, data[key]);
     }
   }
-  // Last, as the check itself will read the filled data.
-  if (schema.if !== undefined) fill(matches(schema.if, data, lookup) ? schema.then : schema.else, data);
+  if (branches && schema.if !== undefined) fill(matches(schema.if, data, lookup) ? schema.then : schema.else, data);
 }
 
 const redactUrls = (text: string) => text.replace(/https?:\/\/[^\s"`]+/gi, (url) => redactUrlForOutput(url));
@@ -341,23 +341,24 @@ function checkSchema(schema: any, data: any, { useDefaults = false }: { useDefau
   try {
     const place = invalidPlace(schema);
     if (place !== undefined) throw notAllowed(place);
-    const prepared = prepare(schema, { isolate: false });
+    const prepared = prepare(schema);
     if (prepared.unsupported) return { valid: false, unsupported: prepared.unsupported };
     ready = prepared.ready;
     lookup = dereference(ready);
-    strict = prepare(schema, { isolate: true }).ready;
+    strict = prepare(schema, ISOLATED).ready;
     strictLookup = dereference(strict);
   } catch (error: any) {
     return { valid: false, invalidSchema: redactUrls(String(error?.message ?? error)).replace(/\.$/, "") };
   }
   try {
-    if (useDefaults) fillDefaults(ready, data, lookup);
+    // Then again for `then` and `else`, as the check itself will read the filled data.
+    if (useDefaults) for (const branches of [false, true]) fillDefaults(ready, data, lookup, branches);
     if (data === undefined) return { valid: acceptsMissing(ready, lookup), errors: [] };
     // The verdict first, which stops early: collecting the problems of a branch
     // that doesn't matter can run out of stack on large data.
     if (matches(strict, data, strictLookup)) return { valid: true };
     const errors = problems(ready, data, lookup);
-    return { valid: false, errors: errors.length ? errors : unevaluatedProblems(strict, data, strictLookup) };
+    return { valid: false, errors: errors.length ? errors : unevaluatedProblems(prepare(schema, UNEVALUATED).ready, data) };
   } catch (error: any) {
     return { valid: false, errors: redactUrls(String(error?.message ?? error)) };
   }

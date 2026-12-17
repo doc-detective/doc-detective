@@ -37,6 +37,11 @@ describe("checkSchema", function () {
         assert.match(schemaPath, /^#\/(then|allOf\/0)\/unevaluatedProperties$/);
         assert.equal(valid(schema, {}), true);
       }
+      // Named where it is, under a parent with its own closed keyword.
+      const nested = { $defs: { p: { properties: { a: {} } } }, additionalProperties: false, properties: { pet: { $ref: "#/$defs/p", allOf: [{ unevaluatedProperties: false }] } } };
+      assert.deepEqual(checkSchema(nested, { pet: { a: 1 } }).errors, [
+        { instancePath: "/pet", schemaPath: "#/properties/pet/allOf/0/unevaluatedProperties", keyword: "unevaluatedProperties", message: "Instance has a property that `unevaluatedProperties` doesn't allow." },
+      ]);
       assert.equal(valid({ allOf: [{ prefixItems: [{}] }], if: true, then: { unevaluatedItems: false } }, [1]), false);
       const $defs = { x: { $id: "addr", properties: { a: {} }, unevaluatedProperties: false } };
       for (const $ref of ["addr", "#/$defs/x"]) {
@@ -355,6 +360,12 @@ describe("checkSchema", function () {
     const data = {};
     assert.equal(checkSchema(schema, data, { useDefaults: true }).valid, true);
     assert.deepEqual(data, { mode: "a", x: 1 });
+    const { properties, ...branch } = schema;
+    for (const apart of [{ properties, allOf: [branch] }, { properties, $defs: { base: branch }, $ref: "#/$defs/base" }]) {
+      const body = {};
+      assert.equal(checkSchema(apart, body, { useDefaults: true }).valid, true, JSON.stringify(apart));
+      assert.deepEqual(body, { mode: "a", x: 1 });
+    }
   });
 
   it("agrees with Ajv on generated schemas and data, apart from the known differences", function () {
