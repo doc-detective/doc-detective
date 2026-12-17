@@ -1,5 +1,5 @@
 ---
-status: proposed
+status: accepted
 date: 2026-12-17
 decision-makers: hawkeyexl
 ---
@@ -30,13 +30,14 @@ What should each one do, and which are worth fixing?
 - **One behavior per host.** The CLI and `runSpec` give one spec the same requests and verdict.
 - **Fix the shared cause.** One change where every caller passes, not one per caller.
 - **No false passes.** A fix mustn't turn a check that fails today into one that checks nothing.
-- **No surprises in a minor.** A test that passes today keeps passing until a major release.
+- **No new destination.** A test that uses `origin` to reach staging must not start sending writes to the host its
+  description came from.
 
 ## Considered Options
 
-- **A. Fix the shared causes, and release the changes that can fail a passing test separately** (chosen).
-- **B. Fix only what fails today.** Gaps 1 and 6, and gap 2 only without an `origin`.
-- **C. Fix everything in one release, as bug fixes.**
+- **A. Fix the shared causes now, and keep `origin` first for relative servers** (chosen).
+- **B. Resolve a relative server against its description, even when `origin` is set,** and hold that for a major.
+- **C. Fix only what fails today.** Gaps 1, 2, and 6.
 
 Gaps 2, 3, and 4 each have a choice of rule too. Each section below covers its own.
 
@@ -44,16 +45,18 @@ Gaps 2, 3, and 4 each have a choice of rule too. Each section below covers its o
 
 Chosen option: **A**. No flag, config key, or output field is added.
 
-| # | Decision | Where | Can fail a passing CLI test |
-|---|---|---|---|
-| 1 | Fix | Both description loaders, through one function | No |
-| 2 | Fix | The same function | **Yes** |
-| 3 | Fix, following the body check's matching | `findUnexpectedKeys` | **Yes** |
-| 4 | Fix for `httpRequest` only. Declined for other actions | `replaceEnvs` and its three `httpRequest` callers | **Yes**, rarely |
-| 5 | Nothing left for `goToStep` and `retry`. `goToTest` is fixed with 6 | | |
-| 6 | Fix, with `goToTest` | `runStepLoop` | No |
+| # | Decision | Where |
+|---|---|---|
+| 1 | Fix | Both description loaders, through one function |
+| 2 | Fix when there's no `origin` | The same function |
+| 3 | Fix, following the body check's matching | `findUnexpectedKeys` |
+| 4 | Fix for `httpRequest` only. Declined for other actions | `replaceEnvs` and its three `httpRequest` callers |
+| 5 | Already fixed. Nothing to do | |
+| 6 | Fix, with `goToTest` | `runStepLoop` |
 
-"No" means no test that checks the right thing. A test written to expect the wrong request can always change.
+All of it ships now, as `fix:` commits. **Gaps 3 and 4 can make a test fail that passes wrongly today.** They're
+contract bugs, as [ADR 01012](01012-fix-http-allow-additional-fields.md) decided for objects: the test passed only because the step
+didn't do what it said. The PR and the docs say so. The other gaps only change requests that fail or that send a stale value.
 
 ### 1. Server variables
 
@@ -94,22 +97,38 @@ which fills the variables first. Both loaders call it. `getOperation`, the Arazz
 
 ### 2. Relative servers
 
-A relative server resolves against the URL its description ended at, after any redirect. That's the rule
-`runSpec` already has. It uses the root description's URL for every server, including one in a `$ref`'d file.
+In the CLI, a relative server goes to, in order:
+
+1. The step's or integration's `server`, which replaces it.
+2. The config's `origin`, as [ADR 01301](01301-openapi-in-the-browser-widget.md) says.
+3. The URL its description ended at, after any redirect. This is new.
 
 With `{ "servers": [{ "url": "/v2" }] }` loaded from `https://api.example.test/docs/openapi.json`:
 
-| Case | Before (CLI) | After (CLI), and `runSpec` today |
+| Case | Before (CLI) | After (CLI) |
 |---|---|---|
 | No `origin` | The step fails (below) | `https://api.example.test/v2/users` |
-| `origin` is `https://docs.example.test` | `https://docs.example.test/v2/users` | `https://api.example.test/v2/users` |
-| Server is `../v3` | `https://../v3/users`, which fails | `https://api.example.test/v3/users` |
-| Server is `/{version}`, default `v4` | The step fails | `https://api.example.test/v4/users`. `runSpec` fails today too. |
+| `origin` is `https://staging.example.test` | `https://staging.example.test/v2/users` | No change |
 | The step or integration sets `server` | That server | No change |
-| The step sets `url: "/users"` | Joins `origin` | No change |
+| The step sets `url: "/users"` | Joins `origin`, or fails without one | No change |
+| Server is `../v3`, no `origin` | `https://../v3/users`, which fails | `https://api.example.test/v3/users` |
+| Server is `../v3`, with the `origin` above | `https://../v3/users`, which fails | `https://staging.example.test/v3/users` |
+| Server is `/{version}`, default `v4`, no `origin` | The step fails | `https://api.example.test/v4/users` |
+| Server is `api.example.test/v1`, with no scheme | `https://api.example.test/v1/users` | No change |
 
-**Local files.** A description read from a file has no URL. A server that starts with `/` still joins the config's
-`origin`, as today. With no `origin`, the step fails, and the message now names the key that fixes it:
+`runSpec` with the browser host keeps its rule: every relative server, one with no scheme included, resolves against the
+description's URL. Two bugs there are fixed. A relative server with a variable now resolves, and one that starts with a
+Doc Detective variable, such as `$API_URL/v1`, stays as it is. It was read as a relative path.
+
+So the hosts differ on purpose, when `origin` is set or the server has no scheme. A page has no `origin`.
+
+**Root cause.** The CLI's loader knows the URL a description ended at, and nothing after it does. So the loader resolves the server,
+and it has to know whether there's an `origin`. `Host.openApi.loadDescription` takes the config's `origin` as an optional second
+argument, and each caller that has a config passes it. The browser host ignores it. The resolved server never carries the
+credentials in the description's URL, so they can't reach a report or another path.
+
+**Local files.** A description read from a file has no URL. A server that starts with `/` joins `origin`, as today. With no
+`origin`, the step still fails, and the message now names the key that fixes it:
 
 ```
 Before: Couldn't send the request: `/v2/users` is a path, and the config has no `origin`. Set `origin` in the config, or use an absolute URL.
@@ -119,24 +138,11 @@ After:  Couldn't send the request: the server in the OpenAPI description is rela
 The old message stays for a path in the step's own `url`. An Arazzo step with path parameters has its `url`
 built when it's translated, so it keeps the old message too.
 
-**Not resolved.** A server that starts with a scheme or with a variable, such as `$API_URL/v1`, stays as it is.
-The second is a fix for `runSpec`, which treats `$API_URL` as a relative path today. So does one that still has a `{name}`.
+**Nested files.** The root description's URL is the base for every server, including one in a `$ref`'d file.
 
-**Breaking, in two ways:**
-
-- With `origin` set, the request moves from `origin` to the description's host. This can send writes to
-  a host the test didn't reach before, so it must not ship in a minor. Someone who points `origin` at staging has to set
-  `server` on the integration instead. The docs already give `server` as the way to choose a server.
-- A server with no scheme, such as `api.example.test/v1`, gets `https://` today. OpenAPI reads it as a relative
-  path, and so does `runSpec`. The fix is `https://` in the description, or `server`.
-
-**The alternative.** Keep `origin` first, and use the description's URL only when there's no `origin`. Nothing that
-passes breaks. But the CLI keeps sending requests to a host the description doesn't name, and `runSpec` with an
-`origin` has to change to match. The loader also has to carry the description's URL to the step, since it doesn't
-know `origin`. This is the fallback if the break isn't acceptable.
-
-**Limit.** With `DOC_DETECTIVE_ALLOW_LOCAL_URLS=1`, the CLI's loader doesn't learn where a redirect ended. Relative
-`$ref`s already resolve against the URL that was asked for, and servers will too.
+**Redirects with `DOC_DETECTIVE_ALLOW_LOCAL_URLS=1`.** That mode reads the description with a plain request, which
+didn't say where a redirect ended. The loader now asks it, so servers resolve there in every mode. A relative `$ref` in that mode still
+resolves against the URL that was asked for, as today. Changing it could break a test that passes.
 
 ### 3. Unexpected fields in arrays
 
@@ -178,9 +184,9 @@ The message and the output don't change. `outputs.noUnexpectedFields` is `false`
 The function learns arrays, and reuses `objectExistsInObject` and `arrayExistsInArray` to find matches. The caller
 accepts an array.
 
-**Breaking.** A test with `allowAdditionalFields: false` and an array in its body can fail. The schema already says
-"the step fails when the response data contains fields not specified in the response body", and
-[ADR 01012](01012-fix-http-allow-additional-fields.md) released the same correction for objects as a fix.
+**A passing test can fail.** That's a test with `allowAdditionalFields: false`, an array in its body, and a response item with a field the body
+doesn't list. The schema says "the step fails when the response data contains fields not specified in the response body", so the test
+passed wrongly. Add the field to the expected item, or remove `allowAdditionalFields`.
 
 ### 4. Empty variables
 
@@ -225,8 +231,8 @@ inherits the variable and expands `$E` itself.
 The first has to be in `prepareStep`: later, `$E/users` has already become `https://$E/users`, which would send the request to a host
 named `users`. An empty value isn't registered for masking, as today.
 
-**Breaking, rarely.** The text `$NAME` has to be what a passing test relied on. An example is an API that rejects an empty
-parameter and ignores an unknown value.
+**A passing test can fail,** when it relied on the API getting the text `$NAME`. An example is an API that rejects an empty
+parameter and ignores an unknown value. Give the variable a value, or leave it out of the request.
 
 ### 5. `goToStep` revisits: already fixed
 
@@ -292,24 +298,11 @@ error: option '-i, --input <paths>' argument missing
     "allowAdditionalFields": false } }] }] }
 ```
 
-In the programmatic API, `replaceEnvs` gains the optional third parameter. `resolveServers` is internal.
+In the programmatic API, `replaceEnvs` gains the optional third parameter, and `Host.openApi.loadDescription` an optional `origin`. `resolveServers` is internal.
 
 ### Release
 
-Two layers in one `gh stack`, so the safe fixes don't wait for a major:
-
-| Layer | Gaps | Commits | Release |
-|---|---|---|---|
-| Bottom | 1 and 6 | `fix(openapi)`, `fix(routing)` | Patch, now |
-| Top | 2, 3, and 4 | `fix(openapi)!`, `fix(httpRequest)!`, each with a `BREAKING CHANGE:` footer | The next major |
-
-In the bottom layer, the CLI passes no base to `resolveServers`, so it only fills variables. The top layer passes it.
-`runSpec` is already a preview surface ([ADR 01302](01302-ship-the-widget-and-inspector-as-previews.md)) and resolves both from the bottom
-layer on. Gaps 3 and 4 can move to the bottom layer if the maintainer treats them as contract bugs, as ADR 01012 did. Gap 2 can't,
-because it can send a write to another host.
-
-The top layer amends ADR 01301, which says the CLI joins a relative server to `origin`, and ADR 01012, which says arrays have no
-keys to compare. The same PR updates both.
+One PR, with `fix:` commits, so the next release is a patch. Nothing is marked breaking.
 
 ### Docs impact
 
@@ -320,30 +313,29 @@ User-facing, for Diego (D1 to D3) and Wren's API steps:
 - [generate-tests-from-openapi.mdx](../docs/fern/pages/docs/test-code/generate-tests-from-openapi.mdx): the paragraph on which server a step uses.
 - [embed-api-widget.mdx](../docs/fern/pages/docs/test-code/embed-api-widget.mdx): server variables, by the line on relative servers.
 - The `server` and `allowAdditionalFields` descriptions in `openApi_v3` and `httpRequest_v3`, then the generated reference.
-- The migration guide for the major: a row each for gaps 2, 3, and 4, with what to do.
-- Gap 6 needs only a changelog entry.
+- The docs changelog: what changed for each gap, and that gaps 3 and 4 can fail a test that passed wrongly.
 
 ### Consequences
 
 - Good, because a description with server variables works with no `server` workaround, in every host.
-- Good, because the CLI and `runSpec` send an OpenAPI step to the same place.
+- Good, because a description loaded from a URL works with its relative server and no `origin`.
 - Good, because a retried context and a revisited test stop sending stale values without saying so.
 - Bad, because an empty variable means different things in `httpRequest` and in other actions. The alternative is checks that pass on nothing.
-- Bad, because three corrections wait for a major.
+- Bad, because a suite can start to fail after a patch release. Each failure is a check that wasn't working.
+- Bad, because with `origin` set, the CLI sends a relative server's request somewhere OpenAPI doesn't. `server` overrides it.
 - Neutral, because nested arrays still match in any order and root arrays by index. The rule is now written down.
 
 ### Confirmation
 
-Each test is written first and fails for the reason in the tables above. A throwaway patch of the built output gave every "After" result
-here, except the new local-file message, and 763 existing tests in the affected suites still passed.
+Each test is written first and fails for the reason in the tables above.
 
 **Parity.** One spec runs through `runTests` and `runSpec` against one local server. The test compares the requests the server got, the results, and the descriptions.
 
 | File | Covers |
 |---|---|
 | `test/portable-openapi.test.js` | `resolveServers`: each `servers` level, a number default, no default, a default that's a whole URL, `$VAR`, a file base, and a second call that changes nothing. Both loaders give the same servers for one URL. |
-| `test/widget-openapi.test.js` | Parity for gaps 1 and 2: variables, relative, both, a redirect, the step's and the integration's `server`, and a config `origin`. The existing "templated" case keeps its `{scheme}`, which has no default. |
-| `test/openapi-coverage.test.js` | Local files: variables filled, `/v2` joined to `origin`, and the new message with no `origin`. |
+| `test/widget-openapi.test.js` | Parity for gaps 1 and 2: variables, relative, both, a redirect, the step's and the integration's `server`, and a server with no scheme. The existing "templated" case keeps its `{scheme}`, which has no default. |
+| `test/openapi-coverage.test.js` | Local files: variables filled, `/v2` and `../v3` joined to `origin`, and the new message with no `origin`. `origin` first for a description from a URL, the final URL after a redirect in both URL policies, and no credentials in the server. |
 | `test/arazzo.test.js` | A path parameter with a server variable, and with a relative server. |
 | `test/httprequest-coverage.test.js` | Every row of the gap 3 table, an array in a root array, `[]`, `[{}]`, and two expected items that match one. |
 | `test/portable-runSpec.test.js` | Gaps 3 and 4 in `runSpec`: an integration's header, an empty whole value, part of a value, a header, an expected body, an empty export, and an unset variable. |
@@ -364,19 +356,19 @@ A context retry has no fixture. A browser that gets stuck once isn't repeatable 
 
 ## Pros and Cons of the Options
 
-### A. Fix the causes, and release the breaking changes separately
+### A. Fix now, with `origin` first
 
 - Good, because each fix is in one shared place.
-- Good, because no passing test breaks in a minor.
-- Bad, because the top layer stays open until the next major.
+- Good, because no request moves to a host the test didn't already reach.
+- Bad, because a wrongly passing test can fail after a patch release.
 
-### B. Fix only what fails today
+### B. The description's URL first
 
-- Good, because nothing breaks.
-- Bad, because the CLI and `runSpec` keep sending one step to different hosts when `origin` is set.
-- Bad, because `allowAdditionalFields: false` keeps accepting fields it says it rejects.
+- Good, because it's OpenAPI's rule, and `runSpec`'s.
+- Bad, because a test that points `origin` at staging would send its writes to the description's host.
+- Bad, because it would have to wait for a major.
 
-### C. Everything in one release, as bug fixes
+### C. Fix only what fails today
 
-- Good, because it's one PR, and ADR 01012 is a precedent for gap 3.
-- Bad, because a patch could send a test's writes to another host.
+- Good, because no passing test changes.
+- Bad, because `allowAdditionalFields: false` keeps accepting fields it says it rejects, and an empty variable keeps sending its own name.
