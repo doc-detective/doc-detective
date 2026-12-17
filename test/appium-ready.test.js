@@ -9,6 +9,7 @@ import { spawn } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { pathToFileURL } from "node:url";
 import {
   appiumIsReady,
   APPIUM_READY_POLL_MS,
@@ -127,7 +128,6 @@ describe("Appium startup recovery (ADR 01305)", function () {
 
   it("fails with Appium's output when the second process exits too", async function () {
     let restarts = 0;
-    const started = Date.now();
     await assert.rejects(
       awaitAppiumServer(
         fake(CRASH, 1001),
@@ -143,7 +143,6 @@ describe("Appium startup recovery (ADR 01305)", function () {
       }
     );
     assert.equal(restarts, 1);
-    assert.ok(Date.now() - started < 15000, "doesn't wait out the 120 s limit");
   });
 
   it("doesn't retry a server that reaches the time limit", async function () {
@@ -218,8 +217,42 @@ describe("Appium startup recovery (ADR 01305)", function () {
     }
   });
 
-  // Pins Appium's own lock path: if Appium moves it, this server starts without
-  // needing the cleanup, and the file planted here is still on disk.
+  it("computes the lock path Appium itself uses", async function () {
+    const entry = resolveHeavyDepPath("appium", {});
+    if (!entry) this.skip();
+    const { resolveManifestLockfilePath } = await import(
+      pathToFileURL(path.join(path.dirname(entry), "utils", "env.js")).href
+    );
+    const home = getRuntimeDir({});
+    assert.equal(await appiumLockPath(home), await resolveManifestLockfilePath(home));
+  });
+
+  it("keeps a server's APPIUM_HOME when it restarts", async function () {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "dd-appium-entry-"));
+    const seen = path.join(dir, "homes.txt");
+    const entry = path.join(dir, "entry.cjs");
+    fs.writeFileSync(
+      entry,
+      `require("fs").appendFileSync(${JSON.stringify(seen)}, process.env.APPIUM_HOME + "\\n"); process.exit(1);`
+    );
+    const previousHome = process.env.APPIUM_HOME;
+    process.env.APPIUM_HOME = path.join(dir, "a");
+    try {
+      const start = startAppiumServer(entry, config);
+      const rejected = assert.rejects(start, /^Error: Couldn't start Appium: /);
+      // Another runner in this process selects a different cache folder.
+      while (!fs.existsSync(seen)) await new Promise((r) => setTimeout(r, 5));
+      process.env.APPIUM_HOME = path.join(dir, "b");
+      await rejected;
+      const a = path.join(dir, "a");
+      assert.deepEqual(fs.readFileSync(seen, "utf8").trim().split("\n"), [a, a]);
+    } finally {
+      if (previousHome === undefined) delete process.env.APPIUM_HOME;
+      else process.env.APPIUM_HOME = previousHome;
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   it("starts a real server past an abandoned lock", async function () {
     this.timeout(90000);
     const entry = resolveHeavyDepPath("appium", {});

@@ -2299,6 +2299,7 @@ async function runSpecs({ resolvedTests, sharded: presharded }: { resolvedTests:
     const serverCount = Math.min(limit, browserPoolJobCount);
     log(config, "debug", `Starting ${serverCount} Appium server(s).`);
     let stopping = false;
+    const appiumHome = process.env.APPIUM_HOME!;
     // Start servers one at a time rather than all at once: concurrent
     // findFreePort() calls share a close-to-rebind window (two could hand out
     // the same port), and spawning every Appium at once spikes CPU during
@@ -2359,7 +2360,7 @@ async function runSpecs({ resolvedTests, sharded: presharded }: { resolvedTests:
             appiumEntry,
             config,
             display,
-            undefined,
+            { APPIUM_HOME: appiumHome },
             serverArgs,
             reuseKey ? ["--import", APPIUM_WATCHDOG_IMPORT] : undefined
           );
@@ -2368,7 +2369,7 @@ async function runSpecs({ resolvedTests, sharded: presharded }: { resolvedTests:
         appiumServers.push(server);
         const wait = awaitAppiumServer(server, start, {
           config,
-          appiumHome: process.env.APPIUM_HOME,
+          appiumHome,
           onRestart: (port) => appiumServerCache.resetPort(port),
           cancelled: () => stopping,
         });
@@ -6842,13 +6843,16 @@ async function startAppiumServer(
   // chromedriver-autodownload opt-in for android mobile-web sessions.
   extraArgs?: string[]
 ): Promise<AppiumServer> {
+  // Fixed here: another runner in this process can change the variable before a
+  // restart (ADR 01305).
+  const env = { APPIUM_HOME: process.env.APPIUM_HOME!, ...extraEnv };
   const start = () =>
-    spawnAppiumServer(appiumEntry, config, display, extraEnv, extraArgs);
+    spawnAppiumServer(appiumEntry, config, display, env, extraArgs);
   const server = await start();
   try {
     await awaitAppiumServer(server, start, {
       config,
-      appiumHome: extraEnv?.APPIUM_HOME ?? process.env.APPIUM_HOME,
+      appiumHome: env.APPIUM_HOME,
     });
   } catch (error) {
     // awaitAppiumServer threw or timed out — the spawned child is still alive and

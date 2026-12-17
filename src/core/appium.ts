@@ -36,9 +36,10 @@ async function clearAbandonedAppiumLock(
 ): Promise<string | undefined> {
   const lock = await appiumLockPath(appiumHome);
   try {
-    const { mtimeMs } = await fs.promises.stat(lock);
-    if (Date.now() - mtimeMs < ABANDONED_LOCK_MS) return undefined;
-    await fs.promises.unlink(lock);
+    // Synchronous, so another start in this process can't delete the old lock in
+    // between and leave this one deleting its successor.
+    if (Date.now() - fs.statSync(lock).mtimeMs < ABANDONED_LOCK_MS) return undefined;
+    fs.unlinkSync(lock);
     return lock;
   } catch {
     // No lock, or it can't be deleted now. The next poll tries again.
