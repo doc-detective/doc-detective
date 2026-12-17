@@ -235,9 +235,12 @@ warning. The browser host gets one that writes errors and warnings to the browse
 secrets masked. Two messages that quote substituted values in the CLI don't in the widget:
 
 ```text
-Couldn't evaluate an expression: it has an invalid regular expression, or reads a field of a missing value.
-Couldn't run `extract()`: its pattern isn't a valid regular expression.
+Couldn't evaluate an expression: <problem>
+Couldn't run `extract()`: <problem>
 ```
+
+`<problem>` comes from the kind of error: "a pattern in it isn't a valid regular expression.", "a value in it
+is missing, or isn't the type it needs.", or "it failed while running."
 
 Changed, in every host. A mismatch keeps its sentence. In the list after it, `message` has new wording,
 `params` is gone, and `instancePath`, `schemaPath`, and `keyword` stay:

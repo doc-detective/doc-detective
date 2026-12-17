@@ -408,9 +408,18 @@ function containsOperators(expression: string, allowOperators: boolean = false):
 // always yields an identical function body, so caching it removes the
 // per-evaluation compile cost for conditional/routed steps that re-evaluate
 // the same expressions. See the keying rationale at the construction site.
-// `full` quotes substituted values, which can hold data a page's reader shouldn't
-// find in the console. So only a host that compiles expressions, the CLI, shows it.
-const detail = (full: string, plain: string): string => (getHost().compileExpression ? full : plain);
+// Logs a failed evaluation. `full` quotes substituted values, which can hold data
+// a page's reader shouldn't find in the console. So only a host that compiles
+// expressions, the CLI, shows it. Another gets the kind of problem, from the error.
+function logFailure(full: string, what: string, error: any): void {
+  const reason =
+    error instanceof SyntaxError
+      ? "a pattern in it isn't a valid regular expression."
+      : error instanceof TypeError
+        ? "a value in it is missing, or isn't the type it needs."
+        : "it failed while running.";
+  log(getHost().compileExpression ? full : `Couldn't ${what}: ${reason}`, "error");
+}
 
 type Compile = (names: string[], source: string) => (...values: any[]) => any;
 const compiledEvaluators = new WeakMap<Compile, Map<string, ReturnType<Compile>>>();
@@ -473,7 +482,7 @@ async function evaluateExpression(expression: string, context: any): Promise<any
             return match ? match[0] : null; // Full match or null if no match
           }
         } catch (e: any) {
-          log(detail(`Regex extraction error: ${e.message}`, "Couldn't run `extract()`: its pattern isn't a valid regular expression."), "error");
+          logFailure(`Regex extraction error: ${e.message}`, "run `extract()`", e);
           return null;
         }
       },
@@ -538,13 +547,7 @@ async function evaluateExpression(expression: string, context: any): Promise<any
     return evaluator(...Object.values(evalContext));
   } catch (error: any) {
     if (error?.rethrow) throw error;
-    log(
-      detail(
-        `Error evaluating expression '${expression}': ${error.message}`,
-        "Couldn't evaluate an expression: it has an invalid regular expression, or reads a field of a missing value."
-      ),
-      "error"
-    );
+    logFailure(`Error evaluating expression '${expression}': ${error.message}`, "evaluate an expression", error);
     return undefined;
   }
 }

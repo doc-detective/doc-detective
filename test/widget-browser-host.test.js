@@ -36,18 +36,20 @@ describe("widget browser host", function () {
   });
 
   for (const API_KEY of ["hunter2-secret", 'hunter\t2"x', "hunter\\2\t\n\u2028y"]) it(`masks a secret in what it logs: ${JSON.stringify(API_KEY)}`, async function () {
-    const host = createBrowserHost({ fetch: async () => new Response(JSON.stringify({ field: "hunter(" }), { status: 200 }), env: { API_KEY } });
+    const host = createBrowserHost({ fetch: async () => new Response(JSON.stringify({ field: "hunter(", id: { a: 1, b: 2 } }), { status: 200 }), env: { API_KEY } });
     const logged = [];
     const { error } = console;
     console.error = (message) => logged.push(message);
     try {
-      await runSpec({ tests: [{ steps: [{ httpRequest: { url: "https://api.test/", request: { headers: { Authorization: "$API_KEY" } } }, assertions: "outputs.none.field == $API_KEY" }] }, { steps: [{ httpRequest: "https://api.test/", variables: { X: "extract($$response.body.field, $$response.body.field)" } }] }] }, { host });
+      await runSpec({ tests: [{ steps: [{ httpRequest: { url: "https://api.test/", request: { headers: { Authorization: "$API_KEY" } } }, assertions: "outputs.none.field == $API_KEY" }] }, { steps: [{ httpRequest: "https://api.test/", variables: { X: "extract($$response.body.field, $$response.body.field)" } }, { httpRequest: "https://api.test/", variables: { ID: 'extract($$response.body.id, "[0-9]+")' }, assertions: "$$outputs.response.body.field matches hunter(" }] }] }, { host });
     } finally {
       console.error = error;
     }
     assert.deepEqual(logged, [
-      "doc-detective: Error: Couldn't evaluate an expression: it has an invalid regular expression, or reads a field of a missing value.",
-      "doc-detective: Error: Couldn't run `extract()`: its pattern isn't a valid regular expression.",
+      "doc-detective: Error: Couldn't evaluate an expression: a value in it is missing, or isn't the type it needs.",
+      "doc-detective: Error: Couldn't run `extract()`: a pattern in it isn't a valid regular expression.",
+      "doc-detective: Error: Couldn't evaluate an expression: a pattern in it isn't a valid regular expression.",
+      "doc-detective: Error: Couldn't run `extract()`: a value in it is missing, or isn't the type it needs.",
     ]);
     assert.ok(!logged.join("\n").includes("hunter"), logged.join("\n"));
   });
