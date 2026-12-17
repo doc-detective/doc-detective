@@ -166,6 +166,12 @@ describe("OpenAPI servers and variables, in the CLI and runSpec (ADR 01304)", fu
       }
     });
 
+    it("resolves a server once, however many paths share it", async function () {
+      // Each path resolved it again, and this default doubles every time.
+      descriptions["twice.json"] = describeApi([{ url: `${base}/{v}`, variables: { v: { default: "x{v}" } } }]);
+      assert.deepEqual((await both(list(remote("twice.json")))).hits, ["/x%7Bv%7D/users"]);
+    });
+
     it("builds an Arazzo step's URL from the same servers, in both", async function () {
       const doc = (name) => ({
         arazzo: "1.0.1",
@@ -235,6 +241,7 @@ describe("OpenAPI servers and variables, in the CLI and runSpec (ADR 01304)", fu
       ["an object in a nested item", { items: [{ user: { id: 1 } }] }, { items: [{ user: { id: 1, secret: "x" } }] }, ["items[0].user.secret"]],
       ["two expected items that match one", { items: [{ id: 1 }, { id: 1 }] }, { items: [{ id: 1, secret: "x" }] }, ["items[0].secret"]],
       ["an empty object in an array allows no keys", [{}], [{ id: 1 }], ["[0].id"]],
+      ["a nested array under an empty key", { "": [{ id: 1 }] }, { "": [{ id: 2, secret: "x" }, { id: 1 }] }, []],
       ["an empty root array sets no constraint", [], [{ id: 1 }], []],
       ["items that aren't objects", { tags: ["a", null] }, { tags: [null, "b", "a"] }, []],
     ];
@@ -306,6 +313,8 @@ describe("OpenAPI servers and variables, in the CLI and runSpec (ADR 01304)", fu
       ["url beside openApi", { url: "$DD_EMPTY", openApi: { descriptionPath: "relative.json", operationId: "list" } }],
       ["url with a path", { url: "$DD_EMPTY/users" }],
       ["url after a scheme", { url: "http://$DD_EMPTY/users" }],
+      // A URL parser skips extra slashes before the host.
+      ["url after extra slashes", { url: "http:///$DD_EMPTY/localhost/users" }],
     ]) {
       it(`never choose where a request goes: ${name}, in both`, async function () {
         if (httpRequest.openApi) httpRequest.openApi.descriptionPath = remote("relative.json");

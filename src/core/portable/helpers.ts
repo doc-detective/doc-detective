@@ -16,6 +16,7 @@ export {
   log,
   replaceEnvs,
   fillEmptyVariables,
+  fillEmptyUrl,
   calculateFractionalDifference,
   invalidStepMessage,
   setInvalidStepMessage,
@@ -341,30 +342,44 @@ function replaceEnvs(stringOrObject: any, expanding: string[] = []): any {
   return stringOrObject;
 }
 
-// Make each `$NAME` whose variable is empty, which replaceEnvs leaves, empty
-// text in what a request sends and expects (ADR 01304). Other actions keep
-// `$NAME`, since a check such as `find: "$NAME"` would pass on nothing. So does
-// a URL up to the end of its host: without it, `$API_URL/orders` would go to
-// the config's origin, or to a host named `orders`. So does a file path.
+// Each `$NAME` whose variable is empty, as empty text. replaceEnvs leaves them.
+function fillEmpty(value: any, env: Record<string, string | undefined>): any {
+  if (typeof value === "string") {
+    return value.replace(ENV_VAR_REGEX, (match) => (Object.hasOwn(env, match.slice(1)) && env[match.slice(1)] === "" ? "" : match));
+  }
+  if (value && typeof value === "object") {
+    for (const key of Object.keys(value)) {
+      if (key === "__proto__" || key === "constructor" || key === "prototype") continue;
+      value[key] = fillEmpty(value[key], env);
+    }
+  }
+  return value;
+}
+
+/**
+ * A URL with its empty variables filled, unless that changes its host (ADR
+ * 01304): `$API_URL/orders` would go to the config's origin, or to a host named
+ * `orders`. The URL parser says what the host is, as it does for the request.
+ */
+function fillEmptyUrl(url: string, env: Record<string, string | undefined>): string {
+  const filled = fillEmpty(url, env);
+  const hostOf = (text: string) => {
+    try {
+      return new URL(text.includes("://") ? text : `https://${text}`).host;
+    } catch {
+      return undefined;
+    }
+  };
+  return hostOf(url) !== undefined && hostOf(url) === hostOf(filled) ? filled : url;
+}
+
+// Fill the empty variables in what a request sends and expects (ADR 01304).
+// Other actions keep `$NAME`, since a check such as `find: "$NAME"` would pass
+// on nothing. So does a file path.
 function fillEmptyVariables(http: any): void {
   const env = getHost().env;
-  const fill = (value: any): any => {
-    if (typeof value === "string") {
-      return value.replace(ENV_VAR_REGEX, (match) => (Object.hasOwn(env, match.slice(1)) && env[match.slice(1)] === "" ? "" : match));
-    }
-    if (value && typeof value === "object") {
-      for (const key of Object.keys(value)) {
-        if (key === "__proto__" || key === "constructor" || key === "prototype") continue;
-        value[key] = fill(value[key]);
-      }
-    }
-    return value;
-  };
-  if (typeof http?.url === "string") {
-    const host = http.url.match(/^(?:[a-z][a-z\d+.-]*:)?(?:\/\/)?[^/?#]*/i)[0];
-    http.url = host + fill(http.url.slice(host.length));
-  }
-  for (const key of ["request", "response"]) if (http?.[key]) http[key] = fill(http[key]);
+  if (typeof http?.url === "string") http.url = fillEmptyUrl(http.url, env);
+  for (const key of ["request", "response"]) if (http?.[key]) http[key] = fillEmpty(http[key], env);
 }
 
 /**

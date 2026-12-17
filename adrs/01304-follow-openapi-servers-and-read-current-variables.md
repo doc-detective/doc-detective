@@ -141,6 +141,9 @@ After:  Couldn't send the request: the server in the OpenAPI description is rela
 The old message stays for a path in the step's own `url` or `server`, and in the browser host, which has no config. An Arazzo step with path parameters has its `url`
 built when it's translated, so it keeps the old message too.
 
+**A server that names a host.** `//api.example.test/v1` starts with `/`, so it's relative too. With no `origin`, it resolves to that host,
+as OpenAPI says. A description could already name any host with an absolute server.
+
 **Nested files.** The root description's URL is the base for every server, including one in a `$ref`'d file.
 
 **Redirects with `DOC_DETECTIVE_ALLOW_LOCAL_URLS=1`.** That mode reads the description with a plain request, which
@@ -210,8 +213,8 @@ integration's headers included.
 This matters most for a step that exports an empty value, such as the cursor of a last page. The next request sends the
 text `$CURSOR` today. Conditions already read an empty variable as `""` ([ADR 01264](01264-substitute-environment-variables-in-guard-conditions.md)).
 
-**It never chooses where a request goes.** In a URL or `server`, an empty variable before the end of the host stays as `$NAME`, and the
-request fails, as today:
+**It never chooses where a request goes.** When filling a URL or `server` would change its host, its empty variables stay as `$NAME`, and the
+request fails, as today. The URL parser decides what the host is. The widget's write confirmation shows the URL that's sent:
 
 ```
 Request to https://$api_url/orders failed: no response received.

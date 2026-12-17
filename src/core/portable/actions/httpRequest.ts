@@ -209,21 +209,21 @@ async function httpRequest({
     }
   }
 
-  // A path joins the config's origin, and its originParams, like goTo's.
-  // With no origin, a local file's relative server can't be resolved, whatever
-  // it starts with. A mock response sends nothing, so it needs no server.
-  const unresolved = urlFromServer && !config?.origin;
-  const relative = step.httpRequest.url?.startsWith("/") || (unresolved && /^\.{1,2}\//.test(step.httpRequest.url));
-  if (relative && unresolved && step.httpRequest.openApi.mockResponse) {
-    // The report shows the path, not a host made from its dots or slashes.
+  // A local file's relative server has nothing to resolve against but an origin.
+  if (urlFromServer && !config?.origin && /^\.{0,2}\//.test(step.httpRequest.url)) {
+    if (!step.httpRequest.openApi.mockResponse) {
+      result.status = "FAIL";
+      result.description = `Couldn't send the request: the server in the OpenAPI description is relative, and the config has no \`origin\` to join \`${redactUrlForOutput(step.httpRequest.url)}\` to. Set \`server\` in the step's \`openApi\`, or set \`origin\` in the config.`;
+      return result;
+    }
+    // A mock sends nothing, so it needs no host. The report shows the path.
     step.httpRequest.url = step.httpRequest.url.replace(/^(?:\.{0,2}\/)+/, "/");
-  } else if (relative) {
+  }
+  // A path joins the config's origin, and its originParams, like goTo's.
+  else if (step.httpRequest.url?.startsWith("/")) {
     if (!config.origin) {
       result.status = "FAIL";
-      // A description from a file has no URL for its server to resolve against.
-      result.description = urlFromServer
-        ? `Couldn't send the request: the server in the OpenAPI description is relative, and the config has no \`origin\` to join \`${redactUrlForOutput(step.httpRequest.url)}\` to. Set \`server\` in the step's \`openApi\`, or set \`origin\` in the config.`
-        : `Couldn't send the request: \`${redactUrlForOutput(step.httpRequest.url)}\` is a path, ${host.name === "browser" ? "and the widget has no `origin` to join it to. Use" : "and the config has no `origin`. Set `origin` in the config, or use"} an absolute URL.`;
+      result.description = `Couldn't send the request: \`${redactUrlForOutput(step.httpRequest.url)}\` is a path, ${host.name === "browser" ? "and the widget has no `origin` to join it to. Use" : "and the config has no `origin`. Set `origin` in the config, or use"} an absolute URL.`;
       return result;
     }
     // A loop, not /\/+$/, which backtracks quadratically on a run of slashes.
@@ -978,7 +978,7 @@ function isPlainObject(value: any): boolean {
  * handled by the caller (`response.body` defaults to `{}`, which must impose no
  * constraint), not here.
  */
-function findUnexpectedKeys(expected: any, actual: any, prefix = ""): string[] {
+function findUnexpectedKeys(expected: any, actual: any, prefix = "", root = true): string[] {
   if (Array.isArray(expected) && Array.isArray(actual)) {
     const extras = expected.flatMap((item, index) => {
       if (item === null || typeof item !== "object") return [];
@@ -988,9 +988,9 @@ function findUnexpectedKeys(expected: any, actual: any, prefix = ""): string[] {
           : objectExistsInObject(item, value)
         ).result.status === "PASS";
       let first: string[] | undefined;
-      for (let at = prefix ? 0 : index; at < (prefix ? actual.length : index + 1); at++) {
-        if (prefix && !matches(actual[at])) continue;
-        const keys = findUnexpectedKeys(item, actual[at], `${prefix}[${at}]`);
+      for (let at = root ? index : 0; at < (root ? index + 1 : actual.length); at++) {
+        if (!root && !matches(actual[at])) continue;
+        const keys = findUnexpectedKeys(item, actual[at], `${prefix}[${at}]`, false);
         if (!keys.length) return [];
         first ??= keys;
       }
@@ -1009,7 +1009,7 @@ function findUnexpectedKeys(expected: any, actual: any, prefix = ""): string[] {
       extras.push(p);
     } else {
       // Recurse into nested objects and arrays to flag extras at any depth.
-      extras.push(...findUnexpectedKeys(expected[key], actual[key], p));
+      extras.push(...findUnexpectedKeys(expected[key], actual[key], p, false));
     }
   }
   return extras;

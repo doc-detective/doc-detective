@@ -122,8 +122,11 @@ export function resolveServers(
       }));
     }
   }
+  // Once each: the description's servers come up again at every path.
+  const resolved = new WeakSet<object>();
   const resolve = (server: any) => {
-    if (typeof server?.url !== "string") return;
+    if (typeof server?.url !== "string" || resolved.has(server)) return;
+    resolved.add(server);
     server.url = server.url.replace(/\{([^{}]+)\}/g, (text: string, name: string) => String(server.variables?.[name]?.default ?? text));
     // Not relative, or it may not be: it has a scheme, starts with a `$VAR`, or
     // keeps a variable with no default.

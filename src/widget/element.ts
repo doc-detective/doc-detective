@@ -378,8 +378,8 @@ export class DocDetectiveRun extends Base {
       runner = await import("./runner.js");
       // One host for the confirmation and the run, so both read the same OpenAPI descriptions.
       host = runner.createBrowserHost({ env, baseUrl: this.#base });
-      // Secret inputs stay as `$NAME`, so the prompt never shows them.
-      const shown = Object.fromEntries(Object.entries(inputs).filter(([name]) => !isSecretName(name)));
+      // Secret inputs stay as `$NAME`, so the prompt never shows them. A blank one has nothing to hide.
+      const shown = Object.fromEntries(Object.entries(inputs).filter(([name, value]) => !value || !isSecretName(name)));
       if (this.#confirm) writes = writeSteps(this.#spec, await this.#methodOf(runner, config, host), shown);
     } catch (err: any) {
       this.#fail(because("Couldn't finish the run", err));
