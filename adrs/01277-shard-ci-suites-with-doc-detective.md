@@ -6,6 +6,9 @@ decision-makers: doc-detective maintainers
 
 # Shard CI's own suites with `--shard` and `merge`
 
+> Status note (2026-12-17): `general` now runs as two shards in the release gate too, not only on a
+> pull request. See the status note in [ADR 01249](01249-general-fixture-bundle-timeout-45-min.md).
+
 ## Context and Problem Statement
 
 Doc Detective 5.14.0 can split a run across machines (`--shard <index>/<total>`,
