@@ -225,7 +225,7 @@ without checking anything:
 GitHub Actions sets a missing secret to an empty string, so this isn't rare. Shell commands don't need the fix: the shell
 inherits the variable and expands `$E` itself.
 
-**Root cause.** `if (value)` in `replaceEnvs` treats empty as unset. It gets a third parameter, `fillEmpty`, off by default.
+**Root cause.** `if (value)` in `replaceEnvs` treats empty as unset. It gets an options argument with `fillEmpty`, off by default.
 `prepareStep` runs it again over `step.httpRequest` with it on. The two calls that already read what a description or integration adds, in
 `getOperation` and `httpRequest`, turn it on too. Both hosts run all three.
 The first has to be in `prepareStep`: later, `$E/users` has already become `https://$E/users`, which would send the request to a host
@@ -298,7 +298,7 @@ error: option '-i, --input <paths>' argument missing
     "allowAdditionalFields": false } }] }] }
 ```
 
-In the programmatic API, `replaceEnvs` gains the optional third parameter, and `Host.openApi.loadDescription` an optional `origin`. `resolveServers` is internal.
+In the programmatic API, `replaceEnvs` gains an options argument with `fillEmpty`, and `Host.openApi.loadDescription` an optional `origin`. `resolveServers` is internal.
 
 ### Release
 
@@ -313,7 +313,7 @@ User-facing, for Diego (D1 to D3) and Wren's API steps:
 - [generate-tests-from-openapi.mdx](../docs/fern/pages/docs/test-code/generate-tests-from-openapi.mdx): the paragraph on which server a step uses.
 - [embed-api-widget.mdx](../docs/fern/pages/docs/test-code/embed-api-widget.mdx): server variables, by the line on relative servers.
 - The `server` and `allowAdditionalFields` descriptions in `openApi_v3` and `httpRequest_v3`, then the generated reference.
-- The docs changelog: what changed for each gap, and that gaps 3 and 4 can fail a test that passed wrongly.
+- The first page says that gaps 3 and 4 can fail a test that passed wrongly, and how to fix it.
 
 ### Consequences
 
@@ -333,24 +333,18 @@ Each test is written first and fails for the reason in the tables above.
 
 | File | Covers |
 |---|---|
-| `test/portable-openapi.test.js` | `resolveServers`: each `servers` level, a number default, no default, a default that's a whole URL, `$VAR`, a file base, and a second call that changes nothing. Both loaders give the same servers for one URL. |
-| `test/widget-openapi.test.js` | Parity for gaps 1 and 2: variables, relative, both, a redirect, the step's and the integration's `server`, and a server with no scheme. The existing "templated" case keeps its `{scheme}`, which has no default. |
-| `test/openapi-coverage.test.js` | Local files: variables filled, `/v2` and `../v3` joined to `origin`, and the new message with no `origin`. `origin` first for a description from a URL, the final URL after a redirect in both URL policies, and no credentials in the server. |
-| `test/arazzo.test.js` | A path parameter with a server variable, and with a relative server. |
-| `test/httprequest-coverage.test.js` | Every row of the gap 3 table, an array in a root array, `[]`, `[{}]`, and two expected items that match one. |
-| `test/portable-runSpec.test.js` | Gaps 3 and 4 in `runSpec`: an integration's header, an empty whole value, part of a value, a header, an expected body, an empty export, and an unset variable. |
-| `test/portable-loop-parity.test.js` | Gap 4 parity. Gap 6: two loops over the same steps, and `goToTest` in the CLI. The existing `goToStep` test guards gap 5. |
-| `test/browser-fallback.test.js` | Gap 6: `runContextWithRetries` over a context whose steps a first attempt ran. |
-| `test/core-core.test.js` | Gap 4's refusals: `find`, `stdio`, and `directory` with an empty variable still fail. |
+| `test/openapi-servers-and-variables.test.js` | Parity for gaps 1 to 4, and Arazzo. The CLI's rules that `runSpec` doesn't share: `origin` first, a server with no scheme, and local files with both messages. Gap 4's refusals: `stdio`, and `find`. Gap 6: `goToTest`, and two loops over the same steps, which is what a context retry does. |
+| `test/openapi-coverage.test.js` | The CLI's loader: a redirect in both URL policies, a number default, a variable with no default, `origin`, and no credentials in the server. |
+| `test/widget-openapi.test.js` | Unchanged: the browser host's relative servers, and a `{scheme}` with no default. |
+| `test/portable-loop-parity.test.js` | Unchanged: guards gap 5. |
 
 **Fixtures.** All pass or skip. They join groups that already run:
 
-- `http/openapi-servers.spec.json`: server variables from a file and from a URL, a relative server, both together, and the step's `server`. It needs a
-  description under `test/server/public/`, with a relative server that reaches the echo route. Assertions read `x-echo-path`.
+- `http/openapi-servers.spec.json`: server variables from a file, a relative server with a variable from a URL, and the step's `server`.
 - `http/httpRequest_additional_fields_arrays.spec.json`: the passing rows of the gap 3 table. The failing ones are unit tests, since a fixture can't FAIL.
-- `http/empty-variables.spec.json`: an empty export in a query, a header, and a body.
-- `routing/routing-goToTest.spec.json`: a revisit that reads a changed variable.
-- `widget/widget-openapi.spec.json`: server variables and an empty variable.
+- `http/empty-variables.spec.json`: an empty export in a URL, a header, a body, and an expected body, and an unset variable.
+- `routing/routing-revisit-variables.spec.json`: a `goToTest` revisit that reads a changed variable.
+- `widget/widget-openapi.spec.json`: a relative server with a variable, and an empty variable.
 
 A context retry has no fixture. A browser that gets stuck once isn't repeatable across platforms.
 

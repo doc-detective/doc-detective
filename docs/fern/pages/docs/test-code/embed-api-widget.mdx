@@ -129,7 +129,7 @@ Give the widget a description in any of these ways:
 
 A relative `descriptionPath` resolves against the spec's `src` URL, after any redirect, or against the page for an inline spec. The widget fetches the description, and every file its `$ref`s point to, without the reader's cookies. JSON and YAML both work. The server that hosts them must allow your docs origin, the same as your API. A description on your docs site needs no extra setup.
 
-A relative server URL in the description, such as `/api/v3`, resolves against the URL the description loaded from.
+A relative server URL in the description, such as `/api/v3`, resolves against the URL the description loaded from. Server variables, such as `{region}`, use their defaults.
 
 If a description in the attribute or an `openApi` array doesn't load, the widget leaves it out, as the CLI does. A step that needs it fails, and its message gives the reason, such as `the server returned 404 Not Found`. A step whose own `descriptionPath` doesn't load fails the same way. The widget gives each description, and each file it references, 60 seconds to load. Within one run, it loads each description once, so the requests it sends are the ones the reader confirmed.
 
