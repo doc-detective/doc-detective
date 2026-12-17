@@ -188,11 +188,13 @@ version or `$schema` switches it. The drafts conflict in few places, and both fo
 | `items` as an array, with `additionalItems` | Enforced, as today. |
 | `exclusiveMinimum` and `exclusiveMaximum` as `true` or `false` | Read as OpenAPI 3.0 defines them. Today the check fails. |
 | `nullable: true` with a `type` | Allows `null`, as today, in 3.1 too. An `enum` must still list `null`. |
+| `dependencies` | Enforced, as today. A mismatch names it as `dependentRequired` or `dependentSchemas`. |
 | `nullable: true` with no `type` | No effect, as OpenAPI 3.0.3 says. Today the check fails. |
 | `$schema` | No effect. Today, any URL but draft-07's fails the check. |
 | `format` | Every `ajv-formats` format, with its own patterns, as today. |
-| `$id` and `$anchor` as `$ref` targets | Work, as today. |
+| `$ref` | Points to any place in the schema, to an `$id`, or to an `$anchor`, as today. |
 | `$dynamicRef`, `$recursiveRef` | The check fails and says so. Ignored today. |
+| `formatMinimum`, `formatMaximum`, `formatExclusiveMinimum`, `formatExclusiveMaximum` | The check fails and says so. These are Ajv's own keywords, enforced today though no page documents them. |
 | `default` | Filled in request bodies before the check, and never in responses, as today. |
 
 #### Messages
@@ -233,6 +235,8 @@ Before: {"instancePath": "/total", "schemaPath": "#/properties/total/type", "key
 After:  {"instancePath": "/total", "schemaPath": "#/properties/total/type", "keyword": "type", "message": "Instance type \"string\" is invalid. Expected \"number\"."}
 ```
 
+`schemaPath` is the place the check reached through any `$ref`s, not the place the `$ref` points to.
+
 A schema that isn't valid keeps its sentence. The reason inside it changes:
 
 ```text
@@ -254,7 +258,7 @@ There, `<reason>` is one of these two. A URL in `<target>` is redacted.
 `$ref` points to `<target>`, which isn't in the schema
 ```
 
-New, in every host, for `$dynamicRef` and `$recursiveRef`:
+New, in every host, for a keyword the checker can't apply, such as `$dynamicRef`:
 
 ```text
 Couldn't check the response against the OpenAPI schema because it uses `$dynamicRef`, which Doc Detective can't check. Set `openApi.validateAgainstSchema` to `request` or `none`.
@@ -301,7 +305,8 @@ The widget change is `feat:`. The widget is in preview, so its part can't break
   invalid schema, a request with no body, and `nullable`.
 - Neutral, because scripts that read `params` or the wording in a mismatch need a change.
 - Neutral, because a request variable whose schema allows both text and a number now stays text. Today,
-  it becomes a number if some other field in the body has the wrong type.
+  it becomes a number if some other field in the body has the wrong type. So does one that only a
+  `contains` or an `if` asks to be a number.
 - Neutral, because an interpreter is slower on large data. Checking 20,000 items took 47 ms, not 4 ms.
   A five-item check took 0.2 ms, not 2.8 ms, because nothing is compiled. A 5.5 MB value in an
   expression took 277 ms, not 48 ms.
@@ -317,7 +322,7 @@ Serves Diego, D2 to D4, and Priya, whose runs can turn red.
 | `docs/actions/httpRequest.mdx` | Say that one set of keywords covers OpenAPI 3.0, 3.1, and `response.schema`, and list the new ones. Keep the format list. |
 | `test-code/http-and-api.mdx` | Extend "An OpenAPI schema check fails after an upgrade" beyond `format`. |
 | `test-code/generate-tests-from-openapi.mdx` | In "Validate the response", say that 3.0 and 3.1 schemas are both checked. |
-| `docs/fern/changelog/` | One entry per release. Name the 3.1 keywords, the changed error list, and the policy change. |
+| `docs/fern/changelog/` | One entry per release, written when the release is recorded there. Name the 3.1 keywords, the changed error list, and the policy change. |
 
 [ADR 01299](01299-embeddable-web-widget-and-portable-core.md)'s section "The page must allow
 `'unsafe-eval'`" gets a note that this ADR replaces it. So does the Ajv point in
@@ -437,6 +442,10 @@ On `multipleOf`, Ajv is wrong. For example, it says `0.3` isn't a multiple of `0
 three checked by hand, Ajv was wrong. Its crashes are type errors in the code it generates for nested
 `unevaluated` keywords. One more difference is known: Ajv accepts `{}` for `required: ["toString"]`,
 because it counts inherited names.
+
+The library has flaws of its own, which the adapter corrects. It counts what a parent schema evaluated
+toward a subschema's `unevaluatedProperties`, it reads names in a `dependencies` map as keywords, and it
+can't follow a `$ref` to a place no keyword reaches, such as `#/components/schemas/Pet`.
 
 - **S1** is good, because every host gives the same verdict, and the adapter has to exist for the
   widget anyway.

@@ -1,0 +1,324 @@
+{
+  "specId": "openapi-schema-keywords",
+  "description": "One set of JSON Schema keywords covers OpenAPI 3.0, OpenAPI 3.1, and `response.schema` (ADR 01303). The echo API returns what a step sends, so each body is checked as a request and as a response. The mismatches are unit tests, since a fixture can't expect a FAIL.",
+  "tests": [
+    {
+      "testId": "openapi_schema_31_dependentRequired",
+      "description": "The request and response match an OpenAPI 3.1 schema: dependentRequired.",
+      "steps": [
+        {
+          "httpRequest": {
+            "openApi": {
+              "descriptionPath": "./schema-keywords-31.openapi.json",
+              "operationId": "dependentRequired"
+            },
+            "request": {
+              "body": {
+                "card": "4242",
+                "cvc": "123"
+              }
+            }
+          },
+          "assertions": "$$outputs.responseSchemaValid == true"
+        }
+      ]
+    },
+    {
+      "testId": "openapi_schema_31_dependentSchemas",
+      "description": "The request and response match an OpenAPI 3.1 schema: dependentSchemas.",
+      "steps": [
+        {
+          "httpRequest": {
+            "openApi": {
+              "descriptionPath": "./schema-keywords-31.openapi.json",
+              "operationId": "dependentSchemas"
+            },
+            "request": {
+              "body": {
+                "card": "4242",
+                "cvc": "123"
+              }
+            }
+          },
+          "assertions": "$$outputs.responseSchemaValid == true"
+        }
+      ]
+    },
+    {
+      "testId": "openapi_schema_31_prefixItems",
+      "description": "The request and response match an OpenAPI 3.1 schema: prefixItems.",
+      "steps": [
+        {
+          "httpRequest": {
+            "openApi": {
+              "descriptionPath": "./schema-keywords-31.openapi.json",
+              "operationId": "prefixItems"
+            },
+            "request": {
+              "body": {
+                "range": [
+                  5,
+                  "km"
+                ]
+              }
+            }
+          },
+          "assertions": "$$outputs.responseSchemaValid == true"
+        }
+      ]
+    },
+    {
+      "testId": "openapi_schema_31_unevaluatedProperties",
+      "description": "The request and response match an OpenAPI 3.1 schema: unevaluatedProperties.",
+      "steps": [
+        {
+          "httpRequest": {
+            "openApi": {
+              "descriptionPath": "./schema-keywords-31.openapi.json",
+              "operationId": "unevaluatedProperties"
+            },
+            "request": {
+              "body": {
+                "id": 1
+              }
+            }
+          },
+          "assertions": "$$outputs.responseSchemaValid == true"
+        }
+      ]
+    },
+    {
+      "testId": "openapi_schema_31_unevaluatedItems",
+      "description": "The request and response match an OpenAPI 3.1 schema: unevaluatedItems.",
+      "steps": [
+        {
+          "httpRequest": {
+            "openApi": {
+              "descriptionPath": "./schema-keywords-31.openapi.json",
+              "operationId": "unevaluatedItems"
+            },
+            "request": {
+              "body": {
+                "tags": [
+                  "a"
+                ]
+              }
+            }
+          },
+          "assertions": "$$outputs.responseSchemaValid == true"
+        }
+      ]
+    },
+    {
+      "testId": "openapi_schema_31_containsLimits",
+      "description": "The request and response match an OpenAPI 3.1 schema: containsLimits.",
+      "steps": [
+        {
+          "httpRequest": {
+            "openApi": {
+              "descriptionPath": "./schema-keywords-31.openapi.json",
+              "operationId": "containsLimits"
+            },
+            "request": {
+              "body": {
+                "tags": [
+                  "a",
+                  "b",
+                  1
+                ]
+              }
+            }
+          },
+          "assertions": "$$outputs.responseSchemaValid == true"
+        }
+      ]
+    },
+    {
+      "testId": "openapi_schema_31_schemaDialect",
+      "description": "The request and response match an OpenAPI 3.1 schema: schemaDialect.",
+      "steps": [
+        {
+          "httpRequest": {
+            "openApi": {
+              "descriptionPath": "./schema-keywords-31.openapi.json",
+              "operationId": "schemaDialect"
+            },
+            "request": {
+              "body": {
+                "id": 1
+              }
+            }
+          },
+          "assertions": "$$outputs.responseSchemaValid == true"
+        }
+      ]
+    },
+    {
+      "testId": "openapi_schema_31_price",
+      "description": "The request and response match an OpenAPI 3.1 schema: price.",
+      "steps": [
+        {
+          "httpRequest": {
+            "openApi": {
+              "descriptionPath": "./schema-keywords-31.openapi.json",
+              "operationId": "price"
+            },
+            "request": {
+              "body": {
+                "total": 19.99
+              }
+            }
+          },
+          "assertions": "$$outputs.responseSchemaValid == true"
+        }
+      ]
+    },
+    {
+      "testId": "openapi_schema_30_nullable",
+      "description": "The request and response match an OpenAPI 3.0 schema: nullable.",
+      "steps": [
+        {
+          "httpRequest": {
+            "openApi": {
+              "descriptionPath": "./schema-keywords-30.openapi.json",
+              "operationId": "nullable"
+            },
+            "request": {
+              "body": {
+                "note": null
+              }
+            }
+          },
+          "assertions": "$$outputs.responseSchemaValid == true"
+        }
+      ]
+    },
+    {
+      "testId": "openapi_schema_30_nullableWithoutType",
+      "description": "The request and response match an OpenAPI 3.0 schema: nullableWithoutType.",
+      "steps": [
+        {
+          "httpRequest": {
+            "openApi": {
+              "descriptionPath": "./schema-keywords-30.openapi.json",
+              "operationId": "nullableWithoutType"
+            },
+            "request": {
+              "body": {
+                "note": "hi"
+              }
+            }
+          },
+          "assertions": "$$outputs.responseSchemaValid == true"
+        }
+      ]
+    },
+    {
+      "testId": "openapi_schema_30_exclusiveMinimumTrue",
+      "description": "The request and response match an OpenAPI 3.0 schema: exclusiveMinimumTrue.",
+      "steps": [
+        {
+          "httpRequest": {
+            "openApi": {
+              "descriptionPath": "./schema-keywords-30.openapi.json",
+              "operationId": "exclusiveMinimumTrue"
+            },
+            "request": {
+              "body": {
+                "total": 0.5
+              }
+            }
+          },
+          "assertions": "$$outputs.responseSchemaValid == true"
+        }
+      ]
+    },
+    {
+      "testId": "openapi_schema_30_exclusiveMaximumFalse",
+      "description": "The request and response match an OpenAPI 3.0 schema: exclusiveMaximumFalse.",
+      "steps": [
+        {
+          "httpRequest": {
+            "openApi": {
+              "descriptionPath": "./schema-keywords-30.openapi.json",
+              "operationId": "exclusiveMaximumFalse"
+            },
+            "request": {
+              "body": {
+                "total": 5
+              }
+            }
+          },
+          "assertions": "$$outputs.responseSchemaValid == true"
+        }
+      ]
+    },
+    {
+      "testId": "response_schema_ref_to_id",
+      "description": "A `$ref` in `response.schema` follows an `$id`.",
+      "steps": [
+        {
+          "httpRequest": {
+            "url": "http://localhost:8093/api/orders",
+            "method": "post",
+            "request": {
+              "body": {
+                "sku": "A1"
+              }
+            },
+            "response": {
+              "schema": {
+                "$id": "https://example.com/order",
+                "$defs": {
+                  "sku": {
+                    "$id": "sku",
+                    "type": "string",
+                    "pattern": "^A"
+                  }
+                },
+                "properties": {
+                  "sku": {
+                    "$ref": "sku"
+                  }
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "testId": "response_schema_ref_to_anchor",
+      "description": "A `$ref` in `response.schema` follows an `$anchor`.",
+      "steps": [
+        {
+          "httpRequest": {
+            "url": "http://localhost:8093/api/orders",
+            "method": "post",
+            "request": {
+              "body": {
+                "sku": "A1"
+              }
+            },
+            "response": {
+              "schema": {
+                "$defs": {
+                  "sku": {
+                    "$anchor": "sku",
+                    "type": "string",
+                    "pattern": "^A"
+                  }
+                },
+                "properties": {
+                  "sku": {
+                    "$ref": "#sku"
+                  }
+                }
+              }
+            }
+          }
+        }
+      ]
+    }
+  ]
+}
