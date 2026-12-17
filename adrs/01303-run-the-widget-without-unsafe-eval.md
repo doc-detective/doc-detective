@@ -104,7 +104,8 @@ an Arazzo `simple` criterion reaches the evaluator as written.
 
 The text rewriting doesn't understand a parenthesis or `!` beside the operands of `contains`, `matches`,
 or `oneOf`. So `!($$a contains b)` is false in every host, and `($$a matches /b/)` is true in the CLI
-whatever `$$a` holds, and false in the widget. That's unchanged in the CLI, and the docs warn about it.
+whatever `$$a` holds, and false in the widget. A condition with no operator but `&&`, `||`, or `!` is never
+evaluated, so it's always true in every host. That's unchanged, and the docs warn about both.
 
 A search of the fixtures, docs, and examples found 207 distinct expressions in `if`, `assertions`,
 `variables`, and `{{...}}`. None uses the last row. An author who does use it gets a CLI pass and a
@@ -363,8 +364,8 @@ Both groups are already in a bundle in `fixtures.yml`.
 
 Unit tests, each written to fail first:
 
-- **`test/expressions-parity.test.js`**, new. It runs each expression from the fixtures, docs, and
-  existing unit tests through both evaluators, with a range of values. It adds a seeded set of
+- **`test/expressions-parity.test.js`**, new. It runs each expression from the fixtures, the
+  widget pages they load, and the docs through both evaluators, with a range of values. It adds a seeded set of
   generated expressions over the whole syntax table. The results must be equal. It also checks each
   item in the table's last row for its message in the widget, and its unchanged result in the CLI.
 - **`test/expressions-unit.test.js`** and the routing and guard suites pass unchanged on the CLI's

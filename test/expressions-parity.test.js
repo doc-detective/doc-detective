@@ -56,12 +56,13 @@ function expressionsInRepo() {
       // Not a spec, or a snippet that isn't whole.
     }
   };
-  for (const dir of ["test/core-artifacts", "docs/fern/pages"]) {
+  for (const dir of ["test/core-artifacts", "test/server/public", "docs/fern/pages"]) {
     for (const entry of fs.readdirSync(path.join(root, dir), { recursive: true, withFileTypes: true })) {
-      if (!entry.isFile() || !/\.(json|ya?ml|mdx?)$/.test(entry.name)) continue;
+      if (!entry.isFile() || !/\.(json|ya?ml|mdx?|html)$/.test(entry.name)) continue;
       const text = fs.readFileSync(path.join(entry.parentPath, entry.name), "utf8");
-      if (!/\.mdx?$/.test(entry.name)) read(text, entry.name.endsWith(".json"));
+      if (/\.(json|ya?ml)$/.test(entry.name)) read(text, entry.name.endsWith(".json"));
       for (const [, language, code] of text.matchAll(/```(json|ya?ml)[^\n]*\n([\s\S]*?)```/g)) read(code, language === "json");
+      for (const [, spec] of text.matchAll(/<script type="application\/json">([\s\S]*?)<\/script>/g)) read(spec, true);
       for (const [, statement] of text.matchAll(/(?:step|test)\s+(\{.*\})\s*\*\/\}/g)) read(statement, true);
     }
   }
@@ -138,7 +139,7 @@ describe("expression parity between the CLI and the widget", function () {
     for (const source of [
       String.raw`"\u0041\x42\u{1F600}\n\d\'\\\0"`, String.raw`"\1\12\477"`, String.raw`"C:\users"`, String.raw`"\xZZ"`, '"a\\\nb"', '"a\nb"', '"open', "'it\\'s'",
       "010 == 8", "007 == 7", "089", "010.5", "08.5", "5.", ".5", "5.length", "5px", "0x", "1e", "1e+2", "-0 === 0",
-      "outputs.none.x", "outputs.n.x", "1--1", "--1", "- -1", "1 +", "", "()", "a b", "\n1", "1 ==\n1", "outputs.list[1] === '2'",
+      "outputs.none.x", "outputs.n == 5 && !(outputs.list.length > 5)", "outputs.n.x", "1--1", "--1", "- -1", "1 +", "", "()", "a b", "\n1", "1 ==\n1", "outputs.list[1] === '2'",
       "true || nothing", "false && nothing", "outputs.s ? 1 : nothing", "1 == 1 || in", "outputs.n == 5 || in [201]", "1 || return", '{"__proto__": {"a": 1}}.b', '{"__proto__": 5}',
     ]) same(source);
   });

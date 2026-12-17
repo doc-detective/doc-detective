@@ -94,13 +94,15 @@ Write word operators between the operands, with a space on each side.
 
 ### Logical operators
 
-Combine conditions with `&&` (and) and `||` (or). Group comparisons with parentheses, and negate a group with `!`. Put a space on each side of `&&` and `||`:
+Combine comparisons with `&&` (and) and `||` (or). Group them with parentheses, and negate a group with `!`. Put a space on each side of `&&` and `||`:
 
 ```text
 $$response.statusCode == 200 && $$response.body.total > 0
 ($$exitCode == 0 || $$exitCode == 1) && !($$outputs.count > 5)
 ($$exitCode == 0 || $$exitCode == 1) && $$stdio.stdout contains "ready"
 ```
+
+Compare every value. A condition with no comparison, word, or function operator in it isn't evaluated, so `$$response.body.ok && $$response.body.verified` is always true. Write `$$response.body.ok == true && $$response.body.verified == true` instead.
 
 Keep parentheses and `!` off the operands of `contains`, `matches`, and `oneOf`: `!($$stdio.stderr contains "fatal")` gives the same answer whatever `stderr` holds. Put `oneOf` last, because its list runs to the end of the expression. For conditions that must all be true, you can also give `if` or `assertions` an array.
 
