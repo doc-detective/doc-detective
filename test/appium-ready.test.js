@@ -5,7 +5,24 @@
 // probe. Hermetic: the network probe and the sleep are injected, so no real
 // Appium server or timer delay is involved.
 import assert from "node:assert/strict";
-import { appiumIsReady, APPIUM_READY_POLL_MS } from "../dist/core/tests.js";
+import { spawn } from "node:child_process";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import {
+  appiumIsReady,
+  APPIUM_READY_POLL_MS,
+  awaitAppiumServer,
+  startAppiumServer,
+  killTree,
+} from "../dist/core/tests.js";
+import {
+  appiumLockPath,
+  clearAbandonedAppiumLock,
+  trackAppiumStartup,
+} from "../dist/core/appium.js";
+import { getRuntimeDir } from "../dist/runtime/cacheDir.js";
+import { resolveHeavyDepPath } from "../dist/runtime/loader.js";
 
 describe("appiumIsReady (immediate probe + 250ms poll)", function () {
   it("probes immediately and returns without ever sleeping when already up", async function () {
@@ -76,8 +93,117 @@ describe("appiumIsReady (immediate probe + 250ms poll)", function () {
         },
         sleep: async () => {},
       }),
-      /failed to start within/
+      /^Error: Couldn't start Appium: the server on port 4723 wasn't ready within -0\.001 seconds\.$/
     );
     assert.equal(probes, 1, "must probe before giving up on timeout");
+  });
+});
+
+// ADR 01305: an Appium that exits is noticed, retried once, and explained.
+describe("Appium startup recovery (ADR 01305)", function () {
+  this.timeout(20000);
+  const config = { logLevel: "silent" };
+  const never = async () => false;
+  // A stand-in server: a Node process that runs `script`.
+  const fake = (script, port) =>
+    trackAppiumStartup({ port, process: spawn(process.execPath, ["-e", script]) });
+  const CRASH = "console.error('EPERM: the lock'); process.exit(1)";
+
+  it("starts once more on a new port when the process exits", async function () {
+    const server = fake(CRASH, 1001);
+    const ports = [];
+    await awaitAppiumServer(server, async () => fake("setInterval(() => {}, 1000)", 1002), {
+      config,
+      onRestart: (port) => ports.push(port),
+      probe: async (port) => port === 1002,
+    });
+    try {
+      assert.equal(server.port, 1002, "the caller's server now names the new process");
+      assert.deepEqual(ports, [1002]);
+    } finally {
+      await killTree(server.process.pid);
+    }
+  });
+
+  it("fails with Appium's output when the second process exits too", async function () {
+    let restarts = 0;
+    const started = Date.now();
+    await assert.rejects(
+      awaitAppiumServer(
+        fake(CRASH, 1001),
+        async () => {
+          restarts += 1;
+          return fake(CRASH, 1002);
+        },
+        { config, probe: never }
+      ),
+      {
+        message:
+          "Couldn't start Appium: the process exited with code 1 before it was ready. Appium's last output: EPERM: the lock",
+      }
+    );
+    assert.equal(restarts, 1);
+    assert.ok(Date.now() - started < 15000, "doesn't wait out the 120 s limit");
+  });
+
+  it("doesn't retry a server that reaches the time limit", async function () {
+    const server = fake("console.log('booting'); setInterval(() => {}, 1000)", 1001);
+    try {
+      await assert.rejects(
+        awaitAppiumServer(server, async () => assert.fail("must not restart"), {
+          config,
+          probe: never,
+          timeoutMs: 1500,
+        }),
+        /wasn't ready within 1\.5 seconds\. Appium's last output: booting$/
+      );
+    } finally {
+      await killTree(server.process.pid);
+    }
+  });
+
+  it("removes a lock only when it's over 60 seconds old", async function () {
+    const home = fs.mkdtempSync(path.join(os.tmpdir(), "dd-appium-home-"));
+    const lock = await appiumLockPath(home);
+    try {
+      assert.equal(await clearAbandonedAppiumLock(home), undefined, "no lock");
+      fs.mkdirSync(path.dirname(lock), { recursive: true });
+      fs.writeFileSync(lock, "");
+      assert.equal(await clearAbandonedAppiumLock(home), undefined, "a fresh lock is in use");
+      assert.ok(fs.existsSync(lock));
+      const old = new Date(Date.now() - 61000);
+      fs.utimesSync(lock, old, old);
+      assert.equal(await clearAbandonedAppiumLock(home), lock);
+      assert.ok(!fs.existsSync(lock));
+    } finally {
+      fs.rmSync(lock, { force: true });
+      fs.rmSync(home, { recursive: true, force: true });
+    }
+  });
+
+  // Pins Appium's own lock path: if Appium moves it, this server starts without
+  // needing the cleanup, and the file planted here is still on disk.
+  it("starts a real server past an abandoned lock", async function () {
+    this.timeout(90000);
+    const entry = resolveHeavyDepPath("appium", {});
+    if (!entry) this.skip();
+    const previousHome = process.env.APPIUM_HOME;
+    process.env.APPIUM_HOME = getRuntimeDir({});
+    const lock = await appiumLockPath(process.env.APPIUM_HOME);
+    let server;
+    try {
+      fs.mkdirSync(path.dirname(lock), { recursive: true });
+      fs.writeFileSync(lock, "");
+      // Not yet abandoned at spawn, so the server waits and the poll clears it.
+      const almost = new Date(Date.now() - 55000);
+      fs.utimesSync(lock, almost, almost);
+      server = await startAppiumServer(entry, config);
+      assert.ok(!fs.existsSync(lock));
+    } finally {
+      if (server) await killTree(server.process.pid);
+      fs.rmSync(lock, { force: true });
+      if (previousHome === undefined) delete process.env.APPIUM_HOME;
+      else process.env.APPIUM_HOME = previousHome;
+    }
   });
 });

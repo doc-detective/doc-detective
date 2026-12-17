@@ -1,6 +1,9 @@
+import { createHash } from "node:crypto";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { getRuntimeDir } from "../runtime/cacheDir.js";
+import type { Server } from "./appiumReuse.js";
 import { requireYaml } from "./lazyYaml.js";
 
 export {
@@ -8,7 +11,66 @@ export {
   appiumHomeForDriverPath,
   useDriversArgs,
   browserPoolDriverPackages,
+  appiumLockPath,
+  clearAbandonedAppiumLock,
+  trackAppiumStartup,
+  startupOutput,
 };
+
+// The lock every Appium 4 server takes while it reads the driver manifest of
+// `appiumHome`. Mirrors resolveManifestLockfilePath in Appium's utils/env.js.
+async function appiumLockPath(appiumHome: string): Promise<string> {
+  const home = await fs.promises
+    .realpath(appiumHome)
+    .catch(() => path.resolve(appiumHome));
+  const hash = createHash("sha256").update(home).digest("hex").slice(0, 32);
+  return path.join(os.homedir(), ".cache", "appium", "locks", `${hash}.lock`);
+}
+
+// Appium holds the lock for under a second, but leaves the file behind when its
+// delete fails or it's killed. Every later server then waits 120 s and exits
+// (ADR 01305). Deletes a lock over 60 s old, and returns its path if it did.
+const ABANDONED_LOCK_MS = 60000;
+async function clearAbandonedAppiumLock(
+  appiumHome: string
+): Promise<string | undefined> {
+  const lock = await appiumLockPath(appiumHome);
+  try {
+    const { mtimeMs } = await fs.promises.stat(lock);
+    if (Date.now() - mtimeMs < ABANDONED_LOCK_MS) return undefined;
+    await fs.promises.unlink(lock);
+    return lock;
+  } catch {
+    // No lock, or it can't be deleted now. The next poll tries again.
+    return undefined;
+  }
+}
+
+// Record how a starting server ends and the last of what it prints. The
+// listeners stay for its whole life: unread, Appium's output fills the pipe and
+// it stops answering.
+const STARTUP_OUTPUT_LIMIT = 2000;
+function trackAppiumStartup(server: Server): Server {
+  const startup: NonNullable<Server["startup"]> = { output: "" };
+  server.startup = startup;
+  const keep = (chunk: unknown) => {
+    if (server.startup !== startup) return;
+    startup.output = (startup.output + String(chunk)).slice(-STARTUP_OUTPUT_LIMIT);
+  };
+  server.process?.stdout?.on("data", keep);
+  server.process?.stderr?.on("data", keep);
+  // "close", not "exit": by then all of its output has arrived.
+  server.process?.on("close", (code, signal) => {
+    startup.ended = signal ? `was ended by ${signal}` : `exited with code ${code}`;
+  });
+  return server;
+}
+
+function startupOutput(server: Server): string {
+  // eslint-disable-next-line no-control-regex
+  const text = server.startup?.output.replace(/\x1b\[[0-9;]*m/g, "").trim();
+  return text ? ` Appium's last output: ${text}` : "";
+}
 
 // Appium CLI args that load only `packages` instead of every driver in the
 // home (ADR 01117). The shared runtime home also holds the heavy mobile
