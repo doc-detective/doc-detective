@@ -15,6 +15,7 @@ export {
   logLevelEnabled,
   log,
   replaceEnvs,
+  fillEmptyVariables,
   calculateFractionalDifference,
   invalidStepMessage,
   setInvalidStepMessage,
@@ -289,16 +290,14 @@ const ENV_VAR_REGEX = /\$[a-zA-Z0-9_]+(?![a-zA-Z0-9_$])/g;
 
 // `expanding` names the variables whose values this call is inside, so one that
 // refers to itself, directly or through others, throws instead of never ending.
-// An empty variable stays as `$NAME`, unless `fillEmpty`. Only httpRequest sets
-// it (ADR 01304): elsewhere, a check such as `find: "$NAME"` would pass on nothing.
-function replaceEnvs(stringOrObject: any, { fillEmpty = false, expanding = [] }: { fillEmpty?: boolean; expanding?: string[] } = {}): any {
+function replaceEnvs(stringOrObject: any, expanding: string[] = []): any {
   if (!stringOrObject) return stringOrObject;
   if (typeof stringOrObject === "object") {
     // Iterate through object and recursively resolve variables
     Object.keys(stringOrObject).forEach((key) => {
       if (key === "__proto__" || key === "constructor" || key === "prototype") return;
       // Resolve all variables in key value
-      stringOrObject[key] = replaceEnvs(stringOrObject[key], { fillEmpty, expanding });
+      stringOrObject[key] = replaceEnvs(stringOrObject[key], expanding);
     });
   } else if (typeof stringOrObject === "string") {
     const matches = stringOrObject.match(ENV_VAR_REGEX);
@@ -312,7 +311,7 @@ function replaceEnvs(stringOrObject: any, { fillEmpty = false, expanding = [] }:
       const env = getHost().env;
       let value: any = Object.hasOwn(env, name) ? env[name] : undefined;
       noteVariableReference(name);
-      if (value || (fillEmpty && value === "")) {
+      if (value) {
         if (expanding.includes(name)) throw new Error(`Couldn't expand the variable \`${name}\`: its value refers back to itself.`);
         // A substituted value is masked in output (ADR 01178).
         registerEnvValue(name, value);
@@ -326,7 +325,7 @@ function replaceEnvs(stringOrObject: any, { fillEmpty = false, expanding = [] }:
           }
         } catch {}
         // Attempt to load additional variables in value
-        value = replaceEnvs(value, { fillEmpty, expanding: [...expanding, name] });
+        value = replaceEnvs(value, [...expanding, name]);
         // Replace match with variable value
         if (typeof value === "string") {
           // Replace match with value. Supports whole- and sub-string matches.
@@ -340,6 +339,32 @@ function replaceEnvs(stringOrObject: any, { fillEmpty = false, expanding = [] }:
     });
   }
   return stringOrObject;
+}
+
+// Make each `$NAME` whose variable is empty, which replaceEnvs leaves, empty
+// text in what a request sends and expects (ADR 01304). Other actions keep
+// `$NAME`, since a check such as `find: "$NAME"` would pass on nothing. So does
+// a URL up to the end of its host: without it, `$API_URL/orders` would go to
+// the config's origin, or to a host named `orders`. So does a file path.
+function fillEmptyVariables(http: any): void {
+  const env = getHost().env;
+  const fill = (value: any): any => {
+    if (typeof value === "string") {
+      return value.replace(ENV_VAR_REGEX, (match) => (Object.hasOwn(env, match.slice(1)) && env[match.slice(1)] === "" ? "" : match));
+    }
+    if (value && typeof value === "object") {
+      for (const key of Object.keys(value)) {
+        if (key === "__proto__" || key === "constructor" || key === "prototype") continue;
+        value[key] = fill(value[key]);
+      }
+    }
+    return value;
+  };
+  if (typeof http?.url === "string") {
+    const host = http.url.match(/^(?:[a-z][a-z\d+.-]*:)?(?:\/\/)?[^/?#]*/i)[0];
+    http.url = host + fill(http.url.slice(host.length));
+  }
+  for (const key of ["request", "response"]) if (http?.[key]) http[key] = fill(http[key]);
 }
 
 /**

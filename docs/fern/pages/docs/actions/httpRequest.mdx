@@ -465,7 +465,7 @@ To send the request somewhere else, set `server` on the step's `openApi` or on t
 {/* step {"stepId":"httprequest-use-var","description":"Use the captured ID as a path segment, matching the doc's own URL shape exactly. The echo server reflects the resolved request path in an x-echo-path response header (not the body, so it can't be confused with real response data), which proves $USER_ID was genuinely substituted rather than left as a literal string","httpRequest":{"url":"http://localhost:8092/api/users/$USER_ID","method":"get","response":{"headers":{"x-echo-path":"/api/users/neo-101"}}}} */}
 {/* test end */}
 
-A variable set to an empty string becomes empty text anywhere in an `httpRequest` step. A variable that isn't set stays as its name, such as `$USER_ID`. Earlier versions sent an empty variable's name too, so a test that passed because the API got that text can now fail. Give the variable a value, or remove it from the request. Other actions still leave an empty variable as its name.
+In an `httpRequest` step, a variable set to an empty string becomes empty text. That applies to the request, the expected response, and the URL after its host. An empty variable that names the host, such as `$API_URL`, stays as its name, so the request fails instead of going somewhere else. A variable that isn't set also stays as its name. Earlier versions sent an empty variable's name too, so a test that passed because the API got that text can now fail. Give the variable a value, or remove it from the request. Other actions still leave an empty variable as its name.
 
 ### Save the response body and set a timeout
 

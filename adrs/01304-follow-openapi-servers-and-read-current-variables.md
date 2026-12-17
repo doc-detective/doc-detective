@@ -50,7 +50,7 @@ Chosen option: **A**. No flag, config key, or output field is added.
 | 1 | Fix | Both description loaders, through one function |
 | 2 | Fix when there's no `origin` | The same function |
 | 3 | Fix, following the body check's matching | `findUnexpectedKeys` |
-| 4 | Fix for `httpRequest` only. Declined for other actions | `replaceEnvs` and its three `httpRequest` callers |
+| 4 | Fix for `httpRequest` only. Declined for other actions | `httpRequest` and `getOperation`, through `fillEmptyVariables` |
 | 5 | Already fixed. Nothing to do | |
 | 6 | Fix, with `goToTest` | `runStepLoop` |
 
@@ -86,7 +86,8 @@ To use another region, set `server`: `"server": "https://us.example.test/v1"`.
 - A default that isn't text, such as `8443`, becomes text.
 - A variable with no `default` isn't valid OpenAPI. It stays as `{name}`, as today.
 - A path parameter with the same name as a server variable now fills the path. Today it fills the server, and
-  `{id}` stays in the path.
+  `{id}` stays in the path. If the path has no `{id}`, the description isn't valid OpenAPI, but the parameter still fills the server.
+  That request works today, so it keeps its destination.
 
 **Root cause.** `getOperation` and `arazzoToSpec` both read `servers[0].url` from a loaded description. Both
 loaders return that description: `loadDescription` ([src/core/openapi.ts](../src/core/openapi.ts)) and
@@ -135,7 +136,7 @@ Before: Couldn't send the request: `/v2/users` is a path, and the config has no 
 After:  Couldn't send the request: the server in the OpenAPI description is relative, and the config has no `origin` to join `/v2/users` to. Set `server` in the step's `openApi`, or set `origin` in the config.
 ```
 
-The old message stays for a path in the step's own `url`. An Arazzo step with path parameters has its `url`
+The old message stays for a path in the step's own `url` or `server`, and in the browser host, which has no config. An Arazzo step with path parameters has its `url`
 built when it's translated, so it keeps the old message too.
 
 **Nested files.** The root description's URL is the base for every server, including one in a `$ref`'d file.
@@ -191,7 +192,8 @@ passed wrongly. Add the field to the expected item, or remove `allowAdditionalFi
 ### 4. Empty variables
 
 In `httpRequest`, a variable set to an empty string becomes empty text. One that isn't set stays as `$NAME`. That
-covers the whole action: the URL, headers, parameters, bodies, expected values, and OpenAPI examples and servers.
+covers what the request sends and expects: the URL after its host, and everything in `request` and `response`, OpenAPI examples and an
+integration's headers included.
 
 ```json
 { "httpRequest": { "url": "https://api.example.test/orders?after=$CURSOR", "method": "post",
@@ -206,12 +208,16 @@ covers the whole action: the URL, headers, parameters, bodies, expected values, 
 This matters most for a step that exports an empty value, such as the cursor of a last page. The next request sends the
 text `$CURSOR` today. Conditions already read an empty variable as `""` ([ADR 01264](01264-substitute-environment-variables-in-guard-conditions.md)).
 
-A `url` that becomes empty or a path gets an existing message:
+**It never chooses where a request goes.** In a URL or `server`, an empty variable before the end of the host stays as `$NAME`, and the
+request fails, as today:
 
 ```
-Couldn't run the step: its definition isn't valid. httpRequest.url: must match pattern "^(https?://|/(?!/)|\$[A-Za-z0-9_]+|\$\$(matrix|with)\.[A-Za-z0-9_]+)".
-Couldn't send the request: `/users` is a path, and the config has no `origin`. Set `origin` in the config, or use an absolute URL.
+Request to https://$api_url/orders failed: no response received.
 ```
+
+Filled in, `$API_URL/orders` would become a path and go to `origin`, and an empty `server` would fall back to the description's server.
+A missing secret could then send a write to production, and the step would pass. The step's file settings, `path` and `directory`, keep
+`$NAME` too.
 
 **Declined for every other action, and the config.** The one-line fix in `replaceEnvs` was tried. It made failing checks pass
 without checking anything:
@@ -225,11 +231,9 @@ without checking anything:
 GitHub Actions sets a missing secret to an empty string, so this isn't rare. Shell commands don't need the fix: the shell
 inherits the variable and expands `$E` itself.
 
-**Root cause.** `if (value)` in `replaceEnvs` treats empty as unset. It gets an options argument with `fillEmpty`, off by default.
-`prepareStep` runs it again over `step.httpRequest` with it on. The two calls that already read what a description or integration adds, in
-`getOperation` and `httpRequest`, turn it on too. Both hosts run all three.
-The first has to be in `prepareStep`: later, `$E/users` has already become `https://$E/users`, which would send the request to a host
-named `users`. An empty value isn't registered for masking, as today.
+**Where.** `replaceEnvs` treats empty as unset, for every caller, and doesn't change. `fillEmptyVariables` runs after it in two places both hosts
+share: `httpRequest`, once the OpenAPI values are merged, and `getOperation`, for examples. An empty value isn't registered for masking, as
+today.
 
 **A passing test can fail,** when it relied on the API getting the text `$NAME`. An example is an API that rejects an empty
 parameter and ignores an unknown value. Give the variable a value, or leave it out of the request.
@@ -298,7 +302,7 @@ error: option '-i, --input <paths>' argument missing
     "allowAdditionalFields": false } }] }] }
 ```
 
-In the programmatic API, `replaceEnvs` gains an options argument with `fillEmpty`, and `Host.openApi.loadDescription` an optional `origin`. `resolveServers` is internal.
+In the programmatic API, `Host.openApi.loadDescription` gains an optional `origin`. `resolveServers` is internal.
 
 ### Release
 
@@ -333,7 +337,7 @@ Each test is written first and fails for the reason in the tables above.
 
 | File | Covers |
 |---|---|
-| `test/openapi-servers-and-variables.test.js` | Parity for gaps 1 to 4, and Arazzo. The CLI's rules that `runSpec` doesn't share: `origin` first, a server with no scheme, and local files with both messages. Gap 4's refusals: `stdio`, and `find`. Gap 6: `goToTest`, and two loops over the same steps, which is what a context retry does. |
+| `test/openapi-servers-and-variables.test.js` | Parity for gaps 1 to 4, and Arazzo. The CLI's rules that `runSpec` doesn't share: `origin` first, a server with no scheme, and local files with both messages. Gap 4's refusals: where a request goes, a file path, `stdio`, and `find`. Gap 6: `goToTest`, and two loops over the same steps, which is what a context retry does. |
 | `test/openapi-coverage.test.js` | The CLI's loader: a redirect in both URL policies, a number default, a variable with no default, `origin`, and no credentials in the server. |
 | `test/widget-openapi.test.js` | Unchanged: the browser host's relative servers, and a `{scheme}` with no default. |
 | `test/portable-loop-parity.test.js` | Unchanged: guards gap 5. |

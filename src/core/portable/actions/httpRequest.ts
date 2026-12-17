@@ -12,6 +12,7 @@ import {
   redactUrlForOutput,
   invalidStepMessage,
   bodyVariablesOf,
+  fillEmptyVariables,
 } from "../helpers.js";
 import { getHost, type Host } from "../host.js";
 import {
@@ -144,7 +145,7 @@ async function httpRequest({
     // URL
     if (!step.httpRequest.url) {
       step.httpRequest.url = operation.example.url;
-      urlFromServer = true;
+      urlFromServer = !step.httpRequest.openApi.server && host.name !== "browser";
     }
     // Method
     step.httpRequest.method = operation.method;
@@ -232,7 +233,8 @@ async function httpRequest({
   // Have to do it again to catch any changes made to the OpenAPI config
   try {
     // Only the request: assertions and conditions bind their variables as data (ADR 01264).
-    step.httpRequest = replaceEnvs(step.httpRequest, { fillEmpty: true });
+    step.httpRequest = replaceEnvs(step.httpRequest);
+    fillEmptyVariables(step.httpRequest);
   } catch (error: any) {
     result.status = "FAIL";
     result.description = error.message;
@@ -978,9 +980,14 @@ function findUnexpectedKeys(expected: any, actual: any, prefix = ""): string[] {
           ? arrayExistsInArray(item, value)
           : objectExistsInObject(item, value)
         ).result.status === "PASS";
-      const places = prefix ? [...actual.keys()].filter((at) => matches(actual[at])) : [index];
-      const found = places.map((at) => findUnexpectedKeys(item, actual[at], `${prefix}[${at}]`));
-      return found.find((keys) => !keys.length) ?? found[0] ?? [];
+      let first: string[] | undefined;
+      for (let at = prefix ? 0 : index; at < (prefix ? actual.length : index + 1); at++) {
+        if (prefix && !matches(actual[at])) continue;
+        const keys = findUnexpectedKeys(item, actual[at], `${prefix}[${at}]`);
+        if (!keys.length) return [];
+        first ??= keys;
+      }
+      return first ?? [];
     });
     return [...new Set(extras)];
   }

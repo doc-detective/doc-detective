@@ -57,6 +57,8 @@ describe("OpenAPI servers and variables, in the CLI and runSpec (ADR 01304)", fu
     Object.assign(descriptions, {
       "variables.json": describeApi([{ url: "http://{host}:{port}/{version}", variables: { host: { default: "127.0.0.1" }, port: { default: port }, version: { default: "v1", enum: ["v1", "v2"] } } }]),
       "relative.json": describeApi([{ url: "/v2" }]),
+      "root.json": describeApi([{ url: "./" }]),
+      "tenant.json": { ...describeApi([{ url: `${base}/{tenant}`, variables: { tenant: { default: "demo" } } }]), paths: { "/users": { get: { operationId: "list", parameters: [{ name: "tenant", in: "path", required: true, example: "acme" }], responses: ok } } } },
       "dots.json": describeApi([{ url: "../v3" }]),
       "both.json": describeApi([{ url: "/{version}", variables: { version: { default: "v4" } } }]),
       "env.json": describeApi([{ url: "$DD_API_URL/v5" }]),
@@ -140,6 +142,10 @@ describe("OpenAPI servers and variables, in the CLI and runSpec (ADR 01304)", fu
       assert.deepEqual(hits, ["/tenant/users/7"]);
     });
 
+    it("keeps a path parameter that only the server uses, in both", async function () {
+      assert.deepEqual((await both(list(remote("tenant.json")))).hits, ["/acme/users"]);
+    });
+
     it("builds an Arazzo step's URL from the same servers, in both", async function () {
       const doc = (name) => ({
         arazzo: "1.0.1",
@@ -156,7 +162,7 @@ describe("OpenAPI servers and variables, in the CLI and runSpec (ADR 01304)", fu
 
     it("keeps the CLI's `origin` first, for a step's, a spec's, and the config's description", async function () {
       const origin = `${base}/staging`;
-      for (const [name, expected] of [["relative.json", "/staging/v2/users"], ["dots.json", "/staging/v3/users"], ["both.json", "/staging/v4/users"], ["variables.json", "/v1/users"]]) {
+      for (const [name, expected] of [["relative.json", "/staging/v2/users"], ["dots.json", "/staging/v3/users"], ["both.json", "/staging/v4/users"], ["root.json", "/staging/users"], ["variables.json", "/v1/users"]]) {
         assert.deepEqual((await cli(list(remote(name)), { origin })).hits, [expected]);
       }
       const named = step({ openApi: { name: "api", operationId: "list" } });
@@ -183,6 +189,9 @@ describe("OpenAPI servers and variables, in the CLI and runSpec (ADR 01304)", fu
       assert.deepEqual(steps, [
         ["FAIL", "Couldn't send the request: the server in the OpenAPI description is relative, and the config has no `origin` to join `/v2/users` to. Set `server` in the step's `openApi`, or set `origin` in the config."],
       ]);
+      // `server` is set already, so the message doesn't say to set it.
+      const relative = await cli(list(path.join(dir, "variables.json"), { server: "/mine" }));
+      assert.match(relative.steps[0][1], /^Couldn't send the request: `\/mine\/users` is a path, and the config has no `origin`\./);
       // A path the step sets is the author's, so it gets the message about the config.
       const own = await cli(step({ url: "/mine", openApi: { descriptionPath: path.join(dir, "relative.json"), operationId: "list" } }));
       assert.match(own.steps[0][1], /^Couldn't send the request: `\/mine` is a path, and the config has no `origin`\. Set `origin` in the config, or use an absolute URL\.$/);
@@ -263,12 +272,28 @@ describe("OpenAPI servers and variables, in the CLI and runSpec (ADR 01304)", fu
       assert.deepEqual((await both(spec, { env })).hits, ["/s/users [n]"]);
     });
 
-    it("never make a path's first segment the host, in both", async function () {
-      const run = [await cli(step({ url: "$DD_EMPTY/users" }), { env }), await portable(step({ url: "$DD_EMPTY/users" }), { env })];
-      for (const { steps, hits } of run) {
-        assert.deepEqual(hits, []);
-        assert.match(steps[0][1], /^Couldn't send the request: `\/users` is a path/);
-      }
+    // Each sent nothing before ADR 01304 too. Filled in, the first three would go
+    // to the description's server or the config's origin, which the author didn't choose.
+    for (const [name, httpRequest] of [
+      ["server", { openApi: { descriptionPath: "relative.json", operationId: "list", server: "$DD_EMPTY" } }],
+      ["url beside openApi", { url: "$DD_EMPTY", openApi: { descriptionPath: "relative.json", operationId: "list" } }],
+      ["url with a path", { url: "$DD_EMPTY/users" }],
+      ["url after a scheme", { url: "http://$DD_EMPTY/users" }],
+    ]) {
+      it(`never choose where a request goes: ${name}, in both`, async function () {
+        if (httpRequest.openApi) httpRequest.openApi.descriptionPath = remote("relative.json");
+        for (const { steps, hits } of [await cli(step(httpRequest), { env, origin: base }), await portable(step(httpRequest), { env })]) {
+          assert.deepEqual(hits, []);
+          assert.equal(steps[0][0], "FAIL");
+          assert.match(steps[0][1], /\$dd_empty/i);
+        }
+      });
+    }
+
+    it("stay as written in a file path", async function () {
+      const { steps } = await cli(step({ url: `${base}/echo`, path: "$DD_EMPTY" }), { env });
+      assert.deepEqual(steps, [["PASS", "Returned 200. Saved output to file."]]);
+      assert.deepEqual(fs.readdirSync(dir).filter((name) => name.startsWith("$")), ["$DD_EMPTY"]);
     });
 
     it("stay as written in every other action, so a check can't pass on nothing", async function () {

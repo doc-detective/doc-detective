@@ -1,7 +1,7 @@
 // OpenAPI code every host shares (ADR 01301): operation lookup, request and
 // response examples, and schemas, plus a loader for descriptions read over a
 // URL. Node's file and guarded-fetch loading stays in src/core/openapi.ts.
-import { replaceEnvs, redactUrlForOutput } from "./helpers.js";
+import { replaceEnvs, fillEmptyVariables, redactUrlForOutput } from "./helpers.js";
 import { getHost } from "./host.js";
 
 export { getOperation, findResponse, loadDescriptionFromUrl };
@@ -106,9 +106,19 @@ export function resolveServers(
   definition: any,
   { base, pathsOnly = false, origin }: { base?: string; pathsOnly?: boolean; origin?: string }
 ): any {
+  // getOperation has always filled a server's `{tenant}` from a path parameter
+  // that its path doesn't use. That isn't valid OpenAPI, but the value wins over
+  // the default, so a request that works today keeps its destination.
+  const parameters = new Set<string>();
+  for (const [path, item] of Object.entries<any>(definition.paths ?? {})) {
+    for (const level of [item, ...Object.values<any>(item ?? {})]) {
+      if (!Array.isArray(level?.parameters)) continue;
+      for (const p of level.parameters) if (p?.in === "path" && !path.includes(`{${p.name}}`)) parameters.add(p.name);
+    }
+  }
   const resolve = (server: any) => {
     if (typeof server?.url !== "string") return;
-    server.url = server.url.replace(/\{([^{}]+)\}/g, (text: string, name: string) => String(server.variables?.[name]?.default ?? text));
+    server.url = server.url.replace(/\{([^{}]+)\}/g, (text: string, name: string) => (parameters.has(name) ? text : String(server.variables?.[name]?.default ?? text)));
     // Not relative, or it may not be: it has a scheme, starts with a `$VAR`, or
     // keeps a variable with no default.
     if (/^([a-z][a-z\d+.-]*:|\$)|\{/i.test(server.url)) return;
@@ -177,7 +187,8 @@ async function getOperation(
         const item = definition.paths[path];
         // The nearest `servers` wins: the operation's, the path's, then the description's.
         server ||= [operation, item, definition].find((level) => level.servers?.length)?.servers[0].url;
-        if (!server) {
+        // `""` is the root: a `./` server that joins an origin.
+        if (typeof server !== "string") {
           throw new Error(
             "No server URL provided and no servers defined in the OpenAPI definition."
           );
@@ -336,7 +347,8 @@ async function compileExample(
 
   // Load environment variables, into a copy: an explicit example is the
   // description's own object, which later lookups read with other values.
-  example = replaceEnvs(structuredClone(example), { fillEmpty: true });
+  example = replaceEnvs(structuredClone(example));
+  fillEmptyVariables(example);
   // console.log(JSON.stringify(example, null, 2));
   return example;
 }
