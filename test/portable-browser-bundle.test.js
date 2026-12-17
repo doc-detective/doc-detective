@@ -71,5 +71,7 @@ describe("portable core bundles for a browser", function () {
     const code = result.outputFiles.map((file) => file.text).join("\n");
     const leaks = code.match(/(?<![\w$.'"`])(?:process|Buffer)\s*(?:\.|\[)/g) ?? [];
     assert.deepEqual(leaks, [], "Use globalThis.process?.… and portable byte helpers, not process. or Buffer.");
+    // ADR 01303. The Node host supplies `new Function`, through `compileExpression`.
+    assert.deepEqual(code.match(/(?<![\w$.])(?:Function|eval)\(/g) ?? [], [], "The portable core can't compile code from text: a page's policy may block it.");
   });
 });

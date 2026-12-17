@@ -77,7 +77,7 @@ Schemas:
 ## Decision Outcome
 
 Chosen: **E1, C1, and S1**. Together they remove every `new Function` from the widget and make its
-runner chunk about 25 kB smaller, because Ajv leaves it.
+runner chunk 23 kB smaller, because Ajv leaves it.
 
 A prototype of all three ran in a browser on a page with `script-src 'self'`. On that page,
 `new Function` threw `EvalError`. Assertions, true and false `if` conditions, and an OpenAPI 3.1
@@ -101,6 +101,11 @@ rewritten text, differs.
 
 `&&`, `||`, `!`, and parentheses aren't in the expressions reference today. They're needed, because
 an Arazzo `simple` criterion reaches the evaluator as written.
+
+The text rewriting doesn't understand a parenthesis or `!` beside the operands of `contains`, `matches`,
+or `oneOf`. So `!($$a contains b)` is false in every host, and `($$a matches /b/)` is true in the CLI
+whatever `$$a` holds, and false in the widget. A condition with no operator but `&&`, `||`, or `!` is never
+evaluated, so it's true in every host whenever its values exist. That's unchanged, and the docs warn about both.
 
 A search of the fixtures, docs, and examples found 207 distinct expressions in `if`, `assertions`,
 `variables`, and `{{...}}`. None uses the last row. An author who does use it gets a CLI pass and a
@@ -210,22 +215,32 @@ New, only in the widget, when an expression uses something it can't run. `<reaso
 ```text
 `<name>` isn't available in the browser host.
 the browser host can't read `<token>` in an expression.
+the expression uses a name that isn't available in the browser host.
+the expression has a <string, number, name, or character> out of place.
 the expression ends early.
 ```
 
-`<name>` is a name or call, such as `Math` or `.startsWith()`. The reason never quotes a value, which
-could be a secret.
+`<name>` is a name or call, such as `Math` or `.startsWith()`. The reason shows only symbols and
+JavaScript's own names. Any other text could be part of a substituted value, and a secret.
 
 | Where the expression is | Result | Text |
 |---|---|---|
 | `assertions` | The assertion is `FAIL`. | Browser console: ``Error: Couldn't evaluate `<condition>`: <reason>`` |
 | `if`, on a spec, test, step, or routing entry | The condition is false. | Browser console: the same line. |
 | `variables` | The step is `FAIL`. | In the row: ``Couldn't set variable <NAME>: <reason>`` |
-| `{{...}}` | The text stays as written. | Browser console: ``Warning: Could not evaluate embedded expression '<text>'; preserving it verbatim: <reason>`` |
+| `{{...}}`, except in a condition | The text stays as written. | Browser console: ``Warning: Could not evaluate embedded expression '<text>'; preserving it verbatim: <reason>`` |
 
 `<condition>` is what the author wrote. The widget has no log today, so it drops every evaluation
 warning. The browser host gets one that writes errors and warnings to the browser console, with
-secrets masked.
+secrets masked. Two messages that quote substituted values in the CLI don't in the widget:
+
+```text
+Couldn't evaluate an expression: <problem>
+Couldn't run `extract()`: <problem>
+```
+
+`<problem>` comes from the kind of error: "a pattern in it isn't a valid regular expression.", "a value in it
+is missing, or isn't the type it needs.", or "it failed while running."
 
 Changed, in every host. A mismatch keeps its sentence. In the list after it, `message` has new wording,
 `params` is gone, and `instancePath`, `schemaPath`, and `keyword` stay:
@@ -297,7 +312,7 @@ The widget change is `feat:`. The widget is in preview, so its part can't break
 - Good, because a docs site can run the widget without weakening its policy.
 - Good, because the CLI and the widget check schemas with the same code, so CI and the page agree.
 - Good, because OpenAPI 3.1 keywords are enforced, and valid 3.0 and price schemas stop failing.
-- Good, because the runner chunk shrinks from 303.4 kB to about 278 kB gzipped.
+- Good, because the runner chunk shrinks from 303.4 kB to 280.8 kB gzipped.
 - Good, because text from an API response can't run as code in a reader's page.
 - Bad, because undocumented JavaScript in an expression works in the CLI and not in the widget. It works today
   on pages that allow `'unsafe-eval'`.
@@ -357,8 +372,8 @@ Both groups are already in a bundle in `fixtures.yml`.
 
 Unit tests, each written to fail first:
 
-- **`test/expressions-parity.test.js`**, new. It runs each expression from the fixtures, docs, and
-  existing unit tests through both evaluators, with a range of values. It adds a seeded set of
+- **`test/expressions-parity.test.js`**, new. It runs each expression from the fixtures, the
+  widget pages they load, and the docs through both evaluators, with a range of values. It adds a seeded set of
   generated expressions over the whole syntax table. The results must be equal. It also checks each
   item in the table's last row for its message in the widget, and its unchanged result in the CLI.
 - **`test/expressions-unit.test.js`** and the routing and guard suites pass unchanged on the CLI's
