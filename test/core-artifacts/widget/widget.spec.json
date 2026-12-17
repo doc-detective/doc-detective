@@ -589,40 +589,207 @@
       ]
     },
     {
-      "testId": "widget-csp",
-      "description": "On a page whose policy blocks `unsafe-eval`, the run stops with an error that names the fix, and sends nothing.",
+      "testId": "widget-csp-expressions",
+      "description": "On a page whose policy blocks compiling code, assertions, conditions, routing, and `extract()` work.",
+      "steps": [
+        {
+          "goTo": "http://localhost:8092/widget-csp.html"
+        },
+        {
+          "description": "The policy does block it, so this page proves what it says.",
+          "runBrowserScript": {
+            "script": "return document.documentElement.dataset.codeFromText",
+            "output": "/^EvalError$/"
+          }
+        },
+        {
+          "description": "The widget's styles apply, though the policy blocks inline ones.",
+          "runBrowserScript": {
+            "script": "const el = document.querySelector('#w-csp-expressions'); return getComputedStyle(el).display + ' ' + getComputedStyle(el).borderTopStyle",
+            "output": "/^block solid$/"
+          }
+        },
+        {
+          "find": {
+            "selector": "#w-csp-expressions[status=\"idle\"]",
+            "timeout": 15000
+          }
+        },
+        {
+          "click": {
+            "selector": ">>>#w-csp-expressions button.dd-run"
+          }
+        },
+        {
+          "find": {
+            "selector": "#w-csp-expressions[status=\"PASS\"]",
+            "timeout": 30000
+          }
+        },
+        {
+          "runBrowserScript": {
+            "script": "return [...document.querySelector('#w-csp-expressions').shadowRoot.querySelectorAll('.dd-step')].map((r) => r.querySelector('.dd-result')?.textContent ?? '-').join(',')",
+            "output": "/^PASS,PASS,-,SKIPPED$/"
+          }
+        }
+      ]
+    },
+    {
+      "testId": "widget-csp-javascript",
+      "description": "An assertion that uses JavaScript the widget doesn't run fails, and the browser console says why.",
       "steps": [
         {
           "goTo": "http://localhost:8092/widget-csp.html"
         },
         {
           "find": {
-            "selector": "#w-csp[status=\"idle\"]",
+            "selector": "#w-csp-javascript[status=\"idle\"]",
             "timeout": 15000
           }
         },
         {
-          "description": "The widget's styles apply, though the policy blocks inline ones.",
-          "runBrowserScript": {
-            "script": "const el = document.querySelector('#w-csp'); return getComputedStyle(el).display + ' ' + getComputedStyle(el).borderTopStyle",
-            "output": "/^block solid$/"
-          }
-        },
-        {
           "click": {
-            "selector": ">>>#w-csp button.dd-run"
+            "selector": ">>>#w-csp-javascript button.dd-run"
           }
         },
         {
           "find": {
-            "selector": "#w-csp[status=\"error\"]",
+            "selector": "#w-csp-javascript[status=\"FAIL\"]",
             "timeout": 30000
           }
         },
         {
           "runBrowserScript": {
-            "script": "return document.querySelector('#w-csp').shadowRoot.querySelector('.dd-status').textContent + ' Sent ' + performance.getEntriesByType('resource').filter((e) => e.name.includes(':8093')).length",
-            "output": "/^Couldn't run the spec: this page's Content Security Policy blocks `'unsafe-eval'`.* Sent 0$/"
+            "script": "return document.documentElement.dataset.logged",
+            "output": "/Couldn't evaluate `Math\\.max\\(\\$\\$outputs\\.response\\.statusCode, 1\\) == 200`: `\\.max\\(\\)` isn't available in the browser host\\./"
+          }
+        }
+      ]
+    },
+    {
+      "testId": "widget-csp-schema",
+      "description": "`response.schema` is checked, with a `$ref` to an `$anchor`.",
+      "steps": [
+        {
+          "goTo": "http://localhost:8092/widget-csp.html"
+        },
+        {
+          "find": {
+            "selector": "#w-csp-schema[status=\"idle\"]",
+            "timeout": 15000
+          }
+        },
+        {
+          "click": {
+            "selector": ">>>#w-csp-schema button.dd-run"
+          }
+        },
+        {
+          "find": {
+            "selector": "#w-csp-schema[status=\"PASS\"]",
+            "timeout": 30000
+          }
+        },
+        {
+          "runBrowserScript": {
+            "script": "return document.querySelector('#w-csp-schema').shadowRoot.querySelector('.dd-steps').textContent",
+            "output": "/Response data matched the response schema\\./"
+          }
+        }
+      ]
+    },
+    {
+      "testId": "widget-csp-openapi",
+      "description": "An OpenAPI 3.1 request gets its default and its number, and it and the response are checked.",
+      "steps": [
+        {
+          "goTo": "http://localhost:8092/widget-csp.html"
+        },
+        {
+          "find": {
+            "selector": "#w-csp-openapi[status=\"idle\"]",
+            "timeout": 15000
+          }
+        },
+        {
+          "click": {
+            "selector": ">>>#w-csp-openapi button.dd-run"
+          }
+        },
+        {
+          "find": {
+            "selector": "#w-csp-openapi[status=\"PASS\"]",
+            "timeout": 30000
+          }
+        },
+        {
+          "runBrowserScript": {
+            "script": "return document.querySelector('#w-csp-openapi').shadowRoot.querySelector('.dd-steps').textContent",
+            "output": "/Request body matched the OpenAPI schema\\.[\\s\\S]*Response data matched the OpenAPI schema\\./"
+          }
+        }
+      ]
+    },
+    {
+      "testId": "widget-csp-openapi-mismatch",
+      "description": "A response that breaks `dependentRequired` fails the step.",
+      "steps": [
+        {
+          "goTo": "http://localhost:8092/widget-csp.html"
+        },
+        {
+          "find": {
+            "selector": "#w-csp-openapi-mismatch[status=\"idle\"]",
+            "timeout": 15000
+          }
+        },
+        {
+          "click": {
+            "selector": ">>>#w-csp-openapi-mismatch button.dd-run"
+          }
+        },
+        {
+          "find": {
+            "selector": "#w-csp-openapi-mismatch[status=\"FAIL\"]",
+            "timeout": 30000
+          }
+        },
+        {
+          "runBrowserScript": {
+            "script": "return document.querySelector('#w-csp-openapi-mismatch').shadowRoot.querySelector('.dd-steps').textContent",
+            "output": "/Response data didn't match the OpenAPI schema\\.[\\s\\S]*dependentRequired/"
+          }
+        }
+      ]
+    },
+    {
+      "testId": "widget-csp-arazzo",
+      "description": "An Arazzo document's criterion with `&&` and `!` works.",
+      "steps": [
+        {
+          "goTo": "http://localhost:8092/widget-csp.html"
+        },
+        {
+          "find": {
+            "selector": "#w-csp-arazzo[status=\"idle\"]",
+            "timeout": 15000
+          }
+        },
+        {
+          "click": {
+            "selector": ">>>#w-csp-arazzo button.dd-run"
+          }
+        },
+        {
+          "find": {
+            "selector": "#w-csp-arazzo[status=\"PASS\"]",
+            "timeout": 30000
+          }
+        },
+        {
+          "runBrowserScript": {
+            "script": "return [...document.querySelector('#w-csp-arazzo').shadowRoot.querySelectorAll('.dd-step')].map((r) => r.querySelector('.dd-result')?.textContent ?? '-').join(',')",
+            "output": "/^PASS$/"
           }
         }
       ]

@@ -3,16 +3,230 @@
   <head>
     <meta charset="utf-8" />
     <title>Widget under a strict policy</title>
-    <!-- ADR 01299. The policy allows the widget's script, and not 'unsafe-eval' or inline styles. -->
-    <meta http-equiv="Content-Security-Policy" content="script-src 'self'; style-src 'self'" />
+    <!-- ADRs 01299 and 01303. The policy allows the widget's script and its API,
+         and not 'unsafe-eval' or inline styles. widget-csp-probe.js records that
+         the policy does block compiling code, and what the widget logs. -->
+    <meta http-equiv="Content-Security-Policy" content="script-src 'self'; style-src 'self'; connect-src 'self' http://localhost:8093" />
+    <script src="/widget-csp-probe.js"></script>
     <script type="module" src="/widget/doc-detective-widget.js"></script>
   </head>
   <body>
     <h1>Widget under a strict policy</h1>
-    <doc-detective-run id="w-csp">
+
+    <h2>Assertions, conditions, and routing</h2>
+    <doc-detective-run id="w-csp-expressions" confirm-writes="false">
       <script type="application/json">
-        { "tests": [{ "steps": [{ "httpRequest": "http://localhost:8093/api/csp" }] }] }
+        {
+          "tests": [
+            {
+              "steps": [
+                {
+                  "stepId": "order",
+                  "description": "Every operator and function, and a value saved for later.",
+                  "httpRequest": {
+                    "url": "http://localhost:8093/api/csp",
+                    "method": "post",
+                    "request": {
+                      "body": {
+                        "id": "ord-42",
+                        "total": 19.99,
+                        "tags": [
+                          "new",
+                          "paid"
+                        ],
+                        "note": "O'Reilly & co"
+                      }
+                    }
+                  },
+                  "assertions": [
+                    "$$outputs.response.body.total >= 19.99",
+                    "$$outputs.response.body.total < 20",
+                    "$$outputs.response.body.total > 19",
+                    "$$outputs.response.body.total <= 19.99",
+                    "$$outputs.response.body.id != ord-41",
+                    "$$outputs.response.body.id == \"ord-42\"",
+                    "$$outputs.response.body.tags contains paid",
+                    "$$outputs.response.body.note contains \"O'Reilly & co\"",
+                    "$$outputs.response.statusCode oneOf [200, 201]",
+                    "$$outputs.response.body.id matches /^ord-\\d+$/",
+                    "($$outputs.response.statusCode == 200 && !($$outputs.response.body.total > 20)) || $$outputs.response.statusCode == 404",
+                    "extract($$outputs.response.body.id, \"ord-([0-9]+)\") == 42"
+                  ],
+                  "variables": {
+                    "NUMBER": "extract($$response.body.id, \"ord-([0-9]+)\")"
+                  }
+                },
+                {
+                  "description": "Runs: the variable and the earlier step both match.",
+                  "if": [
+                    "$NUMBER == 42",
+                    "$$steps.order.outputs.response.statusCode == 200"
+                  ],
+                  "httpRequest": "http://localhost:8093/api/csp",
+                  "onPass": [
+                    {
+                      "if": "$NUMBER == 42",
+                      "goToStep": "last"
+                    }
+                  ]
+                },
+                {
+                  "description": "Jumped over.",
+                  "httpRequest": "http://localhost:8093/api/csp"
+                },
+                {
+                  "stepId": "last",
+                  "description": "Skipped: the condition is false.",
+                  "if": "$$steps.order.outputs.response.statusCode == 404",
+                  "httpRequest": "http://localhost:8093/api/csp"
+                }
+              ]
+            }
+          ]
+        }
       </script>
     </doc-detective-run>
+
+    <h2>JavaScript the widget doesn't run</h2>
+    <doc-detective-run id="w-csp-javascript" confirm-writes="false">
+      <script type="application/json">
+        {
+          "tests": [
+            {
+              "steps": [
+                {
+                  "httpRequest": "http://localhost:8093/api/csp",
+                  "assertions": "Math.max($$outputs.response.statusCode, 1) == 200"
+                }
+              ]
+            }
+          ]
+        }
+      </script>
+    </doc-detective-run>
+
+    <h2><code>response.schema</code></h2>
+    <doc-detective-run id="w-csp-schema" confirm-writes="false">
+      <script type="application/json">
+        {
+          "tests": [
+            {
+              "steps": [
+                {
+                  "httpRequest": {
+                    "url": "http://localhost:8093/api/csp",
+                    "method": "post",
+                    "request": {
+                      "body": {
+                        "id": "3f2b8c1e-9a4d-4e6f-8b1a-2c3d4e5f6a7b",
+                        "sku": "A1"
+                      }
+                    },
+                    "response": {
+                      "schema": {
+                        "type": "object",
+                        "$defs": {
+                          "sku": {
+                            "$anchor": "sku",
+                            "type": "string",
+                            "pattern": "^A"
+                          }
+                        },
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "sku": {
+                            "$ref": "#sku"
+                          }
+                        },
+                        "unevaluatedProperties": false
+                      }
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      </script>
+    </doc-detective-run>
+
+    <h2>An OpenAPI 3.1 request and response</h2>
+    <doc-detective-run id="w-csp-openapi" openapi="widget-openapi/csp-31.openapi.json" confirm-writes="false">
+      <script type="application/json">
+        {
+          "tests": [
+            {
+              "steps": [
+                {
+                  "httpRequest": {
+                    "url": "http://localhost:8093/api/csp",
+                    "method": "post",
+                    "request": {
+                      "body": {
+                        "count": "2"
+                      }
+                    }
+                  },
+                  "variables": {
+                    "COUNT": "$$response.body.count"
+                  }
+                },
+                {
+                  "description": "The variable is sent as a number, and the missing currency as its default.",
+                  "httpRequest": {
+                    "openApi": "pay",
+                    "request": {
+                      "body": {
+                        "card": "4242",
+                        "cvc": "123",
+                        "count": "$COUNT"
+                      }
+                    },
+                    "response": {
+                      "body": {
+                        "count": 2,
+                        "currency": "USD"
+                      }
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      </script>
+    </doc-detective-run>
+
+    <h2>A response that breaks <code>dependentRequired</code></h2>
+    <doc-detective-run id="w-csp-openapi-mismatch" openapi="widget-openapi/csp-31.openapi.json" confirm-writes="false">
+      <script type="application/json">
+        {
+          "tests": [
+            {
+              "steps": [
+                {
+                  "httpRequest": {
+                    "openApi": {
+                      "operationId": "payUnchecked"
+                    },
+                    "request": {
+                      "body": {
+                        "card": "4242"
+                      }
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      </script>
+    </doc-detective-run>
+
+    <h2>An Arazzo workflow whose criterion uses <code>&amp;&amp;</code></h2>
+    <doc-detective-run id="w-csp-arazzo" src="widget-arazzo/csp.arazzo.yaml" confirm-writes="false"></doc-detective-run>
   </body>
 </html>

@@ -77,7 +77,7 @@ Schemas:
 ## Decision Outcome
 
 Chosen: **E1, C1, and S1**. Together they remove every `new Function` from the widget and make its
-runner chunk about 25 kB smaller, because Ajv leaves it.
+runner chunk 23 kB smaller, because Ajv leaves it.
 
 A prototype of all three ran in a browser on a page with `script-src 'self'`. On that page,
 `new Function` threw `EvalError`. Assertions, true and false `if` conditions, and an OpenAPI 3.1
@@ -101,6 +101,10 @@ rewritten text, differs.
 
 `&&`, `||`, `!`, and parentheses aren't in the expressions reference today. They're needed, because
 an Arazzo `simple` criterion reaches the evaluator as written.
+
+The text rewriting doesn't understand a parenthesis or `!` beside the operands of `contains`, `matches`,
+or `oneOf`. So `!($$a contains b)` is false in every host, and `($$a matches /b/)` is true in the CLI
+whatever `$$a` holds, and false in the widget. That's unchanged in the CLI, and the docs warn about it.
 
 A search of the fixtures, docs, and examples found 207 distinct expressions in `if`, `assertions`,
 `variables`, and `{{...}}`. None uses the last row. An author who does use it gets a CLI pass and a
@@ -210,11 +214,13 @@ New, only in the widget, when an expression uses something it can't run. `<reaso
 ```text
 `<name>` isn't available in the browser host.
 the browser host can't read `<token>` in an expression.
+the expression uses a name that isn't available in the browser host.
+the expression has a <string, number, name, or character> out of place.
 the expression ends early.
 ```
 
-`<name>` is a name or call, such as `Math` or `.startsWith()`. The reason never quotes a value, which
-could be a secret.
+`<name>` is a name or call, such as `Math` or `.startsWith()`. The reason shows only symbols and
+JavaScript's own names. Any other text could be part of a substituted value, and a secret.
 
 | Where the expression is | Result | Text |
 |---|---|---|
@@ -297,7 +303,7 @@ The widget change is `feat:`. The widget is in preview, so its part can't break
 - Good, because a docs site can run the widget without weakening its policy.
 - Good, because the CLI and the widget check schemas with the same code, so CI and the page agree.
 - Good, because OpenAPI 3.1 keywords are enforced, and valid 3.0 and price schemas stop failing.
-- Good, because the runner chunk shrinks from 303.4 kB to about 278 kB gzipped.
+- Good, because the runner chunk shrinks from 303.4 kB to 280.6 kB gzipped.
 - Good, because text from an API response can't run as code in a reader's page.
 - Bad, because undocumented JavaScript in an expression works in the CLI and not in the widget. It works today
   on pages that allow `'unsafe-eval'`.

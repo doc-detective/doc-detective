@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import axios from "axios";
+import { runSpec } from "../dist/core/portable/index.js";
 import { createBrowserHost, serializeParams } from "../dist/widget/browserHost.js";
 
 // A fetch double: records each call and answers with `respond(url, init)`.
@@ -18,6 +19,34 @@ describe("widget browser host", function () {
     const host = createBrowserHost({ fetch: async () => new Response(""), env });
     assert.equal(host.name, "browser");
     assert.equal(host.env, env);
+  });
+
+  it("logs errors and warnings to the browser console, and nothing else", function () {
+    const host = createBrowserHost({ fetch: async () => new Response("") });
+    const logged = [];
+    const { error, warn } = console;
+    console.error = (message) => logged.push(`error ${message}`);
+    console.warn = (message) => logged.push(`warn ${message}`);
+    try {
+      for (const level of ["error", "warning", "info", "debug"]) host.log(level, level);
+    } finally {
+      Object.assign(console, { error, warn });
+    }
+    assert.deepEqual(logged, ["error doc-detective: error", "warn doc-detective: warning"]);
+  });
+
+  it("masks a secret in what it logs", async function () {
+    const host = createBrowserHost({ fetch: async () => new Response("{}", { status: 200 }), env: { API_KEY: "hunter2-secret" } });
+    const logged = [];
+    const { error } = console;
+    console.error = (message) => logged.push(message);
+    try {
+      await runSpec({ tests: [{ steps: [{ httpRequest: { url: "https://api.test/", request: { headers: { Authorization: "$API_KEY" } } }, assertions: "outputs.none.field == $API_KEY" }] }] }, { host });
+    } finally {
+      console.error = error;
+    }
+    assert.match(logged.join(), /Error evaluating expression 'outputs\.none\.field == "\*\*\*API_KEY\*\*\*"/);
+    assert.ok(!logged.join("\n").includes("hunter2"), logged.join("\n"));
   });
 
   it("serializes params into the query string the way axios does", async function () {

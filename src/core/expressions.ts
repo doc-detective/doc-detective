@@ -1,4 +1,6 @@
 import { log } from "./portable/helpers.js";
+import { getHost } from "./portable/host.js";
+import { interpretExpression, UnsupportedExpression } from "./portable/interpretExpression.js";
 // const { JSONPath } = require("jsonpath-plus");
 // const xpath = require("xpath");
 // const { DOMParser } = require("xmldom");
@@ -397,12 +399,14 @@ function containsOperators(expression: string, allowOperators: boolean = false):
   return false;
 }
 
-// Compiled-evaluator cache for evaluateExpression. `new Function(...)` is a
-// full parse + JIT compile; the same (argNames, preprocessed-source) pair
+// Compiled-evaluator caches for evaluateExpression, one per host's compiler: the
+// CLI's `new Function`, or the interpreter (ADR 01303). Compiling is a full
+// parse, and in the CLI a JIT compile too; the same (argNames, preprocessed-source) pair
 // always yields an identical function body, so caching it removes the
 // per-evaluation compile cost for conditional/routed steps that re-evaluate
 // the same expressions. See the keying rationale at the construction site.
-const compiledEvaluatorCache = new Map<string, Function>();
+type Compile = (names: string[], source: string) => (...values: any[]) => any;
+const compiledEvaluators = new WeakMap<Compile, Map<string, ReturnType<Compile>>>();
 
 /**
  * Evaluates an expression containing operators.
@@ -497,7 +501,7 @@ async function evaluateExpression(expression: string, context: any): Promise<any
       },
     };
 
-    // Use Function constructor for safer evaluation. The expression's string
+    // The expression's string
     // literals are already escaped at construction — masked user literals are
     // restored verbatim as valid JS source, and the `matches /regex/` pattern
     // escapes its own backslashes/quotes. A previous blunt global
@@ -516,10 +520,13 @@ async function evaluateExpression(expression: string, context: any): Promise<any
     // function compiled for a different order.
     const argNames = Object.keys(evalContext);
     const cacheKey = `${argNames.join(",")} ${expression}`;
-    let evaluator = compiledEvaluatorCache.get(cacheKey);
+    const compile = getHost().compileExpression ?? interpretExpression;
+    let cache = compiledEvaluators.get(compile);
+    if (!cache) compiledEvaluators.set(compile, (cache = new Map()));
+    let evaluator = cache.get(cacheKey);
     if (!evaluator) {
-      evaluator = new Function(...argNames, `return ${expression};`);
-      compiledEvaluatorCache.set(cacheKey, evaluator);
+      evaluator = compile(argNames, expression);
+      cache.set(cacheKey, evaluator);
     }
     return evaluator(...Object.values(evalContext));
   } catch (error: any) {
@@ -846,6 +853,12 @@ async function evaluateAssertion(assertion: any, context: any): Promise<boolean>
     // Otherwise evaluate it
     return !!resolvedAssertion;
   } catch (error: any) {
+    if (error instanceof UnsupportedExpression) {
+      // As the author wrote it: a guard binds `$NAME` as `$$env.NAME`.
+      const authored = String(assertion).replace(/\$\$env\.(?=\w)/g, "$$");
+      log(`Couldn't evaluate \`${authored}\`: ${error.message}`, "error");
+      return false;
+    }
     log(`Error evaluating assertion '${assertion}': ${error.message}`, "error");
     return false;
   }

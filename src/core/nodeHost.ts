@@ -63,6 +63,7 @@ export const nodeHost: Host = {
     loadDescription: async (...args) => (await openApiModule()).loadDescription(...args),
     getOperation: async (...args) => (await openApiModule()).getOperation(...args),
   },
+  compileExpression: (names, source) => new Function(...names, `return ${source};`) as (...values: any[]) => any,
   loadEnvFile: (file) => loadEnvs(file),
 };
 

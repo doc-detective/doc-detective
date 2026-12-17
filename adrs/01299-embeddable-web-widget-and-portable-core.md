@@ -164,6 +164,9 @@ transport needs neither, and it covers the common case: a docs site documenting 
 
 ### The page must allow `'unsafe-eval'`
 
+[ADR 01303](01303-run-the-widget-without-unsafe-eval.md) replaces this section. The widget now interprets
+expressions and schemas, and needs no `'unsafe-eval'`.
+
 Every check compiles code. Assertions and conditions, including
 the status check each `httpRequest` makes, are expressions that `new Function` evaluates. Ajv compiles the
 OpenAPI schemas, which are known only at run time. So precompiling the spec validators doesn't remove the
