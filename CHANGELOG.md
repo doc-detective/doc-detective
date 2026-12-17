@@ -1,3 +1,31 @@
+## [5.20.0](https://github.com/doc-detective/doc-detective/compare/v5.19.0...v5.20.0) (2026-12-17)
+
+### Features
+
+* **widget:** run on pages that block unsafe-eval ([03b3432](https://github.com/doc-detective/doc-detective/commit/03b3432192383969bb5e676f6ef933c98cf2b239))
+
+### Bug Fixes
+
+* **httpRequest:** check OpenAPI 3.1 schema keywords ([710fae7](https://github.com/doc-detective/doc-detective/commit/710fae7b3e7728e176a749128f133615974c257e))
+* **httpRequest:** keep an empty variable from choosing where a request goes ([62ddf5f](https://github.com/doc-detective/doc-detective/commit/62ddf5fed532367fbe6aa9322d605a507b378393))
+* **httpRequest:** keep the schema checker right on large and unusual schemas ([05ad871](https://github.com/doc-detective/doc-detective/commit/05ad871542aa1c7824de7f113aad5eddaae3ce5b))
+* **httpRequest:** name the nested schema that failed, and fill its branch ([cda4619](https://github.com/doc-detective/doc-detective/commit/cda461981adb650ee67b8588419214398a84acea))
+* **httpRequest:** report extra fields in arrays with allowAdditionalFields: false ([581267a](https://github.com/doc-detective/doc-detective/commit/581267a00d3e0eb041711d9f407b870c2bb5f5fc))
+* **httpRequest:** say when a schema check has no body to check ([eb24172](https://github.com/doc-detective/doc-detective/commit/eb24172bd748e9634e6f84fbdad11b8d33ddd0f7))
+* **httpRequest:** send an empty variable as empty text ([ba7fc2a](https://github.com/doc-detective/doc-detective/commit/ba7fc2a6acc5544187682012ea5af55f5c22e200))
+* **httpRequest:** show and keep the real destination when a variable is empty ([404d521](https://github.com/doc-detective/doc-detective/commit/404d521cc9c5e521ee118337a8c37385a897caf2))
+* **openapi:** fill server variables, and resolve a relative server with no origin ([e5311cc](https://github.com/doc-detective/doc-detective/commit/e5311cc13124a3896adfebb567e0a1b3d1db3432))
+* **openapi:** keep an unused path parameter's server value to its own operation ([47a56b8](https://github.com/doc-detective/doc-detective/commit/47a56b82beb313b9b926e660379d5625f00d5f43))
+* **openapi:** mock a response for a ./ or / server in a local description ([413d924](https://github.com/doc-detective/doc-detective/commit/413d9247814c53570326e8a464f0ed811940a5dc))
+* **openapi:** mock a response whatever the description's relative server looks like ([8e817d6](https://github.com/doc-detective/doc-detective/commit/8e817d650870183344b8eabb2f51becb95b8d9b9))
+* **routing:** read current variables when a context retries or goToTest revisits ([79642cc](https://github.com/doc-detective/doc-detective/commit/79642cc1d87a94a8437a4ef911d319e3855a88d7))
+* **runner:** don't restart Appium during teardown ([70553b7](https://github.com/doc-detective/doc-detective/commit/70553b7e3f837f17b6c24cfb021f3e0503d5fe84))
+* **runner:** keep Appium's home when a start is retried ([bef1e07](https://github.com/doc-detective/doc-detective/commit/bef1e0753a7fe382131026d9cf79b523c74c6449))
+* **runner:** recover when Appium fails to start ([3681f52](https://github.com/doc-detective/doc-detective/commit/3681f52753b1d1f38b8ae66eae32ff27af29dcdb))
+* **widget:** keep substituted values out of the browser console ([49da8df](https://github.com/doc-detective/doc-detective/commit/49da8df5ba1558122d7695dca8d0aa2877dd992a))
+* **widget:** make a `{{...}}` condition the widget can't run false ([c14182a](https://github.com/doc-detective/doc-detective/commit/c14182aa1051b533e4a0dd94d89a8eae58ce6171))
+* **widget:** say what kind of problem an expression hit ([7525be2](https://github.com/doc-detective/doc-detective/commit/7525be2991704f66a7760912fca3963d59bdbc07))
+
 ## [5.19.0](https://github.com/doc-detective/doc-detective/compare/v5.18.0...v5.19.0) (2026-12-17)
 
 ### Features
