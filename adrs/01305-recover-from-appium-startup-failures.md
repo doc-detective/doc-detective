@@ -53,7 +53,9 @@ surfaces, warm-up, and `getRunner()`.
 
 - While it waits for a server, Doc Detective also watches the process. If the process exits, the wait ends at
   once.
-- A server that exits before it's ready is started once more, on a new port. A second exit fails the run.
+- A server that exits before it's ready is started once more, on a new port. A second exit fails that
+  server's start, and each caller handles it as before. The browser pool and `getRunner()` fail the run. An
+  app surface fails its step, or skips the context when the server starts along with a device.
   A server that the run itself is shutting down isn't restarted.
 - Before and during the wait, Doc Detective deletes the lock file for its own `APPIUM_HOME` once the file is
   more than 60 seconds old. Appium normally holds the lock for under a second, and the slowest local start
@@ -67,8 +69,8 @@ There is no new flag, config key, or output field.
 | When | Level | Message |
 |---|---|---|
 | First early exit | warning | `Couldn't start Appium: the process exited with code 1 before it was ready. Trying once more.` |
-| Second early exit | error, exit code 2 as before | `Couldn't start Appium: the process exited with code 1 before it was ready. Appium's last output: <up to 2,000 characters>` |
-| Time limit | error, exit code 2 as before | `Couldn't start Appium: the server on port 4723 wasn't ready within 120 seconds. Appium's last output: <up to 2,000 characters>` |
+| Second early exit | error, handled by the caller as before (exit code 2 from the browser pool) | `Couldn't start Appium: the process exited with code 1 before it was ready. Appium's last output: <up to 2,000 characters>` |
+| Time limit | error, handled by the caller as before (exit code 2 from the browser pool) | `Couldn't start Appium: the server on port 4723 wasn't ready within 120 seconds. Appium's last output: <up to 2,000 characters>` |
 | Abandoned lock removed | warning | ``Removed an abandoned Appium lock file: `<absolute path>`.`` |
 
 A process that a signal ended reads `was ended by SIGTERM` in place of `exited with code 1`. The

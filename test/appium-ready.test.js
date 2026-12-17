@@ -174,9 +174,11 @@ describe("Appium startup recovery (ADR 01305)", function () {
       probe: never,
       cancelled: () => stopping,
     });
+    // Attached before the kill: the wait can reject while killTree still polls.
+    const rejected = assert.rejects(wait, /^Error: Couldn't start Appium: the process /);
     stopping = true;
     await killTree(server.process.pid);
-    await assert.rejects(wait, /^Error: Couldn't start Appium: the process /);
+    await rejected;
   });
 
   it("ends a restarted server when teardown began during the restart", async function () {
