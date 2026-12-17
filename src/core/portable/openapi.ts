@@ -108,17 +108,23 @@ export function resolveServers(
 ): any {
   // getOperation has always filled a server's `{tenant}` from a path parameter
   // that its path doesn't use. That isn't valid OpenAPI, but the value wins over
-  // the default, so a request that works today keeps its destination.
-  const parameters = new Set<string>();
+  // the default, so a request that works today keeps its destination. Only for
+  // that operation: it gets its own copy of its servers, without those defaults.
   for (const [path, item] of Object.entries<any>(definition.paths ?? {})) {
-    for (const level of [item, ...Object.values<any>(item ?? {})]) {
-      if (!Array.isArray(level?.parameters)) continue;
-      for (const p of level.parameters) if (p?.in === "path" && !path.includes(`{${p.name}}`)) parameters.add(p.name);
+    for (const operation of Object.values<any>(item ?? {})) {
+      if (!operation?.responses) continue;
+      const unused = [item.parameters, operation.parameters].flatMap((list) => (Array.isArray(list) ? list : [])).filter((p: any) => p?.in === "path" && !path.includes(`{${p.name}}`)).map((p: any) => p.name);
+      const servers = [operation, item, definition].find((level) => Array.isArray(level.servers) && level.servers.length)?.servers;
+      if (!unused.length || !servers) continue;
+      operation.servers = servers.map((server: any) => ({
+        ...server,
+        variables: Object.fromEntries(Object.entries(server?.variables ?? {}).filter(([name]) => !unused.includes(name))),
+      }));
     }
   }
   const resolve = (server: any) => {
     if (typeof server?.url !== "string") return;
-    server.url = server.url.replace(/\{([^{}]+)\}/g, (text: string, name: string) => (parameters.has(name) ? text : String(server.variables?.[name]?.default ?? text)));
+    server.url = server.url.replace(/\{([^{}]+)\}/g, (text: string, name: string) => String(server.variables?.[name]?.default ?? text));
     // Not relative, or it may not be: it has a scheme, starts with a `$VAR`, or
     // keeps a variable with no default.
     if (/^([a-z][a-z\d+.-]*:|\$)|\{/i.test(server.url)) return;

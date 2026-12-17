@@ -210,7 +210,9 @@ async function httpRequest({
   }
 
   // A path joins the config's origin, and its originParams, like goTo's.
-  if (step.httpRequest.url?.startsWith("/")) {
+  // With no origin, a local file's `./v1` server can't be resolved either.
+  const unresolved = urlFromServer && !config?.origin && !step.httpRequest.openApi.mockResponse && /^\.{1,2}\//.test(step.httpRequest.url);
+  if (unresolved || step.httpRequest.url?.startsWith("/")) {
     if (!config.origin) {
       result.status = "FAIL";
       // A description from a file has no URL for its server to resolve against.

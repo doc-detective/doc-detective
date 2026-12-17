@@ -146,6 +146,23 @@ describe("OpenAPI servers and variables, in the CLI and runSpec (ADR 01304)", fu
       assert.deepEqual((await both(list(remote("tenant.json")))).hits, ["/acme/users"]);
     });
 
+    it("keeps it for that operation alone, when others share its server, in both", async function () {
+      const servers = [{ url: `${base}/{region}`, variables: { region: { default: "eu" } } }];
+      const parameter = { name: "region", in: "path", required: true, example: "west" };
+      // `first` declares a parameter its path doesn't use, which isn't valid OpenAPI.
+      descriptions["shared.json"] = {
+        ...describeApi(servers),
+        paths: {
+          "/a": { get: { operationId: "first", parameters: [parameter], responses: ok } },
+          "/b/{region}": { get: { operationId: "second", parameters: [parameter], responses: ok } },
+          "/c": { get: { operationId: "third", responses: ok } },
+        },
+      };
+      for (const [operationId, expected] of [["first", "/west/a"], ["second", "/eu/b/west"], ["third", "/eu/c"]]) {
+        assert.deepEqual((await both(list(remote("shared.json"), { operationId }))).hits, [expected]);
+      }
+    });
+
     it("builds an Arazzo step's URL from the same servers, in both", async function () {
       const doc = (name) => ({
         arazzo: "1.0.1",
@@ -189,6 +206,11 @@ describe("OpenAPI servers and variables, in the CLI and runSpec (ADR 01304)", fu
       assert.deepEqual(steps, [
         ["FAIL", "Couldn't send the request: the server in the OpenAPI description is relative, and the config has no `origin` to join `/v2/users` to. Set `server` in the step's `openApi`, or set `origin` in the config."],
       ]);
+      const dots = await cli(local("dots.json"));
+      assert.equal(dots.steps[0][1], steps[0][1].replace("/v2/users", "../v3/users"));
+      // A mock response sends nothing, so it needs no server.
+      const mocked = await cli(list(path.join(dir, "dots.json"), { mockResponse: true }));
+      assert.equal(mocked.steps[0][0], "PASS");
       // `server` is set already, so the message doesn't say to set it.
       const relative = await cli(list(path.join(dir, "variables.json"), { server: "/mine" }));
       assert.match(relative.steps[0][1], /^Couldn't send the request: `\/mine\/users` is a path, and the config has no `origin`\./);

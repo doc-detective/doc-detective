@@ -423,7 +423,7 @@ Without `server`, the request goes to the nearest server in the description:
 - **A server with variables**, such as `https://{region}.example.com`, uses each variable's `default`.
 - **A relative server**, such as `/v2`, joins the `origin` in your configuration. Without an `origin`, it resolves against the URL the description loaded from. A description that's a local file has no URL, so the step fails.
 
-To send the request somewhere else, set `server` on the step's `openApi` or on the integration. It wins over the description and `origin`. Doc Detective uses it as written.
+To send the request somewhere else, set `server` on the step's `openApi` or on the integration. An absolute `server` replaces both the description's server and `origin`. A `server` that's a path, such as `/v3`, joins `origin`, and without an `origin`, the step fails.
 
 ### Set a variable from response body
 

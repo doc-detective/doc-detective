@@ -61,7 +61,7 @@ didn't do what it said. The PR and the docs say so. The other gaps only change r
 ### 1. Server variables
 
 Each `{name}` in a server URL becomes `variables.<name>.default`. The step's `server`, or the integration's,
-still wins and is used as written.
+still wins, and its `{name}`s aren't filled.
 
 ```yaml
 servers:
@@ -86,21 +86,22 @@ To use another region, set `server`: `"server": "https://us.example.test/v1"`.
 - A default that isn't text, such as `8443`, becomes text.
 - A variable with no `default` isn't valid OpenAPI. It stays as `{name}`, as today.
 - A path parameter with the same name as a server variable now fills the path. Today it fills the server, and
-  `{id}` stays in the path. In an invalid description whose path has no `{id}`, the parameter still fills the server.
+  `{id}` stays in the path. In an invalid description whose path has no `{id}`, the parameter still fills the server, for that operation alone.
   That request works today, so it keeps its destination.
 
 **Root cause.** `getOperation` and `arazzoToSpec` both read `servers[0].url` from a loaded description. Both
 loaders return that description: `loadDescription` ([src/core/openapi.ts](../src/core/openapi.ts)) and
 `loadDescriptionFromUrl` ([src/core/portable/openapi.ts](../src/core/portable/openapi.ts)). The second already
-rewrites relative servers as it finishes. That loop moves to one exported function, `resolveServers(definition, base)`,
-which fills the variables first. Both loaders call it. `getOperation`, the Arazzo translator, `config.ts`,
-`resolveTests.ts`, the inspector, and the widget's confirmation don't change.
+rewrites relative servers as it finishes. That loop moves to one exported function, `resolveServers(definition, { base, pathsOnly, origin })`,
+which fills the variables first. Both loaders call it, so the Arazzo translator and the widget's confirmation don't change.
+`pathsOnly` and `origin` are for the CLI's rules in gap 2. `config.ts`, `resolveTests.ts`, Arazzo detection, and the inspector pass `origin`.
+`getOperation` now accepts an empty server, which is what `./` becomes when it joins an `origin`.
 
 ### 2. Relative servers
 
 In the CLI, a relative server goes to, in order:
 
-1. The step's or integration's `server`, which replaces it.
+1. The step's or integration's `server`, which replaces it. One that's a path, such as `/v3`, joins `origin` too.
 2. The config's `origin`, as [ADR 01301](01301-openapi-in-the-browser-widget.md) says.
 3. The URL its description ended at, after any redirect. This is new.
 
@@ -129,7 +130,7 @@ argument, and each caller that has a config passes it. The browser host ignores 
 credentials in the description's URL, so they can't reach a report or another path.
 
 **Local files.** A description read from a file has no URL. A server that starts with `/` joins `origin`, as today. With no
-`origin`, the step still fails, and the message now names the key that fixes it:
+`origin`, the step still fails, and the message now names the key that fixes it. A `./v1` or `../v1` server gets the same message:
 
 ```
 Before: Couldn't send the request: `/v2/users` is a path, and the config has no `origin`. Set `origin` in the config, or use an absolute URL.
