@@ -61,7 +61,7 @@ didn't do what it said. The PR and the docs say so. The other gaps only change r
 ### 1. Server variables
 
 Each `{name}` in a server URL becomes `variables.<name>.default`. The step's `server`, or the integration's,
-still wins, and its `{name}`s aren't filled.
+still wins, and its variables don't take their defaults.
 
 ```yaml
 servers:
@@ -130,7 +130,8 @@ argument, and each caller that has a config passes it. The browser host ignores 
 credentials in the description's URL, so they can't reach a report or another path.
 
 **Local files.** A description read from a file has no URL. A server that starts with `/` joins `origin`, as today. With no
-`origin`, the step still fails, and the message now names the key that fixes it. A `./v1` or `../v1` server gets the same message:
+`origin`, the step still fails, and the message now names the key that fixes it. A `./v1` or `../v1` server gets the same message.
+With `mockResponse`, nothing is sent, so the step no longer fails, and the report shows the path, `/v2/users`. The message:
 
 ```
 Before: Couldn't send the request: `/v2/users` is a path, and the config has no `origin`. Set `origin` in the config, or use an absolute URL.

@@ -210,9 +210,14 @@ async function httpRequest({
   }
 
   // A path joins the config's origin, and its originParams, like goTo's.
-  // With no origin, a local file's `./v1` server can't be resolved either.
-  const unresolved = urlFromServer && !config?.origin && !step.httpRequest.openApi.mockResponse && /^\.{1,2}\//.test(step.httpRequest.url);
-  if (unresolved || step.httpRequest.url?.startsWith("/")) {
+  // With no origin, a local file's relative server can't be resolved, whatever
+  // it starts with. A mock response sends nothing, so it needs no server.
+  const unresolved = urlFromServer && !config?.origin;
+  const relative = step.httpRequest.url?.startsWith("/") || (unresolved && /^\.{1,2}\//.test(step.httpRequest.url));
+  if (relative && unresolved && step.httpRequest.openApi.mockResponse) {
+    // The report shows the path, not a host made from its dots.
+    step.httpRequest.url = step.httpRequest.url.replace(/^(?:\.{1,2}\/)+/, "/");
+  } else if (relative) {
     if (!config.origin) {
       result.status = "FAIL";
       // A description from a file has no URL for its server to resolve against.
@@ -228,7 +233,7 @@ async function httpRequest({
   }
 
   // Make sure there's a protocol
-  if (step.httpRequest.url && !step.httpRequest.url.includes("://"))
+  if (step.httpRequest.url && !step.httpRequest.url.startsWith("/") && !step.httpRequest.url.includes("://"))
     step.httpRequest.url = "https://" + step.httpRequest.url;
 
   // Load environment variables

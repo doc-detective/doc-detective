@@ -84,7 +84,9 @@ describe("OpenAPI servers and variables, in the CLI and runSpec (ADR 01304)", fu
     next = 0;
     try {
       const report = await runTests({ input: file, logLevel: "silent", autoScreenshot: false, autoRecord: false, ...config });
-      return { steps: shape(report.specs[0].tests.flatMap((t) => t.contexts[0].steps)), hits };
+      const steps = report.specs[0].tests.flatMap((t) => t.contexts[0].steps);
+      // Not enumerable, so comparing the hosts leaves it out.
+      return Object.defineProperty({ steps: shape(steps), hits }, "urls", { value: steps.map((s) => s.httpRequest?.url) });
     } finally {
       for (const [key, value] of Object.entries(saved)) {
         if (value === undefined) delete process.env[key];
@@ -209,8 +211,10 @@ describe("OpenAPI servers and variables, in the CLI and runSpec (ADR 01304)", fu
       const dots = await cli(local("dots.json"));
       assert.equal(dots.steps[0][1], steps[0][1].replace("/v2/users", "../v3/users"));
       // A mock response sends nothing, so it needs no server.
-      const mocked = await cli(list(path.join(dir, "dots.json"), { mockResponse: true }));
-      assert.equal(mocked.steps[0][0], "PASS");
+      for (const [name, url] of [["dots.json", "/v3/users"], ["relative.json", "/v2/users"]]) {
+        const { steps, urls, hits } = await cli(list(path.join(dir, name), { mockResponse: true }));
+        assert.deepEqual([steps[0][0], urls, hits], ["PASS", [url], []]);
+      }
       // `server` is set already, so the message doesn't say to set it.
       const relative = await cli(list(path.join(dir, "variables.json"), { server: "/mine" }));
       assert.match(relative.steps[0][1], /^Couldn't send the request: `\/mine\/users` is a path, and the config has no `origin`\./);
