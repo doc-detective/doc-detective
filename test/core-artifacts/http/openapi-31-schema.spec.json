@@ -283,7 +283,8 @@
                 }
               }
             }
-          }
+          },
+          "assertions": "$$outputs.responseSchemaValid == true"
         }
       ]
     },
@@ -316,7 +317,8 @@
                 }
               }
             }
-          }
+          },
+          "assertions": "$$outputs.responseSchemaValid == true"
         }
       ]
     }

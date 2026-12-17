@@ -173,8 +173,8 @@ After:  FAIL, Returned 200. Response data didn't match the OpenAPI schema. [
         ]
 ```
 
-The exit codes keep their meaning, so a run that exits 0 today and has such a step fails as any run
-with a failed step does. No usage error is added.
+The exit codes keep their meaning. A run that exits 0 today and has such a step fails, as any run with a
+failed step does. No usage error is added.
 
 #### Schema keywords
 
@@ -195,7 +195,7 @@ version or `$schema` switches it. The drafts conflict in few places, and both fo
 | `$ref` | Points to any place in the schema, to an `$id`, or to an `$anchor`, as today. |
 | `$dynamicRef`, `$recursiveRef` | The check fails and says so. Ignored today. |
 | `formatMinimum`, `formatMaximum`, `formatExclusiveMinimum`, `formatExclusiveMaximum` | The check fails and says so. These are Ajv's own keywords, enforced today though no page documents them. |
-| `default` | Filled in request bodies before the check, and never in responses, as today. |
+| `default` | Filled in request bodies before the check, and never in responses, as today. That now includes defaults under `dependentSchemas` and `prefixItems`, and those of the `then` or `else` that the filled body takes. |
 
 #### Messages
 
@@ -301,8 +301,8 @@ The widget change is `feat:`. The widget is in preview, so its part can't break
 - Bad, because we own a small expression parser.
 - Bad, because the CLI gets a new dependency for a job Ajv did. Ajv stays for Doc Detective's own
   schemas.
-- Bad, because the new checker needs an adapter for what Ajv did for us: filling defaults, finding an
-  invalid schema, a request with no body, and `nullable`.
+- Bad, because the new checker needs an adapter for what Ajv did for us. It fills defaults, finds an
+  invalid schema, and handles `nullable` and a request with no body.
 - Neutral, because scripts that read `params` or the wording in a mismatch need a change.
 - Neutral, because a request variable whose schema allows both text and a number now stays text. Today,
   it becomes a number if some other field in the body has the wrong type. So does one that only a
@@ -361,8 +361,8 @@ Unit tests, each written to fail first:
 - **`test/expressions-unit.test.js`** and the routing and guard suites pass unchanged on the CLI's
   evaluator.
 - **`test/schema-check.test.js`**, new. Each row of the first table, each keyword in the keyword
-  table, each message, `$ref` to names that need escaping, recursive schemas, two `example` objects
-  with the same `id`, a missing body, and defaults. A seeded comparison with Ajv's draft-07 and 2020-12
+  table, and each message. It also covers `$ref` to names that need escaping, recursive schemas, two
+  `example` objects with the same `id`, a missing body, and defaults. A seeded comparison with Ajv's draft-07 and 2020-12
   builds lists the known differences by name, so a new one fails.
 - **`test/openapi-coverage.test.js`** and **`test/httprequest-coverage.test.js`**: the failing half of
   each 3.1 keyword through a real step, and type conversion of request variables.
@@ -444,8 +444,9 @@ three checked by hand, Ajv was wrong. Its crashes are type errors in the code it
 because it counts inherited names.
 
 The library has flaws of its own, which the adapter corrects. It counts what a parent schema evaluated
-toward a subschema's `unevaluatedProperties`, it reads names in a `dependencies` map as keywords, and it
-can't follow a `$ref` to a place no keyword reaches, such as `#/components/schemas/Pet`.
+toward a subschema's `unevaluatedProperties`. It reads names in a `dependencies` map as keywords. It can't
+follow a `$ref` to a place no keyword reaches, such as `#/components/schemas/Pet`. It also runs out of
+stack on an `anyOf` branch with more than about 100,000 errors.
 
 - **S1** is good, because every host gives the same verdict, and the adapter has to exist for the
   widget anyway.

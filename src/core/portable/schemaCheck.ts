@@ -3,7 +3,7 @@
 // it, so it also runs on a page whose Content Security Policy blocks that. One
 // set of keywords covers OpenAPI 3.0, OpenAPI 3.1, and every draft since 04:
 // where they differ, both forms work.
-import { dereference, encodePointer, format as libraryFormats, validate } from "@cfworker/json-schema";
+import { dereference, format as libraryFormats, validate } from "@cfworker/json-schema";
 import { fullFormats } from "ajv-formats/dist/formats.js";
 import { redactUrlForOutput } from "./helpers.js";
 
@@ -132,17 +132,32 @@ const notAllowed = (place: string) => new InvalidSchema(`\`${place || "/"}\` has
 function refResolver(root: any): (ref: string, from: any) => any {
   const bases = new Map<object, string>();
   const targets = new Map<string, any>();
-  // `isMap`: its keys are names, not keywords.
-  const index = (node: any, base: string, isMap = false): void => {
-    if (!node || typeof node !== "object" || bases.has(node)) return;
-    const identified = !isMap && typeof node.$id === "string" && URL.canParse(node.$id, base);
+  const identify = (node: any, base: string): string => {
+    const identified = typeof node.$id === "string" && URL.canParse(node.$id, base);
     if (identified) base = new URL(node.$id, base).href.replace(/#$/, "");
-    bases.set(node, base);
     const note = (uri: string) => targets.has(uri) || targets.set(uri, node);
     if (identified || node === root) note(base);
-    if (!isMap && typeof node.$anchor === "string") note(`${base}#${node.$anchor}`);
+    if (typeof node.$anchor === "string") note(`${base}#${node.$anchor}`);
+    return base;
+  };
+  // Where a keyword holds a schema comes first: an `example` can repeat an identifier.
+  const indexKeywords = (node: any, base: string): void => {
+    if (!isObject(node) || bases.has(node)) return;
+    base = identify(node, base);
+    bases.set(node, base);
+    mapSchema(node, (item) => indexKeywords(item, base));
+  };
+  // Then everywhere else. `isMap`: its keys are names, not keywords.
+  const seen = new Set<object>();
+  const index = (node: any, base: string, isMap = false): void => {
+    if (!node || typeof node !== "object" || seen.has(node)) return;
+    seen.add(node);
+    if (bases.has(node)) base = bases.get(node)!;
+    else if (!isMap) base = identify(node, base);
+    bases.set(node, base);
     for (const [key, value] of Object.entries(node)) if (isMap || !Object.hasOwn(VALUES, key)) index(value, base, !isMap && Object.hasOwn(SCHEMA_MAPS, key));
   };
+  indexKeywords(root, "schema:/");
   index(root, "schema:/");
   const checked = new Set<object>();
   const markChecked = (node: any): void => {
@@ -153,7 +168,7 @@ function refResolver(root: any): (ref: string, from: any) => any {
   markChecked(root);
   return (ref, from) => {
     const [uri, fragment = ""] = (URL.canParse(ref, bases.get(from)) ? new URL(ref, bases.get(from)).href : "").split("#");
-    const pointer = fragment.startsWith("/") ? fragment.slice(1).split("/").map((key) => unescapeKey(decodePointer(key))) : [];
+    const pointer = fragment.startsWith("/") ? decodePointer(fragment).slice(1).split("/").map(unescapeKey) : [];
     const start = targets.get(fragment && !pointer.length ? `${uri}#${decodePointer(fragment)}` : uri!);
     const found = pointer.reduce((value, key) => (value && typeof value === "object" && Object.hasOwn(value, key) ? value[key] : undefined), start);
     if (found === undefined) throw new InvalidSchema(`\`$ref\` points to \`${ref}\`, which isn't in the schema`);
@@ -168,13 +183,14 @@ function refResolver(root: any): (ref: string, from: any) => any {
   };
 }
 
+const ISOLATED = ["unevaluatedProperties", "unevaluatedItems", "additionalProperties", "patternProperties", "propertyNames", "contains"];
+
 /** `schema` in the form the validator reads, with what it says about the whole. */
-function prepare(schema: any, { isolate }: { isolate: boolean }): { ready: any; unsupported?: string; unevaluated: boolean } {
+function prepare(schema: any, { isolate }: { isolate: boolean }): { ready: any; unsupported?: string } {
   const resolve = refResolver(schema);
   const copies = new Map<any, string>();
   const $defs: Record<string, any> = {};
   let unsupported: string | undefined;
-  let unevaluated = false;
 
   const convert = (item: any): any => {
     if (!isObject(item)) return item;
@@ -218,13 +234,12 @@ function prepare(schema: any, { isolate }: { isolate: boolean }): { ready: any; 
       );
     }
     if (also.length) out.allOf = [...(out.allOf ?? []), ...also];
-    if (out.unevaluatedProperties === undefined && out.unevaluatedItems === undefined) return out;
-    unevaluated = true;
-    // The validator lets a subschema see what its parent evaluated, except in `if`.
-    return isolate ? { if: out, else: false } : out;
+    // In `if`, the validator keeps a subschema from seeing what its parent evaluated,
+    // and drops its errors, which can be too many for the engine on large data.
+    return isolate && ISOLATED.some((key) => out[key] !== undefined) ? { if: out, else: false } : out;
   };
   const ready = convert(schema);
-  return { ready: copies.size ? { ...ready, $defs } : ready, unsupported, unevaluated };
+  return { ready: copies.size ? { ...ready, $defs } : ready, unsupported };
 }
 
 type Lookup = Record<string, any>;
@@ -291,7 +306,6 @@ function fillDefaults(schema: any, data: any, lookup: Lookup): void {
   if (!isObject(schema) || typeof data !== "object" || data === null) return;
   const fill = (item: any, value: any) => fillDefaults(item, value, lookup);
   if (schema.$ref !== undefined) fill(target(schema, lookup), data);
-  if (schema.if !== undefined) fill(matches(schema.if, data, lookup) ? schema.then : schema.else, data);
   for (const item of schema.allOf ?? []) fill(item, data);
   const set = (key: string | number, item: any) => {
     if (isObject(item) && item.default !== undefined && data[key] === undefined) data[key] = structuredClone(item.default);
@@ -301,17 +315,19 @@ function fillDefaults(schema: any, data: any, lookup: Lookup): void {
     if (Array.isArray(schema.items)) tuple.forEach((item, i) => set(i, item));
     const rest = Array.isArray(schema.items) ? schema.additionalItems : schema.items;
     data.forEach((value, i) => fill(i < tuple.length ? tuple[i] : rest, value));
-    return;
+  } else {
+    const properties = schema.properties ?? {};
+    for (const key of Object.keys(properties)) set(key, properties[key]);
+    for (const [key, item] of Object.entries<any>(schema.dependentSchemas ?? {})) if (Object.hasOwn(data, key)) fill(item, data);
+    for (const key of Object.keys(data)) {
+      const patterns = Object.keys(schema.patternProperties ?? {}).filter((pattern) => new RegExp(pattern, "u").test(key));
+      if (Object.hasOwn(properties, key)) fill(properties[key], data[key]);
+      for (const pattern of patterns) fill(schema.patternProperties[pattern], data[key]);
+      if (!Object.hasOwn(properties, key) && !patterns.length) fill(schema.additionalProperties, data[key]);
+    }
   }
-  const properties = schema.properties ?? {};
-  for (const key of Object.keys(properties)) set(key, properties[key]);
-  for (const [key, item] of Object.entries<any>(schema.dependentSchemas ?? {})) if (Object.hasOwn(data, key)) fill(item, data);
-  for (const key of Object.keys(data)) {
-    const patterns = Object.keys(schema.patternProperties ?? {}).filter((pattern) => new RegExp(pattern, "u").test(key));
-    if (Object.hasOwn(properties, key)) fill(properties[key], data[key]);
-    for (const pattern of patterns) fill(schema.patternProperties[pattern], data[key]);
-    if (!Object.hasOwn(properties, key) && !patterns.length) fill(schema.additionalProperties, data[key]);
-  }
+  // Last, as the check itself will read the filled data.
+  if (schema.if !== undefined) fill(matches(schema.if, data, lookup) ? schema.then : schema.else, data);
 }
 
 const redactUrls = (text: string) => text.replace(/https?:\/\/[^\s"`]+/gi, (url) => redactUrlForOutput(url));
@@ -327,12 +343,10 @@ function checkSchema(schema: any, data: any, { useDefaults = false }: { useDefau
     if (place !== undefined) throw notAllowed(place);
     const prepared = prepare(schema, { isolate: false });
     if (prepared.unsupported) return { valid: false, unsupported: prepared.unsupported };
-    ready = strict = prepared.ready;
-    lookup = strictLookup = dereference(ready);
-    if (prepared.unevaluated) {
-      strict = prepare(schema, { isolate: true }).ready;
-      strictLookup = dereference(strict);
-    }
+    ready = prepared.ready;
+    lookup = dereference(ready);
+    strict = prepare(schema, { isolate: true }).ready;
+    strictLookup = dereference(strict);
   } catch (error: any) {
     return { valid: false, invalidSchema: redactUrls(String(error?.message ?? error)).replace(/\.$/, "") };
   }

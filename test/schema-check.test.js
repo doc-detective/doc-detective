@@ -153,11 +153,9 @@ describe("checkSchema", function () {
       for (const extra of [{}, { $id: "https://example.com/node" }]) {
         const node = { type: "object", properties: { value: { type: "integer" } }, ...extra };
         node.properties.child = node;
-        const schema = { properties: { left: withoutCycles(node), right: withoutCycles(node) } };
         const flat = withoutCycles({ type: "object", properties: { left: node, right: node } });
         assert.equal(valid(flat, { left: { child: { value: 1 } } }), true);
         assert.equal(valid(flat, { right: { child: { value: "x" } } }), false);
-        assert.ok(schema);
       }
     });
 
@@ -217,6 +215,17 @@ describe("checkSchema", function () {
         assert.equal(valid(schema, good), true, JSON.stringify(schema));
         assert.equal(valid(schema, bad), false, JSON.stringify(schema));
       }
+    });
+
+    it("follows a pointer whose slashes are percent-encoded", function () {
+      assert.equal(valid({ $defs: { s: { type: "string" } }, $ref: "#/$defs%2Fs" }, 5), false);
+    });
+
+    it("prefers a schema's identifier to one an annotation repeats", function () {
+      const schema = { example: { $id: "name", $anchor: "a", type: "number" }, $defs: { s: { $id: "name", type: "string" }, t: { $anchor: "a", type: "string" } }, properties: { x: { $ref: "name" }, y: { $ref: "#a" } } };
+      assert.equal(valid(schema, { x: "a", y: "a" }), true);
+      assert.equal(valid(schema, { x: 5 }), false);
+      assert.equal(valid(schema, { y: 5 }), false);
     });
 
     it("ignores a lost `$ref` in a definition nothing uses", function () {
@@ -298,6 +307,11 @@ describe("checkSchema", function () {
     const data = Array.from({ length: 200000 }, (_, i) => i);
     assert.equal(valid({ anyOf: [{ items: { type: "string" } }, { items: { type: "integer" } }] }, data), true);
     assert.equal(valid({ items: { type: "string" } }, data), false);
+    const object = Object.fromEntries(data.map((i) => [`k${i}`, i]));
+    for (const failing of [{ additionalProperties: false }, { patternProperties: { "^k": false } }, { propertyNames: { pattern: "^z" } }]) {
+      assert.equal(valid({ anyOf: [failing, {}] }, object), true, JSON.stringify(failing));
+      assert.equal(valid(failing, object), false, JSON.stringify(failing));
+    }
   });
 
   it("leaves the data and the schema as they were, unless it fills defaults", function () {
@@ -334,6 +348,13 @@ describe("checkSchema", function () {
         assert.deepEqual(mine, theirs, JSON.stringify({ schema, data }));
       }
     }
+  });
+
+  it("fills the defaults of the branch that the filled data takes", function () {
+    const schema = { properties: { mode: { default: "a" } }, if: { required: ["mode"] }, then: { required: ["x"], properties: { x: { default: 1 } } } };
+    const data = {};
+    assert.equal(checkSchema(schema, data, { useDefaults: true }).valid, true);
+    assert.deepEqual(data, { mode: "a", x: 1 });
   });
 
   it("agrees with Ajv on generated schemas and data, apart from the known differences", function () {

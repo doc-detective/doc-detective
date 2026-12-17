@@ -1598,7 +1598,7 @@ describe("httpRequest coverage (stubbed axios)", function () {
         const result = await run({}, {}, { request });
         assert.equal(result.status, "FAIL");
         assert.match(result.description, /Request body didn't match the OpenAPI schema\./);
-        assert.equal(result.outputs.response, undefined);
+        assert.equal(lastRequestConfig, undefined);
       });
 
       it("says what to change when a schema isn't valid", async function () {
@@ -1623,10 +1623,12 @@ describe("httpRequest coverage (stubbed axios)", function () {
             "Couldn't check the response against the OpenAPI schema because it uses `$dynamicRef`, which Doc Detective can't check. Set `openApi.validateAgainstSchema` to `request` or `none`."
           )
         );
+        lastRequestConfig = undefined;
         assert.equal(
           (await run({}, {}, { request: { schema: dynamic, body: {} } })).description,
           "Couldn't check the request body against the OpenAPI schema, so the request wasn't sent: it uses `$dynamicRef`, which Doc Detective can't check. Set `openApi.validateAgainstSchema` to `response` or `none`."
         );
+        assert.equal(lastRequestConfig, undefined);
         assert.equal((await run(dynamic, {}, { validateAgainstSchema: "none" })).status, "PASS");
         stubResponse({ status: 200, data: {} });
         const inline = await httpRequest({ config, step: { httpRequest: { url: "http://api.example.com/", response: { schema: dynamic } } } });
