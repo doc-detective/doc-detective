@@ -7,6 +7,14 @@ import os from "node:os";
 import path from "node:path";
 import zlib from "node:zlib";
 
+// Open, and done fading in: at opacity 0, WebDriver reads the panel's text as ""
+// and its elements as hidden.
+const panelOpen = (runner) =>
+  runner.execute(() => {
+    const panel = document.getElementById("panel");
+    return !panel.hidden && panel.getAnimations().length === 0;
+  });
+
 describe("Recorder page end to end", function () {
   this.timeout(300000);
   this.retries(1);
@@ -104,7 +112,7 @@ describe("Recorder page end to end", function () {
       assert.equal(await (await runner.$("#pick")).getAttribute("aria-pressed"), "true");
       await until(async () => editor.takePickRequest());
       pick(SAVE);
-      await until(() => shown("#panel"));
+      await until(() => panelOpen(runner));
       assert.equal(await (await runner.$("#pick")).getAttribute("aria-pressed"), "false");
       assert.match(await text("#element"), /“Save draft”\s*button/);
       const ways = await runner.$$("#ways .loc");
@@ -198,13 +206,13 @@ describe("Recorder page end to end", function () {
       await (await runner.$("#pick")).click();
       await until(async () => editor.takePickRequest());
       pick(SAVE);
-      await until(() => shown("#panel"));
+      await until(() => panelOpen(runner));
       await runner.keys("Escape");
       await until(async () => !(await shown("#panel")));
       await (await runner.$("#pick")).click();
       await until(async () => editor.takePickRequest());
       pick(SAVE);
-      await until(() => shown("#panel"));
+      await until(() => panelOpen(runner));
       await (await runner.$("#closePanel")).click();
       await until(async () => !(await shown("#panel")));
 
@@ -240,7 +248,7 @@ describe("Recorder page end to end", function () {
       await (await runner.$("#pick")).click();
       await until(async () => editor.takePickRequest());
       editor.addEvents([{ type: "pick", element: { tag: "a", text: "Docs", locators: [{ kind: "text", locator: { elementText: "Docs" }, matches: 1 }] } }]);
-      await until(() => runner.execute(() => !document.getElementById("panel").hidden));
+      await until(() => panelOpen(runner));
       assert.equal(await runner.execute(() => document.getElementById("try").hidden), true);
       assert.equal(await (await runner.$("#add")).getText(), "Add step");
       await (await runner.$("#add")).click();
@@ -264,7 +272,7 @@ describe("Recorder page end to end", function () {
       await until(async () => editor.takePickRequest());
       const locators = [{ kind: "text", locator: { elementText: "Pay" }, matches: 1 }];
       editor.addEvents([{ type: "pick", element: { tag: "button", text: "Pay", frame: ["#shop", "#checkout"], locators } }]);
-      await until(() => runner.execute(() => !document.getElementById("panel").hidden));
+      await until(() => panelOpen(runner));
       assert.equal(await (await runner.$("#element")).getText(), "“Pay” button · in #checkout");
       await (await runner.$("#add")).click();
       await until(() => runner.execute(() => document.querySelector("dd-test-editor").spec.tests[0].steps.length === 1));
@@ -370,6 +378,7 @@ describe("Recorder page end to end", function () {
       await runner.url(editor.url);
       // An app opens the element panel with the surface list, screenshot, and tree.
       await until(async () => (await runner.$$("#surfaces button")).length === 1);
+      await until(() => panelOpen(runner));
       assert.match(await (await runner.$("#surfaces")).getText(), /charmap/);
       assert.equal(await (await runner.$("#panel")).isDisplayed(), true);
       assert.equal(await (await runner.$("#where")).getText(), "charmap");
@@ -645,7 +654,7 @@ describe("Recorder page end to end", function () {
         await (await t.runner.$("#pick")).click();
         await t.until(async () => t.editor.takePickRequest());
         t.editor.addEvents([{ type: "pick", element: PICKED }]);
-        await t.until(() => t.shown("#panel"));
+        await t.until(() => panelOpen(t.runner));
         await t.until(async () => (await t.text("#adds")) === "Adds step 2");
         await (await t.runner.$("#add")).click();
         await t.until(async () => (await t.steps())[0].length === 3);
