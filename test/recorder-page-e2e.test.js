@@ -106,6 +106,8 @@ describe("Recorder page end to end", function () {
       pick(SAVE);
       await until(() => shown("#panel"));
       assert.equal(await (await runner.$("#pick")).getAttribute("aria-pressed"), "false");
+      // The panel fades in from opacity 0, where WebDriver reads its text as "".
+      await until(async () => (await text("#element")) !== "");
       assert.match(await text("#element"), /“Save draft”\s*button/);
       const ways = await runner.$$("#ways .loc");
       assert.equal(ways.length, 2);
@@ -265,6 +267,8 @@ describe("Recorder page end to end", function () {
       const locators = [{ kind: "text", locator: { elementText: "Pay" }, matches: 1 }];
       editor.addEvents([{ type: "pick", element: { tag: "button", text: "Pay", frame: ["#shop", "#checkout"], locators } }]);
       await until(() => runner.execute(() => !document.getElementById("panel").hidden));
+      // The panel fades in from opacity 0, where WebDriver reads its text as "".
+      await until(async () => (await (await runner.$("#element")).getText()) !== "");
       assert.equal(await (await runner.$("#element")).getText(), "“Pay” button · in #checkout");
       await (await runner.$("#add")).click();
       await until(() => runner.execute(() => document.querySelector("dd-test-editor").spec.tests[0].steps.length === 1));
