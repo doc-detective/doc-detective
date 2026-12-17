@@ -215,8 +215,8 @@ async function httpRequest({
   const unresolved = urlFromServer && !config?.origin;
   const relative = step.httpRequest.url?.startsWith("/") || (unresolved && /^\.{1,2}\//.test(step.httpRequest.url));
   if (relative && unresolved && step.httpRequest.openApi.mockResponse) {
-    // The report shows the path, not a host made from its dots.
-    step.httpRequest.url = step.httpRequest.url.replace(/^(?:\.{1,2}\/)+/, "/");
+    // The report shows the path, not a host made from its dots or slashes.
+    step.httpRequest.url = step.httpRequest.url.replace(/^(?:\.{0,2}\/)+/, "/");
   } else if (relative) {
     if (!config.origin) {
       result.status = "FAIL";

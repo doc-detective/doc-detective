@@ -58,6 +58,7 @@ describe("OpenAPI servers and variables, in the CLI and runSpec (ADR 01304)", fu
       "variables.json": describeApi([{ url: "http://{host}:{port}/{version}", variables: { host: { default: "127.0.0.1" }, port: { default: port }, version: { default: "v1", enum: ["v1", "v2"] } } }]),
       "relative.json": describeApi([{ url: "/v2" }]),
       "root.json": describeApi([{ url: "./" }]),
+      "slash.json": describeApi([{ url: "/" }]),
       "tenant.json": { ...describeApi([{ url: `${base}/{tenant}`, variables: { tenant: { default: "demo" } } }]), paths: { "/users": { get: { operationId: "list", parameters: [{ name: "tenant", in: "path", required: true, example: "acme" }], responses: ok } } } },
       "dots.json": describeApi([{ url: "../v3" }]),
       "both.json": describeApi([{ url: "/{version}", variables: { version: { default: "v4" } } }]),
@@ -211,7 +212,7 @@ describe("OpenAPI servers and variables, in the CLI and runSpec (ADR 01304)", fu
       const dots = await cli(local("dots.json"));
       assert.equal(dots.steps[0][1], steps[0][1].replace("/v2/users", "../v3/users"));
       // A mock response sends nothing, so it needs no server.
-      for (const [name, url] of [["dots.json", "/v3/users"], ["relative.json", "/v2/users"]]) {
+      for (const [name, url] of [["dots.json", "/v3/users"], ["relative.json", "/v2/users"], ["root.json", "/users"], ["slash.json", "/users"]]) {
         const { steps, urls, hits } = await cli(list(path.join(dir, name), { mockResponse: true }));
         assert.deepEqual([steps[0][0], urls, hits], ["PASS", [url], []]);
       }
