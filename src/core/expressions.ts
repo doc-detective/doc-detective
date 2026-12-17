@@ -80,7 +80,7 @@ async function resolveExpressionOrThrow({ expression, context, allowOperators = 
 
   // First check if this is a string with embedded expressions {{...}}
   if (expression.includes("{{") && expression.includes("}}")) {
-    return await resolveEmbeddedExpressions(expression, context);
+    return await resolveEmbeddedExpressions(expression, context, allowOperators);
   }
 
   // For standalone expressions, replace all meta values
@@ -279,7 +279,7 @@ function resolvePathTemplateVariables(path: string, context: any): string {
  * @param {object} context - Context object containing values for evaluation.
  * @returns {string} - The string with embedded expressions replaced with their evaluated values.
  */
-async function resolveEmbeddedExpressions(str: any, context: any): Promise<any> {
+async function resolveEmbeddedExpressions(str: any, context: any, isCondition: boolean = false): Promise<any> {
   /* c8 ignore next 3 - defensive: the only caller (resolveExpressionOrThrow) already guards typeof !== "string" before reaching here */
   if (typeof str !== "string") {
     return str;
@@ -310,6 +310,9 @@ async function resolveEmbeddedExpressions(str: any, context: any): Promise<any> 
         parts.push(String(resolvedExpression));
       }
     } catch (error: any) {
+      // Kept as text, a condition would read as true. A host that compiles
+      // expressions keeps the text, as it always has (ADR 01303).
+      if (isCondition && !getHost().compileExpression) throw error;
       log(
         `Could not evaluate embedded expression '${m[1]}'; preserving it verbatim: ${error.message}`,
         "warning"

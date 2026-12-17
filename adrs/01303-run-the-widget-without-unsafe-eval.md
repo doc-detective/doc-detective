@@ -227,7 +227,7 @@ JavaScript's own names. Any other text could be part of a substituted value, and
 | `assertions` | The assertion is `FAIL`. | Browser console: ``Error: Couldn't evaluate `<condition>`: <reason>`` |
 | `if`, on a spec, test, step, or routing entry | The condition is false. | Browser console: the same line. |
 | `variables` | The step is `FAIL`. | In the row: ``Couldn't set variable <NAME>: <reason>`` |
-| `{{...}}` | The text stays as written. | Browser console: ``Warning: Could not evaluate embedded expression '<text>'; preserving it verbatim: <reason>`` |
+| `{{...}}`, except in a condition | The text stays as written. | Browser console: ``Warning: Could not evaluate embedded expression '<text>'; preserving it verbatim: <reason>`` |
 
 `<condition>` is what the author wrote. The widget has no log today, so it drops every evaluation
 warning. The browser host gets one that writes errors and warnings to the browser console, with
@@ -303,7 +303,7 @@ The widget change is `feat:`. The widget is in preview, so its part can't break
 - Good, because a docs site can run the widget without weakening its policy.
 - Good, because the CLI and the widget check schemas with the same code, so CI and the page agree.
 - Good, because OpenAPI 3.1 keywords are enforced, and valid 3.0 and price schemas stop failing.
-- Good, because the runner chunk shrinks from 303.4 kB to 280.6 kB gzipped.
+- Good, because the runner chunk shrinks from 303.4 kB to 280.7 kB gzipped.
 - Good, because text from an API response can't run as code in a reader's page.
 - Bad, because undocumented JavaScript in an expression works in the CLI and not in the widget. It works today
   on pages that allow `'unsafe-eval'`.

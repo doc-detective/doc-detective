@@ -107,8 +107,8 @@ The core stays portable only if something checks it automatically:
   built-in gets pulled in.
 - **Package `exports` conditions** (`"node"`, `"browser"`) pick the host at build time.
 - **Ajv:** the browser build ships **precompiled standalone validators** for the Doc Detective schemas,
-  which keeps the bundle smaller. The core compiles no code at run time: it interprets expressions and
-  OpenAPI schemas ([ADR 01303](../../adrs/01303-run-the-widget-without-unsafe-eval.md)), so a page or an
+  which keeps the bundle smaller. The core compiles no code at run time. It interprets expressions and
+  OpenAPI schemas ([ADR 01303](../../adrs/01303-run-the-widget-without-unsafe-eval.md)). A page or an
   extension whose policy blocks `'unsafe-eval'` can run it.
 
 ## 4. Capability matrix

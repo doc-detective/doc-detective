@@ -222,6 +222,20 @@ describe("expression parity between the CLI and the widget", function () {
       assert.throws(() => read('outputs["constructor"]("x")'));
     });
 
+    it("makes a `{{...}}` condition it can't run false, not true", async function () {
+      for (const text of ['{{jq(1, ".") + Math.PI}}', '{{extract($$outputs.s, "q") ?? true}}', 'x {{jq(1, ".") + Math.PI}}']) {
+        logs.length = 0;
+        const [, widget] = await inEach(() => evaluateAssertion(text, context));
+        assert.deepEqual(widget, { value: false }, text);
+        assert.ok(logs[0]?.startsWith(`error: Error: Couldn't evaluate \`${text}\`: `), logs.join());
+      }
+    });
+
+    it("makes a `{{...}}` condition false when its `jq()` fails, as the widget's does", async function () {
+      const [, widget] = await inEach(() => evaluateAssertion('{{jq(1, "@@@bad")}}', context));
+      assert.deepEqual(widget, { value: false });
+    });
+
     it("throws for `variables`, and keeps `{{...}}` as written", async function () {
       const text = 'jq(1, ".") + Math.PI';
       const [, variable] = await inEach(() => resolveExpressionOrThrow({ expression: text, context }));
