@@ -7,8 +7,8 @@ decision-makers: hawkeyexl
 # The `general` fixture bundle gets a 45-min timeout
 
 > Status note (2026-12-17): the bundle is now split at release too, as Confirmation below calls for.
-> It had grown to 18 groups. Its macOS leg took 41 min in three releases, then hit the 45-min timeout in
-> a fourth (run 50126051415) while its tests were still passing. `release.yml` passes `split: true`, so
+> It had grown to 18 groups. Its macOS leg took 41 min in three releases. In a fourth (run 50126051415)
+> it hit the 45-min timeout while its tests were still passing. `release.yml` passes `split: true`, so
 > `general` runs as two `--shard` legs and a merge leg per OS
 > ([ADR 01277](01277-shard-ci-suites-with-doc-detective.md)). That adds one macOS job per release.
 > The timeout stays at 45 min.
