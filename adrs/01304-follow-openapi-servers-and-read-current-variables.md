@@ -99,50 +99,48 @@ which fills the variables first. Both loaders call it, so the Arazzo translator 
 
 ### 2. Relative servers
 
-In the CLI, a relative server goes to, in order:
+This table is the rule. It shows where the operation `/users` goes for each server, and
+`test/openapi-servers-and-variables.test.js` compares every cell with what the code does. A description with a URL comes from
+`https://api.example.test/docs/openapi.json`. `origin` is `https://staging.example.test`, and `API_URL` is empty.
 
-1. The step's or integration's `server`, which replaces it. One that's a path, such as `/v3`, joins `origin` too.
-2. The config's `origin`, as [ADR 01301](01301-openapi-in-the-browser-widget.md) says.
-3. The URL its description ended at, after any redirect. This is new.
+| `servers` URL | CLI, `origin` set | CLI, no `origin`, from a URL | CLI, no `origin`, from a file | From a file, with `mockResponse` | `runSpec`, from a URL |
+|---|---|---|---|---|---|
+| `https://other.example.test/v1` | `https://other.example.test/v1/users` | `https://other.example.test/v1/users` | `https://other.example.test/v1/users` | Passes, `https://other.example.test/v1/users` | `https://other.example.test/v1/users` |
+| `https://{region}.example.test/v1` | `https://eu.example.test/v1/users` | `https://eu.example.test/v1/users` | `https://eu.example.test/v1/users` | Passes, `https://eu.example.test/v1/users` | `https://eu.example.test/v1/users` |
+| `other.example.test/v1` | `https://other.example.test/v1/users` | `https://other.example.test/v1/users` | `https://other.example.test/v1/users` | Passes, `https://other.example.test/v1/users` | `https://api.example.test/docs/other.example.test/v1/users` |
+| `/v2` | `https://staging.example.test/v2/users` | `https://api.example.test/v2/users` | Fails | Passes, `/v2/users` | `https://api.example.test/v2/users` |
+| `/{version}` | `https://staging.example.test/v4/users` | `https://api.example.test/v4/users` | Fails | Passes, `/v4/users` | `https://api.example.test/v4/users` |
+| `./v1` | `https://staging.example.test/v1/users` | `https://api.example.test/docs/v1/users` | Fails | Passes, `/v1/users` | `https://api.example.test/docs/v1/users` |
+| `../v1` | `https://staging.example.test/v1/users` | `https://api.example.test/v1/users` | Fails | Passes, `/v1/users` | `https://api.example.test/v1/users` |
+| `./` | `https://staging.example.test/users` | `https://api.example.test/docs/users` | Fails | Passes, `/users` | `https://api.example.test/docs/users` |
+| `/` | `https://staging.example.test//users` | `https://api.example.test/users` | Fails | Passes, `/users` | `https://api.example.test/users` |
+| `//other.example.test/v1` | `https://staging.example.test//other.example.test/v1/users` | `https://other.example.test/v1/users` | Fails | Passes, `/other.example.test/v1/users` | `https://other.example.test/v1/users` |
+| `$API_URL/v1` | `https://$api_url/v1/users` | `https://$api_url/v1/users` | `https://$api_url/v1/users` | Passes, `https://$API_URL/v1/users` | `https://$api_url/v1/users` |
 
-With `{ "servers": [{ "url": "/v2" }] }` loaded from `https://api.example.test/docs/openapi.json`:
+- **With `origin`, a relative server never leaves it,** `//host` included, so a test that points `origin` at staging stays there. Before, only
+  servers that start with `/` joined it. A `/` server keeps its double slash, as today.
+- **Without `origin`, a URL is the base,** as OpenAPI says. This is new in the CLI, where each of those steps failed. A description could already
+  name any host with an absolute server. A file has no URL, so the step fails, unless a mock response means nothing is sent.
+- **No scheme means `https://` in the CLI,** as today, and a relative path in `runSpec`, as OpenAPI says. A page has no `origin`.
+- **An empty variable never chooses the host,** so the request goes to a host that doesn't exist, and fails.
 
-| Case | Before (CLI) | After (CLI) |
-|---|---|---|
-| No `origin` | The step fails (below) | `https://api.example.test/v2/users` |
-| `origin` is `https://staging.example.test` | `https://staging.example.test/v2/users` | No change |
-| The step or integration sets `server` | That server | No change |
-| The step sets `url: "/users"` | Joins `origin`, or fails without one | No change |
-| Server is `../v3`, no `origin` | `https://../v3/users`, which fails | `https://api.example.test/v3/users` |
-| Server is `../v3`, with the `origin` above | `https://../v3/users`, which fails | `https://staging.example.test/v3/users` |
-| Server is `/{version}`, default `v4`, no `origin` | The step fails | `https://api.example.test/v4/users` |
-| Server is `api.example.test/v1`, with no scheme | `https://api.example.test/v1/users` | No change |
+The step's or integration's `server` replaces the description's. One that's a path, such as `/v3`, joins `origin`, and so does a path in the step's
+own `url`. Without an `origin`, both fail.
 
-`runSpec` with the browser host keeps its rule: every relative server, one with no scheme included, resolves against the
-description's URL. Two bugs there are fixed. A relative server with a variable now resolves, and one that starts with a
-Doc Detective variable, such as `$API_URL/v1`, stays as it is. It was read as a relative path.
-
-So the hosts differ on purpose, when `origin` is set or the server has no scheme. A page has no `origin`.
-
-**Root cause.** The CLI's loader knows the URL a description ended at, and nothing after it does. So the loader resolves the server,
-and it has to know whether there's an `origin`. `Host.openApi.loadDescription` takes the config's `origin` as an optional second
-argument, and each caller that has a config passes it. The browser host ignores it. The resolved server never carries the
-credentials in the description's URL, so they can't reach a report or another path.
-
-**Local files.** A description read from a file has no URL. A server that starts with `/` joins `origin`, as today. With no
-`origin`, the step still fails, and the message now names the key that fixes it. A `./v1` or `../v1` server gets the same message.
-With `mockResponse`, nothing is sent, so the step no longer fails, and the report shows the path, `/v2/users`. The message:
+**The message.** A relative server from a file now names the key that fixes it:
 
 ```
 Before: Couldn't send the request: `/v2/users` is a path, and the config has no `origin`. Set `origin` in the config, or use an absolute URL.
 After:  Couldn't send the request: the server in the OpenAPI description is relative, and the config has no `origin` to join `/v2/users` to. Set `server` in the step's `openApi`, or set `origin` in the config.
 ```
 
-The old message stays for a path in the step's own `url` or `server`, and in the browser host, which has no config. An Arazzo step with path parameters has its `url`
-built when it's translated, so it keeps the old message too.
+The old message stays for a path in the step's own `url` or `server`, and in the browser host, which has no config. An Arazzo step with path
+parameters has its `url` built when it's translated, so it keeps the old message too.
 
-**A server that names a host.** `//api.example.test/v1` starts with `/`, so it's relative too. With no `origin`, it resolves to that host,
-as OpenAPI says. A description could already name any host with an absolute server.
+**Root cause.** The CLI's loader knows the URL a description ended at, and nothing after it does. So the loader resolves the server,
+and it has to know whether there's an `origin`. `Host.openApi.loadDescription` takes the config's `origin` as an optional second
+argument, and each caller that has a config passes it. The browser host ignores it. The resolved server never carries the
+credentials in the description's URL, so they can't reach a report or another path.
 
 **Nested files.** The root description's URL is the base for every server, including one in a `$ref`'d file.
 
@@ -213,16 +211,10 @@ integration's headers included.
 This matters most for a step that exports an empty value, such as the cursor of a last page. The next request sends the
 text `$CURSOR` today. Conditions already read an empty variable as `""` ([ADR 01264](01264-substitute-environment-variables-in-guard-conditions.md)).
 
-**It never chooses where a request goes.** When filling a URL or `server` would change its host, its empty variables stay as `$NAME`, and the
-request fails, as today. The URL parser decides what the host is. The widget's write confirmation shows the URL that's sent:
-
-```
-Request to https://$api_url/orders failed: no response received.
-```
-
-Filled in, `$API_URL/orders` would become a path and go to `origin`, and an empty `server` would fall back to the description's server.
-A missing secret could then send a write to production, and the step would pass. The step's file settings, `path` and `directory`, keep
-`$NAME` too.
+**It never chooses where a request goes.** When filling a URL or `server` would change its host, its empty variables stay as `$NAME`.
+The request then fails, as the last row of gap 2's table shows. The URL parser decides what the host is. Otherwise a missing secret could send a write to
+production, and the step would pass. The widget's write confirmation shows the URL that's sent. The step's file settings, `path` and
+`directory`, keep `$NAME` too.
 
 **Declined for every other action, and the config.** The one-line fix in `replaceEnvs` was tried. It made failing checks pass
 without checking anything:
@@ -342,7 +334,7 @@ Each test is written first and fails for the reason in the tables above.
 
 | File | Covers |
 |---|---|
-| `test/openapi-servers-and-variables.test.js` | Parity for gaps 1 to 4, and Arazzo. The CLI's rules that `runSpec` doesn't share: `origin` first, a server with no scheme, and local files with both messages. Gap 4's refusals: where a request goes, a file path, `stdio`, and `find`. Gap 6: `goToTest`, and two loops over the same steps, which is what a context retry does. |
+| `test/openapi-servers-and-variables.test.js` | Every cell of gap 2's table. Parity for gaps 1 to 4, and Arazzo. Both local-file messages. Gap 4's refusals: where a request goes, a file path, `stdio`, and `find`. Gap 6: `goToTest`, and two loops over the same steps, which is what a context retry does. |
 | `test/openapi-coverage.test.js` | The CLI's loader: a redirect in both URL policies, a number default, a variable with no default, `origin`, and no credentials in the server. |
 | `test/widget-openapi.test.js` | Unchanged: the browser host's relative servers, and a `{scheme}` with no default. |
 | `test/portable-loop-parity.test.js` | Unchanged: guards gap 5. |
