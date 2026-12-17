@@ -6,6 +6,10 @@ decision-makers: hawkeyexl
 
 # Auto-rerun Release runs whose only failures are lost runners
 
+> Status note (2026-12-17): a merge leg ([ADR 01277](01277-shard-ci-suites-with-doc-detective.md)) fails
+> when one of its shards lost its runner. That isn't a real failure, so it no longer stops the rerun. The
+> rerun repeats the lost shard and the merge. A shard that fails its own tests still keeps the run red.
+
 Extends [ADR 01054](01054-auto-rerun-lost-runner-jobs.md), which covers `Test` runs only.
 
 ## Context and Problem Statement
