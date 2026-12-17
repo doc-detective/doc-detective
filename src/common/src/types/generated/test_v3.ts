@@ -162,7 +162,7 @@ export type OpenApi = {
    */
   operationId?: string;
   /**
-   * Server to use for example requests. Only valid if `useExample` is `request` or `both`. If not specified but an example is used for the request, uses the first server the operation defines, then its path, then the OpenAPI description.
+   * Server to use for example requests. Only valid if `useExample` is `request` or `both`. If not specified but an example is used for the request, uses the first server the operation defines, then its path, then the OpenAPI description. Server variables take their defaults. A relative server joins the config's `origin`. Without an `origin`, it resolves against the URL the description loaded from.
    */
   server?: string;
   /**
@@ -2315,7 +2315,7 @@ export type HTTPRequestDetailed = (
   request?: Request;
   response?: Response;
   /**
-   * If `false`, the step fails when the response data contains fields not specified in the response body.
+   * If `false`, the step fails when the response data contains fields not specified in the response body, in objects and in the objects inside arrays. Extra array items aren't fields.
    */
   allowAdditionalFields?: boolean;
   /**
@@ -2365,7 +2365,7 @@ export type OpenApi1 = (
    */
   operationId?: string;
   /**
-   * Server to use for example requests. Only valid if `useExample` is `request` or `both`. If not specified but an example is used for the request, uses the first server the operation defines, then its path, then the OpenAPI description.
+   * Server to use for example requests. Only valid if `useExample` is `request` or `both`. If not specified but an example is used for the request, uses the first server the operation defines, then its path, then the OpenAPI description. Server variables take their defaults. A relative server joins the config's `origin`. Without an `origin`, it resolves against the URL the description loaded from.
    */
   server?: string;
   /**
@@ -8715,7 +8715,7 @@ export type OpenApi2 = {
    */
   operationId?: string;
   /**
-   * Server to use for example requests. Only valid if `useExample` is `request` or `both`. If not specified but an example is used for the request, uses the first server the operation defines, then its path, then the OpenAPI description.
+   * Server to use for example requests. Only valid if `useExample` is `request` or `both`. If not specified but an example is used for the request, uses the first server the operation defines, then its path, then the OpenAPI description. Server variables take their defaults. A relative server joins the config's `origin`. Without an `origin`, it resolves against the URL the description loaded from.
    */
   server?: string;
   /**
@@ -10271,7 +10271,7 @@ export type HTTPRequestDetailed1 = {
   request?: Request1;
   response?: Response1;
   /**
-   * If `false`, the step fails when the response data contains fields not specified in the response body.
+   * If `false`, the step fails when the response data contains fields not specified in the response body, in objects and in the objects inside arrays. Extra array items aren't fields.
    */
   allowAdditionalFields?: boolean;
   /**
@@ -10316,7 +10316,7 @@ export type OpenApi3 = {
    */
   operationId?: string;
   /**
-   * Server to use for example requests. Only valid if `useExample` is `request` or `both`. If not specified but an example is used for the request, uses the first server the operation defines, then its path, then the OpenAPI description.
+   * Server to use for example requests. Only valid if `useExample` is `request` or `both`. If not specified but an example is used for the request, uses the first server the operation defines, then its path, then the OpenAPI description. Server variables take their defaults. A relative server joins the config's `origin`. Without an `origin`, it resolves against the URL the description loaded from.
    */
   server?: string;
   /**

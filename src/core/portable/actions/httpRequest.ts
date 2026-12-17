@@ -12,6 +12,7 @@ import {
   redactUrlForOutput,
   invalidStepMessage,
   bodyVariablesOf,
+  fillEmptyVariables,
 } from "../helpers.js";
 import { getHost, type Host } from "../host.js";
 import {
@@ -39,6 +40,7 @@ async function httpRequest({
   let result: any = { status: "", description: "", outputs: {} };
   let openApiDefinition: any;
   let operation: any;
+  let urlFromServer = false;
   // Why an entry the step could have used isn't among the definitions.
   const notLoaded = (name?: string) =>
     (config?.integrations?.openApiFailures ?? [])
@@ -59,7 +61,8 @@ async function httpRequest({
       // Load OpenAPI definition from step
       try {
         openApiDefinition = await openApi.loadDescription(
-          step.httpRequest.openApi.descriptionPath
+          step.httpRequest.openApi.descriptionPath,
+          config?.origin
         );
       } catch (error: any) {
         result.status = "FAIL";
@@ -140,7 +143,10 @@ async function httpRequest({
 
     // Set request info from OpenAPI config
     // URL
-    if (!step.httpRequest.url) step.httpRequest.url = operation.example.url;
+    if (!step.httpRequest.url) {
+      step.httpRequest.url = operation.example.url;
+      urlFromServer = !step.httpRequest.openApi.server && host.name !== "browser";
+    }
     // Method
     step.httpRequest.method = operation.method;
     // Headers: the step's request headers override the OpenAPI ones by name.
@@ -203,8 +209,18 @@ async function httpRequest({
     }
   }
 
+  // A local file's relative server has nothing to resolve against but an origin.
+  if (urlFromServer && !config?.origin && /^\.{0,2}\//.test(step.httpRequest.url)) {
+    if (!step.httpRequest.openApi.mockResponse) {
+      result.status = "FAIL";
+      result.description = `Couldn't send the request: the server in the OpenAPI description is relative, and the config has no \`origin\` to join \`${redactUrlForOutput(step.httpRequest.url)}\` to. Set \`server\` in the step's \`openApi\`, or set \`origin\` in the config.`;
+      return result;
+    }
+    // A mock sends nothing, so it needs no host. The report shows the path.
+    step.httpRequest.url = step.httpRequest.url.replace(/^(?:\.{0,2}\/)+/, "/");
+  }
   // A path joins the config's origin, and its originParams, like goTo's.
-  if (step.httpRequest.url?.startsWith("/")) {
+  else if (step.httpRequest.url?.startsWith("/")) {
     if (!config.origin) {
       result.status = "FAIL";
       result.description = `Couldn't send the request: \`${redactUrlForOutput(step.httpRequest.url)}\` is a path, ${host.name === "browser" ? "and the widget has no `origin` to join it to. Use" : "and the config has no `origin`. Set `origin` in the config, or use"} an absolute URL.`;
@@ -217,7 +233,7 @@ async function httpRequest({
   }
 
   // Make sure there's a protocol
-  if (step.httpRequest.url && !step.httpRequest.url.includes("://"))
+  if (step.httpRequest.url && !step.httpRequest.url.startsWith("/") && !step.httpRequest.url.includes("://"))
     step.httpRequest.url = "https://" + step.httpRequest.url;
 
   // Load environment variables
@@ -225,6 +241,7 @@ async function httpRequest({
   try {
     // Only the request: assertions and conditions bind their variables as data (ADR 01264).
     step.httpRequest = replaceEnvs(step.httpRequest);
+    fillEmptyVariables(step.httpRequest);
   } catch (error: any) {
     result.status = "FAIL";
     result.description = error.message;
@@ -496,7 +513,7 @@ async function httpRequest({
     // {}), so only a non-empty expected object is checked; nested {} still
     // rejects extras. Value mismatches stay the concern of the body-match check.
     const unexpectedKeys =
-      isPlainObject(expectedBody) && Object.keys(expectedBody).length > 0
+      expectedBody && typeof expectedBody === "object" && Object.keys(expectedBody).length > 0
         ? findUnexpectedKeys(expectedBody, response.data)
         : [];
     const noUnexpectedFields = unexpectedKeys.length === 0;
@@ -947,9 +964,11 @@ function isPlainObject(value: any): boolean {
  * those the spec author declared in `response.body`. An empty array means "no
  * unexpected fields".
  *
- * Only object-vs-object shapes are compared key-by-key; when either side isn't a
- * plain object (primitive, array, null, mismatched shape) there is no object
- * key-set to compare, so it contributes no extra keys. Value comparison and
+ * Two arrays pair their items as the body-match check does (ADR 01304): by index
+ * at the root, and by containment below it, where an expected item passes if any
+ * item that matches it has no extras. An extra array item isn't a field. Any
+ * other two values that aren't both plain objects have no key-set to compare,
+ * so they contribute no extra keys. Value comparison and
  * type/shape matching are handled elsewhere (the body-match check); this
  * function is concerned solely with the presence of unexpected keys.
  *
@@ -959,7 +978,26 @@ function isPlainObject(value: any): boolean {
  * handled by the caller (`response.body` defaults to `{}`, which must impose no
  * constraint), not here.
  */
-function findUnexpectedKeys(expected: any, actual: any, prefix = ""): string[] {
+function findUnexpectedKeys(expected: any, actual: any, prefix = "", root = true): string[] {
+  if (Array.isArray(expected) && Array.isArray(actual)) {
+    const extras = expected.flatMap((item, index) => {
+      if (item === null || typeof item !== "object") return [];
+      const matches = (value: any) =>
+        (Array.isArray(item)
+          ? arrayExistsInArray(item, value)
+          : objectExistsInObject(item, value)
+        ).result.status === "PASS";
+      let first: string[] | undefined;
+      for (let at = root ? index : 0; at < (root ? index + 1 : actual.length); at++) {
+        if (!root && !matches(actual[at])) continue;
+        const keys = findUnexpectedKeys(item, actual[at], `${prefix}[${at}]`, false);
+        if (!keys.length) return [];
+        first ??= keys;
+      }
+      return first ?? [];
+    });
+    return [...new Set(extras)];
+  }
   if (!isPlainObject(expected) || !isPlainObject(actual)) {
     return [];
   }
@@ -969,9 +1007,9 @@ function findUnexpectedKeys(expected: any, actual: any, prefix = ""): string[] {
     if (!Object.prototype.hasOwnProperty.call(expected, key)) {
       // `actual` has a key the author didn't declare -> unexpected field.
       extras.push(p);
-    } else if (isPlainObject(expected[key]) && isPlainObject(actual[key])) {
-      // Recurse into nested plain objects to flag extras at any depth.
-      extras.push(...findUnexpectedKeys(expected[key], actual[key], p));
+    } else {
+      // Recurse into nested objects and arrays to flag extras at any depth.
+      extras.push(...findUnexpectedKeys(expected[key], actual[key], p, false));
     }
   }
   return extras;

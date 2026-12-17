@@ -138,6 +138,35 @@
       </script>
     </doc-detective-run>
 
+    <h2>A relative server with a variable, and an empty variable</h2>
+    <doc-detective-run id="w-servers" openapi="api/servers/openapi.json" confirm-writes="false">
+      <script type="application/json">
+        {
+          "tests": [
+            {
+              "steps": [
+                {
+                  "httpRequest": {
+                    "url": "http://localhost:8093/api/empty",
+                    "method": "post",
+                    "request": { "body": { "cursor": "" } }
+                  },
+                  "variables": { "EMPTY_CURSOR": "$$response.body.cursor" }
+                },
+                {
+                  "httpRequest": {
+                    "openApi": { "operationId": "getUser", "useExample": "request" },
+                    "request": { "parameters": { "after": "x$EMPTY_CURSOR" } },
+                    "response": { "headers": { "x-echo-path": "/api/v2/users/7" }, "body": { "after": "x" } }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      </script>
+    </doc-detective-run>
+
     <h2>A write that asks first</h2>
     <doc-detective-run id="w-confirm" openapi="widget-openapi/echo.openapi.json">
       <script type="application/json">

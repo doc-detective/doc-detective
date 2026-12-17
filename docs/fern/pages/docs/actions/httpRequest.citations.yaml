@@ -1,0 +1,85 @@
+docs/fern/pages/docs/actions/httpRequest.mdx:
+  citations:
+    - id: http-request-sent
+      source:
+        file: src/core/portable/actions/httpRequest.ts
+        lines: 276-283
+        integrity: sha256-dedbac00b531ca95cd82bc859384808a6ef58f46bb574289df411f05175136d6
+        commit-sha: 404d521cc9c5e521ee118337a8c37385a897caf2
+    - id: http-openapi-values
+      source:
+        file: src/core/portable/actions/httpRequest.ts
+        lines: 144-235
+        integrity: sha256-866475d6d0472592140d7e3b5ad5662e9f25c57b60f3b0151595ea6bac557180
+        commit-sha: 404d521cc9c5e521ee118337a8c37385a897caf2
+    - id: http-response-checks
+      source:
+        file: src/core/portable/actions/httpRequest.ts
+        lines: 406-617
+        integrity: sha256-7221acf720d2d38905e954c2381f187c069fd377e182441386d395f6592492c6
+        commit-sha: 404d521cc9c5e521ee118337a8c37385a897caf2
+    - id: http-unexpected-fields
+      source:
+        file: src/core/portable/actions/httpRequest.ts
+        lines: 981-1016
+        integrity: sha256-a1d448658bd8aa58661b503ca889421d9f896aff0eb0db849b013da988318d15
+        commit-sha: 404d521cc9c5e521ee118337a8c37385a897caf2
+    - id: http-body-match
+      source:
+        file: src/core/portable/actions/httpRequest.ts
+        lines: 1018-1059
+        integrity: sha256-f2995da27f4401c1e6814aeea76f35b020e96b7aa6efc89e06f951eb0c03772c
+        commit-sha: 404d521cc9c5e521ee118337a8c37385a897caf2
+    - id: http-required-fields
+      source:
+        file: src/core/portable/actions/httpRequest.ts
+        lines: 717-753
+        integrity: sha256-78770004639c90d3b46e32d24ef7bbd45ebb68c4c38171cea81405e7025910f8
+        commit-sha: 404d521cc9c5e521ee118337a8c37385a897caf2
+    - id: http-header-block
+      source:
+        file: src/core/portable/helpers.ts
+        lines: 103-114
+        integrity: sha256-7011f91163dd3ef8119df1be07fec9735f569852ed333fdcdb2f0049e8e4cdf3
+        commit-sha: 404d521cc9c5e521ee118337a8c37385a897caf2
+    - id: variable-substitution
+      source:
+        file: src/core/portable/helpers.ts
+        lines: 294-343
+        integrity: sha256-eae767caff0984ce3c082d9ceaeda922d70c1045a8c05db72052da6731e34e2c
+        commit-sha: 404d521cc9c5e521ee118337a8c37385a897caf2
+    - id: empty-variables
+      source:
+        file: src/core/portable/helpers.ts
+        lines: 346-383
+        integrity: sha256-bdc0c8409eb36034ac38705b5319513cf6a4dc0e4e158d24f65364732263cd40
+        commit-sha: 404d521cc9c5e521ee118337a8c37385a897caf2
+    - id: openapi-servers
+      source:
+        file: src/core/portable/openapi.ts
+        lines: 105-152
+        integrity: sha256-8c1a69eff74114585c24aaaba4ba20535cfb0aedf4081c533494d35cf3b3aef8
+        commit-sha: 404d521cc9c5e521ee118337a8c37385a897caf2
+    - id: openapi-operation
+      source:
+        file: src/core/portable/openapi.ts
+        lines: 177-222
+        integrity: sha256-5045c16a7943b36ad8d1768b99087b37e8d908854127c3c5b42b9742765452bb
+        commit-sha: 404d521cc9c5e521ee118337a8c37385a897caf2
+    - id: step-variables
+      source:
+        file: src/core/portable/pipeline.ts
+        lines: 150-176
+        integrity: sha256-20931dcaa90bc85cb39421c952d10ab755094f25fa7c7734b38506e8171e211b
+        commit-sha: 404d521cc9c5e521ee118337a8c37385a897caf2
+    - id: http-shorthand
+      source:
+        file: src/common/src/normalize/httpRequest.ts
+        integrity: sha256-bddbfe70c3c772e284a1ccdca9bd4c9e0453806ba25097566b2fe0f70843dc8a
+        commit-sha: 404d521cc9c5e521ee118337a8c37385a897caf2
+    - id: echo-route
+      source:
+        file: test/server/index.js
+        lines: 242-274
+        integrity: sha256-34e52514b554bae66cff998c5bb293c0a13e54f91cc5174d2b5b26f779fb93e6
+        commit-sha: 404d521cc9c5e521ee118337a8c37385a897caf2

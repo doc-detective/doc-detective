@@ -10,6 +10,7 @@
 // afterEach). No network calls are made.
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import http from "node:http";
 import os from "node:os";
 import path from "node:path";
 import sinon from "sinon";
@@ -36,6 +37,46 @@ function jsonResponse(schema, extra = {}) {
 }
 
 describe("core/openapi coverage", function () {
+  describe("loadDescription servers (ADR 01304)", function () {
+    const api = { openapi: "3.0.3", servers: [{ url: "./v2" }], paths: { "/w": { get: { operationId: "w", servers: [{ url: "/{v}", variables: { v: { default: 3 } } }, { url: "/{none}" }] } } } };
+    let server, base;
+    before(async () => {
+      server = http.createServer((req, res) => {
+        if (req.url === "/old.json") res.writeHead(302, { location: "/docs/api.json" });
+        res.end(JSON.stringify(api));
+      });
+      await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+      base = `127.0.0.1:${server.address().port}`;
+    });
+    after(() => {
+      server.closeAllConnections();
+      server.close();
+    });
+    const urls = (loaded) => [loaded.servers[0].url, ...loaded.paths["/w"].get.servers.map((s) => s.url)];
+
+    for (const mode of [undefined, "1"]) {
+      it(`resolves servers where a redirect ended, with DOC_DETECTIVE_ALLOW_LOCAL_URLS=${mode}`, async function () {
+        const saved = process.env.DOC_DETECTIVE_ALLOW_LOCAL_URLS;
+        if (mode) process.env.DOC_DETECTIVE_ALLOW_LOCAL_URLS = mode;
+        else delete process.env.DOC_DETECTIVE_ALLOW_LOCAL_URLS;
+        try {
+          assert.deepEqual(urls(await loadDescription(`http://${base}/old.json`)), [`http://${base}/docs/v2`, `http://${base}/3`, "/{none}"]);
+        } finally {
+          if (saved === undefined) delete process.env.DOC_DETECTIVE_ALLOW_LOCAL_URLS;
+          else process.env.DOC_DETECTIVE_ALLOW_LOCAL_URLS = saved;
+        }
+      });
+    }
+
+    it("leaves a path to join the config's origin, when there is one", async function () {
+      assert.deepEqual(urls(await loadDescription(`http://${base}/docs/api.json`, "https://staging.test")), ["/v2", "/3", "/{none}"]);
+    });
+
+    it("keeps the description's credentials out of its servers", async function () {
+      assert.equal((await loadDescription(`http://user:secret@${base}/docs/api.json?token=t`)).servers[0].url, `http://${base}/docs/v2`);
+    });
+  });
+
   describe("getOperation error / lookup branches", function () {
     it("throws when definition is falsy", async function () {
       await assert.rejects(

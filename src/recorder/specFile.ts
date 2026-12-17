@@ -6,7 +6,7 @@ import path from "node:path";
 import YAML from "yaml";
 import { validate } from "../common/src/validate.js";
 import { toEditorErrors } from "../common/src/editor/model.js";
-import { nodeHost } from "../core/nodeHost.js";
+import { hostWithOrigin } from "../core/nodeHost.js";
 import { replaceEnvs } from "../core/portable/helpers.js";
 import { isArazzo, ArazzoTranslationError } from "../core/portable/arazzo.js";
 import { loadSpec, applyInputDefaults, shadowedInputs } from "../core/portable/loadSpec.js";
@@ -68,9 +68,10 @@ export async function readSpecFile(file: string): Promise<OpenedSpec> {
   try {
     // As `run` resolves a document's paths, so translating reads the descriptions the steps do.
     // This also loads the config's variables, which win over the inputs' defaults.
-    if (arazzo && (await runSettings()).relativePathBase === "cwd") base = process.cwd();
+    const config = arazzo ? await runSettings() : {};
+    if (config.relativePathBase === "cwd") base = process.cwd();
     ({ spec, inputs } = await loadSpec(spec, {
-      host: nodeHost,
+      host: hostWithOrigin(config.origin),
       locate: (url) => (/^https?:\/\//i.test(url) ? url : path.resolve(base ?? path.dirname(abs), url)),
     }));
   } catch (error: any) {

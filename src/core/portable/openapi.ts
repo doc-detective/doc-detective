@@ -1,7 +1,7 @@
 // OpenAPI code every host shares (ADR 01301): operation lookup, request and
 // response examples, and schemas, plus a loader for descriptions read over a
 // URL. Node's file and guarded-fetch loading stays in src/core/openapi.ts.
-import { replaceEnvs, redactUrlForOutput } from "./helpers.js";
+import { replaceEnvs, fillEmptyVariables, redactUrlForOutput } from "./helpers.js";
 import { getHost } from "./host.js";
 
 export { getOperation, findResponse, loadDescriptionFromUrl };
@@ -91,19 +91,64 @@ async function loadDescriptionFromUrl(url: string, readText: (url: string) => Pr
       } },
     },
   } as any);
-  // A relative server is relative to the description (OpenAPI 3, Server Object).
-  // One with a `{variable}` stays: it may not be relative once that's filled in.
-  for (const item of Object.values<any>(loaded.paths ?? {})) {
-    for (const level of [loaded, item, ...Object.values<any>(item ?? {})]) {
-      if (!Array.isArray(level?.servers)) continue;
-      for (const server of level.servers) {
-        if (typeof server?.url !== "string" || /^[a-z][a-z\d+.-]*:|\{/i.test(server.url)) continue;
-        // Paths start with `/`, so the server mustn't end in one.
-        server.url = new URL(server.url, base).href.replace(/\/$/, "");
-      }
+  return resolveServers(loaded, { base });
+}
+
+/**
+ * Makes each `servers` URL in a loaded description ready to use (ADR 01304).
+ * A `{variable}` takes its default. Then a relative URL resolves against
+ * `base`, the URL the root description ended at (OpenAPI 3, Server Object).
+ * With `pathsOnly`, as the CLI, only one that starts with `/` or `.` is
+ * relative, so `api.example.com/v1` still gets its `https://`. With `origin`,
+ * also the CLI's, that path is left for httpRequest to join to the origin.
+ */
+export function resolveServers(
+  definition: any,
+  { base, pathsOnly = false, origin }: { base?: string; pathsOnly?: boolean; origin?: string }
+): any {
+  // getOperation has always filled a server's `{tenant}` from a path parameter
+  // that its path doesn't use. That isn't valid OpenAPI, but the value wins over
+  // the default, so a request that works today keeps its destination. Only for
+  // that operation: it gets its own copy of its servers, without those defaults.
+  for (const [path, item] of Object.entries<any>(definition.paths ?? {})) {
+    for (const operation of Object.values<any>(item ?? {})) {
+      if (!operation?.responses) continue;
+      const unused = [item.parameters, operation.parameters].flatMap((list) => (Array.isArray(list) ? list : [])).filter((p: any) => p?.in === "path" && !path.includes(`{${p.name}}`)).map((p: any) => p.name);
+      const servers = [operation, item, definition].find((level) => Array.isArray(level.servers) && level.servers.length)?.servers;
+      if (!unused.length || !servers) continue;
+      operation.servers = servers.map((server: any) => ({
+        ...server,
+        variables: Object.fromEntries(Object.entries(server?.variables ?? {}).filter(([name]) => !unused.includes(name))),
+      }));
     }
   }
-  return loaded;
+  // Once each: the description's servers come up again at every path.
+  const resolved = new WeakSet<object>();
+  const resolve = (server: any) => {
+    if (typeof server?.url !== "string" || resolved.has(server)) return;
+    resolved.add(server);
+    server.url = server.url.replace(/\{([^{}]+)\}/g, (text: string, name: string) => String(server.variables?.[name]?.default ?? text));
+    // Not relative, or it may not be: it has a scheme, starts with a `$VAR`, or
+    // keeps a variable with no default.
+    if (/^([a-z][a-z\d+.-]*:|\$)|\{/i.test(server.url)) return;
+    if (pathsOnly && !/^\.{0,2}\//.test(server.url)) return;
+    if (origin) {
+      // `/v1` joins as it is. `../v1` first becomes the path it means.
+      if (server.url.startsWith(".")) server.url = new URL(server.url, "http://origin/").pathname.replace(/\/$/, "");
+    } else if (base) {
+      const url = new URL(server.url, base);
+      // The description's credentials aren't the API's, and the URL is reported.
+      url.username = url.password = "";
+      // Paths start with `/`, so the server mustn't end in one.
+      server.url = url.href.replace(/\/$/, "");
+    }
+  };
+  for (const item of Object.values<any>(definition.paths ?? {})) {
+    for (const level of [definition, item, ...Object.values<any>(item ?? {})]) {
+      if (Array.isArray(level?.servers)) level.servers.forEach(resolve);
+    }
+  }
+  return definition;
 }
 
 // `seen` maps each object to its copy: a YAML alias can point back at its own parent.
@@ -151,7 +196,8 @@ async function getOperation(
         const item = definition.paths[path];
         // The nearest `servers` wins: the operation's, the path's, then the description's.
         server ||= [operation, item, definition].find((level) => level.servers?.length)?.servers[0].url;
-        if (!server) {
+        // `""` is the root: a `./` server that joins an origin.
+        if (typeof server !== "string") {
           throw new Error(
             "No server URL provided and no servers defined in the OpenAPI definition."
           );
@@ -311,6 +357,7 @@ async function compileExample(
   // Load environment variables, into a copy: an explicit example is the
   // description's own object, which later lookups read with other values.
   example = replaceEnvs(structuredClone(example));
+  fillEmptyVariables(example);
   // console.log(JSON.stringify(example, null, 2));
   return example;
 }

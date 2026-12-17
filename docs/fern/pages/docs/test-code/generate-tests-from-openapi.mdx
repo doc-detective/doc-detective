@@ -213,7 +213,7 @@ If the endpoint isn't built yet, set `mockResponse` to `true`. Doc Detective ski
 
 ### Choose the server
 
-A step sends its request to the nearest server in the description. That's the operation's own `servers` entry, then its path's, then the description's. To use another one, such as a staging server, set `server` on the step's `openApi` or on the integration.
+A step sends its request to the nearest server in the description. That's the operation's own `servers` entry, then its path's, then the description's. Server variables use their defaults. A relative server joins your config's `origin`, or the URL the description loaded from when there's no `origin`. To use another one, such as a staging server, set `server` on the step's `openApi` or on the integration.
 
 ## Step 6: Run the test
 

@@ -347,7 +347,8 @@ async function loadDescriptions(config: any) {
     for (const openApiConfig of config.integrations.openApi) {
       try {
         openApiConfig.definition = await loadDescription(
-          openApiConfig.descriptionPath
+          openApiConfig.descriptionPath,
+          config.origin
         );
       } catch (error: any) {
         log(

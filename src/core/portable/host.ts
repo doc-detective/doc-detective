@@ -38,7 +38,8 @@ export interface Host {
     resolve(...p: string[]): string;
   };
   openApi?: {
-    loadDescription(path: string): Promise<any>;
+    /** `origin` is the config's. A host that joins relative servers to it needs it here (ADR 01304). */
+    loadDescription(path: string, origin?: string): Promise<any>;
     getOperation(definition: any, operationId: string, responseCode?: string, exampleKey?: string, server?: string): any;
   };
   // Not in the v1 contract: loads a dotenv file into `env` the way the host

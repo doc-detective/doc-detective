@@ -71,9 +71,9 @@ async function runSpecNow(doc: any, opts: RunOptions): Promise<SpecReport> {
   // A stopped run loads no more descriptions, to translate or for its steps.
   const openApi = host.openApi && {
     ...host.openApi,
-    loadDescription: async (path: string) => {
+    loadDescription: async (path: string, origin?: string) => {
       if (signal?.aborted) throw new Error("Couldn't run the spec: the run was stopped before its OpenAPI descriptions loaded.");
-      return host.openApi!.loadDescription(path);
+      return host.openApi!.loadDescription(path, origin ?? config.origin);
     },
   };
   const { spec, inputs } = await loadSpec(doc, { host: { name: host.name, openApi }, locate, workflowId });
