@@ -48,8 +48,8 @@ Every source is checked before the merge: the user config, the config file, `DOC
 `DOC_DETECTIVE_CONFIG`, and a config passed to the JS API's `runTests`. Tests passed to `runTests`
 pre-resolved are the exception, because that path skips `setConfig`. The key is removed from the
 config, so the runner's own `setConfig` doesn't warn a second time. The warning goes through `log()`,
-so `--quiet` and `logLevel` hide it. A v2 config file migrates to v3 from a copy without the key, so the
-CLI carries `debug` over to the migrated config, and it warns the same way.
+so `--quiet` and `logLevel` hide it. A v2 config file migrates to v3 from a copy without the key. The CLI
+carries `debug` over to the migrated config, so it warns the same way.
 
 `renameDeprecatedConfigKeys` now calls its callback once per deprecated key, and callers print every
 message instead of only the last one. A config that sets both `beforeAny` and `debug` gets both
