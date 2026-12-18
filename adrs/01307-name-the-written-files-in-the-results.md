@@ -64,8 +64,11 @@ failed write), and sets `files` on the results. It then runs the stdout reporter
 `publishResults` writes the `--output` file. So `files` appears in the `--output` file and in `--json` stdout.
 `output` is named before its write, because the write comes next and a failure there already ends the run.
 
-The run folder's `testResults.json` is written before `files` exists, so it doesn't carry `files`. Its location is the
-run folder, which its `runDir` already names.
+The run folder's `testResults.json` and the `json` reporter's file are written before `files` exists, so they don't
+carry it. Only the `--output` file and `--json` stdout do.
+
+A file reporter that rejects doesn't stop `--json` or `--plain`. The file reporters settle, and the stdout reporters
+run. Then the first rejection is rethrown, so the run still fails.
 
 `runReport` and `runSummary` are named when their files exist beside a written `runResults`. The run folder is new
 for each run, so an existing file is one this run wrote.
@@ -85,7 +88,7 @@ file still validates (ADR 01186).
 - Good: one field, read the same way by the GitHub Action, any other CI system, and a script, at any log level.
 - Good: a failed write leaves its key out, so a caller never uploads a path that isn't there.
 - Good: the GitHub Action's `results_path` and `summary_path` come from the CLI, not from rules it copies.
-- Neutral: `--json` stdout now prints after the file reporters finish, not alongside them.
+- Neutral: `--json` stdout now prints after the file reporters settle, not alongside them, and still prints when one fails.
 - Bad: the `--output` file and the run folder's `testResults.json` differ by `files`. Nothing compares them byte for
   byte.
 
@@ -109,7 +112,7 @@ fields" lists it. The GitHub Action README documents `results_path` and `summary
 
 - Good: travels with the results every caller already reads.
 - Good: reflects what was written, not what should have been.
-- Bad: the run folder's own JSON can't name itself in the same pass.
+- Bad: the run folder's JSON and the `json` reporter's file are written too early to carry it.
 
 ### B. Document the path rules
 

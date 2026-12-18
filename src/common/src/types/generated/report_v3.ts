@@ -17196,7 +17196,7 @@ export interface Report {
    */
   runDir?: string;
   /**
-   * Absolute paths of the files the CLI wrote for this run, so a script or CI job can find them without parsing log lines. Each key is present only when its file was written: a reporter that's off, or a write that failed, leaves its key out. The `runFolder` reporter's own `testResults.json` is written before this field is known, so it doesn't carry it; the `--output` file and `--json` output do. System-populated.
+   * Absolute paths of the files the CLI wrote for this run, so a script or CI job can find them without parsing log lines. Each key is present only when its file was written: a reporter that's off, or a write that failed, leaves its key out. Only the `--output` file and `--json` output carry it: the `runFolder` reporter's `testResults.json` and the `json` reporter's file are written before it's known. System-populated.
    */
   files?: {
     /**

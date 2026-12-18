@@ -253,7 +253,7 @@ To find the files from a script, at any log level, read `files` in the results i
 }
 ```
 
-A key is there only when the run wrote its file. `json`, `html`, `junit`, `markdown`, and `cucumber` name the standalone reporters' files, and `output` names the `--output` file. The run folder's own `testResults.json` comes first, so it doesn't carry `files`.
+A key is there only when the run wrote its file. `json`, `html`, `junit`, `markdown`, and `cucumber` name the standalone reporters' files, and `output` names the `--output` file. Only the `--output` file and `--json` stdout carry `files`. The run folder's `testResults.json` and the `json` reporter's file come first, so they don't.
 
 For example, to upload the Markdown summary from any CI system:
 

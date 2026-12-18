@@ -960,6 +960,26 @@ describe("CLI contract", function () {
       }
     });
 
+    // ADR 01307: stdout reporters wait for the file reporters, but not on their success.
+    it("still prints --json when a file reporter fails, then rejects", async function () {
+      const lines = [];
+      const original = console.log;
+      console.log = (line) => lines.push(String(line));
+      let error;
+      try {
+        const failing = async () => {
+          throw new Error("disk full");
+        };
+        await outputResults({ reporters: [failing, "jsonStdoutReporter"], logLevel: "silent" }, cwd, { specs: [] }).catch(
+          (e) => (error = e)
+        );
+      } finally {
+        console.log = original;
+      }
+      expect(error?.message).to.equal("disk full");
+      expect(JSON.parse(lines.join("\n"))).to.deep.equal({ specs: [] });
+    });
+
     it("names the platform and browser in the fourth --plain column", async function () {
       const counts = { pass: 1, fail: 0, warning: 0, skipped: 0 };
       const lines = [];

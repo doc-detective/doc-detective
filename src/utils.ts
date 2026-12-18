@@ -1102,13 +1102,19 @@ async function outputResults(config: any = {}, outputPath: any, results: any, op
   };
   const isStdout = (reporter: any) => reporter === "jsonStdoutReporter" || reporter === "plainReporter";
   const fileReporters = activeReporters.filter((reporter: any) => !isStdout(reporter));
-  const written = await Promise.all(fileReporters.map(runReporter));
+  // Settled, so a failed file reporter doesn't cost `--json` or `--plain` their
+  // output. Its error still rejects, after stdout.
+  const settled = await Promise.allSettled(fileReporters.map(async (reporter: any) => runReporter(reporter)));
+  const written = settled.map((outcome) => (outcome.status === "fulfilled" ? outcome.value : undefined));
   if (results && typeof results === "object") {
     const files = writtenFiles(fileReporters, written);
     if (typeof config?.output === "string" && config.output.length > 0) files.output = path.resolve(config.output);
     if (Object.keys(files).length > 0) results.files = files;
   }
-  return [...written, ...(await Promise.all(activeReporters.filter(isStdout).map(runReporter)))];
+  const printed = await Promise.all(activeReporters.filter(isStdout).map(runReporter));
+  const failed = settled.find((outcome): outcome is PromiseRejectedResult => outcome.status === "rejected");
+  if (failed) throw failed.reason;
+  return [...written, ...printed];
 }
 
 // What each built-in file reporter wrote, keyed as `files` names it (ADR 01307).
