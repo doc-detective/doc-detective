@@ -45,8 +45,8 @@ Warning: `debug` is deprecated and does nothing. Remove it.
 This covers `true`, `false`, and `"stepThrough"`. A `null` value counts as absent and doesn't warn. Any other
 value stays in the config, so validation still rejects it as before.
 Every source is checked before the merge: the user config, the config file, `DOC_DETECTIVE`,
-`DOC_DETECTIVE_CONFIG`, and a config passed to the JS API's `runTests`, unless the tests are passed
-pre-resolved, because that path skips `setConfig`. The key is removed from the
+`DOC_DETECTIVE_CONFIG`, and a config passed to the JS API's `runTests`. Tests passed to `runTests`
+pre-resolved are the exception, because that path skips `setConfig`. The key is removed from the
 config, so the runner's own `setConfig` doesn't warn a second time. The warning goes through `log()`,
 so `--quiet` and `logLevel` hide it.
 
