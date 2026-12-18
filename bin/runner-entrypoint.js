@@ -14,7 +14,9 @@
  *      DOC_DETECTIVE_CONFIG and project secrets in env
  *   5. tee child stdout/stderr to the platform via batched
  *      POST /api/runs/{id}/logs
- *   6. POST /api/runs/{id}/finalize { status, exit_code, summary }
+ *   6. upload the output folder: POST /api/runs/{id}/artifacts/sign,
+ *      then PUT each file's bytes to the signed URL (ADR 01306)
+ *   7. POST /api/runs/{id}/finalize { status, exit_code, summary, artifacts }
  *
  * Belt-and-suspenders: a process-level setTimeout fires
  * `process.exit(124)` at DD_TIMEOUT_SECONDS so a runner that loses
@@ -25,18 +27,13 @@
  * POST a `canceled` finalize, then exit. The server is the source of
  * truth — finalize on SIGTERM is advisory.
  *
- * Artifact upload (saveScreenshot, recordVideo, html report, …) is
- * deliberately out of scope for this iteration; the entrypoint
- * finalizes with an empty artifacts list. A follow-up will walk
- * config.output and POST signed-upload requests.
- *
  * No third-party deps — only Node built-ins. The image already ships
  * doc-detective globally; we don't add to its install footprint.
  */
 
 import { spawn } from 'node:child_process';
-import { realpathSync } from 'node:fs';
-import { mkdir, rm, writeFile } from 'node:fs/promises';
+import { openAsBlob, realpathSync } from 'node:fs';
+import { lstat, mkdir, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import process from 'node:process';
 import { pathToFileURL } from 'node:url';
@@ -84,6 +81,40 @@ const LOG_LINE_BYTE_LIMIT = 60 * 1024;
 // handlers — and surface as a runaway memory accumulation in the
 // stream's internal buffer instead).
 const LOG_MAX_PENDING_BATCHES = 8;
+
+/**
+ * Artifact limits (ADR 01306). `maxFileBytes` is Online's sign-endpoint cap,
+ * `maxFiles` its finalize cap; `maxTotalBytes` bounds upload time per run.
+ */
+const ARTIFACT_LIMITS = {
+	maxFileBytes: 100 * 1024 * 1024,
+	maxFiles: 500,
+	maxTotalBytes: 500 * 1024 * 1024
+};
+/** Per-PUT budget: one file can be up to 100 MB. */
+const ARTIFACT_PUT_TIMEOUT_MS = 300_000;
+/** Time kept back from the run's timeout for the log flush and finalize. */
+const ARTIFACT_FINALIZE_RESERVE_MS = 15_000;
+/** The part of that reserve the log flush can't use: it's the finalize's. */
+const FINALIZE_SEND_RESERVE_MS = 10_000;
+const ARTIFACT_KIND_ORDER = ['report', 'screenshot', 'video'];
+/** Extension → [kind, mime]. Anything else isn't uploaded. */
+const ARTIFACT_TYPES = {
+	'.json': ['report', 'application/json'],
+	'.html': ['report', 'text/html'],
+	'.htm': ['report', 'text/html'],
+	'.xml': ['report', 'application/xml'],
+	'.md': ['report', 'text/markdown'],
+	'.png': ['screenshot', 'image/png'],
+	'.jpg': ['screenshot', 'image/jpeg'],
+	'.jpeg': ['screenshot', 'image/jpeg'],
+	'.webp': ['screenshot', 'image/webp'],
+	'.gif': ['screenshot', 'image/gif'],
+	'.mp4': ['video', 'video/mp4'],
+	'.webm': ['video', 'video/webm'],
+	'.mov': ['video', 'video/quicktime'],
+	'.mkv': ['video', 'video/x-matroska']
+};
 
 /**
  * Tiny structured logger — writes a JSON line to the *real* stderr so
@@ -328,7 +359,7 @@ function makeLogShipper(apiBase, runId, token) {
 		return p;
 	}
 
-	async function flushNow() {
+	async function flushNow(maxMs = Infinity) {
 		if (timer) {
 			clearTimeout(timer);
 			timer = null;
@@ -342,7 +373,12 @@ function makeLogShipper(apiBase, runId, token) {
 		// can escape — but allSettled is the principled choice if that
 		// ever changes.
 		if (pending.size > 0) {
-			await Promise.allSettled(Array.from(pending));
+			const settled = Promise.allSettled(Array.from(pending));
+			if (!Number.isFinite(maxMs)) return void (await settled);
+			// A hung /logs POST mustn't hold up the finalize behind it.
+			let t;
+			await Promise.race([settled, new Promise((r) => (t = setTimeout(r, Math.max(0, maxMs))))]);
+			clearTimeout(t);
 		}
 	}
 
@@ -395,9 +431,12 @@ function makeLogShipper(apiBase, runId, token) {
  *     sources we leave the user's `input` alone so their committed
  *     paths resolve from the cloned repo cwd)
  *   * `exitOnFail` → true (the exit code carries the run's outcome)
- *   * `autoScreenshot`, `autoRecord` → false (spec and test values still win)
+ *   * `reporters` → the project's list (or the CLI default) plus `json` and
+ *     `runFolder`, so every run leaves files to upload (ADR 01306)
+ *   * `autoScreenshot`, `autoRecord` → false unless the project config sets
+ *     them (ADR 01306; spec and test values still win)
  */
-function buildEffectiveConfig(configSnapshot, source, workspaceDir = WORKSPACE_DIR) {
+function buildEffectiveConfig(configSnapshot, source, workspaceDir = WORKSPACE_DIR, repoConfig = {}) {
 	const effective = { ...(configSnapshot ?? {}) };
 	// posix.join: these paths land inside DOC_DETECTIVE_CONFIG and are
 	// interpreted by the doc-detective CLI inside the Linux container.
@@ -419,10 +458,20 @@ function buildEffectiveConfig(configSnapshot, source, workspaceDir = WORKSPACE_D
 	// The exit code is the run's outcome (finalizeBodyFor). `exitOnFail: false`
 	// would turn failed, empty, and all-skipped runs into 0 (ADR 01146).
 	effective.exitOnFail = true;
-	// Hosted runs don't capture customer pages unless a spec or test asks
-	// (ADR 01196). Core resolves `test ?? spec ?? config`, so those still win.
-	effective.autoScreenshot = false;
-	effective.autoRecord = false;
+	// The CLI default, kept in step with config_v3's `reporters` default, so
+	// an unset list keeps terminal output in the run log.
+	// This config overlays the repository's committed one and arrays replace
+	// (ADR 01165), so start from the repository's list when Online sets none.
+	const base = [effective.reporters, repoConfig.reporters].find(Array.isArray);
+	const reporters = base ? [...base] : ['terminal', 'runFolder'];
+	for (const r of ['json', 'runFolder']) if (!reporters.includes(r)) reporters.push(r);
+	effective.reporters = reporters;
+	// Hosted runs don't capture customer pages unless the project asks
+	// (ADR 01306). Core resolves `test ?? spec ?? config`, so specs and tests
+	// still win.
+	for (const key of ['autoScreenshot', 'autoRecord']) {
+		if (typeof effective[key] !== 'boolean') effective[key] = repoConfig[key] === true;
+	}
 	return effective;
 }
 
@@ -448,6 +497,246 @@ function finalizeBodyFor(exitCode, canceledBySignal) {
 		return { status: 'failed', exit_code: 2, summary: { reason: 'nothing_tested' } };
 	}
 	return { status: 'failed', exit_code: exitCode, summary: { reason: 'nonzero_exit' } };
+}
+
+function formatBytes(n) {
+	if (n < 1024) return `${n} B`;
+	if (n < 1024 * 1024) return `${+(n / 1024).toFixed(1)} KB`;
+	return `${+(n / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+/**
+ * Walk `outputDir` for files to upload (ADR 01306). Symbolic links are
+ * skipped. Files come back ordered report → screenshot → video, then by
+ * path, with the limits applied in that order. `messages` holds a
+ * `Skipped:` line per limit hit, for the run log.
+ *
+ * The run can rewrite the folder, so a folder that's been replaced by a
+ * link gives nothing, and the walk stops at `deadline` (epoch ms).
+ */
+async function collectArtifacts(outputDir, limits = ARTIFACT_LIMITS, { deadline = Infinity } = {}) {
+	const found = [];
+	const messages = [];
+	const root = await lstat(outputDir).catch((e) => {
+		if (e?.code === 'ENOENT') return null;
+		throw e;
+	});
+	if (!root) return { files: [], messages };
+	if (!root.isDirectory()) {
+		messages.push(`Skipped: all artifacts because the output folder \`${outputDir}\` is a link.`);
+		return { files: [], messages };
+	}
+	let outOfTime = false;
+	async function walk(dir) {
+		let entries;
+		try {
+			entries = await readdir(dir, { withFileTypes: true });
+		} catch (e) {
+			if (e?.code === 'ENOENT') return;
+			throw e;
+		}
+		for (const entry of entries) {
+			if (outOfTime || Date.now() > deadline) {
+				outOfTime = true;
+				return;
+			}
+			const abs = path.join(dir, entry.name);
+			if (entry.isDirectory()) await walk(abs);
+			else if (entry.isFile()) {
+				const type = ARTIFACT_TYPES[path.extname(entry.name).toLowerCase()];
+				if (!type) continue;
+				const relativePath = path.relative(outputDir, abs).split(path.sep).join('/');
+				found.push({ absPath: abs, relativePath, kind: type[0], mime: type[1], bytes: (await stat(abs)).size });
+			}
+		}
+	}
+	await walk(outputDir);
+	if (outOfTime) {
+		messages.push("Skipped: all artifacts because the run's timeout left no time to read the output folder.");
+		return { files: [], messages };
+	}
+	found.sort(
+		(a, b) =>
+			ARTIFACT_KIND_ORDER.indexOf(a.kind) - ARTIFACT_KIND_ORDER.indexOf(b.kind) ||
+			(a.relativePath < b.relativePath ? -1 : a.relativePath > b.relativePath ? 1 : 0)
+	);
+	const files = [];
+	let total = 0;
+	let overCount = 0;
+	let overBytes = 0;
+	for (const f of found) {
+		if (f.bytes > limits.maxFileBytes) {
+			messages.push(`Skipped: artifact \`${f.absPath}\` is over the ${formatBytes(limits.maxFileBytes)} limit for one file.`);
+		} else if (files.length >= limits.maxFiles) {
+			overCount++;
+		} else if (total + f.bytes > limits.maxTotalBytes) {
+			overBytes++;
+		} else {
+			files.push(f);
+			total += f.bytes;
+		}
+	}
+	if (overCount > 0) {
+		messages.push(`Skipped: ${overCount} artifacts after the run reached its ${limits.maxFiles}-file limit.`);
+	}
+	if (overBytes > 0) {
+		messages.push(`Skipped: ${overBytes} artifacts after the run reached its ${formatBytes(limits.maxTotalBytes)} limit.`);
+	}
+	return { files, messages };
+}
+
+/**
+ * Sign and PUT each file, one at a time, and return the finalize
+ * `artifacts` entries (ADR 01306). A failure is logged through `log` and
+ * skipped. Messages never carry the run token or a signed URL.
+ *
+ * No file starts after `deadline` (epoch ms), and each request is cut off
+ * there, so the finalize still lands before the self-kill timer. `signal`
+ * aborts the rest when the run is canceled.
+ */
+// ponytail: sequential uploads; run a few at once if big runs finish too slowly.
+async function uploadArtifacts(apiBase, runId, token, files, log, { deadline = Infinity, signal } = {}) {
+	const entries = [];
+	let total = 0;
+	for (const [i, f] of files.entries()) {
+		const left = files.length - i;
+		if (signal?.aborted) {
+			log(`Skipped: ${left} artifacts because the run was canceled.`);
+			break;
+		}
+		const outOfTime = () => {
+			if (deadline - Date.now() > 0) return false;
+			log(`Skipped: ${left} artifacts because the run's timeout left no time to upload them.`);
+			return true;
+		};
+		if (outOfTime()) break;
+		// Each request's budget is measured when it starts, so a slow sign
+		// can't push the PUT past the deadline. A plain timer, held until the
+		// request settles: an AbortSignal.timeout nothing else references can
+		// be collected before it fires. `read` runs under the same timer, so a
+		// body that stalls after its headers is bounded too.
+		const fetchWithin = async (url, init, ms, read = (r) => r) => {
+			const c = new AbortController();
+			const t = setTimeout(() => c.abort(), Math.max(1, Math.min(ms, deadline - Date.now())));
+			try {
+				return await read(
+					await fetch(url, { ...init, signal: signal ? AbortSignal.any([c.signal, signal]) : c.signal })
+				);
+			} finally {
+				clearTimeout(t);
+			}
+		};
+		const failed = (why) => log(`Couldn't upload artifact \`${f.absPath}\`: ${why}.`);
+		// The run may have swapped the file for a link since the walk.
+		if (!(await lstat(f.absPath).catch(() => null))?.isFile()) {
+			failed("it's no longer a regular file");
+			continue;
+		}
+		// The Blob keeps the size it was opened with, and reading it after the
+		// file changes fails, so this size is the one the PUT sends.
+		const blob = await openAsBlob(f.absPath).catch(() => null);
+		if (blob?.size !== f.bytes) {
+			failed('it changed size after the runner listed it');
+			continue;
+		}
+		try {
+			const filename = path.basename(f.absPath).replace(/[^A-Za-z0-9._-]/g, '-').slice(0, 255);
+			// Plain fetch, not apiCall: a refusal is logged by status, and
+			// apiCall's error text would carry the response body.
+			const signRes = await fetchWithin(
+				`${apiBase}/api/runs/${encodeURIComponent(runId)}/artifacts/sign`,
+				{
+					method: 'POST',
+					headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
+					body: JSON.stringify({ kind: f.kind, filename, mime: f.mime, bytes: f.bytes })
+				},
+				API_CALL_TIMEOUT_MS,
+				async (r) => ({ ok: r.ok, status: r.status, text: r.ok ? await r.text() : '' })
+			);
+			if (!signRes.ok) {
+				failed(`Online didn't sign the upload (status ${signRes.status})`);
+				continue;
+			}
+			let signed = null;
+			try {
+				signed = JSON.parse(signRes.text);
+			} catch {
+				// Reported as a missing URL just below.
+			}
+			if (typeof signed?.upload_url !== 'string' || typeof signed?.storage_path !== 'string') {
+				failed("Online's sign response had no upload URL");
+				continue;
+			}
+			if (outOfTime()) break;
+			const putRes = await fetchWithin(
+				signed.upload_url,
+				{
+					method: 'PUT',
+					headers: { 'content-type': f.mime, 'x-upsert': 'false' },
+					// A Blob streams from disk instead of holding up to 100 MB in memory.
+					body: blob
+				},
+				ARTIFACT_PUT_TIMEOUT_MS
+			);
+			if (!putRes.ok) {
+				failed(`the upload returned status ${putRes.status}`);
+				continue;
+			}
+			entries.push({
+				kind: f.kind,
+				storage_path: signed.storage_path,
+				mime: f.mime,
+				bytes: f.bytes,
+				relative_path: f.relativePath
+			});
+			total += f.bytes;
+		} catch {
+			// Transport errors and timeouts. The error text can name the URL,
+			// so it stays out of the log.
+			failed("the request didn't complete");
+		}
+	}
+	log(`runner: uploaded ${entries.length} artifacts (${formatBytes(total)}).`);
+	return entries;
+}
+
+/**
+ * The repository's committed config, found the way the CLI finds it: the
+ * first of `.doc-detective.json`, `.yaml`, and `.yml` in `dir`. A file
+ * that doesn't parse gives `{}`; the CLI reports it when the run starts.
+ */
+async function readRepoConfig(dir) {
+	for (const name of ['.doc-detective.json', '.doc-detective.yaml', '.doc-detective.yml']) {
+		let text;
+		try {
+			text = await readFile(path.join(dir, name), 'utf8');
+		} catch {
+			continue;
+		}
+		try {
+			const parsed = name.endsWith('.json') ? JSON.parse(text) : (await import('yaml')).parse(text);
+			return parsed && typeof parsed === 'object' ? parsed : {};
+		} catch {
+			return {};
+		}
+	}
+	return {};
+}
+
+/**
+ * Empty `<workspaceDir>/output` and leave it in place, so files a
+ * repository committed there aren't uploaded as this run's artifacts.
+ * Left alone when the run's working directory `cwd` is inside it.
+ */
+async function resetOutputDir(workspaceDir, cwd = workspaceDir) {
+	const outputDir = path.join(workspaceDir, OUTPUT_SUBDIR);
+	const rel = path.relative(outputDir, cwd);
+	if (rel === '' || !(rel === '..' || rel.startsWith(`..${path.sep}`) || path.isAbsolute(rel))) {
+		await mkdir(outputDir, { recursive: true });
+		return;
+	}
+	await rm(outputDir, { recursive: true, force: true });
+	await mkdir(outputDir, { recursive: true });
 }
 
 /**
@@ -529,7 +818,7 @@ async function provisionWorkspace(source, workspaceDir = WORKSPACE_DIR) {
 		if (code !== 0) {
 			throw new Error(`git clone failed (exit ${code}) for ${source.repo}@${source.ref}`);
 		}
-		await mkdir(path.join(workspaceDir, OUTPUT_SUBDIR), { recursive: true });
+		await resetOutputDir(workspaceDir, cwd);
 		return cwd;
 	}
 
@@ -598,6 +887,8 @@ async function main() {
 	// immediately and self-kills the runner before /spec lands.
 	const rawTimeout = Number(process.env.DD_TIMEOUT_SECONDS);
 	const timeoutSeconds = Number.isFinite(rawTimeout) && rawTimeout > 0 ? rawTimeout : 1800;
+	// When the armed self-kill fires; the upload deadline and flush are measured from it.
+	let killAt = Date.now() + timeoutSeconds * 1000;
 
 	// Belt-and-suspenders self-kill. Authoritative timeout is the
 	// platform watchdog; this just guarantees a runner that has lost
@@ -618,11 +909,13 @@ async function main() {
 	// host process is still alive when it fires, it kills the whole process.
 	// The re-arm path below repoints this reference at the replacement timer.
 	let activeSelfKill = selfKill;
+	// Removed in the finally too, so an early return doesn't leave it behind.
+	let onPreSpawnSigterm;
 	try {
 
 	let canceledBySignal = false;
 	let childRunning = false;
-	const onPreSpawnSigterm = async () => {
+	onPreSpawnSigterm = async () => {
 		canceledBySignal = true;
 		localLog('info', 'SIGTERM received before child spawn; posting advisory cancel');
 		// Best-effort early-cancel finalize. The platform watchdog +
@@ -680,7 +973,6 @@ async function main() {
 	const workspaceDir = process.env.DD_WORKSPACE_DIR || WORKSPACE_DIR;
 
 	const source = spec.source_snapshot ?? { type: 'inline', specs: [] };
-	const config = buildEffectiveConfig(spec.config_snapshot, source, workspaceDir);
 	const secrets = spec.secrets ?? {};
 
 	// The spec is the source of truth for everything else (config,
@@ -697,6 +989,7 @@ async function main() {
 			process.exit(124);
 		}, specTimeout * 1000);
 		respec.unref();
+		killAt = Date.now() + specTimeout * 1000;
 		// Repoint the tracked reference so the finally below clears the
 		// timer that's actually armed, not the original (already-cleared) one.
 		activeSelfKill = respec;
@@ -718,6 +1011,9 @@ async function main() {
 		});
 		return 1;
 	}
+
+	const repoConfig = source.type === 'github' ? await readRepoConfig(cwd) : {};
+	const config = buildEffectiveConfig(spec.config_snapshot, source, workspaceDir, repoConfig);
 
 	// Step 2: spawn doc-detective.
 	const safeSecrets = filterSecrets(secrets, (key) =>
@@ -766,11 +1062,46 @@ async function main() {
 		return 1;
 	}
 
+	// Upload before finalize: the finalize handler deletes the run token.
+	// A canceled run skips it so the machine can stop promptly.
+	let body = finalizeBodyFor(exitCode, canceledBySignal);
+	if (body.status !== 'canceled') {
+		const log = (m) => shipper.add('stderr', m);
+		// runChild's SIGTERM forwarder is gone once the child exits, so a
+		// cancel during uploads lands here: stop uploading and finalize canceled.
+		const cancel = new AbortController();
+		const onUploadSigterm = () => cancel.abort();
+		process.on('SIGTERM', onUploadSigterm);
+		try {
+			const deadline = killAt - ARTIFACT_FINALIZE_RESERVE_MS;
+			const { files, messages } = await collectArtifacts(path.join(workspaceDir, OUTPUT_SUBDIR), undefined, {
+				deadline
+			});
+			messages.forEach(log);
+			if (files.length > 0) {
+				const artifacts = await uploadArtifacts(apiBase, runId, token, files, log, {
+					deadline,
+					signal: cancel.signal
+				});
+				if (artifacts.length > 0) body.artifacts = artifacts;
+			}
+		} catch (e) {
+			// A walk failure (permissions, a vanished file) mustn't cost the finalize.
+			localLog('warn', 'artifact collection failed', { err: String(e) });
+			log("Couldn't collect artifacts: the output folder couldn't be read.");
+		} finally {
+			process.off('SIGTERM', onUploadSigterm);
+		}
+		// Keep what's already in storage, so it isn't orphaned.
+		if (cancel.signal.aborted) body = { ...finalizeBodyFor(exitCode, true), ...(body.artifacts && { artifacts: body.artifacts }) };
+	}
+
 	// Drain any buffered logs before finalizing — the finalize handler
 	// deletes the run_token, so a late /logs POST after finalize 401s.
-	await shipper.flush();
+	// Bounded, so a hung /logs POST leaves the finalize its time.
+	await shipper.flush(killAt - FINALIZE_SEND_RESERVE_MS - Date.now());
 
-	await postFinalize(apiBase, runId, token, finalizeBodyFor(exitCode, canceledBySignal));
+	await postFinalize(apiBase, runId, token, body);
 	return exitCode;
 
 	} finally {
@@ -782,6 +1113,7 @@ async function main() {
 		// production behavior identical: when run as a script the process exits
 		// immediately after main() resolves anyway.
 		clearTimeout(activeSelfKill);
+		process.off('SIGTERM', onPreSpawnSigterm);
 	}
 }
 
@@ -819,6 +1151,7 @@ if (isEntry) {
 export {
 	apiCall,
 	buildEffectiveConfig,
+	collectArtifacts,
 	fetchSpec,
 	filterSecrets,
 	finalizeBodyFor,
@@ -826,9 +1159,12 @@ export {
 	makeLogShipper,
 	postFinalize,
 	provisionWorkspace,
+	readRepoConfig,
 	readRequiredEnv,
+	resetOutputDir,
 	resolvePathPrefix,
 	runChild,
 	SECRET_DENYLIST,
-	sliceLogLine
+	sliceLogLine,
+	uploadArtifacts
 };

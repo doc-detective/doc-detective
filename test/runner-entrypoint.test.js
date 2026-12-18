@@ -9,6 +9,7 @@ import { fileURLToPath } from "node:url";
 import {
   apiCall,
   buildEffectiveConfig,
+  collectArtifacts,
   fetchSpec,
   filterSecrets,
   finalizeBodyFor,
@@ -16,11 +17,14 @@ import {
   makeLogShipper,
   postFinalize,
   provisionWorkspace,
+  readRepoConfig,
   readRequiredEnv,
+  resetOutputDir,
   resolvePathPrefix,
   runChild,
   SECRET_DENYLIST,
   sliceLogLine,
+  uploadArtifacts,
 } from "../bin/runner-entrypoint.js";
 
 /**
@@ -222,7 +226,7 @@ describe("runner-entrypoint: buildEffectiveConfig", () => {
     assert.equal(cfg.outputDir, "/workspace/output");
     assert.equal(cfg.output, "/workspace/output/testResults.json");
     assert.equal(cfg.input, "docs/"); // user's input preserved for github sources
-    assert.deepEqual(cfg.reporters, ["json"]);
+    assert.deepEqual(cfg.reporters, ["json", "runFolder"]);
   });
 
   it("forces both input and output for inline sources", () => {
@@ -270,13 +274,72 @@ describe("runner-entrypoint: buildEffectiveConfig", () => {
     assert.equal(cfg.autoRecord, false);
   });
 
-  it("turns autoScreenshot and autoRecord off over a repository config that sets them", () => {
-    const cfg = buildEffectiveConfig(
+  it("keeps autoScreenshot and autoRecord when the project config sets them (ADR 01306)", () => {
+    const on = buildEffectiveConfig(
       { autoScreenshot: true, autoRecord: true },
       { type: "github", repo: "x/y", ref: "main" }
     );
+    assert.equal(on.autoScreenshot, true);
+    assert.equal(on.autoRecord, true);
+    const mixed = buildEffectiveConfig(
+      { autoScreenshot: false, autoRecord: true },
+      { type: "inline", specs: [] }
+    );
+    assert.equal(mixed.autoScreenshot, false);
+    assert.equal(mixed.autoRecord, true);
+  });
+
+  it("adds json and runFolder to the CLI default reporters when the project sets none", () => {
+    const cfg = buildEffectiveConfig({}, { type: "inline", specs: [] });
+    assert.deepEqual(cfg.reporters, ["terminal", "runFolder", "json"]);
+  });
+
+  it("keeps the project's reporters and appends the missing ones", () => {
+    const cfg = buildEffectiveConfig(
+      { reporters: ["html", "junit", "json"] },
+      { type: "inline", specs: [] }
+    );
+    assert.deepEqual(cfg.reporters, ["html", "junit", "json", "runFolder"]);
+  });
+
+  it("starts from the repository's committed config when Online's sets none", () => {
+    const repo = { reporters: ["html", "junit"], autoRecord: true };
+    const cfg = buildEffectiveConfig({}, { type: "github", repo: "x/y", ref: "main" }, undefined, repo);
+    assert.deepEqual(cfg.reporters, ["html", "junit", "json", "runFolder"]);
+    assert.equal(cfg.autoRecord, true);
     assert.equal(cfg.autoScreenshot, false);
-    assert.equal(cfg.autoRecord, false);
+    // Online's project config wins over the repository's.
+    const both = buildEffectiveConfig(
+      { reporters: ["markdown"], autoRecord: false },
+      { type: "github", repo: "x/y", ref: "main" },
+      undefined,
+      repo
+    );
+    assert.deepEqual(both.reporters, ["markdown", "json", "runFolder"]);
+    assert.equal(both.autoRecord, false);
+  });
+});
+
+describe("runner-entrypoint: readRepoConfig", () => {
+  let dir;
+  beforeEach(async () => { dir = await mkdtemp(path.join(os.tmpdir(), "dd-repocfg-")); });
+  afterEach(async () => { await rm(dir, { recursive: true, force: true }); });
+
+  it("reads the first of .doc-detective.json, .yaml, and .yml, like the CLI", async () => {
+    const { writeFile } = await import("node:fs/promises");
+    assert.deepEqual(await readRepoConfig(dir), {});
+    await writeFile(path.join(dir, ".doc-detective.yml"), "reporters:\n  - junit\n");
+    assert.deepEqual(await readRepoConfig(dir), { reporters: ["junit"] });
+    await writeFile(path.join(dir, ".doc-detective.yaml"), "reporters:\n  - markdown\n");
+    assert.deepEqual(await readRepoConfig(dir), { reporters: ["markdown"] });
+    await writeFile(path.join(dir, ".doc-detective.json"), '{"reporters":["html"]}');
+    assert.deepEqual(await readRepoConfig(dir), { reporters: ["html"] });
+  });
+
+  it("returns an empty config for a file it can't parse, and leaves the error to the CLI", async () => {
+    const { writeFile } = await import("node:fs/promises");
+    await writeFile(path.join(dir, ".doc-detective.json"), "{nope");
+    assert.deepEqual(await readRepoConfig(dir), {});
   });
 });
 
@@ -509,6 +572,32 @@ describe("runner-entrypoint: makeLogShipper", () => {
       assert.equal(parsed.lines[1].stream, "stderr");
       assert.equal(parsed.lines[1].payload, "world");
     } finally {
+      await closeServer(api.server);
+    }
+  });
+
+  it("stops waiting for a hung /logs POST after the given time, so finalize still goes out", async () => {
+    const held = [];
+    let arrived;
+    const arrival = new Promise((r) => (arrived = r));
+    let closed = false;
+    const api = await makeApiServer((req, res) => {
+      held.push(res);
+      res.on("close", () => (closed = true));
+      arrived();
+    });
+    try {
+      const shipper = makeLogShipper(api.base, "run-X", "tok-Y");
+      shipper.add("stdout", "hello");
+      await shipper.flush(100);
+      // The POST is never answered, so an unbounded flush returns only once
+      // its own 30 s timeout closes the connection.
+      await arrival;
+      // Give a client abort time to reach the server before checking.
+      await new Promise((r) => setTimeout(r, 50));
+      assert.equal(closed, false, "flush waited for the hung POST to give up");
+    } finally {
+      held.forEach((r) => r.end());
       await closeServer(api.server);
     }
   });
@@ -825,8 +914,8 @@ describe("runner-entrypoint: main()", () => {
   let observed;
   let runnerScriptPath;
 
-  async function setupSpec(spec) {
-    observed = { logs: [], finalize: null, specHit: false };
+  async function setupSpec(spec, { onSign } = {}) {
+    observed = { logs: [], finalize: null, specHit: false, events: [] };
     api = await makeApiServer((req, res, body) => {
       const url = req.url;
       if (req.method === "GET" && url.endsWith("/spec")) {
@@ -846,8 +935,27 @@ describe("runner-entrypoint: main()", () => {
         return;
       }
       if (req.method === "POST" && url.endsWith("/finalize")) {
+        observed.events.push("finalize");
         observed.finalize = JSON.parse(body);
         res.writeHead(204); res.end();
+        return;
+      }
+      if (req.method === "POST" && url.endsWith("/artifacts/sign")) {
+        const b = JSON.parse(body);
+        observed.events.push(`sign:${b.filename}`);
+        onSign?.(b.filename);
+        res.writeHead(200, { "content-type": "application/json" });
+        res.end(JSON.stringify({
+          artifact_id: "a1",
+          storage_path: `runs/run-main-1/a1/${b.filename}`,
+          upload_url: `${api.base}/upload/${b.filename}?token=t`,
+          upload_token: "t",
+        }));
+        return;
+      }
+      if (req.method === "PUT" && url.startsWith("/upload/")) {
+        observed.events.push(`put:${url.slice("/upload/".length).split("?")[0]}`);
+        res.writeHead(200); res.end("{}");
         return;
       }
       res.writeHead(404); res.end();
@@ -1083,6 +1191,97 @@ describe("runner-entrypoint: main()", () => {
     }
   });
 
+  it("uploads the output folder before finalize and lists it in the finalize body", async function () {
+    if (isWindows) this.skip();
+    // The fake CLI writes into the outputDir the runner handed it.
+    await writeRunnerFixture(
+      "import fs from 'node:fs'; import path from 'node:path';\n" +
+        "const out = JSON.parse(process.env.DOC_DETECTIVE_CONFIG).outputDir;\n" +
+        "const shots = path.join(out, '.doc-detective', 'runs', 'r1', 'screenshots');\n" +
+        "fs.mkdirSync(shots, { recursive: true });\n" +
+        "fs.writeFileSync(path.join(out, 'testResults.json'), '{}');\n" +
+        "fs.writeFileSync(path.join(shots, '01.png'), 'png');\n" +
+        "process.exit(1);\n"
+    );
+    await setupSpec({
+      run_id: "run-main-1",
+      timeout_seconds: 60,
+      config_snapshot: {},
+      source_snapshot: { type: "inline", specs: [] },
+      secrets: {},
+    });
+    envForRun();
+    const code = await main();
+    assert.equal(code, 1);
+    assert.deepEqual(observed.events, [
+      "sign:testResults.json",
+      "put:testResults.json",
+      "sign:01.png",
+      "put:01.png",
+      "finalize",
+    ]);
+    assert.equal(observed.finalize.summary.reason, "tests_failed");
+    assert.deepEqual(observed.finalize.artifacts, [
+      {
+        kind: "report",
+        storage_path: "runs/run-main-1/a1/testResults.json",
+        mime: "application/json",
+        bytes: 2,
+        relative_path: "testResults.json",
+      },
+      {
+        kind: "screenshot",
+        storage_path: "runs/run-main-1/a1/01.png",
+        mime: "image/png",
+        bytes: 3,
+        relative_path: ".doc-detective/runs/r1/screenshots/01.png",
+      },
+    ]);
+  });
+
+  it("finalizes canceled with the artifacts already uploaded when SIGTERM lands mid-upload", async function () {
+    if (isWindows) this.skip();
+    await writeRunnerFixture(
+      "import fs from 'node:fs'; import path from 'node:path';\n" +
+        "const out = JSON.parse(process.env.DOC_DETECTIVE_CONFIG).outputDir;\n" +
+        "fs.writeFileSync(path.join(out, 'a.json'), '{}');\n" +
+        "fs.writeFileSync(path.join(out, 'b.json'), '{}');\n" +
+        "process.exit(0);\n"
+    );
+    await setupSpec(
+      {
+        run_id: "run-main-1",
+        timeout_seconds: 60,
+        config_snapshot: {},
+        source_snapshot: { type: "inline", specs: [] },
+        secrets: {},
+      },
+      // Cancel once the first file is in storage.
+      { onSign: (name) => name === "b.json" && process.emit("SIGTERM") }
+    );
+    envForRun();
+    await main();
+    assert.deepEqual(observed.events, ["sign:a.json", "put:a.json", "sign:b.json", "finalize"]);
+    assert.equal(observed.finalize.status, "canceled");
+    assert.deepEqual(observed.finalize.artifacts.map((a) => a.relative_path), ["a.json"]);
+  });
+
+  it("leaves artifacts out of the finalize when the output folder is empty", async function () {
+    if (isWindows) this.skip();
+    await writeRunnerFixture("process.exit(0);\n");
+    await setupSpec({
+      run_id: "run-main-1",
+      timeout_seconds: 60,
+      config_snapshot: {},
+      source_snapshot: { type: "inline", specs: [] },
+      secrets: {},
+    });
+    envForRun();
+    await main();
+    assert.deepEqual(observed.events, ["finalize"]);
+    assert.equal("artifacts" in observed.finalize, false);
+  });
+
   it("posts failed finalize with workspace_provision_failed for unsupported source", async function () {
     if (isWindows) this.skip();
     await setupSpec({
@@ -1097,6 +1296,409 @@ describe("runner-entrypoint: main()", () => {
     assert.equal(code, 1);
     assert.equal(observed.finalize.status, "failed");
     assert.equal(observed.finalize.summary.reason, "workspace_provision_failed");
+  });
+});
+
+describe("runner-entrypoint: collectArtifacts", () => {
+  let out;
+  beforeEach(async () => {
+    out = await mkdtemp(path.join(os.tmpdir(), "dd-artifacts-"));
+  });
+  afterEach(async () => {
+    await rm(out, { recursive: true, force: true });
+  });
+
+  async function put(rel, bytes = 1) {
+    const { mkdir, writeFile } = await import("node:fs/promises");
+    const abs = path.join(out, ...rel.split("/"));
+    await mkdir(path.dirname(abs), { recursive: true });
+    await writeFile(abs, Buffer.alloc(bytes, 1));
+  }
+
+  it("walks the folder, skips unknown kinds, and orders reports, screenshots, then videos", async () => {
+    const run = ".doc-detective/runs/r1/specs/s/tests/t/contexts/c";
+    await put(`${run}/recordings/c.mp4`, 5);
+    await put(`${run}/screenshots/02-find.png`, 3);
+    await put(`${run}/screenshots/01-goTo.png`, 2);
+    await put(".doc-detective/runs/r1/testResults.json", 4);
+    await put("testResults.json", 7);
+    await put("junit.xml", 1);
+    await put(".doc-detective/crash-1.log", 1);
+    const { files, messages } = await collectArtifacts(out);
+    assert.deepEqual(messages, []);
+    assert.deepEqual(
+      files.map((f) => [f.kind, f.relativePath, f.bytes]),
+      [
+        ["report", ".doc-detective/runs/r1/testResults.json", 4],
+        ["report", "junit.xml", 1],
+        ["report", "testResults.json", 7],
+        ["screenshot", `${run}/screenshots/01-goTo.png`, 2],
+        ["screenshot", `${run}/screenshots/02-find.png`, 3],
+        ["video", `${run}/recordings/c.mp4`, 5],
+      ]
+    );
+    assert.equal(files[0].absPath, path.join(out, ".doc-detective", "runs", "r1", "testResults.json"));
+    assert.equal(files[0].mime, "application/json");
+    assert.equal(files[3].mime, "image/png");
+    assert.equal(files[5].mime, "video/mp4");
+  });
+
+  it("picks the kind by extension, case-insensitively, and skips the rest", async () => {
+    const want = {
+      "a.json": "report", "b.HTML": "report", "c.htm": "report", "d.xml": "report", "e.md": "report",
+      "f.png": "screenshot", "g.JPG": "screenshot", "h.jpeg": "screenshot", "i.webp": "screenshot", "j.gif": "screenshot",
+      "k.mp4": "video", "l.webm": "video", "m.mov": "video", "n.MKV": "video",
+    };
+    for (const name of [...Object.keys(want), "crash.log", "notes.txt", "noext", "x.zip"]) await put(name);
+    const { files } = await collectArtifacts(out);
+    assert.deepEqual(
+      Object.fromEntries(files.map((f) => [f.relativePath, f.kind])),
+      want
+    );
+  });
+
+  it("returns nothing for a missing folder", async () => {
+    const { files, messages } = await collectArtifacts(path.join(out, "nope"));
+    assert.deepEqual(files, []);
+    assert.deepEqual(messages, []);
+  });
+
+  it("skips symbolic links", async function () {
+    await put("real.json", 1);
+    try {
+      symlinkSync(path.join(out, "real.json"), path.join(out, "link.json"));
+    } catch {
+      this.skip(); // Windows without symlink rights
+    }
+    const { files } = await collectArtifacts(out);
+    assert.deepEqual(files.map((f) => f.relativePath), ["real.json"]);
+  });
+
+  it("uploads nothing when the output folder itself has been replaced by a link", async function () {
+    const elsewhere = await mkdtemp(path.join(os.tmpdir(), "dd-elsewhere-"));
+    try {
+      const { writeFile } = await import("node:fs/promises");
+      await writeFile(path.join(elsewhere, "secret.json"), "{}");
+      const link = path.join(out, "linked-output");
+      try {
+        symlinkSync(elsewhere, link, "dir");
+      } catch {
+        this.skip(); // Windows without symlink rights
+      }
+      const { files, messages } = await collectArtifacts(link);
+      assert.deepEqual(files, []);
+      assert.deepEqual(messages, [`Skipped: all artifacts because the output folder \`${link}\` is a link.`]);
+    } finally {
+      await rm(elsewhere, { recursive: true, force: true });
+    }
+  });
+
+  it("stops reading the folder once the deadline passes", async () => {
+    await put("a.json", 1);
+    const { files, messages } = await collectArtifacts(out, undefined, { deadline: Date.now() - 1 });
+    assert.deepEqual(files, []);
+    assert.deepEqual(messages, ["Skipped: all artifacts because the run's timeout left no time to read the output folder."]);
+  });
+
+  it("skips a file over the per-file limit and says so", async () => {
+    await put("big.mp4", 11);
+    await put("ok.png", 10);
+    const { files, messages } = await collectArtifacts(out, { maxFileBytes: 10, maxFiles: 500, maxTotalBytes: 1000 });
+    assert.deepEqual(files.map((f) => f.relativePath), ["ok.png"]);
+    assert.deepEqual(messages, [
+      `Skipped: artifact \`${path.join(out, "big.mp4")}\` is over the 10 B limit for one file.`,
+    ]);
+  });
+
+  it("stops at the file limit, keeping reports first", async () => {
+    await put("a.mp4");
+    await put("b.png");
+    await put("c.json");
+    const { files, messages } = await collectArtifacts(out, { maxFileBytes: 10, maxFiles: 2, maxTotalBytes: 1000 });
+    assert.deepEqual(files.map((f) => f.relativePath), ["c.json", "b.png"]);
+    assert.deepEqual(messages, ["Skipped: 1 artifacts after the run reached its 2-file limit."]);
+  });
+
+  it("stops at the byte limit", async () => {
+    await put("a.json", 4);
+    await put("b.png", 4);
+    await put("c.mp4", 4);
+    const { files, messages } = await collectArtifacts(out, { maxFileBytes: 10, maxFiles: 500, maxTotalBytes: 9 });
+    assert.deepEqual(files.map((f) => f.relativePath), ["a.json", "b.png"]);
+    assert.deepEqual(messages, ["Skipped: 1 artifacts after the run reached its 9 B limit."]);
+  });
+});
+
+describe("runner-entrypoint: resetOutputDir", () => {
+  it("empties a committed output folder and leaves it in place", async () => {
+    const ws = await mkdtemp(path.join(os.tmpdir(), "dd-reset-"));
+    try {
+      const { mkdir, writeFile } = await import("node:fs/promises");
+      await mkdir(path.join(ws, "output", "old"), { recursive: true });
+      await writeFile(path.join(ws, "output", "old", "stale.json"), "{}");
+      await resetOutputDir(ws);
+      assert.deepEqual(await readdir(path.join(ws, "output")), []);
+    } finally {
+      await rm(ws, { recursive: true, force: true });
+    }
+  });
+
+  it("leaves the folder alone when the run's working directory is inside it", async () => {
+    const ws = await mkdtemp(path.join(os.tmpdir(), "dd-reset-"));
+    try {
+      const { mkdir, writeFile } = await import("node:fs/promises");
+      await mkdir(path.join(ws, "output", "docs"), { recursive: true });
+      await writeFile(path.join(ws, "output", "docs", "spec.json"), "{}");
+      await resetOutputDir(ws, path.join(ws, "output", "docs"));
+      await resetOutputDir(ws, path.join(ws, "output"));
+      // A child whose name starts with `..` is still inside output/.
+      await mkdir(path.join(ws, "output", "..docs"), { recursive: true });
+      await writeFile(path.join(ws, "output", "..docs", "spec.json"), "{}");
+      await resetOutputDir(ws, path.join(ws, "output", "..docs"));
+      assert.deepEqual(await readdir(path.join(ws, "output", "..docs")), ["spec.json"]);
+      assert.deepEqual(await readdir(path.join(ws, "output", "docs")), ["spec.json"]);
+    } finally {
+      await rm(ws, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("runner-entrypoint: uploadArtifacts", () => {
+  let dir;
+  let api;
+  let calls;
+  let stalled = [];
+  beforeEach(async () => {
+    dir = await mkdtemp(path.join(os.tmpdir(), "dd-upload-"));
+    calls = [];
+  });
+  afterEach(async () => {
+    stalled.forEach((r) => r.destroy());
+    stalled = [];
+    if (api) await closeServer(api.server);
+    api = null;
+    await rm(dir, { recursive: true, force: true });
+  });
+
+  async function file(name, content, kind, mime) {
+    const { writeFile } = await import("node:fs/promises");
+    const absPath = path.join(dir, name);
+    await writeFile(absPath, content);
+    return { absPath, relativePath: `sub dir/${name}`, kind, mime, bytes: Buffer.byteLength(content) };
+  }
+
+  // Sign answers with an upload URL on the same loopback server; `failSign`
+  // and `failPut` name files whose sign or PUT should fail.
+  async function startApi({ failSign = [], failPut = [], noUrl = [], signDelayMs = 0, putDelayMs = 0, stallSignBody = false } = {}) {
+    api = await makeApiServer(async (req, res, body) => {
+      if (stallSignBody && req.method === "POST") {
+        // Headers, then a body that never ends.
+        res.writeHead(200, { "content-type": "application/json" });
+        res.write('{"upload_url":');
+        stalled.push(res);
+        return;
+      }
+      const delay = req.method === "PUT" ? putDelayMs : signDelayMs;
+      if (delay) await new Promise((r) => setTimeout(r, delay));
+      if (res.destroyed) return;
+      if (req.method === "POST" && req.url.endsWith("/artifacts/sign")) {
+        const b = JSON.parse(body);
+        calls.push({ type: "sign", auth: req.headers.authorization, body: b });
+        if (failSign.includes(b.filename)) {
+          res.writeHead(500); res.end("nope"); return;
+        }
+        res.writeHead(200, { "content-type": "application/json" });
+        if (noUrl.includes(b.filename)) {
+          res.end(JSON.stringify({ storage_path: "runs/run-1/x" }));
+          return;
+        }
+        res.end(JSON.stringify({
+          artifact_id: `id-${b.filename}`,
+          storage_path: `runs/run-1/id-${b.filename}/${b.filename}`,
+          upload_url: `${api.base}/upload/${b.filename}?token=secret-upload-token`,
+          upload_token: "secret-upload-token",
+        }));
+        return;
+      }
+      if (req.method === "PUT" && req.url.startsWith("/upload/")) {
+        const name = req.url.slice("/upload/".length).split("?")[0];
+        calls.push({
+          type: "put", name, body, contentType: req.headers["content-type"], upsert: req.headers["x-upsert"],
+          auth: req.headers.authorization,
+        });
+        if (failPut.includes(name)) {
+          res.writeHead(403); res.end(); return;
+        }
+        res.writeHead(200); res.end("{}");
+        return;
+      }
+      res.writeHead(404); res.end();
+    });
+  }
+
+  it("signs then PUTs each file and returns finalize entries with relative_path", async () => {
+    await startApi();
+    const files = [
+      await file("testResults.json", "{}", "report", "application/json"),
+      await file("01 goTo.png", "png!", "screenshot", "image/png"),
+    ];
+    const logs = [];
+    const entries = await uploadArtifacts(api.base, "run-1", "tok-1", files, (m) => logs.push(m));
+    assert.deepEqual(calls.map((c) => `${c.type}`), ["sign", "put", "sign", "put"]);
+    assert.equal(calls[0].auth, "Bearer tok-1");
+    assert.deepEqual(calls[0].body, { kind: "report", filename: "testResults.json", mime: "application/json", bytes: 2 });
+    // Characters outside [A-Za-z0-9._-] become `-`.
+    assert.equal(calls[2].body.filename, "01-goTo.png");
+    assert.equal(calls[3].body, "png!");
+    assert.equal(calls[3].contentType, "image/png");
+    assert.equal(calls[3].upsert, "false");
+    assert.equal(calls[3].auth, undefined, "the run token must not go to Storage");
+    assert.deepEqual(entries, [
+      {
+        kind: "report",
+        storage_path: "runs/run-1/id-testResults.json/testResults.json",
+        mime: "application/json",
+        bytes: 2,
+        relative_path: "sub dir/testResults.json",
+      },
+      {
+        kind: "screenshot",
+        storage_path: "runs/run-1/id-01-goTo.png/01-goTo.png",
+        mime: "image/png",
+        bytes: 4,
+        relative_path: "sub dir/01 goTo.png",
+      },
+    ]);
+    assert.deepEqual(logs, ["runner: uploaded 2 artifacts (6 B)."]);
+  });
+
+  it("logs a failed sign or PUT, moves on, and never logs the token or upload URL", async () => {
+    await startApi({ failSign: ["a.json"], failPut: ["b.png"] });
+    const files = [
+      await file("a.json", "{}", "report", "application/json"),
+      await file("b.png", "x", "screenshot", "image/png"),
+      await file("c.mp4", "vid", "video", "video/mp4"),
+    ];
+    const logs = [];
+    const entries = await uploadArtifacts(api.base, "run-1", "tok-1", files, (m) => logs.push(m));
+    assert.deepEqual(entries.map((e) => e.relative_path), ["sub dir/c.mp4"]);
+    assert.deepEqual(logs, [
+      `Couldn't upload artifact \`${files[0].absPath}\`: Online didn't sign the upload (status 500).`,
+      `Couldn't upload artifact \`${files[1].absPath}\`: the upload returned status 403.`,
+      "runner: uploaded 1 artifacts (3 B).",
+    ]);
+    for (const line of logs) {
+      assert.ok(!line.includes("tok-1") && !line.includes("secret-upload-token"), line);
+    }
+  });
+
+  it("logs a sign response without an upload URL as its own failure", async () => {
+    await startApi({ noUrl: ["a.json"] });
+    const files = [await file("a.json", "{}", "report", "application/json")];
+    const logs = [];
+    const entries = await uploadArtifacts(api.base, "run-1", "tok-1", files, (m) => logs.push(m));
+    assert.deepEqual(entries, []);
+    assert.equal(logs[0], `Couldn't upload artifact \`${files[0].absPath}\`: Online's sign response had no upload URL.`);
+  });
+
+  it("skips the rest once the deadline passes, so finalize still goes out in time", async () => {
+    await startApi();
+    const files = [
+      await file("a.json", "{}", "report", "application/json"),
+      await file("b.png", "x", "screenshot", "image/png"),
+    ];
+    const logs = [];
+    const entries = await uploadArtifacts(api.base, "run-1", "tok-1", files, (m) => logs.push(m), {
+      deadline: Date.now() - 1,
+    });
+    assert.deepEqual(entries, []);
+    assert.deepEqual(calls, []);
+    assert.deepEqual(logs, [
+      "Skipped: 2 artifacts because the run's timeout left no time to upload them.",
+      "runner: uploaded 0 artifacts (0 B).",
+    ]);
+  });
+
+  it("measures each request's budget when it starts, so a slow sign can't push the PUT past the deadline", async () => {
+    await startApi({ signDelayMs: 300, putDelayMs: 300 });
+    const files = [await file("a.json", "{}", "report", "application/json")];
+    const logs = [];
+    const deadline = Date.now() + 500;
+    const entries = await uploadArtifacts(api.base, "run-1", "tok-1", files, (m) => logs.push(m), { deadline });
+    assert.deepEqual(entries, []);
+    // The PUT is answered after 300 ms but only 200 ms are left, so it's aborted.
+  });
+
+  it("bounds reading the sign response body by the deadline too", async () => {
+    await startApi({ stallSignBody: true });
+    const files = [await file("a.json", "{}", "report", "application/json")];
+    const logs = [];
+    const deadline = Date.now() + 300;
+    const entries = await uploadArtifacts(api.base, "run-1", "tok-1", files, (m) => logs.push(m), { deadline });
+    assert.deepEqual(entries, []);
+    // The body never ends, so an unbounded read fails this test on mocha's timeout.
+  });
+
+  it("stops when the run is canceled", async () => {
+    await startApi();
+    const files = [await file("a.json", "{}", "report", "application/json")];
+    const logs = [];
+    const entries = await uploadArtifacts(api.base, "run-1", "tok-1", files, (m) => logs.push(m), {
+      signal: AbortSignal.abort(),
+    });
+    assert.deepEqual(entries, []);
+    assert.deepEqual(calls, []);
+    assert.deepEqual(logs, [
+      "Skipped: 1 artifacts because the run was canceled.",
+      "runner: uploaded 0 artifacts (0 B).",
+    ]);
+  });
+
+  it("won't upload a file that was replaced by a link after it was collected", async function () {
+    await startApi();
+    const f = await file("a.json", "{}", "report", "application/json");
+    const { writeFile, rm: rmFile } = await import("node:fs/promises");
+    const target = path.join(dir, "outside.json");
+    await writeFile(target, '{"secret":1}');
+    await rmFile(f.absPath);
+    try {
+      symlinkSync(target, f.absPath);
+    } catch {
+      this.skip(); // Windows without symlink rights
+    }
+    const logs = [];
+    const entries = await uploadArtifacts(api.base, "run-1", "tok-1", [f], (m) => logs.push(m));
+    assert.deepEqual(entries, []);
+    assert.deepEqual(calls, []);
+    assert.equal(logs[0], `Couldn't upload artifact \`${f.absPath}\`: it's no longer a regular file.`);
+  });
+
+  it("won't upload a file whose size changed after the walk", async () => {
+    await startApi();
+    const f = await file("a.json", "{}", "report", "application/json");
+    const { writeFile } = await import("node:fs/promises");
+    await writeFile(f.absPath, '{"grown":true}');
+    const logs = [];
+    const entries = await uploadArtifacts(api.base, "run-1", "tok-1", [f], (m) => logs.push(m));
+    assert.deepEqual(entries, []);
+    assert.deepEqual(calls, []);
+    assert.equal(logs[0], `Couldn't upload artifact \`${f.absPath}\`: it changed size after the runner listed it.`);
+  });
+
+  it("reports a network failure without the URL", async () => {
+    await startApi();
+    // Close the server so every request fails at the transport level.
+    await closeServer(api.server);
+    const base = api.base;
+    api = null;
+    const files = [await file("a.json", "{}", "report", "application/json")];
+    const logs = [];
+    const entries = await uploadArtifacts(base, "run-1", "tok-1", files, (m) => logs.push(m));
+    assert.deepEqual(entries, []);
+    assert.deepEqual(logs, [
+      `Couldn't upload artifact \`${files[0].absPath}\`: the request didn't complete.`,
+      "runner: uploaded 0 artifacts (0 B).",
+    ]);
   });
 });
 
