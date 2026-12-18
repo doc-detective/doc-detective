@@ -101,7 +101,7 @@ The official image, `docdetective/docdetective:linux`, has the browser libraries
 ```yaml title=".gitlab-ci.yml"
 doc-tests:
   image:
-    name: docdetective/docdetective:linux
+    name: docdetective/docdetective:5.20.0-linux
     entrypoint: [""]
   script:
     - npx doc-detective --input ./docs --reporters terminal,junit
@@ -114,7 +114,7 @@ doc-tests:
       junit: junit.xml
 ```
 
-Leave out `DOC_DETECTIVE_CACHE_DIR`. The image keeps its browsers in its own cache folder. Setting the variable points Doc Detective at an empty folder instead, so it downloads them again on every run. The image tag sets the Doc Detective version, so you don't pass one. See [Docker and headless](/docs/ci/docker-and-headless).
+Leave out `DOC_DETECTIVE_CACHE_DIR`. The image keeps its browsers in its own cache folder. Setting the variable points Doc Detective at an empty folder instead, so it downloads them again on every run. The image tag sets the Doc Detective version. `5.20.0-linux` pins it, while `linux` moves to each new release. See [Docker and headless](/docs/ci/docker-and-headless).
 
 ## What's next
 
