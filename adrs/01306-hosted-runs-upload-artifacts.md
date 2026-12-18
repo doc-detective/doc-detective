@@ -185,6 +185,11 @@ None of these change the run's status or exit code. No message includes the run 
 - Neutral: a run canceled before the uploads uploads nothing, so the machine can stop promptly.
 - Bad: a file can reach storage and still go unlisted, when the finalize fails or a cancel lands mid-PUT. Online owns
   cleaning up storage objects no run lists.
+- Neutral: the link checks run before each upload, and the file is opened again by name to send it. A process the run
+  left behind could still swap a link in between. That gives it nothing new: the run's own code can already read any
+  file the runner can and print it to the log.
+- Neutral: when `path_prefix` is inside `output/`, the folder isn't emptied, so matching files committed there are
+  uploaded with the run's.
 - Bad: HTML reports are uploaded as `text/html`. Online must serve them so their scripts can't run with an Online
   session, for example as a download or from a separate origin.
 
