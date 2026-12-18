@@ -214,13 +214,11 @@ The action exposes the run's results so later steps can act on them. Give the st
 | Output | Description |
 |---|---|
 | `results` | JSON-formatted test results. |
-| `results_path` | Absolute path of the results JSON file, for a later step to upload or read. Needs action v2.8.0 or later. |
+| `results_path` | Absolute path of the results JSON file, for a later step to upload or read. Each run of the action writes its own file. Needs action v2.8.0 or later. |
 | `summary_path` | Absolute path of the run's Markdown summary, `testResults.md`. Empty when Doc Detective wrote none. Needs action v2.8.0 or later. |
 | `pull_request_url` | URL of the pull request, when `create_pr_on_change` opens or updates one. |
 | `issue_url` | URL of the issue, when `create_issue_on_fail` opens or updates one. |
 | `comment_url` | URL of the [pull request comment](#comment-results-on-pull-requests), when the action creates or updates one. |
-| `results_path` | Absolute path of the results JSON file that sets `results`. Each run of the action writes its own file, so a later run in the job doesn't overwrite it. |
-| `summary_path` | Absolute path of the run's Markdown summary, `testResults.md` in the run folder. Empty when Doc Detective wrote no summary, such as when your config's `reporters` leaves out `runFolder` and automatic screenshots and recordings are off. |
 
 In a `shard` job, `results_path` and `summary_path` name that shard's files. In a `merge_shards` job, they name the merged run's files. See [Split a run across machines](#split-a-run-across-machines).
 
