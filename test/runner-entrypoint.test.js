@@ -578,13 +578,24 @@ describe("runner-entrypoint: makeLogShipper", () => {
 
   it("stops waiting for a hung /logs POST after the given time, so finalize still goes out", async () => {
     const held = [];
-    const api = await makeApiServer((req, res) => held.push(res));
+    let arrived;
+    const arrival = new Promise((r) => (arrived = r));
+    let closed = false;
+    const api = await makeApiServer((req, res) => {
+      held.push(res);
+      res.on("close", () => (closed = true));
+      arrived();
+    });
     try {
       const shipper = makeLogShipper(api.base, "run-X", "tok-Y");
       shipper.add("stdout", "hello");
-      // The POST is never answered and its own timeout is 30 s, so an
-      // unbounded flush fails this test on mocha's timeout.
       await shipper.flush(100);
+      // The POST is never answered, so an unbounded flush returns only once
+      // its own 30 s timeout closes the connection.
+      await arrival;
+      // Give a client abort time to reach the server before checking.
+      await new Promise((r) => setTimeout(r, 50));
+      assert.equal(closed, false, "flush waited for the hung POST to give up");
     } finally {
       held.forEach((r) => r.end());
       await closeServer(api.server);
