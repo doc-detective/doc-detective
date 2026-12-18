@@ -31,7 +31,7 @@ the ffmpeg that Doc Detective already installs. Everything else was read on `mai
   library already installs a native runtime and downloads model weights on demand for its local LLM provider, which the
   [semantic matching plan](https://github.com/doc-detective/doc-detective/blob/docs/semantic-assertions-plan/docs/design/semantic-assertions.md)
   adopts. Text-to-speech needs the same machinery.
-- **What could still break it:** voice quality that teams may not accept, rights to a reference voice, how product
+- **What could still break it:** voice quality that isn't good enough to publish, rights to a reference voice, how product
   names are pronounced, and cue timing on the browser engine.
 
 ## Where this plugs into `record`
@@ -86,8 +86,10 @@ breaking change. The values mirror what
 
 Each step inside the span contributes at most one line. In order of precedence:
 
-1. The step's `description`, when set. This works for standalone `*.spec.json` files and inline steps alike.
-2. For a step detected from prose, the sentence around `step.location`, with markup stripped.
+1. For a step detected from prose, the sentence around `step.location`, with markup stripped. The prose wins, so the
+   video says what the page says.
+2. Otherwise, the step's `description`, when set. That covers standalone `*.spec.json` files and steps written in
+   inline test markup.
 3. Otherwise, no line. The step runs silently, at full speed.
 
 Consecutive steps with the same line, such as two steps detected from one sentence, share one cue. The line plays once,
@@ -118,8 +120,8 @@ That's about 20 lines of code. One pitfall showed up straight away: splitting on
 off inside the URL. Splitting only where `.`, `!`, or `?` is followed by whitespace or the end of the block fixed it.
 
 Detection makes steps the docs imply but don't say aloud, such as `checkLink` and `find`. They take the caption of the
-sentence they came from, so they never add a line of their own. Authors who want different wording set `description`,
-or wrap the text in the existing inline test markup. Neither is required.
+sentence they came from, so they never add a line of their own. Because the prose wins, authors who want different
+wording change the sentence itself. Nothing else is required.
 
 ### What happens during a run
 
@@ -265,8 +267,8 @@ existing OpenAI provider as an optional engine, for teams that accept sending te
 - **Pronunciation.** Every engine guesses unknown words from their spelling. A per-step `say` override, for text spoken
   differently from the caption, is the likely fix. It's deferred until the spike on real docs shows how often it's
   needed.
-- **A synthetic voice is still a synthetic voice.** Whether docs teams will publish it is a question for them, not for
-  the code.
+- **A synthetic voice is still a synthetic voice.** Whether it's good enough to publish is judged from real samples,
+  not from the code.
 
 ### Out of scope
 
@@ -346,38 +348,41 @@ megabytes. The docs recommend Git LFS. Upload to a video platform belongs in Onl
 
 ## Make-or-break
 
-1. **Will teams publish a synthetic voice?** If the answer is "only with a human voice," `voice` is the wrong feature,
-   and captions alone become the bet. Ask with real English samples.
-2. **A reference voice we can ship.** Pocket TTS clones its voice from a recording. The default voice needs a license
-   that allows bundling and publishing, and the CC-BY-4.0 weights need attribution wherever the videos appear.
+1. **Is the voice good enough to publish?** If the English samples from the next step don't pass, `voice` is the wrong
+   feature, and captions alone become the bet.
+2. **A reference voice we can ship.** Pocket TTS clones its voice from a recording. The default is an English voice,
+   and it needs a license that allows bundling and publishing. The CC-BY-4.0 weights need attribution wherever the
+   videos appear.
 3. **Cue timing on the browser engine.** The spike measured cues against a synthetic video. In a real recording, video
    time zero comes from the engine's first frame. [ADR 01197](../../adrs/01197-size-a-browser-recording-by-its-steady-frames.md)
    found unreliable frames at the start of browser-engine recordings. Cue accuracy against the picture needs its own
    test.
-4. **Prose as a script.** Lines read well when the docs are written in short imperative sentences. A paragraph that
-   wraps three steps and a warning makes one long cue over a fast step. The spike on real pages counts how many steps
-   need a `description` to read well aloud.
+4. **Prose as a script.** Lines come from prose first, so they read well only when the docs are written in short
+   imperative sentences. A paragraph that wraps three steps and a warning makes one long cue over a fast step. The
+   spike on real pages counts how many sentences need rewriting to read well aloud.
 
 ## Smallest next step
 
 The pipeline pieces are proven, including captions from plain prose and an English Pocket TTS voice. The open
-questions are about real pages and real people:
+questions are about real pages:
 
 1. Patch a local build so a recording span synthesizes each step's line, holds for it, and muxes the track and captions
    at `stopRecord`. Throwaway code, no schema, no ADR. Call `sherpa-onnx` 2.x directly; the move into
-   `@hawkeyexl/inference` waits for the go decision.
+   `@hawkeyexl/inference` follows the go decision.
 2. Record two English procedures from this repository's docs against the local test server, one detected from prose
    and one from a spec with descriptions.
-3. Play the videos for five docs teams. Ask whether they'd publish them, and what they'd need first.
+3. Review the two videos for voice quality, pacing, and how the captions line up with the picture.
 
-**Continue** to an ADR for `captions` and `voice` if three of five teams would publish, cue timing holds on the browser
-engine, and fewer than one step in five needs a hand-written line. **Fall back** to captions only, with no voice, if
-teams reject the synthetic voice but want the rebuilt, captioned video. **Park** the bet if neither lands.
+**Continue** to an ADR for `captions` and `voice` if the voice is good enough to publish, cue timing holds on the
+browser engine, and fewer than one sentence in five needs rewriting to read well aloud. **Fall back** to captions only, with no
+voice, if the voice isn't good enough. **Park** the bet if neither holds.
 
-## Decisions needed
+## Decisions
 
-1. Put `synthesize()` in `@hawkeyexl/inference`, beside the local LLM provider, rather than in Doc Detective?
-2. Pocket TTS on `sherpa-onnx` 2.x as the English voice, with other languages deferred until a team asks?
-3. Which reference voice ships as the default, and under what license?
-4. Lines from `description` first, then prose, or prose first?
-5. Which five docs teams hear the samples?
+Decided on 2026-12-18:
+
+1. `synthesize()` goes in `@hawkeyexl/inference`, beside the local LLM provider, not in Doc Detective.
+2. The voice is Pocket TTS on `sherpa-onnx` 2.x, English only. Other languages wait until someone asks. Kokoro isn't a
+   fallback.
+3. The default reference voice is English. Its license still has to allow bundling and publishing.
+4. A step's line comes from the prose first, then from its `description`.
