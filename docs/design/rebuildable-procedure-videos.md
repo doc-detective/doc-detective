@@ -9,22 +9,22 @@ the ffmpeg that Doc Detective already installs. Everything else was read on `mai
 
 ## Summary
 
-- **Yes, `record` extends cleanly.** Three opt-in fields cover it: `record.captions` writes a caption track,
-  `record.voice` generates a voiceover with Kokoro, and `record.verify.narration` uses NVIDIA Parakeet to check the
-  finished video says what the docs say. Each one reuses machinery that's already there: the recording span, the
-  post-step hook, the `stopRecord` transcode, `verify` guards, and the JIT heavy-dep installer.
+- **Yes, `record` extends cleanly.** Two opt-in fields cover it: `record.captions` writes a caption track, and
+  `record.voice` generates a voiceover. Each reuses machinery that's already there: the recording span, the post-step
+  hook, the `stopRecord` transcode, and the JIT heavy-dep installer.
+- **Captions need no new markup (measured).** Step detection already records each detected step's character range in
+  the source. The sentence around that range, with markdown stripped, is the caption. A plain numbered procedure
+  produced clean captions such as "Go to the dashboard." and "Click New project." with nothing added to the page.
 - **Voice fixes the biggest risk in the earlier plan, pacing.** When the runner synthesizes a step's line before
   running it, it knows how long the line is. It then holds the frame until the line finishes. The video moves at
   speaking pace without anyone hand-tuning `wait` steps.
-- **The pipeline works end to end today, outside the product (measured).** Kokoro ran at about 0.55× realtime on CPU.
-  The bundled 2018 ffmpeg muxed H.264 video, AAC narration, and a `mov_text` caption track into one mp4. Parakeet
-  transcribed that mp4 back to the original script, and each cue's first word started within 60 ms of its planned time.
-- **Kokoro is the voice, Parakeet is the check.** Kokoro is text-to-speech. Parakeet is speech-to-text, so it doesn't
-  generate voiceovers. Its job here is verification, which is the part no screen-recording tool offers: "the narration
-  matches the docs" becomes an assertion that can fail a run.
-- **What could still break it:** install weight (about 500 MB for the voice, about 670 MB more for the check),
-  English-only voices in the JavaScript Kokoro package, voice quality that teams may not accept, and how product names
-  are pronounced.
+- **The pipeline works end to end today, outside the product (measured).** Kokoro ran faster than realtime on CPU. The
+  bundled 2018 ffmpeg muxed H.264 video, AAC narration, and a `mov_text` caption track into one mp4.
+- **German works, but not from Kokoro alone (measured).** Kokoro has no German voices. Through `sherpa-onnx` 1.13, its
+  English voices read German intelligibly but with an accent. A native German Piper voice on the same runtime read it
+  cleanly, at 25× realtime, from a 67 MB model. `sherpa-onnx` 2.x dropped the phonemizer that made this work.
+- **What could still break it:** voice quality that teams may not accept, a non-English path that depends on an older
+  `sherpa-onnx` line, how product names are pronounced, and cue timing on the browser engine.
 
 ## Where this plugs into `record`
 
@@ -33,12 +33,11 @@ the ffmpeg that Doc Detective already installs. Everything else was read on `mai
 | `record` and `stopRecord` spans | [ADR 00016](../../adrs/00016-recording-action-types.md) | Every step between them is in the video. The span is where narration lives |
 | Post-step hook inside a span | [ADR 01075](../../adrs/01075-checkpoint-screenshots-for-recording-spans.md) | Already runs once per step for checkpoints. Cue timing and the speech dwell hang off the same hook |
 | `stopRecord` transcode | `transcode()` in `src/core/tests/stopRecording.ts` | One ffmpeg pass. It drops audio today with `-an`. It gains a narration input and a caption input |
-| `verify` guards | [ADR 01080](../../adrs/01080-structural-recording-assertions-via-ffmpeg-probes.md) | `minDuration`, `resolution`, `notBlack`, evaluated at FAIL severity after the probe. `narration` joins them |
 | Rebuild only on change | [ADR 01078](../../adrs/01078-record-overwrite-abovevariation-span-promote.md) | `aboveVariation` promotes a new video only when the span changed. Narration text joins the span verdict |
 | Stale detection without recording | [ADR 01079](../../adrs/01079-phantom-recording-spans-detect-stale-recordings-headless.md) | A skipped span still compares checkpoints. It can compare narration text too |
-| Step text | `step.description`, `step.location` | Every step can carry a `description`. Detected steps point back to their source sentence |
+| Step text | `step.description`, `step.location` | Every step can carry a `description`. Detected steps carry `line`, `startIndex`, and `endIndex` into their source file |
 | Locale variants (5.2) | `context_v3.locale`, `matrix` ([ADR 01240](../../adrs/01240-matrix-on-runon-contexts.md)) | One recording per locale, so one voiceover per locale, if the voice speaks it |
-| JIT heavy deps | [src/runtime/AGENTS.md](../../src/runtime/AGENTS.md), `heavyDeps.ts` | ffmpeg already installs this way. Kokoro and Parakeet follow the same path, with the same prune defenses |
+| JIT heavy deps | [src/runtime/AGENTS.md](../../src/runtime/AGENTS.md), `heavyDeps.ts` | ffmpeg already installs this way. The voice runtime and models follow the same path, with the same prune defenses |
 
 Two findings from reading the code:
 
@@ -52,7 +51,7 @@ Two findings from reading the code:
 
 ## Proposed shape
 
-All three fields are opt-in on the `record` object. A recording without them behaves exactly as today.
+Both fields are opt-in on the `record` object. A recording without them behaves exactly as today.
 
 ```json
 {
@@ -60,8 +59,7 @@ All three fields are opt-in on the `record` object. A recording without them beh
     "path": "create-project.mp4",
     "overwrite": "aboveVariation",
     "captions": true,
-    "voice": { "engine": "kokoro", "voice": "af_heart", "speed": 1.0 },
-    "verify": { "narration": true }
+    "voice": { "engine": "kokoro", "voice": "af_heart", "speed": 1.0 }
   }
 }
 ```
@@ -69,24 +67,50 @@ All three fields are opt-in on the `record` object. A recording without them beh
 | Field | Forms | Default when the field is set to `true` |
 |---|---|---|
 | `captions` | `true`, or `{ "format": "vtt" \| "srt", "embed": true, "burn": false }` | A `.vtt` sidecar, plus an embedded track in `.mp4` (`mov_text`) and `.webm` (`webvtt`). `.gif` gets the sidecar only |
-| `voice` | `true`, or `{ "engine": "kokoro", "voice", "speed", "dtype" }` | Kokoro, `af_heart`, speed 1.0, `q8` weights |
-| `verify.narration` | `true`, or `{ "maxWordErrorRate": 0.1, "maxCueOffsetMs": 300 }` | Transcribe the final file with Parakeet and compare it with the script |
+| `voice` | `true`, or `{ "engine": "kokoro" \| "piper", "voice", "speed" }` | Picked by the context's `locale`: Kokoro `af_heart` for English, the default Piper voice for that language otherwise |
 
-`voice` implies captions, because the spoken script and the caption text are the same lines. `engine` is an enum with
-one value at first, so a cloud or system voice can join later without a breaking change.
+`voice` implies captions, because the spoken script and the caption text are the same lines. Both engines run on the
+same `sherpa-onnx` runtime, so the `engine` enum adds a model, not a dependency. A cloud or system voice can join it
+later without a breaking change.
 
 ### Where each line comes from
 
 Each step inside the span contributes at most one line. In order of precedence:
 
 1. The step's `description`, when set. This works for standalone `*.spec.json` files and inline steps alike.
-2. For a step detected from prose, the source sentence at `step.location`, with markup stripped. "Click **Save**."
-   becomes "Click Save."
+2. For a step detected from prose, the sentence around `step.location`, with markup stripped.
 3. Otherwise, no line. The step runs silently, at full speed.
 
 Consecutive steps with the same line, such as two steps detected from one sentence, share one cue. The line plays once,
 over both steps. Steps such as `record`, `stopRecord`, `annotate`, and `wait` never contribute a line from detection, but
 an explicit `description` on them does.
+
+### Captions from prose, without markup (measured)
+
+Markdown detection already sets `step.location` to the step's line and character range in the source file. The spike
+ran the built `detectTests` from `doc-detective-common` on this page, with `detectSteps: true`:
+
+```markdown
+1. Go to [the dashboard](http://localhost:8092/index.html).
+2. Click **New project**.
+3. Type "Spring launch" in the name field, then click **Save**.
+```
+
+It detected seven steps. For each one, the caption is the sentence that contains `startIndex`, inside its list item or
+paragraph. The list marker, link targets, and emphasis are stripped:
+
+| Detected steps | Caption |
+|---|---|
+| `goTo`, `checkLink` | Go to the dashboard. |
+| `click` "New project", `find` "New project" | Click New project. |
+| `type` "Spring launch", `click` "Save", `find` "Save" | Type "Spring launch" in the name field, then click Save. |
+
+That's about 20 lines of code. One pitfall showed up straight away: splitting on every period cut the first caption
+off inside the URL. Splitting only where `.`, `!`, or `?` is followed by whitespace or the end of the block fixed it.
+
+Detection makes steps the docs imply but don't say aloud, such as `checkLink` and `find`. They take the caption of the
+sentence they came from, so they never add a line of their own. Authors who want different wording set `description`,
+or wrap the text in the existing inline test markup. Neither is required.
 
 ### What happens during a run
 
@@ -100,14 +124,16 @@ an explicit `description` on them does.
    to see it.
 5. **At `stopRecord`:** lay every clip at its cue offset into one PCM buffer in Node. Write `<video>.vtt` and
    `<video>.cues.json`. Then run the existing transcode with two extra inputs: the narration track and the captions.
-6. **Then `verify.narration`, if set:** transcribe the final file with Parakeet, normalize case and punctuation, and
-   compare it with the script. It FAILs on a word error rate over the threshold, or a cue whose first word is further
-   than `maxCueOffsetMs` from its planned start.
 
 The narration track is built in Node, not with ffmpeg's `amix`. The spike's first attempt used `adelay` plus `amix` in
 the bundled ffmpeg and silently truncated the audio at 7.55 seconds of a 12-second clip (measured). `amix` also scales
 each input's volume down by the number of inputs. Laying samples into one buffer has neither problem, and cues never
 overlap, so no mixing is needed.
+
+A clip that's far too short for its text FAILs the step. At normal speed, speech runs about 60 to 80 ms per character.
+A clip under half of that means words were dropped. This is the cheap guard against the silent failure described under
+[The voice](#the-voice-kokoro-and-piper-through-sherpa-onnx), where `sherpa-onnx` 2.x skipped every German word and
+returned 1.3 seconds of audio for a 90-character line.
 
 ### Caching and rebuilds
 
@@ -125,59 +151,62 @@ diff. That depends on the video itself not churning, which masks and frozen anim
 ([ADR 01218](../../adrs/01218-screenshot-masks.md), [01224](../../adrs/01224-full-page-screenshots-and-frozen-animations.md))
 handle for screenshots. Confirm checkpoints honor them.
 
-## Kokoro: the voice
+## The voice: Kokoro and Piper through sherpa-onnx
 
 [Kokoro-82M](https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX) is an 82-million-parameter text-to-speech
-model. The weights and the [`kokoro-js`](https://www.npmjs.com/package/kokoro-js) package are Apache-2.0. It runs on CPU
-in Node through Transformers.js and ONNX Runtime, with no GPU and no network after the first download.
+model under Apache-2.0. Two Node runtimes can run it on CPU, with no GPU and no network after the first download.
 
-| | Measured on this laptop |
-|---|---|
-| Install | `kokoro-js@1.2.1` pulled 44 packages, 411 MB of `node_modules`, mostly ONNX Runtime binaries for every platform. `q8` weights download from Hugging Face on first use, roughly 90 MB |
-| Load | 35.6 s on the first run, including the download. 0.48 s once cached |
-| Speed | 1.2 s for a 1.95 s line, 2.2 s for 3.9 s, 2.4 s for 4.25 s: about 0.55× realtime, so faster than the speech |
-| Output | 24 kHz mono, 32-bit float WAV |
+| | `kokoro-js` 1.2.1 | `sherpa-onnx-node` 1.13.8 |
+|---|---|---|
+| Install | 44 packages, 411 MB of `node_modules` | 2 packages, 23 MB (Windows x64) |
+| Model | `q8` weights, about 90 MB, from Hugging Face on first use | `kokoro-multi-lang-v1_0`: 350 MB download, 384 MB unpacked |
+| Load, cached | 0.48 s | 1.3 s |
+| Speed | about 0.55× realtime | about 0.3 to 0.45× realtime |
+| Languages | American and British English voices only | Anything espeak-ng can phonemize, through Kokoro's 54 voices |
+| Output | 24 kHz mono float | 24 kHz mono float |
 
-Limits that matter:
+All numbers above are measured.
 
-- **English only in `kokoro-js`.** Its README lists American and British English voices only. The model itself speaks
-  more languages through the Python stack. [`sherpa-onnx`](https://github.com/k2-fsa/sherpa-onnx) has a Node addon that
-  runs Kokoro, including its multi-language release, from a 24 MB native package (measured for the Windows addon). That
-  could also cut the install by most of its 411 MB. This wasn't tested and needs checking before the ADR.
+### German (measured)
+
+The test line was "Klicken Sie auf Neues Projekt. Geben Sie einen Namen ein und klicken Sie dann auf Speichern." Each
+clip was transcribed once with an off-the-shelf speech-to-text model, as a rough way to score how intelligible it was.
+
+| Voice | Result | Transcribed as |
+|---|---|---|
+| Kokoro `af_heart` on `sherpa-onnx` 2.0.4 | Every German word skipped as out of vocabulary. 1.3 s of near silence, with warnings only on stderr | (nothing usable) |
+| Piper `de_DE-thorsten-medium` on `sherpa-onnx` 2.0.4 | Refused the text: no lexicon and no phonemizer | (no audio) |
+| Kokoro `af_heart` on `sherpa-onnx` 1.13.8 | 4.95 s, 0.45× realtime. Clear, with an English accent | "Klicken Sie auf **Norris** Projekt, geben Sie einen Namen, ein und klicken Sie dann auf Speichern." |
+| Kokoro `bm_george` on `sherpa-onnx` 1.13.8 | 6.37 s, 0.30× realtime. Clear, with an English accent | "Klicken Sie auf **Nores** Projekt, geben Sie einen Namen ein und klicken Sie dann auf Speichern." |
+| Piper `de_DE-thorsten-medium` on `sherpa-onnx` 1.13.8 | 4.62 s, 0.04× realtime, 22 kHz. Native German voice | Word for word, apart from punctuation |
+
+What that means:
+
+- **Kokoro v1.0 has no German voices.** Its voices cover English, Spanish, French, Hindi, Italian, Japanese, Brazilian
+  Portuguese, and Mandarin. An English voice reading German phonemes is understandable but sounds foreign. Teams
+  wouldn't publish it.
+- **Piper fills the gap.** [Piper](https://github.com/rhasspy/piper) voices are small (the German one is a 67 MB
+  download, 78 MB unpacked), fast, and exist for dozens of languages. They run on the same `sherpa-onnx` runtime as
+  Kokoro, so adding them is a model download per language, not a new dependency. Licenses vary by voice and must be
+  checked one by one.
+- **`sherpa-onnx` 2.x removed espeak-ng.** Language now comes only from lexicon files, and the multi-language Kokoro
+  bundle ships English and Chinese lexicons only. Non-English text needs either the 1.13 line, a lexicon per language,
+  or phonemes from somewhere else. Pinning 1.13.8 works today. It means staying on a line upstream has moved on from.
+- **Failures are silent.** On 2.x, a step with an all-German line would have produced a near-empty clip and no error.
+  That's why the run fails a clip that's too short for its text.
+
+### Other limits
+
 - **Pronunciation.** Product names, CLI names, and acronyms will be mispronounced sometimes. A per-step `say` override,
   for text spoken differently from the caption, is the likely fix. It's deferred until the spike on real docs shows how
   often it's needed.
 - **A synthetic voice is still a synthetic voice.** Kokoro is good for its size. Whether docs teams will publish it is a
   question for them, not for the code.
 
-## Parakeet: the check
+### Out of scope
 
-[Parakeet TDT 0.6B v3](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3) is NVIDIA's 600-million-parameter
-speech-to-text model. It's licensed CC-BY-4.0, for commercial use with attribution. It covers 25 European languages
-and reports word, segment, and character timestamps. NVIDIA's reference runtime is Python and NeMo on GPU. The
-`sherpa-onnx` int8 export runs it on CPU from Node instead.
-
-| | Measured on this laptop |
-|---|---|
-| Install | `sherpa-onnx-node` plus its Windows addon: 24 MB. The int8 model is a 488 MB download, 670 MB unpacked, mostly a 653 MB encoder |
-| Load | 1.3 s |
-| Speed | 328 ms to transcribe 12 s of narration: about 0.03× realtime |
-| Accuracy | The transcript matched the three-line script word for word, except "Click Save." came back as "Click Save,". Case and punctuation are normalized before comparing |
-| Timing | Cue starts planned at 0.50, 3.00, and 7.50 s were heard at 0.48, 2.96, and 7.44 s. Parakeet's timestamps step in 80 ms frames |
-
-That's the whole case for it. A synthesized line could be clipped, truncated by a mux bug like the `amix` one above, or
-out of sync with its cue. A screen-recording tool would ship any of those. `verify.narration` catches them the same way
-`verify.notBlack` catches a black video.
-
-Two other jobs Parakeet could do later, both out of scope here:
-
-- **A human voiceover.** An author records themselves reading the procedure, and Parakeet's word timestamps align their
-  recording to the steps. That's a different authoring flow. It waits for demand.
-- **Captioning product audio.** For products that speak, the browser engine's dropped tab audio could be kept and
-  transcribed. That needs the mp4 opus mux fixed first.
-
-It's opt-in because it's heavy. 670 MB is more than Chrome. Most teams would run it on the docs branch or on a schedule,
-not on every pull request.
+Speech-to-text verification of the finished video, for example with NVIDIA Parakeet, was evaluated and is left out by
+decision. The clip-length guard covers the failure that matters most, dropped words, without a 670 MB model.
 
 ## Output and embedding
 
@@ -205,13 +234,13 @@ megabytes. The docs recommend Git LFS. Upload to a video platform belongs in Onl
 
 ## Cost and CI impact
 
-- **First run:** about 500 MB of downloads for `voice` (Kokoro stack plus weights), and about 490 MB more for
-  `verify.narration`. CI should cache `~/.doc-detective` between runs, as it should for browsers today. `sherpa-onnx`
-  for both, if it pans out, cuts the voice side substantially.
+- **First run:** `captions` alone downloads nothing. `voice` downloads the 23 MB runtime and the 350 MB Kokoro model,
+  plus about 70 MB per non-English Piper voice. CI should cache `~/.doc-detective` between runs, as it should for
+  browsers today.
 - **Per run, nothing changed:** clips come from cache, so synthesis costs nothing. Recording and transcode still run,
   because `aboveVariation` always records, then decides.
-- **Per run, lines changed:** synthesis at about 0.55× the speech length, overlapping with the step's own run time
-  when synthesis moves ahead of the step.
+- **Per run, lines changed:** synthesis at 0.3 to 0.55× the speech length for Kokoro, and about 0.04× for Piper,
+  overlapping with the step's own run time when synthesis moves ahead of the step.
 - **Wall clock:** a narrated video takes as long as its narration. A 20-step procedure with 3-second lines takes at
   least a minute to run. That's the point, but teams should keep narrated specs off the fast pull-request gate.
 - **Concurrency:** unchanged. The `browser` engine on headless Chrome isn't serialized. The `ffmpeg` engine is, per
@@ -220,43 +249,37 @@ megabytes. The docs recommend Git LFS. Upload to a video platform belongs in Onl
 
 ## Make-or-break
 
-1. **Will teams publish a Kokoro voice?** If the answer is "only with a human voice," `voice` is the wrong feature, and
-   the human-voiceover flow with Parakeet alignment becomes the bet. Ask with real samples.
-2. **Languages.** The localized, self-rebuilding video set is the strongest pitch, and `kokoro-js` speaks only English.
-   Parakeet covers 25 European languages, so the check isn't the limit. The voice is. Testing Kokoro's multi-language
-   model through `sherpa-onnx` is the first technical question.
-3. **Install weight.** 400 to 500 MB for an opt-in voice is in line with Appium. A further 670 MB for the check needs
-   to earn its place. If it's rarely enabled, the check should be a recipe, not a field.
-4. **Cue timing on the browser engine.** The spike measured cues against a synthetic video. In a real recording, video
+1. **Will teams publish a synthetic voice?** If the answer is "only with a human voice," `voice` is the wrong feature,
+   and captions alone become the bet. Ask with real samples, in English and German.
+2. **Languages.** The localized, self-rebuilding video set is the strongest pitch. It works today only by pinning
+   `sherpa-onnx` 1.13 and mixing Kokoro for English with Piper for other languages. If staying on 1.13 isn't
+   acceptable, the 2.x path needs a lexicon or phonemizer per language, which is real work.
+3. **Cue timing on the browser engine.** The spike measured cues against a synthetic video. In a real recording, video
    time zero comes from the engine's first frame. [ADR 01197](../../adrs/01197-size-a-browser-recording-by-its-steady-frames.md)
-   found unreliable frames at the start of browser-engine recordings. Parakeet measures the narration's own alignment.
-   It can't see whether the screen matches, so cue accuracy against the picture needs its own test.
-5. **Prose as a script.** Lines read well when the docs are written in short imperative sentences. A paragraph that
+   found unreliable frames at the start of browser-engine recordings. Cue accuracy against the picture needs its own
+   test.
+4. **Prose as a script.** Lines read well when the docs are written in short imperative sentences. A paragraph that
    wraps three steps and a warning makes one long cue over a fast step. The spike on real pages counts how many steps
    need a `description` to read well aloud.
 
 ## Smallest next step
 
-The pipeline pieces are proven. The open questions are about real pages and real people:
+The pipeline pieces are proven, including captions from plain prose and a German voice. The open questions are about
+real pages and real people:
 
 1. Patch a local build so a recording span synthesizes each step's line, holds for it, and muxes the track and captions
    at `stopRecord`. Throwaway code, no schema, no ADR.
 2. Record two procedures from this repository's docs against the local test server, one detected from prose and one
-   from a spec with descriptions. Run `verify.narration` by hand on both.
-3. Try Kokoro through `sherpa-onnx-node`, with a German line, to answer the language and install-weight questions
-   together.
-4. Play both videos for five docs teams. Ask whether they'd publish them, and what they'd need first.
+   from a spec with descriptions. Record one of them again in German with the Piper voice.
+3. Play the videos for five docs teams. Ask whether they'd publish them, and what they'd need first.
 
-**Continue** to an ADR for `captions`, `voice`, and `verify.narration` if three of five teams would publish, cue timing
-holds on the browser engine, and fewer than one step in five needs a hand-written line. **Fall back** to captions only,
-with no voice, if teams reject the synthetic voice but want the rebuilt, captioned video. **Park** the bet if neither
-lands.
+**Continue** to an ADR for `captions` and `voice` if three of five teams would publish, cue timing holds on the browser
+engine, and fewer than one step in five needs a hand-written line. **Fall back** to captions only, with no voice, if
+teams reject the synthetic voice but want the rebuilt, captioned video. **Park** the bet if neither lands.
 
 ## Decisions needed
 
-1. Kokoro as the only voice engine to start, with others added later through the `engine` enum?
-2. Parakeet check as an opt-in `verify.narration` field, or just a documented recipe until teams ask for it?
-3. `kokoro-js`, which works today but is English only and 411 MB, or `sherpa-onnx`, which might cover more languages
-   and be far smaller but isn't tested yet?
-4. Lines from `description` first, then prose, or prose first?
-5. Which five docs teams hear the samples?
+1. Kokoro for English and Piper for other languages, both on `sherpa-onnx`, instead of `kokoro-js`?
+2. Pin `sherpa-onnx` 1.13 for its espeak-ng phonemizer, or start English-only on 2.x and add languages later?
+3. Lines from `description` first, then prose, or prose first?
+4. Which five docs teams hear the samples, and which of them need German?
