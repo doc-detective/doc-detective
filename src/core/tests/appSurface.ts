@@ -483,10 +483,19 @@ interface AppDriverPlatform {
   // for. `isSet` distinguishes an authored value from a schema default.
   unsupportedFields: {
     field: string;
-    isSet(value: any): boolean;
+    isSet(value: any, descriptor: any): boolean;
     guidance: string;
   }[];
 }
+
+// Only NovaWindows honors a launch folder (appium:appWorkingDir, fixed in
+// 1.5.0; ADR 01309). Every other app driver rejects `workingDirectory`.
+const WORKING_DIRECTORY_UNSUPPORTED = {
+  field: "workingDirectory",
+  isSet: (value: any) => value !== undefined,
+  guidance:
+    "Only the Windows app driver starts an app in a chosen folder. To start it in a folder, launch the app with a runShell step instead.",
+};
 
 // `device`, `install`, and `activity` are Android-only descriptor fields. Now
 // that Android ships (phase A3), the desktop rows reject them here — moved out
@@ -533,12 +542,23 @@ export const APP_DRIVER_PLATFORMS: Record<string, AppDriverPlatform> = {
         // NovaWindows (like WinAppDriver) takes appArguments as one string.
         capabilities["appium:appArguments"] = descriptor.args.join(" ");
       }
-      // No app descriptor has `workingDirectory` (ADR 01187): NovaWindows
-      // v1.4.1 ignores appWorkingDir, and no other app driver honors one.
+      // NovaWindows 1.5.0 starts the app in appWorkingDir (ADR 01309). It's
+      // absolute because the driver's PowerShell session has its own folder.
+      if (descriptor.workingDirectory !== undefined) {
+        capabilities["appium:appWorkingDir"] = path.resolve(descriptor.workingDirectory);
+      }
       return capabilities;
     },
     unsupportedFields: [
       ...DESKTOP_UNSUPPORTED_MOBILE_FIELDS,
+      {
+        // A Store app launches through explorer.exe, so it never sees the folder.
+        field: "workingDirectory",
+        isSet: (value, descriptor) =>
+          value !== undefined && classifyAppIdentifier(String(descriptor?.app ?? "").trim()) === "aumid",
+        guidance:
+          "The Windows app driver starts an AppUserModelID app through explorer.exe, which ignores the folder. Use the app's executable path, or launch it with a runShell step instead.",
+      },
       {
         field: "env",
         isSet: (value) => value !== undefined,
@@ -584,7 +604,7 @@ export const APP_DRIVER_PLATFORMS: Record<string, AppDriverPlatform> = {
       capabilities["appium:serverStartupTimeout"] = Math.max(timeout, 120000);
       return capabilities;
     },
-    unsupportedFields: [...DESKTOP_UNSUPPORTED_MOBILE_FIELDS],
+    unsupportedFields: [...DESKTOP_UNSUPPORTED_MOBILE_FIELDS, WORKING_DIRECTORY_UNSUPPORTED],
   },
   android: {
     driverPackage: "appium-uiautomator2-driver",
@@ -637,6 +657,7 @@ export const APP_DRIVER_PLATFORMS: Record<string, AppDriverPlatform> = {
         guidance:
           "The Android driver can't set app environment variables; use driverOptions for driver-specific launch controls.",
       },
+      WORKING_DIRECTORY_UNSUPPORTED,
     ],
   },
   ios: {
@@ -700,6 +721,7 @@ export const APP_DRIVER_PLATFORMS: Record<string, AppDriverPlatform> = {
         guidance:
           "Use driverOptions for iOS-specific launch controls; app environment overrides are not supported here.",
       },
+      WORKING_DIRECTORY_UNSUPPORTED,
     ],
   },
 };
@@ -1571,9 +1593,18 @@ async function startAppSurface({
   // device/install/activity; Android rejects args/env) — fail
   // with the alternative named rather than silently ignoring the author's ask.
   for (const { field, isSet, guidance } of platformDriver.unsupportedFields) {
-    if (isSet(descriptor[field])) {
+    if (isSet(descriptor[field], descriptor)) {
       result.status = "FAIL";
       result.description = `startSurface.${field} is not supported by the ${platformDriver.driverLabel}. ${guidance}`;
+      return result;
+    }
+  }
+  // A missing folder would only surface as a driver error, so check it first.
+  if (descriptor.workingDirectory !== undefined) {
+    const folder = path.resolve(descriptor.workingDirectory);
+    if (!fs.existsSync(folder) || !fs.statSync(folder).isDirectory()) {
+      result.status = "FAIL";
+      result.description = `Couldn't start the app: the \`workingDirectory\` folder \`${folder}\` doesn't exist.`;
       return result;
     }
   }

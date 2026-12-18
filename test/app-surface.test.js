@@ -1236,32 +1236,82 @@ describe("startAppSurface", function () {
     assert.equal(appSession.surfaces.get("Calculator").platform, "mac");
   });
 
-  it("rejects workingDirectory on an app as an invalid step (ADR 01187)", async function () {
+  // ADR 01309: NovaWindows 1.5.0 honors appWorkingDir, so Windows accepts
+  // workingDirectory again. Every other app driver still can't, so it fails there.
+  it("passes workingDirectory to appium:appWorkingDir on Windows", async function () {
     const appSession = preflighted();
-    for (const [platform, app] of [
-      ["mac", "com.apple.TextEdit"],
-      ["windows", "C:\\x\\app.exe"],
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "dd-app-wd-"));
+    try {
+      let caps;
+      const result = await startAppSurface({
+        config: {},
+        step: { startSurface: { app: "C:\\x\\app.exe", workingDirectory: dir } },
+        appSession,
+        platform: "windows",
+        serverDeps: {
+          startServer: async () => ({ port: 1, process: {} }),
+          startDriver: async (capabilities) => {
+            caps = capabilities;
+            return fakeDriver();
+          },
+        },
+      });
+      assert.equal(result.status, "PASS", result.description);
+      assert.equal(caps["appium:appWorkingDir"], path.resolve(dir));
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("resolves a relative workingDirectory before it reaches the driver", function () {
+    const caps = APP_DRIVER_PLATFORMS.windows.buildCapabilities({ app: "C:\\x\\app.exe", workingDirectory: "." }, "C:\\x\\app.exe");
+    assert.equal(caps["appium:appWorkingDir"], path.resolve("."));
+  });
+
+  it("fails a Windows app whose workingDirectory folder doesn't exist", async function () {
+    const appSession = preflighted();
+    const missing = path.join(os.tmpdir(), "dd-app-wd-missing-folder");
+    const result = await startAppSurface({
+      config: {},
+      step: { startSurface: { app: "C:\\x\\app.exe", workingDirectory: missing } },
+      appSession,
+      platform: "windows",
+      serverDeps: okServerDeps(fakeDriver()),
+    });
+    assert.equal(result.status, "FAIL");
+    assert.equal(result.description, `Couldn't start the app: the \`workingDirectory\` folder \`${path.resolve(missing)}\` doesn't exist.`);
+  });
+
+  it("lists workingDirectory as unsupported on every app driver but Windows", function () {
+    for (const platform of ["mac", "android", "ios"]) {
+      const row = APP_DRIVER_PLATFORMS[platform].unsupportedFields.find((f) => f.field === "workingDirectory");
+      assert.ok(row, platform);
+      assert.equal(row.isSet("."), true);
+      assert.equal(row.isSet(undefined), false);
+    }
+    // Windows rejects it only for an AppUserModelID.
+    const windows = APP_DRIVER_PLATFORMS.windows.unsupportedFields.find((f) => f.field === "workingDirectory");
+    assert.equal(windows.isSet(".", { app: "C:\\x\\app.exe" }), false);
+    assert.equal(windows.isSet(".", { app: "Microsoft.WindowsCalculator_8wekyb3d8bbwe!App" }), true);
+  });
+
+  it("fails workingDirectory on a Windows AppUserModelID, and on macOS, with guidance", async function () {
+    const appSession = preflighted();
+    for (const [platform, app, label] of [
+      ["windows", "Microsoft.WindowsCalculator_8wekyb3d8bbwe!App", "Windows app driver"],
+      ["mac", "com.apple.TextEdit", "macOS app driver"],
     ]) {
-      const explicit = await startAppSurface({
+      const result = await startAppSurface({
         config: {},
         step: { startSurface: { app, workingDirectory: "." } },
         appSession,
         platform,
         serverDeps: okServerDeps(fakeDriver()),
       });
-      assert.equal(explicit.status, "FAIL", platform);
-      assert.match(explicit.description, /its definition isn't valid/);
+      assert.equal(result.status, "FAIL", platform);
+      assert.match(result.description, new RegExp(`startSurface.workingDirectory is not supported by the ${label}`));
+      assert.match(result.description, /runShell/);
     }
-
-    // An app without it launches.
-    const omitted = await startAppSurface({
-      config: {},
-      step: { startSurface: { app: "com.apple.Notes" } },
-      appSession,
-      platform: "mac",
-      serverDeps: okServerDeps(fakeDriver()),
-    });
-    assert.equal(omitted.status, "PASS");
   });
 
   it("appends the TCC walkthrough when a mac launch fails with an accessibility-shaped error", async function () {
@@ -1310,7 +1360,7 @@ describe("startAppSurface", function () {
     assert.equal(caps["appium:appArguments"], "--a --b");
     assert.equal(caps["nova:smoothMouseMove"], true);
     assert.equal(caps["appium:automationName"], "NovaWindows");
-    // No working directory is ever sent: NovaWindows ignores appWorkingDir.
+    // No workingDirectory, no appWorkingDir: the driver's folder applies.
     assert.equal(caps["appium:appWorkingDir"], undefined);
   });
 
@@ -1799,8 +1849,8 @@ describe("startAppSurface", function () {
       [{ app: "com.apple.Preferences", activity: ".Main" }, /Android-only/],
       [{ app: "com.apple.Preferences", args: ["--x"] }, /does not honor desktop-style process arguments/],
       [{ app: "com.apple.Preferences", env: { A: "1" } }, /not supported by the iOS app driver/],
-      // ADR 01187: no app descriptor has workingDirectory, so it's invalid.
-      [{ app: "com.apple.Preferences", workingDirectory: "/tmp" }, /its definition isn't valid/],
+      // ADR 01309: only the Windows driver honors workingDirectory.
+      [{ app: "com.apple.Preferences", workingDirectory: "/tmp" }, /startSurface.workingDirectory is not supported by the iOS app driver/],
     ];
     for (const [descriptor, pattern] of cases) {
       const result = await startAppSurface({
