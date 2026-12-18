@@ -85,12 +85,13 @@ export type { AppSessionState, AppSurfaceEntry, AppServerPool };
 type AppIdentifierKind = "path" | "aumid" | "id";
 
 // Classify an `app` identifier by syntax — never by a user-supplied type enum:
-// a `!` marks a UWP AppUserModelID, a path separator (or drive prefix) marks a
-// filesystem path, a reverse-DNS token marks a bundle/package/desktop-file id,
-// and anything else is treated as a (relative) executable path.
+// a path separator (or drive prefix) marks a filesystem path, even one with a
+// `!` in a folder name; otherwise a `!` marks a UWP AppUserModelID, a
+// reverse-DNS token marks a bundle/package/desktop-file id, and anything else
+// is treated as a (relative) executable path.
 function classifyAppIdentifier(app: string): AppIdentifierKind {
-  if (app.includes("!")) return "aumid";
   if (/[\\/]/.test(app) || /^[A-Za-z]:/.test(app)) return "path";
+  if (app.includes("!")) return "aumid";
   if (/^[A-Za-z0-9_-]+(\.[A-Za-z0-9_-]+){2,}$/.test(app)) return "id";
   return "path";
 }
@@ -1599,12 +1600,19 @@ async function startAppSurface({
       return result;
     }
   }
-  // A missing folder would only surface as a driver error, so check it first.
+  // A bad folder would only surface as a driver error, so check it first.
   if (descriptor.workingDirectory !== undefined) {
     const folder = path.resolve(descriptor.workingDirectory);
-    if (!fs.existsSync(folder) || !fs.statSync(folder).isDirectory()) {
+    let problem: string | undefined;
+    if (!fs.existsSync(folder)) problem = `the \`workingDirectory\` folder \`${folder}\` doesn't exist.`;
+    else if (!fs.statSync(folder).isDirectory()) problem = `\`workingDirectory\` \`${folder}\` isn't a folder.`;
+    // NovaWindows runs Set-Location without -LiteralPath, which reads [ and ]
+    // as wildcards. Windows paths can't hold * or ?.
+    else if (/[[\]]/.test(folder))
+      problem = `the Windows app driver can't start an app in a folder whose path has \`[\` or \`]\`. Rename the folder, or launch the app with a runShell step instead.`;
+    if (problem) {
       result.status = "FAIL";
-      result.description = `Couldn't start the app: the \`workingDirectory\` folder \`${folder}\` doesn't exist.`;
+      result.description = `Couldn't start the app: ${problem}`;
       return result;
     }
   }

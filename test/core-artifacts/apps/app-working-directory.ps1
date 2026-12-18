@@ -2,7 +2,7 @@
 # The spec launches it with `-File app-working-directory.ps1`, a path relative to the
 # app's working directory, so it only starts when the folder is right. It writes that
 # folder to a file, then shows a window for the Windows app driver to attach to.
-(Get-Location).Path | Out-File -Encoding ascii app-working-directory.cwd.txt
+(Get-Location).Path | Out-File -Encoding utf8 app-working-directory.cwd.txt
 Add-Type -AssemblyName System.Windows.Forms
 $form = New-Object System.Windows.Forms.Form
 $form.Text = 'Working directory probe'

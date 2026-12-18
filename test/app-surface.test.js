@@ -1282,6 +1282,51 @@ describe("startAppSurface", function () {
     assert.equal(result.description, `Couldn't start the app: the \`workingDirectory\` folder \`${path.resolve(missing)}\` doesn't exist.`);
   });
 
+  it("fails a Windows app whose workingDirectory is a file, naming that cause", async function () {
+    const appSession = preflighted();
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "dd-app-wd-file-"));
+    const file = path.join(dir, "not-a-folder.txt");
+    fs.writeFileSync(file, "x");
+    try {
+      const result = await startAppSurface({
+        config: {},
+        step: { startSurface: { app: "C:\\x\\app.exe", workingDirectory: file } },
+        appSession,
+        platform: "windows",
+        serverDeps: okServerDeps(fakeDriver()),
+      });
+      assert.equal(result.status, "FAIL");
+      assert.equal(result.description, `Couldn't start the app: \`workingDirectory\` \`${path.resolve(file)}\` isn't a folder.`);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  // The driver's PowerShell Set-Location reads [ and ] as wildcards.
+  it("fails a Windows app whose workingDirectory has square brackets", async function () {
+    const appSession = preflighted();
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "dd-app-wd-[x]-"));
+    try {
+      const result = await startAppSurface({
+        config: {},
+        step: { startSurface: { app: "C:\\x\\app.exe", workingDirectory: dir } },
+        appSession,
+        platform: "windows",
+        serverDeps: okServerDeps(fakeDriver()),
+      });
+      assert.equal(result.status, "FAIL");
+      assert.match(result.description, /^Couldn't start the app: the Windows app driver can't start an app in a folder whose path has `\[` or `\]`\./);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("treats an executable path that contains ! as a path, not an AppUserModelID", function () {
+    const windows = APP_DRIVER_PLATFORMS.windows.unsupportedFields.find((f) => f.field === "workingDirectory");
+    assert.equal(windows.isSet(".", { app: "C:/Apps/My!App/app.exe" }), false);
+    assert.equal(windows.isSet(".", { app: "C:\\Apps\\My!App\\app.exe" }), false);
+  });
+
   it("lists workingDirectory as unsupported on every app driver but Windows", function () {
     for (const platform of ["mac", "android", "ios"]) {
       const row = APP_DRIVER_PLATFORMS[platform].unsupportedFields.find((f) => f.field === "workingDirectory");
