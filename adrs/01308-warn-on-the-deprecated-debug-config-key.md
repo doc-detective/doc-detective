@@ -35,15 +35,15 @@ without notice. How should 5.x tell users before that?
 
 Chosen option: **A**.
 
-When any config source sets `debug` to a value other than `null`, Doc Detective prints once per run
+When any config source sets `debug` to `true`, `false`, or `"stepThrough"`, Doc Detective prints once per run
 on stderr:
 
 ```text
 Warning: `debug` is deprecated and does nothing. Remove it.
 ```
 
-This covers `true`, `false`, and `"stepThrough"`. A `null` value counts as absent and doesn't warn. Any other
-value stays in the config, so validation still rejects it as before.
+Validation coerces `"true"`, `"false"`, `1`, and `0` to booleans, so those count too. A `null` value counts
+as absent and doesn't warn. Any other value stays in the config, so validation still rejects it as before.
 Every source is checked before the merge: the user config, the config file, `DOC_DETECTIVE`,
 `DOC_DETECTIVE_CONFIG`, and a config passed to the JS API's `runTests`. Tests passed to `runTests`
 pre-resolved are the exception, because that path skips `setConfig`. The key is removed from the

@@ -20,6 +20,9 @@ export { setConfig, applyCiAutoRecordDefault, renameDeprecatedConfigKeys, getAva
 // `debug` key, which does nothing (ADR 01308). Calls `warn` at most once per
 // deprecated key across all the sources. Callers should capture the messages
 // and log them after they merge the sources, so the merged `logLevel` applies.
+// The deprecated `debug` values the schema accepts, after Ajv's type coercion.
+const DEBUG_VALUES = new Set<unknown>([true, false, "stepThrough", "true", "false", 1, 0]);
+
 function renameDeprecatedConfigKeys(
   sources: (Record<string, any> | null | undefined)[],
   warn: (message: string) => void
@@ -29,8 +32,9 @@ function renameDeprecatedConfigKeys(
   for (const config of sources) {
     // A removal, not a rename: nothing replaces `debug`. 6.0 deletes the key (#888).
     // Only values the schema allows are dropped, so a bad one still fails validation.
+    // Validation coerces "true", "false", 1, and 0 to booleans, so they count too.
     if (config?.debug === null) delete config.debug;
-    if (config && (typeof config.debug === "boolean" || config.debug === "stepThrough")) {
+    if (config && DEBUG_VALUES.has(config.debug)) {
       debugSet = true;
       delete config.debug;
     }

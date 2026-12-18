@@ -828,6 +828,17 @@ describe("config.ts — setConfig", function () {
     assert.equal(warn.callCount, 1);
   });
 
+  // Validation coerces these to booleans, so they count as set.
+  it("drops and warns about values validation coerces to a boolean", function () {
+    for (const debug of ["true", "false", 1, 0]) {
+      const warn = sinon.spy();
+      const source = { debug };
+      renameDeprecatedConfigKeys([source], warn);
+      assert.deepEqual(source, {}, String(debug));
+      assert.equal(warn.callCount, 1, String(debug));
+    }
+  });
+
   it("treats a null debug as absent, and drops it", function () {
     const warn = sinon.spy();
     const source = { debug: null };
