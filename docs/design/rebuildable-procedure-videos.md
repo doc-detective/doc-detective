@@ -43,7 +43,7 @@ the ffmpeg that Doc Detective already installs. Everything else was read on `mai
 | `stopRecord` transcode | `transcode()` in `src/core/tests/stopRecording.ts` | One ffmpeg pass. It drops audio today with `-an`. It gains a narration input and a caption input |
 | Rebuild only on change | [ADR 01078](../../adrs/01078-record-overwrite-abovevariation-span-promote.md) | `aboveVariation` promotes a new video only when the span changed. Narration text joins the span verdict |
 | Stale detection without recording | [ADR 01079](../../adrs/01079-phantom-recording-spans-detect-stale-recordings-headless.md) | A skipped span still compares checkpoints. It can compare narration text too |
-| Step text | `step.description`, `step.location` | Every step can carry a `description`. Detected steps carry `line`, `startIndex`, and `endIndex` into their source file |
+| Step text | `step.location` | Detected steps carry `line`, `startIndex`, and `endIndex` into their source file |
 | Locale variants (5.2) | `context_v3.locale`, `matrix` ([ADR 01240](../../adrs/01240-matrix-on-runon-contexts.md)) | One recording per locale, so one voiceover per locale, if the voice speaks it |
 | JIT heavy deps | [src/runtime/AGENTS.md](../../src/runtime/AGENTS.md), `heavyDeps.ts` | ffmpeg already installs this way. The voice runtime and models don't: they install through `@hawkeyexl/inference` (see [Where the voice lives](#where-the-voice-lives-hawkeyexlinference)) |
 
@@ -67,15 +67,24 @@ Both fields are opt-in on the `record` object. A recording without them behaves 
     "path": "create-project.mp4",
     "overwrite": "aboveVariation",
     "captions": true,
-    "voice": { "engine": "pocket", "voice": "default", "speed": 1.0 }
+    "voice": { "engine": "pocket", "voice": "javert", "speed": 1.0 }
   }
 }
 ```
 
+One more optional field goes on steps: `caption`, a string. Inside a recording span it sets that step's line
+explicitly, overriding the sentence detected from prose. Outside a span it does nothing.
+
+```json
+{ "click": "New project", "caption": "Start a new project." }
+```
+
+`caption` is a field of its own, not `description`, so text written for test reports never ends up spoken in a video.
+
 | Field | Forms | Default when the field is set to `true` |
 |---|---|---|
 | `captions` | `true`, or `{ "format": "vtt" \| "srt", "embed": true, "burn": false }` | A `.vtt` sidecar, plus an embedded track in `.mp4` (`mov_text`) and `.webm` (`webvtt`). `.gif` gets the sidecar only |
-| `voice` | `true`, or `{ "engine": "pocket", "voice", "speed" }` | Pocket TTS English with the bundled default voice. In a context whose `locale` isn't English, the step WARNs that the voice was skipped and still writes captions |
+| `voice` | `true`, or `{ "engine": "pocket", "voice", "speed" }` | Pocket TTS English with the bundled `javert` voice. `voice` also takes a path to the user's own reference recording. In a context whose `locale` isn't English, the step WARNs that the voice was skipped and still writes captions |
 
 `voice` implies captions, because the spoken script and the caption text are the same lines. `engine` is an enum with
 one value at first. A cloud voice fits the inference library's existing providers, so it can join later without a
@@ -86,15 +95,15 @@ breaking change. The values mirror what
 
 Each step inside the span contributes at most one line. In order of precedence:
 
-1. The step's `description`, when set explicitly. An author who writes a line on the step gets that line. This covers
-   standalone `*.spec.json` files and steps written in inline test markup.
+1. The step's `caption`, when set. An author who writes a caption on the step gets that line. This covers standalone
+   `*.spec.json` files and steps written in inline test markup.
 2. Otherwise, for a step detected from prose, the sentence around `step.location`, with markup stripped. This is the
    default: most steps get their caption from the page with nothing written for the video.
 3. Otherwise, no line. The step runs silently, at full speed.
 
 Consecutive steps with the same line, such as two steps detected from one sentence, share one cue. The line plays once,
 over both steps. Steps such as `record`, `stopRecord`, `annotate`, and `wait` never contribute a line from detection, but
-an explicit `description` on them does.
+an explicit `caption` on them does. `description` is never used for captions.
 
 ### Captions from prose, without markup (measured)
 
@@ -121,7 +130,7 @@ off inside the URL. Splitting only where `.`, `!`, or `?` is followed by whitesp
 
 Detection makes steps the docs imply but don't say aloud, such as `checkLink` and `find`. They take the caption of the
 sentence they came from, so they never add a line of their own. Authors who want different wording for the video set
-`description` on the step, which overrides the detected sentence. Nothing is required.
+`caption` on the step, which overrides the detected sentence. Nothing is required.
 
 ### What happens during a run
 
@@ -337,7 +346,7 @@ library, and Doc Detective calls it.
 
 | `@hawkeyexl/inference` owns | Doc Detective owns |
 |---|---|
-| A `synthesize({ text, language, engine, voice, speed })` call that returns samples and a sample rate | Choosing each step's line from `description` or prose |
+| A `synthesize({ text, language, engine, voice, speed })` call that returns samples and a sample rate | Choosing each step's line from `caption` or prose |
 | Installing `sherpa-onnx-node` on demand, as an optional package | Cue timing, and holding the frame until a line ends |
 | The voice catalog: a Pocket TTS model per language and a default reference voice, with model download and cleanup | Caching clips per span and the span verdict |
 | Later: the non-English Pocket models, once the upstream fix or a port lands | Building the narration track, captions, and the ffmpeg transcode |
@@ -404,7 +413,7 @@ megabytes. The docs recommend Git LFS. Upload to a video platform belongs in Onl
    test.
 4. **Prose as a script.** Most lines come from prose, so they read well only when the docs are written in short
    imperative sentences. A paragraph that wraps three steps and a warning makes one long cue over a fast step. The
-   spike on real pages counts how many steps need an explicit `description` to read well aloud.
+   spike on real pages counts how many steps need an explicit `caption` to read well aloud.
 
 ## Smallest next step
 
@@ -415,11 +424,11 @@ questions are about real pages:
    at `stopRecord`. Throwaway code, no schema, no ADR. Call `sherpa-onnx` 2.x directly; the move into
    `@hawkeyexl/inference` follows the go decision.
 2. Record two English procedures from this repository's docs against the local test server, one detected from prose
-   and one from a spec with descriptions.
+   and one from a spec with `caption` on its steps.
 3. Review the two videos for voice quality, pacing, and how the captions line up with the picture.
 
 **Continue** to an ADR for `captions` and `voice` if the voice is good enough to publish, cue timing holds on the
-browser engine, and fewer than one step in five needs an explicit `description` to read well aloud. **Fall back** to captions only, with no
+browser engine, and fewer than one step in five needs an explicit `caption` to read well aloud. **Fall back** to captions only, with no
 voice, if the voice isn't good enough. **Park** the bet if neither holds.
 
 ## Decisions
@@ -429,7 +438,7 @@ Decided on 2026-12-18:
 1. `synthesize()` goes in `@hawkeyexl/inference`, beside the local LLM provider, not in Doc Detective.
 2. The voice is Pocket TTS on `sherpa-onnx` 2.x, English only. Other languages wait until someone asks. Kokoro isn't a
    fallback.
-3. The default reference voice is English. Recommended: `javert`, CC0 with the speaker's consent (see
+3. The default voice is `javert`, CC0 with the speaker's consent (see
    [The default voice and its license](#the-default-voice-and-its-license)).
-4. Captions are detected from the prose by default. A `description` set explicitly on the step wins over the detected
-   sentence.
+4. Captions are detected from the prose by default. A `caption` field on the step wins over the detected sentence.
+   `description` isn't used for captions.
