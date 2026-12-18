@@ -4,7 +4,6 @@ import { validate } from "../common/src/validate.js";
 import { defaultFileTypes } from "../common/src/fileTypes.js";
 import { log, spawnCommand, loadEnvs, replaceEnvs, configErrorMessage, allSchemas } from "./utils.js";
 import { clearPendingEnvWarnings, isCI, setEnvWarningSink } from "../envFlag.js";
-import path from "node:path";
 import { spawn as spawnChild } from "node:child_process";
 import { loadHeavyDep, resolveHeavyDepPath } from "../runtime/loader.js";
 import { getBrowsersDir, readInstalledRecord } from "../runtime/cacheDir.js";
@@ -29,8 +28,10 @@ function renameDeprecatedConfigKeys(
   let debugSet = false;
   for (const config of sources) {
     // A removal, not a rename: nothing replaces `debug`. 6.0 deletes the key (#888).
-    if (config && "debug" in config) {
-      if (config.debug != null) debugSet = true;
+    // Only values the schema allows are dropped, so a bad one still fails validation.
+    if (config?.debug === null) delete config.debug;
+    if (config && (typeof config.debug === "boolean" || config.debug === "stepThrough")) {
+      debugSet = true;
       delete config.debug;
     }
     // null means absent, so drop it: left in, it would meet another source's

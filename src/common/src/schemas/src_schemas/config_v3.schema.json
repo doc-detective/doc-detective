@@ -1476,9 +1476,6 @@
       "concurrentRunners": 4
     },
     {
-      "debug": false
-    },
-    {
       "integrations": {
         "docDetectiveApi": {
           "apiKey": "your-api-key-here"

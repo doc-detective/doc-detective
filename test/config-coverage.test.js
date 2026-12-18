@@ -836,6 +836,21 @@ describe("config.ts — setConfig", function () {
     assert.equal(warn.callCount, 0);
   });
 
+  // The schema allows only a boolean or "stepThrough", so a bad value still fails validation.
+  it("keeps an invalid debug value, so validation still rejects it", async function () {
+    const warn = sinon.spy();
+    for (const debug of [42, "banana"]) {
+      const source = { debug };
+      renameDeprecatedConfigKeys([source], warn);
+      assert.deepEqual(source, { debug });
+    }
+    assert.equal(warn.callCount, 0);
+    await assert.rejects(
+      setConfig({ config: { logLevel: "silent", dryRun: true, input: "./README.md", debug: 42 } }),
+      /debug/
+    );
+  });
+
   it("warns about beforeAny and debug separately", function () {
     const warn = sinon.spy();
     renameDeprecatedConfigKeys([{ beforeAny: "./a.json", debug: true }], warn);
