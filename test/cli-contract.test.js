@@ -1033,6 +1033,22 @@ describe("CLI contract", function () {
       expect(results.files).to.deep.equal({ output });
     });
 
+    it("finds that --output overwrote a reporter's file through another path to it", async function () {
+      fs.writeFileSync(path.join(cwd, "junit.xml"), "");
+      fs.linkSync(path.join(cwd, "junit.xml"), path.join(cwd, "results.json"));
+      const output = path.join(cwd, "results.json");
+      const results = { specs: [] };
+      await capture({ reporters: ["junit"], output, outputDir: cwd }, results);
+      expect(results.files).to.deep.equal({ output });
+    });
+
+    it("says which --output write failed, in the message rule's words", async function () {
+      fs.writeFileSync(path.join(cwd, "parent"), "a file, not a folder");
+      const output = path.join(cwd, "parent", "r.json");
+      const [, error] = await capture({ reporters: [], output }, { specs: [] });
+      expect(error.message).to.match(/^Couldn't write the results to .+parent.r\.json: .+\. Check `--output`\.$/);
+    });
+
     it("masks a secret in the paths `files` names", async function () {
       const { registerEnvValue } = await import("../dist/core/masking.js");
       registerEnvValue("FILES_PATH_TOKEN", "files-path-secret-7f3a");

@@ -15,7 +15,7 @@ import {
 } from "./core/utils.js";
 import { checkEnvAliases, envFlag, isDebugRequested, setEnvWarningSink, warnOnce } from "./envFlag.js";
 import { REPORTER_NAMES, splitList } from "./cliOptions.js";
-import { FAILURE_TAGS, comparisonLine, environmentLine, fixedPaths, nonPassItems, writeReport } from "./reporters/model.js";
+import { FAILURE_TAGS, comparisonLine, environmentLine, fixedPaths, nonPassItems, writeReport, WRITE_CAUSES } from "./reporters/model.js";
 import path from "node:path";
 import fs from "node:fs";
 import { spawn } from "node:child_process";
@@ -1126,7 +1126,8 @@ async function outputResults(config: any = {}, outputPath: any, results: any, op
     else delete results.files;
   };
   if (output) {
-    for (const key of Object.keys(files)) if (files[key] === output) delete files[key];
+    // The same file, even by another case or link (ADR 01307).
+    for (const key of Object.keys(files)) if (files[key] === output || sameFile(files[key], output)) delete files[key];
     files.output = output;
   }
   publish();
@@ -1134,17 +1135,29 @@ async function outputResults(config: any = {}, outputPath: any, results: any, op
   if (output) {
     try {
       writeResultsFile(output, results);
-    } catch (error) {
-      outputError = error;
+    } catch (error: any) {
+      const cause = WRITE_CAUSES[error?.code] ?? String(error?.message ?? error).replace(/\.$/, "");
+      outputError = new Error(`Couldn't write the results to ${output}: ${cause}. Check \`--output\`.`);
       delete files.output;
       publish();
     }
   }
   const printed = await Promise.all(activeReporters.filter(isStdout).map(runReporter));
   const failed = settled.find((outcome): outcome is PromiseRejectedResult => outcome.status === "rejected");
-  if (failed) throw failed.reason;
+  // The --output error first: it's the one the user can fix from the command.
   if (outputError) throw outputError;
+  if (failed) throw failed.reason;
   return [...written, ...printed];
+}
+
+// Whether two paths name one file on disk.
+function sameFile(a: string, b: string): boolean {
+  try {
+    const [x, y] = [fs.statSync(a, { bigint: true }), fs.statSync(b, { bigint: true })];
+    return x.dev === y.dev && x.ino === y.ino;
+  } catch {
+    return false;
+  }
 }
 
 // What each standalone file reporter wrote, keyed as `files` names it (ADR 01307).

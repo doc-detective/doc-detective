@@ -68,7 +68,8 @@ write fails, `output` comes out of `files`. Then it runs the stdout reporters, `
 appears in the `--output` file and in `--json` stdout, and names only files that exist.
 
 When `--output` names a reporter's file, such as `junit.xml`, the results JSON replaces it, so `files` names only
-`output` for that path.
+`output` for it. The check compares the files on disk, so another letter case or a link to the file counts too. A
+failed `--output` write reads `Couldn't write the results to <path>: <cause>. Check --output.`
 
 `files` is masked like the rest of the results (ADR 01178). A secret in a path never reaches stdout or the `--output`
 file.

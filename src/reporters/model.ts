@@ -8,7 +8,7 @@ import { log } from "../core/utils.js";
 const FAILURE_TAGS: Readonly<Record<string, string>> = Object.freeze({ new: "new", existing: "already failing" });
 
 export { verdict } from "../cliOutput.js";
-export { present, nonPassItems, existingFile, mediaPath, environmentLine, writeReport, fixedPaths, comparisonLine, FAILURE_TAGS };
+export { present, nonPassItems, existingFile, mediaPath, environmentLine, writeReport, fixedPaths, comparisonLine, FAILURE_TAGS, WRITE_CAUSES };
 
 const NON_PASS = ["FAIL", "WARNING", "SKIPPED"];
 
@@ -151,6 +151,8 @@ const WRITE_CAUSES: Record<string, string> = {
   ENOSPC: "the disk is full",
   EROFS: "the file system is read-only",
   ENOTDIR: "a folder in that path is a file",
+  // Windows reports a file in the folder path this way when creating the folders.
+  EEXIST: "a folder in that path is a file",
   EISDIR: "that path is a folder",
 };
 
