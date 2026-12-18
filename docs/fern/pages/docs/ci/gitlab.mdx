@@ -65,6 +65,15 @@ Doc Detective exits `1` when a test fails, so the `script` line fails the job an
 
 The `junit` reporter writes `junit.xml`, and `artifacts:reports:junit` hands it to GitLab. The merge request's test summary widget then lists each doc test, and shows which ones failed. `when: always` uploads the report even when the job fails, which is when you need it.
 
+With no `rules`, the job runs in branch pipelines, and the merge request shows the report from the latest pipeline on its branch. If your project runs [merge request pipelines](https://docs.gitlab.com/ci/pipelines/merge_request_pipelines/) instead, add the same `rules` your other jobs use, so the job runs there too:
+
+```yaml title=".gitlab-ci.yml"
+doc-tests:
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+```
+
 The job also uploads the `.doc-detective/` run folder. It holds the screenshots that the JUnit report links to for each failure, and recordings when recording is on. In CI, [`autoRecord`](/docs/test-docs/automatic-recording#record-in-ci) is off unless you set it to `true`. See [Read the JUnit report](/docs/ci/reporters-and-artifacts#read-the-junit-report).
 
 ### Cache the runtime and browsers
