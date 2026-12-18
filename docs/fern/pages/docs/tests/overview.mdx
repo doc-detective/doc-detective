@@ -895,6 +895,8 @@ You can also set these filters in your configuration file using the `testFilter`
 
 If filters exclude all tests, Doc Detective displays a warning: "No tests were run." This indicates that your filter patterns are too restrictive or don't match any test IDs in your test suite.
 
+To pick specs by what a change touched instead of by ID, use `--changed`. It runs only the specs whose files changed, or whose [cited](/docs/ci/citations) source code changed, since the pull request's target branch. Run locally, it compares against your remote's default branch. A spec that cites nothing runs on every change. See [Run only the tests a pull request affects](/docs/ci/github-action#run-only-the-tests-a-pull-request-affects).
+
 ### Run tests in parallel
 
 By default, Doc Detective runs test contexts sequentially. For larger test suites with independent tests, you can run multiple contexts in parallel using the `--concurrent-runners` flag.
