@@ -86,12 +86,13 @@ type AppIdentifierKind = "path" | "aumid" | "id";
 
 // Classify an `app` identifier by syntax — never by a user-supplied type enum:
 // a path separator (or drive prefix) marks a filesystem path, even one with a
-// `!` in a folder name; otherwise a `!` marks a UWP AppUserModelID, a
-// reverse-DNS token marks a bundle/package/desktop-file id, and anything else
-// is treated as a (relative) executable path.
+// `!` in a folder name; otherwise `!` plus `_` marks a UWP AppUserModelID (the
+// same test NovaWindows applies), a reverse-DNS token marks a
+// bundle/package/desktop-file id, and anything else is treated as a
+// (relative) executable path, such as `Probe!Test.exe`.
 function classifyAppIdentifier(app: string): AppIdentifierKind {
   if (/[\\/]/.test(app) || /^[A-Za-z]:/.test(app)) return "path";
-  if (app.includes("!")) return "aumid";
+  if (app.includes("!") && app.includes("_")) return "aumid";
   if (/^[A-Za-z0-9_-]+(\.[A-Za-z0-9_-]+){2,}$/.test(app)) return "id";
   return "path";
 }
@@ -1610,6 +1611,10 @@ async function startAppSurface({
     // as wildcards. Windows paths can't hold * or ?.
     else if (/[[\]]/.test(folder))
       problem = `the Windows app driver can't start an app in a folder whose path has \`[\` or \`]\`. Rename the folder, or launch the app with a runShell step instead.`;
+    // NovaWindows replaces %NAME% with that environment variable (or nothing),
+    // so it would start the app in a different folder than the one checked here.
+    else if (/%[^%]+%/.test(folder))
+      problem = `the Windows app driver replaces \`%NAME%\` in a folder path with an environment variable, so it can't start an app in \`${folder}\`. Rename the folder, or launch the app with a runShell step instead.`;
     if (problem) {
       result.status = "FAIL";
       result.description = `Couldn't start the app: ${problem}`;

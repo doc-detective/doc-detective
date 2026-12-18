@@ -129,7 +129,7 @@ On a host that isn't Windows, the test skips with a reason rather than failing. 
 **Doc Detective rejects an app's working directory**
 
 - **Cause:** The Windows app driver starts an app in its `workingDirectory` only when `app` is an executable path, and only when the folder exists. An AppUserModelID app starts through `explorer.exe`, which ignores the folder. In either case, the `startSurface` step fails with a message that names the problem.
-- **Solution:** Create the folder, or fix the path. A relative path resolves against the spec file. For an AppUserModelID app, use its executable path, or start it with [`runShell`](/docs/actions/runshell) and set `workingDirectory` there. `runShell` runs it as a command, not as an app surface. See the [app descriptor](/reference/schemas/app-descriptor) reference.
+- **Solution:** Create the folder, or fix the path. A folder path can't contain `[`, `]`, or a `%NAME%` sequence, because the driver reads them as wildcards and environment variables. A relative path resolves against the spec file. For an AppUserModelID app, use its executable path, or start it with [`runShell`](/docs/actions/runshell) and set `workingDirectory` there. `runShell` runs it as a command, not as an app surface. See the [app descriptor](/reference/schemas/app-descriptor) reference.
 
 ## What's next
 

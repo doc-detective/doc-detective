@@ -1,6 +1,6 @@
 {
   "specId": "app-working-directory",
-  "description": "ADR 01309: an app's `workingDirectory` starts a Windows app in that folder (NovaWindows 1.5.0, appium:appWorkingDir). A missing folder, an AppUserModelID app, and a macOS app fail the step with guidance. The guard permutations run in a nested Doc Detective run, so the fixture asserts the FAIL and its message without failing itself.",
+  "description": "ADR 01309: an app's `workingDirectory` starts a Windows app in that folder (NovaWindows 1.5.0, appium:appWorkingDir). A missing folder, a file, a folder path with `[`, `]`, or `%NAME%`, an AppUserModelID app, and a macOS app fail the step with guidance. The guard permutations run in a nested Doc Detective run, so the fixture asserts the FAIL and its message without failing itself.",
   "tests": [
     {
       "testId": "win-app-working-directory",
@@ -73,7 +73,7 @@
     },
     {
       "testId": "win-app-working-directory-guards",
-      "description": "On Windows, a `workingDirectory` folder that doesn't exist, and a `workingDirectory` on an AppUserModelID app, each fail the step with a message naming the problem. Both checks run before the app driver starts.",
+      "description": "On Windows, each of these fails the step with a message naming the problem: a `workingDirectory` folder that doesn't exist, a `workingDirectory` that's a file, a folder path with `[` or `]`, a folder path with a `%NAME%` sequence, and a `workingDirectory` on an AppUserModelID app. Every check runs before the app driver starts.",
       "runOn": [
         {
           "platforms": [
@@ -84,7 +84,7 @@
       "steps": [
         {
           "runShell": {
-            "command": "node -e \"const fs=require('fs'),d='.tmp/fixture-app-wd';fs.rmSync(d,{recursive:true,force:true});fs.mkdirSync(d,{recursive:true});const spec=(app,wd)=>JSON.stringify({tests:[{runOn:[{platforms:['windows']}],steps:[{startSurface:{app,workingDirectory:wd}}]}]});fs.writeFileSync(d+'/missing.spec.json',spec('C:/Windows/System32/notepad.exe','no-such-folder'));fs.writeFileSync(d+'/aumid.spec.json',spec('Microsoft.WindowsCalculator_8wekyb3d8bbwe!App','.'));\"",
+            "command": "node -e \"const fs=require('fs'),d='.tmp/fixture-app-wd';fs.rmSync(d,{recursive:true,force:true});fs.mkdirSync(d,{recursive:true});const spec=(app,wd)=>JSON.stringify({tests:[{runOn:[{platforms:['windows']}],steps:[{startSurface:{app,workingDirectory:wd}}]}]});fs.writeFileSync(d+'/missing.spec.json',spec('C:/Windows/System32/notepad.exe','no-such-folder'));fs.writeFileSync(d+'/aumid.spec.json',spec('Microsoft.WindowsCalculator_8wekyb3d8bbwe!App','.'));fs.writeFileSync(d+'/a-file.txt','x');fs.writeFileSync(d+'/file.spec.json',spec('C:/Windows/System32/notepad.exe','a-file.txt'));fs.mkdirSync(d+'/a[b]');fs.writeFileSync(d+'/brackets.spec.json',spec('C:/Windows/System32/notepad.exe','a[b]'));fs.mkdirSync(d+'/p%DD_UNSET%q');fs.writeFileSync(d+'/percent.spec.json',spec('C:/Windows/System32/notepad.exe','p%DD_UNSET%q'));\"",
             "workingDirectory": "../../.."
           }
         },
@@ -106,6 +106,36 @@
               1
             ],
             "stdio": "/startSurface.workingDirectory is not supported by the Windows app driver\\./"
+          }
+        },
+        {
+          "runShell": {
+            "command": "node ./bin/doc-detective.js -i .tmp/fixture-app-wd/file.spec.json --output-dir .tmp/fixture-app-wd/out",
+            "workingDirectory": "../../..",
+            "exitCodes": [
+              1
+            ],
+            "stdio": "/Couldn't start the app: `workingDirectory` `[^`]*a-file\\.txt` isn't a folder\\./"
+          }
+        },
+        {
+          "runShell": {
+            "command": "node ./bin/doc-detective.js -i .tmp/fixture-app-wd/brackets.spec.json --output-dir .tmp/fixture-app-wd/out",
+            "workingDirectory": "../../..",
+            "exitCodes": [
+              1
+            ],
+            "stdio": "/can't start an app in a folder whose path has `\\[` or `\\]`\\./"
+          }
+        },
+        {
+          "runShell": {
+            "command": "node ./bin/doc-detective.js -i .tmp/fixture-app-wd/percent.spec.json --output-dir .tmp/fixture-app-wd/out",
+            "workingDirectory": "../../..",
+            "exitCodes": [
+              1
+            ],
+            "stdio": "/replaces `%NAME%` in a folder path with an environment variable/"
           }
         }
       ]

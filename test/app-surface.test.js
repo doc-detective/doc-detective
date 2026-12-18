@@ -1325,6 +1325,28 @@ describe("startAppSurface", function () {
     const windows = APP_DRIVER_PLATFORMS.windows.unsupportedFields.find((f) => f.field === "workingDirectory");
     assert.equal(windows.isSet(".", { app: "C:/Apps/My!App/app.exe" }), false);
     assert.equal(windows.isSet(".", { app: "C:\\Apps\\My!App\\app.exe" }), false);
+    // NovaWindows treats an identifier as an AppUserModelID only with both ! and _.
+    assert.equal(windows.isSet(".", { app: "Probe!Test.exe" }), false);
+    assert.equal(windows.isSet(".", { app: "Microsoft.WindowsCalculator_8wekyb3d8bbwe!App" }), true);
+  });
+
+  // NovaWindows replaces %NAME% in appWorkingDir with the environment variable.
+  it("fails a Windows app whose workingDirectory has a %NAME% sequence", async function () {
+    const appSession = preflighted();
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "dd-app-wd-%DD_UNSET%-"));
+    try {
+      const result = await startAppSurface({
+        config: {},
+        step: { startSurface: { app: "C:\\x\\app.exe", workingDirectory: dir } },
+        appSession,
+        platform: "windows",
+        serverDeps: okServerDeps(fakeDriver()),
+      });
+      assert.equal(result.status, "FAIL");
+      assert.match(result.description, /^Couldn't start the app: the Windows app driver replaces `%NAME%` in a folder path/);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
   });
 
   it("lists workingDirectory as unsupported on every app driver but Windows", function () {

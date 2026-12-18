@@ -49,10 +49,12 @@ Chosen option: **A**.
 - If the folder doesn't exist, or the path is a file, the step fails before the driver starts:
   ``Couldn't start the app: the `workingDirectory` folder `<path>` doesn't exist.`` or
   ``Couldn't start the app: `workingDirectory` `<path>` isn't a folder.``
-- NovaWindows runs `Set-Location -Path`, which reads `[` and `]` as wildcards. A folder path with either
-  character fails the step with guidance to rename the folder or use `runShell`.
-- An executable path counts as a path even when a folder name contains `!`. Only an identifier with no
-  path separator or drive prefix and a `!` is an AppUserModelID.
+- NovaWindows runs `Set-Location -Path`, which reads `[` and `]` as wildcards. It also replaces each
+  `%NAME%` with that environment variable first. A folder path with `[`, `]`, or a `%NAME%` sequence
+  fails the step with guidance to rename the folder or use `runShell`.
+- An identifier is an AppUserModelID only when it has a `!` and a `_` and no path separator or drive
+  prefix. That's the test NovaWindows applies. So `C:\Apps\My!App\app.exe` and `Probe!Test.exe` are
+  executable paths.
 - An AppUserModelID app starts through `explorer.exe`, which ignores the folder. The Windows row's
   `unsupportedFields` fails it with guidance to use the executable path or `runShell`. Each `isSet` check
   now receives the descriptor as well as the value, so a field's support can depend on the app kind.
