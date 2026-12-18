@@ -8436,6 +8436,43 @@
           "type": "string",
           "readOnly": true
         },
+        "files": {
+          "type": "object",
+          "readOnly": true,
+          "additionalProperties": false,
+          "properties": {
+            "runDir": {
+              "type": "string"
+            },
+            "runResults": {
+              "type": "string"
+            },
+            "runReport": {
+              "type": "string"
+            },
+            "runSummary": {
+              "type": "string"
+            },
+            "output": {
+              "type": "string"
+            },
+            "json": {
+              "type": "string"
+            },
+            "html": {
+              "type": "string"
+            },
+            "junit": {
+              "type": "string"
+            },
+            "markdown": {
+              "type": "string"
+            },
+            "cucumber": {
+              "type": "string"
+            }
+          }
+        },
         "durationMs": {
           "type": "integer",
           "minimum": 0,
@@ -18164,6 +18201,43 @@
         "runDir": {
           "type": "string",
           "readOnly": true
+        },
+        "files": {
+          "type": "object",
+          "readOnly": true,
+          "additionalProperties": false,
+          "properties": {
+            "runDir": {
+              "type": "string"
+            },
+            "runResults": {
+              "type": "string"
+            },
+            "runReport": {
+              "type": "string"
+            },
+            "runSummary": {
+              "type": "string"
+            },
+            "output": {
+              "type": "string"
+            },
+            "json": {
+              "type": "string"
+            },
+            "html": {
+              "type": "string"
+            },
+            "junit": {
+              "type": "string"
+            },
+            "markdown": {
+              "type": "string"
+            },
+            "cucumber": {
+              "type": "string"
+            }
+          }
         },
         "durationMs": {
           "type": "integer",

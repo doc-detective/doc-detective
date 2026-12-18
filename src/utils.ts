@@ -1083,8 +1083,9 @@ async function outputResults(config: any = {}, outputPath: any, results: any, op
     ? { ...options, resultsJson: JSON.stringify(results, null, 2) }
     : options;
 
-  // Execute each reporter
-  const reporterPromises = activeReporters.map((reporter: any) => {
+  // File reporters first, so `files` names what they wrote before `--json`
+  // prints the results and the caller writes the `--output` file (ADR 01307).
+  const runReporter = (reporter: any) => {
     if (typeof reporter === "function") {
       // Direct function reference
       return reporter(config, outputPath, results, reporterOptions);
@@ -1098,10 +1099,43 @@ async function outputResults(config: any = {}, outputPath: any, results: any, op
       log(`Couldn't use reporter \`${String(reporter)}\`: it isn't a name or a function.`, "error", config);
       return Promise.resolve();
     }
-  });
+  };
+  const isStdout = (reporter: any) => reporter === "jsonStdoutReporter" || reporter === "plainReporter";
+  const fileReporters = activeReporters.filter((reporter: any) => !isStdout(reporter));
+  const written = await Promise.all(fileReporters.map(runReporter));
+  if (results && typeof results === "object") {
+    const files = writtenFiles(fileReporters, written);
+    if (typeof config?.output === "string" && config.output.length > 0) files.output = path.resolve(config.output);
+    if (Object.keys(files).length > 0) results.files = files;
+  }
+  return [...written, ...(await Promise.all(activeReporters.filter(isStdout).map(runReporter)))];
+}
 
-  // Wait for all reporters to complete
-  return Promise.all(reporterPromises);
+// What each built-in file reporter wrote, keyed as `files` names it (ADR 01307).
+// A reporter returns its path, or null when the write failed.
+function writtenFiles(reporterNames: any[], written: any[]): Record<string, string> {
+  const keys: Record<string, string> = {
+    jsonReporter: "json",
+    htmlReporter: "html",
+    junitReporter: "junit",
+    markdownReporter: "markdown",
+    cucumberReporter: "cucumber",
+  };
+  const files: Record<string, string> = {};
+  reporterNames.forEach((name, index) => {
+    const file = written[index];
+    if (typeof file !== "string") return;
+    if (keys[name]) files[keys[name]] = file;
+    if (name !== "runFolderReporter") return;
+    // The run folder's JSON; its HTML and Markdown siblings, when their writes succeeded.
+    files.runDir = path.dirname(file);
+    files.runResults = file;
+    for (const [key, extension] of [["runReport", ".html"], ["runSummary", ".md"]]) {
+      const sibling = file.replace(/\.json$/, extension);
+      if (fs.existsSync(sibling)) files[key] = sibling;
+    }
+  });
+  return files;
 }
 
 // Perform a native command in the current working directory.

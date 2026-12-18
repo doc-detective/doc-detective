@@ -214,6 +214,8 @@ The action exposes the run's results so later steps can act on them. Give the st
 | Output | Description |
 |---|---|
 | `results` | JSON-formatted test results. |
+| `results_path` | Absolute path of the results JSON file, for a later step to upload or read. |
+| `summary_path` | Absolute path of the run's Markdown summary, `testResults.md`. Empty when Doc Detective wrote none. |
 | `pull_request_url` | URL of the pull request, when `create_pr_on_change` opens or updates one. |
 | `issue_url` | URL of the issue, when `create_issue_on_fail` opens or updates one. |
 | `comment_url` | URL of the [pull request comment](#comment-results-on-pull-requests), when the action creates or updates one. |

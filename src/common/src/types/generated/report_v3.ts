@@ -17196,6 +17196,51 @@ export interface Report {
    */
   runDir?: string;
   /**
+   * Absolute paths of the files the CLI wrote for this run, so a script or CI job can find them without parsing log lines. Each key is present only when its file was written: a reporter that's off, or a write that failed, leaves its key out. The `runFolder` reporter's own `testResults.json` is written before this field is known, so it doesn't carry it; the `--output` file and `--json` output do. System-populated.
+   */
+  files?: {
+    /**
+     * The run folder the `runFolder` reporter wrote to.
+     */
+    runDir?: string;
+    /**
+     * The results JSON in the run folder, `testResults.json`.
+     */
+    runResults?: string;
+    /**
+     * The HTML report in the run folder, `testResults.html`.
+     */
+    runReport?: string;
+    /**
+     * The Markdown summary in the run folder, `testResults.md`.
+     */
+    runSummary?: string;
+    /**
+     * The results file `--output` or the `output` config key named.
+     */
+    output?: string;
+    /**
+     * The file the `json` reporter wrote.
+     */
+    json?: string;
+    /**
+     * The file the `html` reporter wrote.
+     */
+    html?: string;
+    /**
+     * The file the `junit` reporter wrote.
+     */
+    junit?: string;
+    /**
+     * The file the `markdown` reporter wrote.
+     */
+    markdown?: string;
+    /**
+     * The file the `cucumber` reporter wrote.
+     */
+    cucumber?: string;
+  };
+  /**
    * Wall-clock duration of the run's execution phase in milliseconds, spanning the warm phase, every spec, and teardown. Excludes what happens before execution starts — test detection, resolution, and any just-in-time dependency install — so on a cold runner the process takes longer than this. Because contexts run concurrently, this can be LESS than the sum of the per-spec durations. Present only in test results. System-populated.
    */
   durationMs?: number;

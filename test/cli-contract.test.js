@@ -237,6 +237,46 @@ describe("CLI contract", function () {
       expect(fs.existsSync(path.join(cwd, ".doc-detective", "runs"))).to.equal(true);
     });
 
+    // ADR 01306: the results name the files the run wrote, as absolute paths.
+    it("names the run folder, its files, and --output in `files`", function () {
+      expect(run(["-i", "pass.spec.json", "-o", "results.json"]).status).to.equal(0);
+      const results = JSON.parse(fs.readFileSync(path.join(cwd, "results.json"), "utf8"));
+      const runDir = results.runDir;
+      expect(results.files).to.deep.equal({
+        runDir,
+        runResults: path.join(runDir, "testResults.json"),
+        runReport: path.join(runDir, "testResults.html"),
+        runSummary: path.join(runDir, "testResults.md"),
+        output: path.join(cwd, "results.json"),
+      });
+      for (const file of Object.values(results.files)) expect(fs.existsSync(file), file).to.equal(true);
+      expect(validate({ schemaKey: "report_v3", object: results }).valid).to.equal(true);
+    });
+
+    it("names each standalone reporter's file in `files`", function () {
+      const r = run(["-i", "pass.spec.json", "-r", "json,html,junit,markdown,cucumber", "--output-dir", "out", "-o", "r.json"]);
+      expect(r.status, r.stderr).to.equal(0);
+      const { files, runId } = JSON.parse(fs.readFileSync(path.join(cwd, "r.json"), "utf8"));
+      const out = path.join(cwd, "out");
+      expect(files).to.include({
+        output: path.join(cwd, "r.json"),
+        html: path.join(out, `testResults-${runId}.html`),
+        junit: path.join(out, "junit.xml"),
+        markdown: path.join(out, "doc-detective-summary.md"),
+        cucumber: path.join(out, "cucumber.json"),
+      });
+      // --output replaces the json reporter, so it writes no second copy.
+      expect(files).to.not.have.property("json");
+    });
+
+    it("puts `files` in --json stdout at a quiet log level", function () {
+      const r = run(["-i", "pass.spec.json", "--json", "-l", "silent"]);
+      expect(r.status, r.stderr).to.equal(0);
+      const { files, runDir } = JSON.parse(r.stdout);
+      expect(files.runSummary).to.equal(path.join(runDir, "testResults.md"));
+      expect(fs.existsSync(files.runSummary)).to.equal(true);
+    });
+
     it("isn't broken by a stale null results file from 4.x", function () {
       fs.writeFileSync(path.join(cwd, "testResults-1.json"), "null");
       const r = run(["run", "."]);
@@ -673,6 +713,13 @@ describe("CLI contract", function () {
       expect(r.status, r.stdout + r.stderr).to.equal(1);
       const merged = JSON.parse(fs.readFileSync(path.join(cwd, "merged.json"), "utf8"));
       expect(fs.existsSync(path.join(merged.runDir, "testResults.json")), merged.runDir).to.equal(true);
+      // The merged run's own files, not a shard's (ADR 01306).
+      expect(merged.files).to.deep.include({
+        runDir: merged.runDir,
+        runResults: path.join(merged.runDir, "testResults.json"),
+        runSummary: path.join(merged.runDir, "testResults.md"),
+        output: path.join(cwd, "merged.json"),
+      });
       const next = run(["-i", "pass.spec.json,fail.spec.json", "--compare-to", merged.runDir, "-o", "next.json"]);
       expect(next.status, next.stdout + next.stderr).to.equal(1);
       const compared = JSON.parse(fs.readFileSync(path.join(cwd, "next.json"), "utf8"));
