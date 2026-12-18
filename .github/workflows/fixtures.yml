@@ -25,7 +25,7 @@ name: Fixture Matrix
 on:
   workflow_call:
     # Platform scope (ADR 01269). The defaults are the full grid, so
-    # release.yml, which passes no inputs, keeps every leg before publish.
+    # release.yml, which passes only `split`, keeps every leg before publish.
     # npm-test.yaml narrows a pull request to Ubuntu plus what its labels and
     # paths opt in to.
     inputs:

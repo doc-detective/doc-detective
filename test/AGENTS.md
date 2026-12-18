@@ -151,7 +151,7 @@ publishes: every OS, every test file, every fixture leg, and both coverage ratch
   path string, not an import, is invisible to it. Give the string a `dist/…` path, or accept that
   the release run catches it.
 - **Shards and legs.** Ubuntu node 24 runs 4 mocha shards on a PR (2 at release). The `general`
-  fixture bundle runs as two legs on a PR.
+  fixture bundle runs as two legs, on a PR and at release.
 - **A full run on demand.** Run the `Test` workflow by `workflow_dispatch` on your branch.
 
 ## Coverage ratchets
