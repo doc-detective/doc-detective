@@ -1097,7 +1097,7 @@ async function main() {
 		// production behavior identical: when run as a script the process exits
 		// immediately after main() resolves anyway.
 		clearTimeout(activeSelfKill);
-		if (onPreSpawnSigterm) process.off('SIGTERM', onPreSpawnSigterm);
+		process.off('SIGTERM', onPreSpawnSigterm);
 	}
 }
 
