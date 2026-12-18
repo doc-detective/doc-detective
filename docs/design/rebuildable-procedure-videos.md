@@ -25,7 +25,7 @@ the ffmpeg that Doc Detective already installs. Everything else was read on `mai
   phonemizer and nothing in the chain is GPL. In English it ran at 0.2× realtime from a 98 MB model and spoke every
   word, product names included. It works on `sherpa-onnx` 2.0.4 today, with no changes upstream.
 - **Other languages are a known path, not a blocker (measured).** Pocket TTS also speaks French, German, Italian,
-  Portuguese, Spanish, and Dutch, but those models need a small fix to `sherpa-onnx`'s Pocket backend first. Kokoro was
+  Portuguese, Spanish, and Dutch, but those models need a small fix to `sherpa-onnx`'s Pocket backend first. Kokoro
   and Piper were also tested; neither is a fallback.
 - **The voice belongs in [`@hawkeyexl/inference`](https://github.com/hawkeyexl/inference), not Doc Detective.** That
   library already installs a native runtime and downloads model weights on demand for its local LLM provider, which the
