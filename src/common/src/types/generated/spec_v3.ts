@@ -23757,6 +23757,10 @@ export interface AppDescriptor {
     [k: string]: string;
   };
   /**
+   * Folder to start the app in (Windows apps launched by executable path). Omit to start the app in the Windows app driver's folder. A relative path resolves against the spec file, so `.` is the spec's folder. When `relativePathBase` is `cwd`, it resolves against the current directory instead. The folder must exist, and its path can't contain `[`, `]`, or a `%NAME%` sequence. Setting it for an AppUserModelID app, or on macOS, Android, or iOS, fails the step with guidance.
+   */
+  workingDirectory?: string;
+  /**
    * Path to an installable artifact (`.apk`/`.app`/`.ipa`) to install on the device before launch. Supported on Android and iOS app surfaces.
    */
   install?: string;
@@ -23941,6 +23945,10 @@ export interface AppDescriptor1 {
   env?: {
     [k: string]: string;
   };
+  /**
+   * Folder to start the app in (Windows apps launched by executable path). Omit to start the app in the Windows app driver's folder. A relative path resolves against the spec file, so `.` is the spec's folder. When `relativePathBase` is `cwd`, it resolves against the current directory instead. The folder must exist, and its path can't contain `[`, `]`, or a `%NAME%` sequence. Setting it for an AppUserModelID app, or on macOS, Android, or iOS, fails the step with guidance.
+   */
+  workingDirectory?: string;
   /**
    * Path to an installable artifact (`.apk`/`.app`/`.ipa`) to install on the device before launch. Supported on Android and iOS app surfaces.
    */
@@ -33353,6 +33361,10 @@ export interface AppDescriptor2 {
     [k: string]: string;
   };
   /**
+   * Folder to start the app in (Windows apps launched by executable path). Omit to start the app in the Windows app driver's folder. A relative path resolves against the spec file, so `.` is the spec's folder. When `relativePathBase` is `cwd`, it resolves against the current directory instead. The folder must exist, and its path can't contain `[`, `]`, or a `%NAME%` sequence. Setting it for an AppUserModelID app, or on macOS, Android, or iOS, fails the step with guidance.
+   */
+  workingDirectory?: string;
+  /**
    * Path to an installable artifact (`.apk`/`.app`/`.ipa`) to install on the device before launch. Supported on Android and iOS app surfaces.
    */
   install?: string;
@@ -33537,6 +33549,10 @@ export interface AppDescriptor3 {
   env?: {
     [k: string]: string;
   };
+  /**
+   * Folder to start the app in (Windows apps launched by executable path). Omit to start the app in the Windows app driver's folder. A relative path resolves against the spec file, so `.` is the spec's folder. When `relativePathBase` is `cwd`, it resolves against the current directory instead. The folder must exist, and its path can't contain `[`, `]`, or a `%NAME%` sequence. Setting it for an AppUserModelID app, or on macOS, Android, or iOS, fails the step with guidance.
+   */
+  workingDirectory?: string;
   /**
    * Path to an installable artifact (`.apk`/`.app`/`.ipa`) to install on the device before launch. Supported on Android and iOS app surfaces.
    */
