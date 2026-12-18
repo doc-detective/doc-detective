@@ -17,9 +17,9 @@ file per standalone reporter. ADR 01180 (DR9) names each one only in an info-lev
 text, which is free to change.
 
 The GitHub Action needs `results_path` and `summary_path` outputs (github-action#86). It could derive them, as it
-derives the summary from `runDir` today, but GitLab, Azure Pipelines, Jenkins, and plain scripts would each derive
-them again, from rules that aren't a contract: the run folder's file names, which reporters ran, and whether a write
-failed.
+derives the summary from `runDir` today. But GitLab, Azure Pipelines, Jenkins, and plain scripts would each derive
+them again. The rules they'd copy aren't a contract: the run folder's file names, which reporters ran, and whether a
+write failed.
 
 How should the CLI tell any caller which files it wrote?
 
