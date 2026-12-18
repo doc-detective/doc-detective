@@ -700,6 +700,17 @@ describe("beforeAll in the CLI config", function () {
     expect(lines.filter((line) => line.includes("`beforeAny`"))).to.have.lengthOf(1);
   });
 
+  // A v2 config migrates from a copy without `debug`, so the warning must survive the migration.
+  it("warns once about debug in a v2 config file", async function () {
+    const { result, lines } = await captureConsoleError(() =>
+      withConfig({ defaultCommand: "runTests", debug: true })
+    );
+    expect(result).to.not.have.property("debug");
+    expect(lines.filter((line) => line.includes("`debug`"))).to.deep.equal([
+      "Warning: `debug` is deprecated and does nothing. Remove it.",
+    ]);
+  });
+
   // Each source is renamed on its own, so DOC_DETECTIVE_CONFIG wins over the file
   // whichever name either one uses.
   for (const [fileKey, envKey] of [["beforeAny", "beforeAll"], ["beforeAll", "beforeAny"]]) {

@@ -353,7 +353,12 @@ function assertValidConfig(config: any, source: string): any {
   // With addDefaults: false, validate() returns the object it was given, the
   // renamed copy, unless it migrated a v2 config to v3. So a v3 source returns
   // the caller's own object, and a v2 one its v3 form.
-  return validation.object === renamed ? config : validation.object;
+  if (validation.object === renamed) return config;
+  // The copy dropped a deprecated `debug`, so the v3 form lacks it. Put it back,
+  // so setConfig's rename still warns about it (ADR 01308).
+  const migrated = validation.object;
+  if ("debug" in config && !("debug" in renamed)) migrated.debug = config.debug;
+  return migrated;
 }
 
 // Secrets can come from a file rather than the config or environment, where they
