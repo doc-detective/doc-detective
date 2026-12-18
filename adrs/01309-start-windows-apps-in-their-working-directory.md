@@ -18,9 +18,9 @@ start an app in a folder, authors had to launch it with `runShell`.
 
 The hang was reported upstream as
 [appium-novawindows-driver#103](https://github.com/AutomateThePlanet/appium-novawindows-driver/issues/103).
-NovaWindows 1.5.0 fixed it, and Doc Detective pins that version. #762 re-tested it on Windows 11 with Appium 4.0.0
-and NovaWindows 1.5.0. Every session with `appium:appWorkingDir` started in about 1.3 seconds. The launched app
-reported the requested folder, even when its path had a space.
+NovaWindows 1.5.0 fixed it, and Doc Detective pins that version. #762 re-tested the fix with Appium 4.0.0 and
+NovaWindows 1.5.0 on Windows 11. Every session with `appium:appWorkingDir` started in about 1.3 seconds. The
+launched app reported the requested folder, even when its path had a space.
 
 Should an app's `workingDirectory` work again, and where?
 
