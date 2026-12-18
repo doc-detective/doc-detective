@@ -3,6 +3,7 @@ afterAll
 ALT
 Alphie
 APIs
+Arazzo
 ARIA
 args
 batchMatches
@@ -233,7 +234,7 @@ Geckodriver
 ChromeDriver
 Xvfb
 Xcode
-toolchain
+toolchains?
 widget
 Temurin
 XCUITest

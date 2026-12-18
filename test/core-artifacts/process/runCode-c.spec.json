@@ -1,0 +1,58 @@
+{
+  "specId": "runCode-c",
+  "description": "Runs `c` code: output and `args`, a non-zero exit code, and a compiled background process (ADR 01259). Runs on every OS. CI installs the toolchain.",
+  "tests": [
+    {
+      "testId": "runCode-c-output",
+      "steps": [
+        {
+          "runCode": {
+            "language": "c",
+            "code": "#include <stdio.h>\n\nint main(int argc, char **argv) {\n    printf(\"hello %s\\n\", argv[1]);\n    return 0;\n}\n",
+            "args": [
+              "docs"
+            ],
+            "stdio": "hello docs",
+            "timeout": 180000
+          }
+        }
+      ]
+    },
+    {
+      "testId": "runCode-c-exit-code",
+      "steps": [
+        {
+          "runCode": {
+            "language": "c",
+            "code": "int main(void) {\n    return 3;\n}\n",
+            "exitCodes": [
+              3
+            ],
+            "timeout": 180000
+          }
+        }
+      ]
+    },
+    {
+      "testId": "runCode-c-background",
+      "steps": [
+        {
+          "runCode": {
+            "language": "c",
+            "code": "#include <stdio.h>\n#include <time.h>\n\nint main(void) {\n    printf(\"ready\\n\");\n    fflush(stdout);\n    time_t end = time(NULL) + 60;\n    while (time(NULL) < end) {}\n    return 0;\n}\n",
+            "timeout": 180000,
+            "background": {
+              "name": "runcode-c-bg",
+              "waitUntil": {
+                "stdio": "ready"
+              }
+            }
+          }
+        },
+        {
+          "closeSurface": "runcode-c-bg"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,115 @@
+#!/usr/bin/env node
+// The `all-checks` gate (ADR 01292). A Low-tier PR merges on the Claude bot's
+// approval alone, so it has to pass ALL of CI, not just the required checks.
+// This waits for every other check run and commit status on a commit, then
+// fails if any of them didn't pass.
+//
+// CLI: node scripts/all-checks.cjs <owner/repo> <sha>
+"use strict";
+
+const { execFileSync } = require("node:child_process");
+
+// Itself, and the Claude reviews: they report through review threads, which
+// the ruleset requires resolved. Matched by check-run name, which is the job id.
+const IGNORE = ["all-checks", "review", "security-review"];
+const PASS = new Set(["success", "skipped", "neutral"]);
+// The CLA bot's status stays pending on maintainer PRs (PR #1230). Outside
+// contributors need a maintainer's approval anyway (ADR 01292).
+const IGNORE_STATUSES = ["license/cla"];
+
+// `filter=latest` keeps the newest attempt per workflow run, not per name. A
+// re-triggered workflow (a PR title edit re-runs commitlint) leaves the
+// cancelled first run beside the new one, so keep only the newest run of each.
+// Two workflows can share a job name, so the workflow is part of the key, and
+// one run can report a name twice, so keep all of that run's. A skipped check
+// never replaces another: a label that isn't ci:* starts a run that skips
+// every job (ADR 01269).
+function newestRuns(runs) {
+  const when = (r) => [r.started_at ?? "", r.id ?? 0];
+  const newer = (a, b) => when(a)[0] > when(b)[0] || (when(a)[0] === when(b)[0] && when(a)[1] > when(b)[1]);
+  const suite = (r) => r.check_suite?.id ?? r.id;
+  const groups = new Map();
+  for (const r of runs.filter((r) => r.conclusion !== "skipped")) {
+    const key = `${r.workflow ?? r.app?.slug ?? ""}/${r.name}`;
+    groups.set(key, [...(groups.get(key) ?? []), r]);
+  }
+  return [...groups.values()].flatMap((group) => {
+    const newest = group.reduce((a, b) => (newer(b, a) ? b : a));
+    return group.filter((r) => suite(r) === suite(newest));
+  });
+}
+
+function evaluate(checkRuns, statuses) {
+  const reported = checkRuns.filter((r) => !IGNORE.includes(r.name));
+  const runs = newestRuns(reported);
+  statuses = statuses.filter((s) => !IGNORE_STATUSES.includes(s.context));
+  const failing = [];
+  const pending = [];
+  for (const r of runs) {
+    if (r.status !== "completed") pending.push(r.name);
+    else if (!PASS.has(r.conclusion)) failing.push(`${r.name} (${r.conclusion})`);
+  }
+  for (const s of statuses) {
+    if (s.state === "pending") pending.push(s.context);
+    else if (s.state !== "success") failing.push(`${s.context} (${s.state})`);
+  }
+  // Nothing reported yet means the other workflows haven't started: wait.
+  if (failing.length) return { state: "fail", failing, pending };
+  if (pending.length || reported.length + statuses.length === 0) return { state: "pending", failing, pending };
+  return { state: "pass", failing, pending };
+}
+
+const gh = (path) =>
+  JSON.parse(execFileSync("gh", ["api", "--paginate", "--slurp", path], { encoding: "utf8", maxBuffer: 1 << 28 }));
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+async function main() {
+  const [repo, sha] = process.argv.slice(2);
+  if (!repo || !sha) {
+    console.error("usage: all-checks.cjs <owner/repo> <sha>");
+    process.exit(2);
+  }
+  const pollMs = 30_000;
+  // Workflows start a little apart, so a pass only counts once it has held
+  // for two polls and the first few minutes have gone by.
+  const settleMs = 3 * 60_000;
+  const start = Date.now();
+  let passedBefore = false;
+  for (;;) {
+    let result;
+    try {
+      // A check run doesn't name its workflow. Its check suite links the two.
+      const workflows = new Map(
+        gh(`repos/${repo}/actions/runs?head_sha=${sha}&per_page=100`)
+          .flatMap((p) => p.workflow_runs)
+          .map((w) => [w.check_suite_id, w.workflow_id])
+      );
+      const runs = gh(`repos/${repo}/commits/${sha}/check-runs?per_page=100`)
+        .flatMap((p) => p.check_runs)
+        .map((r) => ({ ...r, workflow: workflows.get(r.check_suite?.id) }));
+      const statuses = gh(`repos/${repo}/commits/${sha}/status?per_page=100`).flatMap((p) => p.statuses);
+      result = evaluate(runs, statuses);
+    } catch (err) {
+      console.log(`Couldn't read checks, retrying: ${err.message}`);
+      result = { state: "pending", failing: [], pending: ["(API error)"] };
+    }
+    if (result.state === "fail") {
+      console.log(`Failed: ${result.failing.join(", ")}`);
+      console.log("Re-run the failed checks, then re-run this one.");
+      process.exit(1);
+    }
+    if (result.state === "pass" && passedBefore && Date.now() - start >= settleMs) {
+      console.log("Every check passed.");
+      return;
+    }
+    passedBefore = result.state === "pass";
+    if (result.pending.length) console.log(`Waiting on ${result.pending.length}: ${result.pending.join(", ")}`);
+    await sleep(pollMs);
+  }
+}
+
+if (require.main === module) {
+  main();
+}
+
+module.exports = { evaluate, IGNORE };

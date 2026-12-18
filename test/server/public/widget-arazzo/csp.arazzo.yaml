@@ -1,0 +1,22 @@
+# A `simple` criterion reaches the expression evaluator as written (ADR 01303).
+arazzo: 1.0.1
+info:
+  title: Strict policy fixture
+  version: 0.0.1
+sourceDescriptions:
+  - name: pay
+    url: ../widget-openapi/csp-31.openapi.json
+    type: openapi
+workflows:
+  - workflowId: pay
+    steps:
+      - stepId: pay
+        operationId: pay
+        requestBody:
+          contentType: application/json
+          payload:
+            card: "4242"
+            cvc: "123"
+            count: 2
+        successCriteria:
+          - condition: $statusCode == 200 && !($response.body#/count > 5)

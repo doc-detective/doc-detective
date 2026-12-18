@@ -12475,6 +12475,10 @@
     {
       "example": "sessions-runon-matrix",
       "page": "/reference/docs-as-tests/sessions-surfaces#matrix-locale-en-us-de-de"
+    },
+    {
+      "example": "structure-include-steps-with",
+      "page": "/reference/docs-as-tests/structure#reuse-steps-from-another-test"
     }
   ],
   "features.html-comment-statement": [
@@ -15715,6 +15719,10 @@
       "page": "/reference/docs-as-tests/structure#run-setup-and-cleanup-steps-around-one-test"
     },
     {
+      "example": "structure-before-after-inline",
+      "page": "/reference/docs-as-tests/structure#write-setup-and-cleanup-steps-inline"
+    },
+    {
       "example": "structure-beforeall-list",
       "page": "/reference/docs-as-tests/structure#beforeall-list"
     },
@@ -15761,6 +15769,14 @@
     {
       "example": "structure-include-imports-resolve-false",
       "page": "/reference/docs-as-tests/structure#resolveincludes-false-mdbook-and-mdx-import"
+    },
+    {
+      "example": "structure-include-steps",
+      "page": "/reference/docs-as-tests/structure#reuse-steps-from-another-test"
+    },
+    {
+      "example": "structure-include-steps-with",
+      "page": "/reference/docs-as-tests/structure#reuse-steps-from-another-test"
     },
     {
       "example": "structure-includes",
@@ -20737,6 +20753,10 @@
       "page": "/reference/docs-as-tests/sessions-surfaces#newtab-notes-newwindow-about"
     },
     {
+      "example": "sessions-live-shell",
+      "page": "/reference/docs-as-tests/sessions-surfaces#live-shell-named-by-string-and-by-object"
+    },
+    {
       "example": "sessions-origin",
       "page": "/reference/docs-as-tests/sessions-surfaces#test-pages-on-your-own-site"
     },
@@ -20901,6 +20921,10 @@
       "page": "/reference/docs-as-tests/structure#run-setup-and-cleanup-steps-around-one-test"
     },
     {
+      "example": "structure-before-after-inline",
+      "page": "/reference/docs-as-tests/structure#write-setup-and-cleanup-steps-inline"
+    },
+    {
       "example": "structure-beforeall-list",
       "page": "/reference/docs-as-tests/structure#beforeall-list"
     },
@@ -20951,6 +20975,14 @@
     {
       "example": "structure-include-imports-resolve-false",
       "page": "/reference/docs-as-tests/structure#resolveincludes-false-mdbook-and-mdx-import"
+    },
+    {
+      "example": "structure-include-steps",
+      "page": "/reference/docs-as-tests/structure#reuse-steps-from-another-test"
+    },
+    {
+      "example": "structure-include-steps-with",
+      "page": "/reference/docs-as-tests/structure#reuse-steps-from-another-test"
     },
     {
       "example": "structure-includes",
@@ -22727,6 +22759,10 @@
       "page": "/reference/docs-as-tests/sessions-surfaces#newtab-notes-newwindow-about"
     },
     {
+      "example": "sessions-live-shell",
+      "page": "/reference/docs-as-tests/sessions-surfaces#live-shell-named-by-string-and-by-object"
+    },
+    {
       "example": "sessions-origin",
       "page": "/reference/docs-as-tests/sessions-surfaces#test-pages-on-your-own-site"
     },
@@ -22891,6 +22927,10 @@
       "page": "/reference/docs-as-tests/structure#run-setup-and-cleanup-steps-around-one-test"
     },
     {
+      "example": "structure-before-after-inline",
+      "page": "/reference/docs-as-tests/structure#write-setup-and-cleanup-steps-inline"
+    },
+    {
       "example": "structure-beforeall-list",
       "page": "/reference/docs-as-tests/structure#beforeall-list"
     },
@@ -22941,6 +22981,14 @@
     {
       "example": "structure-include-imports-resolve-false",
       "page": "/reference/docs-as-tests/structure#resolveincludes-false-mdbook-and-mdx-import"
+    },
+    {
+      "example": "structure-include-steps",
+      "page": "/reference/docs-as-tests/structure#reuse-steps-from-another-test"
+    },
+    {
+      "example": "structure-include-steps-with",
+      "page": "/reference/docs-as-tests/structure#reuse-steps-from-another-test"
     },
     {
       "example": "structure-includes",
@@ -24903,6 +24951,24 @@
       "page": "/reference/docs-as-tests/structure#create-and-look-up-users"
     }
   ],
+  "includeSteps.path": [
+    {
+      "example": "structure-include-steps-with",
+      "page": "/reference/docs-as-tests/structure#reuse-steps-from-another-test"
+    }
+  ],
+  "includeSteps.testId": [
+    {
+      "example": "structure-include-steps-with",
+      "page": "/reference/docs-as-tests/structure#reuse-steps-from-another-test"
+    }
+  ],
+  "includeSteps.with": [
+    {
+      "example": "structure-include-steps-with",
+      "page": "/reference/docs-as-tests/structure#reuse-steps-from-another-test"
+    }
+  ],
   "loadCookie.directory": [
     {
       "example": "sessions-cookies",
@@ -26483,6 +26549,10 @@
     {
       "example": "http-run-code",
       "page": "/reference/docs-as-tests/http-code#run-code-blocks"
+    },
+    {
+      "example": "sessions-live-shell",
+      "page": "/reference/docs-as-tests/sessions-surfaces#live-shell-named-by-string-and-by-object"
     }
   ],
   "runCode.directory": [
@@ -26573,6 +26643,10 @@
     {
       "example": "http-run-code",
       "page": "/reference/docs-as-tests/http-code#run-code-blocks"
+    },
+    {
+      "example": "sessions-live-shell",
+      "page": "/reference/docs-as-tests/sessions-surfaces#live-shell-named-by-string-and-by-object"
     }
   ],
   "runCode.maxVariation": [
@@ -26633,6 +26707,10 @@
     {
       "example": "http-run-code",
       "page": "/reference/docs-as-tests/http-code#run-code-blocks"
+    },
+    {
+      "example": "sessions-live-shell",
+      "page": "/reference/docs-as-tests/sessions-surfaces#live-shell-named-by-string-and-by-object"
     }
   ],
   "runCode.timeout": [
@@ -26987,6 +27065,10 @@
     {
       "example": "http-shell-workingdirectory",
       "page": "/reference/docs-as-tests/http-code#workingdirectory"
+    },
+    {
+      "example": "sessions-live-shell",
+      "page": "/reference/docs-as-tests/sessions-surfaces#live-shell-named-by-string-and-by-object"
     },
     {
       "example": "sessions-process",
@@ -28857,6 +28939,10 @@
       "page": "/reference/docs-as-tests/sessions-surfaces#newtab-notes-newwindow-about"
     },
     {
+      "example": "sessions-live-shell",
+      "page": "/reference/docs-as-tests/sessions-surfaces#live-shell-named-by-string-and-by-object"
+    },
+    {
       "example": "sessions-process",
       "page": "/reference/docs-as-tests/sessions-surfaces#evaluate-expressions-in-the-nodejs-repl"
     },
@@ -28925,6 +29011,10 @@
     {
       "example": "nav-wait-load",
       "page": "/reference/docs-as-tests/navigation-interaction#wait-for-a-slow-page-to-load"
+    },
+    {
+      "example": "sessions-live-shell",
+      "page": "/reference/docs-as-tests/sessions-surfaces#live-shell-named-by-string-and-by-object"
     },
     {
       "example": "sessions-process",
@@ -30761,6 +30851,10 @@
       "page": "/reference/docs-as-tests/sessions-surfaces#newtab-notes-newwindow-about"
     },
     {
+      "example": "sessions-live-shell",
+      "page": "/reference/docs-as-tests/sessions-surfaces#live-shell-named-by-string-and-by-object"
+    },
+    {
       "example": "sessions-origin",
       "page": "/reference/docs-as-tests/sessions-surfaces#test-pages-on-your-own-site"
     },
@@ -30925,6 +31019,10 @@
       "page": "/reference/docs-as-tests/structure#run-setup-and-cleanup-steps-around-one-test"
     },
     {
+      "example": "structure-before-after-inline",
+      "page": "/reference/docs-as-tests/structure#write-setup-and-cleanup-steps-inline"
+    },
+    {
       "example": "structure-beforeall-list",
       "page": "/reference/docs-as-tests/structure#beforeall-list"
     },
@@ -30975,6 +31073,14 @@
     {
       "example": "structure-include-imports-resolve-false",
       "page": "/reference/docs-as-tests/structure#resolveincludes-false-mdbook-and-mdx-import"
+    },
+    {
+      "example": "structure-include-steps",
+      "page": "/reference/docs-as-tests/structure#reuse-steps-from-another-test"
+    },
+    {
+      "example": "structure-include-steps-with",
+      "page": "/reference/docs-as-tests/structure#reuse-steps-from-another-test"
     },
     {
       "example": "structure-includes",
@@ -31153,6 +31259,10 @@
       "page": "/reference/docs-as-tests/sessions-surfaces#open-a-built-in-app"
     },
     {
+      "example": "sessions-live-shell",
+      "page": "/reference/docs-as-tests/sessions-surfaces#live-shell-named-by-string-and-by-object"
+    },
+    {
       "example": "sessions-process",
       "page": "/reference/docs-as-tests/sessions-surfaces#evaluate-expressions-in-the-nodejs-repl"
     },
@@ -31174,6 +31284,10 @@
     }
   ],
   "startSurface.process": [
+    {
+      "example": "sessions-live-shell",
+      "page": "/reference/docs-as-tests/sessions-surfaces#live-shell-named-by-string-and-by-object"
+    },
     {
       "example": "sessions-process",
       "page": "/reference/docs-as-tests/sessions-surfaces#evaluate-expressions-in-the-nodejs-repl"
@@ -32767,6 +32881,10 @@
       "page": "/reference/docs-as-tests/sessions-surfaces#open-a-built-in-app"
     },
     {
+      "example": "sessions-live-shell",
+      "page": "/reference/docs-as-tests/sessions-surfaces#live-shell-named-by-string-and-by-object"
+    },
+    {
       "example": "sessions-process",
       "page": "/reference/docs-as-tests/sessions-surfaces#evaluate-expressions-in-the-nodejs-repl"
     },
@@ -33531,6 +33649,10 @@
       "page": "/reference/docs-as-tests/structure#run-setup-and-cleanup-steps-around-one-test"
     },
     {
+      "example": "structure-before-after-inline",
+      "page": "/reference/docs-as-tests/structure#write-setup-and-cleanup-steps-inline"
+    },
+    {
       "example": "structure-dita-map",
       "page": "/reference/docs-as-tests/structure#test-the-topics-in-a-dita-map"
     },
@@ -33541,6 +33663,14 @@
     {
       "example": "structure-include-imports-resolve-false",
       "page": "/reference/docs-as-tests/structure#resolveincludes-false-mdbook-and-mdx-import"
+    },
+    {
+      "example": "structure-include-steps",
+      "page": "/reference/docs-as-tests/structure#reuse-steps-from-another-test"
+    },
+    {
+      "example": "structure-include-steps-with",
+      "page": "/reference/docs-as-tests/structure#reuse-steps-from-another-test"
     },
     {
       "example": "structure-includes",
@@ -34527,6 +34657,10 @@
       "page": "/reference/docs-as-tests/structure#run-setup-and-cleanup-steps-around-one-test"
     },
     {
+      "example": "structure-before-after-inline",
+      "page": "/reference/docs-as-tests/structure#write-setup-and-cleanup-steps-inline"
+    },
+    {
       "example": "structure-dita-map",
       "page": "/reference/docs-as-tests/structure#test-the-topics-in-a-dita-map"
     },
@@ -34537,6 +34671,14 @@
     {
       "example": "structure-include-imports-resolve-false",
       "page": "/reference/docs-as-tests/structure#resolveincludes-false-mdbook-and-mdx-import"
+    },
+    {
+      "example": "structure-include-steps",
+      "page": "/reference/docs-as-tests/structure#reuse-steps-from-another-test"
+    },
+    {
+      "example": "structure-include-steps-with",
+      "page": "/reference/docs-as-tests/structure#reuse-steps-from-another-test"
     },
     {
       "example": "structure-includes",
@@ -34969,6 +35111,18 @@
     {
       "example": "data-service-retry",
       "page": "/reference/docs-as-tests/data-control-flow#wait-for-a-service-then-echo-text-through-it"
+    }
+  ],
+  "step.includeSteps (object)": [
+    {
+      "example": "structure-include-steps-with",
+      "page": "/reference/docs-as-tests/structure#reuse-steps-from-another-test"
+    }
+  ],
+  "step.includeSteps (string)": [
+    {
+      "example": "structure-include-steps",
+      "page": "/reference/docs-as-tests/structure#reuse-steps-from-another-test"
     }
   ],
   "step.loadCookie (object)": [
@@ -35469,6 +35623,10 @@
     {
       "example": "http-run-code",
       "page": "/reference/docs-as-tests/http-code#run-code-blocks"
+    },
+    {
+      "example": "sessions-live-shell",
+      "page": "/reference/docs-as-tests/sessions-surfaces#live-shell-named-by-string-and-by-object"
     }
   ],
   "step.runShell (object)": [
@@ -35571,6 +35729,10 @@
     {
       "example": "http-shell-workingdirectory",
       "page": "/reference/docs-as-tests/http-code#workingdirectory"
+    },
+    {
+      "example": "sessions-live-shell",
+      "page": "/reference/docs-as-tests/sessions-surfaces#live-shell-named-by-string-and-by-object"
     },
     {
       "example": "sessions-process",
@@ -36027,6 +36189,10 @@
     {
       "example": "sessions-apps",
       "page": "/reference/docs-as-tests/sessions-surfaces#open-a-built-in-app"
+    },
+    {
+      "example": "sessions-live-shell",
+      "page": "/reference/docs-as-tests/sessions-surfaces#live-shell-named-by-string-and-by-object"
     },
     {
       "example": "sessions-process",
@@ -36819,6 +36985,12 @@
       "page": "/reference/docs-as-tests/sessions-surfaces#compare-pages-in-tabs-windows-and-sessions"
     }
   ],
+  "surface#process.process": [
+    {
+      "example": "sessions-live-shell",
+      "page": "/reference/docs-as-tests/sessions-surfaces#live-shell-named-by-string-and-by-object"
+    }
+  ],
   "swipe.direction": [
     {
       "example": "nav-drag-swipe",
@@ -36905,7 +37077,13 @@
       "page": "/reference/docs-as-tests/interaction-options#from-to"
     }
   ],
-  "test.after": [
+  "test.after (array)": [
+    {
+      "example": "structure-before-after-inline",
+      "page": "/reference/docs-as-tests/structure#write-setup-and-cleanup-steps-inline"
+    }
+  ],
+  "test.after (string)": [
     {
       "example": "structure-before-after",
       "page": "/reference/docs-as-tests/structure#run-setup-and-cleanup-steps-around-one-test"
@@ -37067,7 +37245,13 @@
       "page": "/reference/docs-as-tests/structure#show-when-a-procedure-last-passed"
     }
   ],
-  "test.before": [
+  "test.before (array)": [
+    {
+      "example": "structure-before-after-inline",
+      "page": "/reference/docs-as-tests/structure#write-setup-and-cleanup-steps-inline"
+    }
+  ],
+  "test.before (string)": [
     {
       "example": "structure-before-after",
       "page": "/reference/docs-as-tests/structure#run-setup-and-cleanup-steps-around-one-test"
@@ -37085,6 +37269,10 @@
     {
       "example": "structure-before-after",
       "page": "/reference/docs-as-tests/structure#run-setup-and-cleanup-steps-around-one-test"
+    },
+    {
+      "example": "structure-before-after-inline",
+      "page": "/reference/docs-as-tests/structure#write-setup-and-cleanup-steps-inline"
     },
     {
       "example": "structure-beforeall-list",
@@ -38793,6 +38981,10 @@
       "page": "/reference/docs-as-tests/structure#run-setup-and-cleanup-steps-around-one-test"
     },
     {
+      "example": "structure-before-after-inline",
+      "page": "/reference/docs-as-tests/structure#write-setup-and-cleanup-steps-inline"
+    },
+    {
       "example": "structure-beforeall-list",
       "page": "/reference/docs-as-tests/structure#beforeall-list"
     },
@@ -38835,6 +39027,14 @@
     {
       "example": "structure-include-imports-resolve-false",
       "page": "/reference/docs-as-tests/structure#resolveincludes-false-mdbook-and-mdx-import"
+    },
+    {
+      "example": "structure-include-steps",
+      "page": "/reference/docs-as-tests/structure#reuse-steps-from-another-test"
+    },
+    {
+      "example": "structure-include-steps-with",
+      "page": "/reference/docs-as-tests/structure#reuse-steps-from-another-test"
     },
     {
       "example": "structure-includes",
@@ -40937,6 +41137,10 @@
       "page": "/reference/docs-as-tests/sessions-surfaces#newtab-notes-newwindow-about"
     },
     {
+      "example": "sessions-live-shell",
+      "page": "/reference/docs-as-tests/sessions-surfaces#live-shell-named-by-string-and-by-object"
+    },
+    {
       "example": "sessions-origin",
       "page": "/reference/docs-as-tests/sessions-surfaces#test-pages-on-your-own-site"
     },
@@ -41101,6 +41305,10 @@
       "page": "/reference/docs-as-tests/structure#run-setup-and-cleanup-steps-around-one-test"
     },
     {
+      "example": "structure-before-after-inline",
+      "page": "/reference/docs-as-tests/structure#write-setup-and-cleanup-steps-inline"
+    },
+    {
       "example": "structure-beforeall-list",
       "page": "/reference/docs-as-tests/structure#beforeall-list"
     },
@@ -41151,6 +41359,14 @@
     {
       "example": "structure-include-imports-resolve-false",
       "page": "/reference/docs-as-tests/structure#resolveincludes-false-mdbook-and-mdx-import"
+    },
+    {
+      "example": "structure-include-steps",
+      "page": "/reference/docs-as-tests/structure#reuse-steps-from-another-test"
+    },
+    {
+      "example": "structure-include-steps-with",
+      "page": "/reference/docs-as-tests/structure#reuse-steps-from-another-test"
     },
     {
       "example": "structure-includes",
@@ -42759,6 +42975,10 @@
       "page": "/reference/docs-as-tests/sessions-surfaces#newtab-notes-newwindow-about"
     },
     {
+      "example": "sessions-live-shell",
+      "page": "/reference/docs-as-tests/sessions-surfaces#live-shell-named-by-string-and-by-object"
+    },
+    {
       "example": "sessions-origin",
       "page": "/reference/docs-as-tests/sessions-surfaces#test-pages-on-your-own-site"
     },
@@ -42923,6 +43143,10 @@
       "page": "/reference/docs-as-tests/structure#run-setup-and-cleanup-steps-around-one-test"
     },
     {
+      "example": "structure-before-after-inline",
+      "page": "/reference/docs-as-tests/structure#write-setup-and-cleanup-steps-inline"
+    },
+    {
       "example": "structure-beforeall-list",
       "page": "/reference/docs-as-tests/structure#beforeall-list"
     },
@@ -42973,6 +43197,14 @@
     {
       "example": "structure-include-imports-resolve-false",
       "page": "/reference/docs-as-tests/structure#resolveincludes-false-mdbook-and-mdx-import"
+    },
+    {
+      "example": "structure-include-steps",
+      "page": "/reference/docs-as-tests/structure#reuse-steps-from-another-test"
+    },
+    {
+      "example": "structure-include-steps-with",
+      "page": "/reference/docs-as-tests/structure#reuse-steps-from-another-test"
     },
     {
       "example": "structure-includes",

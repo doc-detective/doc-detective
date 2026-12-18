@@ -240,6 +240,31 @@ Reporters that write a file name it on stderr, with its absolute path:
 
 These lines are info-level logs, so `-l warning` and quieter hide them. They never reach stdout, so `--json` stdout holds only JSON, whichever reporters run.
 
+To find the files from a script, at any log level, read `files` in the results instead. The `--output` file and `--json` stdout name each file the run wrote, with its absolute path:
+
+```json
+"files": {
+  "runDir": "/work/.doc-detective/runs/2026-12-18T10-02-11-418Z",
+  "runResults": "/work/.doc-detective/runs/2026-12-18T10-02-11-418Z/testResults.json",
+  "runReport": "/work/.doc-detective/runs/2026-12-18T10-02-11-418Z/testResults.html",
+  "runSummary": "/work/.doc-detective/runs/2026-12-18T10-02-11-418Z/testResults.md",
+  "output": "/work/results.json",
+  "junit": "/work/junit.xml"
+}
+```
+
+A key is there only when the run wrote its file, so a failed write leaves its key out. When `--output` names a reporter's file, such as `junit.xml`, the results replace it, and only `output` names it. `json`, `html`, `junit`, `markdown`, and `cucumber` name the standalone reporters' files, and `output` names the `--output` file. Only the `--output` file and `--json` stdout carry `files`. The run folder's `testResults.json` and the `json` reporter's file come first, so they don't.
+
+For example, to upload the Markdown summary from any CI system, even when a test fails:
+
+```bash
+rm -f results.json
+doc-detective --input ./docs --output results.json || status=$?
+summary=$(node -p 'require("./results.json").files?.runSummary ?? ""' 2>/dev/null || true)
+# Upload "$summary" here, then keep the run's exit code.
+exit "${status:-0}"
+```
+
 `junit.xml`, `doc-detective-summary.md`, and `cucumber.json` have fixed names and are overwritten on each run, so a CI artifact path stays stable. The `json` and `html` names carry the run ID, so each run keeps its own file.
 
 `outputDir` normally names a folder. A path that ends in `.json`, `.html`, `.htm`, `.xml`, or `.md` counts as a file, and reports land beside it. If the `json` or `html` reporter matches that extension, it writes to that file, and it overwrites a file that's already there.
@@ -326,6 +351,7 @@ These parts of the results are a stable contract for scripts. A change to any of
 - `durationMs` on the run and on every spec, test, context, and step.
 - `autoRecording.result` on every context Doc Detective tried to record automatically, and `autoRecording.recordingPath`, relative to `runDir`, when it saved a video. See [Where the recording shows up](/docs/test-docs/automatic-recording#where-the-recording-shows-up).
 - `runId` and `runDir`, except when a filter matches nothing. That run has no run folder, and `specs` is empty.
+- `files`, with the absolute path of each file the run wrote, in the `--output` file and `--json` stdout. See [Find each report](#find-each-report).
 - `comparison.summary` with `new`, `existing`, and `fixed` counts, and `failureStatus` on contexts, when Doc Detective compared the run with an earlier one. See [Compare with an earlier run](#compare-with-an-earlier-run).
 - The four `--plain` columns, in order. New columns only go at the end.
 

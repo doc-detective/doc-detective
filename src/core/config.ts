@@ -347,7 +347,8 @@ async function loadDescriptions(config: any) {
     for (const openApiConfig of config.integrations.openApi) {
       try {
         openApiConfig.definition = await loadDescription(
-          openApiConfig.descriptionPath
+          openApiConfig.descriptionPath,
+          config.origin
         );
       } catch (error: any) {
         log(
@@ -356,6 +357,8 @@ async function loadDescriptions(config: any) {
           `Failed to load OpenAPI description from ${openApiConfig.descriptionPath}: ${error.message}`
         );
         failed.push(openApiConfig);
+        // Affected selection still needs the path (ADR 01295).
+        (config._failedDescriptions ??= []).push(openApiConfig.descriptionPath);
       }
     }
     // Remove failed configurations after iteration

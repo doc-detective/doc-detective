@@ -2553,6 +2553,45 @@ function readFixture(filename) {
             expect(languages).to.deep.equal([language]);
           });
         }
+
+        // ADR 01259: languages added to runCode don't make existing docs run code.
+        const newLanguages = ["typescript", "ts", "go", "java", "csharp", "cs", "ruby", "rb", "php", "rust", "rs", "powershell", "pwsh", "kotlin", "kt", "c", "cpp", "c++"];
+        for (const language of newLanguages) {
+          it(`leaves a ${language} fence unrun by default`, async function () {
+            const result = await parseContent({
+              config: { detectSteps: true, codeLanguages: { lua: { file: "main.lua", run: "lua {file}" } } },
+              content: "```" + language + "\nx\n```\n",
+              filePath: "fence.md",
+              fileType: defaultFileTypes.markdown,
+            });
+            const steps = result.flatMap((t) => t.steps ?? []).filter((s) => s.runCode);
+            expect(steps).to.deep.equal([]);
+          });
+        }
+
+        it("runs new-language fences that a fileTypes rule opts in", async function () {
+          const fileType = {
+            ...defaultFileTypes.markdown,
+            markup: [
+              ...defaultFileTypes.markdown.markup,
+              {
+                name: "runSdkSamples",
+                codeBlock: { language: newLanguages, metaExcludes: "testIgnore" },
+                captures: ["language", "content"],
+                actions: [{ unsafe: true, runCode: { language: "$1", code: "$2" } }],
+              },
+            ],
+          };
+          const result = await parseContent({
+            config: { detectSteps: true },
+            content: newLanguages.map((l) => "```" + l + "\nx\n```\n").join("\n"),
+            filePath: "fence.md",
+            fileType,
+          });
+          const languages = result[0].steps.filter((s) => s.runCode).map((s) => s.runCode.language);
+          expect(languages).to.deep.equal(newLanguages);
+          expect(result[0].steps.every((s) => !s.runCode || s.unsafe)).to.be.true;
+        });
       });
 
       describe("dita-data-inline-tests.dita (DITA <data> element inline tests)", function () {

@@ -23,9 +23,12 @@ const reason = (text?: string) => {
 async function readFile({
   fileURLOrPath,
   throwOnError = false,
+  onUrl,
 }: {
   fileURLOrPath: string;
   throwOnError?: boolean;
+  /** Gets the URL a remote read ended at, after any redirect. */
+  onUrl?: (url: string) => void;
 }) {
   if (!fileURLOrPath) {
     throw new Error("fileURLOrPath is required");
@@ -59,6 +62,7 @@ async function readFile({
     try {
       const response = await (await import("axios")).default.get(fileURLOrPath);
       content = response.data;
+      if (response.request?.res?.responseUrl) onUrl?.(response.request.res.responseUrl);
     } catch (error: any) {
       return fail(`Couldn't read ${redactUrlForOutput(fileURLOrPath)}${reason(error.message)}`);
     }
@@ -157,6 +161,7 @@ async function resolvePaths({
   nested = false,
   objectType,
   isStep = false,
+  isTest = false,
 }: {
   config: any;
   object: any;
@@ -164,11 +169,13 @@ async function resolvePaths({
   nested?: boolean;
   objectType?: string;
   isStep?: boolean;
+  isTest?: boolean;
 }) {
   // Config properties that contain paths. Not `output` or `cacheDir`: the
   // CLI anchors those itself, keeping `-` and a trailing separator (ADR 01192).
   const configPaths = [
     "input",
+    "ignore",
     "outputDir",
     "loadVariables",
     "setup",
@@ -219,7 +226,7 @@ async function resolvePaths({
   // `path`/`directory` handling above; only the bare-string form needs this
   // separate list. Scoped to `isStep` so a coincidentally-named field nested
   // inside request/response data (not a step) is never mistaken for one.
-  const stepShorthandPathProperties = ["screenshot", "record", "checkFile"];
+  const stepShorthandPathProperties = ["screenshot", "record", "checkFile", "includeSteps"];
 
   function resolve(baseType: string, relativePath: string, filePath: string) {
     // If the path is an http:// or https:// URL, or a heretto: URI, return it
@@ -298,6 +305,8 @@ async function resolvePaths({
     // A `matrix` key can be named like a path key, such as `path`, but its
     // values are data, not paths (ADR 01240). Only a `{ file }` source is a
     // path, resolved against the file that declares it (ADR 01241).
+    // `includeSteps` `with` values are data too (ADR 01267).
+    if (property === "with") continue;
     if (property === "matrix") {
       for (const source of Object.values(object.matrix ?? {}) as any[]) {
         if (typeof source?.file === "string") source.file = resolve(relativePathBase, source.file, filePath);
@@ -317,7 +326,11 @@ async function resolvePaths({
             filePath: filePath,
             nested: true,
             objectType: objectType,
-            isStep: property === "steps",
+            // A test's inline `before`/`after` steps are steps too (ADR 01261),
+            // but not an `after` key nested in arbitrary data like script args.
+            isStep: property === "steps" || (isTest && (property === "before" || property === "after")),
+            // Only the spec's own `tests`, not a `tests` key nested in data.
+            isTest: objectType === "spec" && !nested && property === "tests",
           });
         } else if (
           typeof item === "string" &&
@@ -404,4 +417,4 @@ async function resolvePaths({
   return object;
 }
 
-export { readFile, parseFileContent, locationOf, resolvePaths };
+export { readFile, parseFileContent, locationOf, resolvePaths, reason };

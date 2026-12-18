@@ -3,7 +3,7 @@
 // non-recursive glob `npm test` uses) into N shards and runs one of them, so
 // CI can split the suite across parallel jobs (see .github/workflows/test.yml).
 //
-// Usage: node scripts/run-test-shard.cjs <shardIndex> <totalShards>
+// Usage: node scripts/run-test-shard.cjs <shardIndex> <totalShards> [--files <list>]
 //   shardIndex is 1-based (matches the workflow matrix values).
 //
 // Coverage: NODE_V8_COVERAGE (and all other env) is inherited by the spawned
@@ -161,13 +161,36 @@ function resolveShard(argv) {
   return { shardIndex, totalShards };
 }
 
+/**
+ * The test files to partition: every one, or only those a `--files` list
+ * names (scripts/select-tests.cjs output, ADR 01269) that exist in test/.
+ *
+ * @param {string[]} all - base names of every test file
+ * @param {string | null} list - newline-separated `test/<name>` paths, or null
+ * @returns {string[]}
+ */
+function resolveFiles(all, list) {
+  if (list === null) return all;
+  const named = new Set(
+    list.split(/\r?\n/).map((l) => path.basename(l.trim().replace(/\\/g, "/"))).filter(Boolean)
+  );
+  return all.filter((f) => named.has(f));
+}
+
 function main() {
-  const { shardIndex, totalShards } = resolveShard(process.argv.slice(2));
+  const argv = process.argv.slice(2);
+  const at = argv.indexOf("--files");
+  const list = at >= 0 ? fs.readFileSync(argv[at + 1], "utf8") : null;
+  if (at >= 0) argv.splice(at, 2);
+  const { shardIndex, totalShards } = resolveShard(argv);
   const testDir = path.join(process.cwd(), "test");
-  const files = fs
-    .readdirSync(testDir)
-    .filter((f) => f.endsWith(".test.js"))
-    .sort();
+  const files = resolveFiles(
+    fs
+      .readdirSync(testDir)
+      .filter((f) => f.endsWith(".test.js"))
+      .sort(),
+    list
+  );
   const runs = planShard(files, shardIndex, totalShards);
   if (runs.length === 0) {
     console.log(`shard ${shardIndex}/${totalShards}: no test files, nothing to run`);
@@ -199,4 +222,4 @@ if (require.main === module) {
   main();
 }
 
-module.exports = { partition, planShard, resolveShard, WEIGHTS, SECONDS, SPLITS };
+module.exports = { partition, planShard, resolveShard, resolveFiles, WEIGHTS, SECONDS, SPLITS };

@@ -401,12 +401,12 @@ describe("runtime helpers extra coverage", function () {
 
     it("ensureBrowserInstalled uses the module-level defaultLogger when none is injected (console-routed)", async function () {
       // No `logger` in deps → the module falls back to its defaultLogger, which
-      // routes info→console.log. Stub console so nothing leaks; this drives the
+      // routes every level to console.error (ADR 01146). Stub console so nothing leaks; this drives the
       // defaultLogger branch. RUNTIME_DEBUG on also exercises the debug gate.
       const prevDebug = process.env.DOC_DETECTIVE_RUNTIME_DEBUG;
       process.env.DOC_DETECTIVE_RUNTIME_DEBUG = "1";
-      const logStub = sandbox.stub(console, "log");
-      sandbox.stub(console, "error");
+      sandbox.stub(console, "log");
+      const logStub = sandbox.stub(console, "error");
       try {
         const browsersModule = makeFakeBrowsersModule({ latest: "121.0.0" });
         const result = await ensureBrowserInstalled("chrome", {
@@ -708,8 +708,8 @@ describe("runtime helpers extra coverage", function () {
     });
 
     it("selfUpdate local mode uses the module-level defaultLogger when none is injected (console-routed)", async function () {
-      // No logger → defaultLogger routes the info hint to console.log.
-      const logStub = sandbox.stub(console, "log");
+      // No logger → defaultLogger routes the info hint to console.error (ADR 01146).
+      const logStub = sandbox.stub(console, "error");
       const spawner = makeFakeSpawner();
       const result = await selfUpdate("4.6.0", "local", { spawn: spawner });
       expect(result.updated).to.equal(false);

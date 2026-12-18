@@ -11,6 +11,7 @@ import { replaceEnvs, loadEnvs, log as coreLog, runExitCode } from "../dist/core
 import { loadProjectEnv, setConfig } from "../dist/utils.js";
 import { diag } from "../dist/cliOutput.js";
 import { runTests } from "../dist/core/index.js";
+import { mergeShardResults } from "../dist/merge/mergeShardResults.js";
 
 function captureStderr(fn) {
   const lines = [];
@@ -302,6 +303,17 @@ describe("masking in a run", function () {
     assert.equal(http.result, "FAIL");
   });
 
+  it("leaves a sharded run's `shard` unmasked, so merge can check it", async function () {
+    // The value sits inside the spec's path, so masking would rewrite its key.
+    setEnv("DD_MASK_SHARD_TOKEN", `masking-${process.pid}`);
+    const spec = { specId: "shard-mask", tests: [{ testId: "t", steps: [{ runShell: "echo hi" }] }] };
+    for (const dryRun of [false, true]) {
+      const results = await run([spec], { shard: "1/1", dryRun });
+      assert.match(results.shard.specKeys[0], new RegExp(`masking-${process.pid}`));
+      if (!dryRun) assert.doesNotThrow(() => mergeShardResults([results]));
+    }
+  });
+
   it("masks the dry-run plan", async function () {
     setEnv("DD_MASK_PLAN_TOKEN", "plan-value-1");
     const plan = await run(
@@ -372,6 +384,62 @@ describe("masking in a run", function () {
       const steps = second.specs[0].tests[0].contexts[0].steps;
       assert.deepEqual(steps.map((s) => s.result), ["PASS", "PASS", "PASS"]);
       assert.deepEqual(steps.map((s) => s.outputs.variation), [0, 0, 0]);
+    });
+
+    it("sends and checks a secret as a number, and masks its echo in the report and the saved file", async function () {
+      setEnv("DD_PIN_TOKEN", "98765432");
+      const sent = [];
+      const server = http.createServer((req, res) => {
+        let text = "";
+        req.on("data", (chunk) => (text += chunk));
+        req.on("end", () => {
+          sent.push(text);
+          res.setHeader("content-type", "application/json");
+          res.end(text);
+        });
+      });
+      await new Promise((resolve) => server.listen(0, resolve));
+      try {
+        const schema = { type: "object", required: ["pin"], properties: { pin: { type: "integer" } } };
+        const content = { "application/json": { schema } };
+        const description = path.join(dir, "pins.openapi.json");
+        fs.writeFileSync(
+          description,
+          JSON.stringify({
+            openapi: "3.0.3",
+            info: { title: "Pins", version: "1" },
+            servers: [{ url: `http://localhost:${server.address().port}` }],
+            paths: { "/pins": { post: { operationId: "setPin", requestBody: { content }, responses: { 200: { description: "Echoed.", content } } } } },
+          })
+        );
+        const saved = path.join(dir, "pin.json");
+        const httpRequest = { openApi: { descriptionPath: description, operationId: "setPin" }, request: { body: { pin: "$DD_PIN_TOKEN" } } };
+        const results = await run([
+          {
+            specId: "mask-number",
+            tests: [
+              {
+                testId: "t",
+                steps: [
+                  { httpRequest: { ...httpRequest, path: saved }, assertions: ["$$outputs.response.body.pin == 98765432"] },
+                  { httpRequest: { ...httpRequest, response: { body: { pin: 1 } } } },
+                ],
+              },
+            ],
+          },
+        ]);
+        const [echoed, mismatched] = results.specs[0].tests[0].contexts[0].steps;
+        assert.equal(echoed.result, "PASS", echoed.resultDescription);
+        assert.deepEqual(sent, ['{"pin":98765432}', '{"pin":98765432}']);
+        assert.equal(echoed.httpRequest.request.body.pin, "***DD_PIN_TOKEN***");
+        assert.equal(echoed.outputs.response.body.pin, "***DD_PIN_TOKEN***");
+        assert.deepEqual(JSON.parse(fs.readFileSync(saved, "utf8")), { pin: "***DD_PIN_TOKEN***" });
+        // A mismatch names both values, so its message is another way out.
+        assert.equal(mismatched.result, "FAIL");
+        assert.equal(JSON.stringify(results).includes("98765432"), false);
+      } finally {
+        server.close();
+      }
     });
 
     it("masks a runBrowserScript save but leaves a saveCookie file raw", async function () {

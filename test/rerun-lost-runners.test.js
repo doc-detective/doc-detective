@@ -34,6 +34,17 @@ describe("rerun-lost-runners", function () {
       assert.equal(test([lost, { ...red, conclusion: "timed_out" }]), false);
     });
 
+    it("doesn't count a merge leg that failed because its shard was lost", function () {
+      const shard = { name: "fixtures / general (macos-latest, shard 1/2)", conclusion: "cancelled" };
+      const merge = { name: "fixtures / general (macos-latest, merged)", conclusion: "failure" };
+      assert.equal(test([passed, shard, merge]), true);
+      // Another bundle's or OS's merge, or a failed sibling shard, is a real failure.
+      assert.equal(test([lost, merge]), false);
+      assert.equal(test([shard, { ...merge, name: "fixtures / general (windows-latest, merged)" }]), false);
+      assert.equal(test([shard, { ...merge, name: "fixtures / recording (macos-latest, merged)" }]), false);
+      assert.equal(test([shard, merge, { name: "fixtures / general (macos-latest, shard 2/2)", conclusion: "failure" }]), false);
+    });
+
     it("leaves a run with no cancelled job alone", function () {
       assert.equal(test([passed]), false);
     });
@@ -104,6 +115,13 @@ describe("rerun-lost-runners", function () {
       const job = readWorkflow("release.yml").jobs.release;
       assert.ok(job);
       assert.equal(job.name, undefined);
+    });
+
+    it("matches the names fixtures.yml gives shard and merge legs", function () {
+      const { jobs } = readWorkflow("fixtures.yml");
+      const leg = "${{ matrix.bundle.name }} (${{ matrix.os }}, ";
+      assert.equal(jobs["fixtures-sharded"].name, `${leg}shard \${{ matrix.shard }})`);
+      assert.equal(jobs["fixtures-merge"].name, `${leg}merged)`);
     });
 
     it("reruns first attempts of failed runs only", function () {

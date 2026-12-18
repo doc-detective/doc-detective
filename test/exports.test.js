@@ -3,7 +3,7 @@ import fs from "node:fs";
 import { createRequire } from "node:module";
 
 // ADR 01152: the public API is exactly these. Adding one is a commitment.
-const PUBLIC_API = ["getRunner", "runTests"];
+const PUBLIC_API = ["getRunner", "mergeShardResults", "runTests"];
 const require = createRequire(import.meta.url);
 
 describe("doc-detective exports", function () {
@@ -19,9 +19,9 @@ describe("doc-detective exports", function () {
     for (const name of PUBLIC_API) assert.equal(typeof cjs[name], "function");
   });
 
-  it("only exposes the package root", function () {
+  it("only exposes the package root and the browser widget (ADR 01299)", function () {
     const manifest = JSON.parse(fs.readFileSync(new URL("../package.json", import.meta.url), "utf8"));
-    assert.deepEqual(Object.keys(manifest.exports), ["."]);
+    assert.deepEqual(Object.keys(manifest.exports), [".", "./widget"]);
     assert.equal(manifest.bin["doc-detective"], "bin/doc-detective.js");
   });
 });

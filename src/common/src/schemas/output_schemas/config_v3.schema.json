@@ -32,7 +32,7 @@
       "readOnly": true
     },
     "input": {
-      "description": "Path(s) to test specifications and documentation source files. May be paths to specific files or to directories to scan for files.",
+      "description": "Path(s) to test specifications and documentation source files. May be paths to specific files or to directories to scan for files. An entry can be a glob pattern, such as `docs/**/*.md`.",
       "default": ".",
       "anyOf": [
         {
@@ -105,8 +105,55 @@
         "pattern": "\\S"
       }
     },
+    "changed": {
+      "description": "Runs only the specs affected by files changed since a git base. `true` finds the base: the pull request's target branch in GitHub Actions or GitLab, else the remote's default branch. With no default branch to find (`origin/HEAD` unset), the base is `HEAD`, so only uncommitted changes count. A string names the base, like `origin/main`. A spec is affected when a file it reads changed, or when its page cites source lines that changed. `false` turns it off.",
+      "anyOf": [
+        {
+          "enum": [
+            true,
+            false
+          ]
+        },
+        {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S"
+        }
+      ]
+    },
+    "related": {
+      "description": "Runs only the specs affected by these files, as if they had changed. Paths are relative to the working directory. `true` finds the changed files as `changed: true` does. Combines with `changed`.",
+      "anyOf": [
+        {
+          "const": true
+        },
+        {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "\\S"
+          }
+        }
+      ]
+    },
+    "shard": {
+      "description": "Runs one slice of the specs, as `<index>/<total>`, for splitting a run across machines. Specs are sorted by `specId` and dealt out in turn, so each shard runs a different slice and all shards together run every spec once. `beforeAll` and `afterAll` run on every shard that gets specs. A shard that gets none runs neither. Join the shards' results into one with `doc-detective merge`, which fails when a shard is missing.",
+      "type": "string",
+      "pattern": "^[1-9][0-9]*/[1-9][0-9]*$"
+    },
     "testFilter": {
       "description": "Regex patterns (case-insensitive) applied to each test's `testId`. If set, only tests whose `testId` matches at least one pattern are run. Equivalent to `--test` on the CLI. Each entry must contain at least one non-whitespace character.",
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "pattern": "\\S"
+      }
+    },
+    "ignore": {
+      "description": "Glob patterns for files and folders to leave out of `input`, `beforeAll`, and `afterAll`, even when they're listed directly. Patterns resolve like other paths in the config, per `relativePathBase`. An ignored folder isn't searched. `node_modules` and `.doc-detective` folders are always left out.",
       "type": "array",
       "items": {
         "type": "string",
@@ -159,7 +206,7 @@
       "default": {}
     },
     "beforeAll": {
-      "description": "Path(s) to test specifications to perform before those specified by `input`. Useful for setting up testing environments.",
+      "description": "Path(s) to test specifications to perform before those specified by `input`. Useful for setting up testing environments. An entry can be a glob pattern.",
       "anyOf": [
         {
           "type": "string"
@@ -196,7 +243,7 @@
       ]
     },
     "afterAll": {
-      "description": "Path(s) to test specifications to perform after those specified by `input`. Useful for cleaning up testing environments.",
+      "description": "Path(s) to test specifications to perform after those specified by `input`. Useful for cleaning up testing environments. An entry can be a glob pattern.",
       "anyOf": [
         {
           "type": "string"
@@ -2642,7 +2689,7 @@
                               },
                               "timeout": {
                                 "type": "integer",
-                                "description": "Max time in milliseconds the command is allowed to run. If the command runs longer than this, the step fails. When `background` is set, this is instead the max time to wait for `background.waitUntil` to be satisfied before the step fails.",
+                                "description": "Max time in milliseconds the command is allowed to run. If the command runs longer than this, Doc Detective stops it and the step fails. On Windows, a process that outlives the command's shell, such as one started with `&`, keeps running. When `background` is set, this is instead the max time to wait for `background.waitUntil` to be satisfied before the step fails.",
                                 "minimum": 1,
                                 "default": 60000
                               },
@@ -2721,6 +2768,58 @@
                                       }
                                     ]
                                   }
+                                }
+                              },
+                              "surface": {
+                                "description": "Run the command in a live shell: a process surface started without `tty` by `startSurface` or a `background` step, whose command is `bash`, `sh`, `zsh`, `dash`, `ksh`, `powershell`, `pwsh`, or `cmd`. The shell keeps its folder, variables, and functions between steps, and each command still gets its own exit code, stdout, and stderr. With `surface`, Doc Detective doesn't replace `$NAME` in `command` or `args`, so the shell expands its own variables. In `cmd`, the command runs as a batch file, so write `%%` for a literal `%`. Can't be combined with `shell` or `background`.",
+                                "anyOf": [
+                                  {
+                                    "title": "Surface (by name)",
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "pattern": "\\S",
+                                    "transform": [
+                                      "trim"
+                                    ],
+                                    "description": "Name of the surface. A browser engine keyword (chrome|firefox|safari|webkit) targets that browser; any other string names a background process. To target a browser window or tab, use the object form ({ \"browser\": …, \"window\": …, \"tab\": … }) — a plain string is never a window/tab name."
+                                  },
+                                  {
+                                    "title": "Process surface",
+                                    "type": "object",
+                                    "additionalProperties": false,
+                                    "required": [
+                                      "process"
+                                    ],
+                                    "properties": {
+                                      "process": {
+                                        "type": "string",
+                                        "minLength": 1,
+                                        "pattern": "\\S",
+                                        "transform": [
+                                          "trim"
+                                        ],
+                                        "description": "Name of a background process started by a runShell/runCode `background` step."
+                                      }
+                                    }
+                                  }
+                                ]
+                              }
+                            },
+                            "dependencies": {
+                              "surface": {
+                                "properties": {
+                                  "shell": false,
+                                  "background": false
+                                }
+                              },
+                              "shell": {
+                                "properties": {
+                                  "surface": false
+                                }
+                              },
+                              "background": {
+                                "properties": {
+                                  "surface": false
                                 }
                               }
                             },
@@ -2818,7 +2917,7 @@
                                 },
                                 "timeout": {
                                   "type": "integer",
-                                  "description": "Max time in milliseconds the command is allowed to run. If the command runs longer than this, the step fails. When `background` is set, this is instead the max time to wait for `background.waitUntil` to be satisfied before the step fails.",
+                                  "description": "Max time in milliseconds the command is allowed to run. If the command runs longer than this, Doc Detective stops it and the step fails. On Windows, a process that outlives the command's shell, such as one started with `&`, keeps running. When `background` is set, this is instead the max time to wait for `background.waitUntil` to be satisfied before the step fails.",
                                   "minimum": 1,
                                   "default": 60000
                                 },
@@ -2897,6 +2996,58 @@
                                         }
                                       ]
                                     }
+                                  }
+                                },
+                                "surface": {
+                                  "description": "Run the command in a live shell: a process surface started without `tty` by `startSurface` or a `background` step, whose command is `bash`, `sh`, `zsh`, `dash`, `ksh`, `powershell`, `pwsh`, or `cmd`. The shell keeps its folder, variables, and functions between steps, and each command still gets its own exit code, stdout, and stderr. With `surface`, Doc Detective doesn't replace `$NAME` in `command` or `args`, so the shell expands its own variables. In `cmd`, the command runs as a batch file, so write `%%` for a literal `%`. Can't be combined with `shell` or `background`.",
+                                  "anyOf": [
+                                    {
+                                      "title": "Surface (by name)",
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "pattern": "\\S",
+                                      "transform": [
+                                        "trim"
+                                      ],
+                                      "description": "Name of the surface. A browser engine keyword (chrome|firefox|safari|webkit) targets that browser; any other string names a background process. To target a browser window or tab, use the object form ({ \"browser\": …, \"window\": …, \"tab\": … }) — a plain string is never a window/tab name."
+                                    },
+                                    {
+                                      "title": "Process surface",
+                                      "type": "object",
+                                      "additionalProperties": false,
+                                      "required": [
+                                        "process"
+                                      ],
+                                      "properties": {
+                                        "process": {
+                                          "type": "string",
+                                          "minLength": 1,
+                                          "pattern": "\\S",
+                                          "transform": [
+                                            "trim"
+                                          ],
+                                          "description": "Name of a background process started by a runShell/runCode `background` step."
+                                        }
+                                      }
+                                    }
+                                  ]
+                                }
+                              },
+                              "dependencies": {
+                                "surface": {
+                                  "properties": {
+                                    "shell": false,
+                                    "background": false
+                                  }
+                                },
+                                "shell": {
+                                  "properties": {
+                                    "surface": false
+                                  }
+                                },
+                                "background": {
+                                  "properties": {
+                                    "surface": false
                                   }
                                 }
                               },
@@ -2996,6 +3147,17 @@
                                 "stdio": "/Ready/"
                               }
                             }
+                          },
+                          {
+                            "command": "cd docs-site && export API_URL=http://localhost:3000",
+                            "surface": "term"
+                          },
+                          {
+                            "command": "echo $API_URL",
+                            "surface": {
+                              "process": "term"
+                            },
+                            "stdio": "localhost:3000"
                           }
                         ]
                       }
@@ -3058,7 +3220,7 @@
                   },
                   "server": {
                     "type": "string",
-                    "description": "Server to use for example requests. Only valid if `useExample` is `request` or `both`. If not specified but an example is used for the request, uses the first server defined in the OpenAPI description."
+                    "description": "Server to use for example requests. Only valid if `useExample` is `request` or `both`. If not specified but an example is used for the request, uses the first server the operation defines, then its path, then the OpenAPI description. Server variables take their defaults. A relative server joins the config's `origin`. Without an `origin`, it resolves against the URL the description loaded from."
                   },
                   "validateAgainstSchema": {
                     "type": "string",
@@ -4079,6 +4241,605 @@
       ],
       "default": "bash"
     },
+    "codeToolchains": {
+      "description": "Where `runCode` gets a language's toolchain, such as Go or a JDK. `auto` uses the one on `PATH`, and when it's missing or too old, uses Doc Detective's copy, downloading it into the cache the first time. `installed` uses only what's on `PATH` and never downloads. `managed` ignores `PATH` and always uses Doc Detective's copy, so every machine runs the same version. `bash`, and languages from `codeLanguages` without `tools`, still come from the machine. Unless this is `installed`, a missing `requires` command that a Doc Detective toolchain provides is downloaded too.",
+      "type": "string",
+      "enum": [
+        "auto",
+        "installed",
+        "managed"
+      ],
+      "default": "auto"
+    },
+    "codeLanguages": {
+      "description": "Languages `runCode` can run, by name. A key that's a built-in language's name changes how that language runs. Any other key adds a language, and needs `file` and `run`.",
+      "type": "object",
+      "propertyNames": {
+        "pattern": "^[A-Za-z][A-Za-z0-9+#._-]*$",
+        "not": {
+          "enum": [
+            "py",
+            "js",
+            "ts",
+            "cs",
+            "rb",
+            "rs",
+            "pwsh",
+            "kt",
+            "c++"
+          ]
+        },
+        "errorMessage": "Use a language's full name, not a short name like `ts`, as a `codeLanguages` key."
+      },
+      "properties": {
+        "bash": {
+          "type": "object",
+          "description": "How `runCode` runs a language. In `compile` and `run`, `{file}` is the code's file, `{dir}` is its temporary folder, and `{output}` is where to write a program, with `.exe` on Windows. Each is an absolute path, quoted when needed. The commands run in `bash`, Git Bash on Windows.",
+          "additionalProperties": false,
+          "dependencies": {
+            "compile": [
+              "run"
+            ]
+          },
+          "properties": {
+            "file": {
+              "type": "string",
+              "description": "File name to save the code under, with its extension and no folder, like `main.lua`. Letters, digits, `.`, `_`, `-`, and `+` only.",
+              "pattern": "^[A-Za-z0-9_][A-Za-z0-9._+-]*$"
+            },
+            "run": {
+              "type": "string",
+              "description": "Command that runs the code. The step's `args` follow it. On a built-in language, it replaces the built-in's compile command too.",
+              "pattern": "\\S"
+            },
+            "compile": {
+              "type": "string",
+              "description": "Command to run before `run`. If it returns a non-zero exit code, the step fails and `run` doesn't run.",
+              "pattern": "\\S"
+            },
+            "tools": {
+              "type": "array",
+              "description": "Tools Doc Detective installs with mise for this language, as `name@version`, like `lua@5.4`. They go first on `PATH` for the language's steps, ahead of any other version. Ignored when `codeToolchains` is `installed`.",
+              "minItems": 1,
+              "items": {
+                "type": "string",
+                "pattern": "^[^@\\s]+@[^@\\s]+$"
+              }
+            }
+          }
+        },
+        "c": {
+          "type": "object",
+          "description": "How `runCode` runs a language. In `compile` and `run`, `{file}` is the code's file, `{dir}` is its temporary folder, and `{output}` is where to write a program, with `.exe` on Windows. Each is an absolute path, quoted when needed. The commands run in `bash`, Git Bash on Windows.",
+          "additionalProperties": false,
+          "dependencies": {
+            "compile": [
+              "run"
+            ]
+          },
+          "properties": {
+            "file": {
+              "type": "string",
+              "description": "File name to save the code under, with its extension and no folder, like `main.lua`. Letters, digits, `.`, `_`, `-`, and `+` only.",
+              "pattern": "^[A-Za-z0-9_][A-Za-z0-9._+-]*$"
+            },
+            "run": {
+              "type": "string",
+              "description": "Command that runs the code. The step's `args` follow it. On a built-in language, it replaces the built-in's compile command too.",
+              "pattern": "\\S"
+            },
+            "compile": {
+              "type": "string",
+              "description": "Command to run before `run`. If it returns a non-zero exit code, the step fails and `run` doesn't run.",
+              "pattern": "\\S"
+            },
+            "tools": {
+              "type": "array",
+              "description": "Tools Doc Detective installs with mise for this language, as `name@version`, like `lua@5.4`. They go first on `PATH` for the language's steps, ahead of any other version. Ignored when `codeToolchains` is `installed`.",
+              "minItems": 1,
+              "items": {
+                "type": "string",
+                "pattern": "^[^@\\s]+@[^@\\s]+$"
+              }
+            }
+          }
+        },
+        "cpp": {
+          "type": "object",
+          "description": "How `runCode` runs a language. In `compile` and `run`, `{file}` is the code's file, `{dir}` is its temporary folder, and `{output}` is where to write a program, with `.exe` on Windows. Each is an absolute path, quoted when needed. The commands run in `bash`, Git Bash on Windows.",
+          "additionalProperties": false,
+          "dependencies": {
+            "compile": [
+              "run"
+            ]
+          },
+          "properties": {
+            "file": {
+              "type": "string",
+              "description": "File name to save the code under, with its extension and no folder, like `main.lua`. Letters, digits, `.`, `_`, `-`, and `+` only.",
+              "pattern": "^[A-Za-z0-9_][A-Za-z0-9._+-]*$"
+            },
+            "run": {
+              "type": "string",
+              "description": "Command that runs the code. The step's `args` follow it. On a built-in language, it replaces the built-in's compile command too.",
+              "pattern": "\\S"
+            },
+            "compile": {
+              "type": "string",
+              "description": "Command to run before `run`. If it returns a non-zero exit code, the step fails and `run` doesn't run.",
+              "pattern": "\\S"
+            },
+            "tools": {
+              "type": "array",
+              "description": "Tools Doc Detective installs with mise for this language, as `name@version`, like `lua@5.4`. They go first on `PATH` for the language's steps, ahead of any other version. Ignored when `codeToolchains` is `installed`.",
+              "minItems": 1,
+              "items": {
+                "type": "string",
+                "pattern": "^[^@\\s]+@[^@\\s]+$"
+              }
+            }
+          }
+        },
+        "csharp": {
+          "type": "object",
+          "description": "How `runCode` runs a language. In `compile` and `run`, `{file}` is the code's file, `{dir}` is its temporary folder, and `{output}` is where to write a program, with `.exe` on Windows. Each is an absolute path, quoted when needed. The commands run in `bash`, Git Bash on Windows.",
+          "additionalProperties": false,
+          "dependencies": {
+            "compile": [
+              "run"
+            ]
+          },
+          "properties": {
+            "file": {
+              "type": "string",
+              "description": "File name to save the code under, with its extension and no folder, like `main.lua`. Letters, digits, `.`, `_`, `-`, and `+` only.",
+              "pattern": "^[A-Za-z0-9_][A-Za-z0-9._+-]*$"
+            },
+            "run": {
+              "type": "string",
+              "description": "Command that runs the code. The step's `args` follow it. On a built-in language, it replaces the built-in's compile command too.",
+              "pattern": "\\S"
+            },
+            "compile": {
+              "type": "string",
+              "description": "Command to run before `run`. If it returns a non-zero exit code, the step fails and `run` doesn't run.",
+              "pattern": "\\S"
+            },
+            "tools": {
+              "type": "array",
+              "description": "Tools Doc Detective installs with mise for this language, as `name@version`, like `lua@5.4`. They go first on `PATH` for the language's steps, ahead of any other version. Ignored when `codeToolchains` is `installed`.",
+              "minItems": 1,
+              "items": {
+                "type": "string",
+                "pattern": "^[^@\\s]+@[^@\\s]+$"
+              }
+            }
+          }
+        },
+        "go": {
+          "type": "object",
+          "description": "How `runCode` runs a language. In `compile` and `run`, `{file}` is the code's file, `{dir}` is its temporary folder, and `{output}` is where to write a program, with `.exe` on Windows. Each is an absolute path, quoted when needed. The commands run in `bash`, Git Bash on Windows.",
+          "additionalProperties": false,
+          "dependencies": {
+            "compile": [
+              "run"
+            ]
+          },
+          "properties": {
+            "file": {
+              "type": "string",
+              "description": "File name to save the code under, with its extension and no folder, like `main.lua`. Letters, digits, `.`, `_`, `-`, and `+` only.",
+              "pattern": "^[A-Za-z0-9_][A-Za-z0-9._+-]*$"
+            },
+            "run": {
+              "type": "string",
+              "description": "Command that runs the code. The step's `args` follow it. On a built-in language, it replaces the built-in's compile command too.",
+              "pattern": "\\S"
+            },
+            "compile": {
+              "type": "string",
+              "description": "Command to run before `run`. If it returns a non-zero exit code, the step fails and `run` doesn't run.",
+              "pattern": "\\S"
+            },
+            "tools": {
+              "type": "array",
+              "description": "Tools Doc Detective installs with mise for this language, as `name@version`, like `lua@5.4`. They go first on `PATH` for the language's steps, ahead of any other version. Ignored when `codeToolchains` is `installed`.",
+              "minItems": 1,
+              "items": {
+                "type": "string",
+                "pattern": "^[^@\\s]+@[^@\\s]+$"
+              }
+            }
+          }
+        },
+        "java": {
+          "type": "object",
+          "description": "How `runCode` runs a language. In `compile` and `run`, `{file}` is the code's file, `{dir}` is its temporary folder, and `{output}` is where to write a program, with `.exe` on Windows. Each is an absolute path, quoted when needed. The commands run in `bash`, Git Bash on Windows.",
+          "additionalProperties": false,
+          "dependencies": {
+            "compile": [
+              "run"
+            ]
+          },
+          "properties": {
+            "file": {
+              "type": "string",
+              "description": "File name to save the code under, with its extension and no folder, like `main.lua`. Letters, digits, `.`, `_`, `-`, and `+` only.",
+              "pattern": "^[A-Za-z0-9_][A-Za-z0-9._+-]*$"
+            },
+            "run": {
+              "type": "string",
+              "description": "Command that runs the code. The step's `args` follow it. On a built-in language, it replaces the built-in's compile command too.",
+              "pattern": "\\S"
+            },
+            "compile": {
+              "type": "string",
+              "description": "Command to run before `run`. If it returns a non-zero exit code, the step fails and `run` doesn't run.",
+              "pattern": "\\S"
+            },
+            "tools": {
+              "type": "array",
+              "description": "Tools Doc Detective installs with mise for this language, as `name@version`, like `lua@5.4`. They go first on `PATH` for the language's steps, ahead of any other version. Ignored when `codeToolchains` is `installed`.",
+              "minItems": 1,
+              "items": {
+                "type": "string",
+                "pattern": "^[^@\\s]+@[^@\\s]+$"
+              }
+            }
+          }
+        },
+        "javascript": {
+          "type": "object",
+          "description": "How `runCode` runs a language. In `compile` and `run`, `{file}` is the code's file, `{dir}` is its temporary folder, and `{output}` is where to write a program, with `.exe` on Windows. Each is an absolute path, quoted when needed. The commands run in `bash`, Git Bash on Windows.",
+          "additionalProperties": false,
+          "dependencies": {
+            "compile": [
+              "run"
+            ]
+          },
+          "properties": {
+            "file": {
+              "type": "string",
+              "description": "File name to save the code under, with its extension and no folder, like `main.lua`. Letters, digits, `.`, `_`, `-`, and `+` only.",
+              "pattern": "^[A-Za-z0-9_][A-Za-z0-9._+-]*$"
+            },
+            "run": {
+              "type": "string",
+              "description": "Command that runs the code. The step's `args` follow it. On a built-in language, it replaces the built-in's compile command too.",
+              "pattern": "\\S"
+            },
+            "compile": {
+              "type": "string",
+              "description": "Command to run before `run`. If it returns a non-zero exit code, the step fails and `run` doesn't run.",
+              "pattern": "\\S"
+            },
+            "tools": {
+              "type": "array",
+              "description": "Tools Doc Detective installs with mise for this language, as `name@version`, like `lua@5.4`. They go first on `PATH` for the language's steps, ahead of any other version. Ignored when `codeToolchains` is `installed`.",
+              "minItems": 1,
+              "items": {
+                "type": "string",
+                "pattern": "^[^@\\s]+@[^@\\s]+$"
+              }
+            }
+          }
+        },
+        "kotlin": {
+          "type": "object",
+          "description": "How `runCode` runs a language. In `compile` and `run`, `{file}` is the code's file, `{dir}` is its temporary folder, and `{output}` is where to write a program, with `.exe` on Windows. Each is an absolute path, quoted when needed. The commands run in `bash`, Git Bash on Windows.",
+          "additionalProperties": false,
+          "dependencies": {
+            "compile": [
+              "run"
+            ]
+          },
+          "properties": {
+            "file": {
+              "type": "string",
+              "description": "File name to save the code under, with its extension and no folder, like `main.lua`. Letters, digits, `.`, `_`, `-`, and `+` only.",
+              "pattern": "^[A-Za-z0-9_][A-Za-z0-9._+-]*$"
+            },
+            "run": {
+              "type": "string",
+              "description": "Command that runs the code. The step's `args` follow it. On a built-in language, it replaces the built-in's compile command too.",
+              "pattern": "\\S"
+            },
+            "compile": {
+              "type": "string",
+              "description": "Command to run before `run`. If it returns a non-zero exit code, the step fails and `run` doesn't run.",
+              "pattern": "\\S"
+            },
+            "tools": {
+              "type": "array",
+              "description": "Tools Doc Detective installs with mise for this language, as `name@version`, like `lua@5.4`. They go first on `PATH` for the language's steps, ahead of any other version. Ignored when `codeToolchains` is `installed`.",
+              "minItems": 1,
+              "items": {
+                "type": "string",
+                "pattern": "^[^@\\s]+@[^@\\s]+$"
+              }
+            }
+          }
+        },
+        "php": {
+          "type": "object",
+          "description": "How `runCode` runs a language. In `compile` and `run`, `{file}` is the code's file, `{dir}` is its temporary folder, and `{output}` is where to write a program, with `.exe` on Windows. Each is an absolute path, quoted when needed. The commands run in `bash`, Git Bash on Windows.",
+          "additionalProperties": false,
+          "dependencies": {
+            "compile": [
+              "run"
+            ]
+          },
+          "properties": {
+            "file": {
+              "type": "string",
+              "description": "File name to save the code under, with its extension and no folder, like `main.lua`. Letters, digits, `.`, `_`, `-`, and `+` only.",
+              "pattern": "^[A-Za-z0-9_][A-Za-z0-9._+-]*$"
+            },
+            "run": {
+              "type": "string",
+              "description": "Command that runs the code. The step's `args` follow it. On a built-in language, it replaces the built-in's compile command too.",
+              "pattern": "\\S"
+            },
+            "compile": {
+              "type": "string",
+              "description": "Command to run before `run`. If it returns a non-zero exit code, the step fails and `run` doesn't run.",
+              "pattern": "\\S"
+            },
+            "tools": {
+              "type": "array",
+              "description": "Tools Doc Detective installs with mise for this language, as `name@version`, like `lua@5.4`. They go first on `PATH` for the language's steps, ahead of any other version. Ignored when `codeToolchains` is `installed`.",
+              "minItems": 1,
+              "items": {
+                "type": "string",
+                "pattern": "^[^@\\s]+@[^@\\s]+$"
+              }
+            }
+          }
+        },
+        "powershell": {
+          "type": "object",
+          "description": "How `runCode` runs a language. In `compile` and `run`, `{file}` is the code's file, `{dir}` is its temporary folder, and `{output}` is where to write a program, with `.exe` on Windows. Each is an absolute path, quoted when needed. The commands run in `bash`, Git Bash on Windows.",
+          "additionalProperties": false,
+          "dependencies": {
+            "compile": [
+              "run"
+            ]
+          },
+          "properties": {
+            "file": {
+              "type": "string",
+              "description": "File name to save the code under, with its extension and no folder, like `main.lua`. Letters, digits, `.`, `_`, `-`, and `+` only.",
+              "pattern": "^[A-Za-z0-9_][A-Za-z0-9._+-]*$"
+            },
+            "run": {
+              "type": "string",
+              "description": "Command that runs the code. The step's `args` follow it. On a built-in language, it replaces the built-in's compile command too.",
+              "pattern": "\\S"
+            },
+            "compile": {
+              "type": "string",
+              "description": "Command to run before `run`. If it returns a non-zero exit code, the step fails and `run` doesn't run.",
+              "pattern": "\\S"
+            },
+            "tools": {
+              "type": "array",
+              "description": "Tools Doc Detective installs with mise for this language, as `name@version`, like `lua@5.4`. They go first on `PATH` for the language's steps, ahead of any other version. Ignored when `codeToolchains` is `installed`.",
+              "minItems": 1,
+              "items": {
+                "type": "string",
+                "pattern": "^[^@\\s]+@[^@\\s]+$"
+              }
+            }
+          }
+        },
+        "python": {
+          "type": "object",
+          "description": "How `runCode` runs a language. In `compile` and `run`, `{file}` is the code's file, `{dir}` is its temporary folder, and `{output}` is where to write a program, with `.exe` on Windows. Each is an absolute path, quoted when needed. The commands run in `bash`, Git Bash on Windows.",
+          "additionalProperties": false,
+          "dependencies": {
+            "compile": [
+              "run"
+            ]
+          },
+          "properties": {
+            "file": {
+              "type": "string",
+              "description": "File name to save the code under, with its extension and no folder, like `main.lua`. Letters, digits, `.`, `_`, `-`, and `+` only.",
+              "pattern": "^[A-Za-z0-9_][A-Za-z0-9._+-]*$"
+            },
+            "run": {
+              "type": "string",
+              "description": "Command that runs the code. The step's `args` follow it. On a built-in language, it replaces the built-in's compile command too.",
+              "pattern": "\\S"
+            },
+            "compile": {
+              "type": "string",
+              "description": "Command to run before `run`. If it returns a non-zero exit code, the step fails and `run` doesn't run.",
+              "pattern": "\\S"
+            },
+            "tools": {
+              "type": "array",
+              "description": "Tools Doc Detective installs with mise for this language, as `name@version`, like `lua@5.4`. They go first on `PATH` for the language's steps, ahead of any other version. Ignored when `codeToolchains` is `installed`.",
+              "minItems": 1,
+              "items": {
+                "type": "string",
+                "pattern": "^[^@\\s]+@[^@\\s]+$"
+              }
+            }
+          }
+        },
+        "ruby": {
+          "type": "object",
+          "description": "How `runCode` runs a language. In `compile` and `run`, `{file}` is the code's file, `{dir}` is its temporary folder, and `{output}` is where to write a program, with `.exe` on Windows. Each is an absolute path, quoted when needed. The commands run in `bash`, Git Bash on Windows.",
+          "additionalProperties": false,
+          "dependencies": {
+            "compile": [
+              "run"
+            ]
+          },
+          "properties": {
+            "file": {
+              "type": "string",
+              "description": "File name to save the code under, with its extension and no folder, like `main.lua`. Letters, digits, `.`, `_`, `-`, and `+` only.",
+              "pattern": "^[A-Za-z0-9_][A-Za-z0-9._+-]*$"
+            },
+            "run": {
+              "type": "string",
+              "description": "Command that runs the code. The step's `args` follow it. On a built-in language, it replaces the built-in's compile command too.",
+              "pattern": "\\S"
+            },
+            "compile": {
+              "type": "string",
+              "description": "Command to run before `run`. If it returns a non-zero exit code, the step fails and `run` doesn't run.",
+              "pattern": "\\S"
+            },
+            "tools": {
+              "type": "array",
+              "description": "Tools Doc Detective installs with mise for this language, as `name@version`, like `lua@5.4`. They go first on `PATH` for the language's steps, ahead of any other version. Ignored when `codeToolchains` is `installed`.",
+              "minItems": 1,
+              "items": {
+                "type": "string",
+                "pattern": "^[^@\\s]+@[^@\\s]+$"
+              }
+            }
+          }
+        },
+        "rust": {
+          "type": "object",
+          "description": "How `runCode` runs a language. In `compile` and `run`, `{file}` is the code's file, `{dir}` is its temporary folder, and `{output}` is where to write a program, with `.exe` on Windows. Each is an absolute path, quoted when needed. The commands run in `bash`, Git Bash on Windows.",
+          "additionalProperties": false,
+          "dependencies": {
+            "compile": [
+              "run"
+            ]
+          },
+          "properties": {
+            "file": {
+              "type": "string",
+              "description": "File name to save the code under, with its extension and no folder, like `main.lua`. Letters, digits, `.`, `_`, `-`, and `+` only.",
+              "pattern": "^[A-Za-z0-9_][A-Za-z0-9._+-]*$"
+            },
+            "run": {
+              "type": "string",
+              "description": "Command that runs the code. The step's `args` follow it. On a built-in language, it replaces the built-in's compile command too.",
+              "pattern": "\\S"
+            },
+            "compile": {
+              "type": "string",
+              "description": "Command to run before `run`. If it returns a non-zero exit code, the step fails and `run` doesn't run.",
+              "pattern": "\\S"
+            },
+            "tools": {
+              "type": "array",
+              "description": "Tools Doc Detective installs with mise for this language, as `name@version`, like `lua@5.4`. They go first on `PATH` for the language's steps, ahead of any other version. Ignored when `codeToolchains` is `installed`.",
+              "minItems": 1,
+              "items": {
+                "type": "string",
+                "pattern": "^[^@\\s]+@[^@\\s]+$"
+              }
+            }
+          }
+        },
+        "typescript": {
+          "type": "object",
+          "description": "How `runCode` runs a language. In `compile` and `run`, `{file}` is the code's file, `{dir}` is its temporary folder, and `{output}` is where to write a program, with `.exe` on Windows. Each is an absolute path, quoted when needed. The commands run in `bash`, Git Bash on Windows.",
+          "additionalProperties": false,
+          "dependencies": {
+            "compile": [
+              "run"
+            ]
+          },
+          "properties": {
+            "file": {
+              "type": "string",
+              "description": "File name to save the code under, with its extension and no folder, like `main.lua`. Letters, digits, `.`, `_`, `-`, and `+` only.",
+              "pattern": "^[A-Za-z0-9_][A-Za-z0-9._+-]*$"
+            },
+            "run": {
+              "type": "string",
+              "description": "Command that runs the code. The step's `args` follow it. On a built-in language, it replaces the built-in's compile command too.",
+              "pattern": "\\S"
+            },
+            "compile": {
+              "type": "string",
+              "description": "Command to run before `run`. If it returns a non-zero exit code, the step fails and `run` doesn't run.",
+              "pattern": "\\S"
+            },
+            "tools": {
+              "type": "array",
+              "description": "Tools Doc Detective installs with mise for this language, as `name@version`, like `lua@5.4`. They go first on `PATH` for the language's steps, ahead of any other version. Ignored when `codeToolchains` is `installed`.",
+              "minItems": 1,
+              "items": {
+                "type": "string",
+                "pattern": "^[^@\\s]+@[^@\\s]+$"
+              }
+            }
+          }
+        }
+      },
+      "additionalProperties": {
+        "allOf": [
+          {
+            "type": "object",
+            "description": "How `runCode` runs a language. In `compile` and `run`, `{file}` is the code's file, `{dir}` is its temporary folder, and `{output}` is where to write a program, with `.exe` on Windows. Each is an absolute path, quoted when needed. The commands run in `bash`, Git Bash on Windows.",
+            "additionalProperties": false,
+            "dependencies": {
+              "compile": [
+                "run"
+              ]
+            },
+            "properties": {
+              "file": {
+                "type": "string",
+                "description": "File name to save the code under, with its extension and no folder, like `main.lua`. Letters, digits, `.`, `_`, `-`, and `+` only.",
+                "pattern": "^[A-Za-z0-9_][A-Za-z0-9._+-]*$"
+              },
+              "run": {
+                "type": "string",
+                "description": "Command that runs the code. The step's `args` follow it. On a built-in language, it replaces the built-in's compile command too.",
+                "pattern": "\\S"
+              },
+              "compile": {
+                "type": "string",
+                "description": "Command to run before `run`. If it returns a non-zero exit code, the step fails and `run` doesn't run.",
+                "pattern": "\\S"
+              },
+              "tools": {
+                "type": "array",
+                "description": "Tools Doc Detective installs with mise for this language, as `name@version`, like `lua@5.4`. They go first on `PATH` for the language's steps, ahead of any other version. Ignored when `codeToolchains` is `installed`.",
+                "minItems": 1,
+                "items": {
+                  "type": "string",
+                  "pattern": "^[^@\\s]+@[^@\\s]+$"
+                }
+              }
+            }
+          },
+          {
+            "required": [
+              "file",
+              "run"
+            ]
+          }
+        ]
+      },
+      "examples": [
+        {
+          "lua": {
+            "file": "main.lua",
+            "run": "lua {file}"
+          },
+          "zig": {
+            "file": "main.zig",
+            "compile": "zig build-exe {file} -femit-bin={output}",
+            "run": "{output}"
+          },
+          "typescript": {
+            "run": "npx tsx {file}"
+          }
+        }
+      ]
+    },
     "cacheDir": {
       "description": "Directory for lazy-installed runtime assets (heavy npm packages, browser binaries, ffmpeg). Defaults to `$XDG_CACHE_HOME/doc-detective` (`%LOCALAPPDATA%\\doc-detective` on Windows), or `~/.cache/doc-detective`. An existing `~/.doc-detective` keeps being used. A relative path resolves against the config file. `DOC_DETECTIVE_CACHE_DIR` and `--cache-dir` override it, in that order.",
       "type": "string",
@@ -4114,6 +4875,42 @@
   },
   "components": {
     "schemas": {
+      "codeLanguage": {
+        "type": "object",
+        "description": "How `runCode` runs a language. In `compile` and `run`, `{file}` is the code's file, `{dir}` is its temporary folder, and `{output}` is where to write a program, with `.exe` on Windows. Each is an absolute path, quoted when needed. The commands run in `bash`, Git Bash on Windows.",
+        "additionalProperties": false,
+        "dependencies": {
+          "compile": [
+            "run"
+          ]
+        },
+        "properties": {
+          "file": {
+            "type": "string",
+            "description": "File name to save the code under, with its extension and no folder, like `main.lua`. Letters, digits, `.`, `_`, `-`, and `+` only.",
+            "pattern": "^[A-Za-z0-9_][A-Za-z0-9._+-]*$"
+          },
+          "run": {
+            "type": "string",
+            "description": "Command that runs the code. The step's `args` follow it. On a built-in language, it replaces the built-in's compile command too.",
+            "pattern": "\\S"
+          },
+          "compile": {
+            "type": "string",
+            "description": "Command to run before `run`. If it returns a non-zero exit code, the step fails and `run` doesn't run.",
+            "pattern": "\\S"
+          },
+          "tools": {
+            "type": "array",
+            "description": "Tools Doc Detective installs with mise for this language, as `name@version`, like `lua@5.4`. They go first on `PATH` for the language's steps, ahead of any other version. Ignored when `codeToolchains` is `installed`.",
+            "minItems": 1,
+            "items": {
+              "type": "string",
+              "pattern": "^[^@\\s]+@[^@\\s]+$"
+            }
+          }
+        }
+      },
       "environment": {
         "type": "object",
         "description": "Environment information for the system running Doc Detective.",
@@ -6106,6 +6903,10 @@
         "json",
         "html"
       ]
+    },
+    {
+      "input": "docs",
+      "shard": "2/4"
     },
     {
       "origin": "https://my-app.com",
