@@ -17,10 +17,10 @@ ADR 01187 then removed `workingDirectory` from the app descriptor, since no app 
 start an app in a folder, authors had to launch it with `runShell`.
 
 The hang was reported upstream as
-[appium-novawindows-driver#103](https://github.com/AutomateThePlanet/appium-novawindows-driver/issues/103)
-and fixed in NovaWindows 1.5.0, which Doc Detective pins. A re-test on Windows 11 with Appium 4.0.0 and
-NovaWindows 1.5.0 created every session with `appium:appWorkingDir` in about 1.3 seconds, and the launched
-app reported the requested folder, including a folder whose path has a space (#762).
+[appium-novawindows-driver#103](https://github.com/AutomateThePlanet/appium-novawindows-driver/issues/103).
+NovaWindows 1.5.0 fixed it, and Doc Detective pins that version. #762 re-tested it on Windows 11 with Appium 4.0.0
+and NovaWindows 1.5.0. Every session with `appium:appWorkingDir` started in about 1.3 seconds. The launched app
+reported the requested folder, even when its path had a space.
 
 Should an app's `workingDirectory` work again, and where?
 
@@ -63,8 +63,8 @@ descriptor, no longer hold. The rest of both ADRs stands.
 
 - Good: a Windows app starts in the folder the author names, without a `runShell` launch.
 - Good: every other case fails early with a message that names the cause.
-- Neutral: the key is valid on every platform but works only on Windows, so macOS, Android, and iOS fail
-  at the step instead of at validation. The schema can't know the platform a spec will run on.
+- Neutral: the key is valid on every platform but works only on Windows. On macOS, Android, and iOS it fails
+  at the step instead of at validation, because the schema can't know where a spec will run.
 - Bad: the support depends on NovaWindows 1.5.0 or later. An older pinned driver would hang again.
 
 ### Confirmation
