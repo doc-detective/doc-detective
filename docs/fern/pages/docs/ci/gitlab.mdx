@@ -1,0 +1,93 @@
+---
+title: Run in GitLab CI/CD
+sidebar-title: GitLab CI/CD
+description: Add a Doc Detective job to .gitlab-ci.yml that fails the pipeline when a doc test fails, shows results in the merge request's test widget, and caches browsers between runs.
+---
+
+Add one job to your `.gitlab-ci.yml` and every pipeline tests your docs. The job fails when a doc test fails, and the merge request shows each test in its test summary widget. Later runs reuse the browsers and runtime that the first run downloaded.
+
+## Before you begin
+
+- A GitLab project with CI/CD turned on, and a runner that uses the Docker executor on Linux. GitLab.com's hosted runners work.
+- Docs with Doc Detective tests, such as [inline tests](/docs/test-docs/inline) or `*.spec.json` files. The example reads them from `./docs`.
+
+## Add the job
+
+Add this job to `.gitlab-ci.yml` at the root of your project:
+
+```yaml title=".gitlab-ci.yml"
+doc-tests:
+  image: node:${NODE_MAJOR}
+  variables:
+    NODE_MAJOR: "24"
+    DOC_DETECTIVE_VERSION: "5.20.0"
+    # The runner's OS and CPU. Use linux-arm64 on Arm runners.
+    CACHE_PLATFORM: "linux-x64"
+    # GitLab caches only paths inside the project folder.
+    DOC_DETECTIVE_CACHE_DIR: "$CI_PROJECT_DIR/.doc-detective-cache"
+    npm_config_cache: "$CI_PROJECT_DIR/.npm"
+  cache:
+    key: "doc-detective-$CACHE_PLATFORM-node$NODE_MAJOR-$DOC_DETECTIVE_VERSION"
+    # Save the downloads even when a doc test fails the job.
+    when: always
+    paths:
+      - .npm/
+      - .doc-detective-cache/runtime/
+      - .doc-detective-cache/browsers/
+      - .doc-detective-cache/installed.json
+  before_script:
+    # Libraries that Chrome and Firefox need, which the node image leaves out.
+    - apt-get update
+    - >-
+      apt-get install -y --no-install-recommends fonts-liberation libasound2
+      libatk-bridge2.0-0 libatk1.0-0 libcups2 libgbm1 libgtk-3-0 libnspr4 libnss3
+      libxcomposite1 libxdamage1 libxrandr2 libxss1 libxtst6
+  script:
+    - npx --yes "doc-detective@$DOC_DETECTIVE_VERSION" --input ./docs --reporters terminal,junit
+  artifacts:
+    when: always
+    paths:
+      - junit.xml
+      - .doc-detective/
+    reports:
+      junit: junit.xml
+```
+
+Commit the file. The next pipeline runs the `doc-tests` job.
+
+## What the job does
+
+### Fail the pipeline when a test fails
+
+Doc Detective exits `1` when a test fails, so the `script` line fails the job and the pipeline. It exits `2` when nothing valid was tested, for example when it finds no tests in `./docs`. You don't need a flag for either. To let a job pass while tests fail, add `--no-exit-on-fail`. For every exit code, see [Fail CI when tests fail](/docs/ci/reporters-and-artifacts#step-6-fail-ci-when-tests-fail).
+
+### Show results in the merge request
+
+The `junit` reporter writes `junit.xml`, and `artifacts:reports:junit` hands it to GitLab. The merge request's test summary widget then lists each doc test, and shows which ones failed. `when: always` uploads the report even when the job fails, which is when you need it.
+
+The job also uploads the `.doc-detective/` run folder. It holds the screenshots and recordings that the JUnit report links to for each failure. See [Read the JUnit report](/docs/ci/reporters-and-artifacts#read-the-junit-report).
+
+### Cache the runtime and browsers
+
+On its first run, Doc Detective downloads its runtime and the browsers your tests need, which takes a few minutes. The job keeps them in the GitLab cache, so later runs start in seconds:
+
+- `DOC_DETECTIVE_CACHE_DIR` moves Doc Detective's cache into the project folder, because GitLab caches only paths there.
+- `npm_config_cache` does the same for the `doc-detective` package that `npx` downloads.
+- The cache key holds the runner's OS and CPU, the Node.js major version, and the Doc Detective version. A change to any of them starts a fresh cache, so a run never restores browsers or native modules built for a different setup.
+
+GitLab saves the cache at the end of every job. By default it skips a failed job, so `when: always` keeps the downloads from a run whose doc tests failed.
+
+Doc Detective checks cached browsers about once a day and replaces outdated ones, and the next save keeps the new build. To keep the cached builds as they are, with no network call to check them, add `DOC_DETECTIVE_SKIP_BROWSER_UPDATE: "1"` to `variables`. For how the cache works, see [Docker and headless](/docs/ci/docker-and-headless).
+
+## Customize the job
+
+- **Pick a version.** Set `DOC_DETECTIVE_VERSION` to the release you want. A pinned version keeps the cache key stable. Doc Detective doesn't update itself in CI, because GitLab sets the `CI` variable.
+- **Test other files.** Change `--input` to your docs folder or to a list of files. See the [CLI reference](/reference/reference/cli).
+- **Run on Arm runners.** Set `CACHE_PLATFORM` to `linux-arm64`, so Arm runners keep a separate cache.
+- **Skip the setup.** To skip the `before_script` and the cache, run the job in the official image, which has the libraries and browsers installed. See [Docker and headless](/docs/ci/docker-and-headless).
+
+## What's next
+
+- [Reporters and artifacts](/docs/ci/reporters-and-artifacts): every reporter, where each one writes, and the exit codes.
+- [Docker and headless](/docs/ci/docker-and-headless): the official image and headless runs.
+- [Keep secrets out of logs, reports, and captures](/docs/ci/secrets): masking for the variables your tests use.
