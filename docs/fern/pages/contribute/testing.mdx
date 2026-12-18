@@ -463,18 +463,18 @@ Account for common issues:
 
 ## CI/CD integration
 
-Tests run automatically in GitHub Actions:
+The **Test docs** workflow runs the docs tests in GitHub Actions on Linux and Windows.
 
 ### When tests run
 
-- On every pull request
-- On commits to main branch
-- Can be run manually from Actions tab
+- **On pull requests that change the docs pages**, the workflow runs only the tests your change affects. A change affects a test when it edits the test's page, spec file, or a file the test reads. It also affects a test when it edits source code that the page cites. A test on a page that cites no source code runs on every such pull request. A pull request that changes only source code doesn't start the workflow, so the nightly run tests it. For the full list, see [Run only the tests a pull request affects](/docs/ci/github-action#run-only-the-tests-a-pull-request-affects).
+- **Every night at 07:23 UTC**, the workflow runs every test. This run catches breaks that a pull request run skips.
+- **On a manual run**, the workflow runs every test. A maintainer starts it from the **Actions** tab.
 
 ### Viewing CI test results
 
 1. Go to your pull request
-2. Check the "Tests" status check
+2. Check the **Test docs** and **Test docs (Windows)** status checks
 3. Click "Details" to see full output
 4. Failed tests show specific error messages
 
@@ -489,6 +489,20 @@ If tests fail in CI but pass locally:
    docker run --rm -v $(pwd):/app -w /app node:24 npm run doc-detective
    ```
 4. **Ask for help**: Comment on the PR with the error details
+
+### Add citations to new tests
+
+A citation links a page to the source code it describes, so a change to that code runs the page's tests. Some tests run a command or reach a local URL. When your pull request adds one to a page that cites no source code, the **Require citations for new tests** step fails. The log names each page. To learn which tests count, see [Find tests without citations](/docs/ci/citations#find-tests-without-citations).
+
+To fix it, cite the code that the new test exercises, such as the function that runs an action. From the repository root, run manni, the citation tool. Pass the page and the line number of the sentence the test checks, then the source file and the lines that implement it:
+
+```bash
+npx @hawkeyexl/manni cite add docs/fern/pages/docs/actions/checkFile.mdx:6 src/core/tests/checkFile.ts:20-160
+```
+
+For a page under `docs/fern/pages/docs/`, manni writes the citation to a `.citations.yaml` file beside the page, such as `checkFile.citations.yaml`. Commit what manni writes with your change. For a standalone spec file, see [Cite code from a spec file](/docs/ci/citations#cite-code-from-a-spec-file). For what to cite, see [Choose what to cite](/docs/ci/citations#choose-what-to-cite).
+
+When you edit a page that already had tests without citations and add no test, the step passes with a warning. You don't need to add citations for a typo fix.
 
 ## When to skip tests
 
