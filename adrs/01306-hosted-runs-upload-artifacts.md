@@ -17,7 +17,7 @@ the run folder, any reporter output, and the screenshots and videos the run capt
 the same results and artifacts from a hosted run.
 
 ADR 01196 also forced `autoScreenshot` and `autoRecord` to `false` over the project's own config. The maintainers then
-decided (Online decision D1) that automatic capture stays off by default in hosted runs, but a project whose config sets
+decided (Online decision D1) that automatic capture stays off by default in hosted runs. A project whose config sets
 either key keeps its value.
 
 What does a hosted run upload, how much, and what does it report to Online?
@@ -44,6 +44,11 @@ Chosen option: **A**.
 
 `buildEffectiveConfig` changes two things. Everything else in ADR 00163, 01146, and 01196 stands.
 
+The project config is Online's project config when it sets the key. Otherwise, for a GitHub source, it's the
+repository's committed config. That's the first of `.doc-detective.json`, `.yaml`, and `.yml` in the run's working
+directory, where the CLI finds it. The runner's config overlays the repository's, and arrays replace (ADR 01165). So the
+runner starts `reporters` from the repository's list, or a repository's `["html", "junit"]` would be lost.
+
 | Key | Before | After |
 |---|---|---|
 | `reporters` | The project's value, or the CLI default | The project's value, or the CLI default (`["terminal", "runFolder"]`), plus `json` and `runFolder` when missing. Order is kept, new entries go last. |
@@ -63,7 +68,8 @@ For example, a project config of `{ "reporters": ["html"], "autoRecord": true }`
 ### Output folder
 
 Before the CLI starts, the runner empties `<workspace>/output`, so a repository that commits an `output/` folder can't
-upload stale files as this run's artifacts.
+upload stale files as this run's artifacts. When the run's working directory (`path_prefix`) is inside `output/`, the
+runner leaves the folder alone rather than delete the specs.
 
 ### Upload
 
@@ -77,9 +83,9 @@ symbolic links. It picks each file's kind by extension:
 | `.mp4`, `.webm`, `.mov`, `.mkv` | `video` |
 | Anything else | not uploaded |
 
-That covers `testResults.json`, the run folder's `testResults.json`, the HTML, JUnit, Markdown, and Cucumber reports, the
-run folder's `screenshots/` and `recordings/`, and the files authored `screenshot` and `record` steps write there when
-they set no `path`. A step whose `path` points elsewhere in the repository writes outside the output folder, so its file
+That covers `testResults.json`, the run folder's `testResults.json`, and the HTML, JUnit, Markdown, and Cucumber reports.
+It also covers the run folder's `screenshots/` and `recordings/`, and the files authored `screenshot` and `record` steps
+write there when they set no `path`. A step whose `path` points elsewhere in the repository writes outside the output folder, so its file
 isn't uploaded.
 
 The runner orders the files by kind (`report`, then `screenshot`, then `video`), then by path, and applies the limits in
@@ -104,8 +110,10 @@ still valid.
 
 The uploads stop early in two cases, and the finalize still goes out:
 
-- **Timeout.** No upload starts, and none runs, past the run's timeout minus 15 seconds, which are kept for the log flush
-  and the finalize. Without this, the self-kill timer could fire mid-upload and the run would never finalize.
+- **Timeout.** No upload starts, and none runs, past the run's timeout minus 15 seconds. Each request's time limit is
+  measured when it starts, so a slow sign can't push its PUT past that point. Without this, the self-kill timer could
+  fire mid-upload and the run would never finalize. The log flush stops waiting 10 seconds before the self-kill, so a
+  hung `/logs` request still leaves the finalize its time.
 - **Cancel.** A `SIGTERM` during the uploads stops them, and the finalize reports `canceled` with reason `sigterm`.
 
 ### Finalize body
@@ -179,9 +187,12 @@ None of these change the run's status or exit code. No message includes the run 
   `relative_path`;
 - that a failed sign or PUT, or a sign response without a URL, logs and moves on;
 - that a passed deadline and a cancel each stop the uploads with their message;
-- the `reporters` merge, with and without a project value;
+- that a slow sign can't push a PUT past the deadline;
+- that the log flush stops waiting for a hung `/logs` request;
+- the `reporters` merge, with and without a project value, and from the repository's committed config;
+- reading the repository's `.doc-detective.json`, `.yaml`, or `.yml`;
 - `autoScreenshot` and `autoRecord`: unset gives `false`, a project `true` or `false` is kept;
-- that provisioning empties a committed `output/` folder.
+- that provisioning empties a committed `output/` folder, unless the run's working directory is inside it.
 
 ## Pros and Cons of the Options
 

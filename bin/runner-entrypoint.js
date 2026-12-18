@@ -33,7 +33,7 @@
 
 import { spawn } from 'node:child_process';
 import { openAsBlob, realpathSync } from 'node:fs';
-import { mkdir, readdir, rm, stat, writeFile } from 'node:fs/promises';
+import { mkdir, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import process from 'node:process';
 import { pathToFileURL } from 'node:url';
@@ -95,6 +95,8 @@ const ARTIFACT_LIMITS = {
 const ARTIFACT_PUT_TIMEOUT_MS = 300_000;
 /** Time kept back from the run's timeout for the log flush and finalize. */
 const ARTIFACT_FINALIZE_RESERVE_MS = 15_000;
+/** The part of that reserve the log flush can't use: it's the finalize's. */
+const FINALIZE_SEND_RESERVE_MS = 10_000;
 const ARTIFACT_KIND_ORDER = ['report', 'screenshot', 'video'];
 /** Extension → [kind, mime]. Anything else isn't uploaded. */
 const ARTIFACT_TYPES = {
@@ -357,7 +359,7 @@ function makeLogShipper(apiBase, runId, token) {
 		return p;
 	}
 
-	async function flushNow() {
+	async function flushNow(maxMs = Infinity) {
 		if (timer) {
 			clearTimeout(timer);
 			timer = null;
@@ -371,7 +373,12 @@ function makeLogShipper(apiBase, runId, token) {
 		// can escape — but allSettled is the principled choice if that
 		// ever changes.
 		if (pending.size > 0) {
-			await Promise.allSettled(Array.from(pending));
+			const settled = Promise.allSettled(Array.from(pending));
+			if (!Number.isFinite(maxMs)) return void (await settled);
+			// A hung /logs POST mustn't hold up the finalize behind it.
+			let t;
+			await Promise.race([settled, new Promise((r) => (t = setTimeout(r, Math.max(0, maxMs))))]);
+			clearTimeout(t);
 		}
 	}
 
@@ -429,7 +436,7 @@ function makeLogShipper(apiBase, runId, token) {
  *   * `autoScreenshot`, `autoRecord` → false unless the project config sets
  *     them (ADR 01306; spec and test values still win)
  */
-function buildEffectiveConfig(configSnapshot, source, workspaceDir = WORKSPACE_DIR) {
+function buildEffectiveConfig(configSnapshot, source, workspaceDir = WORKSPACE_DIR, repoConfig = {}) {
 	const effective = { ...(configSnapshot ?? {}) };
 	// posix.join: these paths land inside DOC_DETECTIVE_CONFIG and are
 	// interpreted by the doc-detective CLI inside the Linux container.
@@ -453,14 +460,17 @@ function buildEffectiveConfig(configSnapshot, source, workspaceDir = WORKSPACE_D
 	effective.exitOnFail = true;
 	// The CLI default, kept in step with config_v3's `reporters` default, so
 	// an unset list keeps terminal output in the run log.
-	const reporters = Array.isArray(effective.reporters) ? [...effective.reporters] : ['terminal', 'runFolder'];
+	// This config overlays the repository's committed one and arrays replace
+	// (ADR 01165), so start from the repository's list when Online sets none.
+	const base = [effective.reporters, repoConfig.reporters].find(Array.isArray);
+	const reporters = base ? [...base] : ['terminal', 'runFolder'];
 	for (const r of ['json', 'runFolder']) if (!reporters.includes(r)) reporters.push(r);
 	effective.reporters = reporters;
 	// Hosted runs don't capture customer pages unless the project asks
 	// (ADR 01306). Core resolves `test ?? spec ?? config`, so specs and tests
 	// still win.
 	for (const key of ['autoScreenshot', 'autoRecord']) {
-		if (typeof effective[key] !== 'boolean') effective[key] = false;
+		if (typeof effective[key] !== 'boolean') effective[key] = repoConfig[key] === true;
 	}
 	return effective;
 }
@@ -573,13 +583,16 @@ async function uploadArtifacts(apiBase, runId, token, files, log, { deadline = I
 			log(`Skipped: ${left} artifacts because the run was canceled.`);
 			break;
 		}
-		const remainingMs = deadline - Date.now();
-		if (remainingMs <= 0) {
+		const outOfTime = () => {
+			if (deadline - Date.now() > 0) return false;
 			log(`Skipped: ${left} artifacts because the run's timeout left no time to upload them.`);
-			break;
-		}
+			return true;
+		};
+		if (outOfTime()) break;
+		// Each request's budget is measured when it starts, so a slow sign
+		// can't push the PUT past the deadline.
 		const signalFor = (/** @type {number} */ ms) => {
-			const t = AbortSignal.timeout(Math.max(1, Math.min(ms, remainingMs)));
+			const t = AbortSignal.timeout(Math.max(1, Math.min(ms, deadline - Date.now())));
 			return signal ? AbortSignal.any([t, signal]) : t;
 		};
 		const failed = (why) => log(`Couldn't upload artifact \`${f.absPath}\`: ${why}.`);
@@ -602,6 +615,7 @@ async function uploadArtifacts(apiBase, runId, token, files, log, { deadline = I
 				failed("Online's sign response had no upload URL");
 				continue;
 			}
+			if (outOfTime()) break;
 			const putRes = await fetch(signed.upload_url, {
 				method: 'PUT',
 				headers: { 'content-type': f.mime, 'x-upsert': 'false' },
@@ -632,11 +646,40 @@ async function uploadArtifacts(apiBase, runId, token, files, log, { deadline = I
 }
 
 /**
+ * The repository's committed config, found the way the CLI finds it: the
+ * first of `.doc-detective.json`, `.yaml`, and `.yml` in `dir`. A file
+ * that doesn't parse gives `{}`; the CLI reports it when the run starts.
+ */
+async function readRepoConfig(dir) {
+	for (const name of ['.doc-detective.json', '.doc-detective.yaml', '.doc-detective.yml']) {
+		let text;
+		try {
+			text = await readFile(path.join(dir, name), 'utf8');
+		} catch {
+			continue;
+		}
+		try {
+			const parsed = name.endsWith('.json') ? JSON.parse(text) : (await import('yaml')).parse(text);
+			return parsed && typeof parsed === 'object' ? parsed : {};
+		} catch {
+			return {};
+		}
+	}
+	return {};
+}
+
+/**
  * Empty `<workspaceDir>/output` and leave it in place, so files a
  * repository committed there aren't uploaded as this run's artifacts.
+ * Left alone when the run's working directory `cwd` is inside it.
  */
-async function resetOutputDir(workspaceDir) {
+async function resetOutputDir(workspaceDir, cwd = workspaceDir) {
 	const outputDir = path.join(workspaceDir, OUTPUT_SUBDIR);
+	const rel = path.relative(outputDir, cwd);
+	if (rel === '' || !(rel.startsWith('..') || path.isAbsolute(rel))) {
+		await mkdir(outputDir, { recursive: true });
+		return;
+	}
 	await rm(outputDir, { recursive: true, force: true });
 	await mkdir(outputDir, { recursive: true });
 }
@@ -720,7 +763,7 @@ async function provisionWorkspace(source, workspaceDir = WORKSPACE_DIR) {
 		if (code !== 0) {
 			throw new Error(`git clone failed (exit ${code}) for ${source.repo}@${source.ref}`);
 		}
-		await resetOutputDir(workspaceDir);
+		await resetOutputDir(workspaceDir, cwd);
 		return cwd;
 	}
 
@@ -789,9 +832,8 @@ async function main() {
 	// immediately and self-kills the runner before /spec lands.
 	const rawTimeout = Number(process.env.DD_TIMEOUT_SECONDS);
 	const timeoutSeconds = Number.isFinite(rawTimeout) && rawTimeout > 0 ? rawTimeout : 1800;
-	const startedAt = Date.now();
-	// The armed self-kill's length; the upload deadline is measured from it.
-	let effectiveTimeoutSeconds = timeoutSeconds;
+	// When the armed self-kill fires; the upload deadline and flush are measured from it.
+	let killAt = Date.now() + timeoutSeconds * 1000;
 
 	// Belt-and-suspenders self-kill. Authoritative timeout is the
 	// platform watchdog; this just guarantees a runner that has lost
@@ -874,7 +916,6 @@ async function main() {
 	const workspaceDir = process.env.DD_WORKSPACE_DIR || WORKSPACE_DIR;
 
 	const source = spec.source_snapshot ?? { type: 'inline', specs: [] };
-	const config = buildEffectiveConfig(spec.config_snapshot, source, workspaceDir);
 	const secrets = spec.secrets ?? {};
 
 	// The spec is the source of truth for everything else (config,
@@ -891,7 +932,7 @@ async function main() {
 			process.exit(124);
 		}, specTimeout * 1000);
 		respec.unref();
-		effectiveTimeoutSeconds = specTimeout;
+		killAt = Date.now() + specTimeout * 1000;
 		// Repoint the tracked reference so the finally below clears the
 		// timer that's actually armed, not the original (already-cleared) one.
 		activeSelfKill = respec;
@@ -913,6 +954,9 @@ async function main() {
 		});
 		return 1;
 	}
+
+	const repoConfig = source.type === 'github' ? await readRepoConfig(cwd) : {};
+	const config = buildEffectiveConfig(spec.config_snapshot, source, workspaceDir, repoConfig);
 
 	// Step 2: spawn doc-detective.
 	const safeSecrets = filterSecrets(secrets, (key) =>
@@ -976,7 +1020,7 @@ async function main() {
 			messages.forEach(log);
 			if (files.length > 0) {
 				const artifacts = await uploadArtifacts(apiBase, runId, token, files, log, {
-					deadline: startedAt + effectiveTimeoutSeconds * 1000 - ARTIFACT_FINALIZE_RESERVE_MS,
+					deadline: killAt - ARTIFACT_FINALIZE_RESERVE_MS,
 					signal: cancel.signal
 				});
 				if (artifacts.length > 0) body.artifacts = artifacts;
@@ -993,7 +1037,8 @@ async function main() {
 
 	// Drain any buffered logs before finalizing — the finalize handler
 	// deletes the run_token, so a late /logs POST after finalize 401s.
-	await shipper.flush();
+	// Bounded, so a hung /logs POST leaves the finalize its time.
+	await shipper.flush(killAt - FINALIZE_SEND_RESERVE_MS - Date.now());
 
 	await postFinalize(apiBase, runId, token, body);
 	return exitCode;
@@ -1052,6 +1097,7 @@ export {
 	makeLogShipper,
 	postFinalize,
 	provisionWorkspace,
+	readRepoConfig,
 	readRequiredEnv,
 	resetOutputDir,
 	resolvePathPrefix,

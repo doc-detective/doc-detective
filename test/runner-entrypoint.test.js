@@ -17,6 +17,7 @@ import {
   makeLogShipper,
   postFinalize,
   provisionWorkspace,
+  readRepoConfig,
   readRequiredEnv,
   resetOutputDir,
   resolvePathPrefix,
@@ -300,6 +301,44 @@ describe("runner-entrypoint: buildEffectiveConfig", () => {
     );
     assert.deepEqual(cfg.reporters, ["html", "junit", "json", "runFolder"]);
   });
+
+  it("starts from the repository's committed config when Online's sets none", () => {
+    const repo = { reporters: ["html", "junit"], autoRecord: true };
+    const cfg = buildEffectiveConfig({}, { type: "github", repo: "x/y", ref: "main" }, undefined, repo);
+    assert.deepEqual(cfg.reporters, ["html", "junit", "json", "runFolder"]);
+    assert.equal(cfg.autoRecord, true);
+    assert.equal(cfg.autoScreenshot, false);
+    // Online's project config wins over the repository's.
+    const both = buildEffectiveConfig(
+      { reporters: ["markdown"], autoRecord: false },
+      { type: "github", repo: "x/y", ref: "main" },
+      undefined,
+      repo
+    );
+    assert.deepEqual(both.reporters, ["markdown", "json", "runFolder"]);
+    assert.equal(both.autoRecord, false);
+  });
+});
+
+describe("runner-entrypoint: readRepoConfig", () => {
+  let dir;
+  beforeEach(async () => { dir = await mkdtemp(path.join(os.tmpdir(), "dd-repocfg-")); });
+  afterEach(async () => { await rm(dir, { recursive: true, force: true }); });
+
+  it("reads the first of .doc-detective.json, .yaml, and .yml, like the CLI", async () => {
+    const { writeFile } = await import("node:fs/promises");
+    assert.deepEqual(await readRepoConfig(dir), {});
+    await writeFile(path.join(dir, ".doc-detective.yml"), "reporters:\n  - junit\n");
+    assert.deepEqual(await readRepoConfig(dir), { reporters: ["junit"] });
+    await writeFile(path.join(dir, ".doc-detective.json"), '{"reporters":["html"]}');
+    assert.deepEqual(await readRepoConfig(dir), { reporters: ["html"] });
+  });
+
+  it("returns an empty config for a file it can't parse, and leaves the error to the CLI", async () => {
+    const { writeFile } = await import("node:fs/promises");
+    await writeFile(path.join(dir, ".doc-detective.json"), "{nope");
+    assert.deepEqual(await readRepoConfig(dir), {});
+  });
 });
 
 describe("runner-entrypoint: finalizeBodyFor", () => {
@@ -531,6 +570,21 @@ describe("runner-entrypoint: makeLogShipper", () => {
       assert.equal(parsed.lines[1].stream, "stderr");
       assert.equal(parsed.lines[1].payload, "world");
     } finally {
+      await closeServer(api.server);
+    }
+  });
+
+  it("stops waiting for a hung /logs POST after the given time, so finalize still goes out", async () => {
+    const held = [];
+    const api = await makeApiServer((req, res) => held.push(res));
+    try {
+      const shipper = makeLogShipper(api.base, "run-X", "tok-Y");
+      shipper.add("stdout", "hello");
+      const t0 = Date.now();
+      await shipper.flush(100);
+      assert.ok(Date.now() - t0 < 1000, "flush waited for the hung POST");
+    } finally {
+      held.forEach((r) => r.end());
       await closeServer(api.server);
     }
   });
@@ -1321,6 +1375,20 @@ describe("runner-entrypoint: resetOutputDir", () => {
       await rm(ws, { recursive: true, force: true });
     }
   });
+
+  it("leaves the folder alone when the run's working directory is inside it", async () => {
+    const ws = await mkdtemp(path.join(os.tmpdir(), "dd-reset-"));
+    try {
+      const { mkdir, writeFile } = await import("node:fs/promises");
+      await mkdir(path.join(ws, "output", "docs"), { recursive: true });
+      await writeFile(path.join(ws, "output", "docs", "spec.json"), "{}");
+      await resetOutputDir(ws, path.join(ws, "output", "docs"));
+      await resetOutputDir(ws, path.join(ws, "output"));
+      assert.deepEqual(await readdir(path.join(ws, "output", "docs")), ["spec.json"]);
+    } finally {
+      await rm(ws, { recursive: true, force: true });
+    }
+  });
 });
 
 describe("runner-entrypoint: uploadArtifacts", () => {
@@ -1346,8 +1414,11 @@ describe("runner-entrypoint: uploadArtifacts", () => {
 
   // Sign answers with an upload URL on the same loopback server; `failSign`
   // and `failPut` name files whose sign or PUT should fail.
-  async function startApi({ failSign = [], failPut = [], noUrl = [] } = {}) {
-    api = await makeApiServer((req, res, body) => {
+  async function startApi({ failSign = [], failPut = [], noUrl = [], signDelayMs = 0, putDelayMs = 0 } = {}) {
+    api = await makeApiServer(async (req, res, body) => {
+      const delay = req.method === "PUT" ? putDelayMs : signDelayMs;
+      if (delay) await new Promise((r) => setTimeout(r, delay));
+      if (res.destroyed) return;
       if (req.method === "POST" && req.url.endsWith("/artifacts/sign")) {
         const b = JSON.parse(body);
         calls.push({ type: "sign", auth: req.headers.authorization, body: b });
@@ -1464,6 +1535,16 @@ describe("runner-entrypoint: uploadArtifacts", () => {
       "Skipped: 2 artifacts because the run's timeout left no time to upload them.",
       "runner: uploaded 0 artifacts (0 B).",
     ]);
+  });
+
+  it("measures each request's budget when it starts, so a slow sign can't push the PUT past the deadline", async () => {
+    await startApi({ signDelayMs: 300, putDelayMs: 300 });
+    const files = [await file("a.json", "{}", "report", "application/json")];
+    const logs = [];
+    const deadline = Date.now() + 500;
+    const entries = await uploadArtifacts(api.base, "run-1", "tok-1", files, (m) => logs.push(m), { deadline });
+    assert.deepEqual(entries, []);
+    assert.ok(Date.now() < deadline + 150, "the PUT ran past the deadline");
   });
 
   it("stops when the run is canceled", async () => {
