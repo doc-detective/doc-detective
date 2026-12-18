@@ -21,7 +21,7 @@ doc-tests:
   variables:
     NODE_MAJOR: "24"
     DOC_DETECTIVE_VERSION: "5.20.0"
-    # The runner's OS and CPU. Use linux-arm64 on Arm runners.
+    # The runner's OS and CPU. See "Run on Arm runners" below.
     CACHE_PLATFORM: "linux-x64"
     # GitLab caches only paths inside the project folder.
     DOC_DETECTIVE_CACHE_DIR: "$CI_PROJECT_DIR/.doc-detective-cache"
@@ -65,7 +65,7 @@ Doc Detective exits `1` when a test fails, so the `script` line fails the job an
 
 The `junit` reporter writes `junit.xml`, and `artifacts:reports:junit` hands it to GitLab. The merge request's test summary widget then lists each doc test, and shows which ones failed. `when: always` uploads the report even when the job fails, which is when you need it.
 
-The job also uploads the `.doc-detective/` run folder. It holds the screenshots and recordings that the JUnit report links to for each failure. See [Read the JUnit report](/docs/ci/reporters-and-artifacts#read-the-junit-report).
+The job also uploads the `.doc-detective/` run folder. It holds the screenshots that the JUnit report links to for each failure, and recordings when recording is on. In CI, [`autoRecord`](/docs/test-docs/automatic-recording#record-in-ci) is off unless you set it to `true`. See [Read the JUnit report](/docs/ci/reporters-and-artifacts#read-the-junit-report).
 
 ### Cache the runtime and browsers
 
@@ -83,8 +83,29 @@ Doc Detective checks cached browsers about once a day and replaces outdated ones
 
 - **Pick a version.** Set `DOC_DETECTIVE_VERSION` to the release you want. A pinned version keeps the cache key stable. Doc Detective doesn't update itself in CI, because GitLab sets the `CI` variable.
 - **Test other files.** Change `--input` to your docs folder or to a list of files. See the [CLI reference](/reference/reference/cli).
-- **Run on Arm runners.** Set `CACHE_PLATFORM` to `linux-arm64`, so Arm runners keep a separate cache.
-- **Skip the setup.** To skip the `before_script` and the cache, run the job in the official image, which has the libraries and browsers installed. See [Docker and headless](/docs/ci/docker-and-headless).
+- **Run on Arm runners.** Set `CACHE_PLATFORM` to `linux-arm64`, so Arm runners keep a separate cache. Chrome has no Linux Arm build, so run your tests in Firefox contexts there. See the Arm note in [Docker and headless](/docs/ci/docker-and-headless#step-3-warm-runtime-assets).
+
+## Use the official image instead
+
+The official image, `docdetective/docdetective:linux`, has the browser libraries and browsers installed, so the job needs no `before_script` and no cache. Its entrypoint is the Doc Detective CLI, so override the entrypoint for GitLab to run the job's script:
+
+```yaml title=".gitlab-ci.yml"
+doc-tests:
+  image:
+    name: docdetective/docdetective:linux
+    entrypoint: [""]
+  script:
+    - npx doc-detective --input ./docs --reporters terminal,junit
+  artifacts:
+    when: always
+    paths:
+      - junit.xml
+      - .doc-detective/
+    reports:
+      junit: junit.xml
+```
+
+Leave out `DOC_DETECTIVE_CACHE_DIR`. The image keeps its browsers in its own cache folder. Setting the variable points Doc Detective at an empty folder instead, so it downloads them again on every run. The image tag sets the Doc Detective version, so you don't pass one. See [Docker and headless](/docs/ci/docker-and-headless).
 
 ## What's next
 
