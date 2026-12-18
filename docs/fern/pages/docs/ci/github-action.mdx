@@ -31,7 +31,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 24
+          node-version: 26
       - uses: doc-detective/github-action@v2
 ```
 
@@ -111,7 +111,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 24
+          node-version: 26
       - uses: doc-detective/github-action@v2
         with:
           create_pr_on_change: true
@@ -163,7 +163,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 24
+          node-version: 26
       - uses: doc-detective/github-action@v2
         with:
           create_issue_on_fail: true
@@ -244,7 +244,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 24
+          node-version: 26
       - uses: doc-detective/github-action@v2
 ```
 
@@ -394,7 +394,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 24
+          node-version: 26
       - uses: doc-detective/github-action@v2
         with:
           input: docs
@@ -414,7 +414,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 24
+          node-version: 26
       - uses: doc-detective/github-action@v2
         with:
           input: docs
@@ -445,7 +445,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 24
+          node-version: 26
       - run: npx doc-detective@latest --shard ${{ matrix.shard }}/4 --output results/shard-${{ matrix.shard }}.json
       - uses: actions/upload-artifact@v4
         if: always()
@@ -468,7 +468,7 @@ Every shard job can pass while a shard is missing, for example when a job crashe
     steps:
       - uses: actions/setup-node@v4
         with:
-          node-version: 24
+          node-version: 26
       - uses: actions/download-artifact@v4
         with:
           pattern: doc-detective-shard-*
@@ -508,7 +508,7 @@ jobs:
           fetch-depth: 0  # --changed needs the base branch to compare against.
       - uses: actions/setup-node@v4
         with:
-          node-version: 24
+          node-version: 26
       - run: npx doc-detective@latest --changed
 ```
 
@@ -577,7 +577,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 24
+          node-version: 26
       - run: sudo apt-get install -y xvfb
       - uses: doc-detective/github-action@v2
 ```
@@ -594,7 +594,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 24
+          node-version: 26
       - uses: doc-detective/github-action@v2
 ```
 
@@ -612,7 +612,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 24
+          node-version: 26
       - uses: doc-detective/github-action@v2
 ```
 
@@ -632,7 +632,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 24
+          node-version: 26
       - uses: doc-detective/github-action@v2
 ```
 
@@ -670,7 +670,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 24
+          node-version: 26
       - uses: actions/cache@v4
         with:
           path: ${{ env.DOC_DETECTIVE_CACHE_DIR }}  # Keeps the cache path in sync with DOC_DETECTIVE_CACHE_DIR
@@ -698,7 +698,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 24
+          node-version: 26
       - uses: actions/cache@v4
         with:
           path: ${{ env.DOC_DETECTIVE_CACHE_DIR }}
@@ -762,7 +762,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 24
+          node-version: 26
       - uses: actions/cache@v4
         with:
           path: .doc-detective-cache
@@ -811,7 +811,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 24
+          node-version: 26
       - uses: actions/cache@v4
         with:
           path: .doc-detective-cache
