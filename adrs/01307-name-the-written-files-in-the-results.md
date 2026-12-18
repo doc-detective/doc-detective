@@ -59,19 +59,25 @@ The keys follow DR9's announcement names. No files, no `files` key.
 
 ### When it's filled in
 
-`outputResults` runs the file reporters, collects the path each one returns (`writeReport` returns `null` on a
-failed write), and sets `files` on the results. It then runs the stdout reporters, `--json` and `--plain`, and
-`publishResults` writes the `--output` file. So `files` appears in the `--output` file and in `--json` stdout.
-`output` is named before its write, because the write comes next and a failure there already ends the run.
+`outputResults` runs the file reporters and collects the path each one returns. `writeReport` returns `null` on a
+failed write. The `runFolder` reporter records each of its three writes on its own, so a failed JSON write doesn't
+hide the HTML and Markdown beside it.
+
+`outputResults` then writes the `--output` file, with `output` named in it, and sets `files` on the results. If that
+write fails, `output` comes out of `files`. Then it runs the stdout reporters, `--json` and `--plain`. So `files`
+appears in the `--output` file and in `--json` stdout, and names only files that exist.
+
+When `--output` names a reporter's file, such as `junit.xml`, the results JSON replaces it, so `files` names only
+`output` for that path.
+
+`files` is masked like the rest of the results (ADR 01178). A secret in a path never reaches stdout or the `--output`
+file.
 
 The run folder's `testResults.json` and the `json` reporter's file are written before `files` exists, so they don't
 carry it. Only the `--output` file and `--json` stdout do.
 
-A file reporter that rejects doesn't stop `--json` or `--plain`. The file reporters settle, and the stdout reporters
-run. Then the first rejection is rethrown, so the run still fails.
-
-`runReport` and `runSummary` are named when their files exist beside a written `runResults`. The run folder is new
-for each run, so an existing file is one this run wrote.
+A file reporter that rejects, or an `--output` write that fails, doesn't stop `--json` or `--plain`. The stdout
+reporters run first. Then the error is rethrown, so the run still fails.
 
 ### Merge
 
@@ -100,6 +106,10 @@ file still validates (ADR 01186).
   - `-r json,html,junit,markdown,cucumber -o` names each standalone report, and no `json`, which `--output` replaces.
   - `--json -l silent` prints `files` on stdout.
   - A merge names the merged run folder's files, not a shard's.
+  - `outputResults` writes `--output` before `--json` prints, and leaves `output` out when that write fails.
+  - A failed run-folder JSON write still names `runReport` and `runSummary`.
+  - `--output` at a reporter's path drops that reporter's key, and a secret in a path is masked.
+  - A failing file reporter still lets `--json` print, then rejects.
 
 ### Documentation impact
 

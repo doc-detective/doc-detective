@@ -21,7 +21,7 @@ import fs from "node:fs";
 import { spawn } from "node:child_process";
 import os from "node:os";
 import { ownVersion, readShimPackageJson } from "./runtime/heavyDeps.js";
-import { registerEnvFile, registerEnvValue } from "./core/masking.js";
+import { maskDeep, registerEnvFile, registerEnvValue } from "./core/masking.js";
 
 export {
   loadProjectEnv,
@@ -820,13 +820,22 @@ const reporters: Record<string, (config: any, outputPath: any, results: any, opt
     // keeps the large inlined CSS/JS off the hot path, matching htmlReporter.
     const htmlFile = path.resolve(runDir, `${reportType}.html`);
     const { buildHtml } = await import("./reporters/htmlReporter.js");
-    writeReport("Run report", htmlFile, () => buildHtml(persistedResults, htmlFile), config);
+    // Each write it completes, for `files` (ADR 01307): a failed JSON write
+    // doesn't hide the HTML and Markdown beside it.
+    const record = (key: string, file: string | null) => {
+      if (!file || !options.runFolderFiles) return;
+      options.runFolderFiles.runDir = runDir;
+      options.runFolderFiles[key] = file;
+    };
+    record("runReport", writeReport("Run report", htmlFile, () => buildHtml(persistedResults, htmlFile), config));
     // The Markdown summary too, which the GitHub Action reads for its job
     // summary (ADR 01180, DR9). Like the HTML, a failure here leaves the JSON.
     const mdFile = path.resolve(runDir, `${reportType}.md`);
     const { buildMarkdown } = await import("./reporters/markdownReporter.js");
-    writeReport("Run summary", mdFile, () => buildMarkdown(persistedResults, mdFile), config);
-    return writeReport("Run results", outputFile, renderJson, config);
+    record("runSummary", writeReport("Run summary", mdFile, () => buildMarkdown(persistedResults, mdFile), config));
+    const written = writeReport("Run results", outputFile, renderJson, config);
+    record("runResults", written);
+    return written;
   },
 
   // Terminal reporter: outputs a summary to the terminal
@@ -1079,9 +1088,10 @@ async function outputResults(config: any = {}, outputPath: any, results: any, op
   const writesJson =
     activeReporters.includes("jsonReporter") ||
     activeReporters.includes("runFolderReporter");
+  const runFolderFiles: Record<string, string> = {};
   const reporterOptions = writesJson
-    ? { ...options, resultsJson: JSON.stringify(results, null, 2) }
-    : options;
+    ? { ...options, resultsJson: JSON.stringify(results, null, 2), runFolderFiles }
+    : { ...options, runFolderFiles };
 
   // File reporters first, so `files` names what they wrote before `--json`
   // prints the results and the caller writes the `--output` file (ADR 01307).
@@ -1106,19 +1116,40 @@ async function outputResults(config: any = {}, outputPath: any, results: any, op
   // output. Its error still rejects, after stdout.
   const settled = await Promise.allSettled(fileReporters.map(async (reporter: any) => runReporter(reporter)));
   const written = settled.map((outcome) => (outcome.status === "fulfilled" ? outcome.value : undefined));
-  if (results && typeof results === "object") {
-    const files = writtenFiles(fileReporters, written);
-    if (typeof config?.output === "string" && config.output.length > 0) files.output = path.resolve(config.output);
-    if (Object.keys(files).length > 0) results.files = files;
+  // The `--output` file is written here, before stdout, so `files` names it
+  // only once it exists. It replaces a reporter's file at the same path.
+  const files = { ...writtenFiles(fileReporters, written), ...runFolderFiles };
+  const output = typeof config?.output === "string" && config.output.length > 0 ? path.resolve(config.output) : "";
+  const publish = () => {
+    if (!results || typeof results !== "object") return;
+    if (Object.keys(files).length > 0) results.files = maskDeep(files);
+    else delete results.files;
+  };
+  if (output) {
+    for (const key of Object.keys(files)) if (files[key] === output) delete files[key];
+    files.output = output;
+  }
+  publish();
+  let outputError: unknown;
+  if (output) {
+    try {
+      writeResultsFile(output, results);
+    } catch (error) {
+      outputError = error;
+      delete files.output;
+      publish();
+    }
   }
   const printed = await Promise.all(activeReporters.filter(isStdout).map(runReporter));
   const failed = settled.find((outcome): outcome is PromiseRejectedResult => outcome.status === "rejected");
   if (failed) throw failed.reason;
+  if (outputError) throw outputError;
   return [...written, ...printed];
 }
 
-// What each built-in file reporter wrote, keyed as `files` names it (ADR 01307).
-// A reporter returns its path, or null when the write failed.
+// What each standalone file reporter wrote, keyed as `files` names it (ADR 01307).
+// A reporter returns its path, or null when the write failed. The run folder
+// reporter records its own files.
 function writtenFiles(reporterNames: any[], written: any[]): Record<string, string> {
   const keys: Record<string, string> = {
     jsonReporter: "json",
@@ -1132,14 +1163,6 @@ function writtenFiles(reporterNames: any[], written: any[]): Record<string, stri
     const file = written[index];
     if (typeof file !== "string") return;
     if (keys[name]) files[keys[name]] = file;
-    if (name !== "runFolderReporter") return;
-    // The run folder's JSON; its HTML and Markdown siblings, when their writes succeeded.
-    files.runDir = path.dirname(file);
-    files.runResults = file;
-    for (const [key, extension] of [["runReport", ".html"], ["runSummary", ".md"]]) {
-      const sibling = file.replace(/\.json$/, extension);
-      if (fs.existsSync(sibling)) files[key] = sibling;
-    }
   });
   return files;
 }

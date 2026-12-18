@@ -980,6 +980,67 @@ describe("CLI contract", function () {
       expect(JSON.parse(lines.join("\n"))).to.deep.equal({ specs: [] });
     });
 
+    // Captures console.log while `outputResults` runs; returns [lines, error].
+    const capture = async (config, results, options) => {
+      const lines = [];
+      const original = console.log;
+      console.log = (line) => lines.push(String(line));
+      try {
+        await outputResults({ logLevel: "silent", ...config }, cwd, results, options);
+        return [lines, undefined];
+      } catch (error) {
+        return [lines, error];
+      } finally {
+        console.log = original;
+      }
+    };
+
+    it("writes --output before --json prints, and names it in both", async function () {
+      const output = path.join(cwd, "r.json");
+      const results = { specs: [] };
+      const [lines, error] = await capture({ reporters: ["jsonStdoutReporter"], output }, results);
+      expect(error).to.equal(undefined);
+      expect(JSON.parse(lines.join("\n")).files).to.deep.equal({ output });
+      expect(JSON.parse(fs.readFileSync(output, "utf8")).files).to.deep.equal({ output });
+    });
+
+    it("leaves out `output` when the --output write fails, still prints --json, then rejects", async function () {
+      fs.writeFileSync(path.join(cwd, "parent"), "a file, not a folder");
+      const [lines, error] = await capture(
+        { reporters: ["jsonStdoutReporter"], output: path.join(cwd, "parent", "r.json") },
+        { specs: [] }
+      );
+      expect(error).to.be.an("error");
+      expect(JSON.parse(lines.join("\n"))).to.deep.equal({ specs: [] });
+    });
+
+    it("names the run folder's summary when its JSON write fails", async function () {
+      const runDir = path.join(cwd, ".doc-detective", "runs", "r1");
+      fs.mkdirSync(path.join(runDir, "testResults.json"), { recursive: true });
+      const results = { runDir, runId: "r1", specs: [] };
+      await capture({ reporters: ["runFolder"] }, results, { command: "runTests" });
+      expect(results.files).to.deep.equal({
+        runDir,
+        runReport: path.join(runDir, "testResults.html"),
+        runSummary: path.join(runDir, "testResults.md"),
+      });
+    });
+
+    it("doesn't name a reporter's file that --output overwrote", async function () {
+      const output = path.join(cwd, "junit.xml");
+      const results = { specs: [] };
+      await capture({ reporters: ["junit"], output, outputDir: cwd }, results);
+      expect(results.files).to.deep.equal({ output });
+    });
+
+    it("masks a secret in the paths `files` names", async function () {
+      const { registerEnvValue } = await import("../dist/core/masking.js");
+      registerEnvValue("FILES_PATH_TOKEN", "files-path-secret-7f3a");
+      const results = { specs: [] };
+      await capture({ reporters: [], output: path.join(cwd, "files-path-secret-7f3a.json") }, results);
+      expect(results.files.output).to.not.include("files-path-secret-7f3a");
+    });
+
     it("names the platform and browser in the fourth --plain column", async function () {
       const counts = { pass: 1, fail: 0, warning: 0, skipped: 0 };
       const lines = [];

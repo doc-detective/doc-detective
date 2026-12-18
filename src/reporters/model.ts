@@ -155,7 +155,7 @@ const WRITE_CAUSES: Record<string, string> = {
 };
 
 // Build a report file, write it, and announce it on stderr, through log() so the
-// log level and masking apply. Reporters run under Promise.all, so this never
+// log level and masking apply. Reporters run under Promise.allSettled, so this never
 // throws, including when the report can't be built: a rejection would skip the
 // CLI's exit-code gate (ADR 01092). A render failure and a write failure log
 // different errors. Returns the path, or null after logging the error. Never

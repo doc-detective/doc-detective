@@ -253,13 +253,14 @@ To find the files from a script, at any log level, read `files` in the results i
 }
 ```
 
-A key is there only when the run wrote its file. `json`, `html`, `junit`, `markdown`, and `cucumber` name the standalone reporters' files, and `output` names the `--output` file. Only the `--output` file and `--json` stdout carry `files`. The run folder's `testResults.json` and the `json` reporter's file come first, so they don't.
+A key is there only when the run wrote its file, so a failed write leaves its key out. When `--output` names a reporter's file, such as `junit.xml`, the results replace it, and only `output` names it. `json`, `html`, `junit`, `markdown`, and `cucumber` name the standalone reporters' files, and `output` names the `--output` file. Only the `--output` file and `--json` stdout carry `files`. The run folder's `testResults.json` and the `json` reporter's file come first, so they don't.
 
 For example, to upload the Markdown summary from any CI system, even when a test fails:
 
 ```bash
+rm -f results.json
 doc-detective --input ./docs --output results.json || status=$?
-summary=$(node -p 'require("./results.json").files?.runSummary ?? ""')
+summary=$(node -p 'require("./results.json").files?.runSummary ?? ""' 2>/dev/null || true)
 # Upload "$summary" here, then keep the run's exit code.
 exit "${status:-0}"
 ```
