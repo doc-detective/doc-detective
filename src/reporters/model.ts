@@ -8,7 +8,7 @@ import { log } from "../core/utils.js";
 const FAILURE_TAGS: Readonly<Record<string, string>> = Object.freeze({ new: "new", existing: "already failing" });
 
 export { verdict } from "../cliOutput.js";
-export { present, nonPassItems, existingFile, mediaPath, environmentLine, writeReport, fixedPaths, comparisonLine, FAILURE_TAGS, WRITE_CAUSES };
+export { present, nonPassItems, existingFile, mediaPath, environmentLine, writeReport, fixedPaths, comparisonLine, FAILURE_TAGS };
 
 const NON_PASS = ["FAIL", "WARNING", "SKIPPED"];
 
@@ -145,7 +145,7 @@ function environmentLine(results: any): string | null {
   return parts.length > 0 ? parts.join(" · ") : null;
 }
 
-const WRITE_CAUSES: Record<string, string> = {
+export const WRITE_CAUSES: Record<string, string> = {
   EACCES: "permission denied",
   EPERM: "permission denied",
   ENOSPC: "the disk is full",
