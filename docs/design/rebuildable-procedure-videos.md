@@ -86,10 +86,10 @@ breaking change. The values mirror what
 
 Each step inside the span contributes at most one line. In order of precedence:
 
-1. For a step detected from prose, the sentence around `step.location`, with markup stripped. The prose wins, so the
-   video says what the page says.
-2. Otherwise, the step's `description`, when set. That covers standalone `*.spec.json` files and steps written in
-   inline test markup.
+1. The step's `description`, when set explicitly. An author who writes a line on the step gets that line. This covers
+   standalone `*.spec.json` files and steps written in inline test markup.
+2. Otherwise, for a step detected from prose, the sentence around `step.location`, with markup stripped. This is the
+   default: most steps get their caption from the page with nothing written for the video.
 3. Otherwise, no line. The step runs silently, at full speed.
 
 Consecutive steps with the same line, such as two steps detected from one sentence, share one cue. The line plays once,
@@ -120,8 +120,8 @@ That's about 20 lines of code. One pitfall showed up straight away: splitting on
 off inside the URL. Splitting only where `.`, `!`, or `?` is followed by whitespace or the end of the block fixed it.
 
 Detection makes steps the docs imply but don't say aloud, such as `checkLink` and `find`. They take the caption of the
-sentence they came from, so they never add a line of their own. Because the prose wins, authors who want different
-wording change the sentence itself. Nothing else is required.
+sentence they came from, so they never add a line of their own. Authors who want different wording for the video set
+`description` on the step, which overrides the detected sentence. Nothing is required.
 
 ### What happens during a run
 
@@ -175,12 +175,12 @@ nothing in the chain is GPL.
 | Languages | English, French, German, Italian, Portuguese, Spanish, Dutch |
 | License | Code MIT. Weights [CC-BY-4.0](https://huggingface.co/kyutai/pocket-tts), so the videos' credits need attribution. The official weights download on Hugging Face asks users to accept terms first |
 | Runtime | `sherpa-onnx-node` 2.0.4 plus its Windows x64 addon: 24 MB, Apache-2.0. `sherpa-onnx` has a Pocket backend built in |
-| Voice | Cloned from a short reference recording. Doc Detective needs a recording it has the rights to ship. Kyutai publishes [voices with per-voice licenses](https://huggingface.co/kyutai/tts-voices) |
+| Voice | Cloned from a short reference recording. See [The default voice and its license](#the-default-voice-and-its-license) |
 
 ### English (measured)
 
 On `sherpa-onnx` 2.0.4, using the int8 [`sherpa-onnx-pocket-tts-int8-2026-01-26`](https://github.com/k2-fsa/sherpa-onnx/releases/tag/tts-models)
-bundle and one of its sample voices:
+bundle and its `bria.wav` sample voice, which isn't licensed to ship (see below):
 
 | | Result |
 |---|---|
@@ -191,6 +191,50 @@ bundle and one of its sample voices:
 
 Each clip was transcribed once with an off-the-shelf speech-to-text model, as a rough way to score how intelligible it
 was.
+
+### The default voice and its license
+
+Pocket TTS has no built-in voice when run on `sherpa-onnx`: every call passes a reference recording, and the model
+copies that voice. So Doc Detective, or the inference library, ships one recording as the default. Two sets of terms
+apply to it.
+
+**The model's terms.** The weights are CC-BY-4.0, which allows commercial use and redistribution with attribution.
+Kyutai's [model card](https://huggingface.co/kyutai/pocket-tts) adds a prohibited-use clause, which the official
+download asks users to accept. It bans, among other things, "voice impersonation or cloning without explicit and
+lawful consent" and presenting generated audio as genuine recordings of real people. A default voice therefore needs
+the speaker's consent to be cloned, not only a permissive license on the recording.
+
+**The recording's license.** Kyutai publishes its voices in [`kyutai/tts-voices`](https://huggingface.co/kyutai/tts-voices),
+licensed per source. Pocket's own catalog of English voices draws from these:
+
+| Source | License | Consent to be cloned | Pocket voices | Usable as the default |
+|---|---|---|---|---|
+| `voice-donations/` | CC0 | Yes: volunteers donated their voices for TTS through Kyutai's Unmute project | `javert`, `marius` | **Yes** |
+| `alba-mackenna/` | CC-BY-4.0 | Yes: a voice actor's recordings, released for this use | `alba`, Pocket's own default | Yes, with attribution |
+| `voice-zero/` | CC0 | Not explicit: readings from LibriVox, a public-domain audiobook project | `bill_boerst`, `caro_davy`, `peter_yearsley`, `stuart_bell` | Not as a default: no explicit consent to cloning |
+| `vctk/` | CC-BY-4.0 | Not explicit: a speech research dataset | `anna`, `azelma`, `charles`, and others | Not as a default, for the same reason |
+| `expresso/`, `ears/` | CC-BY-NC-4.0 | — | `cosette`, `jean` | **No**: non-commercial only |
+
+The `bria.wav` voice used in the English measurement above comes from the `sherpa-onnx` bundle's test files, which
+copy audio from Kyutai's `delayed-streams-modeling` repository. That repository licenses its code, but states no
+license for the audio, so it isn't shipped.
+
+**Recommendation: `javert` (`voice-donations/Butter.wav`) as the default.** It's CC0 with explicit consent, so no
+attribution is owed for the voice and the prohibited-use clause is met. The 10-second recording is 480 KB, so it can
+ship inside the package or download with the model. The CC-BY-4.0 attribution for the weights still applies; one line
+in the docs and in `<video>.cues.json` covers it. `marius`, from the same CC0 set, is the alternative.
+
+The same English test procedure, "Go to the dashboard. Click New project. Type Spring launch in the name field, then
+click Save.", with each consented voice (measured):
+
+| Voice | Speech | Generation | Transcribed as |
+|---|---|---|---|
+| `javert` (CC0) | 6.56 s | 0.35× realtime | "Go to the dashboard, click new project. Type Spring Launch in the name field, then click save." |
+| `marius` (CC0) | 4.13 s | 0.26× realtime | "Go to the dashboard. Click new project. **Ty** spring launch in the name field then click save." |
+| `alba` (CC-BY-4.0) | 4.16 s | 0.19× realtime | "**Literally** the dashboard. Click new project. Type spring launch in the name field, then click save." |
+
+`javert` had the cleanest transcript and the slowest, most deliberate delivery. Users can pass their own recording as
+`voice`, and they're responsible for its rights and consent, as the model card requires.
 
 ### Other languages, later (measured)
 
@@ -350,16 +394,17 @@ megabytes. The docs recommend Git LFS. Upload to a video platform belongs in Onl
 
 1. **Is the voice good enough to publish?** If the English samples from the next step don't pass, `voice` is the wrong
    feature, and captions alone become the bet.
-2. **A reference voice we can ship.** Pocket TTS clones its voice from a recording. The default is an English voice,
-   and it needs a license that allows bundling and publishing. The CC-BY-4.0 weights need attribution wherever the
+2. **Attribution and consent.** The default voice, `javert`, is CC0 with explicit consent, so it's settled. The
+   remaining obligations are Kyutai's prohibited-use terms, which Doc Detective's docs should pass on to users who
+   bring their own voice. The CC-BY-4.0 weights need attribution wherever the
    videos appear.
 3. **Cue timing on the browser engine.** The spike measured cues against a synthetic video. In a real recording, video
    time zero comes from the engine's first frame. [ADR 01197](../../adrs/01197-size-a-browser-recording-by-its-steady-frames.md)
    found unreliable frames at the start of browser-engine recordings. Cue accuracy against the picture needs its own
    test.
-4. **Prose as a script.** Lines come from prose first, so they read well only when the docs are written in short
+4. **Prose as a script.** Most lines come from prose, so they read well only when the docs are written in short
    imperative sentences. A paragraph that wraps three steps and a warning makes one long cue over a fast step. The
-   spike on real pages counts how many sentences need rewriting to read well aloud.
+   spike on real pages counts how many steps need an explicit `description` to read well aloud.
 
 ## Smallest next step
 
@@ -374,7 +419,7 @@ questions are about real pages:
 3. Review the two videos for voice quality, pacing, and how the captions line up with the picture.
 
 **Continue** to an ADR for `captions` and `voice` if the voice is good enough to publish, cue timing holds on the
-browser engine, and fewer than one sentence in five needs rewriting to read well aloud. **Fall back** to captions only, with no
+browser engine, and fewer than one step in five needs an explicit `description` to read well aloud. **Fall back** to captions only, with no
 voice, if the voice isn't good enough. **Park** the bet if neither holds.
 
 ## Decisions
@@ -384,5 +429,7 @@ Decided on 2026-12-18:
 1. `synthesize()` goes in `@hawkeyexl/inference`, beside the local LLM provider, not in Doc Detective.
 2. The voice is Pocket TTS on `sherpa-onnx` 2.x, English only. Other languages wait until someone asks. Kokoro isn't a
    fallback.
-3. The default reference voice is English. Its license still has to allow bundling and publishing.
-4. A step's line comes from the prose first, then from its `description`.
+3. The default reference voice is English. Recommended: `javert`, CC0 with the speaker's consent (see
+   [The default voice and its license](#the-default-voice-and-its-license)).
+4. Captions are detected from the prose by default. A `description` set explicitly on the step wins over the detected
+   sentence.
