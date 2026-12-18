@@ -1346,7 +1346,7 @@ describe("runner-entrypoint: uploadArtifacts", () => {
 
   // Sign answers with an upload URL on the same loopback server; `failSign`
   // and `failPut` name files whose sign or PUT should fail.
-  async function startApi({ failSign = [], failPut = [] } = {}) {
+  async function startApi({ failSign = [], failPut = [], noUrl = [] } = {}) {
     api = await makeApiServer((req, res, body) => {
       if (req.method === "POST" && req.url.endsWith("/artifacts/sign")) {
         const b = JSON.parse(body);
@@ -1355,6 +1355,10 @@ describe("runner-entrypoint: uploadArtifacts", () => {
           res.writeHead(500); res.end("nope"); return;
         }
         res.writeHead(200, { "content-type": "application/json" });
+        if (noUrl.includes(b.filename)) {
+          res.end(JSON.stringify({ storage_path: "runs/run-1/x" }));
+          return;
+        }
         res.end(JSON.stringify({
           artifact_id: `id-${b.filename}`,
           storage_path: `runs/run-1/id-${b.filename}/${b.filename}`,
@@ -1433,6 +1437,48 @@ describe("runner-entrypoint: uploadArtifacts", () => {
     for (const line of logs) {
       assert.ok(!line.includes("tok-1") && !line.includes("secret-upload-token"), line);
     }
+  });
+
+  it("logs a sign response without an upload URL as its own failure", async () => {
+    await startApi({ noUrl: ["a.json"] });
+    const files = [await file("a.json", "{}", "report", "application/json")];
+    const logs = [];
+    const entries = await uploadArtifacts(api.base, "run-1", "tok-1", files, (m) => logs.push(m));
+    assert.deepEqual(entries, []);
+    assert.equal(logs[0], `Couldn't upload artifact \`${files[0].absPath}\`: Online's sign response had no upload URL.`);
+  });
+
+  it("skips the rest once the deadline passes, so finalize still goes out in time", async () => {
+    await startApi();
+    const files = [
+      await file("a.json", "{}", "report", "application/json"),
+      await file("b.png", "x", "screenshot", "image/png"),
+    ];
+    const logs = [];
+    const entries = await uploadArtifacts(api.base, "run-1", "tok-1", files, (m) => logs.push(m), {
+      deadline: Date.now() - 1,
+    });
+    assert.deepEqual(entries, []);
+    assert.deepEqual(calls, []);
+    assert.deepEqual(logs, [
+      "Skipped: 2 artifacts because the run's timeout left no time to upload them.",
+      "runner: uploaded 0 artifacts (0 B).",
+    ]);
+  });
+
+  it("stops when the run is canceled", async () => {
+    await startApi();
+    const files = [await file("a.json", "{}", "report", "application/json")];
+    const logs = [];
+    const entries = await uploadArtifacts(api.base, "run-1", "tok-1", files, (m) => logs.push(m), {
+      signal: AbortSignal.abort(),
+    });
+    assert.deepEqual(entries, []);
+    assert.deepEqual(calls, []);
+    assert.deepEqual(logs, [
+      "Skipped: 1 artifacts because the run was canceled.",
+      "runner: uploaded 0 artifacts (0 B).",
+    ]);
   });
 
   it("reports a network failure without the URL", async () => {

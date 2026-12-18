@@ -32,8 +32,8 @@
  */
 
 import { spawn } from 'node:child_process';
-import { realpathSync } from 'node:fs';
-import { mkdir, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
+import { openAsBlob, realpathSync } from 'node:fs';
+import { mkdir, readdir, rm, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import process from 'node:process';
 import { pathToFileURL } from 'node:url';
@@ -93,6 +93,8 @@ const ARTIFACT_LIMITS = {
 };
 /** Per-PUT budget: one file can be up to 100 MB. */
 const ARTIFACT_PUT_TIMEOUT_MS = 300_000;
+/** Time kept back from the run's timeout for the log flush and finalize. */
+const ARTIFACT_FINALIZE_RESERVE_MS = 15_000;
 const ARTIFACT_KIND_ORDER = ['report', 'screenshot', 'video'];
 /** Extension → [kind, mime]. Anything else isn't uploaded. */
 const ARTIFACT_TYPES = {
@@ -556,12 +558,30 @@ async function collectArtifacts(outputDir, limits = ARTIFACT_LIMITS) {
  * Sign and PUT each file, one at a time, and return the finalize
  * `artifacts` entries (ADR 01306). A failure is logged through `log` and
  * skipped. Messages never carry the run token or a signed URL.
+ *
+ * No file starts after `deadline` (epoch ms), and each request is cut off
+ * there, so the finalize still lands before the self-kill timer. `signal`
+ * aborts the rest when the run is canceled.
  */
 // ponytail: sequential uploads; run a few at once if big runs finish too slowly.
-async function uploadArtifacts(apiBase, runId, token, files, log) {
+async function uploadArtifacts(apiBase, runId, token, files, log, { deadline = Infinity, signal } = {}) {
 	const entries = [];
 	let total = 0;
-	for (const f of files) {
+	for (const [i, f] of files.entries()) {
+		const left = files.length - i;
+		if (signal?.aborted) {
+			log(`Skipped: ${left} artifacts because the run was canceled.`);
+			break;
+		}
+		const remainingMs = deadline - Date.now();
+		if (remainingMs <= 0) {
+			log(`Skipped: ${left} artifacts because the run's timeout left no time to upload them.`);
+			break;
+		}
+		const signalFor = (/** @type {number} */ ms) => {
+			const t = AbortSignal.timeout(Math.max(1, Math.min(ms, remainingMs)));
+			return signal ? AbortSignal.any([t, signal]) : t;
+		};
 		const failed = (why) => log(`Couldn't upload artifact \`${f.absPath}\`: ${why}.`);
 		try {
 			const filename = path.basename(f.absPath).replace(/[^A-Za-z0-9._-]/g, '-').slice(0, 255);
@@ -571,18 +591,23 @@ async function uploadArtifacts(apiBase, runId, token, files, log) {
 				method: 'POST',
 				headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
 				body: JSON.stringify({ kind: f.kind, filename, mime: f.mime, bytes: f.bytes }),
-				signal: AbortSignal.timeout(API_CALL_TIMEOUT_MS)
+				signal: signalFor(API_CALL_TIMEOUT_MS)
 			});
 			if (!signRes.ok) {
 				failed(`Online didn't sign the upload (status ${signRes.status})`);
 				continue;
 			}
-			const signed = await signRes.json();
+			const signed = await signRes.json().catch(() => null);
+			if (typeof signed?.upload_url !== 'string' || typeof signed?.storage_path !== 'string') {
+				failed("Online's sign response had no upload URL");
+				continue;
+			}
 			const putRes = await fetch(signed.upload_url, {
 				method: 'PUT',
 				headers: { 'content-type': f.mime, 'x-upsert': 'false' },
-				body: await readFile(f.absPath),
-				signal: AbortSignal.timeout(ARTIFACT_PUT_TIMEOUT_MS)
+				// A Blob streams from disk instead of holding up to 100 MB in memory.
+				body: await openAsBlob(f.absPath),
+				signal: signalFor(ARTIFACT_PUT_TIMEOUT_MS)
 			});
 			if (!putRes.ok) {
 				failed(`the upload returned status ${putRes.status}`);
@@ -764,6 +789,9 @@ async function main() {
 	// immediately and self-kills the runner before /spec lands.
 	const rawTimeout = Number(process.env.DD_TIMEOUT_SECONDS);
 	const timeoutSeconds = Number.isFinite(rawTimeout) && rawTimeout > 0 ? rawTimeout : 1800;
+	const startedAt = Date.now();
+	// The armed self-kill's length; the upload deadline is measured from it.
+	let effectiveTimeoutSeconds = timeoutSeconds;
 
 	// Belt-and-suspenders self-kill. Authoritative timeout is the
 	// platform watchdog; this just guarantees a runner that has lost
@@ -863,6 +891,7 @@ async function main() {
 			process.exit(124);
 		}, specTimeout * 1000);
 		respec.unref();
+		effectiveTimeoutSeconds = specTimeout;
 		// Repoint the tracked reference so the finally below clears the
 		// timer that's actually armed, not the original (already-cleared) one.
 		activeSelfKill = respec;
@@ -934,21 +963,32 @@ async function main() {
 
 	// Upload before finalize: the finalize handler deletes the run token.
 	// A canceled run skips it so the machine can stop promptly.
-	const body = finalizeBodyFor(exitCode, canceledBySignal);
+	let body = finalizeBodyFor(exitCode, canceledBySignal);
 	if (body.status !== 'canceled') {
 		const log = (m) => shipper.add('stderr', m);
+		// runChild's SIGTERM forwarder is gone once the child exits, so a
+		// cancel during uploads lands here: stop uploading and finalize canceled.
+		const cancel = new AbortController();
+		const onUploadSigterm = () => cancel.abort();
+		process.on('SIGTERM', onUploadSigterm);
 		try {
 			const { files, messages } = await collectArtifacts(path.join(workspaceDir, OUTPUT_SUBDIR));
 			messages.forEach(log);
 			if (files.length > 0) {
-				const artifacts = await uploadArtifacts(apiBase, runId, token, files, log);
+				const artifacts = await uploadArtifacts(apiBase, runId, token, files, log, {
+					deadline: startedAt + effectiveTimeoutSeconds * 1000 - ARTIFACT_FINALIZE_RESERVE_MS,
+					signal: cancel.signal
+				});
 				if (artifacts.length > 0) body.artifacts = artifacts;
 			}
 		} catch (e) {
 			// A walk failure (permissions, a vanished file) mustn't cost the finalize.
 			localLog('warn', 'artifact collection failed', { err: String(e) });
 			log("Couldn't collect artifacts: the output folder couldn't be read.");
+		} finally {
+			process.off('SIGTERM', onUploadSigterm);
 		}
+		if (cancel.signal.aborted) body = finalizeBodyFor(exitCode, true);
 	}
 
 	// Drain any buffered logs before finalizing — the finalize handler

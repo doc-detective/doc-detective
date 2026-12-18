@@ -78,7 +78,9 @@ symbolic links. It picks each file's kind by extension:
 | Anything else | not uploaded |
 
 That covers `testResults.json`, the run folder's `testResults.json`, the HTML, JUnit, Markdown, and Cucumber reports, the
-run folder's `screenshots/` and `recordings/`, and files written by authored `screenshot` and `record` steps.
+run folder's `screenshots/` and `recordings/`, and the files authored `screenshot` and `record` steps write there when
+they set no `path`. A step whose `path` points elsewhere in the repository writes outside the output folder, so its file
+isn't uploaded.
 
 The runner orders the files by kind (`report`, then `screenshot`, then `video`), then by path, and applies the limits in
 that order:
@@ -94,10 +96,17 @@ Each file then goes through two calls, one at a time:
 1. `POST {api}/api/runs/{id}/artifacts/sign` with the run token and
    `{ "kind", "filename", "mime", "bytes" }`. `filename` is the file's base name with every character outside
    `[A-Za-z0-9._-]` replaced by `-`. Online answers `{ "artifact_id", "storage_path", "upload_url", "upload_token" }`.
-2. `PUT upload_url` with the file's bytes, `content-type` set to `mime`, and `x-upsert: false`.
+2. `PUT upload_url` with the file's bytes, streamed from disk, `content-type` set to `mime`, and `x-upsert: false`. The
+   run token isn't sent.
 
 A failure on one file is logged and the runner moves on. The finalize goes out after the uploads, while the run token is
 still valid.
+
+The uploads stop early in two cases, and the finalize still goes out:
+
+- **Timeout.** No upload starts, and none runs, past the run's timeout minus 15 seconds, which are kept for the log flush
+  and the finalize. Without this, the self-kill timer could fire mid-upload and the run would never finalize.
+- **Cancel.** A `SIGTERM` during the uploads stops them, and the finalize reports `canceled` with reason `sigterm`.
 
 ### Finalize body
 
@@ -141,8 +150,11 @@ The runner writes these to the run's log on stderr. Paths are the file's absolut
 | The file limit drops files | ``Skipped: <n> artifacts after the run reached its 500-file limit.`` |
 | The byte limit drops files | ``Skipped: <n> artifacts after the run reached its 500 MB limit.`` |
 | The sign call fails | ``Couldn't upload artifact `<path>`: Online didn't sign the upload (status <code>).`` |
+| The sign response has no URL | ``Couldn't upload artifact `<path>`: Online's sign response had no upload URL.`` |
 | The upload fails | ``Couldn't upload artifact `<path>`: the upload returned status <code>.`` |
 | A network error or timeout | ``Couldn't upload artifact `<path>`: the request didn't complete.`` |
+| The timeout stops the uploads | ``Skipped: <n> artifacts because the run's timeout left no time to upload them.`` |
+| A cancel stops the uploads | ``Skipped: <n> artifacts because the run was canceled.`` |
 | After the uploads | ``runner: uploaded <n> artifacts (<size>).`` |
 
 None of these change the run's status or exit code. No message includes the run token or an upload URL.
@@ -165,7 +177,8 @@ None of these change the run's status or exit code. No message includes the run 
 - the limits: one file over 100 MB, the 500-file limit, and the byte limit, each with its message;
 - that the uploads happen before `/finalize`, and that the finalize carries `kind`, `storage_path`, `mime`, `bytes`, and
   `relative_path`;
-- that a failed sign or PUT logs and moves on;
+- that a failed sign or PUT, or a sign response without a URL, logs and moves on;
+- that a passed deadline and a cancel each stop the uploads with their message;
 - the `reporters` merge, with and without a project value;
 - `autoScreenshot` and `autoRecord`: unset gives `false`, a project `true` or `false` is kept;
 - that provisioning empties a committed `output/` folder.
