@@ -14,7 +14,9 @@
  *      DOC_DETECTIVE_CONFIG and project secrets in env
  *   5. tee child stdout/stderr to the platform via batched
  *      POST /api/runs/{id}/logs
- *   6. POST /api/runs/{id}/finalize { status, exit_code, summary }
+ *   6. upload the output folder: POST /api/runs/{id}/artifacts/sign,
+ *      then PUT each file's bytes to the signed URL (ADR 01306)
+ *   7. POST /api/runs/{id}/finalize { status, exit_code, summary, artifacts }
  *
  * Belt-and-suspenders: a process-level setTimeout fires
  * `process.exit(124)` at DD_TIMEOUT_SECONDS so a runner that loses
@@ -25,18 +27,13 @@
  * POST a `canceled` finalize, then exit. The server is the source of
  * truth — finalize on SIGTERM is advisory.
  *
- * Artifact upload (saveScreenshot, recordVideo, html report, …) is
- * deliberately out of scope for this iteration; the entrypoint
- * finalizes with an empty artifacts list. A follow-up will walk
- * config.output and POST signed-upload requests.
- *
  * No third-party deps — only Node built-ins. The image already ships
  * doc-detective globally; we don't add to its install footprint.
  */
 
 import { spawn } from 'node:child_process';
 import { realpathSync } from 'node:fs';
-import { mkdir, rm, writeFile } from 'node:fs/promises';
+import { mkdir, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import process from 'node:process';
 import { pathToFileURL } from 'node:url';
@@ -84,6 +81,36 @@ const LOG_LINE_BYTE_LIMIT = 60 * 1024;
 // handlers — and surface as a runaway memory accumulation in the
 // stream's internal buffer instead).
 const LOG_MAX_PENDING_BATCHES = 8;
+
+/**
+ * Artifact limits (ADR 01306). `maxFileBytes` is Online's sign-endpoint cap,
+ * `maxFiles` its finalize cap; `maxTotalBytes` bounds upload time per run.
+ */
+const ARTIFACT_LIMITS = {
+	maxFileBytes: 100 * 1024 * 1024,
+	maxFiles: 500,
+	maxTotalBytes: 500 * 1024 * 1024
+};
+/** Per-PUT budget: one file can be up to 100 MB. */
+const ARTIFACT_PUT_TIMEOUT_MS = 300_000;
+const ARTIFACT_KIND_ORDER = ['report', 'screenshot', 'video'];
+/** Extension → [kind, mime]. Anything else isn't uploaded. */
+const ARTIFACT_TYPES = {
+	'.json': ['report', 'application/json'],
+	'.html': ['report', 'text/html'],
+	'.htm': ['report', 'text/html'],
+	'.xml': ['report', 'application/xml'],
+	'.md': ['report', 'text/markdown'],
+	'.png': ['screenshot', 'image/png'],
+	'.jpg': ['screenshot', 'image/jpeg'],
+	'.jpeg': ['screenshot', 'image/jpeg'],
+	'.webp': ['screenshot', 'image/webp'],
+	'.gif': ['screenshot', 'image/gif'],
+	'.mp4': ['video', 'video/mp4'],
+	'.webm': ['video', 'video/webm'],
+	'.mov': ['video', 'video/quicktime'],
+	'.mkv': ['video', 'video/x-matroska']
+};
 
 /**
  * Tiny structured logger — writes a JSON line to the *real* stderr so
@@ -395,7 +422,10 @@ function makeLogShipper(apiBase, runId, token) {
  *     sources we leave the user's `input` alone so their committed
  *     paths resolve from the cloned repo cwd)
  *   * `exitOnFail` → true (the exit code carries the run's outcome)
- *   * `autoScreenshot`, `autoRecord` → false (spec and test values still win)
+ *   * `reporters` → the project's list (or the CLI default) plus `json` and
+ *     `runFolder`, so every run leaves files to upload (ADR 01306)
+ *   * `autoScreenshot`, `autoRecord` → false unless the project config sets
+ *     them (ADR 01306; spec and test values still win)
  */
 function buildEffectiveConfig(configSnapshot, source, workspaceDir = WORKSPACE_DIR) {
 	const effective = { ...(configSnapshot ?? {}) };
@@ -419,10 +449,17 @@ function buildEffectiveConfig(configSnapshot, source, workspaceDir = WORKSPACE_D
 	// The exit code is the run's outcome (finalizeBodyFor). `exitOnFail: false`
 	// would turn failed, empty, and all-skipped runs into 0 (ADR 01146).
 	effective.exitOnFail = true;
-	// Hosted runs don't capture customer pages unless a spec or test asks
-	// (ADR 01196). Core resolves `test ?? spec ?? config`, so those still win.
-	effective.autoScreenshot = false;
-	effective.autoRecord = false;
+	// The CLI default, kept in step with config_v3's `reporters` default, so
+	// an unset list keeps terminal output in the run log.
+	const reporters = Array.isArray(effective.reporters) ? [...effective.reporters] : ['terminal', 'runFolder'];
+	for (const r of ['json', 'runFolder']) if (!reporters.includes(r)) reporters.push(r);
+	effective.reporters = reporters;
+	// Hosted runs don't capture customer pages unless the project asks
+	// (ADR 01306). Core resolves `test ?? spec ?? config`, so specs and tests
+	// still win.
+	for (const key of ['autoScreenshot', 'autoRecord']) {
+		if (typeof effective[key] !== 'boolean') effective[key] = false;
+	}
 	return effective;
 }
 
@@ -448,6 +485,135 @@ function finalizeBodyFor(exitCode, canceledBySignal) {
 		return { status: 'failed', exit_code: 2, summary: { reason: 'nothing_tested' } };
 	}
 	return { status: 'failed', exit_code: exitCode, summary: { reason: 'nonzero_exit' } };
+}
+
+function formatBytes(n) {
+	if (n < 1024) return `${n} B`;
+	if (n < 1024 * 1024) return `${+(n / 1024).toFixed(1)} KB`;
+	return `${+(n / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+/**
+ * Walk `outputDir` for files to upload (ADR 01306). Symbolic links are
+ * skipped. Files come back ordered report → screenshot → video, then by
+ * path, with the limits applied in that order. `messages` holds a
+ * `Skipped:` line per limit hit, for the run log.
+ */
+async function collectArtifacts(outputDir, limits = ARTIFACT_LIMITS) {
+	const found = [];
+	const messages = [];
+	async function walk(dir) {
+		let entries;
+		try {
+			entries = await readdir(dir, { withFileTypes: true });
+		} catch (e) {
+			if (e?.code === 'ENOENT') return;
+			throw e;
+		}
+		for (const entry of entries) {
+			const abs = path.join(dir, entry.name);
+			if (entry.isDirectory()) await walk(abs);
+			else if (entry.isFile()) {
+				const type = ARTIFACT_TYPES[path.extname(entry.name).toLowerCase()];
+				if (!type) continue;
+				const relativePath = path.relative(outputDir, abs).split(path.sep).join('/');
+				found.push({ absPath: abs, relativePath, kind: type[0], mime: type[1], bytes: (await stat(abs)).size });
+			}
+		}
+	}
+	await walk(outputDir);
+	found.sort(
+		(a, b) =>
+			ARTIFACT_KIND_ORDER.indexOf(a.kind) - ARTIFACT_KIND_ORDER.indexOf(b.kind) ||
+			(a.relativePath < b.relativePath ? -1 : a.relativePath > b.relativePath ? 1 : 0)
+	);
+	const files = [];
+	let total = 0;
+	let overCount = 0;
+	let overBytes = 0;
+	for (const f of found) {
+		if (f.bytes > limits.maxFileBytes) {
+			messages.push(`Skipped: artifact \`${f.absPath}\` is over the ${formatBytes(limits.maxFileBytes)} limit for one file.`);
+		} else if (files.length >= limits.maxFiles) {
+			overCount++;
+		} else if (total + f.bytes > limits.maxTotalBytes) {
+			overBytes++;
+		} else {
+			files.push(f);
+			total += f.bytes;
+		}
+	}
+	if (overCount > 0) {
+		messages.push(`Skipped: ${overCount} artifacts after the run reached its ${limits.maxFiles}-file limit.`);
+	}
+	if (overBytes > 0) {
+		messages.push(`Skipped: ${overBytes} artifacts after the run reached its ${formatBytes(limits.maxTotalBytes)} limit.`);
+	}
+	return { files, messages };
+}
+
+/**
+ * Sign and PUT each file, one at a time, and return the finalize
+ * `artifacts` entries (ADR 01306). A failure is logged through `log` and
+ * skipped. Messages never carry the run token or a signed URL.
+ */
+// ponytail: sequential uploads; run a few at once if big runs finish too slowly.
+async function uploadArtifacts(apiBase, runId, token, files, log) {
+	const entries = [];
+	let total = 0;
+	for (const f of files) {
+		const failed = (why) => log(`Couldn't upload artifact \`${f.absPath}\`: ${why}.`);
+		try {
+			const filename = path.basename(f.absPath).replace(/[^A-Za-z0-9._-]/g, '-').slice(0, 255);
+			// Plain fetch, not apiCall: a refusal is logged by status, and
+			// apiCall's error text would carry the response body.
+			const signRes = await fetch(`${apiBase}/api/runs/${encodeURIComponent(runId)}/artifacts/sign`, {
+				method: 'POST',
+				headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
+				body: JSON.stringify({ kind: f.kind, filename, mime: f.mime, bytes: f.bytes }),
+				signal: AbortSignal.timeout(API_CALL_TIMEOUT_MS)
+			});
+			if (!signRes.ok) {
+				failed(`Online didn't sign the upload (status ${signRes.status})`);
+				continue;
+			}
+			const signed = await signRes.json();
+			const putRes = await fetch(signed.upload_url, {
+				method: 'PUT',
+				headers: { 'content-type': f.mime, 'x-upsert': 'false' },
+				body: await readFile(f.absPath),
+				signal: AbortSignal.timeout(ARTIFACT_PUT_TIMEOUT_MS)
+			});
+			if (!putRes.ok) {
+				failed(`the upload returned status ${putRes.status}`);
+				continue;
+			}
+			entries.push({
+				kind: f.kind,
+				storage_path: signed.storage_path,
+				mime: f.mime,
+				bytes: f.bytes,
+				relative_path: f.relativePath
+			});
+			total += f.bytes;
+		} catch {
+			// Transport errors and timeouts. The error text can name the URL,
+			// so it stays out of the log.
+			failed("the request didn't complete");
+		}
+	}
+	log(`runner: uploaded ${entries.length} artifacts (${formatBytes(total)}).`);
+	return entries;
+}
+
+/**
+ * Empty `<workspaceDir>/output` and leave it in place, so files a
+ * repository committed there aren't uploaded as this run's artifacts.
+ */
+async function resetOutputDir(workspaceDir) {
+	const outputDir = path.join(workspaceDir, OUTPUT_SUBDIR);
+	await rm(outputDir, { recursive: true, force: true });
+	await mkdir(outputDir, { recursive: true });
 }
 
 /**
@@ -529,7 +695,7 @@ async function provisionWorkspace(source, workspaceDir = WORKSPACE_DIR) {
 		if (code !== 0) {
 			throw new Error(`git clone failed (exit ${code}) for ${source.repo}@${source.ref}`);
 		}
-		await mkdir(path.join(workspaceDir, OUTPUT_SUBDIR), { recursive: true });
+		await resetOutputDir(workspaceDir);
 		return cwd;
 	}
 
@@ -766,11 +932,30 @@ async function main() {
 		return 1;
 	}
 
+	// Upload before finalize: the finalize handler deletes the run token.
+	// A canceled run skips it so the machine can stop promptly.
+	const body = finalizeBodyFor(exitCode, canceledBySignal);
+	if (body.status !== 'canceled') {
+		const log = (m) => shipper.add('stderr', m);
+		try {
+			const { files, messages } = await collectArtifacts(path.join(workspaceDir, OUTPUT_SUBDIR));
+			messages.forEach(log);
+			if (files.length > 0) {
+				const artifacts = await uploadArtifacts(apiBase, runId, token, files, log);
+				if (artifacts.length > 0) body.artifacts = artifacts;
+			}
+		} catch (e) {
+			// A walk failure (permissions, a vanished file) mustn't cost the finalize.
+			localLog('warn', 'artifact collection failed', { err: String(e) });
+			log("Couldn't collect artifacts: the output folder couldn't be read.");
+		}
+	}
+
 	// Drain any buffered logs before finalizing — the finalize handler
 	// deletes the run_token, so a late /logs POST after finalize 401s.
 	await shipper.flush();
 
-	await postFinalize(apiBase, runId, token, finalizeBodyFor(exitCode, canceledBySignal));
+	await postFinalize(apiBase, runId, token, body);
 	return exitCode;
 
 	} finally {
@@ -819,6 +1004,7 @@ if (isEntry) {
 export {
 	apiCall,
 	buildEffectiveConfig,
+	collectArtifacts,
 	fetchSpec,
 	filterSecrets,
 	finalizeBodyFor,
@@ -827,8 +1013,10 @@ export {
 	postFinalize,
 	provisionWorkspace,
 	readRequiredEnv,
+	resetOutputDir,
 	resolvePathPrefix,
 	runChild,
 	SECRET_DENYLIST,
-	sliceLogLine
+	sliceLogLine,
+	uploadArtifacts
 };
