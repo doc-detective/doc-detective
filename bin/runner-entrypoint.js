@@ -632,6 +632,13 @@ async function uploadArtifacts(apiBase, runId, token, files, log, { deadline = I
 			failed("it's no longer a regular file");
 			continue;
 		}
+		// The Blob keeps the size it was opened with, and reading it after the
+		// file changes fails, so this size is the one the PUT sends.
+		const blob = await openAsBlob(f.absPath).catch(() => null);
+		if (blob?.size !== f.bytes) {
+			failed('it changed size after the runner listed it');
+			continue;
+		}
 		try {
 			const filename = path.basename(f.absPath).replace(/[^A-Za-z0-9._-]/g, '-').slice(0, 255);
 			// Plain fetch, not apiCall: a refusal is logged by status, and
@@ -667,7 +674,7 @@ async function uploadArtifacts(apiBase, runId, token, files, log, { deadline = I
 					method: 'PUT',
 					headers: { 'content-type': f.mime, 'x-upsert': 'false' },
 					// A Blob streams from disk instead of holding up to 100 MB in memory.
-					body: await openAsBlob(f.absPath)
+					body: blob
 				},
 				ARTIFACT_PUT_TIMEOUT_MS
 			);

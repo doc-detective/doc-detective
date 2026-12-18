@@ -68,7 +68,8 @@ For example, a project config of `{ "reporters": ["html"], "autoRecord": true }`
 ### Output folder
 
 Before the CLI starts, the runner empties `<workspace>/output`, so a repository that commits an `output/` folder can't
-upload stale files as this run's artifacts. When the run's working directory (`path_prefix`) is inside `output/`, the
+upload stale files as this run's artifacts. The folder is the runner's, as `outputDir` already was, so a repository
+can't keep specs or fixtures there. When the run's working directory (`path_prefix`) is inside `output/`, the
 runner leaves the folder alone rather than delete the specs.
 
 ### Upload
@@ -170,6 +171,7 @@ The runner writes these to the run's log on stderr. Paths are the file's absolut
 | The output folder is a link | ``Skipped: all artifacts because the output folder `<path>` is a link.`` |
 | The walk runs out of time | ``Skipped: all artifacts because the run's timeout left no time to read the output folder.`` |
 | A file became a link | ``Couldn't upload artifact `<path>`: it's no longer a regular file.`` |
+| A file changed size after the walk | ``Couldn't upload artifact `<path>`: it changed size after the runner listed it.`` |
 | After the uploads | ``runner: uploaded <n> artifacts (<size>).`` |
 
 None of these change the run's status or exit code. No message includes the run token or an upload URL.
@@ -198,7 +200,7 @@ None of these change the run's status or exit code. No message includes the run 
 `test/runner-entrypoint.test.js` covers:
 
 - the kind for each extension, and that unknown extensions and symbolic links are skipped;
-- that an output folder replaced by a link, or a file replaced by one after the walk, isn't uploaded;
+- that an output folder replaced by a link, or a file replaced by one or resized after the walk, isn't uploaded;
 - that the walk stops at the deadline;
 - that a cancel mid-upload finalizes `canceled` with the files already uploaded;
 - the limits: one file over 100 MB, the 500-file limit, and the byte limit, each with its message;

@@ -1673,6 +1673,18 @@ describe("runner-entrypoint: uploadArtifacts", () => {
     assert.equal(logs[0], `Couldn't upload artifact \`${f.absPath}\`: it's no longer a regular file.`);
   });
 
+  it("won't upload a file whose size changed after the walk", async () => {
+    await startApi();
+    const f = await file("a.json", "{}", "report", "application/json");
+    const { writeFile } = await import("node:fs/promises");
+    await writeFile(f.absPath, '{"grown":true}');
+    const logs = [];
+    const entries = await uploadArtifacts(api.base, "run-1", "tok-1", [f], (m) => logs.push(m));
+    assert.deepEqual(entries, []);
+    assert.deepEqual(calls, []);
+    assert.equal(logs[0], `Couldn't upload artifact \`${f.absPath}\`: it changed size after the runner listed it.`);
+  });
+
   it("reports a network failure without the URL", async () => {
     await startApi();
     // Close the server so every request fails at the transport level.
