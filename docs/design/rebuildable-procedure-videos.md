@@ -18,20 +18,24 @@ the ffmpeg that Doc Detective already installs. Everything else was read on `mai
 - **Voice fixes the biggest risk in the earlier plan, pacing.** When the runner synthesizes a step's line before
   running it, it knows how long the line is. It then holds the frame until the line finishes. The video moves at
   speaking pace without anyone hand-tuning `wait` steps.
-- **The pipeline works end to end today, outside the product (measured).** Kokoro ran faster than realtime on CPU. The
-  bundled 2018 ffmpeg muxed H.264 video, AAC narration, and a `mov_text` caption track into one mp4.
-- **German works on `sherpa-onnx` 2.x, with a phonemizer in front (measured).** Version 2.0 stopped converting text to
-  phonemes for most languages, so the runtime is handed phonemes from espeak-ng, compiled to WebAssembly, instead. With
-  that, a native German Piper voice read the test line cleanly at 25× realtime. Kokoro has no German voices; its English
-  voices read German with an accent.
-- **The phonemizer is needed for English too (measured).** Without it, 2.x reads from a fixed word list and silently
-  skips any word it doesn't know. "Grafana" and "kubectl" vanished from an English line.
+- **The pipeline works end to end today, outside the product (measured).** Synthesis ran faster than realtime on CPU.
+  The bundled 2018 ffmpeg muxed H.264 video, AAC narration, and a `mov_text` caption track into one mp4.
+- **Recommended voice: Kyutai's Pocket TTS on `sherpa-onnx` 2.x (measured for English).** It reads plain text, so it
+  needs no phonemizer and nothing in the chain is GPL. It speaks seven languages, including German. In English it ran
+  at 0.2× realtime from a 98 MB model and spoke every word, product names included.
+- **German Pocket TTS doesn't run on Node yet (measured).** `sherpa-onnx`'s Pocket backend predates Kyutai's
+  multi-language models and produced noise from the German one. It needs a small upstream fix, or a port into the
+  inference library. German quality is still unheard.
+- **The tested fallback is Kokoro and Piper, with espeak-ng phonemes (measured).** A native German Piper voice read the
+  test line word for word. But `sherpa-onnx` 2.x dropped espeak-ng because it's GPL, and without a phonemizer 2.x
+  silently skips unknown words in every language. A GPL-free neural phonemizer was tested in espeak-ng's place and
+  mispronounced too much to be the default.
 - **The voice belongs in [`@hawkeyexl/inference`](https://github.com/hawkeyexl/inference), not Doc Detective.** That
   library already installs a native runtime and downloads model weights on demand for its local LLM provider, which the
   [semantic matching plan](https://github.com/doc-detective/doc-detective/blob/docs/semantic-assertions-plan/docs/design/semantic-assertions.md)
   adopts. Text-to-speech needs the same machinery.
-- **What could still break it:** voice quality that teams may not accept, espeak-ng's GPL license, how product names
-  are pronounced, and cue timing on the browser engine.
+- **What could still break it:** voice quality that teams may not accept, German Pocket TTS on Node, rights to a
+  reference voice, how product names are pronounced, and cue timing on the browser engine.
 
 ## Where this plugs into `record`
 
@@ -66,7 +70,7 @@ Both fields are opt-in on the `record` object. A recording without them behaves 
     "path": "create-project.mp4",
     "overwrite": "aboveVariation",
     "captions": true,
-    "voice": { "engine": "kokoro", "voice": "af_heart", "speed": 1.0 }
+    "voice": { "engine": "pocket", "voice": "default", "speed": 1.0 }
   }
 }
 ```
@@ -74,12 +78,12 @@ Both fields are opt-in on the `record` object. A recording without them behaves 
 | Field | Forms | Default when the field is set to `true` |
 |---|---|---|
 | `captions` | `true`, or `{ "format": "vtt" \| "srt", "embed": true, "burn": false }` | A `.vtt` sidecar, plus an embedded track in `.mp4` (`mov_text`) and `.webm` (`webvtt`). `.gif` gets the sidecar only |
-| `voice` | `true`, or `{ "engine": "kokoro" \| "piper", "voice", "speed" }` | Picked by the context's `locale`: Kokoro `af_heart` for English, the default Piper voice for that language otherwise |
+| `voice` | `true`, or `{ "engine": "pocket", "voice", "speed" }` | Pocket TTS, the language model picked by the context's `locale`, and the bundled default voice |
 
-`voice` implies captions, because the spoken script and the caption text are the same lines. Both engines run on the
-same `sherpa-onnx` runtime, so the `engine` enum adds a model, not a dependency. A cloud or system voice can join it
-later without a breaking change. The values mirror what `@hawkeyexl/inference` accepts, so Doc Detective passes them
-through.
+`voice` implies captions, because the spoken script and the caption text are the same lines. `engine` is an enum with
+one value at first. Kokoro and Piper run on the same `sherpa-onnx` runtime and a cloud voice fits the inference
+library's existing providers, so any of them can join later without a breaking change. The values mirror what
+`@hawkeyexl/inference` accepts, so Doc Detective passes them through.
 
 ### Where each line comes from
 
@@ -138,10 +142,12 @@ the bundled ffmpeg and silently truncated the audio at 7.55 seconds of a 12-seco
 each input's volume down by the number of inputs. Laying samples into one buffer has neither problem, and cues never
 overlap, so no mixing is needed.
 
-A clip that's far too short for its text FAILs the step. At normal speed, speech runs about 60 to 80 ms per character.
-A clip under half of that means words were dropped. This is the cheap guard against the silent failure described under
-[The voice](#the-voice-kokoro-and-piper-on-sherpa-onnx-2x), where `sherpa-onnx` 2.x, given text instead of phonemes,
-skipped every German word and returned 1.3 seconds of audio for a 90-character line.
+A clip that's far too short or far too long for its text FAILs the step. At normal speed, speech runs about 60 to 80
+ms per character. A clip under half of that means words were dropped; one over three times that means the model ran
+away. This is the cheap guard against the silent failure described under
+[Alternatives tested](#alternatives-tested), where `sherpa-onnx` 2.x, given Kokoro text instead of phonemes, skipped
+every German word and returned 1.3 seconds of audio for a 90-character line. A clip that's far too long, such as the
+76 seconds of noise from the mismatched German Pocket bundle, FAILs the same way.
 
 ### Caching and rebuilds
 
@@ -159,75 +165,108 @@ diff. That depends on the video itself not churning, which masks and frozen anim
 ([ADR 01218](../../adrs/01218-screenshot-masks.md), [01224](../../adrs/01224-full-page-screenshots-and-frozen-animations.md))
 handle for screenshots. Confirm checkpoints honor them.
 
-## The voice: Kokoro and Piper on sherpa-onnx 2.x
+## The voice: Pocket TTS on sherpa-onnx 2.x
 
-[Kokoro-82M](https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX) is an 82-million-parameter text-to-speech
-model under Apache-2.0. [Piper](https://github.com/rhasspy/piper) voices are small, fast models, one per language and
-speaker, with licenses that vary by voice. Both run on CPU through
-[`sherpa-onnx`](https://github.com/k2-fsa/sherpa-onnx), which is Apache-2.0, with no GPU and no network after the first
-download. The design targets `sherpa-onnx` 2.x.
+The recommended voice is Kyutai's [Pocket TTS](https://github.com/kyutai-labs/pocket-tts), run through
+[`sherpa-onnx`](https://github.com/k2-fsa/sherpa-onnx) 2.x. It reads plain text, so it needs no phonemizer, and
+nothing in the chain is GPL.
 
-| | Measured on this laptop |
+| | Pocket TTS |
 |---|---|
-| Runtime | `sherpa-onnx-node` 2.0.4 plus its Windows x64 addon: 24 MB. Other platforms install their own addon |
-| Phonemizer | [`espeak-ng`](https://www.npmjs.com/package/espeak-ng) 1.0.2, espeak-ng compiled to WebAssembly: 18 MB, every espeak-ng language. About 60 ms per line |
-| Kokoro model | `kokoro-multi-lang-v1_0`: 350 MB download, 384 MB unpacked, 54 voices |
-| Piper model | `de_DE-thorsten-medium`: 67 MB download, 78 MB unpacked |
-| Kokoro speed | 0.3 to 0.45× realtime, 24 kHz mono float. Load 1.3 s |
-| Piper speed | 0.04× realtime, 22 kHz mono float. Load 1.9 s |
+| Languages | English, French, German, Italian, Portuguese, Spanish, Dutch |
+| License | Code MIT. Weights [CC-BY-4.0](https://huggingface.co/kyutai/pocket-tts), so the videos' credits need attribution. The official weights download on Hugging Face asks users to accept terms first |
+| Runtime | `sherpa-onnx-node` 2.0.4 plus its Windows x64 addon: 24 MB, Apache-2.0. `sherpa-onnx` has a Pocket backend built in |
+| Voice | Cloned from a short reference recording. Doc Detective needs a recording it has the rights to ship. Kyutai publishes [voices with per-voice licenses](https://huggingface.co/kyutai/tts-voices) |
 
-For comparison, [`kokoro-js`](https://www.npmjs.com/package/kokoro-js) 1.2.1 installed 411 MB of `node_modules` and
-offers English voices only. It's ruled out.
+### English (measured)
 
-### Phonemes come from outside the runtime
+On `sherpa-onnx` 2.0.4, using the int8 [`sherpa-onnx-pocket-tts-int8-2026-01-26`](https://github.com/k2-fsa/sherpa-onnx/releases/tag/tts-models)
+bundle and one of its sample voices:
 
-`sherpa-onnx` 2.0 [removed espeak-ng](https://github.com/k2-fsa/sherpa-onnx/pull/4055), its built-in converter from
-text to phonemes, because espeak-ng is GPL. Since 2.0, the runtime either looks each word up in a fixed list (a
-"lexicon") or takes phonemes the caller made. The multi-language Kokoro bundle ships English and Chinese lexicons only.
-What that does in practice (measured):
+| | Result |
+|---|---|
+| Model | 98 MB download, about 200 MB unpacked |
+| Load | 0.5 s |
+| Speed | 0.74 s for 3.76 s of speech: about 0.2× realtime, 24 kHz mono float |
+| "Open Grafana, then run kubectl apply in the Doc Detective terminal." | Transcribed as "Open Grafana, then run Quebec del apply in the dock detective terminal." Every word spoken, including the product names. "kubectl" is guessed, as it is with every engine tested |
+
+Each clip was transcribed once with an off-the-shelf speech-to-text model, as a rough way to score how intelligible it
+was.
+
+### German: not on Node yet (measured)
+
+Kyutai's multi-language models came after `sherpa-onnx` added its Pocket backend. They're exported to ONNX by the same
+[tool](https://huggingface.co/KevinAHM/pocket-tts-onnx) as the English bundle `sherpa-onnx` ships, with the same model
+files. But the newer bundles expect a token inserted before the voice (`insert_bos_before_voice` in their
+`bundle.json`), and `sherpa-onnx` 2.0.4 doesn't insert it. Converting the German int8 bundle (about 146 MB) into
+`sherpa-onnx`'s layout and running it produced 76 seconds of noise for a 5-second line.
+
+Two ways to close the gap:
+
+- **Add the token to `sherpa-onnx`'s Pocket backend upstream.** It's Apache-2.0 and actively maintained, and the fix
+  helps every language Kyutai ships.
+- **Port the export's reference generation loop to `onnxruntime-node` inside `@hawkeyexl/inference`.** That avoids
+  waiting on upstream, but adds `onnxruntime-node`, which installs at 296 MB because it ships every platform's binaries.
+
+German quality itself is unheard. The export's own Python reference code is the way to hear it before either fix. The
+spike's one attempt failed on an import path, not on the model.
+
+### Alternatives tested
+
+**Kokoro and Piper, with espeak-ng phonemes.** [Kokoro-82M](https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX)
+(Apache-2.0) and [Piper](https://github.com/rhasspy/piper) voices both need text turned into phonemes first.
+`sherpa-onnx` 2.0 [removed espeak-ng](https://github.com/k2-fsa/sherpa-onnx/pull/4055), its built-in phonemizer,
+because espeak-ng is GPL. Without a phonemizer, 2.x reads from a fixed word list and silently skips anything else
+(measured):
 
 | Input | Result |
 |---|---|
-| German text, lexicon only | Every word skipped as unknown. 1.3 s of near silence, warnings on stderr only, no error |
-| German text, Piper voice | Refused: no lexicon and no phonemizer |
-| English text with product names, lexicon only | "Open Grafana, then run kubectl apply in the Doc Detective terminal." came out as "Open, then run apply in the Doc Detective terminal." |
-| Phonemes from espeak-ng WebAssembly, any of the above | Every word spoken |
+| German text, word list only | Every word skipped. 1.3 s of near silence, warnings on stderr only, no error |
+| German text, Piper voice | Refused: no word list and no phonemizer |
+| "Open Grafana, then run kubectl apply in the Doc Detective terminal.", English word list | "Open, then run apply in the Doc Detective terminal." |
 
-So every line goes through espeak-ng first, in every language, English included. The lexicon path isn't used.
+With phonemes from [`espeak-ng`](https://www.npmjs.com/package/espeak-ng) compiled to WebAssembly (18 MB, about 60 ms a
+line), every word was spoken. The Piper `de_DE-thorsten-medium` voice (67 MB) read the German test line word for word at
+0.04× realtime. Kokoro has no German voices; its English `af_heart` voice read the line clearly but with an accent,
+heard as "Klicken Sie auf **Norris** Projekt". The Kokoro multi-language model is a 350 MB download.
 
-### German (measured)
+This works today. It's the fallback if Pocket's German doesn't. Its cost is the license: every full espeak-ng build for
+Node, including `espeak-ng` and `@echogarden/espeak-ng-emscripten` on npm, is GPL-3.0. Doc Detective is AGPL-3.0, which
+GPL-3.0 code can be combined with. `@hawkeyexl/inference` is MIT, so espeak-ng would install on demand, never in the
+published package. That needs a license check. The English-only
+[`phonemizer`](https://www.npmjs.com/package/phonemizer) package that `kokoro-js` uses can't phonemize German, and
+[`kokoro-js`](https://www.npmjs.com/package/kokoro-js) itself installs 411 MB with English voices only.
 
-The test line was "Klicken Sie auf Neues Projekt. Geben Sie einen Namen ein und klicken Sie dann auf Speichern.",
-phonemized by espeak-ng and synthesized on `sherpa-onnx` 2.0.4. Each clip was transcribed once with an off-the-shelf
-speech-to-text model, as a rough way to score how intelligible it was.
+**A neural phonemizer in place of espeak-ng.**
+[`fdemelo/g2p-mbyt5-12l-ipa-childes-espeak`](https://huggingface.co/fdemelo/g2p-mbyt5-12l-ipa-childes-espeak) is
+Apache-2.0, a 48 MB [ONNX export](https://huggingface.co/OpenVoiceOS-Model-Exports/g2p-mbyt5-12l-ipa-childes-espeak-onnx),
+and covers 31 languages. It was trained to copy espeak-ng's output, so at best it matches espeak-ng. It ran in Node on
+`onnxruntime-node` with a 30-line runner (measured):
 
-| Voice | Result | Transcribed as |
-|---|---|---|
-| Kokoro `af_heart` (American English) | 4.85 s, 0.31× realtime. Clear, with an English accent | "Klicken Sie auf **Norris** Projekt, geben Sie einen Namen ein und klicken Sie dann auf Speichern." |
-| Piper `de_DE-thorsten-medium` | 4.64 s, 0.04× realtime. Native German voice | Word for word, apart from punctuation |
+- **Whole sentences:** it adds sounds to word endings. "Speichern" gained "ts" and "menu" became "menna". About one word
+  in eight differed from espeak-ng across 12 typical docs sentences.
+- **One word at a time, cached:** most words then matched espeak-ng exactly, including Speichern, Installation, Grafana,
+  and kubectl. "apply" and "E-Mail" stayed wrong. About 260 ms a clip.
+- **No stress marks.** It never marks the stressed syllable. Piper read "Speichern" as "Speien" even with phonemes
+  identical to espeak-ng's. Stressing each word's first vowel didn't fix German and broke English ("Restart" heard as
+  "restored").
+- **Install:** `onnxruntime-node`, 296 MB.
 
-The same line on `sherpa-onnx` 1.13.8, which still bundled espeak-ng, gave the same results. Version 2.x loses nothing
-once the phonemizer is supplied.
+It removes the GPL, not the quality gap. It's a last resort, with a pronunciation list beside it.
 
-Kokoro v1.0's voices cover English, Spanish, French, Hindi, Italian, Japanese, Brazilian Portuguese, and Mandarin, and
-none of them is German. Teams wouldn't publish an English voice reading German. So `voice` picks Kokoro for English and
-a Piper voice for languages Kokoro doesn't cover.
-
-### License
-
-espeak-ng and every full build of it for Node, including `espeak-ng` and `@echogarden/espeak-ng-emscripten` on npm, are
-GPL-3.0. The English-only [`phonemizer`](https://www.npmjs.com/package/phonemizer) package that `kokoro-js` uses can't
-phonemize German. Doc Detective is AGPL-3.0, which GPL-3.0 code can be combined with. `@hawkeyexl/inference` is MIT, so
-espeak-ng can't be a regular dependency there. It would install on demand, never in the published package, the same way
-the library installs `node-llama-cpp` today. That arrangement needs a license check before the ADR.
+**Not tested.** [Supertonic 3](https://huggingface.co/Supertone/supertonic) reads text directly in 31 languages, but
+its weights are under OpenRAIL-M, which restricts use, for example requiring disclosure of machine-generated content.
+A cloud voice such as OpenAI's [`gpt-4o-mini-tts`](https://developers.openai.com/api/docs/models/gpt-4o-mini-tts) needs
+no install and speaks German, at roughly $0.015 a minute by third-party estimates. It fits the inference library's
+existing OpenAI provider as an optional engine, for teams that accept sending text out.
 
 ### Other limits
 
-- **Pronunciation.** espeak-ng guesses unknown words from their spelling. "kubectl" came out as "kube-ectal". A per-step
-  `say` override, for text spoken differently from the caption, is the likely fix. It's deferred until the spike on
-  real docs shows how often it's needed.
-- **A synthetic voice is still a synthetic voice.** Kokoro and Piper are good for their size. Whether docs teams will
-  publish them is a question for them, not for the code.
+- **Pronunciation.** Every engine guesses unknown words from their spelling. A per-step `say` override, for text spoken
+  differently from the caption, is the likely fix. It's deferred until the spike on real docs shows how often it's
+  needed.
+- **A synthetic voice is still a synthetic voice.** Whether docs teams will publish it is a question for them, not for
+  the code.
 
 ### Out of scope
 
@@ -253,10 +292,10 @@ library, and Doc Detective calls it.
 | `@hawkeyexl/inference` owns | Doc Detective owns |
 |---|---|
 | A `synthesize({ text, language, engine, voice, speed })` call that returns samples and a sample rate | Choosing each step's line from `description` or prose |
-| Installing `sherpa-onnx-node` and espeak-ng on demand, as optional packages | Cue timing, and holding the frame until a line ends |
-| The voice catalog: Kokoro for English, a default Piper voice per language, model download and cleanup | Caching clips per span and the span verdict |
-| Phonemizing every line, in every language | Building the narration track, captions, and the ffmpeg transcode |
-| Failing a clip that's too short for its text | Mapping a context's `locale` to `language` |
+| Installing `sherpa-onnx-node` on demand, as an optional package | Cue timing, and holding the frame until a line ends |
+| The voice catalog: a Pocket TTS model per language and a default reference voice, with model download and cleanup | Caching clips per span and the span verdict |
+| Getting German and the other non-English Pocket models running, upstream or by a port | Building the narration track, captions, and the ffmpeg transcode |
+| Failing a clip that's too short or too long for its text | Mapping a context's `locale` to `language` |
 
 What it costs:
 
@@ -292,13 +331,13 @@ megabytes. The docs recommend Git LFS. Upload to a video platform belongs in Onl
 
 ## Cost and CI impact
 
-- **First run:** `captions` alone downloads nothing. `voice` downloads the 24 MB runtime, the 18 MB phonemizer, and the
-  350 MB Kokoro model, plus about 70 MB per non-English Piper voice. CI should cache the inference library's install
-  and models directories between runs, as it should cache `~/.doc-detective` for browsers today.
+- **First run:** `captions` alone downloads nothing. `voice` downloads the 24 MB runtime and about 100 to 150 MB of
+  Pocket TTS model per language used. CI should cache the inference library's install and models directories between
+  runs, as it should cache `~/.doc-detective` for browsers today.
 - **Per run, nothing changed:** clips come from cache, so synthesis costs nothing. Recording and transcode still run,
   because `aboveVariation` always records, then decides.
-- **Per run, lines changed:** synthesis at 0.3 to 0.55× the speech length for Kokoro, and about 0.04× for Piper,
-  overlapping with the step's own run time when synthesis moves ahead of the step.
+- **Per run, lines changed:** synthesis at about 0.2× the speech length for Pocket TTS, overlapping with the step's own
+  run time when synthesis moves ahead of the step.
 - **Wall clock:** a narrated video takes as long as its narration. A 20-step procedure with 3-second lines takes at
   least a minute to run. That's the point, but teams should keep narrated specs off the fast pull-request gate.
 - **Concurrency:** unchanged. The `browser` engine on headless Chrome isn't serialized. The `ffmpeg` engine is, per
@@ -309,28 +348,32 @@ megabytes. The docs recommend Git LFS. Upload to a video platform belongs in Onl
 
 1. **Will teams publish a synthetic voice?** If the answer is "only with a human voice," `voice` is the wrong feature,
    and captions alone become the bet. Ask with real samples, in English and German.
-2. **The phonemizer's license.** Every language, English included, depends on espeak-ng, which is GPL-3.0. Installing
-   it on demand keeps it out of the MIT inference package, but that needs a license check. If it fails, the fallback is
-   a lexicon per language plus a guess for unknown words, which is real work and loses product names.
-3. **Cue timing on the browser engine.** The spike measured cues against a synthetic video. In a real recording, video
+2. **German and the other languages on Pocket TTS.** The localized, self-rebuilding video set is the strongest pitch,
+   and only English runs on Node today. If the `sherpa-onnx` fix or the port doesn't land, or German sounds poor, the
+   fallback is Kokoro and Piper with espeak-ng, which works but brings a GPL-3.0 dependency and a license check.
+3. **A reference voice we can ship.** Pocket TTS clones its voice from a recording. The default voice needs a license
+   that allows bundling and publishing, and the CC-BY-4.0 weights need attribution wherever the videos appear.
+4. **Cue timing on the browser engine.** The spike measured cues against a synthetic video. In a real recording, video
    time zero comes from the engine's first frame. [ADR 01197](../../adrs/01197-size-a-browser-recording-by-its-steady-frames.md)
    found unreliable frames at the start of browser-engine recordings. Cue accuracy against the picture needs its own
    test.
-4. **Prose as a script.** Lines read well when the docs are written in short imperative sentences. A paragraph that
+5. **Prose as a script.** Lines read well when the docs are written in short imperative sentences. A paragraph that
    wraps three steps and a warning makes one long cue over a fast step. The spike on real pages counts how many steps
    need a `description` to read well aloud.
 
 ## Smallest next step
 
-The pipeline pieces are proven, including captions from plain prose and a German voice. The open questions are about
-real pages and real people:
+The pipeline pieces are proven, including captions from plain prose and an English Pocket TTS voice. The open
+questions are German on Pocket, real pages, and real people:
 
-1. Patch a local build so a recording span synthesizes each step's line, holds for it, and muxes the track and captions
-   at `stopRecord`. Throwaway code, no schema, no ADR. Call `sherpa-onnx` 2.x and espeak-ng directly; the move into
+1. Hear German Pocket TTS through the export's Python reference code. If it's good, add the missing token to
+   `sherpa-onnx`'s Pocket backend and run the German model on Node.
+2. Patch a local build so a recording span synthesizes each step's line, holds for it, and muxes the track and captions
+   at `stopRecord`. Throwaway code, no schema, no ADR. Call `sherpa-onnx` 2.x directly; the move into
    `@hawkeyexl/inference` waits for the go decision.
-2. Record two procedures from this repository's docs against the local test server, one detected from prose and one
-   from a spec with descriptions. Record one of them again in German with the Piper voice.
-3. Play the videos for five docs teams. Ask whether they'd publish them, and what they'd need first.
+3. Record two procedures from this repository's docs against the local test server, one detected from prose and one
+   from a spec with descriptions. Record one of them again in German.
+4. Play the videos for five docs teams. Ask whether they'd publish them, and what they'd need first.
 
 **Continue** to an ADR for `captions` and `voice` if three of five teams would publish, cue timing holds on the browser
 engine, and fewer than one step in five needs a hand-written line. **Fall back** to captions only, with no voice, if
@@ -339,7 +382,11 @@ teams reject the synthetic voice but want the rebuilt, captioned video. **Park**
 ## Decisions needed
 
 1. Put `synthesize()` in `@hawkeyexl/inference`, beside the local LLM provider, rather than in Doc Detective?
-2. Kokoro for English and Piper for other languages, on `sherpa-onnx` 2.x?
-3. espeak-ng, GPL-3.0, installed on demand as the phonemizer for every language, pending a license check?
-4. Lines from `description` first, then prose, or prose first?
-5. Which five docs teams hear the samples, and which of them need German?
+2. Pocket TTS on `sherpa-onnx` 2.x as the voice for every language?
+3. Get German Pocket running by fixing `sherpa-onnx` upstream, or by porting the generation loop into the inference
+   library?
+4. If Pocket's German falls through, Kokoro and Piper with GPL-3.0 espeak-ng installed on demand, pending a license
+   check?
+5. Which reference voice ships as the default, and under what license?
+6. Lines from `description` first, then prose, or prose first?
+7. Which five docs teams hear the samples, and which of them need German?
