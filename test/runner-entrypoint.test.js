@@ -330,6 +330,8 @@ describe("runner-entrypoint: readRepoConfig", () => {
     assert.deepEqual(await readRepoConfig(dir), {});
     await writeFile(path.join(dir, ".doc-detective.yml"), "reporters:\n  - junit\n");
     assert.deepEqual(await readRepoConfig(dir), { reporters: ["junit"] });
+    await writeFile(path.join(dir, ".doc-detective.yaml"), "reporters:\n  - markdown\n");
+    assert.deepEqual(await readRepoConfig(dir), { reporters: ["markdown"] });
     await writeFile(path.join(dir, ".doc-detective.json"), '{"reporters":["html"]}');
     assert.deepEqual(await readRepoConfig(dir), { reporters: ["html"] });
   });
@@ -1384,7 +1386,7 @@ describe("runner-entrypoint: collectArtifacts", () => {
     await put("a.json", 1);
     const { files, messages } = await collectArtifacts(out, undefined, { deadline: Date.now() - 1 });
     assert.deepEqual(files, []);
-    assert.deepEqual(messages, ["Skipped: the rest of the output folder because the run's timeout left no time to read it."]);
+    assert.deepEqual(messages, ["Skipped: all artifacts because the run's timeout left no time to read the output folder."]);
   });
 
   it("skips a file over the per-file limit and says so", async () => {
@@ -1438,6 +1440,11 @@ describe("runner-entrypoint: resetOutputDir", () => {
       await writeFile(path.join(ws, "output", "docs", "spec.json"), "{}");
       await resetOutputDir(ws, path.join(ws, "output", "docs"));
       await resetOutputDir(ws, path.join(ws, "output"));
+      // A child whose name starts with `..` is still inside output/.
+      await mkdir(path.join(ws, "output", "..docs"), { recursive: true });
+      await writeFile(path.join(ws, "output", "..docs", "spec.json"), "{}");
+      await resetOutputDir(ws, path.join(ws, "output", "..docs"));
+      assert.deepEqual(await readdir(path.join(ws, "output", "..docs")), ["spec.json"]);
       assert.deepEqual(await readdir(path.join(ws, "output", "docs")), ["spec.json"]);
     } finally {
       await rm(ws, { recursive: true, force: true });
@@ -1449,11 +1456,14 @@ describe("runner-entrypoint: uploadArtifacts", () => {
   let dir;
   let api;
   let calls;
+  let stalled = [];
   beforeEach(async () => {
     dir = await mkdtemp(path.join(os.tmpdir(), "dd-upload-"));
     calls = [];
   });
   afterEach(async () => {
+    stalled.forEach((r) => r.destroy());
+    stalled = [];
     if (api) await closeServer(api.server);
     api = null;
     await rm(dir, { recursive: true, force: true });
@@ -1468,8 +1478,15 @@ describe("runner-entrypoint: uploadArtifacts", () => {
 
   // Sign answers with an upload URL on the same loopback server; `failSign`
   // and `failPut` name files whose sign or PUT should fail.
-  async function startApi({ failSign = [], failPut = [], noUrl = [], signDelayMs = 0, putDelayMs = 0 } = {}) {
+  async function startApi({ failSign = [], failPut = [], noUrl = [], signDelayMs = 0, putDelayMs = 0, stallSignBody = false } = {}) {
     api = await makeApiServer(async (req, res, body) => {
+      if (stallSignBody && req.method === "POST") {
+        // Headers, then a body that never ends.
+        res.writeHead(200, { "content-type": "application/json" });
+        res.write('{"upload_url":');
+        stalled.push(res);
+        return;
+      }
       const delay = req.method === "PUT" ? putDelayMs : signDelayMs;
       if (delay) await new Promise((r) => setTimeout(r, delay));
       if (res.destroyed) return;
@@ -1599,6 +1616,16 @@ describe("runner-entrypoint: uploadArtifacts", () => {
     const entries = await uploadArtifacts(api.base, "run-1", "tok-1", files, (m) => logs.push(m), { deadline });
     assert.deepEqual(entries, []);
     assert.ok(Date.now() < deadline + 150, "the PUT ran past the deadline");
+  });
+
+  it("bounds reading the sign response body by the deadline too", async () => {
+    await startApi({ stallSignBody: true });
+    const files = [await file("a.json", "{}", "report", "application/json")];
+    const logs = [];
+    const deadline = Date.now() + 300;
+    const entries = await uploadArtifacts(api.base, "run-1", "tok-1", files, (m) => logs.push(m), { deadline });
+    assert.deepEqual(entries, []);
+    assert.ok(Date.now() < deadline + 500, "the sign body read outlived the deadline");
   });
 
   it("stops when the run is canceled", async () => {

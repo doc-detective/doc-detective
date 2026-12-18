@@ -112,8 +112,8 @@ still valid.
 The uploads stop early in two cases, and the finalize still goes out:
 
 - **Timeout.** No upload starts, and none runs, past the run's timeout minus 15 seconds. Each request's time limit is
-  measured when it starts, so a slow sign can't push its PUT past that point. Without this, the self-kill timer could
-  fire mid-upload and the run would never finalize. The log flush stops waiting 10 seconds before the self-kill, so a
+  measured when it starts. It also covers reading the response, so a slow sign can't push its PUT past that point.
+  Without this, the self-kill timer could fire mid-upload and the run would never finalize. The log flush stops waiting 10 seconds before the self-kill, so a
   hung `/logs` request still leaves the finalize its time.
 - **Cancel.** A `SIGTERM` during the uploads stops them, and the finalize reports `canceled` with reason `sigterm`.
   The finalize still lists the files already uploaded, so they aren't left in storage with no run.
@@ -168,7 +168,7 @@ The runner writes these to the run's log on stderr. Paths are the file's absolut
 | The timeout stops the uploads | ``Skipped: <n> artifacts because the run's timeout left no time to upload them.`` |
 | A cancel stops the uploads | ``Skipped: <n> artifacts because the run was canceled.`` |
 | The output folder is a link | ``Skipped: all artifacts because the output folder `<path>` is a link.`` |
-| The walk runs out of time | ``Skipped: the rest of the output folder because the run's timeout left no time to read it.`` |
+| The walk runs out of time | ``Skipped: all artifacts because the run's timeout left no time to read the output folder.`` |
 | A file became a link | ``Couldn't upload artifact `<path>`: it's no longer a regular file.`` |
 | After the uploads | ``runner: uploaded <n> artifacts (<size>).`` |
 
@@ -201,10 +201,10 @@ None of these change the run's status or exit code. No message includes the run 
   `relative_path`;
 - that a failed sign or PUT, or a sign response without a URL, logs and moves on;
 - that a passed deadline and a cancel each stop the uploads with their message;
-- that a slow sign can't push a PUT past the deadline;
+- that a slow sign, or a sign response whose body stalls, can't push the uploads past the deadline;
 - that the log flush stops waiting for a hung `/logs` request;
 - the `reporters` merge, with and without a project value, and from the repository's committed config;
-- reading the repository's `.doc-detective.json`, `.yaml`, or `.yml`;
+- reading the repository's `.doc-detective.json`, `.yaml`, or `.yml`, in the CLI's order;
 - `autoScreenshot` and `autoRecord`: unset gives `false`, a project `true` or `false` is kept;
 - that provisioning empties a committed `output/` folder, unless the run's working directory is inside it.
 

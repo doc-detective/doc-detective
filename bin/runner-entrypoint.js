@@ -552,7 +552,7 @@ async function collectArtifacts(outputDir, limits = ARTIFACT_LIMITS, { deadline 
 	}
 	await walk(outputDir);
 	if (outOfTime) {
-		messages.push("Skipped: the rest of the output folder because the run's timeout left no time to read it.");
+		messages.push("Skipped: all artifacts because the run's timeout left no time to read the output folder.");
 		return { files: [], messages };
 	}
 	found.sort(
@@ -613,12 +613,15 @@ async function uploadArtifacts(apiBase, runId, token, files, log, { deadline = I
 		// Each request's budget is measured when it starts, so a slow sign
 		// can't push the PUT past the deadline. A plain timer, held until the
 		// request settles: an AbortSignal.timeout nothing else references can
-		// be collected before it fires.
-		const fetchWithin = async (url, init, ms) => {
+		// be collected before it fires. `read` runs under the same timer, so a
+		// body that stalls after its headers is bounded too.
+		const fetchWithin = async (url, init, ms, read = (r) => r) => {
 			const c = new AbortController();
 			const t = setTimeout(() => c.abort(), Math.max(1, Math.min(ms, deadline - Date.now())));
 			try {
-				return await fetch(url, { ...init, signal: signal ? AbortSignal.any([c.signal, signal]) : c.signal });
+				return await read(
+					await fetch(url, { ...init, signal: signal ? AbortSignal.any([c.signal, signal]) : c.signal })
+				);
 			} finally {
 				clearTimeout(t);
 			}
@@ -640,13 +643,19 @@ async function uploadArtifacts(apiBase, runId, token, files, log, { deadline = I
 					headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
 					body: JSON.stringify({ kind: f.kind, filename, mime: f.mime, bytes: f.bytes })
 				},
-				API_CALL_TIMEOUT_MS
+				API_CALL_TIMEOUT_MS,
+				async (r) => ({ ok: r.ok, status: r.status, text: r.ok ? await r.text() : '' })
 			);
 			if (!signRes.ok) {
 				failed(`Online didn't sign the upload (status ${signRes.status})`);
 				continue;
 			}
-			const signed = await signRes.json().catch(() => null);
+			let signed = null;
+			try {
+				signed = JSON.parse(signRes.text);
+			} catch {
+				// Reported as a missing URL just below.
+			}
 			if (typeof signed?.upload_url !== 'string' || typeof signed?.storage_path !== 'string') {
 				failed("Online's sign response had no upload URL");
 				continue;
@@ -715,7 +724,7 @@ async function readRepoConfig(dir) {
 async function resetOutputDir(workspaceDir, cwd = workspaceDir) {
 	const outputDir = path.join(workspaceDir, OUTPUT_SUBDIR);
 	const rel = path.relative(outputDir, cwd);
-	if (rel === '' || !(rel.startsWith('..') || path.isAbsolute(rel))) {
+	if (rel === '' || !(rel === '..' || rel.startsWith(`..${path.sep}`) || path.isAbsolute(rel))) {
 		await mkdir(outputDir, { recursive: true });
 		return;
 	}
