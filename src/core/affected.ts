@@ -5,10 +5,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { execFileSync } from "node:child_process";
-import { randomUUID } from "node:crypto";
-import { contentHash } from "../common/src/textUtils.js";
 import { requireYaml } from "./lazyYaml.js";
-import { sanitizeFilesystemName } from "./utils.js";
+import { deriveStepIds } from "./portable/loop.js";
 
 // An inclusive line range, 1-based. N.5 is the gap between lines N and N+1.
 export type Range = [number, number];
@@ -120,22 +118,6 @@ const PATH_KEYS = new Set(["_specFile", "contentPath", "before", "after", "loadV
 // Steps whose `path` is one file they read, or a list of them. The commands
 // and requests compare their output with the copy saved there.
 const PATH_STEPS = new Set(["includeSteps", "elementImage", "checkFile", "upload", "runShell", "runCode", "httpRequest", "runBrowserScript"]);
-
-// The ID each of a context's steps runs under. An authored one stays. Any other
-// comes from the test ID and a hash of the authored step, so the same step keeps
-// its ID, and its capture's default filename, across runs. Sanitized because
-// it's a filename too. Identical steps in one test get an ordinal suffix.
-export function deriveStepIds(steps: any[], testId: unknown): string[] {
-  const used = new Set(steps.map((step) => step.stepId).filter(Boolean));
-  return steps.map((step) => {
-    if (step.stepId) return step.stepId;
-    const base = sanitizeFilesystemName(`${testId}~s${contentHash(step)}`, `step-${randomUUID()}`);
-    let id = base;
-    for (let suffix = 2; used.has(id); suffix++) id = `${base}-${suffix}`;
-    used.add(id);
-    return id;
-  });
-}
 
 // The local files an OpenAPI description's `$ref`s reach, through every file
 // they lead to. A file that's gone still counts, since its deletion is a change.

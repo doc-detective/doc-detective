@@ -49,6 +49,10 @@ describe("totp()", function () {
       assert.match(totp(RFC_SECRET + extra, 59 * 1000), /^\d{6}$/);
     }
   });
+
+  it("rejects a time before the epoch, which has no 64-bit counter", function () {
+    assert.throws(() => totp(RFC_SECRET, -1), RangeError);
+  });
 });
 
 describe("function operators on both sides of a comparison", function () {

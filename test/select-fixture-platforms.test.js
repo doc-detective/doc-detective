@@ -68,6 +68,15 @@ describe("fixtures.yml platform inputs (ADR 01269)", function () {
   const wf = () =>
     parseYaml(fs.readFileSync(path.join(process.cwd(), ".github", "workflows", "fixtures.yml"), "utf8"));
 
+  // Unsplit, general's macOS leg reached its 45-min timeout and blocked a
+  // release (ADR 01249's status note).
+  it("splits general in the release gate", function () {
+    const release = parseYaml(
+      fs.readFileSync(path.join(process.cwd(), ".github", "workflows", "release.yml"), "utf8")
+    );
+    assert.equal(release.jobs.fixtures.with?.split, true);
+  });
+
   it("declares oses, ios, android, and split inputs that default to the full grid", function () {
     const inputs = wf().on.workflow_call.inputs;
     assert.equal(inputs.oses.type, "string");

@@ -88,6 +88,54 @@
       "description": "Absolute path to the run's artifact folder (`<outputDir>/.doc-detective/runs/<runId>/`), where the `runFolder` reporter archives results and automatic screenshots and recordings are saved (nested under `specs/<specId>/tests/<testId>/contexts/<contextId>/`). Each step's `autoScreenshotPath` in the report is relative to this folder. System-populated.",
       "readOnly": true
     },
+    "files": {
+      "type": "object",
+      "description": "Absolute paths of the files the CLI wrote for this run, so a script or CI job can find them without parsing log lines. Each key is present only when its file was written: a reporter that's off, or a write that failed, leaves its key out. Only the `--output` file and `--json` output carry it: the `runFolder` reporter's `testResults.json` and the `json` reporter's file are written before it's known. System-populated.",
+      "readOnly": true,
+      "additionalProperties": false,
+      "properties": {
+        "runDir": {
+          "type": "string",
+          "description": "The run folder the `runFolder` reporter wrote to."
+        },
+        "runResults": {
+          "type": "string",
+          "description": "The results JSON in the run folder, `testResults.json`."
+        },
+        "runReport": {
+          "type": "string",
+          "description": "The HTML report in the run folder, `testResults.html`."
+        },
+        "runSummary": {
+          "type": "string",
+          "description": "The Markdown summary in the run folder, `testResults.md`."
+        },
+        "output": {
+          "type": "string",
+          "description": "The results file `--output` or the `output` config key named."
+        },
+        "json": {
+          "type": "string",
+          "description": "The file the `json` reporter wrote."
+        },
+        "html": {
+          "type": "string",
+          "description": "The file the `html` reporter wrote."
+        },
+        "junit": {
+          "type": "string",
+          "description": "The file the `junit` reporter wrote."
+        },
+        "markdown": {
+          "type": "string",
+          "description": "The file the `markdown` reporter wrote."
+        },
+        "cucumber": {
+          "type": "string",
+          "description": "The file the `cucumber` reporter wrote."
+        }
+      }
+    },
     "durationMs": {
       "type": "integer",
       "minimum": 0,
@@ -1485,7 +1533,7 @@
                         },
                         "server": {
                           "type": "string",
-                          "description": "Server to use for example requests. Only valid if `useExample` is `request` or `both`. If not specified but an example is used for the request, uses the first server defined in the OpenAPI description."
+                          "description": "Server to use for example requests. Only valid if `useExample` is `request` or `both`. If not specified but an example is used for the request, uses the first server the operation defines, then its path, then the OpenAPI description. Server variables take their defaults. A relative server joins the config's `origin`. Without an `origin`, it resolves against the URL the description loaded from."
                         },
                         "validateAgainstSchema": {
                           "type": "string",
@@ -3986,7 +4034,7 @@
                                   },
                                   "server": {
                                     "type": "string",
-                                    "description": "Server to use for example requests. Only valid if `useExample` is `request` or `both`. If not specified but an example is used for the request, uses the first server defined in the OpenAPI description."
+                                    "description": "Server to use for example requests. Only valid if `useExample` is `request` or `both`. If not specified but an example is used for the request, uses the first server the operation defines, then its path, then the OpenAPI description. Server variables take their defaults. A relative server joins the config's `origin`. Without an `origin`, it resolves against the URL the description loaded from."
                                   },
                                   "validateAgainstSchema": {
                                     "type": "string",
@@ -24734,7 +24782,7 @@
                                                           },
                                                           "server": {
                                                             "type": "string",
-                                                            "description": "Server to use for example requests. Only valid if `useExample` is `request` or `both`. If not specified but an example is used for the request, uses the first server defined in the OpenAPI description."
+                                                            "description": "Server to use for example requests. Only valid if `useExample` is `request` or `both`. If not specified but an example is used for the request, uses the first server the operation defines, then its path, then the OpenAPI description. Server variables take their defaults. A relative server joins the config's `origin`. Without an `origin`, it resolves against the URL the description loaded from."
                                                           },
                                                           "validateAgainstSchema": {
                                                             "type": "string",
@@ -25101,7 +25149,7 @@
                                               },
                                               "allowAdditionalFields": {
                                                 "type": "boolean",
-                                                "description": "If `false`, the step fails when the response data contains fields not specified in the response body.",
+                                                "description": "If `false`, the step fails when the response data contains fields not specified in the response body, in objects and in the objects inside arrays. Extra array items aren't fields.",
                                                 "default": true
                                               },
                                               "path": {
@@ -25250,7 +25298,7 @@
                                                             },
                                                             "server": {
                                                               "type": "string",
-                                                              "description": "Server to use for example requests. Only valid if `useExample` is `request` or `both`. If not specified but an example is used for the request, uses the first server defined in the OpenAPI description."
+                                                              "description": "Server to use for example requests. Only valid if `useExample` is `request` or `both`. If not specified but an example is used for the request, uses the first server the operation defines, then its path, then the OpenAPI description. Server variables take their defaults. A relative server joins the config's `origin`. Without an `origin`, it resolves against the URL the description loaded from."
                                                             },
                                                             "validateAgainstSchema": {
                                                               "type": "string",
@@ -25617,7 +25665,7 @@
                                                 },
                                                 "allowAdditionalFields": {
                                                   "type": "boolean",
-                                                  "description": "If `false`, the step fails when the response data contains fields not specified in the response body.",
+                                                  "description": "If `false`, the step fails when the response data contains fields not specified in the response body, in objects and in the objects inside arrays. Extra array items aren't fields.",
                                                   "default": true
                                                 },
                                                 "path": {
@@ -76693,7 +76741,7 @@
                                         },
                                         "server": {
                                           "type": "string",
-                                          "description": "Server to use for example requests. Only valid if `useExample` is `request` or `both`. If not specified but an example is used for the request, uses the first server defined in the OpenAPI description."
+                                          "description": "Server to use for example requests. Only valid if `useExample` is `request` or `both`. If not specified but an example is used for the request, uses the first server the operation defines, then its path, then the OpenAPI description. Server variables take their defaults. A relative server joins the config's `origin`. Without an `origin`, it resolves against the URL the description loaded from."
                                         },
                                         "validateAgainstSchema": {
                                           "type": "string",
@@ -96456,7 +96504,7 @@
                                                                 },
                                                                 "server": {
                                                                   "type": "string",
-                                                                  "description": "Server to use for example requests. Only valid if `useExample` is `request` or `both`. If not specified but an example is used for the request, uses the first server defined in the OpenAPI description."
+                                                                  "description": "Server to use for example requests. Only valid if `useExample` is `request` or `both`. If not specified but an example is used for the request, uses the first server the operation defines, then its path, then the OpenAPI description. Server variables take their defaults. A relative server joins the config's `origin`. Without an `origin`, it resolves against the URL the description loaded from."
                                                                 },
                                                                 "validateAgainstSchema": {
                                                                   "type": "string",
@@ -96823,7 +96871,7 @@
                                                     },
                                                     "allowAdditionalFields": {
                                                       "type": "boolean",
-                                                      "description": "If `false`, the step fails when the response data contains fields not specified in the response body.",
+                                                      "description": "If `false`, the step fails when the response data contains fields not specified in the response body, in objects and in the objects inside arrays. Extra array items aren't fields.",
                                                       "default": true
                                                     },
                                                     "path": {
@@ -96972,7 +97020,7 @@
                                                                   },
                                                                   "server": {
                                                                     "type": "string",
-                                                                    "description": "Server to use for example requests. Only valid if `useExample` is `request` or `both`. If not specified but an example is used for the request, uses the first server defined in the OpenAPI description."
+                                                                    "description": "Server to use for example requests. Only valid if `useExample` is `request` or `both`. If not specified but an example is used for the request, uses the first server the operation defines, then its path, then the OpenAPI description. Server variables take their defaults. A relative server joins the config's `origin`. Without an `origin`, it resolves against the URL the description loaded from."
                                                                   },
                                                                   "validateAgainstSchema": {
                                                                     "type": "string",
@@ -97339,7 +97387,7 @@
                                                       },
                                                       "allowAdditionalFields": {
                                                         "type": "boolean",
-                                                        "description": "If `false`, the step fails when the response data contains fields not specified in the response body.",
+                                                        "description": "If `false`, the step fails when the response data contains fields not specified in the response body, in objects and in the objects inside arrays. Extra array items aren't fields.",
                                                         "default": true
                                                       },
                                                       "path": {
@@ -148265,7 +148313,7 @@
                                     },
                                     "server": {
                                       "type": "string",
-                                      "description": "Server to use for example requests. Only valid if `useExample` is `request` or `both`. If not specified but an example is used for the request, uses the first server defined in the OpenAPI description."
+                                      "description": "Server to use for example requests. Only valid if `useExample` is `request` or `both`. If not specified but an example is used for the request, uses the first server the operation defines, then its path, then the OpenAPI description. Server variables take their defaults. A relative server joins the config's `origin`. Without an `origin`, it resolves against the URL the description loaded from."
                                     },
                                     "validateAgainstSchema": {
                                       "type": "string",

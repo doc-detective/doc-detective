@@ -1,0 +1,151 @@
+{
+  "specId": "httpRequest-additional-fields-arrays",
+  "description": "`allowAdditionalFields: false` with arrays (ADR 01304): the permutations that pass. The ones that fail are in test/openapi-servers-and-variables.test.js.",
+  "tests": [
+    {
+      "testId": "nested-array-any-order",
+      "steps": [
+        {
+          "httpRequest": {
+            "url": "http://localhost:8093/api/arrays",
+            "method": "post",
+            "statusCodes": [
+              200
+            ],
+            "allowAdditionalFields": false,
+            "request": {
+              "body": {
+                "items": [
+                  {
+                    "id": 1
+                  },
+                  {
+                    "id": 2
+                  }
+                ]
+              }
+            },
+            "response": {
+              "body": {
+                "items": [
+                  {
+                    "id": 2
+                  },
+                  {
+                    "id": 1
+                  }
+                ]
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "testId": "nested-array-one-exact-match",
+      "description": "The second item has no extra field, so the expected item passes.",
+      "steps": [
+        {
+          "httpRequest": {
+            "url": "http://localhost:8093/api/arrays",
+            "method": "post",
+            "statusCodes": [
+              200
+            ],
+            "allowAdditionalFields": false,
+            "request": {
+              "body": {
+                "items": [
+                  {
+                    "id": 1,
+                    "extra": true
+                  },
+                  {
+                    "id": 1
+                  }
+                ]
+              }
+            },
+            "response": {
+              "body": {
+                "items": [
+                  {
+                    "id": 1
+                  }
+                ]
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "testId": "extra-items-are-not-fields",
+      "steps": [
+        {
+          "httpRequest": {
+            "url": "http://localhost:8093/api/arrays",
+            "method": "post",
+            "statusCodes": [
+              200
+            ],
+            "allowAdditionalFields": false,
+            "request": {
+              "body": {
+                "items": [
+                  {
+                    "id": 1
+                  },
+                  {
+                    "id": 2,
+                    "extra": true
+                  }
+                ]
+              }
+            },
+            "response": {
+              "body": {
+                "items": [
+                  {
+                    "id": 1
+                  }
+                ]
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "testId": "arrays-allowed-by-default",
+      "description": "The default still allows extra fields.",
+      "steps": [
+        {
+          "httpRequest": {
+            "url": "http://localhost:8093/api/arrays",
+            "method": "post",
+            "request": {
+              "body": {
+                "items": [
+                  {
+                    "id": 1,
+                    "extra": true
+                  }
+                ]
+              }
+            },
+            "response": {
+              "body": {
+                "items": [
+                  {
+                    "id": 1
+                  }
+                ]
+              }
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

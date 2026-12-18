@@ -1,0 +1,138 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Strict policy fixtures (ADR 01303)",
+    "version": "0.0.1"
+  },
+  "servers": [
+    {
+      "url": "http://localhost:8093"
+    }
+  ],
+  "paths": {
+    "/api/pay": {
+      "post": {
+        "operationId": "pay",
+        "responses": {
+          "200": {
+            "description": "The echoed body.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "card"
+                  ],
+                  "dependentRequired": {
+                    "card": [
+                      "cvc"
+                    ]
+                  },
+                  "properties": {
+                    "card": {
+                      "type": "string"
+                    },
+                    "cvc": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "count": {
+                      "type": "integer",
+                      "exclusiveMinimum": 0
+                    },
+                    "currency": {
+                      "type": "string",
+                      "default": "USD"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "card"
+                ],
+                "dependentRequired": {
+                  "card": [
+                    "cvc"
+                  ]
+                },
+                "properties": {
+                  "card": {
+                    "type": "string"
+                  },
+                  "cvc": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "count": {
+                    "type": "integer",
+                    "exclusiveMinimum": 0
+                  },
+                  "currency": {
+                    "type": "string",
+                    "default": "USD"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/pay-unchecked": {
+      "post": {
+        "operationId": "payUnchecked",
+        "responses": {
+          "200": {
+            "description": "The echoed body.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "card"
+                  ],
+                  "dependentRequired": {
+                    "card": [
+                      "cvc"
+                    ]
+                  },
+                  "properties": {
+                    "card": {
+                      "type": "string"
+                    },
+                    "cvc": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "count": {
+                      "type": "integer",
+                      "exclusiveMinimum": 0
+                    },
+                    "currency": {
+                      "type": "string",
+                      "default": "USD"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

@@ -29,7 +29,7 @@ export type OpenApi = {
    */
   operationId?: string;
   /**
-   * Server to use for example requests. Only valid if `useExample` is `request` or `both`. If not specified but an example is used for the request, uses the first server defined in the OpenAPI description.
+   * Server to use for example requests. Only valid if `useExample` is `request` or `both`. If not specified but an example is used for the request, uses the first server the operation defines, then its path, then the OpenAPI description. Server variables take their defaults. A relative server joins the config's `origin`. Without an `origin`, it resolves against the URL the description loaded from.
    */
   server?: string;
   /**
@@ -227,7 +227,7 @@ export type OpenApi1 = (
    */
   operationId?: string;
   /**
-   * Server to use for example requests. Only valid if `useExample` is `request` or `both`. If not specified but an example is used for the request, uses the first server defined in the OpenAPI description.
+   * Server to use for example requests. Only valid if `useExample` is `request` or `both`. If not specified but an example is used for the request, uses the first server the operation defines, then its path, then the OpenAPI description. Server variables take their defaults. A relative server joins the config's `origin`. Without an `origin`, it resolves against the URL the description loaded from.
    */
   server?: string;
   /**
@@ -2412,7 +2412,7 @@ export type HTTPRequestDetailed = (
   request?: Request;
   response?: Response;
   /**
-   * If `false`, the step fails when the response data contains fields not specified in the response body.
+   * If `false`, the step fails when the response data contains fields not specified in the response body, in objects and in the objects inside arrays. Extra array items aren't fields.
    */
   allowAdditionalFields?: boolean;
   /**
@@ -2462,7 +2462,7 @@ export type OpenApi2 = (
    */
   operationId?: string;
   /**
-   * Server to use for example requests. Only valid if `useExample` is `request` or `both`. If not specified but an example is used for the request, uses the first server defined in the OpenAPI description.
+   * Server to use for example requests. Only valid if `useExample` is `request` or `both`. If not specified but an example is used for the request, uses the first server the operation defines, then its path, then the OpenAPI description. Server variables take their defaults. A relative server joins the config's `origin`. Without an `origin`, it resolves against the URL the description loaded from.
    */
   server?: string;
   /**
@@ -8817,7 +8817,7 @@ export type OpenApi3 = (
    */
   operationId?: string;
   /**
-   * Server to use for example requests. Only valid if `useExample` is `request` or `both`. If not specified but an example is used for the request, uses the first server defined in the OpenAPI description.
+   * Server to use for example requests. Only valid if `useExample` is `request` or `both`. If not specified but an example is used for the request, uses the first server the operation defines, then its path, then the OpenAPI description. Server variables take their defaults. A relative server joins the config's `origin`. Without an `origin`, it resolves against the URL the description loaded from.
    */
   server?: string;
   /**
@@ -10792,7 +10792,7 @@ export type HTTPRequestDetailed1 = (
   request?: Request1;
   response?: Response1;
   /**
-   * If `false`, the step fails when the response data contains fields not specified in the response body.
+   * If `false`, the step fails when the response data contains fields not specified in the response body, in objects and in the objects inside arrays. Extra array items aren't fields.
    */
   allowAdditionalFields?: boolean;
   /**
@@ -10842,7 +10842,7 @@ export type OpenApi4 = (
    */
   operationId?: string;
   /**
-   * Server to use for example requests. Only valid if `useExample` is `request` or `both`. If not specified but an example is used for the request, uses the first server defined in the OpenAPI description.
+   * Server to use for example requests. Only valid if `useExample` is `request` or `both`. If not specified but an example is used for the request, uses the first server the operation defines, then its path, then the OpenAPI description. Server variables take their defaults. A relative server joins the config's `origin`. Without an `origin`, it resolves against the URL the description loaded from.
    */
   server?: string;
   /**
@@ -17195,6 +17195,51 @@ export interface Report {
    * Absolute path to the run's artifact folder (`<outputDir>/.doc-detective/runs/<runId>/`), where the `runFolder` reporter archives results and automatic screenshots and recordings are saved (nested under `specs/<specId>/tests/<testId>/contexts/<contextId>/`). Each step's `autoScreenshotPath` in the report is relative to this folder. System-populated.
    */
   runDir?: string;
+  /**
+   * Absolute paths of the files the CLI wrote for this run, so a script or CI job can find them without parsing log lines. Each key is present only when its file was written: a reporter that's off, or a write that failed, leaves its key out. Only the `--output` file and `--json` output carry it: the `runFolder` reporter's `testResults.json` and the `json` reporter's file are written before it's known. System-populated.
+   */
+  files?: {
+    /**
+     * The run folder the `runFolder` reporter wrote to.
+     */
+    runDir?: string;
+    /**
+     * The results JSON in the run folder, `testResults.json`.
+     */
+    runResults?: string;
+    /**
+     * The HTML report in the run folder, `testResults.html`.
+     */
+    runReport?: string;
+    /**
+     * The Markdown summary in the run folder, `testResults.md`.
+     */
+    runSummary?: string;
+    /**
+     * The results file `--output` or the `output` config key named.
+     */
+    output?: string;
+    /**
+     * The file the `json` reporter wrote.
+     */
+    json?: string;
+    /**
+     * The file the `html` reporter wrote.
+     */
+    html?: string;
+    /**
+     * The file the `junit` reporter wrote.
+     */
+    junit?: string;
+    /**
+     * The file the `markdown` reporter wrote.
+     */
+    markdown?: string;
+    /**
+     * The file the `cucumber` reporter wrote.
+     */
+    cucumber?: string;
+  };
   /**
    * Wall-clock duration of the run's execution phase in milliseconds, spanning the warm phase, every spec, and teardown. Excludes what happens before execution starts — test detection, resolution, and any just-in-time dependency install — so on a cold runner the process takes longer than this. Because contexts run concurrently, this can be LESS than the sum of the per-spec durations. Present only in test results. System-populated.
    */

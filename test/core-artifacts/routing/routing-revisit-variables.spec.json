@@ -1,0 +1,67 @@
+{
+  "specId": "routing-revisit-variables",
+  "description": "A test that `goToTest` runs again reads its variables' current values (ADR 01304). The flaky route counts its calls and starts over after a 200.",
+  "tests": [
+    {
+      "testId": "revisit-read",
+      "steps": [
+        {
+          "httpRequest": {
+            "url": "http://localhost:8092/api/flow/flaky/revisit?fails=1",
+            "statusCodes": [
+              200,
+              503
+            ]
+          },
+          "variables": {
+            "REVISIT_CALLS": "$$response.body.calls"
+          }
+        },
+        {
+          "httpRequest": {
+            "url": "http://localhost:8092/api/revisit/$REVISIT_CALLS"
+          },
+          "variables": {
+            "REVISIT_PATH": "$$response.headers.x-echo-path"
+          }
+        }
+      ]
+    },
+    {
+      "testId": "revisit-again",
+      "steps": [
+        {
+          "wait": 1
+        }
+      ],
+      "onPass": [
+        {
+          "if": "$REVISIT_CALLS < 2",
+          "goToTest": "revisit-read"
+        }
+      ]
+    },
+    {
+      "testId": "revisit-check",
+      "description": "Before ADR 01304, the second visit requested /api/revisit/1 again.",
+      "steps": [
+        {
+          "httpRequest": {
+            "url": "http://localhost:8092/api/revisit-check",
+            "method": "post",
+            "request": {
+              "body": {
+                "path": "$REVISIT_PATH"
+              }
+            },
+            "response": {
+              "body": {
+                "path": "/api/revisit/2"
+              }
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

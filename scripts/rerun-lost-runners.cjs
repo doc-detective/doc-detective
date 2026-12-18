@@ -12,8 +12,14 @@ const { execFileSync } = require("node:child_process");
 // attempt. `isLatestRun` and `isBranchHead` matter only for Release runs.
 function decide({ workflow, jobs, isLatestRun, isBranchHead }) {
   const lost = jobs.filter((job) => job.conclusion === "cancelled");
-  const real = jobs.filter((job) =>
-    ["failure", "timed_out"].includes(job.conclusion)
+  // A merge leg refuses an incomplete set of shards (ADR 01277), so its failure
+  // isn't counted when its shard was cancelled: lost, or past its time limit.
+  const lostItsShard = ({ name }) =>
+    name.endsWith(", merged)") &&
+    lost.some((job) => job.name.startsWith(name.replace(/merged\)$/, "shard ")));
+  const real = jobs.filter(
+    (job) =>
+      ["failure", "timed_out"].includes(job.conclusion) && !lostItsShard(job)
   );
   const no = (reason) => ({ rerun: false, reason, lost });
 

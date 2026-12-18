@@ -9,6 +9,7 @@ import { randomUUID } from "node:crypto";
  * @param {number} [options.port=8092] - Port to run the server on
  * @param {string} [options.staticDir="public"] - Directory to serve static files from
  * @param {Function} [options.modifyResponse] - Function to modify responses before sending
+ * @param {string} [options.widgetDir="dist/widget"] - Built widget directory, served at /widget/
  * @returns {Object} Server object with start and stop methods
  */
 function createServer(options = {}) {
@@ -16,6 +17,7 @@ function createServer(options = {}) {
     port = 8092,
     staticDir = "public",
     modifyResponse = (req, body) => body,
+    widgetDir = "dist/widget",
   } = options;
 
   const app = express();
@@ -29,6 +31,36 @@ function createServer(options = {}) {
   if (staticDir && fs.existsSync(staticDir)) {
     app.use(express.static(staticDir));
   }
+
+  // A document that moved (ADR 01299): only the document, so a description
+  // looked for beside the old URL isn't there.
+  app.get("/moved-widget-arazzo/orders.arazzo.yaml", (req, res) => res.redirect("/widget-arazzo/orders.arazzo.yaml"));
+
+  // The built <doc-detective-run> widget (ADR 01299): demo.html is the index.
+  // Checked per request, so a server started before the widget build still
+  // serves it once the build lands.
+  app.use("/widget", (req, res, next) => {
+    if (!fs.existsSync(widgetDir)) return next();
+    express.static(widgetDir, { index: "demo.html" })(req, res, next);
+  });
+
+  // CORS for the API fixtures (ADR 01299): the widget runs in a browser page on
+  // one origin and calls these routes on another. Expose every custom header
+  // the echo route sets, or a browser hides them from header assertions.
+  app.use(["/api", "/status"], (req, res, next) => {
+    res.set({
+      "Access-Control-Allow-Origin": "*",
+      // `*` doesn't cover Authorization, so name it.
+      "Access-Control-Allow-Headers": "*, Authorization",
+      "Access-Control-Allow-Methods": "GET, HEAD, POST, PUT, PATCH, DELETE, OPTIONS",
+      "Access-Control-Expose-Headers":
+        "x-server, x-echo-path, x-echo-test, x-echo-authorization",
+    });
+    if (req.method === "OPTIONS" && req.headers["access-control-request-method"]) {
+      return res.sendStatus(204);
+    }
+    next();
+  });
 
   // Status-code fixture: returns the requested numeric status with a tiny JSON
   // body. Lets integration tests assert checkLink (and similar) behavior
@@ -44,6 +76,19 @@ function createServer(options = {}) {
       return res.status(400).json({ error: "Invalid status code" });
     }
     res.status(code).json({ status: code });
+  });
+
+  // Retry fixture (ADR 01300): per key, returns 503 for `fails` calls (default
+  // 2), then 200 with the call count, then starts over. A run that retries
+  // until it passes therefore passes on every run; use a fresh key per page
+  // load so concurrent runs don't share a count.
+  // Unbounded on purpose: the test server is short-lived.
+  const flowCalls = new Map();
+  app.all("/api/flow/flaky/:key", (req, res) => {
+    const fails = Number(req.query.fails ?? 2);
+    const n = (flowCalls.get(req.params.key) ?? 0) + 1;
+    flowCalls.set(req.params.key, n > fails ? 0 : n);
+    res.status(n > fails ? 200 : 503).json({ calls: n });
   });
 
   // Cookie fixtures: set a cookie on this host, and echo the cookies the

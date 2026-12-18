@@ -50,6 +50,9 @@ jobs:
   # regression, so `release` waits on this too.
   fixtures:
     uses: ./.github/workflows/fixtures.yml
+    with:
+      # Unsplit, general's macOS leg reached its 45-min timeout (ADR 01249).
+      split: true
 
   # A red test matrix already blocks `release`, so stop the fixture legs still
   # queued or running instead of finishing a release that can't publish

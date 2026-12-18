@@ -27,10 +27,10 @@ const BUNDLES = [
     name: "general",
     dirs: ["navigation", "capture", "interactions", "routing", "http", "guards",
       "reporters", "cli", "process", "sessions", "detection", "emulation", "gherkin", "matrix", "audit",
-      "cleanup", "include-steps"],
-    // Slowest legs run ~30 min (ADR 01249).
+      "cleanup", "include-steps", "widget"],
+    // Unsplit macOS legs run 41 min or more (ADR 01249).
     timeout: 45,
-    // On a pull request (`--split`, ADR 01269), two shards (ADR 01277).
+    // Under `--split` (pull requests and releases), two shards (ADR 01277).
     splitShards: 2,
   },
   // Sharded (ADR 01277): recordings serialize on one display mutex inside a
@@ -116,7 +116,7 @@ const OSES = ["ubuntu-latest", "windows-latest", "macos-latest"];
  * Options (ADR 01269), all off by default so the release gate keeps the grid:
  * `oses` limits the OSes (empty or unknown → every OS), `ios: false` drops the
  * macOS legs of the prebootIos bundles, and `split` shards the bundles that
- * shard only on a pull request (`splitShards`).
+ * shard only when the caller asks (`splitShards`).
  * @param {string[]} changedFiles
  * @param {{oses?: string[], ios?: boolean, split?: boolean}} [options]
  */

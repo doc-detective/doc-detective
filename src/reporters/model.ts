@@ -145,17 +145,19 @@ function environmentLine(results: any): string | null {
   return parts.length > 0 ? parts.join(" · ") : null;
 }
 
-const WRITE_CAUSES: Record<string, string> = {
+export const WRITE_CAUSES: Record<string, string> = {
   EACCES: "permission denied",
   EPERM: "permission denied",
   ENOSPC: "the disk is full",
   EROFS: "the file system is read-only",
   ENOTDIR: "a folder in that path is a file",
+  // Windows reports a file in the folder path this way when creating the folders.
+  EEXIST: "a folder in that path is a file",
   EISDIR: "that path is a folder",
 };
 
 // Build a report file, write it, and announce it on stderr, through log() so the
-// log level and masking apply. Reporters run under Promise.all, so this never
+// log level and masking apply. Reporters run under Promise.allSettled, so this never
 // throws, including when the report can't be built: a rejection would skip the
 // CLI's exit-code gate (ADR 01092). A render failure and a write failure log
 // different errors. Returns the path, or null after logging the error. Never

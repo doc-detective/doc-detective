@@ -51,6 +51,18 @@ Two Doc Detective configs live at the docs root:
 
 The setup and teardown specs are in `test-setup/`. The docs preview uses the `--legacy` server for two reasons. The default preview bundle can take several minutes to build, and it's prone to a `pnpm` patch error on some platforms. The legacy server starts in seconds. This second server is intentionally **not** wired into the CI config, so `test-docs.yml` stays fast and network-independent.
 
+### Affected tests and citations
+
+On a pull request, `test-docs.yml` runs only the specs the change affects (ADR 01297). Every spec runs nightly, and when you start the workflow by hand.
+
+Cite the source code that each new test exercises. This matters for tests that run commands or reach the app. When a pull request adds one to a page with no citation, the "Require citations for new tests" step fails. Add one, then commit the file it writes:
+
+```bash
+npx @hawkeyexl/manni cite add <page>:<line> <file>:<lines>
+```
+
+Editing an existing uncited page without adding a test only gives a warning. See [Citations](https://docs.doc-detective.com/docs/ci/citations).
+
 ### Docs-as-tests examples
 
 The examples on the docs-as-tests reference pages live outside `fern/pages`, in two folders that [`.github/workflows/docs-as-tests.yml`](../.github/workflows/docs-as-tests.yml) runs through the Doc Detective Action (ADR 01277):

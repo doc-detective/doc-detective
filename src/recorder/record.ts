@@ -11,7 +11,9 @@ import { eventsToSteps, passwordVariables, variablesNotice, type RecorderEvent }
 import type { EditorServer } from "./server.js";
 import type { InspectEngine } from "./inspect/engine.js";
 import type { OpenedTest } from "./inspect/session.js";
-import { readSpecFile, chooseTest, testChoices, severalTests, writeSpecFile, type TestChoice } from "./specFile.js";
+import { readSpecFile, saveArazzoTo, savesOver, chooseTest, testChoices, severalTests, writeSpecFile, type OpenedSpec, type TestChoice } from "./specFile.js";
+import { stepOpenApi } from "./openApi.js";
+import { DEFAULT_OUTPUT } from "./command.js";
 import { openingSteps } from "./runControl.js";
 import type { HelperEvent } from "./native/events.js";
 import { NO_DESKTOP } from "./native/windows.js";
@@ -24,7 +26,8 @@ export interface RecordArgv {
   app?: string;
   device?: string;
   platform?: string;
-  output: string;
+  // Unset with `--input` and no `--output`: the opened spec file, or the default for an Arazzo document.
+  output?: string;
   yes?: boolean;
   replay?: boolean;
   editor?: boolean;
@@ -60,14 +63,14 @@ interface RecordDeps {
     output: string;
     inspect?: any;
     recording?: boolean;
-    run?: (step: any) => Promise<{ ok: boolean; message?: string }>;
+    run?: (step: any, options?: { tryIt?: boolean; test?: number }) => Promise<{ ok: boolean; message?: string }>;
   }) => Promise<EditorServer>;
   // Result on stdout; progress and errors on stderr.
   log: (message: string) => void;
   diag: (message: string) => void;
   pollMs?: number;
   // App recording (ADR 01272).
-  createEngine: (options: { headless: boolean; config?: any }) => Promise<InspectEngine>;
+  createEngine: (options: { headless: boolean; config?: any; opened?: OpenedSpec }) => Promise<InspectEngine>;
   // Resolves once the capture is ready; a capture that fails first sends an `error` event or throws.
   startCapture: (
     target: AppTarget,
@@ -84,7 +87,7 @@ interface RecordDeps {
   // How often a Windows app's windows are checked: new ones, or all closed.
   windowsPollMs?: number;
   // `--stdio` (ADR 01281): the agent protocol, on any surface `startSurface` opens.
-  runStdio: (args: RecordArgv) => Promise<number>;
+  runStdio: (args: RecordArgv & { output: string }) => Promise<number>;
 }
 
 // Debugging aid, not a feature: with DOC_DETECTIVE_RECORDER_TRACE=<file>, `record --app` appends
@@ -426,8 +429,9 @@ async function recordPage(args: RecordArgv, output: string, deps: RecordDeps, op
     };
     // Try it, Run and add (ADR 01283), and run control (ADR 01284): run one step on the page with
     // the runner's own runStep. `reason` is why it failed, for messages that name the step.
-    // `tryIt`: Try it's step, which runs without being in the test.
-    const run = async (step: any, { tryIt = false }: { tryIt?: boolean } = {}): Promise<{ ok: boolean; message?: string; reason?: string }> => {
+    // `tryIt`: Try it's step, which runs without being in the test. `test`: the test's index.
+    const openApiFor = stepOpenApi(opened);
+    const run = async (step: any, { tryIt = false, test }: { tryIt?: boolean; test?: number } = {}): Promise<{ ok: boolean; message?: string; reason?: string }> => {
       // The window's page asks to run `--input`'s opening steps as it loads, which can be
       // before the runner is back on the page. Run nothing, and read nothing, until it is.
       await windowOpened;
@@ -442,9 +446,9 @@ async function recordPage(args: RecordArgv, output: string, deps: RecordDeps, op
         const why = first ? first.message : "It doesn't match the step schema.";
         return { ok: false, message: `Couldn't run the step: it isn't valid. ${why}`, reason: `It isn't valid. ${why}` };
       }
-      return inTurn(() => runNow(checked, getEnvironment, !tryIt));
+      return inTurn(() => runNow(checked, getEnvironment, !tryIt, test ?? opened?.test));
     };
-    const runNow = async (checked: any, getEnvironment: () => any, inTest: boolean): Promise<{ ok: boolean; message?: string; reason?: string }> => {
+    const runNow = async (checked: any, getEnvironment: () => any, inTest: boolean, test?: number | null): Promise<{ ok: boolean; message?: string; reason?: string }> => {
       // What the user did before the run stays recorded.
       await collectNow().catch(() => {});
       muted = true;
@@ -453,7 +457,8 @@ async function recordPage(args: RecordArgv, output: string, deps: RecordDeps, op
       // Whether the test keeps the step: a step that fails isn't added either.
       let kept = false;
       try {
-        const result = await runStep!({ config: { environment: getEnvironment() }, context: { platform: ({ win32: "windows", darwin: "mac" } as any)[process.platform] ?? process.platform }, step: checked.object, driver: runner });
+        const { step, openApiDefinitions, config } = await openApiFor(checked.object, test);
+        const result = await runStep!({ config: { ...config, environment: getEnvironment() }, context: { platform: ({ win32: "windows", darwin: "mac" } as any)[process.platform] ?? process.platform }, step, driver: runner, options: { openApiDefinitions } });
         if (result?.status === "PASS" || result?.status === "WARNING") {
           kept = inTest;
           return { ok: true };
@@ -589,7 +594,7 @@ async function recordApp(args: RecordArgv & { app: string }, output: string, dep
     import("./inspect/tree.js"),
     import("./native/convert.js"),
   ]);
-  const engine = await deps.createEngine({ headless: false, ...(args.quiet ? { config: { logLevel: "error" } } : {}) });
+  const engine = await deps.createEngine({ headless: false, ...(opened ? { opened } : {}), ...(args.quiet ? { config: { logLevel: "error" } } : {}) });
   const session = createInspectSession({ engine, output });
   const events: RecorderEvent[] = [];
   let capture: NativeCapture | null = null;
@@ -725,7 +730,7 @@ async function recordApp(args: RecordArgv & { app: string }, output: string, dep
       for (let i = 0; i < steps.length; i++) {
         // The test's own startSurface for the app `--app` started already happened (ADR 01284).
         if (i < opening && session.alreadyOpen(steps[i])) continue;
-        const result = await inspect.handle({ op: "do", step: steps[i], add: false });
+        const result = await inspect.handle({ op: "do", step: steps[i], add: false, test: opened.test });
         if (!result.ok) return deps.diag(runFailed(opened, i, String(result.message).replace(/^Couldn't run the step[.:] /, ""))), 1;
       }
     }
@@ -837,9 +842,13 @@ export async function runRecording(args: RecordArgv, deps: RecordDeps = defaultD
     return 2;
   }
   let opened: OpenedTest | undefined;
+  let output = args.output ?? DEFAULT_OUTPUT;
   if (args.input) {
     try {
-      const file = readSpecFile(args.input);
+      const file = await readSpecFile(args.input);
+      if (!args.quiet) for (const warning of file.warnings ?? []) deps.diag(`Warning: ${warning}`);
+      if (file.arazzo) saveArazzoTo(file, output);
+      else output = args.output ?? file.path;
       opened = { ...file, test: chooseTest(file.spec, file.path, args.test) };
     } catch (error: any) {
       deps.diag(error.message);
@@ -860,19 +869,19 @@ export async function runRecording(args: RecordArgv, deps: RecordDeps = defaultD
       deps.diag(`Couldn't start recording: \`--stdio\` can't be used with \`${flag}\`.`);
       return 2;
     }
-    return deps.runStdio(opened ? { ...args, opened } : args);
+    return deps.runStdio({ ...args, output, ...(opened ? { opened } : {}) });
   }
   const host = deps.hostPlatform ?? process.platform;
   if (args.app && ((args.platform === "ios" && host !== "darwin") || (!args.platform && host !== "win32" && host !== "darwin"))) {
     deps.diag(UNSUPPORTED);
     return 2;
   }
-  const output = path.resolve(args.output);
+  output = path.resolve(output);
   const exists = () => {
     deps.diag(`Couldn't save the recording: \`${output}\` already exists. Choose another file with \`--output\`.`);
     return 2;
   };
-  if (fs.existsSync(output) && output !== opened?.path) return exists();
+  if (fs.existsSync(output) && !savesOver(opened, output)) return exists();
   // Several tests and no `--test`: the window asks, else the terminal, else it's a usage error.
   const windowAsks = args.editor !== false && deps.interactive && !args.yes && !!deps.startEditor;
   if (opened && opened.test === null && !windowAsks) {
@@ -915,7 +924,7 @@ export async function runRecording(args: RecordArgv, deps: RecordDeps = defaultD
   }
   try {
     // A file that appeared while recording is never overwritten; the opened file is the one to overwrite.
-    await writeSpecFile(output, spec, { overwrite: output === opened?.path });
+    await writeSpecFile(output, spec, { overwrite: savesOver(opened, output) });
   } catch (error: any) {
     if (error.code === "EEXIST") return exists();
     throw error;
