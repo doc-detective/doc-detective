@@ -74,7 +74,8 @@ runner leaves the folder alone rather than delete the specs.
 ### Upload
 
 After the CLI exits, and unless the run was canceled, the runner walks `<workspace>/output` recursively. It skips
-symbolic links. It picks each file's kind by extension:
+symbolic links. The run can rewrite the folder, so the runner uploads nothing when the folder itself is a link. Right
+before each upload it checks that the file is still a regular file, not a link. It picks each file's kind by extension:
 
 | Extension | `kind` |
 |---|---|
@@ -115,6 +116,9 @@ The uploads stop early in two cases, and the finalize still goes out:
   fire mid-upload and the run would never finalize. The log flush stops waiting 10 seconds before the self-kill, so a
   hung `/logs` request still leaves the finalize its time.
 - **Cancel.** A `SIGTERM` during the uploads stops them, and the finalize reports `canceled` with reason `sigterm`.
+  The finalize still lists the files already uploaded, so they aren't left in storage with no run.
+
+The walk of the output folder also stops at that deadline, and then nothing is uploaded.
 
 ### Finalize body
 
@@ -163,6 +167,9 @@ The runner writes these to the run's log on stderr. Paths are the file's absolut
 | A network error or timeout | ``Couldn't upload artifact `<path>`: the request didn't complete.`` |
 | The timeout stops the uploads | ``Skipped: <n> artifacts because the run's timeout left no time to upload them.`` |
 | A cancel stops the uploads | ``Skipped: <n> artifacts because the run was canceled.`` |
+| The output folder is a link | ``Skipped: all artifacts because the output folder `<path>` is a link.`` |
+| The walk runs out of time | ``Skipped: the rest of the output folder because the run's timeout left no time to read it.`` |
+| A file became a link | ``Couldn't upload artifact `<path>`: it's no longer a regular file.`` |
 | After the uploads | ``runner: uploaded <n> artifacts (<size>).`` |
 
 None of these change the run's status or exit code. No message includes the run token or an upload URL.
@@ -175,13 +182,20 @@ None of these change the run's status or exit code. No message includes the run 
 - Bad: uploads run one at a time after the CLI exits, so a run with many large videos finishes later. The self-kill timer
   still bounds the whole run.
 - Bad: files past a limit are lost from the hosted run. The log names how many.
-- Neutral: a canceled run uploads nothing, so the machine can stop promptly.
+- Neutral: a run canceled before the uploads uploads nothing, so the machine can stop promptly.
+- Bad: a file can reach storage and still go unlisted, when the finalize fails or a cancel lands mid-PUT. Online owns
+  cleaning up storage objects no run lists.
+- Bad: HTML reports are uploaded as `text/html`. Online must serve them so their scripts can't run with an Online
+  session, for example as a download or from a separate origin.
 
 ### Confirmation
 
 `test/runner-entrypoint.test.js` covers:
 
 - the kind for each extension, and that unknown extensions and symbolic links are skipped;
+- that an output folder replaced by a link, or a file replaced by one after the walk, isn't uploaded;
+- that the walk stops at the deadline;
+- that a cancel mid-upload finalizes `canceled` with the files already uploaded;
 - the limits: one file over 100 MB, the 500-file limit, and the byte limit, each with its message;
 - that the uploads happen before `/finalize`, and that the finalize carries `kind`, `storage_path`, `mime`, `bytes`, and
   `relative_path`;

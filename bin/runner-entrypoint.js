@@ -33,7 +33,7 @@
 
 import { spawn } from 'node:child_process';
 import { openAsBlob, realpathSync } from 'node:fs';
-import { mkdir, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
+import { lstat, mkdir, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import process from 'node:process';
 import { pathToFileURL } from 'node:url';
@@ -510,10 +510,23 @@ function formatBytes(n) {
  * skipped. Files come back ordered report → screenshot → video, then by
  * path, with the limits applied in that order. `messages` holds a
  * `Skipped:` line per limit hit, for the run log.
+ *
+ * The run can rewrite the folder, so a folder that's been replaced by a
+ * link gives nothing, and the walk stops at `deadline` (epoch ms).
  */
-async function collectArtifacts(outputDir, limits = ARTIFACT_LIMITS) {
+async function collectArtifacts(outputDir, limits = ARTIFACT_LIMITS, { deadline = Infinity } = {}) {
 	const found = [];
 	const messages = [];
+	const root = await lstat(outputDir).catch((e) => {
+		if (e?.code === 'ENOENT') return null;
+		throw e;
+	});
+	if (!root) return { files: [], messages };
+	if (!root.isDirectory()) {
+		messages.push(`Skipped: all artifacts because the output folder \`${outputDir}\` is a link.`);
+		return { files: [], messages };
+	}
+	let outOfTime = false;
 	async function walk(dir) {
 		let entries;
 		try {
@@ -523,6 +536,10 @@ async function collectArtifacts(outputDir, limits = ARTIFACT_LIMITS) {
 			throw e;
 		}
 		for (const entry of entries) {
+			if (outOfTime || Date.now() > deadline) {
+				outOfTime = true;
+				return;
+			}
 			const abs = path.join(dir, entry.name);
 			if (entry.isDirectory()) await walk(abs);
 			else if (entry.isFile()) {
@@ -534,6 +551,10 @@ async function collectArtifacts(outputDir, limits = ARTIFACT_LIMITS) {
 		}
 	}
 	await walk(outputDir);
+	if (outOfTime) {
+		messages.push("Skipped: the rest of the output folder because the run's timeout left no time to read it.");
+		return { files: [], messages };
+	}
 	found.sort(
 		(a, b) =>
 			ARTIFACT_KIND_ORDER.indexOf(a.kind) - ARTIFACT_KIND_ORDER.indexOf(b.kind) ||
@@ -590,22 +611,37 @@ async function uploadArtifacts(apiBase, runId, token, files, log, { deadline = I
 		};
 		if (outOfTime()) break;
 		// Each request's budget is measured when it starts, so a slow sign
-		// can't push the PUT past the deadline.
-		const signalFor = (/** @type {number} */ ms) => {
-			const t = AbortSignal.timeout(Math.max(1, Math.min(ms, deadline - Date.now())));
-			return signal ? AbortSignal.any([t, signal]) : t;
+		// can't push the PUT past the deadline. A plain timer, held until the
+		// request settles: an AbortSignal.timeout nothing else references can
+		// be collected before it fires.
+		const fetchWithin = async (url, init, ms) => {
+			const c = new AbortController();
+			const t = setTimeout(() => c.abort(), Math.max(1, Math.min(ms, deadline - Date.now())));
+			try {
+				return await fetch(url, { ...init, signal: signal ? AbortSignal.any([c.signal, signal]) : c.signal });
+			} finally {
+				clearTimeout(t);
+			}
 		};
 		const failed = (why) => log(`Couldn't upload artifact \`${f.absPath}\`: ${why}.`);
+		// The run may have swapped the file for a link since the walk.
+		if (!(await lstat(f.absPath).catch(() => null))?.isFile()) {
+			failed("it's no longer a regular file");
+			continue;
+		}
 		try {
 			const filename = path.basename(f.absPath).replace(/[^A-Za-z0-9._-]/g, '-').slice(0, 255);
 			// Plain fetch, not apiCall: a refusal is logged by status, and
 			// apiCall's error text would carry the response body.
-			const signRes = await fetch(`${apiBase}/api/runs/${encodeURIComponent(runId)}/artifacts/sign`, {
-				method: 'POST',
-				headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
-				body: JSON.stringify({ kind: f.kind, filename, mime: f.mime, bytes: f.bytes }),
-				signal: signalFor(API_CALL_TIMEOUT_MS)
-			});
+			const signRes = await fetchWithin(
+				`${apiBase}/api/runs/${encodeURIComponent(runId)}/artifacts/sign`,
+				{
+					method: 'POST',
+					headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
+					body: JSON.stringify({ kind: f.kind, filename, mime: f.mime, bytes: f.bytes })
+				},
+				API_CALL_TIMEOUT_MS
+			);
 			if (!signRes.ok) {
 				failed(`Online didn't sign the upload (status ${signRes.status})`);
 				continue;
@@ -616,13 +652,16 @@ async function uploadArtifacts(apiBase, runId, token, files, log, { deadline = I
 				continue;
 			}
 			if (outOfTime()) break;
-			const putRes = await fetch(signed.upload_url, {
-				method: 'PUT',
-				headers: { 'content-type': f.mime, 'x-upsert': 'false' },
-				// A Blob streams from disk instead of holding up to 100 MB in memory.
-				body: await openAsBlob(f.absPath),
-				signal: signalFor(ARTIFACT_PUT_TIMEOUT_MS)
-			});
+			const putRes = await fetchWithin(
+				signed.upload_url,
+				{
+					method: 'PUT',
+					headers: { 'content-type': f.mime, 'x-upsert': 'false' },
+					// A Blob streams from disk instead of holding up to 100 MB in memory.
+					body: await openAsBlob(f.absPath)
+				},
+				ARTIFACT_PUT_TIMEOUT_MS
+			);
 			if (!putRes.ok) {
 				failed(`the upload returned status ${putRes.status}`);
 				continue;
@@ -854,11 +893,13 @@ async function main() {
 	// host process is still alive when it fires, it kills the whole process.
 	// The re-arm path below repoints this reference at the replacement timer.
 	let activeSelfKill = selfKill;
+	// Removed in the finally too, so an early return doesn't leave it behind.
+	let onPreSpawnSigterm;
 	try {
 
 	let canceledBySignal = false;
 	let childRunning = false;
-	const onPreSpawnSigterm = async () => {
+	onPreSpawnSigterm = async () => {
 		canceledBySignal = true;
 		localLog('info', 'SIGTERM received before child spawn; posting advisory cancel');
 		// Best-effort early-cancel finalize. The platform watchdog +
@@ -1016,11 +1057,14 @@ async function main() {
 		const onUploadSigterm = () => cancel.abort();
 		process.on('SIGTERM', onUploadSigterm);
 		try {
-			const { files, messages } = await collectArtifacts(path.join(workspaceDir, OUTPUT_SUBDIR));
+			const deadline = killAt - ARTIFACT_FINALIZE_RESERVE_MS;
+			const { files, messages } = await collectArtifacts(path.join(workspaceDir, OUTPUT_SUBDIR), undefined, {
+				deadline
+			});
 			messages.forEach(log);
 			if (files.length > 0) {
 				const artifacts = await uploadArtifacts(apiBase, runId, token, files, log, {
-					deadline: killAt - ARTIFACT_FINALIZE_RESERVE_MS,
+					deadline,
 					signal: cancel.signal
 				});
 				if (artifacts.length > 0) body.artifacts = artifacts;
@@ -1032,7 +1076,8 @@ async function main() {
 		} finally {
 			process.off('SIGTERM', onUploadSigterm);
 		}
-		if (cancel.signal.aborted) body = finalizeBodyFor(exitCode, true);
+		// Keep what's already in storage, so it isn't orphaned.
+		if (cancel.signal.aborted) body = { ...finalizeBodyFor(exitCode, true), ...(body.artifacts && { artifacts: body.artifacts }) };
 	}
 
 	// Drain any buffered logs before finalizing — the finalize handler
@@ -1052,6 +1097,7 @@ async function main() {
 		// production behavior identical: when run as a script the process exits
 		// immediately after main() resolves anyway.
 		clearTimeout(activeSelfKill);
+		if (onPreSpawnSigterm) process.off('SIGTERM', onPreSpawnSigterm);
 	}
 }
 

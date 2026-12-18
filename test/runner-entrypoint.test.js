@@ -901,7 +901,7 @@ describe("runner-entrypoint: main()", () => {
   let observed;
   let runnerScriptPath;
 
-  async function setupSpec(spec) {
+  async function setupSpec(spec, { onSign } = {}) {
     observed = { logs: [], finalize: null, specHit: false, events: [] };
     api = await makeApiServer((req, res, body) => {
       const url = req.url;
@@ -930,6 +930,7 @@ describe("runner-entrypoint: main()", () => {
       if (req.method === "POST" && url.endsWith("/artifacts/sign")) {
         const b = JSON.parse(body);
         observed.events.push(`sign:${b.filename}`);
+        onSign?.(b.filename);
         res.writeHead(200, { "content-type": "application/json" });
         res.end(JSON.stringify({
           artifact_id: "a1",
@@ -1225,6 +1226,33 @@ describe("runner-entrypoint: main()", () => {
     ]);
   });
 
+  it("finalizes canceled with the artifacts already uploaded when SIGTERM lands mid-upload", async function () {
+    if (isWindows) this.skip();
+    await writeRunnerFixture(
+      "import fs from 'node:fs'; import path from 'node:path';\n" +
+        "const out = JSON.parse(process.env.DOC_DETECTIVE_CONFIG).outputDir;\n" +
+        "fs.writeFileSync(path.join(out, 'a.json'), '{}');\n" +
+        "fs.writeFileSync(path.join(out, 'b.json'), '{}');\n" +
+        "process.exit(0);\n"
+    );
+    await setupSpec(
+      {
+        run_id: "run-main-1",
+        timeout_seconds: 60,
+        config_snapshot: {},
+        source_snapshot: { type: "inline", specs: [] },
+        secrets: {},
+      },
+      // Cancel once the first file is in storage.
+      { onSign: (name) => name === "b.json" && process.emit("SIGTERM") }
+    );
+    envForRun();
+    await main();
+    assert.deepEqual(observed.events, ["sign:a.json", "put:a.json", "sign:b.json", "finalize"]);
+    assert.equal(observed.finalize.status, "canceled");
+    assert.deepEqual(observed.finalize.artifacts.map((a) => a.relative_path), ["a.json"]);
+  });
+
   it("leaves artifacts out of the finalize when the output folder is empty", async function () {
     if (isWindows) this.skip();
     await writeRunnerFixture("process.exit(0);\n");
@@ -1331,6 +1359,32 @@ describe("runner-entrypoint: collectArtifacts", () => {
     }
     const { files } = await collectArtifacts(out);
     assert.deepEqual(files.map((f) => f.relativePath), ["real.json"]);
+  });
+
+  it("uploads nothing when the output folder itself has been replaced by a link", async function () {
+    const elsewhere = await mkdtemp(path.join(os.tmpdir(), "dd-elsewhere-"));
+    try {
+      const { writeFile } = await import("node:fs/promises");
+      await writeFile(path.join(elsewhere, "secret.json"), "{}");
+      const link = path.join(out, "linked-output");
+      try {
+        symlinkSync(elsewhere, link, "dir");
+      } catch {
+        this.skip(); // Windows without symlink rights
+      }
+      const { files, messages } = await collectArtifacts(link);
+      assert.deepEqual(files, []);
+      assert.deepEqual(messages, [`Skipped: all artifacts because the output folder \`${link}\` is a link.`]);
+    } finally {
+      await rm(elsewhere, { recursive: true, force: true });
+    }
+  });
+
+  it("stops reading the folder once the deadline passes", async () => {
+    await put("a.json", 1);
+    const { files, messages } = await collectArtifacts(out, undefined, { deadline: Date.now() - 1 });
+    assert.deepEqual(files, []);
+    assert.deepEqual(messages, ["Skipped: the rest of the output folder because the run's timeout left no time to read it."]);
   });
 
   it("skips a file over the per-file limit and says so", async () => {
@@ -1560,6 +1614,25 @@ describe("runner-entrypoint: uploadArtifacts", () => {
       "Skipped: 1 artifacts because the run was canceled.",
       "runner: uploaded 0 artifacts (0 B).",
     ]);
+  });
+
+  it("won't upload a file that was replaced by a link after it was collected", async function () {
+    await startApi();
+    const f = await file("a.json", "{}", "report", "application/json");
+    const { writeFile, rm: rmFile } = await import("node:fs/promises");
+    const target = path.join(dir, "outside.json");
+    await writeFile(target, '{"secret":1}');
+    await rmFile(f.absPath);
+    try {
+      symlinkSync(target, f.absPath);
+    } catch {
+      this.skip(); // Windows without symlink rights
+    }
+    const logs = [];
+    const entries = await uploadArtifacts(api.base, "run-1", "tok-1", [f], (m) => logs.push(m));
+    assert.deepEqual(entries, []);
+    assert.deepEqual(calls, []);
+    assert.equal(logs[0], `Couldn't upload artifact \`${f.absPath}\`: it's no longer a regular file.`);
   });
 
   it("reports a network failure without the URL", async () => {
