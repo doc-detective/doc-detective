@@ -193,10 +193,9 @@ How each kind of field calls it:
 
 **Considered and rejected for the first step:**
 
-- *Embedding similarity against a reference answer.* Cheap, offline, and repeatable, but it scores
-  "Paris is the capital of France" and "Paris is not the capital of France" as near-identical. It can't
-  check a statement, only topical closeness. It might still earn a place as a cheap pre-filter for
-  `elementText` candidates.
+- *Embedding similarity against a reference answer.* Cheap, offline, and repeatable, but it can't
+  reliably fail a negated answer. See [Embeddings and negation](#embeddings-and-negation). It might
+  still earn a place as a cheap pre-filter for `elementText` candidates.
 - *A model bundled in the package.* Hundreds of megabytes on every install for a feature most users
   won't use. The library's `llama-cpp` provider gets the same result on demand: it installs its native
   binding and downloads weights only on first use, into Doc Detective's cache directory. See
@@ -232,6 +231,45 @@ refused (`INFERENCE_NO_AUTO_INSTALL`), fails, or the machine is offline without 
 
 A contributor without a key still gets real verdicts from the local model. A CI job that can't
 download weights gets a green run that still checks everything else.
+
+### Embeddings and negation
+
+Could an embedding model alone do the job, so no LLM is needed? The research (December 2026) says no,
+for a pass/fail gate:
+
+- **Off-the-shelf embedders barely see negation.** On NevIR, which ranks two documents that differ
+  only by negation, no bi-encoder scored above 12% paired accuracy, most 5–10%
+  ([Weller et al., EACL 2024](https://aclanthology.org/2024.eacl-long.139)). A 2025 reproduction found
+  only cross-encoders and LLM rerankers did reasonably ([arXiv 2502.13506](https://arxiv.org/abs/2502.13506)).
+  Across 60+ encoders, negated pairs often scored *more* similar than synonym swaps; models trained
+  mostly on retrieval data, like the popular `all-*` family, were the most negation-blind
+  ([Heros](https://arxiv.org/abs/2306.05083)).
+- **Fixes help, but not enough.** A training-free adapter that reweights embedding dimensions raised
+  simple-negation accuracy from about 77% to 82% on general embedders, and complex negation from about
+  59% to 75%, but only after fitting on 200–1,000 labeled triples
+  ([arXiv 2504.00584](https://arxiv.org/abs/2504.00584)). Fine-tuning MPNet on 248K negation triples
+  raised NevIR from 8% to 41% and lowered its general MTEB score
+  ([arXiv 2507.12782](https://arxiv.org/abs/2507.12782)). Wrong one time in four is too often to fail
+  a build on.
+- **Negation is the visible symptom.** Similarity measures relatedness, and the check needs
+  entailment: does this text satisfy that statement? "The capital is Lyon" is close to "The capital is
+  Paris" for the same reason a negation is. A cosine threshold also means something different for
+  each statement, so no single threshold holds across a suite.
+
+**The middle option: a local NLI model.** What makes an encoder negation-sensitive is natural-language
+inference training, which treats contradictions as hard negatives (Heros). An NLI cross-encoder reads
+the statement and the text together and labels them *entailment*, *neutral*, or *contradiction*,
+which is the verdict this feature needs, including a negated answer as a contradiction. It's local,
+small (`Xenova/nli-deberta-v3-xsmall` is about 90 MB quantized), runs in `@huggingface/transformers`,
+which manni already uses for embeddings, and gives the same answer every time with no sampling.
+Limits: about 512 tokens, so long output must be split into sentences and judged per sentence;
+weaker on negation than an LLM (cross-encoders top out around 35–50% on NevIR); and English-only
+for the small models. It isn't in `@hawkeyexl/inference`, so it would be a new provider there or a
+separate path here.
+
+Where that leaves it: embeddings stay a possible `elementText` pre-filter, never the verdict. An NLI
+model is worth putting through the same labeled set as the LLM judge. If it scores close, it could
+replace `llama-cpp` as the keyless fallback, being smaller, faster, and deterministic.
 
 ## Repeatability
 
