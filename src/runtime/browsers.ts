@@ -745,10 +745,13 @@ async function ensureBrowserInstalledImpl(
     path = await installBuild(latest);
   } catch (err) {
     if (!updating) throw err;
-    // Keep the working build. Remove the failed one so it can't pile up.
+    // Keep the working build. Remove the failed one so it can't pile up. A
+    // download host the runner can't reach is as normal as offline (ADR 01310).
     logger(
-      `Couldn't update \`${name}\` to ${latest}: ${errorText(err)}. Using the installed ${existing.installedVersion}.`,
-      "warning"
+      isNetworkError(err)
+        ? `Couldn't reach the network to update \`${name}\` to ${latest}: ${errorText(err)}. Using the installed ${existing.installedVersion}.`
+        : `Couldn't update \`${name}\` to ${latest}: ${errorText(err)}. Using the installed ${existing.installedVersion}.`,
+      isNetworkError(err) ? "debug" : "warning"
     );
     try {
       await browsersModule.uninstall({ browser: name, buildId: latest, cacheDir });

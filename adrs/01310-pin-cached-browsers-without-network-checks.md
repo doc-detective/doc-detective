@@ -47,7 +47,7 @@ Chosen option: **A**.
 - It warns only when an earlier check already recorded a newer build (`latestKnownVersion`), and then makes
   no network call to learn more.
 - A missing asset still installs, and `--force` still reinstalls.
-- Sometimes a check or a geckodriver download can't reach the network. Doc Detective then keeps the
+- Sometimes a check or an update download can't reach the network, for a browser or a driver. Doc Detective then keeps the
   installed build, and logs at `debug` instead of `warning`. A network failure is an error code such as
   `ENOTFOUND`, `EAI_AGAIN`, `ECONNREFUSED`, `ECONNRESET`, `ETIMEDOUT`, `ENETUNREACH`, or `EHOSTUNREACH`, on
   the error or its `cause`, or the check's own timeout. The check still waits out the day before it retries.
@@ -69,8 +69,8 @@ check and no write, and a recorded newer build still warns. A missing browser in
 reinstalls.
 
 The same file covers offline checks. For Chrome, `ENOTFOUND`, a refused connection in `cause`, and the
-check's timeout each skip quietly. For geckodriver, `ENOTFOUND` does too, while another failure still
-warns.
+check's timeout each skip quietly, and so does an update download that fails with `ENOTFOUND`. For
+geckodriver, `ENOTFOUND` does too. Another failure still warns.
 
 No feature fixture covers this. Network conditions and the age of a CI cache can't be made deterministic in
 a fixture run, so the unit tests carry the contract.

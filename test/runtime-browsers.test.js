@@ -279,6 +279,25 @@ describe("runtime/browsers", function () {
     }
   });
 
+  // ADR 01310: a runner that reaches the version check but not the download host.
+  it("ensureBrowserInstalled keeps the installed build quietly when the update download can't reach the network", async function () {
+    seedChrome("100.0.0");
+    const browsersModule = makeFakeBrowsersModule({
+      latest: "124.0.0",
+      onInstall: async () => {
+        throw Object.assign(new Error("getaddrinfo ENOTFOUND storage.googleapis.com"), { code: "ENOTFOUND" });
+      },
+    });
+    const messages = [];
+    const logger = (msg, level) => messages.push({ msg, level });
+    const result = await ensureBrowserInstalled("chrome", {
+      deps: { browsersModule, logger },
+    });
+    expect(result.version).to.equal("100.0.0");
+    expect(messages.filter((m) => m.level === "warning")).to.deep.equal([]);
+    expect(messages.some((m) => m.level === "debug" && /Couldn't reach the network to update `chrome`/.test(m.msg))).to.equal(true);
+  });
+
   it("ensureBrowserInstalled keeps the installed build with a warning when the update download fails", async function () {
     seedChrome("100.0.0");
     const browsersModule = makeFakeBrowsersModule({
