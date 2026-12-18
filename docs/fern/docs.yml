@@ -337,6 +337,9 @@ navigation:
           - page: GitHub Action
             path: pages/docs/ci/github-action.mdx
             slug: github-action
+          - page: GitLab CI/CD
+            path: pages/docs/ci/gitlab.mdx
+            slug: gitlab
           - page: Citations
             path: pages/docs/ci/citations.mdx
             slug: citations
