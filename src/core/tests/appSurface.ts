@@ -496,7 +496,7 @@ const WORKING_DIRECTORY_UNSUPPORTED = {
   field: "workingDirectory",
   isSet: (value: any) => value !== undefined,
   guidance:
-    "Only the Windows app driver starts an app in a chosen folder. To start it in a folder, launch the app with a runShell step instead.",
+    "Only the Windows app driver starts an app in a chosen folder. To start it in a folder, launch the app with a `runShell` step instead.",
 };
 
 // `device`, `install`, and `activity` are Android-only descriptor fields. Now
@@ -559,7 +559,7 @@ export const APP_DRIVER_PLATFORMS: Record<string, AppDriverPlatform> = {
         isSet: (value, descriptor) =>
           value !== undefined && classifyAppIdentifier(String(descriptor?.app ?? "").trim()) === "aumid",
         guidance:
-          "The Windows app driver starts an AppUserModelID app through explorer.exe, which ignores the folder. Use the app's executable path, or launch it with a runShell step instead.",
+          "The Windows app driver starts an AppUserModelID app through `explorer.exe`, which ignores the folder. Use the app's executable path, or launch it with a `runShell` step instead.",
       },
       {
         field: "env",
@@ -1610,11 +1610,11 @@ async function startAppSurface({
     // NovaWindows runs Set-Location without -LiteralPath, which reads [ and ]
     // as wildcards. Windows paths can't hold * or ?.
     else if (/[[\]]/.test(folder))
-      problem = `the Windows app driver can't start an app in a folder whose path has \`[\` or \`]\`. Rename the folder, or launch the app with a runShell step instead.`;
+      problem = `the Windows app driver can't start an app in a folder whose path has \`[\` or \`]\`. Rename the folder, or launch the app with a \`runShell\` step instead.`;
     // NovaWindows replaces %NAME% with that environment variable (or nothing),
     // so it would start the app in a different folder than the one checked here.
     else if (/%[^%]+%/.test(folder))
-      problem = `the Windows app driver replaces \`%NAME%\` in a folder path with an environment variable, so it can't start an app in \`${folder}\`. Rename the folder, or launch the app with a runShell step instead.`;
+      problem = `the Windows app driver replaces \`%NAME%\` in a folder path with an environment variable, so it can't start an app in \`${folder}\`. Rename the folder, or launch the app with a \`runShell\` step instead.`;
     if (problem) {
       result.status = "FAIL";
       result.description = `Couldn't start the app: ${problem}`;
