@@ -576,7 +576,7 @@
       "$ref": "#/components/schemas/environment"
     },
     "debug": {
-      "description": "Deprecated and ignored. Previously reserved for an interactive step-through debugger that was never implemented. Retained so existing configs continue to validate. For diagnostics, run `doc-detective debug` or set the `DOC_DETECTIVE_DEBUG` environment variable.",
+      "description": "Deprecated and ignored. Previously reserved for an interactive step-through debugger that was never implemented. Existing configs still validate, but setting it prints a warning on stderr. Remove it. To step through a test, run `doc-detective inspect`. For diagnostics, run `doc-detective debug` or set the `DOC_DETECTIVE_DEBUG` environment variable.",
       "deprecated": true,
       "anyOf": [
         {

@@ -17,15 +17,22 @@ export { setConfig, applyCiAutoRecordDefault, renameDeprecatedConfigKeys, getAva
 
 // Rename deprecated config keys in place, in each config source before they're
 // merged, so a later source wins whichever name either one uses (ADR 01169).
-// Setting both names in one source is an error. Calls `warn` at most once for
-// all the sources. Callers should capture that message and log it after they
-// merge the sources, so the merged `logLevel` applies.
+// Setting both names in one source is an error. It also drops the deprecated
+// `debug` key, which does nothing (ADR 01308). Calls `warn` at most once per
+// deprecated key across all the sources. Callers should capture the messages
+// and log them after they merge the sources, so the merged `logLevel` applies.
 function renameDeprecatedConfigKeys(
   sources: (Record<string, any> | null | undefined)[],
   warn: (message: string) => void
 ) {
   let renamed = false;
+  let debugSet = false;
   for (const config of sources) {
+    // A removal, not a rename: nothing replaces `debug`. 6.0 deletes the key (#888).
+    if (config && "debug" in config) {
+      if (config.debug != null) debugSet = true;
+      delete config.debug;
+    }
     // null means absent, so drop it: left in, it would meet another source's
     // beforeAll in the merge and read as both set.
     if (config?.beforeAny === null) delete config.beforeAny;
@@ -42,6 +49,7 @@ function renameDeprecatedConfigKeys(
     renamed = true;
   }
   if (renamed) warn("`beforeAny` is deprecated. Rename it to `beforeAll`.");
+  if (debugSet) warn("`debug` is deprecated and does nothing. Remove it.");
 }
 
 /**
@@ -153,9 +161,9 @@ async function setConfig({ config, detectApps = true }: any) {
   // 01152), so that's the one source. The callback only captures the warning,
   // and the rename rejects both names; config_v3's `not: {required}` is the
   // backstop for callers that skip the rename.
-  let deprecation: string | undefined;
-  renameDeprecatedConfigKeys([config], (message) => (deprecation = message));
-  if (deprecation) log(config, "warning", deprecation);
+  const deprecations: string[] = [];
+  renameDeprecatedConfigKeys([config], (message) => deprecations.push(message));
+  for (const message of deprecations) log(config, "warning", message);
 
   // Validate inbound `config`. Thrown, not logged: the caller prints it once.
   const validityCheck = validate({ schemaKey: "config_v3", object: config, structuredErrors: true });

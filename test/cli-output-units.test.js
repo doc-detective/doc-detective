@@ -688,6 +688,18 @@ describe("beforeAll in the CLI config", function () {
     ]);
   });
 
+  // ADR 01308: the deprecated `debug` key warns once and is dropped, beside other deprecations.
+  it("warns once about a debug key and drops it", async function () {
+    const { result, lines } = await captureConsoleError(() =>
+      withConfig({ debug: true, beforeAny: "setup.spec.json" })
+    );
+    expect(result).to.not.have.property("debug");
+    expect(lines.filter((line) => line.includes("`debug`"))).to.deep.equal([
+      "Warning: `debug` is deprecated and does nothing. Remove it.",
+    ]);
+    expect(lines.filter((line) => line.includes("`beforeAny`"))).to.have.lengthOf(1);
+  });
+
   // Each source is renamed on its own, so DOC_DETECTIVE_CONFIG wins over the file
   // whichever name either one uses.
   for (const [fileKey, envKey] of [["beforeAny", "beforeAll"], ["beforeAll", "beforeAny"]]) {

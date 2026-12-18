@@ -457,10 +457,10 @@ async function setConfig({
   const envConfig = await getConfigFromEnv();
   // Rename each source before the merge, so a later source wins whichever name
   // it uses (ADR 01169). Each was validated as a renamed copy, so both names in
-  // one source already failed. The callback only captures the warning, which
-  // prints once the log level is final, below.
-  let deprecation: string | undefined;
-  renameDeprecatedConfigKeys([userConfig, config, legacyConfig, envConfig], (message) => (deprecation = message));
+  // one source already failed. The callback only captures the warnings, which
+  // print once the log level is final, below.
+  const deprecations: string[] = [];
+  renameDeprecatedConfigKeys([userConfig, config, legacyConfig, envConfig], (message) => deprecations.push(message));
   config = deepMerge(userConfig ?? {}, config);
   if (legacyConfig) config = deepMerge(config, legacyConfig);
   if (envConfig) config = deepMerge(config, await anchorPaths(envConfig, process.cwd()));
@@ -541,7 +541,7 @@ async function setConfig({
   // The runner's setConfig sets the sink again on purpose, so JS API callers,
   // who never reach this one, get the same warnings.
   setEnvWarningSink((message) => log(message, "warning", logged));
-  if (deprecation) log(deprecation, "warning", config);
+  for (const message of deprecations) log(message, "warning", config);
   if (args.telemetry === false || process.env.DO_NOT_TRACK) {
     config.telemetry = { ...(config.telemetry || {}), send: false };
   }
