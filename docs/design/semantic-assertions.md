@@ -111,24 +111,40 @@ unambiguous, and the schema validates it.
 
 ### Model config
 
-The model is set once in config, not per field:
+The model is set once in config, not per field, and is optional:
 
 ```json
 {
-  "semanticMatch": { "provider": "anthropic", "model": "<model id>" }
+  "semanticMatch": { "provider": "auto", "model": "<model id>" }
 }
 ```
 
-`provider` is one of `anthropic`, `openai`, or `openaiCompatible` (with a `baseUrl`, which covers
-Ollama and other local servers). The API key comes only from the provider's usual environment
-variable, never from config, so it stays out of spec files and results.
+Provider names and selection come from
+[`@hawkeyexl/inference`](https://github.com/hawkeyexl/inference), the shared inference layer manni
+already uses, so one choice reads the same across the toolchain:
+
+| `provider` | Runs | Credential |
+|---|---|---|
+| `auto` (default) | The first usable of `anthropic`, `openai`, `claude-cli`, then `llama-cpp` | — |
+| `anthropic` | Anthropic API | `ANTHROPIC_API_KEY` |
+| `openai` | OpenAI, or any OpenAI-compatible endpoint such as Ollama | `OPENAI_API_KEY` |
+| `claude-cli` | The local `claude` CLI | its own login |
+| `llama-cpp` | A local model, in process | none |
+
+Keys come only from the environment, never from config, so they stay out of spec files and results.
 
 ## How a match is judged
 
-**Method.** An LLM-as-judge call. The runner sends the `means` statement and the text to the
-configured model with a fixed prompt, and asks for structured output: `{ "verdict": "pass" | "fail",
-"reason": "..." }`. The text is fenced as data, and the prompt tells the model to judge it, not follow
-it. Temperature is 0.
+**Method.** An LLM-as-judge call through `@hawkeyexl/inference`, not a client of our own. Its `judge()`
+sends the `means` statement and the text with a fixed prompt, gets back JSON that validates against
+its canonical verdict schema (verdict, confidence, reason), and runs `samples` times as an ensemble
+with consensus math. The text is fenced as data, and the prompt tells the model to judge it, not follow
+it. Temperature is 0. The library already gives us what this doc would otherwise build:
+
+- Five providers, including a local model and a mock, behind one call.
+- Validate-and-retry, where a provider error is recorded and **can never count as a pass**.
+- A content-addressed cache, a price table, per-call cost, and budgets.
+- `MockProvider` for unit tests with no network or key.
 
 How each kind of field calls it:
 
@@ -137,9 +153,10 @@ How each kind of field calls it:
   satisfy it.
 - **`elementText`:** the step's other locators (`selector`, `elementAria`, `elementId`, and so on) narrow
   the candidates first, as they do today. The remaining candidates' texts go to the model **in one
-  batched call** that returns which of them match, not one call per element. Verdicts are cached by
-  text for the life of the step, so a poll sends only texts it hasn't seen; a poll with nothing new
-  makes no call. If more than 50 candidates remain, the step fails and asks the author to add a
+  batched call** that returns which of them match, not one call per element. `judge()` takes one
+  assertion at a time, so this uses the library's lower layer, `completeValidatedJSON`, with a schema
+  for a list of matching indices. Verdicts are cached by text, so a poll sends only texts it hasn't
+  seen; a poll with nothing new makes no call. If more than 50 candidates remain, the step fails and asks the author to add a
   `selector` or another locator, rather than sending a whole page. When several match, the existing
   rules for multiple matches apply.
 - **`waitUntil.stdio`:** the runner judges only after new output arrives and then goes quiet for 500 ms,
@@ -153,20 +170,29 @@ How each kind of field calls it:
   "Paris is the capital of France" and "Paris is not the capital of France" as near-identical. It can't
   check a statement, only topical closeness. It might still earn a place as a cheap pre-filter for
   `elementText` candidates.
-- *A bundled local model.* Hundreds of megabytes on every install for a feature most users won't use.
-  The `openaiCompatible` provider lets anyone who wants local matching point at their own Ollama.
+- *A model bundled in the package.* Hundreds of megabytes on every install for a feature most users
+  won't use. The library's `llama-cpp` provider gets the same result on demand: it installs its native
+  binding and downloads weights only on first use, into its own `~/.hawkeyexl-inference` prefix.
+- *Our own provider clients.* Three HTTP clients, structured output per provider, retries, and pricing
+  would duplicate the library manni, docevals, and dockg already share. A provider fix should land
+  once.
 
-**Where it runs.** In the runner process, as an HTTPS call. Nothing runs on a Doc Detective server.
-The text leaves the machine for the provider the user chose. Teams that can't allow that use a local
-endpoint.
+**Where it runs.** In the runner process. A hosted provider is an HTTPS call, and the text leaves the
+machine for the provider the user chose. `llama-cpp` runs on the machine, so teams that can't send text
+out use it or a local OpenAI-compatible server. Nothing runs on a Doc Detective server.
 
 **Cost.** A statement plus a few paragraphs of output is roughly 500–1,500 input tokens and under 100
-output tokens. A batched `elementText` call with 20 short candidates is similar. On a small, fast model
-each call costs a fraction of a cent. A suite with 50 semantic fields at `samples: 3` is about 150 calls
-per run, more if waits poll. The user's key pays, so the result reports token totals per step and per
-run.
+output tokens. A batched `elementText` call with 20 short candidates is similar. On a small, fast hosted
+model each call costs a fraction of a cent; `llama-cpp` costs nothing but time. A suite with 50 semantic
+fields at `samples: 3` is about 150 calls per run, more if waits poll. The library's price table turns
+usage into dollars, so results report cost per step and per run. A `semanticMatch.budget` could cap a
+run using the library's budgets. `claude-cli` reports no usage, so its cost shows as unknown and a
+budget can't gate it.
 
-**No key.** With no provider configured or no key in the environment:
+**No usable provider.** Under `auto`, there almost always is one, because detection ends at the local
+model. The first local run downloads the runtime and weights, with a one-time notice, the same way Doc
+Detective installs browsers and drivers just in time. Nothing is usable when the local install is
+refused (`INFERENCE_NO_AUTO_INSTALL`), fails, or the machine is offline without cached weights. Then:
 
 - An **output check** or `response.means` entry is `SKIPPED` with the reason. The step's other checks,
   such as the exit code, still run, and the existing roll-up (FAIL > WARNING > all-SKIPPED > PASS)
@@ -176,22 +202,27 @@ run.
   `means` in an `elementText` or `waitUntil` is `SKIPPED` before it starts, by a preflight, with the
   reason.
 
-A contributor running the suite without a key gets a green run that still checks everything it can.
+A contributor without a key still gets real verdicts from the local model. A CI job that can't
+download weights gets a green run that still checks everything else.
 
 ## Repeatability
 
 The model can give different verdicts for the same text across runs. Temperature 0 narrows this but
 doesn't remove it. Two controls:
 
-- **`samples`.** Ask N times. All pass: `PASS`. All fail: `FAIL`. A split: `WARNING`, which existing
-  routing and the CI gate already treat as not-a-failure. For a locator, a candidate counts as a match
-  on a majority, and the step reports `WARNING` if the match it used was split.
+- **`samples`.** The ensemble size. The library's consensus puts each result in a confidence zone. A
+  confident pass is `PASS`, a confident fail is `FAIL`, and its `human-review` zone (a split, low
+  confidence, or an errored run) is `WARNING`, which existing routing and the CI gate already treat as
+  not-a-failure. For a locator, a candidate counts as a match on a majority, and the step reports
+  `WARNING` if the match it used was split.
 - **Recorded model.** Each result records the provider, the model id, and every sample's verdict and
   reason. When a verdict changes between runs, the report shows whether the output changed or the model
   did.
 
-Not planned: caching verdicts across runs. The output under test changes every run, so a cache would
-rarely hit. The per-step cache for `elementText` polls is enough.
+The library's cache is keyed by content, so the same statement, text, and model replay without a call.
+Generated output rarely repeats across runs, so the main win is inside one step, across `elementText`
+and `waitUntil` polls. Deterministic text, like a file under `checkFile`, also replays across runs. The
+cache lives in Doc Detective's cache directory.
 
 ## What results look like
 
@@ -212,7 +243,7 @@ A pass:
   "outputs": {
     "exitCode": 0,
     "stdio": { "stdout": "A vector database stores embeddings...", "stderr": "" },
-    "semanticMatch": { "provider": "anthropic", "model": "<model id>", "calls": 3, "inputTokens": 2841, "outputTokens": 162 }
+    "semanticMatch": { "provider": "anthropic", "model": "<model id>", "calls": 3, "inputTokens": 2841, "outputTokens": 162, "costUsd": 0.004 }
   },
   "assertions": [
     { "statement": "$$outputs.exitCode oneOf [0]", "source": "implicit", "result": "PASS" },
@@ -251,8 +282,17 @@ A split is the same block under `WARNING`, with "agreed 2 of 3 times" and the di
 
 Matching is spread across helpers today: `matchesExpectedOutput` in `src/core/utils.ts`, the `stdio`
 check in `runShell.ts`, `waitForStdio` in `utils.ts`, and the `elementText` filters in
-`findStrategies.ts`. The semantic form adds one async module with three entry points: judge one text,
-judge a batch of candidates, and watch a stream with the quiet-period rule. A `stringOrMeaning` schema
+`findStrategies.ts`. The semantic form adds one async module over `@hawkeyexl/inference` with three
+entry points: judge one text (`judge()`), judge a batch of candidates (`completeValidatedJSON`), and
+watch a stream with the quiet-period rule.
+
+The library is a plain dependency: ESM, Node 24 or later (Doc Detective already requires 24), and three
+runtime dependencies (`@anthropic-ai/sdk`, `ajv`, `cross-spawn`), with `ajv` already ours. Load it
+lazily, only when a spec uses `means`. Its local runtime installs into the library's own prefix, not
+Doc Detective's managed runtime cache, so it stays clear of the npm prune hazard in
+[src/runtime/AGENTS.md](../../src/runtime/AGENTS.md). Two things to settle: whether that prefix
+should move under Doc Detective's cache directory, so `doc-detective install` and cache cleanup own
+it, and whether to read manni's family-level `providers:` config so one setting covers both tools. A `stringOrMeaning` schema
 definition replaces the plain string type on each field above, and `response.means` is new on
 `httpRequest`. The synchronous string matchers stay as they are. The `elementText` filter is the
 largest change, because it's synchronous per candidate today and becomes a batched async step.
@@ -281,8 +321,13 @@ largest change, because it's synchronous per candidate today and becomes a batch
   timeout. Measure this on a real chat UI before committing.
 - **Lenient models.** LLM judges lean toward "pass". False passes are worse than no test, because the
   doc carries a `last-verified` date it didn't earn.
-- **Keys in CI.** Every team that wants it needs a provider key as a CI secret, and fork PRs won't have
-  it. That turns into `SKIPPED` on exactly the PRs that change docs.
+- **The local fallback.** It solves fork PRs and keyless contributors, but a small local model is a
+  weaker judge than a hosted one, and its first run downloads weights on every fresh CI runner unless
+  the job caches them. If local verdicts disagree with hosted ones on the labeled set, `auto` falling
+  back to local would make results depend on which secrets a job has.
+- **A pre-1.0 dependency.** The library is at 0.5.0. Its contract is narrow and owned by the same
+  maintainer, but pin it, and route any change Doc Detective needs, such as batched candidates,
+  through its ADR process.
 - **Output that argues back.** The text under test comes from an LLM product and can contain
   instructions. Fencing and structured output reduce the risk, but the matcher is an LLM reading
   untrusted text. In a batched `elementText` call, one candidate's text could try to vouch for another.
@@ -294,8 +339,8 @@ largest change, because it's synchronous per candidate today and becomes a batch
    command output only, so also ask whether people need the browser and API cases.
 2. **Step 1, only if step 0 earns it.** The `{ "means": ... }` form on `runShell.stdio`, `elementText`,
    and `httpRequest.response.means`: one field per kind of check, so the hard cases are proved early.
-   One provider plus `openaiCompatible`, an ADR, fixtures that cover pass, fail, split, no-key skip, and
-   the candidate cap (against a stub endpoint, so CI needs no key), and a docs page in the Diego
-   journey.
+   Built on `@hawkeyexl/inference`, with an ADR, unit tests on its `MockProvider`, fixtures that cover
+   pass, fail, split, no-provider skip, and the candidate cap (against an OpenAI-compatible stub on the
+   fixture test server, so CI needs no key or weights), and a docs page in the Diego journey.
 3. **Step 2.** Extend to the remaining output fields and to both `waitUntil` forms.
 4. **Close #966** if step 0 gets no takers after a release cycle.
