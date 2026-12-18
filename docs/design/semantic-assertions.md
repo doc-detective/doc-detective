@@ -111,13 +111,39 @@ unambiguous, and the schema validates it.
 
 ### Model config
 
-The model is set once in config, not per field, and is optional:
+The model is set once, not per field, in a new top-level `providers` key in Doc Detective's config. It's
+optional. The key has the same name and shape as the `providers:` map in manni's `manni.config.yaml`,
+so a setting copies between the two tools unchanged:
 
 ```json
 {
-  "semanticMatch": { "provider": "auto", "model": "<model id>" }
+  "providers": {
+    "provider": "openai",
+    "model": "<model id>",
+    "openai": { "baseUrl": "http://localhost:11434/v1", "apiKeyEnv": "OLLAMA_KEY" },
+    "llama-cpp": { "modelsDir": "./models" }
+  },
+  "semanticMatch": { "samples": 3, "budget": 0.5 }
 }
 ```
+
+`providers` says which model answers. It's top-level, not under `semanticMatch`, because it isn't
+specific to one feature: anything else in Doc Detective that calls a model later reads the same
+setting. Its per-provider sections are connection settings only, as in manni: `anthropic.apiKeyEnv`,
+`openai.baseUrl` and `apiKeyEnv`, `claude-cli.command`, and `llama-cpp.modelsDir` and `keepAlive`.
+`semanticMatch` keeps only this feature's settings: a default `samples` and a per-run `budget` in
+dollars.
+
+Where the setting comes from, first match wins:
+
+1. `providers` in Doc Detective's config, from a config file or `DOC_DETECTIVE_CONFIG`, validated
+   against `config_v3` like every other key.
+2. `providers:` in a `manni.config.yaml`, if one exists in the working directory. Doc Detective reads
+   only that key, and only when it's there.
+3. `auto`.
+
+A `model` travels only with the `provider` its own level names, matching manni's rule, so a model
+can't land on a provider that can't run it.
 
 Provider names and selection come from
 [`@hawkeyexl/inference`](https://github.com/hawkeyexl/inference), the shared inference layer manni
@@ -132,6 +158,7 @@ already uses, so one choice reads the same across the toolchain:
 | `llama-cpp` | A local model, in process | none |
 
 Keys come only from the environment, never from config, so they stay out of spec files and results.
+`apiKeyEnv` names a different variable to read; it never holds the key.
 
 ## How a match is judged
 
@@ -172,7 +199,8 @@ How each kind of field calls it:
   `elementText` candidates.
 - *A model bundled in the package.* Hundreds of megabytes on every install for a feature most users
   won't use. The library's `llama-cpp` provider gets the same result on demand: it installs its native
-  binding and downloads weights only on first use, into its own `~/.hawkeyexl-inference` prefix.
+  binding and downloads weights only on first use, into Doc Detective's cache directory. See
+  [Implementation shape](#implementation-shape-if-built).
 - *Our own provider clients.* Three HTTP clients, structured output per provider, retries, and pricing
   would duplicate the library manni, docevals, and dockg already share. A provider fix should land
   once.
@@ -185,7 +213,7 @@ out use it or a local OpenAI-compatible server. Nothing runs on a Doc Detective 
 output tokens. A batched `elementText` call with 20 short candidates is similar. On a small, fast hosted
 model each call costs a fraction of a cent; `llama-cpp` costs nothing but time. A suite with 50 semantic
 fields at `samples: 3` is about 150 calls per run, more if waits poll. The library's price table turns
-usage into dollars, so results report cost per step and per run. A `semanticMatch.budget` could cap a
+usage into dollars, so results report cost per step and per run. `semanticMatch.budget` caps a
 run using the library's budgets. `claude-cli` reports no usage, so its cost shows as unknown and a
 budget can't gate it.
 
@@ -222,7 +250,7 @@ doesn't remove it. Two controls:
 The library's cache is keyed by content, so the same statement, text, and model replay without a call.
 Generated output rarely repeats across runs, so the main win is inside one step, across `elementText`
 and `waitUntil` polls. Deterministic text, like a file under `checkFile`, also replays across runs. The
-cache lives in Doc Detective's cache directory.
+cache lives in Doc Detective's cache directory, under `inference/verdicts`.
 
 ## What results look like
 
@@ -284,18 +312,35 @@ Matching is spread across helpers today: `matchesExpectedOutput` in `src/core/ut
 check in `runShell.ts`, `waitForStdio` in `utils.ts`, and the `elementText` filters in
 `findStrategies.ts`. The semantic form adds one async module over `@hawkeyexl/inference` with three
 entry points: judge one text (`judge()`), judge a batch of candidates (`completeValidatedJSON`), and
-watch a stream with the quiet-period rule.
+watch a stream with the quiet-period rule. A `stringOrMeaning` schema definition replaces the plain
+string type on each field above, and `response.means` is new on `httpRequest`. The synchronous string
+matchers stay as they are. The `elementText` filter is the largest change, because it's synchronous per
+candidate today and becomes a batched async step.
+
+`providers` and `semanticMatch` join `config_v3` like any other key, schema first, with `providers`
+validated to manni's shape. The provider resolver reads `config.providers`, then a `manni.config.yaml`
+if present, then falls back to `auto`, and builds the library's `ProviderSpec` from the winner.
 
 The library is a plain dependency: ESM, Node 24 or later (Doc Detective already requires 24), and three
 runtime dependencies (`@anthropic-ai/sdk`, `ajv`, `cross-spawn`), with `ajv` already ours. Load it
-lazily, only when a spec uses `means`. Its local runtime installs into the library's own prefix, not
-Doc Detective's managed runtime cache, so it stays clear of the npm prune hazard in
-[src/runtime/AGENTS.md](../../src/runtime/AGENTS.md). Two things to settle: whether that prefix
-should move under Doc Detective's cache directory, so `doc-detective install` and cache cleanup own
-it, and whether to read manni's family-level `providers:` config so one setting covers both tools. A `stringOrMeaning` schema
-definition replaces the plain string type on each field above, and `response.means` is new on
-`httpRequest`. The synchronous string matchers stay as they are. The `elementText` filter is the
-largest change, because it's synchronous per candidate today and becomes a batched async step.
+lazily, only when a spec uses `means`.
+
+**Everything it stores goes in Doc Detective's cache directory** (`getCacheDir()`, which honors
+`cacheDir`, `--cache-dir`, and `DOC_DETECTIVE_CACHE_DIR`), never in the library's default
+`~/.hawkeyexl-inference`:
+
+| What | Where | How |
+|---|---|---|
+| Local runtime (`node-llama-cpp`) | `<cacheDir>/inference/runtime` | `INFERENCE_RUNTIME_DIR`, set by Doc Detective unless the user already set it |
+| Model weights | `<cacheDir>/inference/models` | `llama-cpp.modelsDir` in the provider spec, unless `providers` names one |
+| Verdict cache | `<cacheDir>/inference/verdicts` | the library's `JsonCache` |
+
+So `doc-detective install` can fetch the runtime and default weights ahead of a run, which also lets a
+CI job cache one directory. Cache cleanup removes them with everything else, and a user's explicit
+`modelsDir` still wins. The runtime is a sibling of Doc Detective's managed npm runtime, not inside it:
+the library runs its own `npm install --prefix`, and sharing that prefix would reopen the npm prune
+hazard in [src/runtime/AGENTS.md](../../src/runtime/AGENTS.md). If setting an environment variable for
+the runtime directory proves fragile, ask the library for a spec option instead.
 
 ## What would make or break it
 
