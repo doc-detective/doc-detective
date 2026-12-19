@@ -5,6 +5,10 @@
  */
 
 /**
+ * Which voice speaks: `heart` (the default) or `michael`. Both are American English.
+ */
+export type VoiceName = "heart" | "michael";
+/**
  * Path to a JSON file of entries. In the config, a relative path resolves against the config file; on `record`, against the spec file.
  */
 export type PronunciationFile = string;
@@ -17,10 +21,7 @@ export type Respelling = string;
  * Voiceover for recordings: each step in a recording span speaks its line, and the video holds until the line ends. Set it on `record` for one recording, or at the top of the config for every recording. English only. The first run downloads about 400 MB of speech models.
  */
 export interface Voice {
-  /**
-   * The Kokoro English voice. `af_*` and `am_*` are US female and male voices; `bf_*` and `bm_*` are UK female and male voices.
-   */
-  voice?: string;
+  name?: VoiceName;
   /**
    * Speaking speed. `1` is normal.
    */

@@ -6487,6 +6487,10 @@
                     "type": "boolean"
                   },
                   {
+                    "$ref": "voice_v3.nodefaults.schema.json#/components/schemas/name",
+                    "default": "heart"
+                  },
+                  {
                     "$ref": "voice_v3.nodefaults.schema.json#"
                   }
                 ]
@@ -6567,10 +6571,9 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "voice": {
-          "type": "string",
-          "pattern": "^[ab][fm]_[a-z]+$",
-          "default": "af_heart"
+        "name": {
+          "$ref": "#/components/schemas/name",
+          "default": "heart"
         },
         "speed": {
           "type": "number",
@@ -6604,6 +6607,14 @@
       },
       "components": {
         "schemas": {
+          "name": {
+            "type": "string",
+            "enum": [
+              "heart",
+              "michael"
+            ],
+            "default": "heart"
+          },
           "pronunciations": {
             "type": "object",
             "propertyNames": {
@@ -9527,7 +9538,15 @@
           "type": "boolean"
         },
         "voice": {
-          "$ref": "voice_v3.schema.json#"
+          "anyOf": [
+            {
+              "$ref": "voice_v3.nodefaults.schema.json#/components/schemas/name",
+              "default": "heart"
+            },
+            {
+              "$ref": "voice_v3.nodefaults.schema.json#"
+            }
+          ]
         },
         "autoUpdate": {
           "type": "boolean",
@@ -16442,6 +16461,9 @@
                     "type": "boolean"
                   },
                   {
+                    "$ref": "voice_v3.nodefaults.schema.json#/components/schemas/name"
+                  },
+                  {
                     "$ref": "voice_v3.nodefaults.schema.json#"
                   }
                 ]
@@ -16520,9 +16542,8 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "voice": {
-          "type": "string",
-          "pattern": "^[ab][fm]_[a-z]+$"
+        "name": {
+          "$ref": "voice_v3.nodefaults.schema.json#/components/schemas/name"
         },
         "speed": {
           "type": "number",
@@ -16554,6 +16575,13 @@
       },
       "components": {
         "schemas": {
+          "name": {
+            "type": "string",
+            "enum": [
+              "heart",
+              "michael"
+            ]
+          },
           "pronunciations": {
             "type": "object",
             "propertyNames": {
@@ -19385,7 +19413,14 @@
           "type": "boolean"
         },
         "voice": {
-          "$ref": "voice_v3.nodefaults.schema.json#"
+          "anyOf": [
+            {
+              "$ref": "voice_v3.nodefaults.schema.json#/components/schemas/name"
+            },
+            {
+              "$ref": "voice_v3.nodefaults.schema.json#"
+            }
+          ]
         },
         "autoUpdate": {
           "type": "boolean"

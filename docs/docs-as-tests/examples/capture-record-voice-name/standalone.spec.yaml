@@ -1,0 +1,24 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/doc-detective/doc-detective/main/src/common/dist/schemas/spec_v3.schema.json
+tests:
+- testId: capture-record-voice-name
+  autoRecord: false
+  runOn:
+  - platforms:
+    - windows
+    - mac
+    - linux
+    browsers:
+      name: chrome
+      headless: true
+  steps:
+  - goTo: http://localhost:8092/type-echo.html
+  - record:
+      path: voice-name.mp4
+      directory: .dd-output
+      overwrite: 'true'
+      voice: michael
+  - click: 'Type here:'
+  - type: Hello
+  - wait: 1000
+    caption: Wait for the page to echo the text.
+  - stopRecord: true

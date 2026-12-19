@@ -18,6 +18,7 @@ import {
   sidecarPaths,
   storedNarrationHash,
   speechUnavailable,
+  kokoroVoice,
 } from "../dist/core/narration.js";
 
 describe("narration: lines from prose", function () {
@@ -149,16 +150,24 @@ describe("narration: resolving settings", function () {
   it("turns captions on when voice is set", function () {
     const n = resolveNarration(base({ voice: true }));
     expect(n.captions.format).to.equal("vtt");
-    expect(n.voice).to.deep.equal({ voice: "af_heart", speed: 1, quality: "full", pronunciations: {} });
+    expect(n.voice).to.deep.equal({ name: "heart", speed: 1, quality: "full", pronunciations: {} });
   });
 
   it("takes the config's voice for voice: true, and overrides it field by field", function () {
-    const configVoice = { voice: "am_michael", speed: 1.2 };
-    expect(resolveNarration(base({ voice: true }, { configVoice })).voice).to.include({ voice: "am_michael", speed: 1.2 });
+    const configVoice = { name: "michael", speed: 1.2 };
+    expect(resolveNarration(base({ voice: true }, { configVoice })).voice).to.include({ name: "michael", speed: 1.2 });
     expect(resolveNarration(base({ voice: { speed: 0.9 } }, { configVoice })).voice).to.include({
-      voice: "am_michael",
+      name: "michael",
       speed: 0.9,
     });
+  });
+
+  it("reads a voice name as the string form, on record and in config", function () {
+    expect(resolveNarration(base({ voice: "michael" })).voice).to.include({ name: "michael", speed: 1 });
+    expect(resolveNarration(base({ voice: true }, { configVoice: "michael" })).voice).to.include({ name: "michael" });
+    expect(
+      resolveNarration(base({ voice: "heart" }, { configVoice: { name: "michael", speed: 1.2 } })).voice,
+    ).to.include({ name: "heart", speed: 1.2 });
   });
 
   it("merges pronunciations: config, then record, later winning", function () {
@@ -304,5 +313,12 @@ describe("narration: the loaded speech library", function () {
     for (const mod of [{}, { synthesize() {} }, { validatePronunciations() {} }, null]) {
       expect(speechUnavailable(mod), JSON.stringify(mod)).to.match(/0\.7\.0/);
     }
+  });
+});
+
+describe("narration: voice names", function () {
+  it("maps each name to its Kokoro voice", function () {
+    expect(kokoroVoice("heart")).to.equal("af_heart");
+    expect(kokoroVoice("michael")).to.equal("am_michael");
   });
 });

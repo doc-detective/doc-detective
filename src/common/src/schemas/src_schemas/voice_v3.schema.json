@@ -5,11 +5,8 @@
   "type": "object",
   "additionalProperties": false,
   "properties": {
-    "voice": {
-      "type": "string",
-      "description": "The Kokoro English voice. `af_*` and `am_*` are US female and male voices; `bf_*` and `bm_*` are UK female and male voices.",
-      "pattern": "^[ab][fm]_[a-z]+$",
-      "default": "af_heart"
+    "name": {
+      "$ref": "#/components/schemas/name"
     },
     "speed": {
       "type": "number",
@@ -43,6 +40,13 @@
   },
   "components": {
     "schemas": {
+      "name": {
+        "type": "string",
+        "title": "Voice name",
+        "description": "Which voice speaks: `heart` (the default) or `michael`. Both are American English.",
+        "enum": ["heart", "michael"],
+        "default": "heart"
+      },
       "pronunciations": {
         "type": "object",
         "title": "Pronunciation entries",
@@ -95,7 +99,7 @@
   },
   "examples": [
     {},
-    { "voice": "am_michael", "speed": 1.1 },
+    { "name": "michael", "speed": 1.1 },
     { "quality": "int8" },
     { "pronunciations": ".doc-detective/pronunciations.json" },
     { "pronunciations": { "kubectl": "cube control", "SQL": { "say": "sequel" }, "Grafana": { "phonemes": "ɡɹəfˈɑnə" } } }

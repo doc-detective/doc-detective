@@ -7,9 +7,9 @@ Record typing in a field
 
    .. step {"goTo":"http://localhost:8092/type-echo.html"}
 
-#. Start recording with the am_michael voice, a little faster.
+#. Start recording with the michael voice, a little faster.
 
-   .. step {"record":{"path":"voice-object.mp4","directory":".dd-output","overwrite":"true","voice":{"voice":"am_michael","speed":1.1,"quality":"int8","pronunciations":{"Hello":"hello there"}}}}
+   .. step {"record":{"path":"voice-object.mp4","directory":".dd-output","overwrite":"true","voice":{"name":"michael","speed":1.1,"quality":"int8","pronunciations":{"Hello":"hello there"}}}}
 
 #. Click **Type here:**.
 

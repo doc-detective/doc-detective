@@ -17,7 +17,7 @@ tests:
       directory: .dd-output
       overwrite: 'true'
       voice:
-        voice: am_michael
+        name: michael
         speed: 1.1
         quality: int8
         pronunciations:

@@ -411,11 +411,21 @@
         },
         "voice": {
           "title": "Voiceover",
-          "description": "Speak each step's line, and hold the video until the line ends, so the recording moves at speaking pace. Implies `captions`. `true` uses the config's top-level `voice` settings, or the defaults. An object overrides the config's settings field by field. On `.gif` recordings, and in contexts whose `locale` isn't English, the step WARNs and writes captions only.",
+          "description": "Speak each step's line, and hold the video until the line ends, so the recording moves at speaking pace. Implies `captions`. `true` uses the config's top-level `voice` settings, or the defaults. A voice name, such as `\"michael\"`, picks the voice. An object overrides the config's settings field by field. On `.gif` recordings, and in contexts whose `locale` isn't English, the step WARNs and writes captions only.",
           "anyOf": [
             {
               "type": "boolean",
               "title": "Voiceover (boolean)"
+            },
+            {
+              "type": "string",
+              "title": "Voice name",
+              "description": "Which voice speaks: `heart` (the default) or `michael`. Both are American English.",
+              "enum": [
+                "heart",
+                "michael"
+              ],
+              "default": "heart"
             },
             {
               "$schema": "http://json-schema.org/draft-07/schema#",
@@ -424,11 +434,15 @@
               "type": "object",
               "additionalProperties": false,
               "properties": {
-                "voice": {
+                "name": {
                   "type": "string",
-                  "description": "The Kokoro English voice. `af_*` and `am_*` are US female and male voices; `bf_*` and `bm_*` are UK female and male voices.",
-                  "pattern": "^[ab][fm]_[a-z]+$",
-                  "default": "af_heart"
+                  "title": "Voice name",
+                  "description": "Which voice speaks: `heart` (the default) or `michael`. Both are American English.",
+                  "enum": [
+                    "heart",
+                    "michael"
+                  ],
+                  "default": "heart"
                 },
                 "speed": {
                   "type": "number",
@@ -516,6 +530,16 @@
               },
               "components": {
                 "schemas": {
+                  "name": {
+                    "type": "string",
+                    "title": "Voice name",
+                    "description": "Which voice speaks: `heart` (the default) or `michael`. Both are American English.",
+                    "enum": [
+                      "heart",
+                      "michael"
+                    ],
+                    "default": "heart"
+                  },
                   "pronunciations": {
                     "type": "object",
                     "title": "Pronunciation entries",
@@ -573,7 +597,7 @@
               "examples": [
                 {},
                 {
-                  "voice": "am_michael",
+                  "name": "michael",
                   "speed": 1.1
                 },
                 {
@@ -1037,11 +1061,21 @@
           },
           "voice": {
             "title": "Voiceover",
-            "description": "Speak each step's line, and hold the video until the line ends, so the recording moves at speaking pace. Implies `captions`. `true` uses the config's top-level `voice` settings, or the defaults. An object overrides the config's settings field by field. On `.gif` recordings, and in contexts whose `locale` isn't English, the step WARNs and writes captions only.",
+            "description": "Speak each step's line, and hold the video until the line ends, so the recording moves at speaking pace. Implies `captions`. `true` uses the config's top-level `voice` settings, or the defaults. A voice name, such as `\"michael\"`, picks the voice. An object overrides the config's settings field by field. On `.gif` recordings, and in contexts whose `locale` isn't English, the step WARNs and writes captions only.",
             "anyOf": [
               {
                 "type": "boolean",
                 "title": "Voiceover (boolean)"
+              },
+              {
+                "type": "string",
+                "title": "Voice name",
+                "description": "Which voice speaks: `heart` (the default) or `michael`. Both are American English.",
+                "enum": [
+                  "heart",
+                  "michael"
+                ],
+                "default": "heart"
               },
               {
                 "$schema": "http://json-schema.org/draft-07/schema#",
@@ -1050,11 +1084,15 @@
                 "type": "object",
                 "additionalProperties": false,
                 "properties": {
-                  "voice": {
+                  "name": {
                     "type": "string",
-                    "description": "The Kokoro English voice. `af_*` and `am_*` are US female and male voices; `bf_*` and `bm_*` are UK female and male voices.",
-                    "pattern": "^[ab][fm]_[a-z]+$",
-                    "default": "af_heart"
+                    "title": "Voice name",
+                    "description": "Which voice speaks: `heart` (the default) or `michael`. Both are American English.",
+                    "enum": [
+                      "heart",
+                      "michael"
+                    ],
+                    "default": "heart"
                   },
                   "speed": {
                     "type": "number",
@@ -1142,6 +1180,16 @@
                 },
                 "components": {
                   "schemas": {
+                    "name": {
+                      "type": "string",
+                      "title": "Voice name",
+                      "description": "Which voice speaks: `heart` (the default) or `michael`. Both are American English.",
+                      "enum": [
+                        "heart",
+                        "michael"
+                      ],
+                      "default": "heart"
+                    },
                     "pronunciations": {
                       "type": "object",
                       "title": "Pronunciation entries",
@@ -1199,7 +1247,7 @@
                 "examples": [
                   {},
                   {
-                    "voice": "am_michael",
+                    "name": "michael",
                     "speed": 1.1
                   },
                   {
@@ -1325,7 +1373,7 @@
     {
       "path": "create-project.mp4",
       "voice": {
-        "voice": "am_michael",
+        "name": "michael",
         "pronunciations": {
           "kubectl": "cube control"
         }

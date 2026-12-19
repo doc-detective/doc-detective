@@ -27,7 +27,8 @@ export interface CaptionSettings {
 }
 
 export interface VoiceSettings {
-  voice: string;
+  /** A voice name from the schema: `heart` or `michael`. */
+  name: string;
   speed: number;
   quality: "full" | "int8";
   pronunciations: Pronunciations;
@@ -131,7 +132,20 @@ export function lineForStep(
 // ---------------------------------------------------------------------------
 // Settings
 
-const DEFAULT_VOICE: Omit<VoiceSettings, "pronunciations"> = { voice: "af_heart", speed: 1, quality: "full" };
+const DEFAULT_VOICE: Omit<VoiceSettings, "pronunciations"> = { name: "heart", speed: 1, quality: "full" };
+
+/** The Kokoro voice behind each name the schema offers. */
+const KOKORO_VOICES: Record<string, string> = { heart: "af_heart", michael: "am_michael" };
+
+export function kokoroVoice(name: string): string {
+  const id = KOKORO_VOICES[name];
+  if (!id) throw new Error(`Unknown voice "${name}". Use one of: ${Object.keys(KOKORO_VOICES).join(", ")}.`);
+  return id;
+}
+
+/** `voice` as written: `true`, a name, or an object. Always an object here. */
+const voiceObject = (value: unknown): Record<string, any> =>
+  typeof value === "string" ? { name: value } : value && typeof value === "object" ? (value as Record<string, any>) : {};
 
 function loadPronunciations(value: unknown, baseDir: string): Pronunciations {
   if (value === undefined || value === null) return {};
@@ -174,7 +188,7 @@ export function resolveNarration(input: {
 }): NarrationSettings | null {
   const { record } = input;
   if (!record || typeof record !== "object") return null;
-  const wantsVoice = record.voice === true || (record.voice && typeof record.voice === "object");
+  const wantsVoice = record.voice === true || typeof record.voice === "string" || (record.voice && typeof record.voice === "object");
   if (!record.captions && !wantsVoice) return null;
 
   const captions: CaptionSettings = {
@@ -186,8 +200,8 @@ export function resolveNarration(input: {
   const warnings: string[] = [];
   let voice: VoiceSettings | null = null;
   if (wantsVoice) {
-    const cfg = input.configVoice && typeof input.configVoice === "object" ? input.configVoice : {};
-    const own = typeof record.voice === "object" ? record.voice : {};
+    const cfg = voiceObject(input.configVoice);
+    const own = voiceObject(record.voice);
     const { pronunciations: cfgP, ...cfgRest } = cfg;
     const { pronunciations: ownP, ...ownRest } = own;
     voice = {
@@ -378,7 +392,14 @@ async function clipFor(config: any, voice: VoiceSettings, text: string): Promise
     /* a miss, or a corrupt entry: synthesize */
   }
   const inf = await loadInference(config);
-  const r = await inf.synthesize({ text, ...voice, language: "en-US" });
+  const r = await inf.synthesize({
+    text,
+    voice: kokoroVoice(voice.name),
+    speed: voice.speed,
+    quality: voice.quality,
+    pronunciations: voice.pronunciations,
+    language: "en-US",
+  });
   try {
     fs.mkdirSync(dir, { recursive: true });
     fs.writeFileSync(audio, Buffer.from(r.samples.buffer, r.samples.byteOffset, r.samples.byteLength));
@@ -538,7 +559,7 @@ export async function finalizeNarration(input: { config: any; recording: any; vi
     JSON.stringify(
       {
         narrationHash: finishNarrationHash(state),
-        voice: voice ? { voice: voice.voice, speed: voice.speed, quality: voice.quality } : null,
+        voice: voice ? { name: voice.name, speed: voice.speed, quality: voice.quality } : null,
         cues: cues.map((c) => ({ start: c.startMs / 1000, end: (c.endMs ?? c.startMs) / 1000, text: c.text, ...(c.guessed?.length ? { guessed: c.guessed } : {}) })),
         guessed: [...guessed].map(([word, phonemes]) => ({ word, phonemes })),
       },

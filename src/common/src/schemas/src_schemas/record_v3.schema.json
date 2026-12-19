@@ -168,11 +168,14 @@
           },
           "voice": {
             "title": "Voiceover",
-            "description": "Speak each step's line, and hold the video until the line ends, so the recording moves at speaking pace. Implies `captions`. `true` uses the config's top-level `voice` settings, or the defaults. An object overrides the config's settings field by field. On `.gif` recordings, and in contexts whose `locale` isn't English, the step WARNs and writes captions only.",
+            "description": "Speak each step's line, and hold the video until the line ends, so the recording moves at speaking pace. Implies `captions`. `true` uses the config's top-level `voice` settings, or the defaults. A voice name, such as `\"michael\"`, picks the voice. An object overrides the config's settings field by field. On `.gif` recordings, and in contexts whose `locale` isn't English, the step WARNs and writes captions only.",
             "anyOf": [
               {
                 "type": "boolean",
                 "title": "Voiceover (boolean)"
+              },
+              {
+                "$ref": "voice_v3.schema.json#/components/schemas/name"
               },
               {
                 "$ref": "voice_v3.schema.json#"
@@ -277,7 +280,7 @@
     },
     {
       "path": "create-project.mp4",
-      "voice": { "voice": "am_michael", "pronunciations": { "kubectl": "cube control" } }
+      "voice": { "name": "michael", "pronunciations": { "kubectl": "cube control" } }
     },
     true,
     false,
