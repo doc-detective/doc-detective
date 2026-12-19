@@ -35,8 +35,7 @@ The object takes:
 
 | Key | Required | Meaning |
 |---|---|---|
-| `means` | yes | What must be true of the text, in plain language. |
-| `samples` | no, default `1` | How many times to ask the model. See [Repeatability](#repeatability). |
+| `means` | yes | What must be true of the text, in plain language. One claim per statement works best. |
 
 Plain strings and `/regex/` keep working exactly as they do now. An existing spec changes behavior
 only if someone rewrites a field into the object form.
@@ -89,7 +88,7 @@ paths, in the same dot and bracket notation as `response.required`, to meanings:
       "required": ["answer", "sources[0].url"],
       "means": {
         "answer": "Explains that a vector database stores embeddings and finds similar items.",
-        "sources[0].title": { "means": "Names a page about vector search.", "samples": 3 }
+        "sources[0].title": "Names a page about vector search."
       }
     }
   }
@@ -106,33 +105,32 @@ if anyone asks.
 
 Mirroring `/regex/` with a sigil, such as `~Explains that...~`, needs no schema type change and reads
 well inline. It was rejected because any existing literal value that starts and ends with the sigil
-would silently change meaning, and a string has no room for `samples`. The object form is
+would silently change meaning, and a string has no room for options later. The object form is
 unambiguous, and the schema validates it.
 
 ### Model config
 
-The model is set once, not per field, in a new top-level `providers` key in Doc Detective's config. It's
-optional. The key has the same name and shape as the `providers:` map in manni's `manni.config.yaml`,
-so a setting copies between the two tools unchanged:
+Nothing is required. By default a small local NLI model makes every verdict, with no key, no server,
+and no network after the first download. A team that wants a stronger judge names a provider in a new
+top-level `providers` key in Doc Detective's config. The key has the same name and shape as the
+`providers:` map in manni's `manni.config.yaml`, so a setting copies between the two tools unchanged:
 
 ```json
 {
   "providers": {
-    "provider": "openai",
+    "provider": "anthropic",
     "model": "<model id>",
-    "openai": { "baseUrl": "http://localhost:11434/v1", "apiKeyEnv": "OLLAMA_KEY" },
     "llama-cpp": { "modelsDir": "./models" }
   },
-  "semanticMatch": { "samples": 3, "budget": 0.5 }
+  "semanticMatch": { "threshold": 0.8, "samples": 3, "budget": 0.5 }
 }
 ```
 
 `providers` says which model answers. It's top-level, not under `semanticMatch`, because it isn't
 specific to one feature: anything else in Doc Detective that calls a model later reads the same
-setting. Its per-provider sections are connection settings only, as in manni: `anthropic.apiKeyEnv`,
-`openai.baseUrl` and `apiKeyEnv`, `claude-cli.command`, and `llama-cpp.modelsDir` and `keepAlive`.
-`semanticMatch` keeps only this feature's settings: a default `samples` and a per-run `budget` in
-dollars.
+setting. Its per-provider sections are connection settings only, as in manni. `semanticMatch` keeps
+only this feature's settings: the confidence `threshold`, and `samples` and `budget`, which matter
+only for generating judges.
 
 Where the setting comes from, first match wins:
 
@@ -140,86 +138,104 @@ Where the setting comes from, first match wins:
    against `config_v3` like every other key.
 2. `providers:` in a `manni.config.yaml`, if one exists in the working directory. Doc Detective reads
    only that key, and only when it's there.
-3. `auto`.
+3. The local NLI model.
 
 A `model` travels only with the `provider` its own level names, matching manni's rule, so a model
 can't land on a provider that can't run it.
 
-Provider names and selection come from
-[`@hawkeyexl/inference`](https://github.com/hawkeyexl/inference), the shared inference layer manni
-already uses, so one choice reads the same across the toolchain:
+Provider names come from [`@hawkeyexl/inference`](https://github.com/hawkeyexl/inference), the shared
+inference layer manni already uses. They fall into two kinds, and the kind decides how a match is
+judged:
 
-| `provider` | Runs | Credential |
-|---|---|---|
-| `auto` (default) | The first usable of `anthropic`, `openai`, `claude-cli`, then `llama-cpp` | — |
-| `anthropic` | Anthropic API | `ANTHROPIC_API_KEY` |
-| `openai` | OpenAI, or any OpenAI-compatible endpoint such as Ollama | `OPENAI_API_KEY` |
-| `claude-cli` | The local `claude` CLI | its own login |
-| `llama-cpp` | A local model, in process | none |
+| Kind | `provider` | Runs | Credential |
+|---|---|---|---|
+| Decision (default) | the NLI provider being added to the library (name TBD) | A small NLI model, in process | none |
+| Decision | `systemone` | A local decision server, such as Nemotron 3.5 Decision on Ollama ([inference#15](https://github.com/hawkeyexl/inference/pull/15)) | none |
+| Decision | `jev` | TypeSafe's hosted decision API | its key |
+| Decision or generating | `llama-cpp` | A local LLM, in process, which answers decisions by option probabilities | none |
+| Generating | `anthropic`, `openai`, `claude-cli` | A hosted LLM or the Claude CLI | the provider's key or login |
+
+The rule is the library's own `canDecide()`: a provider that can decide is asked through `decide()`,
+and one that can't goes through `judge()`.
 
 Keys come only from the environment, never from config, so they stay out of spec files and results.
 `apiKeyEnv` names a different variable to read; it never holds the key.
 
 ## How a match is judged
 
-**Method.** An LLM-as-judge call through `@hawkeyexl/inference`, not a client of our own. Its `judge()`
-sends the `means` statement and the text with a fixed prompt, gets back JSON that validates against
-its canonical verdict schema (verdict, confidence, reason), and runs `samples` times as an ensemble
-with consensus math. The text is fenced as data, and the prompt tells the model to judge it, not follow
-it. Temperature is 0. The library already gives us what this doc would otherwise build:
+**Method: a decision, not generated text.** NLI (natural-language inference) is the task this
+feature is: given a text (the *premise*) and a statement (the *hypothesis*), say whether the text
+*entails* the statement, *contradicts* it, or is *neutral*. An NLI model is a cross-encoder that reads
+both together and returns a probability for each label. It doesn't write anything, so there's no
+output to parse, no reasoning to sample, and nothing for the text under test to talk its way into.
 
-- Five providers, including a local model and a mock, behind one call.
-- Validate-and-retry, where a provider error is recorded and **can never count as a pass**.
-- A content-addressed cache, a price table, per-call cost, and budgets.
-- `MockProvider` for unit tests with no network or key.
+Doc Detective asks through the library's decision contract, `decide()`, the same call every decision
+provider answers. The text is the request's `state`, and each `means` statement is one question with
+three options:
 
-How each kind of field calls it:
+| Option | Means | Verdict |
+|---|---|---|
+| `entails` | The text says this. | `PASS` |
+| `contradicts` | The text says the opposite. | `FAIL` |
+| `neutral` | The text doesn't say this either way. | `FAIL` |
 
-- **Output checks and `response.means`:** one call per statement, after the action finishes. For
-  `stdio`, stdout and stderr are judged separately, like today's substring match, and either can
-  satisfy it.
-- **`elementText`:** the step's other locators (`selector`, `elementAria`, `elementId`, and so on) narrow
-  the candidates first, as they do today. The remaining candidates' texts go to the model **in one
-  batched call** that returns which of them match, not one call per element. `judge()` takes one
-  assertion at a time, so this uses the library's lower layer, `completeValidatedJSON`, with a schema
-  for a list of matching indices. Verdicts are cached by text, so a poll sends only texts it hasn't
-  seen; a poll with nothing new makes no call. If more than 50 candidates remain, the step fails and asks the author to add a
-  `selector` or another locator, rather than sending a whole page. When several match, the existing
-  rules for multiple matches apply.
-- **`waitUntil.stdio`:** the runner judges only after new output arrives and then goes quiet for 500 ms,
-  and it sends the last 8 KB of each stream. A process that streams continuously gets judged in
-  pauses, not on every chunk. A wait makes at most 20 calls; after that it fails with the last reason,
-  instead of spending until the deadline.
+`neutral` fails because a doc's claim the output never makes is a broken doc, the same as a wrong one.
+The two fail options stay separate so the message can tell "says the opposite" from "doesn't
+mention it".
 
-**Considered and rejected for the first step:**
+The winning option must reach `semanticMatch.threshold` (default `0.8`, to be set from the labeled
+set). Below it, the result is `WARNING`, which existing routing and the CI gate already treat as
+not-a-failure: the model can't tell, and a person should look.
 
-- *Embedding similarity against a reference answer.* Cheap, offline, and repeatable, but it can't
-  reliably fail a negated answer. See [Embeddings and negation](#embeddings-and-negation). It might
-  still earn a place as a cheap pre-filter for `elementText` candidates.
-- *A model bundled in the package.* Hundreds of megabytes on every install for a feature most users
-  won't use. The library's `llama-cpp` provider gets the same result on demand: it installs its native
-  binding and downloads weights only on first use, into Doc Detective's cache directory. See
-  [Implementation shape](#implementation-shape-if-built).
-- *Our own provider clients.* Three HTTP clients, structured output per provider, retries, and pricing
-  would duplicate the library manni, docevals, and dockg already share. A provider fix should land
-  once.
+**Why NLI over the alternatives:**
 
-**Where it runs.** In the runner process. A hosted provider is an HTTPS call, and the text leaves the
-machine for the provider the user chose. `llama-cpp` runs on the machine, so teams that can't send text
-out use it or a local OpenAI-compatible server. Nothing runs on a Doc Detective server.
+- *Embedding similarity* can't fail a negated answer, and it measures relatedness, not whether a
+  statement holds. See [Embeddings and negation](#embeddings-and-negation).
+- *An LLM judge* is stronger on hard cases, and stays available as a configured provider. As the
+  default it costs money or a multi-gigabyte local model, needs sampling to be repeatable, and reads
+  untrusted text with a model that follows instructions.
+- *An NLI model* is the shape of the question, small (the DeBERTa-v3 xsmall class is about 90 MB
+  quantized), fast on a CPU, deterministic, and keyless. NLI training is also what makes an encoder
+  notice negation ([Heros](https://arxiv.org/abs/2306.05083)), the case embeddings miss.
 
-**Cost.** A statement plus a few paragraphs of output is roughly 500–1,500 input tokens and under 100
-output tokens. A batched `elementText` call with 20 short candidates is similar. On a small, fast hosted
-model each call costs a fraction of a cent; `llama-cpp` costs nothing but time. A suite with 50 semantic
-fields at `samples: 3` is about 150 calls per run, more if waits poll. The library's price table turns
-usage into dollars, so results report cost per step and per run. `semanticMatch.budget` caps a
-run using the library's budgets. `claude-cli` reports no usage, so its cost shows as unknown and a
-budget can't gate it.
+**Long text.** NLI models read about 512 tokens. The library reports each provider's limit through
+`stateLimit()`. Text over it is split into overlapping windows of whole sentences, and each window is
+judged against the statement. The statement passes if any window entails it, and fails as
+`contradicts` if any window contradicts it with confidence over the threshold. A statement whose
+evidence spans two distant sentences can come out `neutral`; the docs should advise one claim per
+`means`.
 
-**No usable provider.** Under `auto`, there almost always is one, because detection ends at the local
-model. The first local run downloads the runtime and weights, with a one-time notice, the same way Doc
-Detective installs browsers and drivers just in time. Nothing is usable when the local install is
-refused (`INFERENCE_NO_AUTO_INSTALL`), fails, or the machine is offline without cached weights. Then:
+How each kind of field asks:
+
+- **Output checks and `response.means`:** one `decide()` request after the action finishes, with one
+  question per statement. For `stdio`, stdout and stderr are separate premises, like today's substring
+  match, and either can satisfy it. For `response.means`, every path's value goes in one request.
+- **`elementText`:** the step's other locators (`selector`, `elementAria`, `elementId`, and so on)
+  narrow the candidates first, as they do today. Each remaining candidate is a premise, all in one
+  request. Verdicts are cached by text, so a poll sends only texts it hasn't seen; a poll with nothing
+  new does nothing. An NLI pass is milliseconds per pair on a CPU, so the cap on candidates is
+  generous: over 200, the step fails and asks for a narrower `selector`. When several match, the
+  existing rules for multiple matches apply.
+- **`waitUntil.stdio`:** judged when new output arrives and then goes quiet for 500 ms, on the last
+  few windows of each stream. With a local NLI model this is cheap, so there's no call cap; the
+  deadline bounds it.
+
+**With a generating provider.** If `providers` names `anthropic`, `openai`, or `claude-cli`, the
+match goes through the library's `judge()` instead: a fixed prompt, a structured
+verdict with a reason, and `semanticMatch.samples` runs as an ensemble whose `human-review` zone maps
+to `WARNING`. Same three outcomes, same results shape, plus a written reason, at the cost of tokens
+and repeatability. `budget` caps the spend.
+
+**Where it runs.** In the runner process. The NLI model never sends text off the machine. A hosted
+provider does, to the provider the user chose. Nothing runs on a Doc Detective server.
+
+**Cost.** Free with the NLI model: a one-time download of tens of megabytes, then CPU time in
+milliseconds per statement. With a hosted LLM, a statement plus a few paragraphs is roughly
+500–1,500 input tokens, a fraction of a cent on a small model, and the library's price table reports
+cost per step and per run.
+
+**No usable provider.** The NLI model is always usable once downloaded, so this is rare: a refused or
+failed first download, or an offline machine without the cached model. Then:
 
 - An **output check** or `response.means` entry is `SKIPPED` with the reason. The step's other checks,
   such as the exit code, still run, and the existing roll-up (FAIL > WARNING > all-SKIPPED > PASS)
@@ -229,66 +245,51 @@ refused (`INFERENCE_NO_AUTO_INSTALL`), fails, or the machine is offline without 
   `means` in an `elementText` or `waitUntil` is `SKIPPED` before it starts, by a preflight, with the
   reason.
 
-A contributor without a key still gets real verdicts from the local model. A CI job that can't
-download weights gets a green run that still checks everything else.
+Fork PRs and contributors without keys get the same verdicts as everyone else, because the default
+needs no key.
 
 ### Embeddings and negation
 
-Could an embedding model alone do the job, so no LLM is needed? The research (December 2026) says no,
-for a pass/fail gate:
+Could an embedding model alone do the job? The research (December 2026) says no, for a pass/fail
+gate, which is what led to NLI:
 
 - **Off-the-shelf embedders barely see negation.** On NevIR, which ranks two documents that differ
   only by negation, no bi-encoder scored above 12% paired accuracy, most 5–10%
   ([Weller et al., EACL 2024](https://aclanthology.org/2024.eacl-long.139)). A 2025 reproduction found
   only cross-encoders and LLM rerankers did reasonably ([arXiv 2502.13506](https://arxiv.org/abs/2502.13506)).
   Across 60+ encoders, negated pairs often scored *more* similar than synonym swaps; models trained
-  mostly on retrieval data, like the popular `all-*` family, were the most negation-blind
-  ([Heros](https://arxiv.org/abs/2306.05083)).
+  mostly on retrieval data, like the popular `all-*` family, were the most negation-blind, and
+  NLI-trained ones the most sensitive ([Heros](https://arxiv.org/abs/2306.05083)).
 - **Fixes help, but not enough.** A training-free adapter that reweights embedding dimensions raised
-  simple-negation accuracy from about 77% to 82% on general embedders, and complex negation from about
-  59% to 75%, but only after fitting on 200–1,000 labeled triples
+  complex-negation accuracy from about 59% to 75%, after fitting on 200–1,000 labeled triples
   ([arXiv 2504.00584](https://arxiv.org/abs/2504.00584)). Fine-tuning MPNet on 248K negation triples
   raised NevIR from 8% to 41% and lowered its general MTEB score
   ([arXiv 2507.12782](https://arxiv.org/abs/2507.12782)). Wrong one time in four is too often to fail
   a build on.
 - **Negation is the visible symptom.** Similarity measures relatedness, and the check needs
-  entailment: does this text satisfy that statement? "The capital is Lyon" is close to "The capital is
-  Paris" for the same reason a negation is. A cosine threshold also means something different for
-  each statement, so no single threshold holds across a suite.
+  entailment. "The capital is Lyon" is close to "The capital is Paris" for the same reason a negation
+  is. A cosine threshold also means something different for each statement.
 
-**The middle option: a local NLI model.** What makes an encoder negation-sensitive is natural-language
-inference training, which treats contradictions as hard negatives (Heros). An NLI cross-encoder reads
-the statement and the text together and labels them *entailment*, *neutral*, or *contradiction*,
-which is the verdict this feature needs, including a negated answer as a contradiction. It's local,
-small (`Xenova/nli-deberta-v3-xsmall` is about 90 MB quantized), runs in `@huggingface/transformers`,
-which manni already uses for embeddings, and gives the same answer every time with no sampling.
-Limits: about 512 tokens, so long output must be split into sentences and judged per sentence;
-weaker on negation than an LLM (cross-encoders top out around 35–50% on NevIR); and English-only
-for the small models. It isn't in `@hawkeyexl/inference`, so it would be a new provider there or a
-separate path here.
-
-Where that leaves it: embeddings stay a possible `elementText` pre-filter, never the verdict. An NLI
-model is worth putting through the same labeled set as the LLM judge. If it scores close, it could
-replace `llama-cpp` as the keyless fallback, being smaller, faster, and deterministic.
+NLI isn't perfect on negation either: small models are weaker than LLMs on it, and the cross-encoders
+in NevIR topped out around 35–50% on that ranking task, which is harder than a single-pair verdict. The
+labeled set must include negated and wrong-entity answers, and the LLM judge is the fallback if the NLI
+model misses them. Embeddings keep one possible role: a pre-filter for large `elementText` candidate
+sets.
 
 ## Repeatability
 
-The model can give different verdicts for the same text across runs. Temperature 0 narrows this but
-doesn't remove it. Two controls:
+- **NLI and other decision providers** score the input in one forward pass with no sampling, so the
+  same text and statement give the same probabilities every run, up to floating-point noise across
+  hardware. No `samples` needed. A verdict that changes between runs means the output changed.
+- **Generating providers** can change their minds at temperature 0. `semanticMatch.samples` runs an
+  ensemble, and a split is `WARNING`.
+- **Recorded model.** Each result records the provider, the model id, the winning option, and its
+  probabilities, so a changed verdict shows whether the output or the model moved.
 
-- **`samples`.** The ensemble size. The library's consensus puts each result in a confidence zone. A
-  confident pass is `PASS`, a confident fail is `FAIL`, and its `human-review` zone (a split, low
-  confidence, or an errored run) is `WARNING`, which existing routing and the CI gate already treat as
-  not-a-failure. For a locator, a candidate counts as a match on a majority, and the step reports
-  `WARNING` if the match it used was split.
-- **Recorded model.** Each result records the provider, the model id, and every sample's verdict and
-  reason. When a verdict changes between runs, the report shows whether the output changed or the model
-  did.
-
-The library's cache is keyed by content, so the same statement, text, and model replay without a call.
-Generated output rarely repeats across runs, so the main win is inside one step, across `elementText`
-and `waitUntil` polls. Deterministic text, like a file under `checkFile`, also replays across runs. The
-cache lives in Doc Detective's cache directory, under `inference/verdicts`.
+The library's cache is keyed by content, so the same statement, text, and model replay without
+recomputing. Generated output rarely repeats across runs, so the main win is inside one step, across
+`elementText` and `waitUntil` polls. The cache lives in Doc Detective's cache directory, under
+`inference/verdicts`.
 
 ## What results look like
 
@@ -303,13 +304,13 @@ A pass:
 {
   "runShell": {
     "command": "acme-ai ask \"What is a vector database?\"",
-    "stdio": { "means": "Explains that a vector database stores embeddings and finds similar items.", "samples": 3 }
+    "stdio": { "means": "Explains that a vector database stores embeddings and finds similar items." }
   },
   "result": "PASS",
   "outputs": {
     "exitCode": 0,
     "stdio": { "stdout": "A vector database stores embeddings...", "stderr": "" },
-    "semanticMatch": { "provider": "anthropic", "model": "<model id>", "calls": 3, "inputTokens": 2841, "outputTokens": 162, "costUsd": 0.004 }
+    "semanticMatch": { "provider": "<nli provider>", "model": "<model id>", "durationMs": 41 }
   },
   "assertions": [
     { "statement": "$$outputs.exitCode oneOf [0]", "source": "implicit", "result": "PASS" },
@@ -317,7 +318,7 @@ A pass:
       "statement": "stdio means \"Explains that a vector database stores embeddings and finds similar items.\"",
       "source": "implicit",
       "result": "PASS",
-      "reason": "Agreed 3 of 3 times. The answer says it stores vector embeddings and runs nearest-neighbor search to find similar items."
+      "reason": "stdout entails the statement (entails 0.96, neutral 0.03, contradicts 0.01)."
     }
   ]
 }
@@ -327,37 +328,41 @@ A fail, as a CLI user sees it:
 
 ```text
 FAIL  docs/vector-db.md › Ask a question › step 1 (runShell)
-  stdio doesn't mean what the doc says (disagreed 3 of 3 times).
+  stdio doesn't say what the doc says.
   Expected meaning: Explains that a vector database stores embeddings and finds similar items.
-  Reason:           The answer describes a relational database with indexes. It never mentions embeddings or similarity.
+  Verdict:          neutral, 0.91: the output doesn't make this claim.
   stdout:           "A vector database is a database that organizes data into tables with rows and..." (412 chars)
 ```
 
-A locator fail names the candidates it judged:
+A contradiction reads "Verdict: contradicts, 0.94: the output says the opposite." With a generating
+provider, a `Reason:` line carries the model's written explanation.
+
+A locator fail names what it judged:
 
 ```text
 FAIL  docs/chat.md › Ask in the chat window › step 3 (find)
   No element matching ".chat-message.assistant:last-child" means what the doc says, after 30000 ms.
   Expected meaning: Explains that a vector database stores embeddings and finds similar items.
-  Judged 1 candidate in 4 calls. Last reason: The reply says the service is unavailable and asks the user to retry.
+  Judged 3 texts as the reply streamed in. Last verdict: neutral, 0.88.
 ```
 
-A split is the same block under `WARNING`, with "agreed 2 of 3 times" and the dissenting reason.
+A verdict under the threshold is the same block under `WARNING`, with the probabilities.
 
 ## Implementation shape, if built
 
 Matching is spread across helpers today: `matchesExpectedOutput` in `src/core/utils.ts`, the `stdio`
 check in `runShell.ts`, `waitForStdio` in `utils.ts`, and the `elementText` filters in
-`findStrategies.ts`. The semantic form adds one async module over `@hawkeyexl/inference` with three
-entry points: judge one text (`judge()`), judge a batch of candidates (`completeValidatedJSON`), and
-watch a stream with the quiet-period rule. A `stringOrMeaning` schema definition replaces the plain
+`findStrategies.ts`. The semantic form adds one async module over `@hawkeyexl/inference` with two
+entry points: judge a set of premises against statements, and watch a stream with the quiet-period
+rule. Inside, it picks `decide()` when the provider can decide, and `judge()` when it can't, so every
+field gets both paths for free. A `stringOrMeaning` schema definition replaces the plain
 string type on each field above, and `response.means` is new on `httpRequest`. The synchronous string
 matchers stay as they are. The `elementText` filter is the largest change, because it's synchronous per
 candidate today and becomes a batched async step.
 
 `providers` and `semanticMatch` join `config_v3` like any other key, schema first, with `providers`
 validated to manni's shape. The provider resolver reads `config.providers`, then a `manni.config.yaml`
-if present, then falls back to `auto`, and builds the library's `ProviderSpec` from the winner.
+if present, then falls back to the NLI provider, and builds the library's `ProviderSpec` from the winner.
 
 The library is a plain dependency: ESM, Node 24 or later (Doc Detective already requires 24), and three
 runtime dependencies (`@anthropic-ai/sdk`, `ajv`, `cross-spawn`), with `ajv` already ours. Load it
@@ -369,8 +374,8 @@ lazily, only when a spec uses `means`.
 
 | What | Where | How |
 |---|---|---|
-| Local runtime (`node-llama-cpp`) | `<cacheDir>/inference/runtime` | `INFERENCE_RUNTIME_DIR`, set by Doc Detective unless the user already set it |
-| Model weights | `<cacheDir>/inference/models` | `llama-cpp.modelsDir` in the provider spec, unless `providers` names one |
+| Local runtimes (the NLI model's, and `node-llama-cpp` if used) | `<cacheDir>/inference/runtime` | `INFERENCE_RUNTIME_DIR`, set by Doc Detective unless the user already set it |
+| Model weights, NLI included | `<cacheDir>/inference/models` | the models directory in the provider spec, unless `providers` names one |
 | Verdict cache | `<cacheDir>/inference/verdicts` | the library's `JsonCache` |
 
 So `doc-detective install` can fetch the runtime and default weights ahead of a run, which also lets a
@@ -399,21 +404,26 @@ the runtime directory proves fragile, ask the library for a spec option instead.
 - **The workaround is good enough.** Anyone can match command output today without us: a `runShell`
   step that pipes the output into an LLM CLI or a short script, then asserts the exit code. That
   workaround doesn't reach `elementText` or waits, which is the strongest argument for the feature.
-- **Locator cost and latency.** A chat reply streams in, so `elementText` polls while it grows. The
-  per-step cache and quiet-period rule bound the calls, but a slow model can still push a step past its
-  timeout. Measure this on a real chat UI before committing.
-- **Lenient models.** LLM judges lean toward "pass". False passes are worse than no test, because the
-  doc carries a `last-verified` date it didn't earn.
-- **The local fallback.** It solves fork PRs and keyless contributors, but a small local model is a
-  weaker judge than a hosted one, and its first run downloads weights on every fresh CI runner unless
-  the job caches them. If local verdicts disagree with hosted ones on the labeled set, `auto` falling
-  back to local would make results depend on which secrets a job has.
-- **A pre-1.0 dependency.** The library is at 0.5.0. Its contract is narrow and owned by the same
-  maintainer, but pin it, and route any change Doc Detective needs, such as batched candidates,
-  through its ADR process.
+- **NLI accuracy on real output.** NLI models are trained on short sentence pairs. LLM product output is
+  long, hedged, formatted, and full of code. If the NLI model can't hit the bar on the labeled set,
+  especially on negated and wrong-entity answers, the default has to become an LLM, and the cost, key,
+  and repeatability problems come back. This is the first thing to measure.
+- **False passes.** False passes are worse than no test, because the doc carries a `last-verified`
+  date it didn't earn. `neutral` failing helps; the threshold is set from the labeled set's false-pass
+  rate, not its accuracy.
+- **Verdicts that depend on the provider.** If the NLI default and a configured LLM disagree on the
+  labeled set, results depend on config. Each result records which model decided, so it's visible, but
+  a team should pick one and stay on it.
+- **No written reason by default.** An NLI verdict is a label and probabilities. "neutral, 0.91" tells
+  an author the claim isn't there, not why. If that proves too thin, a reason could come from a
+  generating provider on failures only.
+- **A pre-1.0 dependency.** The library is at 0.5.0, and the NLI provider this design defaults to is
+  still being added. Its contract is narrow and owned by the same maintainer, but pin it, and route any
+  change Doc Detective needs through its ADR process.
 - **Output that argues back.** The text under test comes from an LLM product and can contain
-  instructions. Fencing and structured output reduce the risk, but the matcher is an LLM reading
-  untrusted text. In a batched `elementText` call, one candidate's text could try to vouch for another.
+  instructions. An NLI model follows none, which is a real advantage of the default. With a generating
+  provider, fencing and structured output reduce the risk, but the judge is an LLM reading untrusted
+  text.
 
 ## Recommended path
 
@@ -422,8 +432,11 @@ the runtime directory proves fragile, ask the library for a spec option instead.
    command output only, so also ask whether people need the browser and API cases.
 2. **Step 1, only if step 0 earns it.** The `{ "means": ... }` form on `runShell.stdio`, `elementText`,
    and `httpRequest.response.means`: one field per kind of check, so the hard cases are proved early.
-   Built on `@hawkeyexl/inference`, with an ADR, unit tests on its `MockProvider`, fixtures that cover
-   pass, fail, split, no-provider skip, and the candidate cap (against an OpenAI-compatible stub on the
-   fixture test server, so CI needs no key or weights), and a docs page in the Diego journey.
+   Built on `@hawkeyexl/inference` with the NLI provider as the default, once that provider ships.
+   Before any code: the labeled set, run through the NLI model and one LLM, to set the threshold and
+   confirm NLI can be the default. Then an ADR, unit tests on the library's `MockProvider`, fixtures
+   that cover entails, contradicts, neutral, below-threshold, no-provider skip, and the candidate cap,
+   and a docs page in the Diego journey. The fixtures can run the real NLI model in CI, since it's
+   small, keyless, and deterministic; caching the models directory keeps the download to once.
 3. **Step 2.** Extend to the remaining output fields and to both `waitUntil` forms.
 4. **Close #966** if step 0 gets no takers after a release cycle.
