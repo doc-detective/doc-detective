@@ -1,0 +1,144 @@
+---
+status: accepted
+date: 2026-12-19
+decision-makers: hawkeyexl
+---
+
+# Captions and voiceover on `record`, from the docs' own prose
+
+Extends [ADR 00016](00016-recording-action-types.md) (recording spans), and adds an input to the span verdict of
+[ADR 01078](01078-record-overwrite-abovevariation-span-promote.md) and the phantom path of
+[ADR 01079](01079-phantom-recording-spans-detect-stale-recordings-headless.md).
+
+## Context and Problem Statement
+
+A `record` span turns a procedure into a silent screen recording. Docs teams want the same video with captions and a
+voice reading each step, rebuilt automatically when the docs change, and without writing a script beside the docs
+([#964](https://github.com/doc-detective/doc-detective/issues/964)). The design and its spike are in
+[docs/design/rebuildable-procedure-videos.md](../docs/design/rebuildable-procedure-videos.md). The spike showed:
+
+- Step detection already records each step's character range in its source, and the sentence around that range,
+  with markup stripped, reads well as a caption. One detected line in six needed rewording.
+- Synthesizing a step's line before the step, then holding after it until the line ends, paces the video at
+  speaking speed with no hand-tuned waits. Cues lined up with the picture on the browser engine.
+- Kokoro, phonemized from Misaki's Apache-2.0 dictionaries, keeps one speaker across lines; Pocket TTS did not. That
+  voice lives in `@hawkeyexl/inference`, as `synthesize()`
+  ([inference ADR 01021](https://github.com/hawkeyexl/inference/pull/18)).
+- Product names are guessed. A pronunciation table fixes them, and the run can say which words were guessed.
+
+What should a user write, and what does a run produce?
+
+## Decision Drivers
+
+- No new markup in the docs. Prose is the script by default.
+- Opt-in. A recording without the new fields behaves exactly as before.
+- Text written for test reports (`description`) must never end up spoken.
+- A change to the words must rebuild the video; no change must leave every file byte-identical.
+- Missing dependencies, an unsupported format or language, and headless runs degrade to a WARNING, never a FAIL of
+  the procedure itself.
+- Every knob reaches the runtime through the merged config, not CLI args.
+
+## Considered Options
+
+1. `captions` and `voice` on `record`, a `caption` field on any step, a top-level `voice` default in config, and
+   pronunciation tables in config, on `record`, or in a file.
+2. A separate `narrate` step type that owns its own span.
+3. Captions only, no voice.
+4. A narration script file beside each spec.
+
+## Decision Outcome
+
+Chosen option: **1**. It reuses the span, the post-step hook and the transcode, and puts the script where the docs
+already are.
+
+### The fields
+
+- **`record.captions`**: `true`, or `{ format: "vtt" | "srt", embed: boolean, burn: boolean }`. Writes a sidecar
+  (`<video>.vtt` or `.srt`) and, when `embed` (default `true`), a caption track in `.mp4` (`mov_text`) and `.webm`
+  (`webvtt`). `burn` (default `false`) draws the captions into the frames. `.gif` gets the sidecar only.
+- **`record.voice`**: `true`, or `{ voice, speed, quality, pronunciations }`. Implies captions. `voice` is a Kokoro
+  English voice name (default `af_heart`), `speed` defaults to 1, `quality` is `full` (default) or `int8`.
+- **Top-level config `voice`**: the same object, the default for every `record` in the run. A `record.voice` object
+  overrides it field by field. `record.voice: true` takes the config's object as is.
+- **`pronunciations`**: a path to a JSON file, or an inline object of word → respelling, `{ say }`, or
+  `{ phonemes }`. Relative paths resolve against the config file, or the spec file for a `record.voice` path.
+  Tables merge config, then `record`, over the library's built-in list; later wins.
+- **`caption`** on any step: a string. Inside a span it is that step's line. Outside a span it does nothing.
+
+### Where each line comes from
+
+1. The step's `caption`.
+2. For a step detected from prose, the sentence around `location.startIndex`, with markdown stripped. The source is
+   `location.file` when set, else the test's or spec's `contentPath`.
+3. Otherwise no line.
+
+Consecutive steps with the same line share one cue. `record`, `stopRecord` and detected `wait` and `annotate` steps
+contribute no line from detection.
+
+### During a run
+
+- Before each step in a span with `voice`, its line is synthesized (or read from the clip cache) and its cue starts
+  at the later of now and the end of the previous line. After the step, the runner holds until the line ends, plus
+  350 ms.
+- With `captions` alone there is no synthesis and no hold. A cue runs from its first step's start to the next cue's
+  start, or to the end of the recording.
+- At `stopRecord`, the clips are laid into one PCM track in Node, and one ffmpeg pass muxes it, with the captions,
+  into the transcoded video. `<video>.cues.json` records every cue's times and text, the words the voice guessed, and
+  a `narrationHash` over the lines, voice, speed, quality, and pronunciations.
+- A clip the library rejects (dropped words, run-on) FAILs the step it belongs to.
+
+### Rebuilds
+
+- `aboveVariation`: the span is CHANGED when the stored `cues.json`'s `narrationHash` differs from this run's, in
+  addition to the checkpoint verdict. A changed line re-records the video, since line lengths move every later cue.
+- Phantom spans compare the stored hash and WARN `stale` when it differs.
+- Clips are cached in `<cacheDir>/narration/`, keyed by a hash of text, voice, speed, quality, pronunciations and the
+  library version.
+
+### Degradation
+
+- `voice` on a `.gif` target: WARNING, captions sidecar only.
+- `voice` in a context whose `locale` isn't English: WARNING, captions only.
+- `@hawkeyexl/inference` or its models unavailable (no network, `INFERENCE_NO_AUTO_INSTALL`): the `record` step
+  WARNs once and the span records with captions only.
+- Headless and other skipped recordings keep their existing phantom behavior.
+
+### Guessed words
+
+The words the voice guessed are listed per cue in `cues.json` and surfaced by a post-run hint naming the pronunciation
+file in use, or `voice.pronunciations` when there is none. Guessing never fails a step.
+
+### Consequences
+
+- Good, because docs need no markup to get narrated videos, and authors can still override any line.
+- Good, because the words are part of the rebuild verdict, so the video can't silently drift from the docs.
+- Bad, because a narrated video takes as long as its narration to record, so narrated specs belong off the fast PR
+  gate.
+- Bad, because the first `voice` run downloads about 400 MB of models through `@hawkeyexl/inference`.
+- Neutral: the `.gif` and non-English paths produce captions only.
+
+### Confirmation
+
+- Unit tests pin line selection, cue timing, the PCM track, VTT and SRT output, the narration hash, config precedence
+  and pronunciation-file loading.
+- Fixtures in `test/core-artifacts/recording/` cover every permutation: `captions` as `true` and each object form,
+  `voice` as `true` and as an object, config-level `voice`, `caption` on steps, prose detection, `.gif`, a non-English
+  locale, and the headless skip. Headed permutations run on Windows and macOS; voice permutations also need the
+  models, and SKIP where `@hawkeyexl/inference` can't install.
+
+## Pros and Cons of the Options
+
+### A `narrate` step
+
+- Good, because narration is visibly separate from recording.
+- Bad, because it duplicates the span machinery and forces authors to nest two spans.
+
+### Captions only
+
+- Good, because nothing downloads.
+- Bad, because pacing stays a hand-tuned problem, which the voice solves.
+
+### A script file
+
+- Good, because the wording is fully controlled.
+- Bad, because it is a second copy of the docs that drifts, which is the problem Doc Detective exists to prevent.

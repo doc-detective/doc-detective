@@ -4225,6 +4225,184 @@
           "description": "Defaults to `true`, and to `false` in CI (when the `CI` environment variable is non-empty). Records a video of every context that drives a browser, native app, or device: headless Chrome with the `browser` engine, which captures its tab; headed browsers and desktop apps with the `ffmpeg` engine; and Android and iOS devices on the device. Headless Firefox runs headed so it can be recorded, when the host can capture the screen. The recording wraps the whole context, alongside any explicit `record` steps; in headless Chrome, an explicit `record` step replaces it, and on macOS so does an explicit `record` step that uses the `ffmpeg` engine. Left unset outside CI, a context the host can't record isn't recorded, and a recording that can't start is SKIPPED. `true` is strict: a recording the host can't make is SKIPPED, and one that fails to start fails. Videos are saved in the per-run artifact directory (`<outputDir>/.doc-detective/runs/<runId>/`) under the nested resource tree (for example, `specs/<specId>/tests/<testId>/contexts/<contextId>/recordings/<contextId>.mp4`), so the same context lands on the same relative path in every run's folder for run-over-run comparison. While this is on, the `runFolder` reporter runs even if `reporters` leaves it out. Set `false` to turn it off. Specs and tests can override this value with their own `autoRecord` fields (test level wins over spec level, which wins over config level). Equivalent to `--auto-record` and `--no-auto-record` on the CLI.",
           "type": "boolean"
         },
+        "voice": {
+          "description": "Default voiceover settings for every `record` step with `voice` in the run. A `record` step's own `voice` object overrides these field by field. Setting this alone narrates nothing: a recording speaks only when its `record` step sets `voice`.",
+          "$schema": "http://json-schema.org/draft-07/schema#",
+          "title": "voice",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "voice": {
+              "type": "string",
+              "description": "The Kokoro English voice. `af_*` and `am_*` are US female and male voices; `bf_*` and `bm_*` are UK female and male voices.",
+              "pattern": "^[ab][fm]_[a-z]+$",
+              "default": "af_heart"
+            },
+            "speed": {
+              "type": "number",
+              "description": "Speaking speed. `1` is normal.",
+              "minimum": 0.5,
+              "maximum": 2,
+              "default": 1
+            },
+            "quality": {
+              "type": "string",
+              "description": "The speech model. `full` is the 326 MB model; `int8` is a 114 MB model that sounds slightly rougher.",
+              "enum": [
+                "full",
+                "int8"
+              ],
+              "default": "full"
+            },
+            "pronunciations": {
+              "description": "How to speak words the voice would otherwise guess, such as product names. A path to a JSON file of entries, or the entries inline. Entries merge over a built-in list of tech terms; on `record`, they also merge over the config's entries. Pronunciations change only the audio, never the captions.",
+              "anyOf": [
+                {
+                  "type": "string",
+                  "title": "Pronunciation file",
+                  "description": "Path to a JSON file of entries. In the config, a relative path resolves against the config file; on `record`, against the spec file.",
+                  "minLength": 1,
+                  "pattern": "\\S",
+                  "transform": [
+                    "trim"
+                  ]
+                },
+                {
+                  "type": "object",
+                  "title": "Pronunciation entries",
+                  "description": "Keys are words or phrases as written. A key with a capital letter matches that case only; an all-lowercase key matches any case. Keys match whole words, and the longest phrase wins.",
+                  "propertyNames": {
+                    "minLength": 1,
+                    "pattern": "\\S"
+                  },
+                  "additionalProperties": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "title": "Respelling",
+                        "description": "Ordinary words that sound right, such as `cube control` for `kubectl`.",
+                        "minLength": 1,
+                        "pattern": "\\S"
+                      },
+                      {
+                        "type": "object",
+                        "title": "Respelling (object)",
+                        "additionalProperties": false,
+                        "required": [
+                          "say"
+                        ],
+                        "properties": {
+                          "say": {
+                            "type": "string",
+                            "description": "Ordinary words that sound right.",
+                            "minLength": 1,
+                            "pattern": "\\S"
+                          }
+                        }
+                      },
+                      {
+                        "type": "object",
+                        "title": "Phonemes",
+                        "additionalProperties": false,
+                        "required": [
+                          "phonemes"
+                        ],
+                        "properties": {
+                          "phonemes": {
+                            "type": "string",
+                            "description": "Exact phonemes in Kokoro's symbols: IPA, with `A`, `I`, `O`, `W`, and `Y` for the vowels in day, my, go, now, and boy, and `ˈ` before the stressed syllable.",
+                            "minLength": 1,
+                            "pattern": "\\S"
+                          }
+                        }
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          },
+          "components": {
+            "schemas": {
+              "pronunciations": {
+                "type": "object",
+                "title": "Pronunciation entries",
+                "description": "Keys are words or phrases as written. A key with a capital letter matches that case only; an all-lowercase key matches any case. Keys match whole words, and the longest phrase wins.",
+                "propertyNames": {
+                  "minLength": 1,
+                  "pattern": "\\S"
+                },
+                "additionalProperties": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "title": "Respelling",
+                      "description": "Ordinary words that sound right, such as `cube control` for `kubectl`.",
+                      "minLength": 1,
+                      "pattern": "\\S"
+                    },
+                    {
+                      "type": "object",
+                      "title": "Respelling (object)",
+                      "additionalProperties": false,
+                      "required": [
+                        "say"
+                      ],
+                      "properties": {
+                        "say": {
+                          "type": "string",
+                          "description": "Ordinary words that sound right.",
+                          "minLength": 1,
+                          "pattern": "\\S"
+                        }
+                      }
+                    },
+                    {
+                      "type": "object",
+                      "title": "Phonemes",
+                      "additionalProperties": false,
+                      "required": [
+                        "phonemes"
+                      ],
+                      "properties": {
+                        "phonemes": {
+                          "type": "string",
+                          "description": "Exact phonemes in Kokoro's symbols: IPA, with `A`, `I`, `O`, `W`, and `Y` for the vowels in day, my, go, now, and boy, and `ˈ` before the stressed syllable.",
+                          "minLength": 1,
+                          "pattern": "\\S"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "examples": [
+            {},
+            {
+              "voice": "am_michael",
+              "speed": 1.1
+            },
+            {
+              "quality": "int8"
+            },
+            {
+              "pronunciations": ".doc-detective/pronunciations.json"
+            },
+            {
+              "pronunciations": {
+                "kubectl": "cube control",
+                "SQL": {
+                  "say": "sequel"
+                },
+                "Grafana": {
+                  "phonemes": "ɡɹəfˈɑnə"
+                }
+              }
+            }
+          ]
+        },
         "autoUpdate": {
           "description": "If `true` (default), the CLI checks for a newer published `doc-detective` on startup and self-updates before running tests. Updates happen for global (`npm i -g`) and `npx` installs only — local installs (where `doc-detective` is a project dep) get an informational message instead, since auto-updating would mutate the user's lockfile. CI environments and the `DOC_DETECTIVE_SKIP_AUTO_UPDATE=1` env var also skip the check. Set to `false` to pin to the installed version. Equivalent to `--no-auto-update` on the CLI.",
           "type": "boolean",
@@ -11921,6 +12099,12 @@
                                       "type": "string",
                                       "description": "Description of the step."
                                     },
+                                    "caption": {
+                                      "type": "string",
+                                      "description": "The line this step speaks and captions inside a recording span with `captions` or `voice`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.",
+                                      "minLength": 1,
+                                      "pattern": "\\S"
+                                    },
                                     "unsafe": {
                                       "type": "boolean",
                                       "description": "Whether or not the step may be unsafe. Unsafe steps may perform actions that could modify the system or environment in unexpected ways. Unsafe steps are only performed within Docker containers or if unsafe steps are enabled with the `allowUnsafeSteps` config property or the `--allow-unsafe` flag.",
@@ -13433,6 +13617,7 @@
                               "resultDescription": {},
                               "resultCode": {},
                               "resultHint": {},
+                              "caption": {},
                               "stepId": {},
                               "description": {},
                               "unsafe": {},
@@ -13516,6 +13701,12 @@
                                       "description": {
                                         "type": "string",
                                         "description": "Description of the step."
+                                      },
+                                      "caption": {
+                                        "type": "string",
+                                        "description": "The line this step speaks and captions inside a recording span with `captions` or `voice`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.",
+                                        "minLength": 1,
+                                        "pattern": "\\S"
                                       },
                                       "unsafe": {
                                         "type": "boolean",
@@ -14432,6 +14623,12 @@
                                       "description": {
                                         "type": "string",
                                         "description": "Description of the step."
+                                      },
+                                      "caption": {
+                                        "type": "string",
+                                        "description": "The line this step speaks and captions inside a recording span with `captions` or `voice`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.",
+                                        "minLength": 1,
+                                        "pattern": "\\S"
                                       },
                                       "unsafe": {
                                         "type": "boolean",
@@ -15452,6 +15649,12 @@
                                       "description": {
                                         "type": "string",
                                         "description": "Description of the step."
+                                      },
+                                      "caption": {
+                                        "type": "string",
+                                        "description": "The line this step speaks and captions inside a recording span with `captions` or `voice`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.",
+                                        "minLength": 1,
+                                        "pattern": "\\S"
                                       },
                                       "unsafe": {
                                         "type": "boolean",
@@ -17264,6 +17467,12 @@
                                       "description": {
                                         "type": "string",
                                         "description": "Description of the step."
+                                      },
+                                      "caption": {
+                                        "type": "string",
+                                        "description": "The line this step speaks and captions inside a recording span with `captions` or `voice`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.",
+                                        "minLength": 1,
+                                        "pattern": "\\S"
                                       },
                                       "unsafe": {
                                         "type": "boolean",
@@ -28440,6 +28649,12 @@
                                         "type": "string",
                                         "description": "Description of the step."
                                       },
+                                      "caption": {
+                                        "type": "string",
+                                        "description": "The line this step speaks and captions inside a recording span with `captions` or `voice`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.",
+                                        "minLength": 1,
+                                        "pattern": "\\S"
+                                      },
                                       "unsafe": {
                                         "type": "boolean",
                                         "description": "Whether or not the step may be unsafe. Unsafe steps may perform actions that could modify the system or environment in unexpected ways. Unsafe steps are only performed within Docker containers or if unsafe steps are enabled with the `allowUnsafeSteps` config property or the `--allow-unsafe` flag.",
@@ -30644,6 +30859,12 @@
                                         "type": "string",
                                         "description": "Description of the step."
                                       },
+                                      "caption": {
+                                        "type": "string",
+                                        "description": "The line this step speaks and captions inside a recording span with `captions` or `voice`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.",
+                                        "minLength": 1,
+                                        "pattern": "\\S"
+                                      },
                                       "unsafe": {
                                         "type": "boolean",
                                         "description": "Whether or not the step may be unsafe. Unsafe steps may perform actions that could modify the system or environment in unexpected ways. Unsafe steps are only performed within Docker containers or if unsafe steps are enabled with the `allowUnsafeSteps` config property or the `--allow-unsafe` flag.",
@@ -32660,6 +32881,12 @@
                                         "type": "string",
                                         "description": "Description of the step."
                                       },
+                                      "caption": {
+                                        "type": "string",
+                                        "description": "The line this step speaks and captions inside a recording span with `captions` or `voice`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.",
+                                        "minLength": 1,
+                                        "pattern": "\\S"
+                                      },
                                       "unsafe": {
                                         "type": "boolean",
                                         "description": "Whether or not the step may be unsafe. Unsafe steps may perform actions that could modify the system or environment in unexpected ways. Unsafe steps are only performed within Docker containers or if unsafe steps are enabled with the `allowUnsafeSteps` config property or the `--allow-unsafe` flag.",
@@ -34008,6 +34235,12 @@
                                         "type": "string",
                                         "description": "Description of the step."
                                       },
+                                      "caption": {
+                                        "type": "string",
+                                        "description": "The line this step speaks and captions inside a recording span with `captions` or `voice`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.",
+                                        "minLength": 1,
+                                        "pattern": "\\S"
+                                      },
                                       "unsafe": {
                                         "type": "boolean",
                                         "description": "Whether or not the step may be unsafe. Unsafe steps may perform actions that could modify the system or environment in unexpected ways. Unsafe steps are only performed within Docker containers or if unsafe steps are enabled with the `allowUnsafeSteps` config property or the `--allow-unsafe` flag.",
@@ -35345,6 +35578,12 @@
                                         "type": "string",
                                         "description": "Description of the step."
                                       },
+                                      "caption": {
+                                        "type": "string",
+                                        "description": "The line this step speaks and captions inside a recording span with `captions` or `voice`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.",
+                                        "minLength": 1,
+                                        "pattern": "\\S"
+                                      },
                                       "unsafe": {
                                         "type": "boolean",
                                         "description": "Whether or not the step may be unsafe. Unsafe steps may perform actions that could modify the system or environment in unexpected ways. Unsafe steps are only performed within Docker containers or if unsafe steps are enabled with the `allowUnsafeSteps` config property or the `--allow-unsafe` flag.",
@@ -36601,6 +36840,12 @@
                                       "description": {
                                         "type": "string",
                                         "description": "Description of the step."
+                                      },
+                                      "caption": {
+                                        "type": "string",
+                                        "description": "The line this step speaks and captions inside a recording span with `captions` or `voice`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.",
+                                        "minLength": 1,
+                                        "pattern": "\\S"
                                       },
                                       "unsafe": {
                                         "type": "boolean",
@@ -41926,6 +42171,12 @@
                                       "description": {
                                         "type": "string",
                                         "description": "Description of the step."
+                                      },
+                                      "caption": {
+                                        "type": "string",
+                                        "description": "The line this step speaks and captions inside a recording span with `captions` or `voice`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.",
+                                        "minLength": 1,
+                                        "pattern": "\\S"
                                       },
                                       "unsafe": {
                                         "type": "boolean",
@@ -55462,6 +55713,12 @@
                                         "type": "string",
                                         "description": "Description of the step."
                                       },
+                                      "caption": {
+                                        "type": "string",
+                                        "description": "The line this step speaks and captions inside a recording span with `captions` or `voice`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.",
+                                        "minLength": 1,
+                                        "pattern": "\\S"
+                                      },
                                       "unsafe": {
                                         "type": "boolean",
                                         "description": "Whether or not the step may be unsafe. Unsafe steps may perform actions that could modify the system or environment in unexpected ways. Unsafe steps are only performed within Docker containers or if unsafe steps are enabled with the `allowUnsafeSteps` config property or the `--allow-unsafe` flag.",
@@ -56486,6 +56743,12 @@
                                       "description": {
                                         "type": "string",
                                         "description": "Description of the step."
+                                      },
+                                      "caption": {
+                                        "type": "string",
+                                        "description": "The line this step speaks and captions inside a recording span with `captions` or `voice`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.",
+                                        "minLength": 1,
+                                        "pattern": "\\S"
                                       },
                                       "unsafe": {
                                         "type": "boolean",
@@ -57617,6 +57880,231 @@
                                                   }
                                                 }
                                               },
+                                              "captions": {
+                                                "title": "Captions",
+                                                "description": "Write captions for the recording. Each step in the span contributes its line: the step's `caption` if set, otherwise, for a step detected from prose, the sentence it came from, with markup stripped. Writes a sidecar file beside the video and, by default, a caption track inside `.mp4` and `.webm` files. `.gif` files get the sidecar only. `voice` implies captions.",
+                                                "anyOf": [
+                                                  {
+                                                    "type": "boolean",
+                                                    "title": "Captions (boolean)",
+                                                    "description": "If `true`, writes a `.vtt` sidecar and an embedded caption track. If `false`, writes no captions unless `voice` is set."
+                                                  },
+                                                  {
+                                                    "type": "object",
+                                                    "title": "Captions (detailed)",
+                                                    "additionalProperties": false,
+                                                    "properties": {
+                                                      "format": {
+                                                        "type": "string",
+                                                        "description": "Sidecar format: WebVTT, which browsers play through the HTML `<track>` element, or SubRip.",
+                                                        "enum": [
+                                                          "vtt",
+                                                          "srt"
+                                                        ],
+                                                        "default": "vtt"
+                                                      },
+                                                      "embed": {
+                                                        "type": "boolean",
+                                                        "description": "Embed a caption track in `.mp4` and `.webm` recordings.",
+                                                        "default": true
+                                                      },
+                                                      "burn": {
+                                                        "type": "boolean",
+                                                        "description": "Draw the captions into the video frames, for players that ignore caption tracks.",
+                                                        "default": false
+                                                      }
+                                                    }
+                                                  }
+                                                ]
+                                              },
+                                              "voice": {
+                                                "title": "Voiceover",
+                                                "description": "Speak each step's line, and hold the video until the line ends, so the recording moves at speaking pace. Implies `captions`. `true` uses the config's top-level `voice` settings, or the defaults. An object overrides the config's settings field by field. On `.gif` recordings, and in contexts whose `locale` isn't English, the step WARNs and writes captions only.",
+                                                "anyOf": [
+                                                  {
+                                                    "type": "boolean",
+                                                    "title": "Voiceover (boolean)"
+                                                  },
+                                                  {
+                                                    "$schema": "http://json-schema.org/draft-07/schema#",
+                                                    "title": "voice",
+                                                    "description": "Voiceover for recordings: each step in a recording span speaks its line, and the video holds until the line ends. Set it on `record` for one recording, or at the top of the config for every recording. English only. The first run downloads about 400 MB of speech models.",
+                                                    "type": "object",
+                                                    "additionalProperties": false,
+                                                    "properties": {
+                                                      "voice": {
+                                                        "type": "string",
+                                                        "description": "The Kokoro English voice. `af_*` and `am_*` are US female and male voices; `bf_*` and `bm_*` are UK female and male voices.",
+                                                        "pattern": "^[ab][fm]_[a-z]+$",
+                                                        "default": "af_heart"
+                                                      },
+                                                      "speed": {
+                                                        "type": "number",
+                                                        "description": "Speaking speed. `1` is normal.",
+                                                        "minimum": 0.5,
+                                                        "maximum": 2,
+                                                        "default": 1
+                                                      },
+                                                      "quality": {
+                                                        "type": "string",
+                                                        "description": "The speech model. `full` is the 326 MB model; `int8` is a 114 MB model that sounds slightly rougher.",
+                                                        "enum": [
+                                                          "full",
+                                                          "int8"
+                                                        ],
+                                                        "default": "full"
+                                                      },
+                                                      "pronunciations": {
+                                                        "description": "How to speak words the voice would otherwise guess, such as product names. A path to a JSON file of entries, or the entries inline. Entries merge over a built-in list of tech terms; on `record`, they also merge over the config's entries. Pronunciations change only the audio, never the captions.",
+                                                        "anyOf": [
+                                                          {
+                                                            "type": "string",
+                                                            "title": "Pronunciation file",
+                                                            "description": "Path to a JSON file of entries. In the config, a relative path resolves against the config file; on `record`, against the spec file.",
+                                                            "minLength": 1,
+                                                            "pattern": "\\S",
+                                                            "transform": [
+                                                              "trim"
+                                                            ]
+                                                          },
+                                                          {
+                                                            "type": "object",
+                                                            "title": "Pronunciation entries",
+                                                            "description": "Keys are words or phrases as written. A key with a capital letter matches that case only; an all-lowercase key matches any case. Keys match whole words, and the longest phrase wins.",
+                                                            "propertyNames": {
+                                                              "minLength": 1,
+                                                              "pattern": "\\S"
+                                                            },
+                                                            "additionalProperties": {
+                                                              "anyOf": [
+                                                                {
+                                                                  "type": "string",
+                                                                  "title": "Respelling",
+                                                                  "description": "Ordinary words that sound right, such as `cube control` for `kubectl`.",
+                                                                  "minLength": 1,
+                                                                  "pattern": "\\S"
+                                                                },
+                                                                {
+                                                                  "type": "object",
+                                                                  "title": "Respelling (object)",
+                                                                  "additionalProperties": false,
+                                                                  "required": [
+                                                                    "say"
+                                                                  ],
+                                                                  "properties": {
+                                                                    "say": {
+                                                                      "type": "string",
+                                                                      "description": "Ordinary words that sound right.",
+                                                                      "minLength": 1,
+                                                                      "pattern": "\\S"
+                                                                    }
+                                                                  }
+                                                                },
+                                                                {
+                                                                  "type": "object",
+                                                                  "title": "Phonemes",
+                                                                  "additionalProperties": false,
+                                                                  "required": [
+                                                                    "phonemes"
+                                                                  ],
+                                                                  "properties": {
+                                                                    "phonemes": {
+                                                                      "type": "string",
+                                                                      "description": "Exact phonemes in Kokoro's symbols: IPA, with `A`, `I`, `O`, `W`, and `Y` for the vowels in day, my, go, now, and boy, and `ˈ` before the stressed syllable.",
+                                                                      "minLength": 1,
+                                                                      "pattern": "\\S"
+                                                                    }
+                                                                  }
+                                                                }
+                                                              ]
+                                                            }
+                                                          }
+                                                        ]
+                                                      }
+                                                    },
+                                                    "components": {
+                                                      "schemas": {
+                                                        "pronunciations": {
+                                                          "type": "object",
+                                                          "title": "Pronunciation entries",
+                                                          "description": "Keys are words or phrases as written. A key with a capital letter matches that case only; an all-lowercase key matches any case. Keys match whole words, and the longest phrase wins.",
+                                                          "propertyNames": {
+                                                            "minLength": 1,
+                                                            "pattern": "\\S"
+                                                          },
+                                                          "additionalProperties": {
+                                                            "anyOf": [
+                                                              {
+                                                                "type": "string",
+                                                                "title": "Respelling",
+                                                                "description": "Ordinary words that sound right, such as `cube control` for `kubectl`.",
+                                                                "minLength": 1,
+                                                                "pattern": "\\S"
+                                                              },
+                                                              {
+                                                                "type": "object",
+                                                                "title": "Respelling (object)",
+                                                                "additionalProperties": false,
+                                                                "required": [
+                                                                  "say"
+                                                                ],
+                                                                "properties": {
+                                                                  "say": {
+                                                                    "type": "string",
+                                                                    "description": "Ordinary words that sound right.",
+                                                                    "minLength": 1,
+                                                                    "pattern": "\\S"
+                                                                  }
+                                                                }
+                                                              },
+                                                              {
+                                                                "type": "object",
+                                                                "title": "Phonemes",
+                                                                "additionalProperties": false,
+                                                                "required": [
+                                                                  "phonemes"
+                                                                ],
+                                                                "properties": {
+                                                                  "phonemes": {
+                                                                    "type": "string",
+                                                                    "description": "Exact phonemes in Kokoro's symbols: IPA, with `A`, `I`, `O`, `W`, and `Y` for the vowels in day, my, go, now, and boy, and `ˈ` before the stressed syllable.",
+                                                                    "minLength": 1,
+                                                                    "pattern": "\\S"
+                                                                  }
+                                                                }
+                                                              }
+                                                            ]
+                                                          }
+                                                        }
+                                                      }
+                                                    },
+                                                    "examples": [
+                                                      {},
+                                                      {
+                                                        "voice": "am_michael",
+                                                        "speed": 1.1
+                                                      },
+                                                      {
+                                                        "quality": "int8"
+                                                      },
+                                                      {
+                                                        "pronunciations": ".doc-detective/pronunciations.json"
+                                                      },
+                                                      {
+                                                        "pronunciations": {
+                                                          "kubectl": "cube control",
+                                                          "SQL": {
+                                                            "say": "sequel"
+                                                          },
+                                                          "Grafana": {
+                                                            "phonemes": "ɡɹəfˈɑnə"
+                                                          }
+                                                        }
+                                                      }
+                                                    ]
+                                                  }
+                                                ]
+                                              },
                                               "checkpoints": {
                                                 "title": "Recording checkpoints",
                                                 "description": "Capture a checkpoint screenshot after every step while this recording is active and compare each against a persistent baseline stored beside the recording (`<path>.checkpoints/` by default). Baselines seed on the first run; on later runs, per-checkpoint variation is reported in the `stopRecord` step's outputs, and variation beyond `maxVariation` surfaces as a WARNING. If `false` or unset, no checkpoints are captured.",
@@ -58018,6 +58506,231 @@
                                                     }
                                                   }
                                                 },
+                                                "captions": {
+                                                  "title": "Captions",
+                                                  "description": "Write captions for the recording. Each step in the span contributes its line: the step's `caption` if set, otherwise, for a step detected from prose, the sentence it came from, with markup stripped. Writes a sidecar file beside the video and, by default, a caption track inside `.mp4` and `.webm` files. `.gif` files get the sidecar only. `voice` implies captions.",
+                                                  "anyOf": [
+                                                    {
+                                                      "type": "boolean",
+                                                      "title": "Captions (boolean)",
+                                                      "description": "If `true`, writes a `.vtt` sidecar and an embedded caption track. If `false`, writes no captions unless `voice` is set."
+                                                    },
+                                                    {
+                                                      "type": "object",
+                                                      "title": "Captions (detailed)",
+                                                      "additionalProperties": false,
+                                                      "properties": {
+                                                        "format": {
+                                                          "type": "string",
+                                                          "description": "Sidecar format: WebVTT, which browsers play through the HTML `<track>` element, or SubRip.",
+                                                          "enum": [
+                                                            "vtt",
+                                                            "srt"
+                                                          ],
+                                                          "default": "vtt"
+                                                        },
+                                                        "embed": {
+                                                          "type": "boolean",
+                                                          "description": "Embed a caption track in `.mp4` and `.webm` recordings.",
+                                                          "default": true
+                                                        },
+                                                        "burn": {
+                                                          "type": "boolean",
+                                                          "description": "Draw the captions into the video frames, for players that ignore caption tracks.",
+                                                          "default": false
+                                                        }
+                                                      }
+                                                    }
+                                                  ]
+                                                },
+                                                "voice": {
+                                                  "title": "Voiceover",
+                                                  "description": "Speak each step's line, and hold the video until the line ends, so the recording moves at speaking pace. Implies `captions`. `true` uses the config's top-level `voice` settings, or the defaults. An object overrides the config's settings field by field. On `.gif` recordings, and in contexts whose `locale` isn't English, the step WARNs and writes captions only.",
+                                                  "anyOf": [
+                                                    {
+                                                      "type": "boolean",
+                                                      "title": "Voiceover (boolean)"
+                                                    },
+                                                    {
+                                                      "$schema": "http://json-schema.org/draft-07/schema#",
+                                                      "title": "voice",
+                                                      "description": "Voiceover for recordings: each step in a recording span speaks its line, and the video holds until the line ends. Set it on `record` for one recording, or at the top of the config for every recording. English only. The first run downloads about 400 MB of speech models.",
+                                                      "type": "object",
+                                                      "additionalProperties": false,
+                                                      "properties": {
+                                                        "voice": {
+                                                          "type": "string",
+                                                          "description": "The Kokoro English voice. `af_*` and `am_*` are US female and male voices; `bf_*` and `bm_*` are UK female and male voices.",
+                                                          "pattern": "^[ab][fm]_[a-z]+$",
+                                                          "default": "af_heart"
+                                                        },
+                                                        "speed": {
+                                                          "type": "number",
+                                                          "description": "Speaking speed. `1` is normal.",
+                                                          "minimum": 0.5,
+                                                          "maximum": 2,
+                                                          "default": 1
+                                                        },
+                                                        "quality": {
+                                                          "type": "string",
+                                                          "description": "The speech model. `full` is the 326 MB model; `int8` is a 114 MB model that sounds slightly rougher.",
+                                                          "enum": [
+                                                            "full",
+                                                            "int8"
+                                                          ],
+                                                          "default": "full"
+                                                        },
+                                                        "pronunciations": {
+                                                          "description": "How to speak words the voice would otherwise guess, such as product names. A path to a JSON file of entries, or the entries inline. Entries merge over a built-in list of tech terms; on `record`, they also merge over the config's entries. Pronunciations change only the audio, never the captions.",
+                                                          "anyOf": [
+                                                            {
+                                                              "type": "string",
+                                                              "title": "Pronunciation file",
+                                                              "description": "Path to a JSON file of entries. In the config, a relative path resolves against the config file; on `record`, against the spec file.",
+                                                              "minLength": 1,
+                                                              "pattern": "\\S",
+                                                              "transform": [
+                                                                "trim"
+                                                              ]
+                                                            },
+                                                            {
+                                                              "type": "object",
+                                                              "title": "Pronunciation entries",
+                                                              "description": "Keys are words or phrases as written. A key with a capital letter matches that case only; an all-lowercase key matches any case. Keys match whole words, and the longest phrase wins.",
+                                                              "propertyNames": {
+                                                                "minLength": 1,
+                                                                "pattern": "\\S"
+                                                              },
+                                                              "additionalProperties": {
+                                                                "anyOf": [
+                                                                  {
+                                                                    "type": "string",
+                                                                    "title": "Respelling",
+                                                                    "description": "Ordinary words that sound right, such as `cube control` for `kubectl`.",
+                                                                    "minLength": 1,
+                                                                    "pattern": "\\S"
+                                                                  },
+                                                                  {
+                                                                    "type": "object",
+                                                                    "title": "Respelling (object)",
+                                                                    "additionalProperties": false,
+                                                                    "required": [
+                                                                      "say"
+                                                                    ],
+                                                                    "properties": {
+                                                                      "say": {
+                                                                        "type": "string",
+                                                                        "description": "Ordinary words that sound right.",
+                                                                        "minLength": 1,
+                                                                        "pattern": "\\S"
+                                                                      }
+                                                                    }
+                                                                  },
+                                                                  {
+                                                                    "type": "object",
+                                                                    "title": "Phonemes",
+                                                                    "additionalProperties": false,
+                                                                    "required": [
+                                                                      "phonemes"
+                                                                    ],
+                                                                    "properties": {
+                                                                      "phonemes": {
+                                                                        "type": "string",
+                                                                        "description": "Exact phonemes in Kokoro's symbols: IPA, with `A`, `I`, `O`, `W`, and `Y` for the vowels in day, my, go, now, and boy, and `ˈ` before the stressed syllable.",
+                                                                        "minLength": 1,
+                                                                        "pattern": "\\S"
+                                                                      }
+                                                                    }
+                                                                  }
+                                                                ]
+                                                              }
+                                                            }
+                                                          ]
+                                                        }
+                                                      },
+                                                      "components": {
+                                                        "schemas": {
+                                                          "pronunciations": {
+                                                            "type": "object",
+                                                            "title": "Pronunciation entries",
+                                                            "description": "Keys are words or phrases as written. A key with a capital letter matches that case only; an all-lowercase key matches any case. Keys match whole words, and the longest phrase wins.",
+                                                            "propertyNames": {
+                                                              "minLength": 1,
+                                                              "pattern": "\\S"
+                                                            },
+                                                            "additionalProperties": {
+                                                              "anyOf": [
+                                                                {
+                                                                  "type": "string",
+                                                                  "title": "Respelling",
+                                                                  "description": "Ordinary words that sound right, such as `cube control` for `kubectl`.",
+                                                                  "minLength": 1,
+                                                                  "pattern": "\\S"
+                                                                },
+                                                                {
+                                                                  "type": "object",
+                                                                  "title": "Respelling (object)",
+                                                                  "additionalProperties": false,
+                                                                  "required": [
+                                                                    "say"
+                                                                  ],
+                                                                  "properties": {
+                                                                    "say": {
+                                                                      "type": "string",
+                                                                      "description": "Ordinary words that sound right.",
+                                                                      "minLength": 1,
+                                                                      "pattern": "\\S"
+                                                                    }
+                                                                  }
+                                                                },
+                                                                {
+                                                                  "type": "object",
+                                                                  "title": "Phonemes",
+                                                                  "additionalProperties": false,
+                                                                  "required": [
+                                                                    "phonemes"
+                                                                  ],
+                                                                  "properties": {
+                                                                    "phonemes": {
+                                                                      "type": "string",
+                                                                      "description": "Exact phonemes in Kokoro's symbols: IPA, with `A`, `I`, `O`, `W`, and `Y` for the vowels in day, my, go, now, and boy, and `ˈ` before the stressed syllable.",
+                                                                      "minLength": 1,
+                                                                      "pattern": "\\S"
+                                                                    }
+                                                                  }
+                                                                }
+                                                              ]
+                                                            }
+                                                          }
+                                                        }
+                                                      },
+                                                      "examples": [
+                                                        {},
+                                                        {
+                                                          "voice": "am_michael",
+                                                          "speed": 1.1
+                                                        },
+                                                        {
+                                                          "quality": "int8"
+                                                        },
+                                                        {
+                                                          "pronunciations": ".doc-detective/pronunciations.json"
+                                                        },
+                                                        {
+                                                          "pronunciations": {
+                                                            "kubectl": "cube control",
+                                                            "SQL": {
+                                                              "say": "sequel"
+                                                            },
+                                                            "Grafana": {
+                                                              "phonemes": "ɡɹəfˈɑnə"
+                                                            }
+                                                          }
+                                                        }
+                                                      ]
+                                                    }
+                                                  ]
+                                                },
                                                 "checkpoints": {
                                                   "title": "Recording checkpoints",
                                                   "description": "Capture a checkpoint screenshot after every step while this recording is active and compare each against a persistent baseline stored beside the recording (`<path>.checkpoints/` by default). Baselines seed on the first run; on later runs, per-checkpoint variation is reported in the `stopRecord` step's outputs, and variation beyond `maxVariation` surfaces as a WARNING. If `false` or unset, no checkpoints are captured.",
@@ -58104,6 +58817,28 @@
                                           }
                                         },
                                         "examples": [
+                                          {
+                                            "path": "create-project.mp4",
+                                            "overwrite": "aboveVariation",
+                                            "captions": true,
+                                            "voice": true
+                                          },
+                                          {
+                                            "path": "create-project.mp4",
+                                            "captions": {
+                                              "format": "srt",
+                                              "burn": true
+                                            }
+                                          },
+                                          {
+                                            "path": "create-project.mp4",
+                                            "voice": {
+                                              "voice": "am_michael",
+                                              "pronunciations": {
+                                                "kubectl": "cube control"
+                                              }
+                                            }
+                                          },
                                           true,
                                           false,
                                           "results.mp4",
@@ -58179,6 +58914,12 @@
                                       "description": {
                                         "type": "string",
                                         "description": "Description of the step."
+                                      },
+                                      "caption": {
+                                        "type": "string",
+                                        "description": "The line this step speaks and captions inside a recording span with `captions` or `voice`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.",
+                                        "minLength": 1,
+                                        "pattern": "\\S"
                                       },
                                       "unsafe": {
                                         "type": "boolean",
@@ -59012,6 +59753,12 @@
                                       "description": {
                                         "type": "string",
                                         "description": "Description of the step."
+                                      },
+                                      "caption": {
+                                        "type": "string",
+                                        "description": "The line this step speaks and captions inside a recording span with `captions` or `voice`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.",
+                                        "minLength": 1,
+                                        "pattern": "\\S"
                                       },
                                       "unsafe": {
                                         "type": "boolean",
@@ -61077,6 +61824,12 @@
                                       "description": {
                                         "type": "string",
                                         "description": "Description of the step."
+                                      },
+                                      "caption": {
+                                        "type": "string",
+                                        "description": "The line this step speaks and captions inside a recording span with `captions` or `voice`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.",
+                                        "minLength": 1,
+                                        "pattern": "\\S"
                                       },
                                       "unsafe": {
                                         "type": "boolean",
@@ -63617,6 +64370,12 @@
                                         "type": "string",
                                         "description": "Description of the step."
                                       },
+                                      "caption": {
+                                        "type": "string",
+                                        "description": "The line this step speaks and captions inside a recording span with `captions` or `voice`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.",
+                                        "minLength": 1,
+                                        "pattern": "\\S"
+                                      },
                                       "unsafe": {
                                         "type": "boolean",
                                         "description": "Whether or not the step may be unsafe. Unsafe steps may perform actions that could modify the system or environment in unexpected ways. Unsafe steps are only performed within Docker containers or if unsafe steps are enabled with the `allowUnsafeSteps` config property or the `--allow-unsafe` flag.",
@@ -64407,6 +65166,12 @@
                                       "description": {
                                         "type": "string",
                                         "description": "Description of the step."
+                                      },
+                                      "caption": {
+                                        "type": "string",
+                                        "description": "The line this step speaks and captions inside a recording span with `captions` or `voice`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.",
+                                        "minLength": 1,
+                                        "pattern": "\\S"
                                       },
                                       "unsafe": {
                                         "type": "boolean",
@@ -66323,6 +67088,12 @@
                                         "type": "string",
                                         "description": "Description of the step."
                                       },
+                                      "caption": {
+                                        "type": "string",
+                                        "description": "The line this step speaks and captions inside a recording span with `captions` or `voice`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.",
+                                        "minLength": 1,
+                                        "pattern": "\\S"
+                                      },
                                       "unsafe": {
                                         "type": "boolean",
                                         "description": "Whether or not the step may be unsafe. Unsafe steps may perform actions that could modify the system or environment in unexpected ways. Unsafe steps are only performed within Docker containers or if unsafe steps are enabled with the `allowUnsafeSteps` config property or the `--allow-unsafe` flag.",
@@ -67330,6 +68101,12 @@
                                       "description": {
                                         "type": "string",
                                         "description": "Description of the step."
+                                      },
+                                      "caption": {
+                                        "type": "string",
+                                        "description": "The line this step speaks and captions inside a recording span with `captions` or `voice`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.",
+                                        "minLength": 1,
+                                        "pattern": "\\S"
                                       },
                                       "unsafe": {
                                         "type": "boolean",
@@ -68380,6 +69157,12 @@
                                       "description": {
                                         "type": "string",
                                         "description": "Description of the step."
+                                      },
+                                      "caption": {
+                                        "type": "string",
+                                        "description": "The line this step speaks and captions inside a recording span with `captions` or `voice`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.",
+                                        "minLength": 1,
+                                        "pattern": "\\S"
                                       },
                                       "unsafe": {
                                         "type": "boolean",
@@ -70525,6 +71308,12 @@
                                         "type": "string",
                                         "description": "Description of the step."
                                       },
+                                      "caption": {
+                                        "type": "string",
+                                        "description": "The line this step speaks and captions inside a recording span with `captions` or `voice`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.",
+                                        "minLength": 1,
+                                        "pattern": "\\S"
+                                      },
                                       "unsafe": {
                                         "type": "boolean",
                                         "description": "Whether or not the step may be unsafe. Unsafe steps may perform actions that could modify the system or environment in unexpected ways. Unsafe steps are only performed within Docker containers or if unsafe steps are enabled with the `allowUnsafeSteps` config property or the `--allow-unsafe` flag.",
@@ -71348,6 +72137,12 @@
                                       "description": {
                                         "type": "string",
                                         "description": "Description of the step."
+                                      },
+                                      "caption": {
+                                        "type": "string",
+                                        "description": "The line this step speaks and captions inside a recording span with `captions` or `voice`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.",
+                                        "minLength": 1,
+                                        "pattern": "\\S"
                                       },
                                       "unsafe": {
                                         "type": "boolean",
@@ -78683,6 +79478,12 @@
                                         "type": "string",
                                         "description": "Description of the step."
                                       },
+                                      "caption": {
+                                        "type": "string",
+                                        "description": "The line this step speaks and captions inside a recording span with `captions` or `voice`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.",
+                                        "minLength": 1,
+                                        "pattern": "\\S"
+                                      },
                                       "unsafe": {
                                         "type": "boolean",
                                         "description": "Whether or not the step may be unsafe. Unsafe steps may perform actions that could modify the system or environment in unexpected ways. Unsafe steps are only performed within Docker containers or if unsafe steps are enabled with the `allowUnsafeSteps` config property or the `--allow-unsafe` flag.",
@@ -79852,6 +80653,12 @@
                                         "type": "string",
                                         "description": "Description of the step."
                                       },
+                                      "caption": {
+                                        "type": "string",
+                                        "description": "The line this step speaks and captions inside a recording span with `captions` or `voice`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.",
+                                        "minLength": 1,
+                                        "pattern": "\\S"
+                                      },
                                       "unsafe": {
                                         "type": "boolean",
                                         "description": "Whether or not the step may be unsafe. Unsafe steps may perform actions that could modify the system or environment in unexpected ways. Unsafe steps are only performed within Docker containers or if unsafe steps are enabled with the `allowUnsafeSteps` config property or the `--allow-unsafe` flag.",
@@ -80760,6 +81567,12 @@
                                       "description": {
                                         "type": "string",
                                         "description": "Description of the step."
+                                      },
+                                      "caption": {
+                                        "type": "string",
+                                        "description": "The line this step speaks and captions inside a recording span with `captions` or `voice`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.",
+                                        "minLength": 1,
+                                        "pattern": "\\S"
                                       },
                                       "unsafe": {
                                         "type": "boolean",
@@ -81684,6 +82497,12 @@
                                       "description": {
                                         "type": "string",
                                         "description": "Description of the step."
+                                      },
+                                      "caption": {
+                                        "type": "string",
+                                        "description": "The line this step speaks and captions inside a recording span with `captions` or `voice`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.",
+                                        "minLength": 1,
+                                        "pattern": "\\S"
                                       },
                                       "unsafe": {
                                         "type": "boolean",
@@ -83643,6 +84462,12 @@
                                             "type": "string",
                                             "description": "Description of the step."
                                           },
+                                          "caption": {
+                                            "type": "string",
+                                            "description": "The line this step speaks and captions inside a recording span with `captions` or `voice`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.",
+                                            "minLength": 1,
+                                            "pattern": "\\S"
+                                          },
                                           "unsafe": {
                                             "type": "boolean",
                                             "description": "Whether or not the step may be unsafe. Unsafe steps may perform actions that could modify the system or environment in unexpected ways. Unsafe steps are only performed within Docker containers or if unsafe steps are enabled with the `allowUnsafeSteps` config property or the `--allow-unsafe` flag.",
@@ -85155,6 +85980,7 @@
                                     "resultDescription": {},
                                     "resultCode": {},
                                     "resultHint": {},
+                                    "caption": {},
                                     "stepId": {},
                                     "description": {},
                                     "unsafe": {},
@@ -85238,6 +86064,12 @@
                                             "description": {
                                               "type": "string",
                                               "description": "Description of the step."
+                                            },
+                                            "caption": {
+                                              "type": "string",
+                                              "description": "The line this step speaks and captions inside a recording span with `captions` or `voice`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.",
+                                              "minLength": 1,
+                                              "pattern": "\\S"
                                             },
                                             "unsafe": {
                                               "type": "boolean",
@@ -86154,6 +86986,12 @@
                                             "description": {
                                               "type": "string",
                                               "description": "Description of the step."
+                                            },
+                                            "caption": {
+                                              "type": "string",
+                                              "description": "The line this step speaks and captions inside a recording span with `captions` or `voice`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.",
+                                              "minLength": 1,
+                                              "pattern": "\\S"
                                             },
                                             "unsafe": {
                                               "type": "boolean",
@@ -87174,6 +88012,12 @@
                                             "description": {
                                               "type": "string",
                                               "description": "Description of the step."
+                                            },
+                                            "caption": {
+                                              "type": "string",
+                                              "description": "The line this step speaks and captions inside a recording span with `captions` or `voice`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.",
+                                              "minLength": 1,
+                                              "pattern": "\\S"
                                             },
                                             "unsafe": {
                                               "type": "boolean",
@@ -88986,6 +89830,12 @@
                                             "description": {
                                               "type": "string",
                                               "description": "Description of the step."
+                                            },
+                                            "caption": {
+                                              "type": "string",
+                                              "description": "The line this step speaks and captions inside a recording span with `captions` or `voice`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.",
+                                              "minLength": 1,
+                                              "pattern": "\\S"
                                             },
                                             "unsafe": {
                                               "type": "boolean",
@@ -100162,6 +101012,12 @@
                                               "type": "string",
                                               "description": "Description of the step."
                                             },
+                                            "caption": {
+                                              "type": "string",
+                                              "description": "The line this step speaks and captions inside a recording span with `captions` or `voice`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.",
+                                              "minLength": 1,
+                                              "pattern": "\\S"
+                                            },
                                             "unsafe": {
                                               "type": "boolean",
                                               "description": "Whether or not the step may be unsafe. Unsafe steps may perform actions that could modify the system or environment in unexpected ways. Unsafe steps are only performed within Docker containers or if unsafe steps are enabled with the `allowUnsafeSteps` config property or the `--allow-unsafe` flag.",
@@ -102366,6 +103222,12 @@
                                               "type": "string",
                                               "description": "Description of the step."
                                             },
+                                            "caption": {
+                                              "type": "string",
+                                              "description": "The line this step speaks and captions inside a recording span with `captions` or `voice`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.",
+                                              "minLength": 1,
+                                              "pattern": "\\S"
+                                            },
                                             "unsafe": {
                                               "type": "boolean",
                                               "description": "Whether or not the step may be unsafe. Unsafe steps may perform actions that could modify the system or environment in unexpected ways. Unsafe steps are only performed within Docker containers or if unsafe steps are enabled with the `allowUnsafeSteps` config property or the `--allow-unsafe` flag.",
@@ -104382,6 +105244,12 @@
                                               "type": "string",
                                               "description": "Description of the step."
                                             },
+                                            "caption": {
+                                              "type": "string",
+                                              "description": "The line this step speaks and captions inside a recording span with `captions` or `voice`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.",
+                                              "minLength": 1,
+                                              "pattern": "\\S"
+                                            },
                                             "unsafe": {
                                               "type": "boolean",
                                               "description": "Whether or not the step may be unsafe. Unsafe steps may perform actions that could modify the system or environment in unexpected ways. Unsafe steps are only performed within Docker containers or if unsafe steps are enabled with the `allowUnsafeSteps` config property or the `--allow-unsafe` flag.",
@@ -105730,6 +106598,12 @@
                                               "type": "string",
                                               "description": "Description of the step."
                                             },
+                                            "caption": {
+                                              "type": "string",
+                                              "description": "The line this step speaks and captions inside a recording span with `captions` or `voice`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.",
+                                              "minLength": 1,
+                                              "pattern": "\\S"
+                                            },
                                             "unsafe": {
                                               "type": "boolean",
                                               "description": "Whether or not the step may be unsafe. Unsafe steps may perform actions that could modify the system or environment in unexpected ways. Unsafe steps are only performed within Docker containers or if unsafe steps are enabled with the `allowUnsafeSteps` config property or the `--allow-unsafe` flag.",
@@ -107067,6 +107941,12 @@
                                               "type": "string",
                                               "description": "Description of the step."
                                             },
+                                            "caption": {
+                                              "type": "string",
+                                              "description": "The line this step speaks and captions inside a recording span with `captions` or `voice`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.",
+                                              "minLength": 1,
+                                              "pattern": "\\S"
+                                            },
                                             "unsafe": {
                                               "type": "boolean",
                                               "description": "Whether or not the step may be unsafe. Unsafe steps may perform actions that could modify the system or environment in unexpected ways. Unsafe steps are only performed within Docker containers or if unsafe steps are enabled with the `allowUnsafeSteps` config property or the `--allow-unsafe` flag.",
@@ -108323,6 +109203,12 @@
                                             "description": {
                                               "type": "string",
                                               "description": "Description of the step."
+                                            },
+                                            "caption": {
+                                              "type": "string",
+                                              "description": "The line this step speaks and captions inside a recording span with `captions` or `voice`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.",
+                                              "minLength": 1,
+                                              "pattern": "\\S"
                                             },
                                             "unsafe": {
                                               "type": "boolean",
@@ -113648,6 +114534,12 @@
                                             "description": {
                                               "type": "string",
                                               "description": "Description of the step."
+                                            },
+                                            "caption": {
+                                              "type": "string",
+                                              "description": "The line this step speaks and captions inside a recording span with `captions` or `voice`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.",
+                                              "minLength": 1,
+                                              "pattern": "\\S"
                                             },
                                             "unsafe": {
                                               "type": "boolean",
@@ -127184,6 +128076,12 @@
                                               "type": "string",
                                               "description": "Description of the step."
                                             },
+                                            "caption": {
+                                              "type": "string",
+                                              "description": "The line this step speaks and captions inside a recording span with `captions` or `voice`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.",
+                                              "minLength": 1,
+                                              "pattern": "\\S"
+                                            },
                                             "unsafe": {
                                               "type": "boolean",
                                               "description": "Whether or not the step may be unsafe. Unsafe steps may perform actions that could modify the system or environment in unexpected ways. Unsafe steps are only performed within Docker containers or if unsafe steps are enabled with the `allowUnsafeSteps` config property or the `--allow-unsafe` flag.",
@@ -128208,6 +129106,12 @@
                                             "description": {
                                               "type": "string",
                                               "description": "Description of the step."
+                                            },
+                                            "caption": {
+                                              "type": "string",
+                                              "description": "The line this step speaks and captions inside a recording span with `captions` or `voice`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.",
+                                              "minLength": 1,
+                                              "pattern": "\\S"
                                             },
                                             "unsafe": {
                                               "type": "boolean",
@@ -129339,6 +130243,231 @@
                                                         }
                                                       }
                                                     },
+                                                    "captions": {
+                                                      "title": "Captions",
+                                                      "description": "Write captions for the recording. Each step in the span contributes its line: the step's `caption` if set, otherwise, for a step detected from prose, the sentence it came from, with markup stripped. Writes a sidecar file beside the video and, by default, a caption track inside `.mp4` and `.webm` files. `.gif` files get the sidecar only. `voice` implies captions.",
+                                                      "anyOf": [
+                                                        {
+                                                          "type": "boolean",
+                                                          "title": "Captions (boolean)",
+                                                          "description": "If `true`, writes a `.vtt` sidecar and an embedded caption track. If `false`, writes no captions unless `voice` is set."
+                                                        },
+                                                        {
+                                                          "type": "object",
+                                                          "title": "Captions (detailed)",
+                                                          "additionalProperties": false,
+                                                          "properties": {
+                                                            "format": {
+                                                              "type": "string",
+                                                              "description": "Sidecar format: WebVTT, which browsers play through the HTML `<track>` element, or SubRip.",
+                                                              "enum": [
+                                                                "vtt",
+                                                                "srt"
+                                                              ],
+                                                              "default": "vtt"
+                                                            },
+                                                            "embed": {
+                                                              "type": "boolean",
+                                                              "description": "Embed a caption track in `.mp4` and `.webm` recordings.",
+                                                              "default": true
+                                                            },
+                                                            "burn": {
+                                                              "type": "boolean",
+                                                              "description": "Draw the captions into the video frames, for players that ignore caption tracks.",
+                                                              "default": false
+                                                            }
+                                                          }
+                                                        }
+                                                      ]
+                                                    },
+                                                    "voice": {
+                                                      "title": "Voiceover",
+                                                      "description": "Speak each step's line, and hold the video until the line ends, so the recording moves at speaking pace. Implies `captions`. `true` uses the config's top-level `voice` settings, or the defaults. An object overrides the config's settings field by field. On `.gif` recordings, and in contexts whose `locale` isn't English, the step WARNs and writes captions only.",
+                                                      "anyOf": [
+                                                        {
+                                                          "type": "boolean",
+                                                          "title": "Voiceover (boolean)"
+                                                        },
+                                                        {
+                                                          "$schema": "http://json-schema.org/draft-07/schema#",
+                                                          "title": "voice",
+                                                          "description": "Voiceover for recordings: each step in a recording span speaks its line, and the video holds until the line ends. Set it on `record` for one recording, or at the top of the config for every recording. English only. The first run downloads about 400 MB of speech models.",
+                                                          "type": "object",
+                                                          "additionalProperties": false,
+                                                          "properties": {
+                                                            "voice": {
+                                                              "type": "string",
+                                                              "description": "The Kokoro English voice. `af_*` and `am_*` are US female and male voices; `bf_*` and `bm_*` are UK female and male voices.",
+                                                              "pattern": "^[ab][fm]_[a-z]+$",
+                                                              "default": "af_heart"
+                                                            },
+                                                            "speed": {
+                                                              "type": "number",
+                                                              "description": "Speaking speed. `1` is normal.",
+                                                              "minimum": 0.5,
+                                                              "maximum": 2,
+                                                              "default": 1
+                                                            },
+                                                            "quality": {
+                                                              "type": "string",
+                                                              "description": "The speech model. `full` is the 326 MB model; `int8` is a 114 MB model that sounds slightly rougher.",
+                                                              "enum": [
+                                                                "full",
+                                                                "int8"
+                                                              ],
+                                                              "default": "full"
+                                                            },
+                                                            "pronunciations": {
+                                                              "description": "How to speak words the voice would otherwise guess, such as product names. A path to a JSON file of entries, or the entries inline. Entries merge over a built-in list of tech terms; on `record`, they also merge over the config's entries. Pronunciations change only the audio, never the captions.",
+                                                              "anyOf": [
+                                                                {
+                                                                  "type": "string",
+                                                                  "title": "Pronunciation file",
+                                                                  "description": "Path to a JSON file of entries. In the config, a relative path resolves against the config file; on `record`, against the spec file.",
+                                                                  "minLength": 1,
+                                                                  "pattern": "\\S",
+                                                                  "transform": [
+                                                                    "trim"
+                                                                  ]
+                                                                },
+                                                                {
+                                                                  "type": "object",
+                                                                  "title": "Pronunciation entries",
+                                                                  "description": "Keys are words or phrases as written. A key with a capital letter matches that case only; an all-lowercase key matches any case. Keys match whole words, and the longest phrase wins.",
+                                                                  "propertyNames": {
+                                                                    "minLength": 1,
+                                                                    "pattern": "\\S"
+                                                                  },
+                                                                  "additionalProperties": {
+                                                                    "anyOf": [
+                                                                      {
+                                                                        "type": "string",
+                                                                        "title": "Respelling",
+                                                                        "description": "Ordinary words that sound right, such as `cube control` for `kubectl`.",
+                                                                        "minLength": 1,
+                                                                        "pattern": "\\S"
+                                                                      },
+                                                                      {
+                                                                        "type": "object",
+                                                                        "title": "Respelling (object)",
+                                                                        "additionalProperties": false,
+                                                                        "required": [
+                                                                          "say"
+                                                                        ],
+                                                                        "properties": {
+                                                                          "say": {
+                                                                            "type": "string",
+                                                                            "description": "Ordinary words that sound right.",
+                                                                            "minLength": 1,
+                                                                            "pattern": "\\S"
+                                                                          }
+                                                                        }
+                                                                      },
+                                                                      {
+                                                                        "type": "object",
+                                                                        "title": "Phonemes",
+                                                                        "additionalProperties": false,
+                                                                        "required": [
+                                                                          "phonemes"
+                                                                        ],
+                                                                        "properties": {
+                                                                          "phonemes": {
+                                                                            "type": "string",
+                                                                            "description": "Exact phonemes in Kokoro's symbols: IPA, with `A`, `I`, `O`, `W`, and `Y` for the vowels in day, my, go, now, and boy, and `ˈ` before the stressed syllable.",
+                                                                            "minLength": 1,
+                                                                            "pattern": "\\S"
+                                                                          }
+                                                                        }
+                                                                      }
+                                                                    ]
+                                                                  }
+                                                                }
+                                                              ]
+                                                            }
+                                                          },
+                                                          "components": {
+                                                            "schemas": {
+                                                              "pronunciations": {
+                                                                "type": "object",
+                                                                "title": "Pronunciation entries",
+                                                                "description": "Keys are words or phrases as written. A key with a capital letter matches that case only; an all-lowercase key matches any case. Keys match whole words, and the longest phrase wins.",
+                                                                "propertyNames": {
+                                                                  "minLength": 1,
+                                                                  "pattern": "\\S"
+                                                                },
+                                                                "additionalProperties": {
+                                                                  "anyOf": [
+                                                                    {
+                                                                      "type": "string",
+                                                                      "title": "Respelling",
+                                                                      "description": "Ordinary words that sound right, such as `cube control` for `kubectl`.",
+                                                                      "minLength": 1,
+                                                                      "pattern": "\\S"
+                                                                    },
+                                                                    {
+                                                                      "type": "object",
+                                                                      "title": "Respelling (object)",
+                                                                      "additionalProperties": false,
+                                                                      "required": [
+                                                                        "say"
+                                                                      ],
+                                                                      "properties": {
+                                                                        "say": {
+                                                                          "type": "string",
+                                                                          "description": "Ordinary words that sound right.",
+                                                                          "minLength": 1,
+                                                                          "pattern": "\\S"
+                                                                        }
+                                                                      }
+                                                                    },
+                                                                    {
+                                                                      "type": "object",
+                                                                      "title": "Phonemes",
+                                                                      "additionalProperties": false,
+                                                                      "required": [
+                                                                        "phonemes"
+                                                                      ],
+                                                                      "properties": {
+                                                                        "phonemes": {
+                                                                          "type": "string",
+                                                                          "description": "Exact phonemes in Kokoro's symbols: IPA, with `A`, `I`, `O`, `W`, and `Y` for the vowels in day, my, go, now, and boy, and `ˈ` before the stressed syllable.",
+                                                                          "minLength": 1,
+                                                                          "pattern": "\\S"
+                                                                        }
+                                                                      }
+                                                                    }
+                                                                  ]
+                                                                }
+                                                              }
+                                                            }
+                                                          },
+                                                          "examples": [
+                                                            {},
+                                                            {
+                                                              "voice": "am_michael",
+                                                              "speed": 1.1
+                                                            },
+                                                            {
+                                                              "quality": "int8"
+                                                            },
+                                                            {
+                                                              "pronunciations": ".doc-detective/pronunciations.json"
+                                                            },
+                                                            {
+                                                              "pronunciations": {
+                                                                "kubectl": "cube control",
+                                                                "SQL": {
+                                                                  "say": "sequel"
+                                                                },
+                                                                "Grafana": {
+                                                                  "phonemes": "ɡɹəfˈɑnə"
+                                                                }
+                                                              }
+                                                            }
+                                                          ]
+                                                        }
+                                                      ]
+                                                    },
                                                     "checkpoints": {
                                                       "title": "Recording checkpoints",
                                                       "description": "Capture a checkpoint screenshot after every step while this recording is active and compare each against a persistent baseline stored beside the recording (`<path>.checkpoints/` by default). Baselines seed on the first run; on later runs, per-checkpoint variation is reported in the `stopRecord` step's outputs, and variation beyond `maxVariation` surfaces as a WARNING. If `false` or unset, no checkpoints are captured.",
@@ -129740,6 +130869,231 @@
                                                           }
                                                         }
                                                       },
+                                                      "captions": {
+                                                        "title": "Captions",
+                                                        "description": "Write captions for the recording. Each step in the span contributes its line: the step's `caption` if set, otherwise, for a step detected from prose, the sentence it came from, with markup stripped. Writes a sidecar file beside the video and, by default, a caption track inside `.mp4` and `.webm` files. `.gif` files get the sidecar only. `voice` implies captions.",
+                                                        "anyOf": [
+                                                          {
+                                                            "type": "boolean",
+                                                            "title": "Captions (boolean)",
+                                                            "description": "If `true`, writes a `.vtt` sidecar and an embedded caption track. If `false`, writes no captions unless `voice` is set."
+                                                          },
+                                                          {
+                                                            "type": "object",
+                                                            "title": "Captions (detailed)",
+                                                            "additionalProperties": false,
+                                                            "properties": {
+                                                              "format": {
+                                                                "type": "string",
+                                                                "description": "Sidecar format: WebVTT, which browsers play through the HTML `<track>` element, or SubRip.",
+                                                                "enum": [
+                                                                  "vtt",
+                                                                  "srt"
+                                                                ],
+                                                                "default": "vtt"
+                                                              },
+                                                              "embed": {
+                                                                "type": "boolean",
+                                                                "description": "Embed a caption track in `.mp4` and `.webm` recordings.",
+                                                                "default": true
+                                                              },
+                                                              "burn": {
+                                                                "type": "boolean",
+                                                                "description": "Draw the captions into the video frames, for players that ignore caption tracks.",
+                                                                "default": false
+                                                              }
+                                                            }
+                                                          }
+                                                        ]
+                                                      },
+                                                      "voice": {
+                                                        "title": "Voiceover",
+                                                        "description": "Speak each step's line, and hold the video until the line ends, so the recording moves at speaking pace. Implies `captions`. `true` uses the config's top-level `voice` settings, or the defaults. An object overrides the config's settings field by field. On `.gif` recordings, and in contexts whose `locale` isn't English, the step WARNs and writes captions only.",
+                                                        "anyOf": [
+                                                          {
+                                                            "type": "boolean",
+                                                            "title": "Voiceover (boolean)"
+                                                          },
+                                                          {
+                                                            "$schema": "http://json-schema.org/draft-07/schema#",
+                                                            "title": "voice",
+                                                            "description": "Voiceover for recordings: each step in a recording span speaks its line, and the video holds until the line ends. Set it on `record` for one recording, or at the top of the config for every recording. English only. The first run downloads about 400 MB of speech models.",
+                                                            "type": "object",
+                                                            "additionalProperties": false,
+                                                            "properties": {
+                                                              "voice": {
+                                                                "type": "string",
+                                                                "description": "The Kokoro English voice. `af_*` and `am_*` are US female and male voices; `bf_*` and `bm_*` are UK female and male voices.",
+                                                                "pattern": "^[ab][fm]_[a-z]+$",
+                                                                "default": "af_heart"
+                                                              },
+                                                              "speed": {
+                                                                "type": "number",
+                                                                "description": "Speaking speed. `1` is normal.",
+                                                                "minimum": 0.5,
+                                                                "maximum": 2,
+                                                                "default": 1
+                                                              },
+                                                              "quality": {
+                                                                "type": "string",
+                                                                "description": "The speech model. `full` is the 326 MB model; `int8` is a 114 MB model that sounds slightly rougher.",
+                                                                "enum": [
+                                                                  "full",
+                                                                  "int8"
+                                                                ],
+                                                                "default": "full"
+                                                              },
+                                                              "pronunciations": {
+                                                                "description": "How to speak words the voice would otherwise guess, such as product names. A path to a JSON file of entries, or the entries inline. Entries merge over a built-in list of tech terms; on `record`, they also merge over the config's entries. Pronunciations change only the audio, never the captions.",
+                                                                "anyOf": [
+                                                                  {
+                                                                    "type": "string",
+                                                                    "title": "Pronunciation file",
+                                                                    "description": "Path to a JSON file of entries. In the config, a relative path resolves against the config file; on `record`, against the spec file.",
+                                                                    "minLength": 1,
+                                                                    "pattern": "\\S",
+                                                                    "transform": [
+                                                                      "trim"
+                                                                    ]
+                                                                  },
+                                                                  {
+                                                                    "type": "object",
+                                                                    "title": "Pronunciation entries",
+                                                                    "description": "Keys are words or phrases as written. A key with a capital letter matches that case only; an all-lowercase key matches any case. Keys match whole words, and the longest phrase wins.",
+                                                                    "propertyNames": {
+                                                                      "minLength": 1,
+                                                                      "pattern": "\\S"
+                                                                    },
+                                                                    "additionalProperties": {
+                                                                      "anyOf": [
+                                                                        {
+                                                                          "type": "string",
+                                                                          "title": "Respelling",
+                                                                          "description": "Ordinary words that sound right, such as `cube control` for `kubectl`.",
+                                                                          "minLength": 1,
+                                                                          "pattern": "\\S"
+                                                                        },
+                                                                        {
+                                                                          "type": "object",
+                                                                          "title": "Respelling (object)",
+                                                                          "additionalProperties": false,
+                                                                          "required": [
+                                                                            "say"
+                                                                          ],
+                                                                          "properties": {
+                                                                            "say": {
+                                                                              "type": "string",
+                                                                              "description": "Ordinary words that sound right.",
+                                                                              "minLength": 1,
+                                                                              "pattern": "\\S"
+                                                                            }
+                                                                          }
+                                                                        },
+                                                                        {
+                                                                          "type": "object",
+                                                                          "title": "Phonemes",
+                                                                          "additionalProperties": false,
+                                                                          "required": [
+                                                                            "phonemes"
+                                                                          ],
+                                                                          "properties": {
+                                                                            "phonemes": {
+                                                                              "type": "string",
+                                                                              "description": "Exact phonemes in Kokoro's symbols: IPA, with `A`, `I`, `O`, `W`, and `Y` for the vowels in day, my, go, now, and boy, and `ˈ` before the stressed syllable.",
+                                                                              "minLength": 1,
+                                                                              "pattern": "\\S"
+                                                                            }
+                                                                          }
+                                                                        }
+                                                                      ]
+                                                                    }
+                                                                  }
+                                                                ]
+                                                              }
+                                                            },
+                                                            "components": {
+                                                              "schemas": {
+                                                                "pronunciations": {
+                                                                  "type": "object",
+                                                                  "title": "Pronunciation entries",
+                                                                  "description": "Keys are words or phrases as written. A key with a capital letter matches that case only; an all-lowercase key matches any case. Keys match whole words, and the longest phrase wins.",
+                                                                  "propertyNames": {
+                                                                    "minLength": 1,
+                                                                    "pattern": "\\S"
+                                                                  },
+                                                                  "additionalProperties": {
+                                                                    "anyOf": [
+                                                                      {
+                                                                        "type": "string",
+                                                                        "title": "Respelling",
+                                                                        "description": "Ordinary words that sound right, such as `cube control` for `kubectl`.",
+                                                                        "minLength": 1,
+                                                                        "pattern": "\\S"
+                                                                      },
+                                                                      {
+                                                                        "type": "object",
+                                                                        "title": "Respelling (object)",
+                                                                        "additionalProperties": false,
+                                                                        "required": [
+                                                                          "say"
+                                                                        ],
+                                                                        "properties": {
+                                                                          "say": {
+                                                                            "type": "string",
+                                                                            "description": "Ordinary words that sound right.",
+                                                                            "minLength": 1,
+                                                                            "pattern": "\\S"
+                                                                          }
+                                                                        }
+                                                                      },
+                                                                      {
+                                                                        "type": "object",
+                                                                        "title": "Phonemes",
+                                                                        "additionalProperties": false,
+                                                                        "required": [
+                                                                          "phonemes"
+                                                                        ],
+                                                                        "properties": {
+                                                                          "phonemes": {
+                                                                            "type": "string",
+                                                                            "description": "Exact phonemes in Kokoro's symbols: IPA, with `A`, `I`, `O`, `W`, and `Y` for the vowels in day, my, go, now, and boy, and `ˈ` before the stressed syllable.",
+                                                                            "minLength": 1,
+                                                                            "pattern": "\\S"
+                                                                          }
+                                                                        }
+                                                                      }
+                                                                    ]
+                                                                  }
+                                                                }
+                                                              }
+                                                            },
+                                                            "examples": [
+                                                              {},
+                                                              {
+                                                                "voice": "am_michael",
+                                                                "speed": 1.1
+                                                              },
+                                                              {
+                                                                "quality": "int8"
+                                                              },
+                                                              {
+                                                                "pronunciations": ".doc-detective/pronunciations.json"
+                                                              },
+                                                              {
+                                                                "pronunciations": {
+                                                                  "kubectl": "cube control",
+                                                                  "SQL": {
+                                                                    "say": "sequel"
+                                                                  },
+                                                                  "Grafana": {
+                                                                    "phonemes": "ɡɹəfˈɑnə"
+                                                                  }
+                                                                }
+                                                              }
+                                                            ]
+                                                          }
+                                                        ]
+                                                      },
                                                       "checkpoints": {
                                                         "title": "Recording checkpoints",
                                                         "description": "Capture a checkpoint screenshot after every step while this recording is active and compare each against a persistent baseline stored beside the recording (`<path>.checkpoints/` by default). Baselines seed on the first run; on later runs, per-checkpoint variation is reported in the `stopRecord` step's outputs, and variation beyond `maxVariation` surfaces as a WARNING. If `false` or unset, no checkpoints are captured.",
@@ -129826,6 +131180,28 @@
                                                 }
                                               },
                                               "examples": [
+                                                {
+                                                  "path": "create-project.mp4",
+                                                  "overwrite": "aboveVariation",
+                                                  "captions": true,
+                                                  "voice": true
+                                                },
+                                                {
+                                                  "path": "create-project.mp4",
+                                                  "captions": {
+                                                    "format": "srt",
+                                                    "burn": true
+                                                  }
+                                                },
+                                                {
+                                                  "path": "create-project.mp4",
+                                                  "voice": {
+                                                    "voice": "am_michael",
+                                                    "pronunciations": {
+                                                      "kubectl": "cube control"
+                                                    }
+                                                  }
+                                                },
                                                 true,
                                                 false,
                                                 "results.mp4",
@@ -129901,6 +131277,12 @@
                                             "description": {
                                               "type": "string",
                                               "description": "Description of the step."
+                                            },
+                                            "caption": {
+                                              "type": "string",
+                                              "description": "The line this step speaks and captions inside a recording span with `captions` or `voice`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.",
+                                              "minLength": 1,
+                                              "pattern": "\\S"
                                             },
                                             "unsafe": {
                                               "type": "boolean",
@@ -130734,6 +132116,12 @@
                                             "description": {
                                               "type": "string",
                                               "description": "Description of the step."
+                                            },
+                                            "caption": {
+                                              "type": "string",
+                                              "description": "The line this step speaks and captions inside a recording span with `captions` or `voice`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.",
+                                              "minLength": 1,
+                                              "pattern": "\\S"
                                             },
                                             "unsafe": {
                                               "type": "boolean",
@@ -132799,6 +134187,12 @@
                                             "description": {
                                               "type": "string",
                                               "description": "Description of the step."
+                                            },
+                                            "caption": {
+                                              "type": "string",
+                                              "description": "The line this step speaks and captions inside a recording span with `captions` or `voice`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.",
+                                              "minLength": 1,
+                                              "pattern": "\\S"
                                             },
                                             "unsafe": {
                                               "type": "boolean",
@@ -135339,6 +136733,12 @@
                                               "type": "string",
                                               "description": "Description of the step."
                                             },
+                                            "caption": {
+                                              "type": "string",
+                                              "description": "The line this step speaks and captions inside a recording span with `captions` or `voice`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.",
+                                              "minLength": 1,
+                                              "pattern": "\\S"
+                                            },
                                             "unsafe": {
                                               "type": "boolean",
                                               "description": "Whether or not the step may be unsafe. Unsafe steps may perform actions that could modify the system or environment in unexpected ways. Unsafe steps are only performed within Docker containers or if unsafe steps are enabled with the `allowUnsafeSteps` config property or the `--allow-unsafe` flag.",
@@ -136129,6 +137529,12 @@
                                             "description": {
                                               "type": "string",
                                               "description": "Description of the step."
+                                            },
+                                            "caption": {
+                                              "type": "string",
+                                              "description": "The line this step speaks and captions inside a recording span with `captions` or `voice`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.",
+                                              "minLength": 1,
+                                              "pattern": "\\S"
                                             },
                                             "unsafe": {
                                               "type": "boolean",
@@ -138045,6 +139451,12 @@
                                               "type": "string",
                                               "description": "Description of the step."
                                             },
+                                            "caption": {
+                                              "type": "string",
+                                              "description": "The line this step speaks and captions inside a recording span with `captions` or `voice`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.",
+                                              "minLength": 1,
+                                              "pattern": "\\S"
+                                            },
                                             "unsafe": {
                                               "type": "boolean",
                                               "description": "Whether or not the step may be unsafe. Unsafe steps may perform actions that could modify the system or environment in unexpected ways. Unsafe steps are only performed within Docker containers or if unsafe steps are enabled with the `allowUnsafeSteps` config property or the `--allow-unsafe` flag.",
@@ -139052,6 +140464,12 @@
                                             "description": {
                                               "type": "string",
                                               "description": "Description of the step."
+                                            },
+                                            "caption": {
+                                              "type": "string",
+                                              "description": "The line this step speaks and captions inside a recording span with `captions` or `voice`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.",
+                                              "minLength": 1,
+                                              "pattern": "\\S"
                                             },
                                             "unsafe": {
                                               "type": "boolean",
@@ -140102,6 +141520,12 @@
                                             "description": {
                                               "type": "string",
                                               "description": "Description of the step."
+                                            },
+                                            "caption": {
+                                              "type": "string",
+                                              "description": "The line this step speaks and captions inside a recording span with `captions` or `voice`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.",
+                                              "minLength": 1,
+                                              "pattern": "\\S"
                                             },
                                             "unsafe": {
                                               "type": "boolean",
@@ -142247,6 +143671,12 @@
                                               "type": "string",
                                               "description": "Description of the step."
                                             },
+                                            "caption": {
+                                              "type": "string",
+                                              "description": "The line this step speaks and captions inside a recording span with `captions` or `voice`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.",
+                                              "minLength": 1,
+                                              "pattern": "\\S"
+                                            },
                                             "unsafe": {
                                               "type": "boolean",
                                               "description": "Whether or not the step may be unsafe. Unsafe steps may perform actions that could modify the system or environment in unexpected ways. Unsafe steps are only performed within Docker containers or if unsafe steps are enabled with the `allowUnsafeSteps` config property or the `--allow-unsafe` flag.",
@@ -143070,6 +144500,12 @@
                                             "description": {
                                               "type": "string",
                                               "description": "Description of the step."
+                                            },
+                                            "caption": {
+                                              "type": "string",
+                                              "description": "The line this step speaks and captions inside a recording span with `captions` or `voice`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.",
+                                              "minLength": 1,
+                                              "pattern": "\\S"
                                             },
                                             "unsafe": {
                                               "type": "boolean",
@@ -150405,6 +151841,12 @@
                                               "type": "string",
                                               "description": "Description of the step."
                                             },
+                                            "caption": {
+                                              "type": "string",
+                                              "description": "The line this step speaks and captions inside a recording span with `captions` or `voice`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.",
+                                              "minLength": 1,
+                                              "pattern": "\\S"
+                                            },
                                             "unsafe": {
                                               "type": "boolean",
                                               "description": "Whether or not the step may be unsafe. Unsafe steps may perform actions that could modify the system or environment in unexpected ways. Unsafe steps are only performed within Docker containers or if unsafe steps are enabled with the `allowUnsafeSteps` config property or the `--allow-unsafe` flag.",
@@ -151574,6 +153016,12 @@
                                               "type": "string",
                                               "description": "Description of the step."
                                             },
+                                            "caption": {
+                                              "type": "string",
+                                              "description": "The line this step speaks and captions inside a recording span with `captions` or `voice`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.",
+                                              "minLength": 1,
+                                              "pattern": "\\S"
+                                            },
                                             "unsafe": {
                                               "type": "boolean",
                                               "description": "Whether or not the step may be unsafe. Unsafe steps may perform actions that could modify the system or environment in unexpected ways. Unsafe steps are only performed within Docker containers or if unsafe steps are enabled with the `allowUnsafeSteps` config property or the `--allow-unsafe` flag.",
@@ -152482,6 +153930,12 @@
                                             "description": {
                                               "type": "string",
                                               "description": "Description of the step."
+                                            },
+                                            "caption": {
+                                              "type": "string",
+                                              "description": "The line this step speaks and captions inside a recording span with `captions` or `voice`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.",
+                                              "minLength": 1,
+                                              "pattern": "\\S"
                                             },
                                             "unsafe": {
                                               "type": "boolean",
@@ -153406,6 +154860,12 @@
                                             "description": {
                                               "type": "string",
                                               "description": "Description of the step."
+                                            },
+                                            "caption": {
+                                              "type": "string",
+                                              "description": "The line this step speaks and captions inside a recording span with `captions` or `voice`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.",
+                                              "minLength": 1,
+                                              "pattern": "\\S"
                                             },
                                             "unsafe": {
                                               "type": "boolean",
