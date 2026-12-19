@@ -111,7 +111,7 @@ export const HINTS: Hint[] = [
         "",
         "The captions keep the words as written. Each recording's `.cues.json` lists the phonemes the voice guessed.",
         "",
-        "More: [record](https://docs.doc-detective.com/docs/actions/record#pronunciations)",
+        "More: [Captions and voiceover](https://docs.doc-detective.com/docs/test-docs/captions-and-voiceover#pronunciations)",
       ].join("\n");
     },
     when: (ctx) => ctx.guessedNarrationWords.size > 0,

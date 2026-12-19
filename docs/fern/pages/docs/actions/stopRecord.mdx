@@ -28,6 +28,12 @@ The same untargeted and named forms stop recordings of every kind. Browser, desk
 - `$$width` and `$$height`: the video's dimensions in pixels, after any window or viewport crop.
 - `$$fps`: the video's frame rate.
 
+When the recording had [`captions` or `voice`](record#captions-and-voiceover), the outputs also include:
+
+- `$$captionsPath`: the absolute path of the `.vtt` or `.srt` caption file.
+- `$$cuesPath`: the absolute path of the `.cues.json` file: every line's times and text, and the narration hash.
+- `$$guessedWords`: the words the voice guessed from their spelling. Present only when it guessed some. Add them to a [pronunciation file](/docs/test-docs/captions-and-voiceover#pronunciations).
+
 When the recording ran with [checkpoints](record#recording-checkpoints) enabled, the outputs also include:
 
 - `$$checkpoints`: per-checkpoint results (file name, variation, whether the baseline was missing).
