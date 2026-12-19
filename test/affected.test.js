@@ -1186,7 +1186,7 @@ describe("affected: every file field in the schemas is tracked or exempt (ADR 01
     ...because("a setting whose description mentions a file",
       "checkFile.content", "detectSteps", "elementImage.color", "includeSteps.testId", "loadCookie.domain", "location.line", "location.startIndex", "location.endIndex", "response.required",
       "httpRequest.maxVariation", "httpRequest.overwrite", "runShell.maxVariation", "runShell.overwrite", "runShell.background", "runCode.maxVariation", "runCode.overwrite", "runCode.background",
-      "runBrowserScript.maxVariation", "runBrowserScript.overwrite", "record.overwrite", "saveCookie.overwrite", "saveState.overwrite",
+      "runBrowserScript.maxVariation", "runBrowserScript.overwrite", "record.overwrite", "record.captions", "saveCookie.overwrite", "saveState.overwrite",
       "screenshot.mask", "screenshot.maxDiffPixels", "screenshot.maxVariation", "screenshot.overwrite", "screenshot.threshold",
       "upload.elementId", "upload.elementTestId", "upload.elementText", "upload.selector"),
   ]);
@@ -1696,5 +1696,22 @@ describe("affected: thirteenth review round (ADR 01295)", function () {
     } finally {
       process.chdir(cwd);
     }
+  });
+});
+
+// ADR 01311: a recording's pronunciation file is a dependency of its spec.
+describe("affected: record voice pronunciations", function () {
+  it("tracks a relative pronunciation file against the spec's own file", function () {
+    const dir = path.resolve("docs-src");
+    const spec = {
+      contentPath: path.join(dir, "guide.md"),
+      tests: [{ steps: [{ record: { path: "a.mp4", voice: { pronunciations: "say.json" } } }] }],
+    };
+    assert.ok(specDependencies(spec).includes(path.join(dir, "say.json")));
+  });
+
+  it("ignores inline pronunciations", function () {
+    const spec = { tests: [{ steps: [{ record: { path: "a.mp4", voice: { pronunciations: { k: "cube" } } } }] }] };
+    assert.ok(!specDependencies(spec).some((dep) => dep.endsWith("cube")));
   });
 });

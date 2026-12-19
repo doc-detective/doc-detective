@@ -13,14 +13,14 @@ Extends [ADR 00016](00016-recording-action-types.md) (recording spans), and adds
 ## Context and Problem Statement
 
 A `record` span turns a procedure into a silent screen recording. Docs teams want the same video with captions and a
-voice reading each step, rebuilt automatically when the docs change, and without writing a script beside the docs
+voice reading each step. They want it rebuilt automatically when the docs change, without writing a script beside the docs
 ([#964](https://github.com/doc-detective/doc-detective/issues/964)). The design and its spike are in
 [docs/design/rebuildable-procedure-videos.md](../docs/design/rebuildable-procedure-videos.md). The spike showed:
 
-- Step detection already records each step's character range in its source, and the sentence around that range,
-  with markup stripped, reads well as a caption. One detected line in six needed rewording.
-- Synthesizing a step's line before the step, then holding after it until the line ends, paces the video at
-  speaking speed with no hand-tuned waits. Cues lined up with the picture on the browser engine.
+- Step detection already records each step's character range in its source. The sentence around that range, with
+  markup stripped, reads well as a caption. One detected line in six needed rewording.
+- The runner synthesizes a step's line before the step, then holds after it until the line ends. That paces the
+  video at speaking speed with no hand-tuned waits. Cues lined up with the picture on the browser engine.
 - Kokoro, phonemized from Misaki's Apache-2.0 dictionaries, keeps one speaker across lines; Pocket TTS did not. That
   voice lives in `@hawkeyexl/inference`, as `synthesize()`
   ([inference ADR 01021](https://github.com/hawkeyexl/inference/pull/18)).
@@ -77,8 +77,8 @@ contribute no line from detection.
 
 ### During a run
 
-- Before each step in a span with `voice`, its line is synthesized (or read from the clip cache) and its cue starts
-  at the later of now and the end of the previous line. After the step, the runner holds until the line ends, plus
+- Before each step in a span with `voice`, the runner synthesizes its line, or reads it from the clip cache. Its cue
+  starts at the later of now and the end of the previous line. After the step, the runner holds until the line ends, plus
   350 ms.
 - With `captions` alone there is no synthesis and no hold. A cue runs from its first step's start to the next cue's
   start, or to the end of the recording.
@@ -105,8 +105,8 @@ contribute no line from detection.
 
 ### Guessed words
 
-The words the voice guessed are listed per cue in `cues.json` and surfaced by a post-run hint naming the pronunciation
-file in use, or `voice.pronunciations` when there is none. Guessing never fails a step.
+`cues.json` lists the words the voice guessed, per cue. A post-run hint names them and points to
+`voice.pronunciations`. Guessing never fails a step.
 
 ### Consequences
 
@@ -121,10 +121,12 @@ file in use, or `voice.pronunciations` when there is none. Guessing never fails 
 
 - Unit tests pin line selection, cue timing, the PCM track, VTT and SRT output, the narration hash, config precedence
   and pronunciation-file loading.
-- Fixtures in `test/core-artifacts/recording/` cover every permutation: `captions` as `true` and each object form,
-  `voice` as `true` and as an object, config-level `voice`, `caption` on steps, prose detection, `.gif`, a non-English
-  locale, and the headless skip. Headed permutations run on Windows and macOS; voice permutations also need the
-  models, and SKIP where `@hawkeyexl/inference` can't install.
+- Fixtures in `test/core-artifacts/recording/narration.spec.json` and `narration-prose.md` cover the permutations.
+  Captions run as `true` and as each object form, on `.mp4` and `.gif`. The voice runs as `true` and as an object,
+  with a pronunciation file and with inline entries. Others cover `caption` on steps, prose, and `.gif` and
+  non-English voices. The last two judge `aboveVariation` and headless phantom spans on the words. They run on headed Chrome on Windows and macOS.
+  Where `@hawkeyexl/inference` can't load, a voice permutation's `record` step WARNs, and its checks accept captions
+  only. The config-level `voice` default is covered by unit tests, since fixtures share one config.
 
 ## Pros and Cons of the Options
 

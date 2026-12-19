@@ -203,6 +203,11 @@ export function specDependencies(spec: any, { outputDir, refs = new Map() }: { o
         const directory = value.checkpoints?.directory;
         if (target) add(directory ? path.resolve(path.dirname(target), directory) : `${target}.checkpoints`);
       }
+      // A recording's pronunciation file changes what its voice says (ADR 01311).
+      if (key === "record" && typeof value?.voice?.pronunciations === "string") {
+        const file = value.voice.pronunciations;
+        add(path.isAbsolute(file) || typeof spec?.contentPath !== "string" ? file : path.resolve(path.dirname(spec.contentPath), file));
+      }
       if (key === "loadState") add(underOutput(value?.path ?? value, value?.directory));
       // A string that isn't a `.txt` path names an environment variable.
       if (key === "loadCookie") add(underOutput(value?.path ?? (String(value).endsWith(".txt") ? value : undefined), value?.directory));

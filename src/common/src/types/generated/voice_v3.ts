@@ -26,7 +26,7 @@ export interface Voice {
    */
   speed?: number;
   /**
-   * The speech model. `full` is the 326 MB model; `int8` is a 114 MB model that sounds slightly rougher.
+   * The speech model. `full` is the 326 MB model; `int8` is a 114 MB model that sounds slightly rougher and, on a CPU, synthesizes about three times slower.
    */
   quality?: "full" | "int8";
   /**

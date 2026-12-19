@@ -82,7 +82,7 @@ The voice speaks each line as its step runs, and the video holds on the result u
 
 - `voice`: an American voice, such as `af_heart` (the default), `af_bella`, `am_michael`, or `am_fenrir`, or a British voice, such as `bf_emma` or `bm_george`.
 - `speed`: `1` is normal, from `0.5` to `2`.
-- `quality`: `full` (default), or `int8` for a model a third the size that sounds slightly rougher.
+- `quality`: `full` (default), or `int8`, a model a third the size to download. On a CPU, `int8` synthesizes about three times slower, though still faster than real time, and sounds slightly rougher.
 - `pronunciations`: see [Pronunciations](#pronunciations).
 
 To set these once for every recording, put the same object at the top of your config file as `voice`. A `record` step's `voice: true` then uses it, and a `voice` object on the step overrides it field by field:

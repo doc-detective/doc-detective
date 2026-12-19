@@ -51054,7 +51054,7 @@
                                                       },
                                                       "quality": {
                                                         "type": "string",
-                                                        "description": "The speech model. `full` is the 326 MB model; `int8` is a 114 MB model that sounds slightly rougher.",
+                                                        "description": "The speech model. `full` is the 326 MB model; `int8` is a 114 MB model that sounds slightly rougher and, on a CPU, synthesizes about three times slower.",
                                                         "enum": [
                                                           "full",
                                                           "int8"
@@ -51680,7 +51680,7 @@
                                                         },
                                                         "quality": {
                                                           "type": "string",
-                                                          "description": "The speech model. `full` is the 326 MB model; `int8` is a 114 MB model that sounds slightly rougher.",
+                                                          "description": "The speech model. `full` is the 326 MB model; `int8` is a 114 MB model that sounds slightly rougher and, on a CPU, synthesizes about three times slower.",
                                                           "enum": [
                                                             "full",
                                                             "int8"
@@ -123417,7 +123417,7 @@
                                                             },
                                                             "quality": {
                                                               "type": "string",
-                                                              "description": "The speech model. `full` is the 326 MB model; `int8` is a 114 MB model that sounds slightly rougher.",
+                                                              "description": "The speech model. `full` is the 326 MB model; `int8` is a 114 MB model that sounds slightly rougher and, on a CPU, synthesizes about three times slower.",
                                                               "enum": [
                                                                 "full",
                                                                 "int8"
@@ -124043,7 +124043,7 @@
                                                               },
                                                               "quality": {
                                                                 "type": "string",
-                                                                "description": "The speech model. `full` is the 326 MB model; `int8` is a 114 MB model that sounds slightly rougher.",
+                                                                "description": "The speech model. `full` is the 326 MB model; `int8` is a 114 MB model that sounds slightly rougher and, on a CPU, synthesizes about three times slower.",
                                                                 "enum": [
                                                                   "full",
                                                                   "int8"
