@@ -74,10 +74,18 @@ export type Captions = CaptionsBoolean | CaptionsDetailed;
  */
 export type CaptionsBoolean = boolean;
 /**
- * Speak each step's line, and hold the video until the line ends, so the recording moves at speaking pace. Implies `captions`. `true` uses the config's top-level `voice` settings, or the defaults. An object overrides the config's settings field by field. On `.gif` recordings, and in contexts whose `locale` isn't English, the step WARNs and writes captions only.
+ * Speak each step's line, and hold the video until the line ends, so the recording moves at speaking pace. Implies `captions`. `true` uses the config's top-level `voice` settings, or the defaults. A voice name, such as `"michael"`, picks the voice. An object overrides the config's settings field by field. On `.gif` recordings, and in contexts whose `locale` isn't English, the step WARNs and writes captions only.
  */
-export type Voiceover = VoiceoverBoolean | Voice;
+export type Voiceover = VoiceoverBoolean | VoiceName | Voice;
 export type VoiceoverBoolean = boolean;
+/**
+ * Which voice speaks: `heart` (the default) or `michael`. Both are American English.
+ */
+export type VoiceName = "heart" | "michael";
+/**
+ * Which voice speaks: `heart` (the default) or `michael`. Both are American English.
+ */
+export type VoiceName1 = "heart" | "michael";
 /**
  * Path to a JSON file of entries. In the config, a relative path resolves against the config file; on `record`, against the spec file.
  */
@@ -248,10 +256,7 @@ export interface CaptionsDetailed {
  * Voiceover for recordings: each step in a recording span speaks its line, and the video holds until the line ends. Set it on `record` for one recording, or at the top of the config for every recording. English only. The first run downloads about 400 MB of speech models.
  */
 export interface Voice {
-  /**
-   * The Kokoro English voice. `af_*` and `am_*` are US female and male voices; `bf_*` and `bm_*` are UK female and male voices.
-   */
-  voice?: string;
+  name?: VoiceName1;
   /**
    * Speaking speed. `1` is normal.
    */

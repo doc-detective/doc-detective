@@ -17255,180 +17255,209 @@
         "type": "boolean"
       },
       "voice": {
-        "description": "Default voiceover settings for every `record` step with `voice` in the run. A `record` step's own `voice` object overrides these field by field. Setting this alone narrates nothing: a recording speaks only when its `record` step sets `voice`.",
-        "$schema": "http://json-schema.org/draft-07/schema#",
-        "title": "voice",
-        "type": "object",
-        "additionalProperties": false,
-        "properties": {
-          "voice": {
+        "description": "Default voiceover settings for every `record` step with `voice` in the run: a voice name, such as `\"michael\"`, or an object. A `record` step's own `voice` overrides these field by field. Setting this alone narrates nothing: a recording speaks only when its `record` step sets `voice`.",
+        "anyOf": [
+          {
             "type": "string",
-            "description": "The Kokoro English voice. `af_*` and `am_*` are US female and male voices; `bf_*` and `bm_*` are UK female and male voices.",
-            "pattern": "^[ab][fm]_[a-z]+$",
-            "default": "af_heart"
-          },
-          "speed": {
-            "type": "number",
-            "description": "Speaking speed. `1` is normal.",
-            "minimum": 0.5,
-            "maximum": 2,
-            "default": 1
-          },
-          "quality": {
-            "type": "string",
-            "description": "The speech model. `full` is the 326 MB model; `int8` is a 114 MB model that sounds slightly rougher and, on a CPU, synthesizes about three times slower.",
+            "title": "Voice name",
+            "description": "Which voice speaks: `heart` (the default) or `michael`. Both are American English.",
             "enum": [
-              "full",
-              "int8"
+              "heart",
+              "michael"
             ],
-            "default": "full"
+            "default": "heart"
           },
-          "pronunciations": {
-            "description": "How to speak words the voice would otherwise guess, such as product names. A path to a JSON file of entries, or the entries inline. Entries merge over a built-in list of tech terms; on `record`, they also merge over the config's entries. Pronunciations change only the audio, never the captions.",
-            "anyOf": [
-              {
+          {
+            "$schema": "http://json-schema.org/draft-07/schema#",
+            "title": "voice",
+            "description": "Voiceover for recordings: each step in a recording span speaks its line, and the video holds until the line ends. Set it on `record` for one recording, or at the top of the config for every recording. English only. The first run downloads about 400 MB of speech models.",
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "name": {
                 "type": "string",
-                "title": "Pronunciation file",
-                "description": "Path to a JSON file of entries. In the config, a relative path resolves against the config file; on `record`, against the spec file.",
-                "minLength": 1,
-                "pattern": "\\S",
-                "transform": [
-                  "trim"
-                ]
+                "title": "Voice name",
+                "description": "Which voice speaks: `heart` (the default) or `michael`. Both are American English.",
+                "enum": [
+                  "heart",
+                  "michael"
+                ],
+                "default": "heart"
               },
-              {
-                "type": "object",
-                "title": "Pronunciation entries",
-                "description": "Keys are words or phrases as written. A key with a capital letter matches that case only; an all-lowercase key matches any case. Keys match whole words, and the longest phrase wins.",
-                "propertyNames": {
-                  "minLength": 1,
-                  "pattern": "\\S"
-                },
-                "additionalProperties": {
-                  "anyOf": [
-                    {
-                      "type": "string",
-                      "title": "Respelling",
-                      "description": "Ordinary words that sound right, such as `cube control` for `kubectl`.",
-                      "minLength": 1,
-                      "pattern": "\\S"
-                    },
-                    {
-                      "type": "object",
-                      "title": "Respelling (object)",
-                      "additionalProperties": false,
-                      "required": [
-                        "say"
-                      ],
-                      "properties": {
-                        "say": {
-                          "type": "string",
-                          "description": "Ordinary words that sound right.",
-                          "minLength": 1,
-                          "pattern": "\\S"
-                        }
-                      }
-                    },
-                    {
-                      "type": "object",
-                      "title": "Phonemes",
-                      "additionalProperties": false,
-                      "required": [
-                        "phonemes"
-                      ],
-                      "properties": {
-                        "phonemes": {
-                          "type": "string",
-                          "description": "Exact phonemes in Kokoro's symbols: IPA, with `A`, `I`, `O`, `W`, and `Y` for the vowels in day, my, go, now, and boy, and `ˈ` before the stressed syllable.",
-                          "minLength": 1,
-                          "pattern": "\\S"
-                        }
-                      }
-                    }
-                  ]
-                }
-              }
-            ]
-          }
-        },
-        "components": {
-          "schemas": {
-            "pronunciations": {
-              "type": "object",
-              "title": "Pronunciation entries",
-              "description": "Keys are words or phrases as written. A key with a capital letter matches that case only; an all-lowercase key matches any case. Keys match whole words, and the longest phrase wins.",
-              "propertyNames": {
-                "minLength": 1,
-                "pattern": "\\S"
+              "speed": {
+                "type": "number",
+                "description": "Speaking speed. `1` is normal.",
+                "minimum": 0.5,
+                "maximum": 2,
+                "default": 1
               },
-              "additionalProperties": {
+              "quality": {
+                "type": "string",
+                "description": "The speech model. `full` is the 326 MB model; `int8` is a 114 MB model that sounds slightly rougher and, on a CPU, synthesizes about three times slower.",
+                "enum": [
+                  "full",
+                  "int8"
+                ],
+                "default": "full"
+              },
+              "pronunciations": {
+                "description": "How to speak words the voice would otherwise guess, such as product names. A path to a JSON file of entries, or the entries inline. Entries merge over a built-in list of tech terms; on `record`, they also merge over the config's entries. Pronunciations change only the audio, never the captions.",
                 "anyOf": [
                   {
                     "type": "string",
-                    "title": "Respelling",
-                    "description": "Ordinary words that sound right, such as `cube control` for `kubectl`.",
+                    "title": "Pronunciation file",
+                    "description": "Path to a JSON file of entries. In the config, a relative path resolves against the config file; on `record`, against the spec file.",
                     "minLength": 1,
-                    "pattern": "\\S"
+                    "pattern": "\\S",
+                    "transform": [
+                      "trim"
+                    ]
                   },
                   {
                     "type": "object",
-                    "title": "Respelling (object)",
-                    "additionalProperties": false,
-                    "required": [
-                      "say"
-                    ],
-                    "properties": {
-                      "say": {
-                        "type": "string",
-                        "description": "Ordinary words that sound right.",
-                        "minLength": 1,
-                        "pattern": "\\S"
-                      }
-                    }
-                  },
-                  {
-                    "type": "object",
-                    "title": "Phonemes",
-                    "additionalProperties": false,
-                    "required": [
-                      "phonemes"
-                    ],
-                    "properties": {
-                      "phonemes": {
-                        "type": "string",
-                        "description": "Exact phonemes in Kokoro's symbols: IPA, with `A`, `I`, `O`, `W`, and `Y` for the vowels in day, my, go, now, and boy, and `ˈ` before the stressed syllable.",
-                        "minLength": 1,
-                        "pattern": "\\S"
-                      }
+                    "title": "Pronunciation entries",
+                    "description": "Keys are words or phrases as written. A key with a capital letter matches that case only; an all-lowercase key matches any case. Keys match whole words, and the longest phrase wins.",
+                    "propertyNames": {
+                      "minLength": 1,
+                      "pattern": "\\S"
+                    },
+                    "additionalProperties": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "title": "Respelling",
+                          "description": "Ordinary words that sound right, such as `cube control` for `kubectl`.",
+                          "minLength": 1,
+                          "pattern": "\\S"
+                        },
+                        {
+                          "type": "object",
+                          "title": "Respelling (object)",
+                          "additionalProperties": false,
+                          "required": [
+                            "say"
+                          ],
+                          "properties": {
+                            "say": {
+                              "type": "string",
+                              "description": "Ordinary words that sound right.",
+                              "minLength": 1,
+                              "pattern": "\\S"
+                            }
+                          }
+                        },
+                        {
+                          "type": "object",
+                          "title": "Phonemes",
+                          "additionalProperties": false,
+                          "required": [
+                            "phonemes"
+                          ],
+                          "properties": {
+                            "phonemes": {
+                              "type": "string",
+                              "description": "Exact phonemes in Kokoro's symbols: IPA, with `A`, `I`, `O`, `W`, and `Y` for the vowels in day, my, go, now, and boy, and `ˈ` before the stressed syllable.",
+                              "minLength": 1,
+                              "pattern": "\\S"
+                            }
+                          }
+                        }
+                      ]
                     }
                   }
                 ]
               }
-            }
-          }
-        },
-        "examples": [
-          {},
-          {
-            "voice": "am_michael",
-            "speed": 1.1
-          },
-          {
-            "quality": "int8"
-          },
-          {
-            "pronunciations": ".doc-detective/pronunciations.json"
-          },
-          {
-            "pronunciations": {
-              "kubectl": "cube control",
-              "SQL": {
-                "say": "sequel"
-              },
-              "Grafana": {
-                "phonemes": "ɡɹəfˈɑnə"
+            },
+            "components": {
+              "schemas": {
+                "name": {
+                  "type": "string",
+                  "title": "Voice name",
+                  "description": "Which voice speaks: `heart` (the default) or `michael`. Both are American English.",
+                  "enum": [
+                    "heart",
+                    "michael"
+                  ],
+                  "default": "heart"
+                },
+                "pronunciations": {
+                  "type": "object",
+                  "title": "Pronunciation entries",
+                  "description": "Keys are words or phrases as written. A key with a capital letter matches that case only; an all-lowercase key matches any case. Keys match whole words, and the longest phrase wins.",
+                  "propertyNames": {
+                    "minLength": 1,
+                    "pattern": "\\S"
+                  },
+                  "additionalProperties": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "title": "Respelling",
+                        "description": "Ordinary words that sound right, such as `cube control` for `kubectl`.",
+                        "minLength": 1,
+                        "pattern": "\\S"
+                      },
+                      {
+                        "type": "object",
+                        "title": "Respelling (object)",
+                        "additionalProperties": false,
+                        "required": [
+                          "say"
+                        ],
+                        "properties": {
+                          "say": {
+                            "type": "string",
+                            "description": "Ordinary words that sound right.",
+                            "minLength": 1,
+                            "pattern": "\\S"
+                          }
+                        }
+                      },
+                      {
+                        "type": "object",
+                        "title": "Phonemes",
+                        "additionalProperties": false,
+                        "required": [
+                          "phonemes"
+                        ],
+                        "properties": {
+                          "phonemes": {
+                            "type": "string",
+                            "description": "Exact phonemes in Kokoro's symbols: IPA, with `A`, `I`, `O`, `W`, and `Y` for the vowels in day, my, go, now, and boy, and `ˈ` before the stressed syllable.",
+                            "minLength": 1,
+                            "pattern": "\\S"
+                          }
+                        }
+                      }
+                    ]
+                  }
+                }
               }
-            }
+            },
+            "examples": [
+              {},
+              {
+                "name": "michael",
+                "speed": 1.1
+              },
+              {
+                "quality": "int8"
+              },
+              {
+                "pronunciations": ".doc-detective/pronunciations.json"
+              },
+              {
+                "pronunciations": {
+                  "kubectl": "cube control",
+                  "SQL": {
+                    "say": "sequel"
+                  },
+                  "Grafana": {
+                    "phonemes": "ɡɹəfˈɑnə"
+                  }
+                }
+              }
+            ]
           }
         ]
       },
@@ -37123,11 +37152,21 @@
           },
           "voice": {
             "title": "Voiceover",
-            "description": "Speak each step's line, and hold the video until the line ends, so the recording moves at speaking pace. Implies `captions`. `true` uses the config's top-level `voice` settings, or the defaults. An object overrides the config's settings field by field. On `.gif` recordings, and in contexts whose `locale` isn't English, the step WARNs and writes captions only.",
+            "description": "Speak each step's line, and hold the video until the line ends, so the recording moves at speaking pace. Implies `captions`. `true` uses the config's top-level `voice` settings, or the defaults. A voice name, such as `\"michael\"`, picks the voice. An object overrides the config's settings field by field. On `.gif` recordings, and in contexts whose `locale` isn't English, the step WARNs and writes captions only.",
             "anyOf": [
               {
                 "type": "boolean",
                 "title": "Voiceover (boolean)"
+              },
+              {
+                "type": "string",
+                "title": "Voice name",
+                "description": "Which voice speaks: `heart` (the default) or `michael`. Both are American English.",
+                "enum": [
+                  "heart",
+                  "michael"
+                ],
+                "default": "heart"
               },
               {
                 "$schema": "http://json-schema.org/draft-07/schema#",
@@ -37136,11 +37175,15 @@
                 "type": "object",
                 "additionalProperties": false,
                 "properties": {
-                  "voice": {
+                  "name": {
                     "type": "string",
-                    "description": "The Kokoro English voice. `af_*` and `am_*` are US female and male voices; `bf_*` and `bm_*` are UK female and male voices.",
-                    "pattern": "^[ab][fm]_[a-z]+$",
-                    "default": "af_heart"
+                    "title": "Voice name",
+                    "description": "Which voice speaks: `heart` (the default) or `michael`. Both are American English.",
+                    "enum": [
+                      "heart",
+                      "michael"
+                    ],
+                    "default": "heart"
                   },
                   "speed": {
                     "type": "number",
@@ -37228,6 +37271,16 @@
                 },
                 "components": {
                   "schemas": {
+                    "name": {
+                      "type": "string",
+                      "title": "Voice name",
+                      "description": "Which voice speaks: `heart` (the default) or `michael`. Both are American English.",
+                      "enum": [
+                        "heart",
+                        "michael"
+                      ],
+                      "default": "heart"
+                    },
                     "pronunciations": {
                       "type": "object",
                       "title": "Pronunciation entries",
@@ -37285,7 +37338,7 @@
                 "examples": [
                   {},
                   {
-                    "voice": "am_michael",
+                    "name": "michael",
                     "speed": 1.1
                   },
                   {
@@ -37749,11 +37802,21 @@
             },
             "voice": {
               "title": "Voiceover",
-              "description": "Speak each step's line, and hold the video until the line ends, so the recording moves at speaking pace. Implies `captions`. `true` uses the config's top-level `voice` settings, or the defaults. An object overrides the config's settings field by field. On `.gif` recordings, and in contexts whose `locale` isn't English, the step WARNs and writes captions only.",
+              "description": "Speak each step's line, and hold the video until the line ends, so the recording moves at speaking pace. Implies `captions`. `true` uses the config's top-level `voice` settings, or the defaults. A voice name, such as `\"michael\"`, picks the voice. An object overrides the config's settings field by field. On `.gif` recordings, and in contexts whose `locale` isn't English, the step WARNs and writes captions only.",
               "anyOf": [
                 {
                   "type": "boolean",
                   "title": "Voiceover (boolean)"
+                },
+                {
+                  "type": "string",
+                  "title": "Voice name",
+                  "description": "Which voice speaks: `heart` (the default) or `michael`. Both are American English.",
+                  "enum": [
+                    "heart",
+                    "michael"
+                  ],
+                  "default": "heart"
                 },
                 {
                   "$schema": "http://json-schema.org/draft-07/schema#",
@@ -37762,11 +37825,15 @@
                   "type": "object",
                   "additionalProperties": false,
                   "properties": {
-                    "voice": {
+                    "name": {
                       "type": "string",
-                      "description": "The Kokoro English voice. `af_*` and `am_*` are US female and male voices; `bf_*` and `bm_*` are UK female and male voices.",
-                      "pattern": "^[ab][fm]_[a-z]+$",
-                      "default": "af_heart"
+                      "title": "Voice name",
+                      "description": "Which voice speaks: `heart` (the default) or `michael`. Both are American English.",
+                      "enum": [
+                        "heart",
+                        "michael"
+                      ],
+                      "default": "heart"
                     },
                     "speed": {
                       "type": "number",
@@ -37854,6 +37921,16 @@
                   },
                   "components": {
                     "schemas": {
+                      "name": {
+                        "type": "string",
+                        "title": "Voice name",
+                        "description": "Which voice speaks: `heart` (the default) or `michael`. Both are American English.",
+                        "enum": [
+                          "heart",
+                          "michael"
+                        ],
+                        "default": "heart"
+                      },
                       "pronunciations": {
                         "type": "object",
                         "title": "Pronunciation entries",
@@ -37911,7 +37988,7 @@
                   "examples": [
                     {},
                     {
-                      "voice": "am_michael",
+                      "name": "michael",
                       "speed": 1.1
                     },
                     {
@@ -38037,7 +38114,7 @@
       {
         "path": "create-project.mp4",
         "voice": {
-          "voice": "am_michael",
+          "name": "michael",
           "pronunciations": {
             "kubectl": "cube control"
           }
@@ -42321,180 +42398,209 @@
             "type": "boolean"
           },
           "voice": {
-            "description": "Default voiceover settings for every `record` step with `voice` in the run. A `record` step's own `voice` object overrides these field by field. Setting this alone narrates nothing: a recording speaks only when its `record` step sets `voice`.",
-            "$schema": "http://json-schema.org/draft-07/schema#",
-            "title": "voice",
-            "type": "object",
-            "additionalProperties": false,
-            "properties": {
-              "voice": {
+            "description": "Default voiceover settings for every `record` step with `voice` in the run: a voice name, such as `\"michael\"`, or an object. A `record` step's own `voice` overrides these field by field. Setting this alone narrates nothing: a recording speaks only when its `record` step sets `voice`.",
+            "anyOf": [
+              {
                 "type": "string",
-                "description": "The Kokoro English voice. `af_*` and `am_*` are US female and male voices; `bf_*` and `bm_*` are UK female and male voices.",
-                "pattern": "^[ab][fm]_[a-z]+$",
-                "default": "af_heart"
-              },
-              "speed": {
-                "type": "number",
-                "description": "Speaking speed. `1` is normal.",
-                "minimum": 0.5,
-                "maximum": 2,
-                "default": 1
-              },
-              "quality": {
-                "type": "string",
-                "description": "The speech model. `full` is the 326 MB model; `int8` is a 114 MB model that sounds slightly rougher and, on a CPU, synthesizes about three times slower.",
+                "title": "Voice name",
+                "description": "Which voice speaks: `heart` (the default) or `michael`. Both are American English.",
                 "enum": [
-                  "full",
-                  "int8"
+                  "heart",
+                  "michael"
                 ],
-                "default": "full"
+                "default": "heart"
               },
-              "pronunciations": {
-                "description": "How to speak words the voice would otherwise guess, such as product names. A path to a JSON file of entries, or the entries inline. Entries merge over a built-in list of tech terms; on `record`, they also merge over the config's entries. Pronunciations change only the audio, never the captions.",
-                "anyOf": [
-                  {
+              {
+                "$schema": "http://json-schema.org/draft-07/schema#",
+                "title": "voice",
+                "description": "Voiceover for recordings: each step in a recording span speaks its line, and the video holds until the line ends. Set it on `record` for one recording, or at the top of the config for every recording. English only. The first run downloads about 400 MB of speech models.",
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "name": {
                     "type": "string",
-                    "title": "Pronunciation file",
-                    "description": "Path to a JSON file of entries. In the config, a relative path resolves against the config file; on `record`, against the spec file.",
-                    "minLength": 1,
-                    "pattern": "\\S",
-                    "transform": [
-                      "trim"
-                    ]
+                    "title": "Voice name",
+                    "description": "Which voice speaks: `heart` (the default) or `michael`. Both are American English.",
+                    "enum": [
+                      "heart",
+                      "michael"
+                    ],
+                    "default": "heart"
                   },
-                  {
-                    "type": "object",
-                    "title": "Pronunciation entries",
-                    "description": "Keys are words or phrases as written. A key with a capital letter matches that case only; an all-lowercase key matches any case. Keys match whole words, and the longest phrase wins.",
-                    "propertyNames": {
-                      "minLength": 1,
-                      "pattern": "\\S"
-                    },
-                    "additionalProperties": {
-                      "anyOf": [
-                        {
-                          "type": "string",
-                          "title": "Respelling",
-                          "description": "Ordinary words that sound right, such as `cube control` for `kubectl`.",
-                          "minLength": 1,
-                          "pattern": "\\S"
-                        },
-                        {
-                          "type": "object",
-                          "title": "Respelling (object)",
-                          "additionalProperties": false,
-                          "required": [
-                            "say"
-                          ],
-                          "properties": {
-                            "say": {
-                              "type": "string",
-                              "description": "Ordinary words that sound right.",
-                              "minLength": 1,
-                              "pattern": "\\S"
-                            }
-                          }
-                        },
-                        {
-                          "type": "object",
-                          "title": "Phonemes",
-                          "additionalProperties": false,
-                          "required": [
-                            "phonemes"
-                          ],
-                          "properties": {
-                            "phonemes": {
-                              "type": "string",
-                              "description": "Exact phonemes in Kokoro's symbols: IPA, with `A`, `I`, `O`, `W`, and `Y` for the vowels in day, my, go, now, and boy, and `ˈ` before the stressed syllable.",
-                              "minLength": 1,
-                              "pattern": "\\S"
-                            }
-                          }
-                        }
-                      ]
-                    }
-                  }
-                ]
-              }
-            },
-            "components": {
-              "schemas": {
-                "pronunciations": {
-                  "type": "object",
-                  "title": "Pronunciation entries",
-                  "description": "Keys are words or phrases as written. A key with a capital letter matches that case only; an all-lowercase key matches any case. Keys match whole words, and the longest phrase wins.",
-                  "propertyNames": {
-                    "minLength": 1,
-                    "pattern": "\\S"
+                  "speed": {
+                    "type": "number",
+                    "description": "Speaking speed. `1` is normal.",
+                    "minimum": 0.5,
+                    "maximum": 2,
+                    "default": 1
                   },
-                  "additionalProperties": {
+                  "quality": {
+                    "type": "string",
+                    "description": "The speech model. `full` is the 326 MB model; `int8` is a 114 MB model that sounds slightly rougher and, on a CPU, synthesizes about three times slower.",
+                    "enum": [
+                      "full",
+                      "int8"
+                    ],
+                    "default": "full"
+                  },
+                  "pronunciations": {
+                    "description": "How to speak words the voice would otherwise guess, such as product names. A path to a JSON file of entries, or the entries inline. Entries merge over a built-in list of tech terms; on `record`, they also merge over the config's entries. Pronunciations change only the audio, never the captions.",
                     "anyOf": [
                       {
                         "type": "string",
-                        "title": "Respelling",
-                        "description": "Ordinary words that sound right, such as `cube control` for `kubectl`.",
+                        "title": "Pronunciation file",
+                        "description": "Path to a JSON file of entries. In the config, a relative path resolves against the config file; on `record`, against the spec file.",
                         "minLength": 1,
-                        "pattern": "\\S"
+                        "pattern": "\\S",
+                        "transform": [
+                          "trim"
+                        ]
                       },
                       {
                         "type": "object",
-                        "title": "Respelling (object)",
-                        "additionalProperties": false,
-                        "required": [
-                          "say"
-                        ],
-                        "properties": {
-                          "say": {
-                            "type": "string",
-                            "description": "Ordinary words that sound right.",
-                            "minLength": 1,
-                            "pattern": "\\S"
-                          }
-                        }
-                      },
-                      {
-                        "type": "object",
-                        "title": "Phonemes",
-                        "additionalProperties": false,
-                        "required": [
-                          "phonemes"
-                        ],
-                        "properties": {
-                          "phonemes": {
-                            "type": "string",
-                            "description": "Exact phonemes in Kokoro's symbols: IPA, with `A`, `I`, `O`, `W`, and `Y` for the vowels in day, my, go, now, and boy, and `ˈ` before the stressed syllable.",
-                            "minLength": 1,
-                            "pattern": "\\S"
-                          }
+                        "title": "Pronunciation entries",
+                        "description": "Keys are words or phrases as written. A key with a capital letter matches that case only; an all-lowercase key matches any case. Keys match whole words, and the longest phrase wins.",
+                        "propertyNames": {
+                          "minLength": 1,
+                          "pattern": "\\S"
+                        },
+                        "additionalProperties": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "title": "Respelling",
+                              "description": "Ordinary words that sound right, such as `cube control` for `kubectl`.",
+                              "minLength": 1,
+                              "pattern": "\\S"
+                            },
+                            {
+                              "type": "object",
+                              "title": "Respelling (object)",
+                              "additionalProperties": false,
+                              "required": [
+                                "say"
+                              ],
+                              "properties": {
+                                "say": {
+                                  "type": "string",
+                                  "description": "Ordinary words that sound right.",
+                                  "minLength": 1,
+                                  "pattern": "\\S"
+                                }
+                              }
+                            },
+                            {
+                              "type": "object",
+                              "title": "Phonemes",
+                              "additionalProperties": false,
+                              "required": [
+                                "phonemes"
+                              ],
+                              "properties": {
+                                "phonemes": {
+                                  "type": "string",
+                                  "description": "Exact phonemes in Kokoro's symbols: IPA, with `A`, `I`, `O`, `W`, and `Y` for the vowels in day, my, go, now, and boy, and `ˈ` before the stressed syllable.",
+                                  "minLength": 1,
+                                  "pattern": "\\S"
+                                }
+                              }
+                            }
+                          ]
                         }
                       }
                     ]
                   }
-                }
-              }
-            },
-            "examples": [
-              {},
-              {
-                "voice": "am_michael",
-                "speed": 1.1
-              },
-              {
-                "quality": "int8"
-              },
-              {
-                "pronunciations": ".doc-detective/pronunciations.json"
-              },
-              {
-                "pronunciations": {
-                  "kubectl": "cube control",
-                  "SQL": {
-                    "say": "sequel"
-                  },
-                  "Grafana": {
-                    "phonemes": "ɡɹəfˈɑnə"
+                },
+                "components": {
+                  "schemas": {
+                    "name": {
+                      "type": "string",
+                      "title": "Voice name",
+                      "description": "Which voice speaks: `heart` (the default) or `michael`. Both are American English.",
+                      "enum": [
+                        "heart",
+                        "michael"
+                      ],
+                      "default": "heart"
+                    },
+                    "pronunciations": {
+                      "type": "object",
+                      "title": "Pronunciation entries",
+                      "description": "Keys are words or phrases as written. A key with a capital letter matches that case only; an all-lowercase key matches any case. Keys match whole words, and the longest phrase wins.",
+                      "propertyNames": {
+                        "minLength": 1,
+                        "pattern": "\\S"
+                      },
+                      "additionalProperties": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "title": "Respelling",
+                            "description": "Ordinary words that sound right, such as `cube control` for `kubectl`.",
+                            "minLength": 1,
+                            "pattern": "\\S"
+                          },
+                          {
+                            "type": "object",
+                            "title": "Respelling (object)",
+                            "additionalProperties": false,
+                            "required": [
+                              "say"
+                            ],
+                            "properties": {
+                              "say": {
+                                "type": "string",
+                                "description": "Ordinary words that sound right.",
+                                "minLength": 1,
+                                "pattern": "\\S"
+                              }
+                            }
+                          },
+                          {
+                            "type": "object",
+                            "title": "Phonemes",
+                            "additionalProperties": false,
+                            "required": [
+                              "phonemes"
+                            ],
+                            "properties": {
+                              "phonemes": {
+                                "type": "string",
+                                "description": "Exact phonemes in Kokoro's symbols: IPA, with `A`, `I`, `O`, `W`, and `Y` for the vowels in day, my, go, now, and boy, and `ˈ` before the stressed syllable.",
+                                "minLength": 1,
+                                "pattern": "\\S"
+                              }
+                            }
+                          }
+                        ]
+                      }
+                    }
                   }
-                }
+                },
+                "examples": [
+                  {},
+                  {
+                    "name": "michael",
+                    "speed": 1.1
+                  },
+                  {
+                    "quality": "int8"
+                  },
+                  {
+                    "pronunciations": ".doc-detective/pronunciations.json"
+                  },
+                  {
+                    "pronunciations": {
+                      "kubectl": "cube control",
+                      "SQL": {
+                        "say": "sequel"
+                      },
+                      "Grafana": {
+                        "phonemes": "ɡɹəfˈɑnə"
+                      }
+                    }
+                  }
+                ]
               }
             ]
           },
@@ -96014,11 +96120,21 @@
                                                 },
                                                 "voice": {
                                                   "title": "Voiceover",
-                                                  "description": "Speak each step's line, and hold the video until the line ends, so the recording moves at speaking pace. Implies `captions`. `true` uses the config's top-level `voice` settings, or the defaults. An object overrides the config's settings field by field. On `.gif` recordings, and in contexts whose `locale` isn't English, the step WARNs and writes captions only.",
+                                                  "description": "Speak each step's line, and hold the video until the line ends, so the recording moves at speaking pace. Implies `captions`. `true` uses the config's top-level `voice` settings, or the defaults. A voice name, such as `\"michael\"`, picks the voice. An object overrides the config's settings field by field. On `.gif` recordings, and in contexts whose `locale` isn't English, the step WARNs and writes captions only.",
                                                   "anyOf": [
                                                     {
                                                       "type": "boolean",
                                                       "title": "Voiceover (boolean)"
+                                                    },
+                                                    {
+                                                      "type": "string",
+                                                      "title": "Voice name",
+                                                      "description": "Which voice speaks: `heart` (the default) or `michael`. Both are American English.",
+                                                      "enum": [
+                                                        "heart",
+                                                        "michael"
+                                                      ],
+                                                      "default": "heart"
                                                     },
                                                     {
                                                       "$schema": "http://json-schema.org/draft-07/schema#",
@@ -96027,11 +96143,15 @@
                                                       "type": "object",
                                                       "additionalProperties": false,
                                                       "properties": {
-                                                        "voice": {
+                                                        "name": {
                                                           "type": "string",
-                                                          "description": "The Kokoro English voice. `af_*` and `am_*` are US female and male voices; `bf_*` and `bm_*` are UK female and male voices.",
-                                                          "pattern": "^[ab][fm]_[a-z]+$",
-                                                          "default": "af_heart"
+                                                          "title": "Voice name",
+                                                          "description": "Which voice speaks: `heart` (the default) or `michael`. Both are American English.",
+                                                          "enum": [
+                                                            "heart",
+                                                            "michael"
+                                                          ],
+                                                          "default": "heart"
                                                         },
                                                         "speed": {
                                                           "type": "number",
@@ -96119,6 +96239,16 @@
                                                       },
                                                       "components": {
                                                         "schemas": {
+                                                          "name": {
+                                                            "type": "string",
+                                                            "title": "Voice name",
+                                                            "description": "Which voice speaks: `heart` (the default) or `michael`. Both are American English.",
+                                                            "enum": [
+                                                              "heart",
+                                                              "michael"
+                                                            ],
+                                                            "default": "heart"
+                                                          },
                                                           "pronunciations": {
                                                             "type": "object",
                                                             "title": "Pronunciation entries",
@@ -96176,7 +96306,7 @@
                                                       "examples": [
                                                         {},
                                                         {
-                                                          "voice": "am_michael",
+                                                          "name": "michael",
                                                           "speed": 1.1
                                                         },
                                                         {
@@ -96640,11 +96770,21 @@
                                                   },
                                                   "voice": {
                                                     "title": "Voiceover",
-                                                    "description": "Speak each step's line, and hold the video until the line ends, so the recording moves at speaking pace. Implies `captions`. `true` uses the config's top-level `voice` settings, or the defaults. An object overrides the config's settings field by field. On `.gif` recordings, and in contexts whose `locale` isn't English, the step WARNs and writes captions only.",
+                                                    "description": "Speak each step's line, and hold the video until the line ends, so the recording moves at speaking pace. Implies `captions`. `true` uses the config's top-level `voice` settings, or the defaults. A voice name, such as `\"michael\"`, picks the voice. An object overrides the config's settings field by field. On `.gif` recordings, and in contexts whose `locale` isn't English, the step WARNs and writes captions only.",
                                                     "anyOf": [
                                                       {
                                                         "type": "boolean",
                                                         "title": "Voiceover (boolean)"
+                                                      },
+                                                      {
+                                                        "type": "string",
+                                                        "title": "Voice name",
+                                                        "description": "Which voice speaks: `heart` (the default) or `michael`. Both are American English.",
+                                                        "enum": [
+                                                          "heart",
+                                                          "michael"
+                                                        ],
+                                                        "default": "heart"
                                                       },
                                                       {
                                                         "$schema": "http://json-schema.org/draft-07/schema#",
@@ -96653,11 +96793,15 @@
                                                         "type": "object",
                                                         "additionalProperties": false,
                                                         "properties": {
-                                                          "voice": {
+                                                          "name": {
                                                             "type": "string",
-                                                            "description": "The Kokoro English voice. `af_*` and `am_*` are US female and male voices; `bf_*` and `bm_*` are UK female and male voices.",
-                                                            "pattern": "^[ab][fm]_[a-z]+$",
-                                                            "default": "af_heart"
+                                                            "title": "Voice name",
+                                                            "description": "Which voice speaks: `heart` (the default) or `michael`. Both are American English.",
+                                                            "enum": [
+                                                              "heart",
+                                                              "michael"
+                                                            ],
+                                                            "default": "heart"
                                                           },
                                                           "speed": {
                                                             "type": "number",
@@ -96745,6 +96889,16 @@
                                                         },
                                                         "components": {
                                                           "schemas": {
+                                                            "name": {
+                                                              "type": "string",
+                                                              "title": "Voice name",
+                                                              "description": "Which voice speaks: `heart` (the default) or `michael`. Both are American English.",
+                                                              "enum": [
+                                                                "heart",
+                                                                "michael"
+                                                              ],
+                                                              "default": "heart"
+                                                            },
                                                             "pronunciations": {
                                                               "type": "object",
                                                               "title": "Pronunciation entries",
@@ -96802,7 +96956,7 @@
                                                         "examples": [
                                                           {},
                                                           {
-                                                            "voice": "am_michael",
+                                                            "name": "michael",
                                                             "speed": 1.1
                                                           },
                                                           {
@@ -96928,7 +97082,7 @@
                                             {
                                               "path": "create-project.mp4",
                                               "voice": {
-                                                "voice": "am_michael",
+                                                "name": "michael",
                                                 "pronunciations": {
                                                   "kubectl": "cube control"
                                                 }
@@ -168377,11 +168531,21 @@
                                                       },
                                                       "voice": {
                                                         "title": "Voiceover",
-                                                        "description": "Speak each step's line, and hold the video until the line ends, so the recording moves at speaking pace. Implies `captions`. `true` uses the config's top-level `voice` settings, or the defaults. An object overrides the config's settings field by field. On `.gif` recordings, and in contexts whose `locale` isn't English, the step WARNs and writes captions only.",
+                                                        "description": "Speak each step's line, and hold the video until the line ends, so the recording moves at speaking pace. Implies `captions`. `true` uses the config's top-level `voice` settings, or the defaults. A voice name, such as `\"michael\"`, picks the voice. An object overrides the config's settings field by field. On `.gif` recordings, and in contexts whose `locale` isn't English, the step WARNs and writes captions only.",
                                                         "anyOf": [
                                                           {
                                                             "type": "boolean",
                                                             "title": "Voiceover (boolean)"
+                                                          },
+                                                          {
+                                                            "type": "string",
+                                                            "title": "Voice name",
+                                                            "description": "Which voice speaks: `heart` (the default) or `michael`. Both are American English.",
+                                                            "enum": [
+                                                              "heart",
+                                                              "michael"
+                                                            ],
+                                                            "default": "heart"
                                                           },
                                                           {
                                                             "$schema": "http://json-schema.org/draft-07/schema#",
@@ -168390,11 +168554,15 @@
                                                             "type": "object",
                                                             "additionalProperties": false,
                                                             "properties": {
-                                                              "voice": {
+                                                              "name": {
                                                                 "type": "string",
-                                                                "description": "The Kokoro English voice. `af_*` and `am_*` are US female and male voices; `bf_*` and `bm_*` are UK female and male voices.",
-                                                                "pattern": "^[ab][fm]_[a-z]+$",
-                                                                "default": "af_heart"
+                                                                "title": "Voice name",
+                                                                "description": "Which voice speaks: `heart` (the default) or `michael`. Both are American English.",
+                                                                "enum": [
+                                                                  "heart",
+                                                                  "michael"
+                                                                ],
+                                                                "default": "heart"
                                                               },
                                                               "speed": {
                                                                 "type": "number",
@@ -168482,6 +168650,16 @@
                                                             },
                                                             "components": {
                                                               "schemas": {
+                                                                "name": {
+                                                                  "type": "string",
+                                                                  "title": "Voice name",
+                                                                  "description": "Which voice speaks: `heart` (the default) or `michael`. Both are American English.",
+                                                                  "enum": [
+                                                                    "heart",
+                                                                    "michael"
+                                                                  ],
+                                                                  "default": "heart"
+                                                                },
                                                                 "pronunciations": {
                                                                   "type": "object",
                                                                   "title": "Pronunciation entries",
@@ -168539,7 +168717,7 @@
                                                             "examples": [
                                                               {},
                                                               {
-                                                                "voice": "am_michael",
+                                                                "name": "michael",
                                                                 "speed": 1.1
                                                               },
                                                               {
@@ -169003,11 +169181,21 @@
                                                         },
                                                         "voice": {
                                                           "title": "Voiceover",
-                                                          "description": "Speak each step's line, and hold the video until the line ends, so the recording moves at speaking pace. Implies `captions`. `true` uses the config's top-level `voice` settings, or the defaults. An object overrides the config's settings field by field. On `.gif` recordings, and in contexts whose `locale` isn't English, the step WARNs and writes captions only.",
+                                                          "description": "Speak each step's line, and hold the video until the line ends, so the recording moves at speaking pace. Implies `captions`. `true` uses the config's top-level `voice` settings, or the defaults. A voice name, such as `\"michael\"`, picks the voice. An object overrides the config's settings field by field. On `.gif` recordings, and in contexts whose `locale` isn't English, the step WARNs and writes captions only.",
                                                           "anyOf": [
                                                             {
                                                               "type": "boolean",
                                                               "title": "Voiceover (boolean)"
+                                                            },
+                                                            {
+                                                              "type": "string",
+                                                              "title": "Voice name",
+                                                              "description": "Which voice speaks: `heart` (the default) or `michael`. Both are American English.",
+                                                              "enum": [
+                                                                "heart",
+                                                                "michael"
+                                                              ],
+                                                              "default": "heart"
                                                             },
                                                             {
                                                               "$schema": "http://json-schema.org/draft-07/schema#",
@@ -169016,11 +169204,15 @@
                                                               "type": "object",
                                                               "additionalProperties": false,
                                                               "properties": {
-                                                                "voice": {
+                                                                "name": {
                                                                   "type": "string",
-                                                                  "description": "The Kokoro English voice. `af_*` and `am_*` are US female and male voices; `bf_*` and `bm_*` are UK female and male voices.",
-                                                                  "pattern": "^[ab][fm]_[a-z]+$",
-                                                                  "default": "af_heart"
+                                                                  "title": "Voice name",
+                                                                  "description": "Which voice speaks: `heart` (the default) or `michael`. Both are American English.",
+                                                                  "enum": [
+                                                                    "heart",
+                                                                    "michael"
+                                                                  ],
+                                                                  "default": "heart"
                                                                 },
                                                                 "speed": {
                                                                   "type": "number",
@@ -169108,6 +169300,16 @@
                                                               },
                                                               "components": {
                                                                 "schemas": {
+                                                                  "name": {
+                                                                    "type": "string",
+                                                                    "title": "Voice name",
+                                                                    "description": "Which voice speaks: `heart` (the default) or `michael`. Both are American English.",
+                                                                    "enum": [
+                                                                      "heart",
+                                                                      "michael"
+                                                                    ],
+                                                                    "default": "heart"
+                                                                  },
                                                                   "pronunciations": {
                                                                     "type": "object",
                                                                     "title": "Pronunciation entries",
@@ -169165,7 +169367,7 @@
                                                               "examples": [
                                                                 {},
                                                                 {
-                                                                  "voice": "am_michael",
+                                                                  "name": "michael",
                                                                   "speed": 1.1
                                                                 },
                                                                 {
@@ -169291,7 +169493,7 @@
                                                   {
                                                     "path": "create-project.mp4",
                                                     "voice": {
-                                                      "voice": "am_michael",
+                                                      "name": "michael",
                                                       "pronunciations": {
                                                         "kubectl": "cube control"
                                                       }
@@ -246361,11 +246563,21 @@
                                                 },
                                                 "voice": {
                                                   "title": "Voiceover",
-                                                  "description": "Speak each step's line, and hold the video until the line ends, so the recording moves at speaking pace. Implies `captions`. `true` uses the config's top-level `voice` settings, or the defaults. An object overrides the config's settings field by field. On `.gif` recordings, and in contexts whose `locale` isn't English, the step WARNs and writes captions only.",
+                                                  "description": "Speak each step's line, and hold the video until the line ends, so the recording moves at speaking pace. Implies `captions`. `true` uses the config's top-level `voice` settings, or the defaults. A voice name, such as `\"michael\"`, picks the voice. An object overrides the config's settings field by field. On `.gif` recordings, and in contexts whose `locale` isn't English, the step WARNs and writes captions only.",
                                                   "anyOf": [
                                                     {
                                                       "type": "boolean",
                                                       "title": "Voiceover (boolean)"
+                                                    },
+                                                    {
+                                                      "type": "string",
+                                                      "title": "Voice name",
+                                                      "description": "Which voice speaks: `heart` (the default) or `michael`. Both are American English.",
+                                                      "enum": [
+                                                        "heart",
+                                                        "michael"
+                                                      ],
+                                                      "default": "heart"
                                                     },
                                                     {
                                                       "$schema": "http://json-schema.org/draft-07/schema#",
@@ -246374,11 +246586,15 @@
                                                       "type": "object",
                                                       "additionalProperties": false,
                                                       "properties": {
-                                                        "voice": {
+                                                        "name": {
                                                           "type": "string",
-                                                          "description": "The Kokoro English voice. `af_*` and `am_*` are US female and male voices; `bf_*` and `bm_*` are UK female and male voices.",
-                                                          "pattern": "^[ab][fm]_[a-z]+$",
-                                                          "default": "af_heart"
+                                                          "title": "Voice name",
+                                                          "description": "Which voice speaks: `heart` (the default) or `michael`. Both are American English.",
+                                                          "enum": [
+                                                            "heart",
+                                                            "michael"
+                                                          ],
+                                                          "default": "heart"
                                                         },
                                                         "speed": {
                                                           "type": "number",
@@ -246466,6 +246682,16 @@
                                                       },
                                                       "components": {
                                                         "schemas": {
+                                                          "name": {
+                                                            "type": "string",
+                                                            "title": "Voice name",
+                                                            "description": "Which voice speaks: `heart` (the default) or `michael`. Both are American English.",
+                                                            "enum": [
+                                                              "heart",
+                                                              "michael"
+                                                            ],
+                                                            "default": "heart"
+                                                          },
                                                           "pronunciations": {
                                                             "type": "object",
                                                             "title": "Pronunciation entries",
@@ -246523,7 +246749,7 @@
                                                       "examples": [
                                                         {},
                                                         {
-                                                          "voice": "am_michael",
+                                                          "name": "michael",
                                                           "speed": 1.1
                                                         },
                                                         {
@@ -246987,11 +247213,21 @@
                                                   },
                                                   "voice": {
                                                     "title": "Voiceover",
-                                                    "description": "Speak each step's line, and hold the video until the line ends, so the recording moves at speaking pace. Implies `captions`. `true` uses the config's top-level `voice` settings, or the defaults. An object overrides the config's settings field by field. On `.gif` recordings, and in contexts whose `locale` isn't English, the step WARNs and writes captions only.",
+                                                    "description": "Speak each step's line, and hold the video until the line ends, so the recording moves at speaking pace. Implies `captions`. `true` uses the config's top-level `voice` settings, or the defaults. A voice name, such as `\"michael\"`, picks the voice. An object overrides the config's settings field by field. On `.gif` recordings, and in contexts whose `locale` isn't English, the step WARNs and writes captions only.",
                                                     "anyOf": [
                                                       {
                                                         "type": "boolean",
                                                         "title": "Voiceover (boolean)"
+                                                      },
+                                                      {
+                                                        "type": "string",
+                                                        "title": "Voice name",
+                                                        "description": "Which voice speaks: `heart` (the default) or `michael`. Both are American English.",
+                                                        "enum": [
+                                                          "heart",
+                                                          "michael"
+                                                        ],
+                                                        "default": "heart"
                                                       },
                                                       {
                                                         "$schema": "http://json-schema.org/draft-07/schema#",
@@ -247000,11 +247236,15 @@
                                                         "type": "object",
                                                         "additionalProperties": false,
                                                         "properties": {
-                                                          "voice": {
+                                                          "name": {
                                                             "type": "string",
-                                                            "description": "The Kokoro English voice. `af_*` and `am_*` are US female and male voices; `bf_*` and `bm_*` are UK female and male voices.",
-                                                            "pattern": "^[ab][fm]_[a-z]+$",
-                                                            "default": "af_heart"
+                                                            "title": "Voice name",
+                                                            "description": "Which voice speaks: `heart` (the default) or `michael`. Both are American English.",
+                                                            "enum": [
+                                                              "heart",
+                                                              "michael"
+                                                            ],
+                                                            "default": "heart"
                                                           },
                                                           "speed": {
                                                             "type": "number",
@@ -247092,6 +247332,16 @@
                                                         },
                                                         "components": {
                                                           "schemas": {
+                                                            "name": {
+                                                              "type": "string",
+                                                              "title": "Voice name",
+                                                              "description": "Which voice speaks: `heart` (the default) or `michael`. Both are American English.",
+                                                              "enum": [
+                                                                "heart",
+                                                                "michael"
+                                                              ],
+                                                              "default": "heart"
+                                                            },
                                                             "pronunciations": {
                                                               "type": "object",
                                                               "title": "Pronunciation entries",
@@ -247149,7 +247399,7 @@
                                                         "examples": [
                                                           {},
                                                           {
-                                                            "voice": "am_michael",
+                                                            "name": "michael",
                                                             "speed": 1.1
                                                           },
                                                           {
@@ -247275,7 +247525,7 @@
                                             {
                                               "path": "create-project.mp4",
                                               "voice": {
-                                                "voice": "am_michael",
+                                                "name": "michael",
                                                 "pronunciations": {
                                                   "kubectl": "cube control"
                                                 }
@@ -318724,11 +318974,21 @@
                                                       },
                                                       "voice": {
                                                         "title": "Voiceover",
-                                                        "description": "Speak each step's line, and hold the video until the line ends, so the recording moves at speaking pace. Implies `captions`. `true` uses the config's top-level `voice` settings, or the defaults. An object overrides the config's settings field by field. On `.gif` recordings, and in contexts whose `locale` isn't English, the step WARNs and writes captions only.",
+                                                        "description": "Speak each step's line, and hold the video until the line ends, so the recording moves at speaking pace. Implies `captions`. `true` uses the config's top-level `voice` settings, or the defaults. A voice name, such as `\"michael\"`, picks the voice. An object overrides the config's settings field by field. On `.gif` recordings, and in contexts whose `locale` isn't English, the step WARNs and writes captions only.",
                                                         "anyOf": [
                                                           {
                                                             "type": "boolean",
                                                             "title": "Voiceover (boolean)"
+                                                          },
+                                                          {
+                                                            "type": "string",
+                                                            "title": "Voice name",
+                                                            "description": "Which voice speaks: `heart` (the default) or `michael`. Both are American English.",
+                                                            "enum": [
+                                                              "heart",
+                                                              "michael"
+                                                            ],
+                                                            "default": "heart"
                                                           },
                                                           {
                                                             "$schema": "http://json-schema.org/draft-07/schema#",
@@ -318737,11 +318997,15 @@
                                                             "type": "object",
                                                             "additionalProperties": false,
                                                             "properties": {
-                                                              "voice": {
+                                                              "name": {
                                                                 "type": "string",
-                                                                "description": "The Kokoro English voice. `af_*` and `am_*` are US female and male voices; `bf_*` and `bm_*` are UK female and male voices.",
-                                                                "pattern": "^[ab][fm]_[a-z]+$",
-                                                                "default": "af_heart"
+                                                                "title": "Voice name",
+                                                                "description": "Which voice speaks: `heart` (the default) or `michael`. Both are American English.",
+                                                                "enum": [
+                                                                  "heart",
+                                                                  "michael"
+                                                                ],
+                                                                "default": "heart"
                                                               },
                                                               "speed": {
                                                                 "type": "number",
@@ -318829,6 +319093,16 @@
                                                             },
                                                             "components": {
                                                               "schemas": {
+                                                                "name": {
+                                                                  "type": "string",
+                                                                  "title": "Voice name",
+                                                                  "description": "Which voice speaks: `heart` (the default) or `michael`. Both are American English.",
+                                                                  "enum": [
+                                                                    "heart",
+                                                                    "michael"
+                                                                  ],
+                                                                  "default": "heart"
+                                                                },
                                                                 "pronunciations": {
                                                                   "type": "object",
                                                                   "title": "Pronunciation entries",
@@ -318886,7 +319160,7 @@
                                                             "examples": [
                                                               {},
                                                               {
-                                                                "voice": "am_michael",
+                                                                "name": "michael",
                                                                 "speed": 1.1
                                                               },
                                                               {
@@ -319350,11 +319624,21 @@
                                                         },
                                                         "voice": {
                                                           "title": "Voiceover",
-                                                          "description": "Speak each step's line, and hold the video until the line ends, so the recording moves at speaking pace. Implies `captions`. `true` uses the config's top-level `voice` settings, or the defaults. An object overrides the config's settings field by field. On `.gif` recordings, and in contexts whose `locale` isn't English, the step WARNs and writes captions only.",
+                                                          "description": "Speak each step's line, and hold the video until the line ends, so the recording moves at speaking pace. Implies `captions`. `true` uses the config's top-level `voice` settings, or the defaults. A voice name, such as `\"michael\"`, picks the voice. An object overrides the config's settings field by field. On `.gif` recordings, and in contexts whose `locale` isn't English, the step WARNs and writes captions only.",
                                                           "anyOf": [
                                                             {
                                                               "type": "boolean",
                                                               "title": "Voiceover (boolean)"
+                                                            },
+                                                            {
+                                                              "type": "string",
+                                                              "title": "Voice name",
+                                                              "description": "Which voice speaks: `heart` (the default) or `michael`. Both are American English.",
+                                                              "enum": [
+                                                                "heart",
+                                                                "michael"
+                                                              ],
+                                                              "default": "heart"
                                                             },
                                                             {
                                                               "$schema": "http://json-schema.org/draft-07/schema#",
@@ -319363,11 +319647,15 @@
                                                               "type": "object",
                                                               "additionalProperties": false,
                                                               "properties": {
-                                                                "voice": {
+                                                                "name": {
                                                                   "type": "string",
-                                                                  "description": "The Kokoro English voice. `af_*` and `am_*` are US female and male voices; `bf_*` and `bm_*` are UK female and male voices.",
-                                                                  "pattern": "^[ab][fm]_[a-z]+$",
-                                                                  "default": "af_heart"
+                                                                  "title": "Voice name",
+                                                                  "description": "Which voice speaks: `heart` (the default) or `michael`. Both are American English.",
+                                                                  "enum": [
+                                                                    "heart",
+                                                                    "michael"
+                                                                  ],
+                                                                  "default": "heart"
                                                                 },
                                                                 "speed": {
                                                                   "type": "number",
@@ -319455,6 +319743,16 @@
                                                               },
                                                               "components": {
                                                                 "schemas": {
+                                                                  "name": {
+                                                                    "type": "string",
+                                                                    "title": "Voice name",
+                                                                    "description": "Which voice speaks: `heart` (the default) or `michael`. Both are American English.",
+                                                                    "enum": [
+                                                                      "heart",
+                                                                      "michael"
+                                                                    ],
+                                                                    "default": "heart"
+                                                                  },
                                                                   "pronunciations": {
                                                                     "type": "object",
                                                                     "title": "Pronunciation entries",
@@ -319512,7 +319810,7 @@
                                                               "examples": [
                                                                 {},
                                                                 {
-                                                                  "voice": "am_michael",
+                                                                  "name": "michael",
                                                                   "speed": 1.1
                                                                 },
                                                                 {
@@ -319638,7 +319936,7 @@
                                                   {
                                                     "path": "create-project.mp4",
                                                     "voice": {
-                                                      "voice": "am_michael",
+                                                      "name": "michael",
                                                       "pronunciations": {
                                                         "kubectl": "cube control"
                                                       }
@@ -411724,11 +412022,21 @@
                                       },
                                       "voice": {
                                         "title": "Voiceover",
-                                        "description": "Speak each step's line, and hold the video until the line ends, so the recording moves at speaking pace. Implies `captions`. `true` uses the config's top-level `voice` settings, or the defaults. An object overrides the config's settings field by field. On `.gif` recordings, and in contexts whose `locale` isn't English, the step WARNs and writes captions only.",
+                                        "description": "Speak each step's line, and hold the video until the line ends, so the recording moves at speaking pace. Implies `captions`. `true` uses the config's top-level `voice` settings, or the defaults. A voice name, such as `\"michael\"`, picks the voice. An object overrides the config's settings field by field. On `.gif` recordings, and in contexts whose `locale` isn't English, the step WARNs and writes captions only.",
                                         "anyOf": [
                                           {
                                             "type": "boolean",
                                             "title": "Voiceover (boolean)"
+                                          },
+                                          {
+                                            "type": "string",
+                                            "title": "Voice name",
+                                            "description": "Which voice speaks: `heart` (the default) or `michael`. Both are American English.",
+                                            "enum": [
+                                              "heart",
+                                              "michael"
+                                            ],
+                                            "default": "heart"
                                           },
                                           {
                                             "$schema": "http://json-schema.org/draft-07/schema#",
@@ -411737,11 +412045,15 @@
                                             "type": "object",
                                             "additionalProperties": false,
                                             "properties": {
-                                              "voice": {
+                                              "name": {
                                                 "type": "string",
-                                                "description": "The Kokoro English voice. `af_*` and `am_*` are US female and male voices; `bf_*` and `bm_*` are UK female and male voices.",
-                                                "pattern": "^[ab][fm]_[a-z]+$",
-                                                "default": "af_heart"
+                                                "title": "Voice name",
+                                                "description": "Which voice speaks: `heart` (the default) or `michael`. Both are American English.",
+                                                "enum": [
+                                                  "heart",
+                                                  "michael"
+                                                ],
+                                                "default": "heart"
                                               },
                                               "speed": {
                                                 "type": "number",
@@ -411829,6 +412141,16 @@
                                             },
                                             "components": {
                                               "schemas": {
+                                                "name": {
+                                                  "type": "string",
+                                                  "title": "Voice name",
+                                                  "description": "Which voice speaks: `heart` (the default) or `michael`. Both are American English.",
+                                                  "enum": [
+                                                    "heart",
+                                                    "michael"
+                                                  ],
+                                                  "default": "heart"
+                                                },
                                                 "pronunciations": {
                                                   "type": "object",
                                                   "title": "Pronunciation entries",
@@ -411886,7 +412208,7 @@
                                             "examples": [
                                               {},
                                               {
-                                                "voice": "am_michael",
+                                                "name": "michael",
                                                 "speed": 1.1
                                               },
                                               {
@@ -412350,11 +412672,21 @@
                                         },
                                         "voice": {
                                           "title": "Voiceover",
-                                          "description": "Speak each step's line, and hold the video until the line ends, so the recording moves at speaking pace. Implies `captions`. `true` uses the config's top-level `voice` settings, or the defaults. An object overrides the config's settings field by field. On `.gif` recordings, and in contexts whose `locale` isn't English, the step WARNs and writes captions only.",
+                                          "description": "Speak each step's line, and hold the video until the line ends, so the recording moves at speaking pace. Implies `captions`. `true` uses the config's top-level `voice` settings, or the defaults. A voice name, such as `\"michael\"`, picks the voice. An object overrides the config's settings field by field. On `.gif` recordings, and in contexts whose `locale` isn't English, the step WARNs and writes captions only.",
                                           "anyOf": [
                                             {
                                               "type": "boolean",
                                               "title": "Voiceover (boolean)"
+                                            },
+                                            {
+                                              "type": "string",
+                                              "title": "Voice name",
+                                              "description": "Which voice speaks: `heart` (the default) or `michael`. Both are American English.",
+                                              "enum": [
+                                                "heart",
+                                                "michael"
+                                              ],
+                                              "default": "heart"
                                             },
                                             {
                                               "$schema": "http://json-schema.org/draft-07/schema#",
@@ -412363,11 +412695,15 @@
                                               "type": "object",
                                               "additionalProperties": false,
                                               "properties": {
-                                                "voice": {
+                                                "name": {
                                                   "type": "string",
-                                                  "description": "The Kokoro English voice. `af_*` and `am_*` are US female and male voices; `bf_*` and `bm_*` are UK female and male voices.",
-                                                  "pattern": "^[ab][fm]_[a-z]+$",
-                                                  "default": "af_heart"
+                                                  "title": "Voice name",
+                                                  "description": "Which voice speaks: `heart` (the default) or `michael`. Both are American English.",
+                                                  "enum": [
+                                                    "heart",
+                                                    "michael"
+                                                  ],
+                                                  "default": "heart"
                                                 },
                                                 "speed": {
                                                   "type": "number",
@@ -412455,6 +412791,16 @@
                                               },
                                               "components": {
                                                 "schemas": {
+                                                  "name": {
+                                                    "type": "string",
+                                                    "title": "Voice name",
+                                                    "description": "Which voice speaks: `heart` (the default) or `michael`. Both are American English.",
+                                                    "enum": [
+                                                      "heart",
+                                                      "michael"
+                                                    ],
+                                                    "default": "heart"
+                                                  },
                                                   "pronunciations": {
                                                     "type": "object",
                                                     "title": "Pronunciation entries",
@@ -412512,7 +412858,7 @@
                                               "examples": [
                                                 {},
                                                 {
-                                                  "voice": "am_michael",
+                                                  "name": "michael",
                                                   "speed": 1.1
                                                 },
                                                 {
@@ -412638,7 +412984,7 @@
                                   {
                                     "path": "create-project.mp4",
                                     "voice": {
-                                      "voice": "am_michael",
+                                      "name": "michael",
                                       "pronunciations": {
                                         "kubectl": "cube control"
                                       }
@@ -484087,11 +484433,21 @@
                                             },
                                             "voice": {
                                               "title": "Voiceover",
-                                              "description": "Speak each step's line, and hold the video until the line ends, so the recording moves at speaking pace. Implies `captions`. `true` uses the config's top-level `voice` settings, or the defaults. An object overrides the config's settings field by field. On `.gif` recordings, and in contexts whose `locale` isn't English, the step WARNs and writes captions only.",
+                                              "description": "Speak each step's line, and hold the video until the line ends, so the recording moves at speaking pace. Implies `captions`. `true` uses the config's top-level `voice` settings, or the defaults. A voice name, such as `\"michael\"`, picks the voice. An object overrides the config's settings field by field. On `.gif` recordings, and in contexts whose `locale` isn't English, the step WARNs and writes captions only.",
                                               "anyOf": [
                                                 {
                                                   "type": "boolean",
                                                   "title": "Voiceover (boolean)"
+                                                },
+                                                {
+                                                  "type": "string",
+                                                  "title": "Voice name",
+                                                  "description": "Which voice speaks: `heart` (the default) or `michael`. Both are American English.",
+                                                  "enum": [
+                                                    "heart",
+                                                    "michael"
+                                                  ],
+                                                  "default": "heart"
                                                 },
                                                 {
                                                   "$schema": "http://json-schema.org/draft-07/schema#",
@@ -484100,11 +484456,15 @@
                                                   "type": "object",
                                                   "additionalProperties": false,
                                                   "properties": {
-                                                    "voice": {
+                                                    "name": {
                                                       "type": "string",
-                                                      "description": "The Kokoro English voice. `af_*` and `am_*` are US female and male voices; `bf_*` and `bm_*` are UK female and male voices.",
-                                                      "pattern": "^[ab][fm]_[a-z]+$",
-                                                      "default": "af_heart"
+                                                      "title": "Voice name",
+                                                      "description": "Which voice speaks: `heart` (the default) or `michael`. Both are American English.",
+                                                      "enum": [
+                                                        "heart",
+                                                        "michael"
+                                                      ],
+                                                      "default": "heart"
                                                     },
                                                     "speed": {
                                                       "type": "number",
@@ -484192,6 +484552,16 @@
                                                   },
                                                   "components": {
                                                     "schemas": {
+                                                      "name": {
+                                                        "type": "string",
+                                                        "title": "Voice name",
+                                                        "description": "Which voice speaks: `heart` (the default) or `michael`. Both are American English.",
+                                                        "enum": [
+                                                          "heart",
+                                                          "michael"
+                                                        ],
+                                                        "default": "heart"
+                                                      },
                                                       "pronunciations": {
                                                         "type": "object",
                                                         "title": "Pronunciation entries",
@@ -484249,7 +484619,7 @@
                                                   "examples": [
                                                     {},
                                                     {
-                                                      "voice": "am_michael",
+                                                      "name": "michael",
                                                       "speed": 1.1
                                                     },
                                                     {
@@ -484713,11 +485083,21 @@
                                               },
                                               "voice": {
                                                 "title": "Voiceover",
-                                                "description": "Speak each step's line, and hold the video until the line ends, so the recording moves at speaking pace. Implies `captions`. `true` uses the config's top-level `voice` settings, or the defaults. An object overrides the config's settings field by field. On `.gif` recordings, and in contexts whose `locale` isn't English, the step WARNs and writes captions only.",
+                                                "description": "Speak each step's line, and hold the video until the line ends, so the recording moves at speaking pace. Implies `captions`. `true` uses the config's top-level `voice` settings, or the defaults. A voice name, such as `\"michael\"`, picks the voice. An object overrides the config's settings field by field. On `.gif` recordings, and in contexts whose `locale` isn't English, the step WARNs and writes captions only.",
                                                 "anyOf": [
                                                   {
                                                     "type": "boolean",
                                                     "title": "Voiceover (boolean)"
+                                                  },
+                                                  {
+                                                    "type": "string",
+                                                    "title": "Voice name",
+                                                    "description": "Which voice speaks: `heart` (the default) or `michael`. Both are American English.",
+                                                    "enum": [
+                                                      "heart",
+                                                      "michael"
+                                                    ],
+                                                    "default": "heart"
                                                   },
                                                   {
                                                     "$schema": "http://json-schema.org/draft-07/schema#",
@@ -484726,11 +485106,15 @@
                                                     "type": "object",
                                                     "additionalProperties": false,
                                                     "properties": {
-                                                      "voice": {
+                                                      "name": {
                                                         "type": "string",
-                                                        "description": "The Kokoro English voice. `af_*` and `am_*` are US female and male voices; `bf_*` and `bm_*` are UK female and male voices.",
-                                                        "pattern": "^[ab][fm]_[a-z]+$",
-                                                        "default": "af_heart"
+                                                        "title": "Voice name",
+                                                        "description": "Which voice speaks: `heart` (the default) or `michael`. Both are American English.",
+                                                        "enum": [
+                                                          "heart",
+                                                          "michael"
+                                                        ],
+                                                        "default": "heart"
                                                       },
                                                       "speed": {
                                                         "type": "number",
@@ -484818,6 +485202,16 @@
                                                     },
                                                     "components": {
                                                       "schemas": {
+                                                        "name": {
+                                                          "type": "string",
+                                                          "title": "Voice name",
+                                                          "description": "Which voice speaks: `heart` (the default) or `michael`. Both are American English.",
+                                                          "enum": [
+                                                            "heart",
+                                                            "michael"
+                                                          ],
+                                                          "default": "heart"
+                                                        },
                                                         "pronunciations": {
                                                           "type": "object",
                                                           "title": "Pronunciation entries",
@@ -484875,7 +485269,7 @@
                                                     "examples": [
                                                       {},
                                                       {
-                                                        "voice": "am_michael",
+                                                        "name": "michael",
                                                         "speed": 1.1
                                                       },
                                                       {
@@ -485001,7 +485395,7 @@
                                         {
                                           "path": "create-project.mp4",
                                           "voice": {
-                                            "voice": "am_michael",
+                                            "name": "michael",
                                             "pronunciations": {
                                               "kubectl": "cube control"
                                             }
@@ -558434,11 +558828,21 @@
                       },
                       "voice": {
                         "title": "Voiceover",
-                        "description": "Speak each step's line, and hold the video until the line ends, so the recording moves at speaking pace. Implies `captions`. `true` uses the config's top-level `voice` settings, or the defaults. An object overrides the config's settings field by field. On `.gif` recordings, and in contexts whose `locale` isn't English, the step WARNs and writes captions only.",
+                        "description": "Speak each step's line, and hold the video until the line ends, so the recording moves at speaking pace. Implies `captions`. `true` uses the config's top-level `voice` settings, or the defaults. A voice name, such as `\"michael\"`, picks the voice. An object overrides the config's settings field by field. On `.gif` recordings, and in contexts whose `locale` isn't English, the step WARNs and writes captions only.",
                         "anyOf": [
                           {
                             "type": "boolean",
                             "title": "Voiceover (boolean)"
+                          },
+                          {
+                            "type": "string",
+                            "title": "Voice name",
+                            "description": "Which voice speaks: `heart` (the default) or `michael`. Both are American English.",
+                            "enum": [
+                              "heart",
+                              "michael"
+                            ],
+                            "default": "heart"
                           },
                           {
                             "$schema": "http://json-schema.org/draft-07/schema#",
@@ -558447,11 +558851,15 @@
                             "type": "object",
                             "additionalProperties": false,
                             "properties": {
-                              "voice": {
+                              "name": {
                                 "type": "string",
-                                "description": "The Kokoro English voice. `af_*` and `am_*` are US female and male voices; `bf_*` and `bm_*` are UK female and male voices.",
-                                "pattern": "^[ab][fm]_[a-z]+$",
-                                "default": "af_heart"
+                                "title": "Voice name",
+                                "description": "Which voice speaks: `heart` (the default) or `michael`. Both are American English.",
+                                "enum": [
+                                  "heart",
+                                  "michael"
+                                ],
+                                "default": "heart"
                               },
                               "speed": {
                                 "type": "number",
@@ -558539,6 +558947,16 @@
                             },
                             "components": {
                               "schemas": {
+                                "name": {
+                                  "type": "string",
+                                  "title": "Voice name",
+                                  "description": "Which voice speaks: `heart` (the default) or `michael`. Both are American English.",
+                                  "enum": [
+                                    "heart",
+                                    "michael"
+                                  ],
+                                  "default": "heart"
+                                },
                                 "pronunciations": {
                                   "type": "object",
                                   "title": "Pronunciation entries",
@@ -558596,7 +559014,7 @@
                             "examples": [
                               {},
                               {
-                                "voice": "am_michael",
+                                "name": "michael",
                                 "speed": 1.1
                               },
                               {
@@ -559060,11 +559478,21 @@
                         },
                         "voice": {
                           "title": "Voiceover",
-                          "description": "Speak each step's line, and hold the video until the line ends, so the recording moves at speaking pace. Implies `captions`. `true` uses the config's top-level `voice` settings, or the defaults. An object overrides the config's settings field by field. On `.gif` recordings, and in contexts whose `locale` isn't English, the step WARNs and writes captions only.",
+                          "description": "Speak each step's line, and hold the video until the line ends, so the recording moves at speaking pace. Implies `captions`. `true` uses the config's top-level `voice` settings, or the defaults. A voice name, such as `\"michael\"`, picks the voice. An object overrides the config's settings field by field. On `.gif` recordings, and in contexts whose `locale` isn't English, the step WARNs and writes captions only.",
                           "anyOf": [
                             {
                               "type": "boolean",
                               "title": "Voiceover (boolean)"
+                            },
+                            {
+                              "type": "string",
+                              "title": "Voice name",
+                              "description": "Which voice speaks: `heart` (the default) or `michael`. Both are American English.",
+                              "enum": [
+                                "heart",
+                                "michael"
+                              ],
+                              "default": "heart"
                             },
                             {
                               "$schema": "http://json-schema.org/draft-07/schema#",
@@ -559073,11 +559501,15 @@
                               "type": "object",
                               "additionalProperties": false,
                               "properties": {
-                                "voice": {
+                                "name": {
                                   "type": "string",
-                                  "description": "The Kokoro English voice. `af_*` and `am_*` are US female and male voices; `bf_*` and `bm_*` are UK female and male voices.",
-                                  "pattern": "^[ab][fm]_[a-z]+$",
-                                  "default": "af_heart"
+                                  "title": "Voice name",
+                                  "description": "Which voice speaks: `heart` (the default) or `michael`. Both are American English.",
+                                  "enum": [
+                                    "heart",
+                                    "michael"
+                                  ],
+                                  "default": "heart"
                                 },
                                 "speed": {
                                   "type": "number",
@@ -559165,6 +559597,16 @@
                               },
                               "components": {
                                 "schemas": {
+                                  "name": {
+                                    "type": "string",
+                                    "title": "Voice name",
+                                    "description": "Which voice speaks: `heart` (the default) or `michael`. Both are American English.",
+                                    "enum": [
+                                      "heart",
+                                      "michael"
+                                    ],
+                                    "default": "heart"
+                                  },
                                   "pronunciations": {
                                     "type": "object",
                                     "title": "Pronunciation entries",
@@ -559222,7 +559664,7 @@
                               "examples": [
                                 {},
                                 {
-                                  "voice": "am_michael",
+                                  "name": "michael",
                                   "speed": 1.1
                                 },
                                 {
@@ -559348,7 +559790,7 @@
                   {
                     "path": "create-project.mp4",
                     "voice": {
-                      "voice": "am_michael",
+                      "name": "michael",
                       "pronunciations": {
                         "kubectl": "cube control"
                       }
@@ -585049,11 +585491,15 @@
     "type": "object",
     "additionalProperties": false,
     "properties": {
-      "voice": {
+      "name": {
         "type": "string",
-        "description": "The Kokoro English voice. `af_*` and `am_*` are US female and male voices; `bf_*` and `bm_*` are UK female and male voices.",
-        "pattern": "^[ab][fm]_[a-z]+$",
-        "default": "af_heart"
+        "title": "Voice name",
+        "description": "Which voice speaks: `heart` (the default) or `michael`. Both are American English.",
+        "enum": [
+          "heart",
+          "michael"
+        ],
+        "default": "heart"
       },
       "speed": {
         "type": "number",
@@ -585141,6 +585587,16 @@
     },
     "components": {
       "schemas": {
+        "name": {
+          "type": "string",
+          "title": "Voice name",
+          "description": "Which voice speaks: `heart` (the default) or `michael`. Both are American English.",
+          "enum": [
+            "heart",
+            "michael"
+          ],
+          "default": "heart"
+        },
         "pronunciations": {
           "type": "object",
           "title": "Pronunciation entries",
@@ -585198,7 +585654,7 @@
     "examples": [
       {},
       {
-        "voice": "am_michael",
+        "name": "michael",
         "speed": 1.1
       },
       {
@@ -635330,11 +635786,21 @@
                             },
                             "voice": {
                               "title": "Voiceover",
-                              "description": "Speak each step's line, and hold the video until the line ends, so the recording moves at speaking pace. Implies `captions`. `true` uses the config's top-level `voice` settings, or the defaults. An object overrides the config's settings field by field. On `.gif` recordings, and in contexts whose `locale` isn't English, the step WARNs and writes captions only.",
+                              "description": "Speak each step's line, and hold the video until the line ends, so the recording moves at speaking pace. Implies `captions`. `true` uses the config's top-level `voice` settings, or the defaults. A voice name, such as `\"michael\"`, picks the voice. An object overrides the config's settings field by field. On `.gif` recordings, and in contexts whose `locale` isn't English, the step WARNs and writes captions only.",
                               "anyOf": [
                                 {
                                   "type": "boolean",
                                   "title": "Voiceover (boolean)"
+                                },
+                                {
+                                  "type": "string",
+                                  "title": "Voice name",
+                                  "description": "Which voice speaks: `heart` (the default) or `michael`. Both are American English.",
+                                  "enum": [
+                                    "heart",
+                                    "michael"
+                                  ],
+                                  "default": "heart"
                                 },
                                 {
                                   "$schema": "http://json-schema.org/draft-07/schema#",
@@ -635343,11 +635809,15 @@
                                   "type": "object",
                                   "additionalProperties": false,
                                   "properties": {
-                                    "voice": {
+                                    "name": {
                                       "type": "string",
-                                      "description": "The Kokoro English voice. `af_*` and `am_*` are US female and male voices; `bf_*` and `bm_*` are UK female and male voices.",
-                                      "pattern": "^[ab][fm]_[a-z]+$",
-                                      "default": "af_heart"
+                                      "title": "Voice name",
+                                      "description": "Which voice speaks: `heart` (the default) or `michael`. Both are American English.",
+                                      "enum": [
+                                        "heart",
+                                        "michael"
+                                      ],
+                                      "default": "heart"
                                     },
                                     "speed": {
                                       "type": "number",
@@ -635435,6 +635905,16 @@
                                   },
                                   "components": {
                                     "schemas": {
+                                      "name": {
+                                        "type": "string",
+                                        "title": "Voice name",
+                                        "description": "Which voice speaks: `heart` (the default) or `michael`. Both are American English.",
+                                        "enum": [
+                                          "heart",
+                                          "michael"
+                                        ],
+                                        "default": "heart"
+                                      },
                                       "pronunciations": {
                                         "type": "object",
                                         "title": "Pronunciation entries",
@@ -635492,7 +635972,7 @@
                                   "examples": [
                                     {},
                                     {
-                                      "voice": "am_michael",
+                                      "name": "michael",
                                       "speed": 1.1
                                     },
                                     {
@@ -635956,11 +636436,21 @@
                               },
                               "voice": {
                                 "title": "Voiceover",
-                                "description": "Speak each step's line, and hold the video until the line ends, so the recording moves at speaking pace. Implies `captions`. `true` uses the config's top-level `voice` settings, or the defaults. An object overrides the config's settings field by field. On `.gif` recordings, and in contexts whose `locale` isn't English, the step WARNs and writes captions only.",
+                                "description": "Speak each step's line, and hold the video until the line ends, so the recording moves at speaking pace. Implies `captions`. `true` uses the config's top-level `voice` settings, or the defaults. A voice name, such as `\"michael\"`, picks the voice. An object overrides the config's settings field by field. On `.gif` recordings, and in contexts whose `locale` isn't English, the step WARNs and writes captions only.",
                                 "anyOf": [
                                   {
                                     "type": "boolean",
                                     "title": "Voiceover (boolean)"
+                                  },
+                                  {
+                                    "type": "string",
+                                    "title": "Voice name",
+                                    "description": "Which voice speaks: `heart` (the default) or `michael`. Both are American English.",
+                                    "enum": [
+                                      "heart",
+                                      "michael"
+                                    ],
+                                    "default": "heart"
                                   },
                                   {
                                     "$schema": "http://json-schema.org/draft-07/schema#",
@@ -635969,11 +636459,15 @@
                                     "type": "object",
                                     "additionalProperties": false,
                                     "properties": {
-                                      "voice": {
+                                      "name": {
                                         "type": "string",
-                                        "description": "The Kokoro English voice. `af_*` and `am_*` are US female and male voices; `bf_*` and `bm_*` are UK female and male voices.",
-                                        "pattern": "^[ab][fm]_[a-z]+$",
-                                        "default": "af_heart"
+                                        "title": "Voice name",
+                                        "description": "Which voice speaks: `heart` (the default) or `michael`. Both are American English.",
+                                        "enum": [
+                                          "heart",
+                                          "michael"
+                                        ],
+                                        "default": "heart"
                                       },
                                       "speed": {
                                         "type": "number",
@@ -636061,6 +636555,16 @@
                                     },
                                     "components": {
                                       "schemas": {
+                                        "name": {
+                                          "type": "string",
+                                          "title": "Voice name",
+                                          "description": "Which voice speaks: `heart` (the default) or `michael`. Both are American English.",
+                                          "enum": [
+                                            "heart",
+                                            "michael"
+                                          ],
+                                          "default": "heart"
+                                        },
                                         "pronunciations": {
                                           "type": "object",
                                           "title": "Pronunciation entries",
@@ -636118,7 +636622,7 @@
                                     "examples": [
                                       {},
                                       {
-                                        "voice": "am_michael",
+                                        "name": "michael",
                                         "speed": 1.1
                                       },
                                       {
@@ -636244,7 +636748,7 @@
                         {
                           "path": "create-project.mp4",
                           "voice": {
-                            "voice": "am_michael",
+                            "name": "michael",
                             "pronunciations": {
                               "kubectl": "cube control"
                             }
@@ -707693,11 +708197,21 @@
                                   },
                                   "voice": {
                                     "title": "Voiceover",
-                                    "description": "Speak each step's line, and hold the video until the line ends, so the recording moves at speaking pace. Implies `captions`. `true` uses the config's top-level `voice` settings, or the defaults. An object overrides the config's settings field by field. On `.gif` recordings, and in contexts whose `locale` isn't English, the step WARNs and writes captions only.",
+                                    "description": "Speak each step's line, and hold the video until the line ends, so the recording moves at speaking pace. Implies `captions`. `true` uses the config's top-level `voice` settings, or the defaults. A voice name, such as `\"michael\"`, picks the voice. An object overrides the config's settings field by field. On `.gif` recordings, and in contexts whose `locale` isn't English, the step WARNs and writes captions only.",
                                     "anyOf": [
                                       {
                                         "type": "boolean",
                                         "title": "Voiceover (boolean)"
+                                      },
+                                      {
+                                        "type": "string",
+                                        "title": "Voice name",
+                                        "description": "Which voice speaks: `heart` (the default) or `michael`. Both are American English.",
+                                        "enum": [
+                                          "heart",
+                                          "michael"
+                                        ],
+                                        "default": "heart"
                                       },
                                       {
                                         "$schema": "http://json-schema.org/draft-07/schema#",
@@ -707706,11 +708220,15 @@
                                         "type": "object",
                                         "additionalProperties": false,
                                         "properties": {
-                                          "voice": {
+                                          "name": {
                                             "type": "string",
-                                            "description": "The Kokoro English voice. `af_*` and `am_*` are US female and male voices; `bf_*` and `bm_*` are UK female and male voices.",
-                                            "pattern": "^[ab][fm]_[a-z]+$",
-                                            "default": "af_heart"
+                                            "title": "Voice name",
+                                            "description": "Which voice speaks: `heart` (the default) or `michael`. Both are American English.",
+                                            "enum": [
+                                              "heart",
+                                              "michael"
+                                            ],
+                                            "default": "heart"
                                           },
                                           "speed": {
                                             "type": "number",
@@ -707798,6 +708316,16 @@
                                         },
                                         "components": {
                                           "schemas": {
+                                            "name": {
+                                              "type": "string",
+                                              "title": "Voice name",
+                                              "description": "Which voice speaks: `heart` (the default) or `michael`. Both are American English.",
+                                              "enum": [
+                                                "heart",
+                                                "michael"
+                                              ],
+                                              "default": "heart"
+                                            },
                                             "pronunciations": {
                                               "type": "object",
                                               "title": "Pronunciation entries",
@@ -707855,7 +708383,7 @@
                                         "examples": [
                                           {},
                                           {
-                                            "voice": "am_michael",
+                                            "name": "michael",
                                             "speed": 1.1
                                           },
                                           {
@@ -708319,11 +708847,21 @@
                                     },
                                     "voice": {
                                       "title": "Voiceover",
-                                      "description": "Speak each step's line, and hold the video until the line ends, so the recording moves at speaking pace. Implies `captions`. `true` uses the config's top-level `voice` settings, or the defaults. An object overrides the config's settings field by field. On `.gif` recordings, and in contexts whose `locale` isn't English, the step WARNs and writes captions only.",
+                                      "description": "Speak each step's line, and hold the video until the line ends, so the recording moves at speaking pace. Implies `captions`. `true` uses the config's top-level `voice` settings, or the defaults. A voice name, such as `\"michael\"`, picks the voice. An object overrides the config's settings field by field. On `.gif` recordings, and in contexts whose `locale` isn't English, the step WARNs and writes captions only.",
                                       "anyOf": [
                                         {
                                           "type": "boolean",
                                           "title": "Voiceover (boolean)"
+                                        },
+                                        {
+                                          "type": "string",
+                                          "title": "Voice name",
+                                          "description": "Which voice speaks: `heart` (the default) or `michael`. Both are American English.",
+                                          "enum": [
+                                            "heart",
+                                            "michael"
+                                          ],
+                                          "default": "heart"
                                         },
                                         {
                                           "$schema": "http://json-schema.org/draft-07/schema#",
@@ -708332,11 +708870,15 @@
                                           "type": "object",
                                           "additionalProperties": false,
                                           "properties": {
-                                            "voice": {
+                                            "name": {
                                               "type": "string",
-                                              "description": "The Kokoro English voice. `af_*` and `am_*` are US female and male voices; `bf_*` and `bm_*` are UK female and male voices.",
-                                              "pattern": "^[ab][fm]_[a-z]+$",
-                                              "default": "af_heart"
+                                              "title": "Voice name",
+                                              "description": "Which voice speaks: `heart` (the default) or `michael`. Both are American English.",
+                                              "enum": [
+                                                "heart",
+                                                "michael"
+                                              ],
+                                              "default": "heart"
                                             },
                                             "speed": {
                                               "type": "number",
@@ -708424,6 +708966,16 @@
                                           },
                                           "components": {
                                             "schemas": {
+                                              "name": {
+                                                "type": "string",
+                                                "title": "Voice name",
+                                                "description": "Which voice speaks: `heart` (the default) or `michael`. Both are American English.",
+                                                "enum": [
+                                                  "heart",
+                                                  "michael"
+                                                ],
+                                                "default": "heart"
+                                              },
                                               "pronunciations": {
                                                 "type": "object",
                                                 "title": "Pronunciation entries",
@@ -708481,7 +709033,7 @@
                                           "examples": [
                                             {},
                                             {
-                                              "voice": "am_michael",
+                                              "name": "michael",
                                               "speed": 1.1
                                             },
                                             {
@@ -708607,7 +709159,7 @@
                               {
                                 "path": "create-project.mp4",
                                 "voice": {
-                                  "voice": "am_michael",
+                                  "name": "michael",
                                   "pronunciations": {
                                     "kubectl": "cube control"
                                   }

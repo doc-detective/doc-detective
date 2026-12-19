@@ -4,8 +4,8 @@
 
 1. Go to [the type echo page](http://localhost:8092/type-echo.html).
    <!-- step {"goTo":"http://localhost:8092/type-echo.html"} -->
-2. Start recording with the am_michael voice, a little faster.
-   <!-- step {"record":{"path":"voice-object.mp4","directory":".dd-output","overwrite":"true","voice":{"voice":"am_michael","speed":1.1,"quality":"int8","pronunciations":{"Hello":"hello there"}}}} -->
+2. Start recording with the michael voice, a little faster.
+   <!-- step {"record":{"path":"voice-object.mp4","directory":".dd-output","overwrite":"true","voice":{"name":"michael","speed":1.1,"quality":"int8","pronunciations":{"Hello":"hello there"}}}} -->
 3. Click **Type here:**.
    <!-- step {"click":"Type here:"} -->
 4. Type "Hello".

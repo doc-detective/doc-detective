@@ -78,18 +78,24 @@ Set `voice` on the `record` step. It turns captions on too:
 { "record": { "path": "create-project.mp4", "voice": true } }
 ```
 
-The voice speaks each line as its step runs, and the video holds on the result until the line ends. To choose the voice, pass an object:
+The voice speaks each line as its step runs, and the video holds on the result until the line ends. There are two voices, both American English: `heart` (the default) and `michael`. To choose one, give its name:
 
-- `voice`: an American voice, such as `af_heart` (the default), `af_bella`, `am_michael`, or `am_fenrir`, or a British voice, such as `bf_emma` or `bm_george`.
+```json title="record step"
+{ "record": { "path": "create-project.mp4", "voice": "michael" } }
+```
+
+For more control, pass an object:
+
+- `name`: `heart` or `michael`.
 - `speed`: `1` is normal, from `0.5` to `2`.
 - `quality`: `full` (default), or `int8`, a model a third the size to download. On a CPU, `int8` synthesizes about three times slower, though still faster than real time, and sounds slightly rougher.
 - `pronunciations`: see [Pronunciations](#pronunciations).
 
-To set these once for every recording, put the same object at the top of your config file as `voice`. A `record` step's `voice: true` then uses it, and a `voice` object on the step overrides it field by field:
+To set these once for every recording, put a name or the same object at the top of your config file as `voice`. A `record` step's `voice: true` then uses it, and a name or object on the step overrides it field by field:
 
 ```json title=".doc-detective.json"
 {
-  "voice": { "voice": "am_michael", "pronunciations": ".doc-detective/pronunciations.json" }
+  "voice": { "name": "michael", "pronunciations": ".doc-detective/pronunciations.json" }
 }
 ```
 

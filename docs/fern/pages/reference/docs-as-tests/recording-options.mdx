@@ -156,9 +156,15 @@ The test's `runOn` runs it on headless Chrome only, where the video matches the 
 
 <Markdown src="examples/capture-record-voice-true/_variants.mdx" />
 
+### `voice` as a name
+
+**Varies:** `record.voice` · **Value:** `"michael"` · **Effect:** speaks each line with the `michael` voice and otherwise the defaults.
+
+<Markdown src="examples/capture-record-voice-name/_variants.mdx" />
+
 ### `voice` as an object
 
-**Varies:** `record.voice` · **Value:** `{ "voice": "am_michael", "speed": 1.1, "quality": "int8", "pronunciations": { "Hello": "hello there" } }` · **Effect:** the am_michael voice, a little faster, from the smaller model, with an inline pronunciation entry.
+**Varies:** `record.voice` · **Value:** `{ "name": "michael", "speed": 1.1, "quality": "int8", "pronunciations": { "Hello": "hello there" } }` · **Effect:** the `michael` voice, a little faster, from the smaller model, with an inline pronunciation entry.
 
 <Markdown src="examples/capture-record-voice-object/_variants.mdx" />
 

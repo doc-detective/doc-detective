@@ -7877,7 +7877,9 @@ describe("record captions and voice", function () {
       true,
       false,
       {},
-      { voice: "am_michael", speed: 1.2, quality: "int8" },
+      "heart",
+      "michael",
+      { name: "michael", speed: 1.2, quality: "int8" },
       { pronunciations: "pronunciations.json" },
       { pronunciations: { kubectl: "cube control", SQL: { say: "sequel" }, Grafana: { phonemes: "ɡɹəfˈɑnə" } } },
     ]) {
@@ -7888,7 +7890,12 @@ describe("record captions and voice", function () {
 
   it("rejects a malformed voice", function () {
     for (const voice of [
-      { voice: "" },
+      "af_heart",
+      "george",
+      "",
+      { name: "af_heart" },
+      { name: "bella" },
+      { voice: "michael" },
       { speed: 0 },
       { speed: 3 },
       { quality: "high" },
@@ -7914,7 +7921,7 @@ describe("record captions and voice", function () {
   });
 
   it("accepts a top-level voice default in config", function () {
-    for (const voice of [{ voice: "af_heart" }, { pronunciations: ".doc-detective/pronunciations.json" }]) {
+    for (const voice of ["michael", { name: "heart" }, { pronunciations: ".doc-detective/pronunciations.json" }]) {
       const r = validate({ schemaKey: "config_v3", object: { voice } });
       expect(r.valid, r.errors).to.equal(true);
     }

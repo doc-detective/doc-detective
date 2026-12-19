@@ -6155,6 +6155,10 @@
       "page": "/reference/docs-as-tests/recording-options#verify-with-resolution-as-an-object"
     },
     {
+      "example": "capture-record-voice-name",
+      "page": "/reference/docs-as-tests/recording-options#voice-as-a-name"
+    },
+    {
       "example": "capture-record-voice-object",
       "page": "/reference/docs-as-tests/recording-options#voice-as-an-object"
     },
@@ -6413,6 +6417,10 @@
     {
       "example": "capture-record-verify-resolution-object",
       "page": "/reference/docs-as-tests/recording-options#verify-with-resolution-as-an-object"
+    },
+    {
+      "example": "capture-record-voice-name",
+      "page": "/reference/docs-as-tests/recording-options#voice-as-a-name"
     },
     {
       "example": "capture-record-voice-object",
@@ -6677,6 +6685,10 @@
     {
       "example": "capture-record-verify-resolution-object",
       "page": "/reference/docs-as-tests/recording-options#verify-with-resolution-as-an-object"
+    },
+    {
+      "example": "capture-record-voice-name",
+      "page": "/reference/docs-as-tests/recording-options#voice-as-a-name"
     },
     {
       "example": "capture-record-voice-object",
@@ -7079,6 +7091,10 @@
     {
       "example": "capture-record-verify-resolution-object",
       "page": "/reference/docs-as-tests/recording-options#verify-with-resolution-as-an-object"
+    },
+    {
+      "example": "capture-record-voice-name",
+      "page": "/reference/docs-as-tests/recording-options#voice-as-a-name"
     },
     {
       "example": "capture-record-voice-object",
@@ -7607,6 +7623,10 @@
     {
       "example": "capture-record-verify-resolution-object",
       "page": "/reference/docs-as-tests/recording-options#verify-with-resolution-as-an-object"
+    },
+    {
+      "example": "capture-record-voice-name",
+      "page": "/reference/docs-as-tests/recording-options#voice-as-a-name"
     },
     {
       "example": "capture-record-voice-object",
@@ -9189,6 +9209,10 @@
       "page": "/reference/docs-as-tests/recording-options#verify-with-resolution-as-an-object"
     },
     {
+      "example": "capture-record-voice-name",
+      "page": "/reference/docs-as-tests/recording-options#voice-as-a-name"
+    },
+    {
       "example": "capture-record-voice-object",
       "page": "/reference/docs-as-tests/recording-options#voice-as-an-object"
     },
@@ -9385,6 +9409,10 @@
     {
       "example": "capture-record-verify-resolution-object",
       "page": "/reference/docs-as-tests/recording-options#verify-with-resolution-as-an-object"
+    },
+    {
+      "example": "capture-record-voice-name",
+      "page": "/reference/docs-as-tests/recording-options#voice-as-a-name"
     },
     {
       "example": "capture-record-voice-object",
@@ -10037,6 +10065,10 @@
       "page": "/reference/docs-as-tests/recording-options#verify-with-resolution-as-an-object"
     },
     {
+      "example": "capture-record-voice-name",
+      "page": "/reference/docs-as-tests/recording-options#voice-as-a-name"
+    },
+    {
       "example": "capture-record-voice-object",
       "page": "/reference/docs-as-tests/recording-options#voice-as-an-object"
     },
@@ -10261,6 +10293,10 @@
     {
       "example": "capture-record-verify-resolution-object",
       "page": "/reference/docs-as-tests/recording-options#verify-with-resolution-as-an-object"
+    },
+    {
+      "example": "capture-record-voice-name",
+      "page": "/reference/docs-as-tests/recording-options#voice-as-a-name"
     },
     {
       "example": "capture-record-voice-object",
@@ -11045,6 +11081,10 @@
     {
       "example": "capture-record-verify-resolution-object",
       "page": "/reference/docs-as-tests/recording-options#verify-with-resolution-as-an-object"
+    },
+    {
+      "example": "capture-record-voice-name",
+      "page": "/reference/docs-as-tests/recording-options#voice-as-a-name"
     },
     {
       "example": "capture-record-voice-object",
@@ -12875,6 +12915,10 @@
       "page": "/reference/docs-as-tests/recording-options#verify-with-resolution-as-an-object"
     },
     {
+      "example": "capture-record-voice-name",
+      "page": "/reference/docs-as-tests/recording-options#voice-as-a-name"
+    },
+    {
       "example": "capture-record-voice-object",
       "page": "/reference/docs-as-tests/recording-options#voice-as-an-object"
     },
@@ -14595,6 +14639,10 @@
       "page": "/reference/docs-as-tests/recording-options#verify-with-resolution-as-an-object"
     },
     {
+      "example": "capture-record-voice-name",
+      "page": "/reference/docs-as-tests/recording-options#voice-as-a-name"
+    },
+    {
       "example": "capture-record-voice-object",
       "page": "/reference/docs-as-tests/recording-options#voice-as-an-object"
     },
@@ -16267,6 +16315,10 @@
     {
       "example": "capture-record-verify-resolution-object",
       "page": "/reference/docs-as-tests/recording-options#verify-with-resolution-as-an-object"
+    },
+    {
+      "example": "capture-record-voice-name",
+      "page": "/reference/docs-as-tests/recording-options#voice-as-a-name"
     },
     {
       "example": "capture-record-voice-object",
@@ -18015,6 +18067,10 @@
       "page": "/reference/docs-as-tests/recording-options#verify-with-resolution-as-an-object"
     },
     {
+      "example": "capture-record-voice-name",
+      "page": "/reference/docs-as-tests/recording-options#voice-as-a-name"
+    },
+    {
       "example": "capture-record-voice-object",
       "page": "/reference/docs-as-tests/recording-options#voice-as-an-object"
     },
@@ -19683,6 +19739,10 @@
     {
       "example": "capture-record-verify-resolution-object",
       "page": "/reference/docs-as-tests/recording-options#verify-with-resolution-as-an-object"
+    },
+    {
+      "example": "capture-record-voice-name",
+      "page": "/reference/docs-as-tests/recording-options#voice-as-a-name"
     },
     {
       "example": "capture-record-voice-object",
@@ -21709,6 +21769,10 @@
     {
       "example": "capture-record-verify-resolution-object",
       "page": "/reference/docs-as-tests/recording-options#verify-with-resolution-as-an-object"
+    },
+    {
+      "example": "capture-record-voice-name",
+      "page": "/reference/docs-as-tests/recording-options#voice-as-a-name"
     },
     {
       "example": "capture-record-voice-object",
@@ -25943,6 +26007,10 @@
       "page": "/reference/docs-as-tests/recording-options#verify-with-resolution-as-an-object"
     },
     {
+      "example": "capture-record-voice-name",
+      "page": "/reference/docs-as-tests/recording-options#voice-as-a-name"
+    },
+    {
       "example": "capture-record-voice-object",
       "page": "/reference/docs-as-tests/recording-options#voice-as-an-object"
     },
@@ -26077,6 +26145,10 @@
       "page": "/reference/docs-as-tests/recording-options#verify-with-resolution-as-an-object"
     },
     {
+      "example": "capture-record-voice-name",
+      "page": "/reference/docs-as-tests/recording-options#voice-as-a-name"
+    },
+    {
       "example": "capture-record-voice-object",
       "page": "/reference/docs-as-tests/recording-options#voice-as-an-object"
     },
@@ -26153,6 +26225,10 @@
     {
       "example": "capture-record-verify-resolution-object",
       "page": "/reference/docs-as-tests/recording-options#verify-with-resolution-as-an-object"
+    },
+    {
+      "example": "capture-record-voice-name",
+      "page": "/reference/docs-as-tests/recording-options#voice-as-a-name"
     },
     {
       "example": "capture-record-voice-object",
@@ -26265,6 +26341,12 @@
     {
       "example": "capture-record-voice-pronunciations-file",
       "page": "/reference/docs-as-tests/recording-options#voice-with-a-pronunciation-file"
+    }
+  ],
+  "record.voice (string)": [
+    {
+      "example": "capture-record-voice-name",
+      "page": "/reference/docs-as-tests/recording-options#voice-as-a-name"
     }
   ],
   "routing.continue": [
@@ -29929,6 +30011,10 @@
       "page": "/reference/docs-as-tests/recording-options#verify-with-resolution-as-an-object"
     },
     {
+      "example": "capture-record-voice-name",
+      "page": "/reference/docs-as-tests/recording-options#voice-as-a-name"
+    },
+    {
       "example": "capture-record-voice-object",
       "page": "/reference/docs-as-tests/recording-options#voice-as-an-object"
     },
@@ -31983,6 +32069,10 @@
       "page": "/reference/docs-as-tests/recording-options#captions-true"
     },
     {
+      "example": "capture-record-voice-name",
+      "page": "/reference/docs-as-tests/recording-options#voice-as-a-name"
+    },
+    {
       "example": "capture-record-voice-object",
       "page": "/reference/docs-as-tests/recording-options#voice-as-an-object"
     },
@@ -32249,6 +32339,10 @@
     {
       "example": "capture-record-verify-resolution-object",
       "page": "/reference/docs-as-tests/recording-options#verify-with-resolution-as-an-object"
+    },
+    {
+      "example": "capture-record-voice-name",
+      "page": "/reference/docs-as-tests/recording-options#voice-as-a-name"
     },
     {
       "example": "capture-record-voice-object",
@@ -33187,6 +33281,10 @@
       "page": "/reference/docs-as-tests/recording-options#verify-with-resolution-as-an-object"
     },
     {
+      "example": "capture-record-voice-name",
+      "page": "/reference/docs-as-tests/recording-options#voice-as-a-name"
+    },
+    {
       "example": "capture-record-voice-object",
       "page": "/reference/docs-as-tests/recording-options#voice-as-an-object"
     },
@@ -33739,6 +33837,10 @@
     {
       "example": "capture-record-verify-resolution-object",
       "page": "/reference/docs-as-tests/recording-options#verify-with-resolution-as-an-object"
+    },
+    {
+      "example": "capture-record-voice-name",
+      "page": "/reference/docs-as-tests/recording-options#voice-as-a-name"
     },
     {
       "example": "capture-record-voice-object",
@@ -34531,6 +34633,10 @@
     {
       "example": "capture-record-verify-resolution-object",
       "page": "/reference/docs-as-tests/recording-options#verify-with-resolution-as-an-object"
+    },
+    {
+      "example": "capture-record-voice-name",
+      "page": "/reference/docs-as-tests/recording-options#voice-as-a-name"
     },
     {
       "example": "capture-record-voice-object",
@@ -36001,6 +36107,10 @@
       "page": "/reference/docs-as-tests/recording-options#verify-with-resolution-as-an-object"
     },
     {
+      "example": "capture-record-voice-name",
+      "page": "/reference/docs-as-tests/recording-options#voice-as-a-name"
+    },
+    {
       "example": "capture-record-voice-object",
       "page": "/reference/docs-as-tests/recording-options#voice-as-an-object"
     },
@@ -36935,6 +37045,10 @@
       "page": "/reference/docs-as-tests/recording-options#verify-with-resolution-as-an-object"
     },
     {
+      "example": "capture-record-voice-name",
+      "page": "/reference/docs-as-tests/recording-options#voice-as-a-name"
+    },
+    {
       "example": "capture-record-voice-object",
       "page": "/reference/docs-as-tests/recording-options#voice-as-an-object"
     },
@@ -37189,6 +37303,10 @@
       "page": "/reference/docs-as-tests/recording-options#verify-with-resolution-as-an-object"
     },
     {
+      "example": "capture-record-voice-name",
+      "page": "/reference/docs-as-tests/recording-options#voice-as-a-name"
+    },
+    {
       "example": "capture-record-voice-object",
       "page": "/reference/docs-as-tests/recording-options#voice-as-an-object"
     },
@@ -37429,6 +37547,10 @@
     {
       "example": "capture-record-verify-resolution-object",
       "page": "/reference/docs-as-tests/recording-options#verify-with-resolution-as-an-object"
+    },
+    {
+      "example": "capture-record-voice-name",
+      "page": "/reference/docs-as-tests/recording-options#voice-as-a-name"
     },
     {
       "example": "capture-record-voice-object",
@@ -37829,6 +37951,10 @@
       "page": "/reference/docs-as-tests/recording-options#verify-with-resolution-as-an-object"
     },
     {
+      "example": "capture-record-voice-name",
+      "page": "/reference/docs-as-tests/recording-options#voice-as-a-name"
+    },
+    {
       "example": "capture-record-voice-object",
       "page": "/reference/docs-as-tests/recording-options#voice-as-an-object"
     },
@@ -38123,6 +38249,10 @@
     {
       "example": "capture-record-verify-resolution-object",
       "page": "/reference/docs-as-tests/recording-options#verify-with-resolution-as-an-object"
+    },
+    {
+      "example": "capture-record-voice-name",
+      "page": "/reference/docs-as-tests/recording-options#voice-as-a-name"
     },
     {
       "example": "capture-record-voice-object",
@@ -40059,6 +40189,10 @@
       "page": "/reference/docs-as-tests/recording-options#verify-with-resolution-as-an-object"
     },
     {
+      "example": "capture-record-voice-name",
+      "page": "/reference/docs-as-tests/recording-options#voice-as-a-name"
+    },
+    {
       "example": "capture-record-voice-object",
       "page": "/reference/docs-as-tests/recording-options#voice-as-an-object"
     },
@@ -40475,6 +40609,10 @@
     {
       "example": "capture-record-verify-resolution-object",
       "page": "/reference/docs-as-tests/recording-options#verify-with-resolution-as-an-object"
+    },
+    {
+      "example": "capture-record-voice-name",
+      "page": "/reference/docs-as-tests/recording-options#voice-as-a-name"
     },
     {
       "example": "capture-record-voice-object",
@@ -42335,6 +42473,10 @@
       "page": "/reference/docs-as-tests/recording-options#verify-with-resolution-as-an-object"
     },
     {
+      "example": "capture-record-voice-name",
+      "page": "/reference/docs-as-tests/recording-options#voice-as-a-name"
+    },
+    {
       "example": "capture-record-voice-object",
       "page": "/reference/docs-as-tests/recording-options#voice-as-an-object"
     },
@@ -44143,6 +44285,12 @@
       "page": "/reference/docs-as-tests/interaction-options#path-receipttxt"
     }
   ],
+  "voice.name": [
+    {
+      "example": "capture-record-voice-object",
+      "page": "/reference/docs-as-tests/recording-options#voice-as-an-object"
+    }
+  ],
   "voice.pronunciations (object)": [
     {
       "example": "capture-record-voice-object",
@@ -44162,12 +44310,6 @@
     }
   ],
   "voice.speed": [
-    {
-      "example": "capture-record-voice-object",
-      "page": "/reference/docs-as-tests/recording-options#voice-as-an-object"
-    }
-  ],
-  "voice.voice": [
     {
       "example": "capture-record-voice-object",
       "page": "/reference/docs-as-tests/recording-options#voice-as-an-object"

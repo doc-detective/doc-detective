@@ -56,10 +56,12 @@ already are.
 - **`record.captions`**: `true`, or `{ format: "vtt" | "srt", embed: boolean, burn: boolean }`. Writes a sidecar
   (`<video>.vtt` or `.srt`) and, when `embed` (default `true`), a caption track in `.mp4` (`mov_text`) and `.webm`
   (`webvtt`). `burn` (default `false`) draws the captions into the frames. `.gif` gets the sidecar only.
-- **`record.voice`**: `true`, or `{ voice, speed, quality, pronunciations }`. Implies captions. `voice` is a Kokoro
-  English voice name (default `af_heart`), `speed` defaults to 1, `quality` is `full` (default) or `int8`.
-- **Top-level config `voice`**: the same object, the default for every `record` in the run. A `record.voice` object
-  overrides it field by field. `record.voice: true` takes the config's object as is.
+- **`record.voice`**: `true`, a voice name, or `{ name, speed, quality, pronunciations }`. Implies captions. The
+  name is `heart` (default) or `michael`, which map to Kokoro's `af_heart` and `am_michael`. `speed` defaults to 1,
+  and `quality` is `full` (default) or `int8`. The name form follows `record.engine`, which takes `"ffmpeg"` or
+  `{ name: "ffmpeg", … }`, and keeps the object free of a doubled `voice.voice`.
+- **Top-level config `voice`**: a name or the same object, the default for every `record` in the run. A
+  `record.voice` name or object overrides it field by field. `record.voice: true` takes the config's settings as is.
 - **`pronunciations`**: a path to a JSON file, or an inline object of word → respelling, `{ say }`, or
   `{ phonemes }`. Relative paths resolve against the config file, or the spec file for a `record.voice` path.
   Tables merge config, then `record`, over the library's built-in list; later wins.

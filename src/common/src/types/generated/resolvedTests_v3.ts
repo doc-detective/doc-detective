@@ -702,6 +702,14 @@ export type HerettoCMSIntegration = {
  */
 export type HerettoCMSIntegrations = HerettoCMSIntegration[];
 /**
+ * Which voice speaks: `heart` (the default) or `michael`. Both are American English.
+ */
+export type VoiceName = "heart" | "michael";
+/**
+ * Which voice speaks: `heart` (the default) or `michael`. Both are American English.
+ */
+export type VoiceName1 = "heart" | "michael";
+/**
  * Path to a JSON file of entries. In the config, a relative path resolves against the config file; on `record`, against the spec file.
  */
 export type PronunciationFile = string;
@@ -5483,10 +5491,18 @@ export type Captions = CaptionsBoolean | CaptionsDetailed;
  */
 export type CaptionsBoolean = boolean;
 /**
- * Speak each step's line, and hold the video until the line ends, so the recording moves at speaking pace. Implies `captions`. `true` uses the config's top-level `voice` settings, or the defaults. An object overrides the config's settings field by field. On `.gif` recordings, and in contexts whose `locale` isn't English, the step WARNs and writes captions only.
+ * Speak each step's line, and hold the video until the line ends, so the recording moves at speaking pace. Implies `captions`. `true` uses the config's top-level `voice` settings, or the defaults. A voice name, such as `"michael"`, picks the voice. An object overrides the config's settings field by field. On `.gif` recordings, and in contexts whose `locale` isn't English, the step WARNs and writes captions only.
  */
-export type Voiceover = VoiceoverBoolean | Voice1;
+export type Voiceover = VoiceoverBoolean | VoiceName2 | Voice1;
 export type VoiceoverBoolean = boolean;
+/**
+ * Which voice speaks: `heart` (the default) or `michael`. Both are American English.
+ */
+export type VoiceName2 = "heart" | "michael";
+/**
+ * Which voice speaks: `heart` (the default) or `michael`. Both are American English.
+ */
+export type VoiceName3 = "heart" | "michael";
 /**
  * Path to a JSON file of entries. In the config, a relative path resolves against the config file; on `record`, against the spec file.
  */
@@ -13885,10 +13901,18 @@ export type Captions1 = CaptionsBoolean1 | CaptionsDetailed1;
  */
 export type CaptionsBoolean1 = boolean;
 /**
- * Speak each step's line, and hold the video until the line ends, so the recording moves at speaking pace. Implies `captions`. `true` uses the config's top-level `voice` settings, or the defaults. An object overrides the config's settings field by field. On `.gif` recordings, and in contexts whose `locale` isn't English, the step WARNs and writes captions only.
+ * Speak each step's line, and hold the video until the line ends, so the recording moves at speaking pace. Implies `captions`. `true` uses the config's top-level `voice` settings, or the defaults. A voice name, such as `"michael"`, picks the voice. An object overrides the config's settings field by field. On `.gif` recordings, and in contexts whose `locale` isn't English, the step WARNs and writes captions only.
  */
-export type Voiceover1 = VoiceoverBoolean1 | Voice2;
+export type Voiceover1 = VoiceoverBoolean1 | VoiceName4 | Voice2;
 export type VoiceoverBoolean1 = boolean;
+/**
+ * Which voice speaks: `heart` (the default) or `michael`. Both are American English.
+ */
+export type VoiceName4 = "heart" | "michael";
+/**
+ * Which voice speaks: `heart` (the default) or `michael`. Both are American English.
+ */
+export type VoiceName5 = "heart" | "michael";
 /**
  * Path to a JSON file of entries. In the config, a relative path resolves against the config file; on `record`, against the spec file.
  */
@@ -18103,7 +18127,10 @@ export interface Config {
    * Defaults to `true`, and to `false` in CI (when the `CI` environment variable is non-empty). Records a video of every context that drives a browser, native app, or device: headless Chrome with the `browser` engine, which captures its tab; headed browsers and desktop apps with the `ffmpeg` engine; and Android and iOS devices on the device. Headless Firefox runs headed so it can be recorded, when the host can capture the screen. The recording wraps the whole context, alongside any explicit `record` steps; in headless Chrome, an explicit `record` step replaces it, and on macOS so does an explicit `record` step that uses the `ffmpeg` engine. Left unset outside CI, a context the host can't record isn't recorded, and a recording that can't start is SKIPPED. `true` is strict: a recording the host can't make is SKIPPED, and one that fails to start fails. Videos are saved in the per-run artifact directory (`<outputDir>/.doc-detective/runs/<runId>/`) under the nested resource tree (for example, `specs/<specId>/tests/<testId>/contexts/<contextId>/recordings/<contextId>.mp4`), so the same context lands on the same relative path in every run's folder for run-over-run comparison. While this is on, the `runFolder` reporter runs even if `reporters` leaves it out. Set `false` to turn it off. Specs and tests can override this value with their own `autoRecord` fields (test level wins over spec level, which wins over config level). Equivalent to `--auto-record` and `--no-auto-record` on the CLI.
    */
   autoRecord?: boolean;
-  voice?: Voice;
+  /**
+   * Default voiceover settings for every `record` step with `voice` in the run: a voice name, such as `"michael"`, or an object. A `record` step's own `voice` overrides these field by field. Setting this alone narrates nothing: a recording speaks only when its `record` step sets `voice`.
+   */
+  voice?: VoiceName | Voice;
   /**
    * If `true` (default), the CLI checks for a newer published `doc-detective` on startup and self-updates before running tests. Updates happen for global (`npm i -g`) and `npx` installs only — local installs (where `doc-detective` is a project dep) get an informational message instead, since auto-updating would mutate the user's lockfile. CI environments and the `DOC_DETECTIVE_SKIP_AUTO_UPDATE=1` env var also skip the check. Set to `false` to pin to the installed version. Equivalent to `--no-auto-update` on the CLI.
    */
@@ -19353,13 +19380,10 @@ export interface AnnotationTransition {
   durationMs?: number;
 }
 /**
- * Default voiceover settings for every `record` step with `voice` in the run. A `record` step's own `voice` object overrides these field by field. Setting this alone narrates nothing: a recording speaks only when its `record` step sets `voice`.
+ * Voiceover for recordings: each step in a recording span speaks its line, and the video holds until the line ends. Set it on `record` for one recording, or at the top of the config for every recording. English only. The first run downloads about 400 MB of speech models.
  */
 export interface Voice {
-  /**
-   * The Kokoro English voice. `af_*` and `am_*` are US female and male voices; `bf_*` and `bm_*` are UK female and male voices.
-   */
-  voice?: string;
+  name?: VoiceName1;
   /**
    * Speaking speed. `1` is normal.
    */
@@ -25212,10 +25236,7 @@ export interface CaptionsDetailed {
  * Voiceover for recordings: each step in a recording span speaks its line, and the video holds until the line ends. Set it on `record` for one recording, or at the top of the config for every recording. English only. The first run downloads about 400 MB of speech models.
  */
 export interface Voice1 {
-  /**
-   * The Kokoro English voice. `af_*` and `am_*` are US female and male voices; `bf_*` and `bm_*` are UK female and male voices.
-   */
-  voice?: string;
+  name?: VoiceName3;
   /**
    * Speaking speed. `1` is normal.
    */
@@ -34971,10 +34992,7 @@ export interface CaptionsDetailed1 {
  * Voiceover for recordings: each step in a recording span speaks its line, and the video holds until the line ends. Set it on `record` for one recording, or at the top of the config for every recording. English only. The first run downloads about 400 MB of speech models.
  */
 export interface Voice2 {
-  /**
-   * The Kokoro English voice. `af_*` and `am_*` are US female and male voices; `bf_*` and `bm_*` are UK female and male voices.
-   */
-  voice?: string;
+  name?: VoiceName5;
   /**
    * Speaking speed. `1` is normal.
    */
