@@ -481,15 +481,16 @@ What the review found:
 
 ## Next step
 
-The spike answered its questions. Next:
+The spike answered its questions, and the build is in review:
 
-1. Write the ADR for `captions`, `voice`, the step `caption` field, and pronunciation tables, using this doc.
-2. In `@hawkeyexl/inference`: generalize the optional-package installer, then add a speech module with `synthesize()`,
-   the phonemizer, the built-in pronunciation list, and model downloads.
-3. In Doc Detective, behind the ADR: the schema, line selection, pacing, the mux, `cues.json`, and the hint. Fixtures
-   cover every permutation, gated to headed runs where recording works.
-4. Before release: try the int8 Kokoro bundle, which is a third of the download, and compare it by ear with the full
-   model.
+- [hawkeyexl/inference#18](https://github.com/hawkeyexl/inference/pull/18): `synthesize()`, the phonemizer, the
+  built-in pronunciation list, and the generalized installer. ADR 01021 in that repository.
+- [doc-detective#1292](https://github.com/doc-detective/doc-detective/pull/1292): the schema, line selection, pacing,
+  the mux, `cues.json`, the guessed-words hint, fixtures, and the user guide. ADR 01311.
+
+The int8 model was compared with the full one on the same 10 lines (measured). It's a third the download and about as
+steady, with line-to-line similarity of 0.76 against 0.79. But it synthesized about three times slower on CPU: 0.69×
+realtime against 0.21×. `full` stays the default.
 
 ## Decisions
 
