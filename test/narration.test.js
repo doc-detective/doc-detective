@@ -17,6 +17,7 @@ import {
   narrationHash,
   sidecarPaths,
   storedNarrationHash,
+  speechUnavailable,
 } from "../dist/core/narration.js";
 
 describe("narration: lines from prose", function () {
@@ -290,6 +291,18 @@ describe("narration: the hash", function () {
       expect(storedNarrationHash(video)).to.equal(undefined);
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("narration: the loaded speech library", function () {
+  it("accepts a library with synthesize and validatePronunciations", function () {
+    expect(speechUnavailable({ synthesize() {}, validatePronunciations() {} })).to.equal(undefined);
+  });
+
+  it("names an older library without speech, so the voice is skipped rather than failing the step", function () {
+    for (const mod of [{}, { synthesize() {} }, { validatePronunciations() {} }, null]) {
+      expect(speechUnavailable(mod), JSON.stringify(mod)).to.match(/0\.7\.0/);
     }
   });
 });

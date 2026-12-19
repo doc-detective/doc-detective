@@ -13,7 +13,8 @@ import { spawn } from "node:child_process";
 import { validate } from "../common/src/validate.js";
 import { log } from "./utils.js";
 import { getFfmpegPath } from "./tests/ffmpegRecorder.js";
-import { loadHeavyDep, resolveHeavyDepVersion } from "../runtime/loader.js";
+import { ensureRuntimeInstalled, loadHeavyDep, resolveHeavyDepPathInCache, resolveHeavyDepVersion } from "../runtime/loader.js";
+import { pathToFileURL } from "node:url";
 import { getCacheDir } from "../runtime/cacheDir.js";
 
 export type Pronunciation = string | { say: string } | { phonemes: string };
@@ -329,11 +330,33 @@ function liveNarrations(hosts: any[]): NarrationState[] {
   return out;
 }
 
+const INFERENCE = "@hawkeyexl/inference";
 let inference: Promise<any> | undefined;
 function loadInference(config: any): Promise<any> {
-  inference ??= loadHeavyDep<any>("@hawkeyexl/inference", { ctx: { cacheDir: config?.cacheDir } }).then((m) => m.default ?? m);
+  inference ??= importInference({ cacheDir: config?.cacheDir });
   inference.catch(() => (inference = undefined));
   return inference;
+}
+
+/**
+ * The speech library, at the version Doc Detective declares. Another package
+ * can bring an older copy that resolves first and has no speech:
+ * `@hawkeyexl/manni` depends on 0.5.0, which npm hoists beside Doc Detective.
+ * Then the declared version goes into the runtime cache, and loads from there.
+ */
+async function importInference(ctx: { cacheDir?: string }): Promise<any> {
+  const load = async (file: string) => {
+    const m: any = await import(pathToFileURL(file).href);
+    return m.default ?? m;
+  };
+  const found = await loadHeavyDep<any>(INFERENCE, { ctx }).then((m) => m.default ?? m, () => undefined);
+  if (found && !speechUnavailable(found)) return found;
+  let cached = resolveHeavyDepPathInCache(INFERENCE, ctx);
+  if (cached && !speechUnavailable(await load(cached))) return load(cached);
+  await ensureRuntimeInstalled([INFERENCE], { ctx, force: true });
+  cached = resolveHeavyDepPathInCache(INFERENCE, ctx);
+  if (!cached) throw new Error(`Couldn't load ${INFERENCE} after installing it into the runtime cache.`);
+  return load(cached);
 }
 
 /** Synthesize one line, through the clip cache in `<cacheDir>/narration/`. */
@@ -389,17 +412,37 @@ export async function prepareNarration(input: {
     locale: input.context?.locale ?? input.context?.browser?.locale,
   });
   if (!settings?.voice) return settings;
+  const skipVoice = (why: string) => {
+    settings.warnings.push(`The voice couldn't load, so this recording has captions only: ${why}`);
+    settings.voice = null;
+    return settings;
+  };
+  let inf: any;
   try {
-    const inf = await loadInference(input.config);
-    if (Object.keys(settings.voice.pronunciations).length) inf.validatePronunciations(settings.voice.pronunciations);
+    inf = await loadInference(input.config);
+  } catch (e: any) {
+    return skipVoice(String(e?.message ?? e));
+  }
+  const missing = speechUnavailable(inf);
+  if (missing) return skipVoice(missing);
+  // An invalid table is the author's to fix, so it fails the step.
+  if (Object.keys(settings.voice.pronunciations).length) inf.validatePronunciations(settings.voice.pronunciations);
+  try {
     await clipFor(input.config, settings.voice, "Ready.");
   } catch (e: any) {
-    const message = String(e?.message ?? e);
-    if (/[Pp]ronunciation/.test(message)) throw e;
-    settings.warnings.push(`The voice couldn't load, so this recording has captions only: ${message}`);
-    settings.voice = null;
+    return skipVoice(String(e?.message ?? e));
   }
   return settings;
+}
+
+/**
+ * Why a loaded `@hawkeyexl/inference` can't speak, or `undefined` when it can.
+ * An older copy, such as one another package depends on, resolves first and
+ * has no speech.
+ */
+export function speechUnavailable(mod: any): string | undefined {
+  if (typeof mod?.synthesize === "function" && typeof mod?.validatePronunciations === "function") return undefined;
+  return "the @hawkeyexl/inference that loaded has no speech; the voice needs version 0.7.0 or later.";
 }
 
 /** Start a handle's narration once its recording is running. */
