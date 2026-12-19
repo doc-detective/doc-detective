@@ -138,6 +138,36 @@ The test's `runOn` runs it on headless Chrome only, where the video matches the 
 
 <Markdown src="examples/capture-record-checkpoints-object/_variants.mdx" />
 
+### `captions: true`
+
+**Varies:** `record.captions`, step `caption` · **Value:** `true` · **Effect:** writes a WebVTT caption file beside the video and a caption track inside it. The `wait` step's `caption` is its line. See [Captions and voiceover](/docs/test-docs/captions-and-voiceover).
+
+<Markdown src="examples/capture-record-captions-true/_variants.mdx" />
+
+### `captions` as an object
+
+**Varies:** `record.captions` · **Value:** `{ "format": "srt", "embed": false, "burn": true }` · **Effect:** writes a SubRip file, and draws the captions into the frames instead of adding a track.
+
+<Markdown src="examples/capture-record-captions-object/_variants.mdx" />
+
+### `voice: true`
+
+**Varies:** `record.voice` · **Value:** `true` · **Effect:** speaks each line with the default voice and holds the video until the line ends. Where the voice can't load, the step warns and writes captions only.
+
+<Markdown src="examples/capture-record-voice-true/_variants.mdx" />
+
+### `voice` as an object
+
+**Varies:** `record.voice` · **Value:** `{ "voice": "am_michael", "speed": 1.1, "quality": "int8", "pronunciations": { "Hello": "hello there" } }` · **Effect:** the am_michael voice, a little faster, from the smaller model, with an inline pronunciation entry.
+
+<Markdown src="examples/capture-record-voice-object/_variants.mdx" />
+
+### `voice` with a pronunciation file
+
+**Varies:** `record.voice.pronunciations` · **Value:** `".pronunciations.json"` · **Effect:** reads pronunciation entries from a file beside the spec.
+
+<Markdown src="examples/capture-record-voice-pronunciations-file/_variants.mdx" />
+
 ### `stopRecord: true`
 
 **Varies:** `stopRecord` · **Value:** `true` · **Effect:** stops the most recent recording.
