@@ -70,7 +70,7 @@ Both fields are opt-in on the `record` object. A recording without them behaves 
     "path": "create-project.mp4",
     "overwrite": "aboveVariation",
     "captions": true,
-    "voice": { "engine": "kokoro", "voice": "af_heart", "speed": 1.0 }
+    "voice": { "name": "michael", "speed": 1.0 }
   }
 }
 ```
@@ -87,14 +87,15 @@ explicitly, overriding the sentence detected from prose. Outside a span it does 
 | Field | Forms | Default when the field is set to `true` |
 |---|---|---|
 | `captions` | `true`, or `{ "format": "vtt" \| "srt", "embed": true, "burn": false }` | A `.vtt` sidecar, plus an embedded track in `.mp4` (`mov_text`) and `.webm` (`webvtt`). `.gif` gets the sidecar only |
-| `voice` | `true`, or `{ "engine": "kokoro", "voice", "speed", "pronunciations" }` | Kokoro English with the `af_heart` voice. `pronunciations` is covered under [Pronunciations](#pronunciations). In a context whose `locale` isn't English, the step WARNs that the voice was skipped and still writes captions |
+| `voice` | `true`, a voice name (`"heart"` or `"michael"`), or `{ "name", "speed", "quality", "pronunciations" }` | Kokoro English with the `heart` voice (Kokoro's `af_heart`). `pronunciations` is covered under [Pronunciations](#pronunciations). In a context whose `locale` isn't English, the step WARNs that the voice was skipped and still writes captions |
 
-`voice` implies captions, because the spoken script and the caption text are the same lines. `engine` is an enum with
-one value at first. The values mirror what `@hawkeyexl/inference` accepts, so Doc Detective passes them through, and a
-second engine, local or cloud, can join later without a breaking change.
+`voice` implies captions, because the spoken script and the caption text are the same lines. The name form follows
+`record.engine`, which takes `"ffmpeg"` or `{ "name": "ffmpeg", … }`, and it keeps the object free of a doubled
+`voice.voice`. Doc Detective maps each name to a Kokoro voice ID before calling `@hawkeyexl/inference`, so more voices,
+or another engine, can join later without a breaking change.
 
-A top-level `voice` object in the config file sets defaults for every `record` in the run, with the same fields. A
-`record.voice` object overrides it field by field. That's where a team sets its voice and its pronunciation file once.
+A top-level `voice` in the config file, a name or the same object, sets defaults for every `record` in the run. A
+`record.voice` name or object overrides it field by field. That's where a team sets its voice and its pronunciation file once.
 
 ### Where each line comes from
 
