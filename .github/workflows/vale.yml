@@ -44,7 +44,7 @@ jobs:
           npm i -g mdx2vast@0.5.0
 
       - name: Run vale
-        uses: vale-cli/vale-action@518a9136acc6e6668ce7c00d367051e0941e87ff #v3.0.0
+        uses: vale-cli/vale-action@c8d0903ea2284a85b26b152d5527817dab41f796 #v3.0.1
         with:
           # Lint the WHOLE repository on every PR, not only the files it touched.
           # `all` is vale-action's sentinel for ".", so there is no changed-file
