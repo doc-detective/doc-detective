@@ -117,6 +117,7 @@
   },
   "ddRuntimeDependencies": {
     "@appium/opencv": "6.0.0",
+    "@hawkeyexl/inference": "0.7.0",
     "@homebridge/node-pty-prebuilt-multiarch": "0.15.0",
     "appium": "4.0.0",
     "appium-chromium-driver": "4.0.2",

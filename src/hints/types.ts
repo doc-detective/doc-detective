@@ -226,6 +226,12 @@ export interface HintContext {
    */
   hasStaleRecordings: boolean;
   /**
+   * Words a recording's voice guessed from their spelling, collected from
+   * `stopRecord` outputs (`guessedWords`). Powers `addPronunciations`
+   * (ADR 01311).
+   */
+  guessedNarrationWords: Set<string>;
+  /**
    * True when the managed WebDriverAgent cache (`<cacheDir>/ios/wda/`)
    * contains at least one completed, VALID prebuild (same
    * `readProductsMarker` validity the session locator uses) — i.e. the user

@@ -19,6 +19,13 @@ import {
   recordingFailureCause,
 } from "./ffmpegRecorder.js";
 import {
+  finalizeNarration,
+  guessedWords,
+  narrationChanged,
+  settleNarrationSidecars,
+  sidecarPaths,
+} from "../narration.js";
+import {
   buildConditionContext,
   evaluateImplicitAssertions,
 } from "../routing.js";
@@ -203,6 +210,19 @@ async function endRecording({
         : screenInUse
         ? `Stop the other recording before this one starts to refresh it.`
         : `Recording is skipped in headless mode; re-run headed to refresh it.`;
+    // Narration (ADR 01311): changed words make the recording stale, whatever
+    // the checkpoints say.
+    if (!phantomCheckpoints?.spanDirty && narrationChanged(recording, recording.targetPath)) {
+      result.status = "WARNING";
+      result.outputs = { stale: true };
+      result.description = `The recording at ${recording.targetPath} appears stale — the narration changed. ${refreshRemedy}`;
+      return result;
+    }
+    if (!phantomCheckpoints?.spanDirty && entries.length === 0 && recording.narration) {
+      result.status = "SKIPPED";
+      result.description = `${skipCause}; its narration is unchanged, so the recording appears current.`;
+      return result;
+    }
     // A dirty span (a step FAILed mid-span) or a span that captured nothing
     // has no evidence either way — report neither stale nor current.
     if (phantomCheckpoints?.spanDirty || entries.length === 0) {
@@ -520,6 +540,11 @@ async function endRecording({
       }
       dropHandle();
     }
+    // Captions and voice (ADR 01311): sidecars beside the produced file, and
+    // the narration and caption tracks muxed into it.
+    if (fs.existsSync(writeTargetPath)) {
+      await finalizeNarration({ config, recording, videoPath: writeTargetPath });
+    }
   } catch (error) {
     // Couldn't stop recording
     result.status = "FAIL";
@@ -568,8 +593,13 @@ async function endRecording({
       } catch {
         /* best-effort */
       }
+      settleNarrationSidecars(recording, writeTargetPath, finalTargetPath, false);
     };
-    const indeterminate = checkpoints?.spanDirty || entries.length === 0;
+    // The words are evidence too (ADR 01311): with narration, a span with no
+    // checkpoints is judged on whether its lines changed.
+    const wordsChanged = narrationChanged(recording, finalTargetPath);
+    const indeterminate =
+      checkpoints?.spanDirty || (entries.length === 0 && wordsChanged === undefined);
     if (indeterminate && targetExists) {
       discardStagedVideo();
       result.outputs.changed = false;
@@ -595,16 +625,24 @@ async function endRecording({
       result.outputs.changed = promoted.videoPromoted;
       promoteFailed = !promoted.videoPromoted;
       baselineFailures = promoted.baselineFailures;
+      settleNarrationSidecars(recording, writeTargetPath, finalTargetPath, promoted.videoPromoted);
       if (promoted.videoPromoted) {
         result.outputs.changeReasons = ["the recording file is missing"];
       }
     } else {
-      const verdict = computeSpanVerdict({
-        entries,
-        baselineDir: checkpoints?.baselineDir ?? "",
-        maxVariation: checkpoints?.maxVariation ?? 0.05,
-        targetExists,
-      });
+      const verdict =
+        entries.length > 0
+          ? computeSpanVerdict({
+              entries,
+              baselineDir: checkpoints?.baselineDir ?? "",
+              maxVariation: checkpoints?.maxVariation ?? 0.05,
+              targetExists,
+            })
+          : { changed: !targetExists, reasons: targetExists ? [] : ["the recording file is missing"], orphans: [] };
+      if (wordsChanged) {
+        verdict.changed = true;
+        verdict.reasons = [...verdict.reasons, "the narration changed"];
+      }
       if (verdict.changed) {
         const promoted = promoteRecordingSpan({
           config,
@@ -618,6 +656,7 @@ async function endRecording({
         result.outputs.changed = promoted.videoPromoted;
         promoteFailed = !promoted.videoPromoted;
         baselineFailures = promoted.baselineFailures;
+        settleNarrationSidecars(recording, writeTargetPath, finalTargetPath, promoted.videoPromoted);
         if (promoted.videoPromoted) {
           result.outputs.changeReasons = verdict.reasons;
           log(
@@ -672,6 +711,13 @@ async function endRecording({
   // field list is copied explicitly — the outputs object is a documented
   // user-facing contract ($$duration etc.), so parser additions must opt in.
   result.outputs.recordingPath = path.resolve(finalTargetPath);
+  if (recording.narration && !recording.narration.phantom) {
+    const sidecars = sidecarPaths(finalTargetPath, recording.narration.settings.captions.format);
+    if (fs.existsSync(sidecars.captions)) result.outputs.captionsPath = path.resolve(sidecars.captions);
+    if (fs.existsSync(sidecars.cues)) result.outputs.cuesPath = path.resolve(sidecars.cues);
+    const guessed = guessedWords([recording.narration]);
+    if (guessed.length) result.outputs.guessedWords = guessed;
+  }
   result.outputs.format = path.extname(finalTargetPath).slice(1).toLowerCase();
   const meta = await probeVideoMetadata({
     cacheDir: config?.cacheDir,
