@@ -92,6 +92,12 @@ import {
   resolveCheckpointsConfig,
   captureRecordingCheckpoints,
 } from "./tests/recordingCheckpoints.js";
+import {
+  narrateAfterStep,
+  narrateBeforeStep,
+  prepareNarration,
+  startNarration,
+} from "./narration.js";
 import { startRecording, NO_SESSION_SKIP } from "./tests/startRecording.js";
 import { stopRecording, defaultedStopSkip } from "./tests/stopRecording.js";
 import {
@@ -5792,6 +5798,23 @@ async function runContext({
       // fallback keeps `state.sessionRegistry` reachable after every session
       // closed, so a later goTo can re-open a browser through it.
       runStep: async (step) => {
+        // Narrated recordings (ADR 01311): give the step its line before it
+        // runs, so a voiced line's length is known and the hold can follow.
+        const narrationHosts = [...sessionDrivers(browserSessions, driver), appSession?.recordingHost];
+        try {
+          await narrateBeforeStep({
+            config,
+            step,
+            contentPath: test.contentPath ?? spec.contentPath,
+            hosts: narrationHosts,
+          });
+        } catch (error: any) {
+          return {
+            status: "FAIL",
+            description: `Couldn't narrate this step: ${error?.message ?? error}`,
+            outputs: {},
+          };
+        }
         const r = await runStep({
           config: config,
           context: context,
@@ -5817,6 +5840,8 @@ async function runContext({
       // whatever the routing said, so the context retries on a fresh session.
       forceStop: navigationStuck,
       afterRun: async (step, stepIndex, stepReport) => {
+        // Hold until a narrated line has been spoken (ADR 01311).
+        await narrateAfterStep([...sessionDrivers(browserSessions, driver), appSession?.recordingHost]);
         // A post-step screenshot for autoScreenshot runs (final attempt only),
         // from the surface the step drove (ADR 01177). Failed steps too: the
         // failure frame is often the most useful. A capture failure only warns.
@@ -6426,14 +6451,26 @@ async function runStep({
     // Threaded into startRecording too, so its already-recording dedupe
     // checks consult the same store this block pushes into.
     const recordingHost = driver ?? appSession?.recordingHost;
-    actionResult = await startRecording({
-      config: config,
-      context: context,
-      step: step,
-      driver: driver,
-      recordingHost,
-      appSession,
-    });
+    // Captions and voice (ADR 01311): resolved, and the voice loaded, before
+    // the recording starts, so the first narrated step doesn't stall in it.
+    let narration: Awaited<ReturnType<typeof prepareNarration>> = null;
+    let narrationError: string | undefined;
+    try {
+      const recordPath = typeof (step.record as any)?.path === "string" ? (step.record as any).path : "out.mp4";
+      narration = await prepareNarration({ config, context, step, targetPath: recordPath });
+    } catch (error: any) {
+      narrationError = String(error?.message ?? error);
+    }
+    actionResult = narrationError
+      ? { status: "FAIL", description: narrationError, outputs: {} }
+      : await startRecording({
+          config: config,
+          context: context,
+          step: step,
+          driver: driver,
+          recordingHost,
+          appSession,
+        });
     // Push the started recording onto the per-context stack so several can
     // overlap. Carry the step's `id`/`name` so a later stopRecord can target
     // it (by name) and end-of-context cleanup can identify the synthetic one.
@@ -6493,6 +6530,13 @@ async function runStep({
           !isMobileTargetPlatform(context?.platform)
         ) {
           handle.pendingAppWindowCrop = true;
+        }
+      }
+      if (narration) {
+        handle.narration = startNarration(narration, handle.type === "phantom");
+        if (narration.warnings.length && actionResult.status === "PASS") {
+          actionResult.status = "WARNING";
+          actionResult.description = [actionResult.description, ...narration.warnings].filter(Boolean).join(" ");
         }
       }
       recordingHost.state.recordings.push(handle);

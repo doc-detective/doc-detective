@@ -90,6 +90,34 @@ export const HINTS: Hint[] = [
   },
 
   // ------------------------------------------------------------------
+  // addPronunciations (current-run problems)
+  // ------------------------------------------------------------------
+  {
+    id: "addPronunciations",
+    priority: 30,
+    markdown: (ctx) => {
+      const words = [...ctx.guessedNarrationWords];
+      const quoted = words.map((w) => `\`${w}\``);
+      const list =
+        quoted.length <= 2 ? quoted.join(" and ") : `${quoted.slice(0, -1).join(", ")}, and ${quoted[quoted.length - 1]}`;
+      return [
+        `A recording's voice guessed how to say ${list} from the spelling. To fix how ${words.length === 1 ? "it's" : "they're"} spoken, add entries to a pronunciation file and set it in \`voice.pronunciations\` in your config. A value is ordinary words that sound right, or exact phonemes:`,
+        "",
+        "```json",
+        "{",
+        words.map((w) => `  ${JSON.stringify(w)}: "<words that sound right>"`).join(",\n"),
+        "}",
+        "```",
+        "",
+        "The captions keep the words as written. Each recording's `.cues.json` lists the phonemes the voice guessed.",
+        "",
+        "More: [Captions and voiceover](https://docs.doc-detective.com/docs/test-docs/captions-and-voiceover#pronunciations)",
+      ].join("\n");
+    },
+    when: (ctx) => ctx.guessedNarrationWords.size > 0,
+  },
+
+  // ------------------------------------------------------------------
   // enableDebugLog (current-run problem) — shipped in v1
   // ------------------------------------------------------------------
   {

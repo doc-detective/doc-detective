@@ -234,6 +234,9 @@ navigation:
                   - page: Narrate recordings
                     path: pages/docs/test-docs/narrate-recordings.mdx
                     slug: narrate-recordings
+                  - page: Captions and voiceover
+                    path: pages/docs/test-docs/captions-and-voiceover.mdx
+                    slug: captions-and-voiceover
                   - page: Recording example
                     path: pages/tutorials/record-video.mdx
                     slug: record-video

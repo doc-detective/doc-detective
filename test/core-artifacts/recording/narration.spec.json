@@ -1,0 +1,637 @@
+{
+  "specId": "narration",
+  "description": "Captions and voiceover on record (ADR 01311). Every permutation: captions as true and as each object form, on mp4 and gif; voice as true, as a name, and as an object with another voice, speed, int8, and pronunciations from a file and inline; voice on a gif and in a non-English locale (WARNING paths); aboveVariation judged on the words; and a skipped headless span, which WARNs stale. Voice permutations pass with or without @hawkeyexl/inference: where it can't load, the record step WARNs and the span keeps captions, which the checks accept. Headed Chrome on Windows and macOS, the browser engine; elsewhere SKIPPED.",
+  "tests": [
+    {
+      "testId": "narration-captions-vtt",
+      "description": "captions: true writes a WebVTT sidecar and cues.json with every step's caption, and no voice. A caption outside the span isn't used.",
+      "runOn": [
+        {
+          "platforms": [
+            "windows",
+            "mac"
+          ],
+          "browsers": {
+            "name": "chrome",
+            "headless": false
+          }
+        }
+      ],
+      "steps": [
+        {
+          "goTo": "http://localhost:8092/type-echo.html",
+          "caption": "Never spoken: outside the span."
+        },
+        {
+          "record": {
+            "path": "narration-captions.mp4",
+            "overwrite": "true",
+            "captions": true
+          }
+        },
+        {
+          "click": "Type here:",
+          "caption": "Click the label to put the cursor in the text box."
+        },
+        {
+          "type": "Captions come from the step.",
+          "caption": "Now type a short message."
+        },
+        {
+          "find": "Captions come from the step.",
+          "caption": "The page echoes every keystroke."
+        },
+        {
+          "stopRecord": true,
+          "variables": {
+            "N_CAP": "$$captionsPath",
+            "N_CUES": "$$cuesPath",
+            "N_REC": "$$recordingPath",
+            "N_CHANGED": "$$changed"
+          }
+        },
+        {
+          "description": "Assert the sidecar holds the three span captions, not the one outside it, and cues.json has no voice.",
+          "runShell": "node -e \"const fs=require('fs');const cap=fs.readFileSync(process.env.N_CAP,'utf8');const cues=JSON.parse(fs.readFileSync(process.env.N_CUES,'utf8'));const ok=cap.startsWith('WEBVTT')&&cap.includes('Click the label to put the cursor in the text box.')&&cap.includes('The page echoes every keystroke.')&&!cap.includes('Never spoken')&&cues.cues.length===3&&cues.voice===null&&/^[0-9a-f]{64}$/.test(cues.narrationHash);if(!ok){console.error(cap,JSON.stringify(cues));process.exit(1)}\""
+        }
+      ]
+    },
+    {
+      "testId": "narration-captions-srt-burn",
+      "description": "captions as an object: SubRip format, burned into the frames, no embedded track.",
+      "runOn": [
+        {
+          "platforms": [
+            "windows",
+            "mac"
+          ],
+          "browsers": {
+            "name": "chrome",
+            "headless": false
+          }
+        }
+      ],
+      "steps": [
+        {
+          "goTo": "http://localhost:8092/type-echo.html"
+        },
+        {
+          "record": {
+            "path": "narration-srt.mp4",
+            "overwrite": "true",
+            "captions": {
+              "format": "srt",
+              "embed": false,
+              "burn": true
+            }
+          }
+        },
+        {
+          "click": "Type here:",
+          "caption": "Click the label to put the cursor in the text box."
+        },
+        {
+          "type": "Captions come from the step.",
+          "caption": "Now type a short message."
+        },
+        {
+          "find": "Captions come from the step.",
+          "caption": "The page echoes every keystroke."
+        },
+        {
+          "stopRecord": true,
+          "variables": {
+            "N_CAP": "$$captionsPath",
+            "N_CUES": "$$cuesPath",
+            "N_REC": "$$recordingPath",
+            "N_CHANGED": "$$changed"
+          }
+        },
+        {
+          "description": "Assert a SubRip sidecar with comma millisecond separators.",
+          "runShell": "node -e \"const fs=require('fs');const cap=fs.readFileSync(process.env.N_CAP,'utf8');const cues=JSON.parse(fs.readFileSync(process.env.N_CUES,'utf8'));const ok=process.env.N_CAP.endsWith('.srt')&&/^1\\n00:00:\\d\\d,\\d{3} --> /.test(cap)&&cues.cues.length===3&&fs.existsSync(process.env.N_REC);if(!ok){console.error(cap);process.exit(1)}\""
+        }
+      ]
+    },
+    {
+      "testId": "narration-captions-gif",
+      "description": "captions on a .gif: a sidecar only, since GIF carries no tracks.",
+      "runOn": [
+        {
+          "platforms": [
+            "windows",
+            "mac"
+          ],
+          "browsers": {
+            "name": "chrome",
+            "headless": false
+          }
+        }
+      ],
+      "steps": [
+        {
+          "goTo": "http://localhost:8092/type-echo.html"
+        },
+        {
+          "record": {
+            "path": "narration-captions.gif",
+            "overwrite": "true",
+            "captions": true
+          }
+        },
+        {
+          "click": "Type here:",
+          "caption": "Click the label to put the cursor in the text box."
+        },
+        {
+          "type": "Captions come from the step.",
+          "caption": "Now type a short message."
+        },
+        {
+          "find": "Captions come from the step.",
+          "caption": "The page echoes every keystroke."
+        },
+        {
+          "stopRecord": true,
+          "variables": {
+            "N_CAP": "$$captionsPath",
+            "N_CUES": "$$cuesPath",
+            "N_REC": "$$recordingPath",
+            "N_CHANGED": "$$changed"
+          }
+        },
+        {
+          "description": "Assert the GIF got a sidecar.",
+          "runShell": "node -e \"const fs=require('fs');const cap=fs.readFileSync(process.env.N_CAP,'utf8');const cues=JSON.parse(fs.readFileSync(process.env.N_CUES,'utf8'));const ok=cap.startsWith('WEBVTT')&&cues.cues.length===3;process.exit(ok?0:1)\""
+        }
+      ]
+    },
+    {
+      "testId": "narration-voice-default",
+      "description": "voice: true speaks each caption with the heart voice and holds until it ends. Where @hawkeyexl/inference can't load, the record step WARNs and the span keeps captions only.",
+      "runOn": [
+        {
+          "platforms": [
+            "windows",
+            "mac"
+          ],
+          "browsers": {
+            "name": "chrome",
+            "headless": false
+          }
+        }
+      ],
+      "steps": [
+        {
+          "goTo": "http://localhost:8092/type-echo.html"
+        },
+        {
+          "record": {
+            "path": "narration-voice.mp4",
+            "overwrite": "true",
+            "voice": true
+          }
+        },
+        {
+          "click": "Type here:",
+          "caption": "Click the label to put the cursor in the text box."
+        },
+        {
+          "type": "Captions come from the step.",
+          "caption": "Now type a short message."
+        },
+        {
+          "find": "Captions come from the step.",
+          "caption": "The page echoes every keystroke."
+        },
+        {
+          "stopRecord": true,
+          "variables": {
+            "N_CAP": "$$captionsPath",
+            "N_CUES": "$$cuesPath",
+            "N_REC": "$$recordingPath",
+            "N_CHANGED": "$$changed"
+          }
+        },
+        {
+          "description": "Assert three cues, voiced by heart when the voice loaded.",
+          "runShell": "node -e \"const fs=require('fs');const cap=fs.readFileSync(process.env.N_CAP,'utf8');const cues=JSON.parse(fs.readFileSync(process.env.N_CUES,'utf8'));const ok=cues.cues.length===3&&(cues.voice===null||(cues.voice.name==='heart'&&cues.cues.every(c=>c.end>c.start)));if(!ok){console.error(JSON.stringify(cues));process.exit(1)}\""
+        }
+      ]
+    },
+    {
+      "testId": "narration-voice-name",
+      "description": "voice as a name: \"michael\" speaks each caption with that voice. Where @hawkeyexl/inference can't load, the record step WARNs and the span keeps captions only.",
+      "runOn": [
+        {
+          "platforms": [
+            "windows",
+            "mac"
+          ],
+          "browsers": {
+            "name": "chrome",
+            "headless": false
+          }
+        }
+      ],
+      "steps": [
+        {
+          "goTo": "http://localhost:8092/type-echo.html"
+        },
+        {
+          "record": {
+            "path": "narration-voice-name.mp4",
+            "overwrite": "true",
+            "voice": "michael"
+          }
+        },
+        {
+          "click": "Type here:",
+          "caption": "Click the label to put the cursor in the text box."
+        },
+        {
+          "type": "Captions come from the step.",
+          "caption": "Now type a short message."
+        },
+        {
+          "find": "Captions come from the step.",
+          "caption": "The page echoes every keystroke."
+        },
+        {
+          "stopRecord": true,
+          "variables": {
+            "N_CAP": "$$captionsPath",
+            "N_CUES": "$$cuesPath",
+            "N_REC": "$$recordingPath",
+            "N_CHANGED": "$$changed"
+          }
+        },
+        {
+          "description": "Assert three cues, voiced by michael when the voice loaded.",
+          "runShell": "node -e \"const fs=require('fs');const cap=fs.readFileSync(process.env.N_CAP,'utf8');const cues=JSON.parse(fs.readFileSync(process.env.N_CUES,'utf8'));const ok=cues.cues.length===3&&(cues.voice===null||(cues.voice.name==='michael'&&cues.cues.every(c=>c.end>c.start)));if(!ok){console.error(JSON.stringify(cues));process.exit(1)}\""
+        }
+      ]
+    },
+    {
+      "testId": "narration-voice-object",
+      "description": "voice as an object: the michael voice, speed, the int8 model, and a pronunciation file. kubectl comes from the file, so it isn't guessed.",
+      "runOn": [
+        {
+          "platforms": [
+            "windows",
+            "mac"
+          ],
+          "browsers": {
+            "name": "chrome",
+            "headless": false
+          }
+        }
+      ],
+      "steps": [
+        {
+          "goTo": "http://localhost:8092/type-echo.html"
+        },
+        {
+          "record": {
+            "path": "narration-voice-object.mp4",
+            "overwrite": "true",
+            "voice": {
+              "name": "michael",
+              "speed": 1.1,
+              "quality": "int8",
+              "pronunciations": "narration-pronunciations.json"
+            }
+          }
+        },
+        {
+          "click": "Type here:",
+          "caption": "Run kubectl in the Doc Detective terminal."
+        },
+        {
+          "type": "Captions come from the step.",
+          "caption": "Then open Grafana."
+        },
+        {
+          "find": "Captions come from the step.",
+          "caption": "The page echoes every keystroke."
+        },
+        {
+          "stopRecord": true,
+          "variables": {
+            "N_CAP": "$$captionsPath",
+            "N_CUES": "$$cuesPath",
+            "N_REC": "$$recordingPath",
+            "N_CHANGED": "$$changed"
+          }
+        },
+        {
+          "description": "Assert the voice settings, and that the pronunciation file's words weren't guessed.",
+          "runShell": "node -e \"const fs=require('fs');const cap=fs.readFileSync(process.env.N_CAP,'utf8');const cues=JSON.parse(fs.readFileSync(process.env.N_CUES,'utf8'));const g=(cues.guessed||[]).map(x=>x.word);const ok=cues.cues.length===3&&(cues.voice===null||(cues.voice.name==='michael'&&cues.voice.quality==='int8'&&!g.includes('kubectl')&&!g.includes('Grafana')));if(!ok){console.error(JSON.stringify(cues));process.exit(1)}\""
+        }
+      ]
+    },
+    {
+      "testId": "narration-voice-inline-pronunciations",
+      "description": "Inline pronunciation entries on record.voice.",
+      "runOn": [
+        {
+          "platforms": [
+            "windows",
+            "mac"
+          ],
+          "browsers": {
+            "name": "chrome",
+            "headless": false
+          }
+        }
+      ],
+      "steps": [
+        {
+          "goTo": "http://localhost:8092/type-echo.html"
+        },
+        {
+          "record": {
+            "path": "narration-voice-inline.mp4",
+            "overwrite": "true",
+            "voice": {
+              "quality": "int8",
+              "pronunciations": {
+                "Zorblax": "zoo blocks"
+              }
+            }
+          }
+        },
+        {
+          "click": "Type here:",
+          "caption": "Open Zorblax."
+        },
+        {
+          "stopRecord": true,
+          "variables": {
+            "N_CAP": "$$captionsPath",
+            "N_CUES": "$$cuesPath",
+            "N_REC": "$$recordingPath",
+            "N_CHANGED": "$$changed"
+          }
+        },
+        {
+          "description": "Assert the inline entry was used, not a guess.",
+          "runShell": "node -e \"const fs=require('fs');const cap=fs.readFileSync(process.env.N_CAP,'utf8');const cues=JSON.parse(fs.readFileSync(process.env.N_CUES,'utf8'));const g=(cues.guessed||[]).map(x=>x.word);const ok=cues.cues.length===1&&!g.includes('Zorblax');if(!ok){console.error(JSON.stringify(cues));process.exit(1)}\""
+        }
+      ]
+    },
+    {
+      "testId": "narration-voice-gif",
+      "description": "voice on a .gif: the record step WARNs that GIF has no audio, and the span writes a caption sidecar only.",
+      "runOn": [
+        {
+          "platforms": [
+            "windows",
+            "mac"
+          ],
+          "browsers": {
+            "name": "chrome",
+            "headless": false
+          }
+        }
+      ],
+      "steps": [
+        {
+          "goTo": "http://localhost:8092/type-echo.html"
+        },
+        {
+          "record": {
+            "path": "narration-voice-gif.gif",
+            "overwrite": "true",
+            "voice": true
+          }
+        },
+        {
+          "click": "Type here:",
+          "caption": "Click the label to put the cursor in the text box."
+        },
+        {
+          "type": "Captions come from the step.",
+          "caption": "Now type a short message."
+        },
+        {
+          "find": "Captions come from the step.",
+          "caption": "The page echoes every keystroke."
+        },
+        {
+          "stopRecord": true,
+          "variables": {
+            "N_CAP": "$$captionsPath",
+            "N_CUES": "$$cuesPath",
+            "N_REC": "$$recordingPath",
+            "N_CHANGED": "$$changed"
+          }
+        },
+        {
+          "description": "Assert no voice, and a sidecar.",
+          "runShell": "node -e \"const fs=require('fs');const cap=fs.readFileSync(process.env.N_CAP,'utf8');const cues=JSON.parse(fs.readFileSync(process.env.N_CUES,'utf8'));process.exit(cues.voice===null&&cap.startsWith('WEBVTT')?0:1)\""
+        }
+      ]
+    },
+    {
+      "testId": "narration-voice-locale",
+      "description": "voice in a de-DE context: the record step WARNs that the voice speaks English only, and the span keeps captions.",
+      "runOn": [
+        {
+          "platforms": [
+            "windows",
+            "mac"
+          ],
+          "browsers": {
+            "name": "chrome",
+            "headless": false,
+            "locale": "de-DE"
+          }
+        }
+      ],
+      "steps": [
+        {
+          "goTo": "http://localhost:8092/type-echo.html"
+        },
+        {
+          "record": {
+            "path": "narration-voice-de.mp4",
+            "overwrite": "true",
+            "voice": true
+          }
+        },
+        {
+          "click": "Type here:",
+          "caption": "Click the label to put the cursor in the text box."
+        },
+        {
+          "type": "Captions come from the step.",
+          "caption": "Now type a short message."
+        },
+        {
+          "find": "Captions come from the step.",
+          "caption": "The page echoes every keystroke."
+        },
+        {
+          "stopRecord": true,
+          "variables": {
+            "N_CAP": "$$captionsPath",
+            "N_CUES": "$$cuesPath",
+            "N_REC": "$$recordingPath",
+            "N_CHANGED": "$$changed"
+          }
+        },
+        {
+          "description": "Assert captions without a voice.",
+          "runShell": "node -e \"const fs=require('fs');const cap=fs.readFileSync(process.env.N_CAP,'utf8');const cues=JSON.parse(fs.readFileSync(process.env.N_CUES,'utf8'));process.exit(cues.voice===null&&cues.cues.length===3?0:1)\""
+        }
+      ]
+    },
+    {
+      "testId": "narration-above-variation",
+      "description": "aboveVariation with narration: the words join the span verdict. A span with the same lines adds no narration reason; a span with a changed line is CHANGED because the narration changed, and its sidecar is replaced with the video.",
+      "runOn": [
+        {
+          "platforms": [
+            "windows",
+            "mac"
+          ],
+          "browsers": {
+            "name": "chrome",
+            "headless": false
+          }
+        }
+      ],
+      "steps": [
+        {
+          "goTo": "http://localhost:8092/type-echo.html"
+        },
+        {
+          "record": {
+            "path": "narration-av.mp4",
+            "overwrite": "true",
+            "captions": true
+          }
+        },
+        {
+          "click": "Type here:",
+          "caption": "Click the label to put the cursor in the text box."
+        },
+        {
+          "type": "Captions come from the step.",
+          "caption": "Now type a short message."
+        },
+        {
+          "find": "Captions come from the step.",
+          "caption": "The page echoes every keystroke."
+        },
+        {
+          "stopRecord": true
+        },
+        {
+          "goTo": "http://localhost:8092/type-echo.html"
+        },
+        {
+          "record": {
+            "path": "narration-av.mp4",
+            "overwrite": "aboveVariation",
+            "captions": true
+          }
+        },
+        {
+          "click": "Type here:",
+          "caption": "Click the label to put the cursor in the text box."
+        },
+        {
+          "type": "Captions come from the step.",
+          "caption": "Now type a short message."
+        },
+        {
+          "find": "Captions come from the step.",
+          "caption": "The page echoes every keystroke."
+        },
+        {
+          "stopRecord": true,
+          "variables": {
+            "N_SAME": "$$changeReasons"
+          }
+        },
+        {
+          "goTo": "http://localhost:8092/type-echo.html"
+        },
+        {
+          "record": {
+            "path": "narration-av.mp4",
+            "overwrite": "aboveVariation",
+            "captions": true
+          }
+        },
+        {
+          "click": "Type here:",
+          "caption": "Click the label to put the cursor in the text box."
+        },
+        {
+          "type": "Captions come from the step.",
+          "caption": "Now type a short message."
+        },
+        {
+          "find": "Captions come from the step.",
+          "caption": "A different last line."
+        },
+        {
+          "stopRecord": true,
+          "variables": {
+            "N_DIFF": "$$changeReasons",
+            "N_CHANGED": "$$changed",
+            "N_CAP": "$$captionsPath"
+          }
+        },
+        {
+          "description": "Assert only the changed span names the narration, and its new sidecar replaced the old.",
+          "runShell": "node -e \"const fs=require('fs');const cap=fs.readFileSync(process.env.N_CAP,'utf8');const same=String(process.env.N_SAME),diff=String(process.env.N_DIFF);const ok=!same.includes('narration')&&diff.includes('the narration changed')&&process.env.N_CHANGED==='true'&&cap.includes('A different last line.');if(!ok){console.error(same,'|',diff);process.exit(1)}\""
+        }
+      ]
+    },
+    {
+      "testId": "narration-phantom",
+      "description": "A headless aboveVariation span with captions is skipped but still judged (ADR 01079): no video and no sidecars, and stopRecord WARNs that the recording appears stale, since its narration doesn't match any recorded one.",
+      "runOn": [
+        {
+          "platforms": [
+            "windows",
+            "mac",
+            "linux"
+          ],
+          "browsers": {
+            "name": "chrome",
+            "headless": true
+          }
+        }
+      ],
+      "steps": [
+        {
+          "goTo": "http://localhost:8092/type-echo.html"
+        },
+        {
+          "record": {
+            "path": "narration-phantom.mp4",
+            "overwrite": "aboveVariation",
+            "engine": "ffmpeg",
+            "captions": true
+          }
+        },
+        {
+          "click": "Type here:",
+          "caption": "Click the label."
+        },
+        {
+          "stopRecord": true
+        },
+        {
+          "description": "Assert nothing was written.",
+          "runShell": "node -e \"process.exit(require('fs').existsSync('narration-phantom.vtt')?1:0)\""
+        }
+      ]
+    }
+  ]
+}

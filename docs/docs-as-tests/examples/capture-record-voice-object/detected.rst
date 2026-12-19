@@ -1,0 +1,24 @@
+Record typing in a field
+========================
+
+.. test {"testId":"capture-record-voice-object","detectSteps":true,"autoRecord":false,"runOn":[{"platforms":["windows","mac","linux"],"browsers":{"name":"chrome","headless":true}}]}
+
+#. Go to `the type echo page <http://localhost:8092/type-echo.html>`_.
+
+   .. step {"goTo":"http://localhost:8092/type-echo.html"}
+
+#. Start recording with the michael voice, a little faster.
+
+   .. step {"record":{"path":"voice-object.mp4","directory":".dd-output","overwrite":"true","voice":{"name":"michael","speed":1.1,"quality":"int8","pronunciations":{"Hello":"hello there"}}}}
+
+#. Click **Type here:**.
+
+#. Type "Hello".
+
+#. Wait a moment, then stop the recording.
+
+   .. step {"wait":1000,"caption":"Wait for the page to echo the text."}
+
+   .. step {"stopRecord":true}
+
+.. test end

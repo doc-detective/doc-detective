@@ -21,6 +21,43 @@ record | one of:<br/>- boolean<br/>- string<br/>- object([Record (detailed)](/re
 
 ```json
 {
+  "record": {
+    "path": "create-project.mp4",
+    "overwrite": "aboveVariation",
+    "captions": true,
+    "voice": true
+  }
+}
+```
+
+```json
+{
+  "record": {
+    "path": "create-project.mp4",
+    "captions": {
+      "format": "srt",
+      "burn": true
+    }
+  }
+}
+```
+
+```json
+{
+  "record": {
+    "path": "create-project.mp4",
+    "voice": {
+      "name": "michael",
+      "pronunciations": {
+        "kubectl": "cube control"
+      }
+    }
+  }
+}
+```
+
+```json
+{
   "record": true
 }
 ```

@@ -7854,3 +7854,77 @@ describe("test_v3 inline before and after steps", function () {
     });
   }
 });
+
+// ADR 01311: captions and voiceover on `record`, `caption` on steps, `voice` in config.
+describe("record captions and voice", function () {
+  const step = (record) => validate({ schemaKey: "step_v3", object: { record } });
+
+  it("accepts captions as true, and as each object form", function () {
+    for (const captions of [true, false, { format: "vtt" }, { format: "srt", embed: false, burn: true }, {}]) {
+      const r = step({ path: "out.mp4", captions });
+      expect(r.valid, `${JSON.stringify(captions)} -> ${r.errors}`).to.equal(true);
+    }
+  });
+
+  it("rejects an unknown caption format or field", function () {
+    for (const captions of [{ format: "ass" }, { embed: "yes" }, { color: "red" }, "vtt"]) {
+      expect(step({ path: "out.mp4", captions }).valid, JSON.stringify(captions)).to.equal(false);
+    }
+  });
+
+  it("accepts voice as true, false, and an object", function () {
+    for (const voice of [
+      true,
+      false,
+      {},
+      "heart",
+      "michael",
+      { name: "michael", speed: 1.2, quality: "int8" },
+      { pronunciations: "pronunciations.json" },
+      { pronunciations: { kubectl: "cube control", SQL: { say: "sequel" }, Grafana: { phonemes: "ɡɹəfˈɑnə" } } },
+    ]) {
+      const r = step({ path: "out.mp4", voice });
+      expect(r.valid, `${JSON.stringify(voice)} -> ${r.errors}`).to.equal(true);
+    }
+  });
+
+  it("rejects a malformed voice", function () {
+    for (const voice of [
+      "af_heart",
+      "george",
+      "",
+      { name: "af_heart" },
+      { name: "bella" },
+      { voice: "michael" },
+      { speed: 0 },
+      { speed: 3 },
+      { quality: "high" },
+      { pronunciations: "" },
+      { pronunciations: { "": "x" } },
+      { pronunciations: { k: "" } },
+      { pronunciations: { k: { say: "a", phonemes: "b" } } },
+      { pronunciations: { k: {} } },
+      { engine: "pocket" },
+    ]) {
+      expect(step({ path: "out.mp4", voice }).valid, JSON.stringify(voice)).to.equal(false);
+    }
+  });
+
+  it("accepts a caption string on any step, and rejects an empty one", function () {
+    for (const object of [{ click: "Save", caption: "Save your work." }, { record: true, caption: "Here we go." }]) {
+      const r = validate({ schemaKey: "step_v3", object });
+      expect(r.valid, r.errors).to.equal(true);
+    }
+    expect(validate({ schemaKey: "step_v3", object: { click: "Save", caption: "" } }).valid).to.equal(false);
+    // A number isn't rejected: AJV coerces it to a string, as for every string field (ADR 01161).
+    expect(validate({ schemaKey: "step_v3", object: { click: "Save", caption: " " } }).valid).to.equal(false);
+  });
+
+  it("accepts a top-level voice default in config", function () {
+    for (const voice of ["michael", { name: "heart" }, { pronunciations: ".doc-detective/pronunciations.json" }]) {
+      const r = validate({ schemaKey: "config_v3", object: { voice } });
+      expect(r.valid, r.errors).to.equal(true);
+    }
+    expect(validate({ schemaKey: "config_v3", object: { voice: { speed: "fast" } } }).valid).to.equal(false);
+  });
+});
