@@ -4,8 +4,8 @@ Status: **proposed** (2026-12-19). Planning for the Phase 5 bet in
 [v5-rollout.md](v5-rollout.md#phase-5-bets), tracked in
 [#964](https://github.com/doc-detective/doc-detective/issues/964) ("rebuildable video: captions from prose plus step
 timestamps"). This design extends the existing `record` step instead of adding a video system beside it. Nothing here
-ships yet. Numbers marked **measured** come from a throwaway spike on a Windows 11 x64 laptop, CPU only, Node 26, using
-the ffmpeg that Doc Detective already installs. The spike patched a local build and recorded real procedures against the
+ships yet. Numbers marked **measured** come from a throwaway spike on a Windows 11 x64 laptop, CPU only, Node 26.
+It used the ffmpeg that Doc Detective already installs. The spike patched a local build and recorded real procedures against the
 local test server (see [Spike results](#spike-results)). Everything else was read on `main` at `af1e7eae0` or in
 upstream docs.
 
@@ -169,8 +169,8 @@ words. Clips are cached under the runtime cache, keyed by a hash of those values
 nothing. Editing one entry in the pronunciation table re-synthesizes only the lines that contain that word.
 
 The span verdict from ADR 01078 gains one input: a hash of every line in the span. A changed line marks the span
-CHANGED, so `aboveVariation` re-records. Re-recording is required, not just re-voicing, because a different line has a
-different length, which moves every later cue and changes how long each frame holds. A skipped span, such as a headless
+CHANGED, so `aboveVariation` re-records. Re-recording is required, not just re-voicing. A different line has a different length, which moves every later cue
+and changes how long each frame holds. A skipped span, such as a headless
 run with `overwrite: "false"`, compares the stored hash in `<video>.cues.json` and WARNs `stale` through the existing
 phantom path when the prose changed.
 
@@ -199,9 +199,9 @@ The first spike used Pocket TTS with the `javert` voice. Pacing, captions, and t
 sounded like a different person on every line. Pocket copies a short reference recording each time it speaks, and it
 samples freely, so each line is a fresh guess at the speaker.
 
-To put a number on it, the spike scored every pair of 10 narration lines with a speaker-recognition model
-([WeSpeaker ResNet34](https://github.com/k2-fsa/sherpa-onnx/releases/tag/speaker-recongition-models), VoxCeleb), where
-1.0 means identical speakers. For scale, two halves of one real person's recording scored 0.63 to 0.86.
+To put a number on it, the spike scored every pair of 10 narration lines with a speaker-recognition model,
+[WeSpeaker ResNet34](https://github.com/k2-fsa/sherpa-onnx/releases/tag/speaker-recongition-models). A score of 1.0 means
+identical speakers. For scale, two halves of one real person's recording scored 0.63 to 0.86.
 
 | Voice | Line-to-line similarity, mean | Clip lengths |
 |---|---|---|
@@ -224,16 +224,15 @@ consent or attribution analysis.
 
 Kokoro speaks phonemes, not text. `sherpa-onnx` 2.0
 [removed espeak-ng](https://github.com/k2-fsa/sherpa-onnx/pull/4055), its built-in phonemizer, because espeak-ng is
-GPL-3.0. Without one, 2.x reads from a fixed word list and silently skips every other word (measured: "Open Grafana,
-then run kubectl apply" came out as "Open, then run apply"). Doc Detective is AGPL-3.0 and could bundle espeak-ng, but
+GPL-3.0. Without one, 2.x reads from a fixed word list and silently skips every other word. Measured: "Open Grafana, then
+run kubectl apply" came out as "Open, then run apply". Doc Detective is AGPL-3.0 and could bundle espeak-ng, but
 `@hawkeyexl/inference` is MIT. So the phonemizer is built from permissive parts, in this order:
 
 1. **Pronunciation table.** Exact entries from the team's table and the built-in list. See [Pronunciations](#pronunciations).
-2. **Misaki dictionaries.** [Misaki](https://github.com/hexgrad/misaki) is Kokoro's own phonemizer, Apache-2.0. Its US
-   English dictionaries (`us_gold.json`, 90k entries, and `us_silver.json`, 93k) are 5.9 MB and use Kokoro's exact
-   phoneme set, so they're read directly, with no conversion. The Python package isn't used, only the data.
+2. **Misaki dictionaries.** [Misaki](https://github.com/hexgrad/misaki) is Kokoro's own phonemizer, Apache-2.0. Its US English dictionaries, `us_gold.json` (90k entries) and `us_silver.json` (93k), are 5.9 MB.
+   They use Kokoro's exact phoneme set, so they're read directly, with no conversion. The Python package isn't used, only the data.
 3. **Word forms.** A word that isn't listed is tried as an inflection of one that is: `-s`, `-es`, `-ies`, `-ed`, and
-   `-ing`, with the ending's sound chosen from the base word's last sound. Possessives work the same way.
+   `-ing`. The ending's sound follows the base word's last sound. Possessives work the same way.
 4. **Identifiers and acronyms.** `camelCase` and `PascalCase` names are split and read as words, so `detectSteps` reads
    as "detect steps". All-capitals words of 2 to 5 letters are spelled out, so `HTML` reads as "H T M L".
 5. **Learned fallback.** Anything left goes to
@@ -242,9 +241,8 @@ then run kubectl apply" came out as "Open, then run apply"). Doc Detective is AG
    stressed syllable is guessed, since the model doesn't mark it.
 
 The fallback runs on [`onnxruntime-web`](https://www.npmjs.com/package/onnxruntime-web) (MIT), the WebAssembly build,
-not on the native `onnxruntime-node`. The spike found the native build can't load in the same process as
-`sherpa-onnx` on Windows: each ships its own `onnxruntime.dll`, and the second fails with "The operating system cannot
-run %1". The WebAssembly build has no native library to clash, and it needs one 15 MB `.wasm` file instead of the
+not on the native `onnxruntime-node`. On Windows, the spike found the native build can't load in the same process as `sherpa-onnx`. Each ships its own
+`onnxruntime.dll`, and the second fails with "The operating system cannot run %1". The WebAssembly build has no native library to clash, and it needs one 15 MB `.wasm` file instead of the
 native package's 296 MB.
 
 Measured on all 3,324 Markdown and MDX pages in this repository's `docs/`, about 413k words with code blocks removed:
@@ -305,9 +303,8 @@ Keys are words or phrases as written. A value is either a respelling, which is t
   words the dictionaries know. "kube control" works because both words are listed. Most entries need nothing more.
 - **`{ "say": "…" }`** is the same as a string. It's there so an entry can carry other fields later without changing
   form.
-- **`{ "phonemes": "…" }`** is exact, in Kokoro's phoneme symbols, which are IPA with a few single-letter diphthongs
-  (`A` for the vowel in "day", `I` in "my", `O` in "go", `W` in "now", `Y` in "boy") and `ˈ` before the stressed
-  syllable. It's for the rare word no respelling gets right.
+- **`{ "phonemes": "…" }`** is exact, in Kokoro's phoneme symbols. They're IPA with a few single-letter diphthongs:
+  `A` for the vowel in "day", `I` in "my", `O` in "go", `W` in "now", and `Y` in "boy". `ˈ` marks the stressed syllable. It's for the rare word no respelling gets right.
 
 Matching rules:
 
@@ -338,19 +335,18 @@ gate can turn the hint into a failure later with a setting; it's deferred until 
 
 ## Other languages, later
 
-English is the priority, and nothing in this section blocks the first release. It records what the spike found so
-adding languages later starts from evidence.
+English is the priority, and none of this blocks the first release. It records what the spike found, so adding
+languages later starts from evidence.
 
 - **Kokoro's own languages.** Kokoro v1.0 has voices for Spanish, French, Hindi, Italian, Brazilian Portuguese,
   Japanese, and Mandarin, but not German. Misaki's dictionaries cover English; for most other languages Misaki itself
   calls espeak-ng. Each language needs its own permissive phonemes before it ships.
-- **The learned fallback speaks 31 languages, but not well enough alone (measured on German).** Reading whole
-  sentences, it added sounds to word endings, and about one word in eight differed from espeak-ng. One word at a time,
-  most words matched, but it never marks stress, and Piper read "Speichern" as "Speien" even with phonemes identical to
+- **The learned fallback speaks 31 languages, but not well enough alone (measured on German).** Reading whole sentences, it added sounds to word endings. About one word in eight differed from espeak-ng. One word at a time,
+  most words matched. But it never marks stress, and Piper read "Speichern" as "Speien" even with phonemes identical to
   espeak-ng's. It's a fallback for odd words, not a phonemizer for a whole language.
 - **Pocket TTS reads plain text in seven languages,** with no phonemizer. Its newer non-English models need a fix in
-  `sherpa-onnx`'s Pocket backend first (a token before the voice, `insert_bos_before_voice`); without it, German
-  produced 76 seconds of noise for a 5-second line. It also has the drift problem above.
+  `sherpa-onnx`'s Pocket backend first: a token before the voice, `insert_bos_before_voice`. Without it, German produced
+  76 seconds of noise for a 5-second line. It also has the drift problem above.
 
 ## Alternatives tested
 
@@ -374,7 +370,7 @@ adopts [`@hawkeyexl/inference`](https://github.com/hawkeyexl/inference), the sha
 uses. Its local LLM provider already solves the hard parts of shipping a local model:
 
 - It installs an optional native package on first use, into a directory the library owns, never the user's
-  `node_modules`, with a lock so parallel runs don't collide.
+  `node_modules`. A lock keeps parallel runs from colliding.
 - It obeys `INFERENCE_NO_AUTO_INSTALL`, so a machine can refuse the install.
 - It downloads weights into its own models directory, treats an interrupted download as missing, and can clean up.
 - It can run the model in a separate host process.
@@ -397,8 +393,8 @@ What it costs:
 
 - **A refactor in the library first.** The installer is written for one package, `node-llama-cpp`, in
   `llama-install.ts`. It becomes a general installer for optional packages before a second one uses it.
-- **A wider remit.** The library describes itself as an LLM layer. Speech is a different kind of output, and its cache,
-  cost accounting, and judge don't apply, so it's a separate module inside the library.
+- **A wider remit.** The library describes itself as an LLM layer. Speech is a different kind of output. The library's cache, cost
+  accounting, and judge don't apply to it, so it's a separate module inside the library.
 - **A dependency.** Voiceover waits on Doc Detective adopting the library, through semantic matching or for this alone.
 
 ## Output and embedding
@@ -428,8 +424,8 @@ for 18 to 37 seconds. The docs recommend Git LFS. Upload to a video platform bel
 
 ## Cost and CI impact
 
-- **First run:** `captions` alone downloads nothing. `voice` downloads the 24 MB runtime, the 350 MB Kokoro bundle (or
-  132 MB int8, if its quality holds), 6 MB of dictionaries, a 47 MB fallback model, and the 15 MB WebAssembly runtime.
+- **First run:** `captions` alone downloads nothing. `voice` downloads the 24 MB runtime and the 350 MB Kokoro bundle,
+  or 132 MB for int8. It also downloads 6 MB of dictionaries, a 47 MB fallback model, and the 15 MB WebAssembly runtime.
   CI should cache the inference library's install and models directories between runs, as it should cache
   `~/.doc-detective` for browsers today.
 - **Per run, nothing changed:** clips come from cache, so synthesis costs nothing. Recording and transcode still run,
@@ -490,8 +486,8 @@ The spike answered its questions. Next:
 1. Write the ADR for `captions`, `voice`, the step `caption` field, and pronunciation tables, using this doc.
 2. In `@hawkeyexl/inference`: generalize the optional-package installer, then add a speech module with `synthesize()`,
    the phonemizer, the built-in pronunciation list, and model downloads.
-3. In Doc Detective, behind the ADR: the schema, line selection, pacing, the mux, `cues.json`, the hint, and fixtures
-   for every permutation, gated to headed runs where recording works.
+3. In Doc Detective, behind the ADR: the schema, line selection, pacing, the mux, `cues.json`, and the hint. Fixtures
+   cover every permutation, gated to headed runs where recording works.
 4. Before release: try the int8 Kokoro bundle, which is a third of the download, and compare it by ear with the full
    model.
 
