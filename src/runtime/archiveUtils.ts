@@ -55,6 +55,13 @@ export function zipExtractors(
       ];
 }
 
+// How long one extractor attempt may run. PowerShell's Expand-Archive is the
+// slow last resort on Windows, so it gets longer than tar and unzip: a large
+// zip on a slow, antivirus-heavy box can legitimately take minutes there.
+export function extractorTimeoutMs(cmd: string): number {
+  return cmd === "powershell" ? 600_000 : 120_000;
+}
+
 /* c8 ignore start — real network downloads and archive-extractor spawns; the
    callers' orchestration around these helpers is what unit tests exercise
    (with these effects stubbed), matching the pre-extraction coverage shape in
@@ -152,7 +159,7 @@ export async function extractZip(
   let lastError: any;
   for (const [cmd, args] of zipExtractors(zipPath, destDir)) {
     try {
-      await runExtractor(cmd, args);
+      await runExtractor(cmd, args, extractorTimeoutMs(cmd));
       return;
     } catch (error) {
       lastError = error;

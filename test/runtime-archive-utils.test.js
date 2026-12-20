@@ -66,3 +66,12 @@ describe("runtime archiveUtils run timeout", function () {
     }
   });
 });
+
+describe("runtime archiveUtils extractor time limits", function () {
+  it("gives Expand-Archive longer than tar and unzip, since it's the slow last resort", async function () {
+    const { extractorTimeoutMs } = await import("../dist/runtime/archiveUtils.js");
+    assert.equal(extractorTimeoutMs("powershell"), 600_000);
+    assert.equal(extractorTimeoutMs("C:\\Windows\\System32\\tar.exe"), 120_000);
+    assert.equal(extractorTimeoutMs("unzip"), 120_000);
+  });
+});

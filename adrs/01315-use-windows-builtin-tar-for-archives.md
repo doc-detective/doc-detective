@@ -39,8 +39,11 @@ Chosen option: 1. `tarBinary()` lives in `archiveUtils.ts`. `extractZip()` (thro
 - Good: the bsdtar fast path now runs for zips on Windows boxes with Git installed.
 - Good: `.tar.gz` keeps System32 tar, and now falls back to `PATH` tar instead of failing with
   ENOENT when System32 tar is missing. Zips fall back to `PATH` tar, then `Expand-Archive`.
-- Good: each extractor attempt is killed after 120 seconds, as `toolchains.ts`'s `runCommand`
-  already did, so a hung tar can't hold the toolchains lock forever.
+- Good: each extractor attempt is killed after a time limit, as `toolchains.ts`'s `runCommand`
+  already did, so a hung tar can't hold the toolchains lock forever. tar and unzip get 120 seconds.
+  `Expand-Archive`, the slow last resort, gets 10 minutes.
+- Bad: on a slow Windows box, a large zip can take tar more than 120 seconds. It's then retried
+  with `Expand-Archive`, so a failing install can take more than 12 minutes to give up.
 - Neutral: one `existsSync` per extraction on Windows.
 
 ### Confirmation
