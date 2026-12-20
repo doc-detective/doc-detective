@@ -107,9 +107,9 @@ export async function runInstallAgents(
   if (failures.length > 0) {
     const names = failures.map((f) => f.adapter.displayName).join(", ");
     // Throw so the CLI exits nonzero and the postinstall prompt's retry hint
-    // fires; earlier adapters that succeeded still completed their side
-    // effects, they just don't show up in the thrown error's message.
-    throw new Error(`Agent install failed for: ${names}.`);
+    // fires. The adapters that succeeded ride along as `reports`, so --json
+    // can still print them.
+    throw Object.assign(new Error(`Agent install failed for: ${names}.`), { reports });
   }
   return reports;
 }

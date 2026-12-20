@@ -14,11 +14,19 @@ async function installAgentsHandler(argv: any): Promise<void> {
   // Lazy-load so unrelated subcommands don't pay the import cost.
   const { runInstallAgents } = await import("./runner.js");
   const { createPrompts } = await import("./prompts.js");
-  const reports = await runInstallAgents(argv, {
-    prompts: createPrompts(),
-    // With --json, stdout holds the JSON document and nothing else.
-    ...(argv.json ? { logger: (message: string) => console.error(message) } : {}),
-  });
+  let reports;
+  try {
+    reports = await runInstallAgents(argv, {
+      prompts: createPrompts(),
+      // With --json, stdout holds the JSON document and nothing else.
+      ...(argv.json ? { logger: (message: string) => console.error(message) } : {}),
+    });
+  } catch (err: any) {
+    // A partial failure still carries the reports of the installs that
+    // completed; print them before the error makes the CLI exit nonzero.
+    if (argv.json && Array.isArray(err?.reports)) console.log(JSON.stringify(err.reports, null, 2));
+    throw err;
+  }
   if (argv.json) console.log(JSON.stringify(reports, null, 2));
 }
 

@@ -1376,6 +1376,22 @@ describe("install-agents end-to-end (compiled CLI, settings-file fallback)", fun
     assert.equal(code, 0);
     assert.equal(fs.existsSync(path.join(workDir, ".claude", "settings.json")), false);
   });
+
+  // Gemini isn't on the sanitized PATH, so its install fails while Claude's
+  // settings-file fallback succeeds: a deterministic partial failure.
+  it("--json still prints the reports that succeeded when another adapter fails (#1254)", async function () {
+    this.timeout(15000);
+    const { code, stdout, stderr } = await runCli([
+      "--agent", "claude,gemini",
+      "--scope", "project",
+      "--yes",
+      "--json",
+    ]);
+    assert.notEqual(code, 0, `expected a nonzero exit. stderr=${stderr}`);
+    const reports = JSON.parse(stdout);
+    assert.deepEqual(reports.map((r) => r.adapterId), ["claude"]);
+    assert.match(stderr, /Agent install failed for: Gemini CLI/);
+  });
 });
 
 describe("prompts module", function () {
