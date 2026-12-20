@@ -110,8 +110,8 @@ docs/design/visual-element-matching.md:
       source:
         file: test/find-image.test.js
         lines: 199-207
-        integrity: sha256-c81c8a6f982b63ae7edee3712d18ca5b1da886887278ca4882738d1b5dc2cd9a
-        commit-sha: 33bd2f2e2707e348f39f081e23613b42e7055e67
+        integrity: sha256-9266c70376bf9a91d84cd9258e3781619cbef455a48b4de7ba7cfe6ebf8f340a
+        commit-sha: 50c3c42abd3e259039fd460fd88bffc7b4bb5031
     - id: image-first-match
       claim:
         integrity: sha256-d9c87f1460a4cfbb76066e730573209ed723f5088e18b873703e73e5ae6630dd
