@@ -59,8 +59,9 @@ const EXCERPT_LENGTH = 60;
 const escapeText = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 const escapeAttribute = (s: string) => escapeText(s).replace(/"/g, "&quot;");
 const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
-// `-->` would end the HTML comment early.
-const asComment = (s: string) => `<!-- ${straightenQuotes(s).replace(/-->/g, "-- >").trim()} -->`;
+// `-->` and `--!>` both end an HTML comment; a space breaks either. Other `--`
+// (like `--version` in a statement) stays.
+const asComment = (s: string) => `<!-- ${straightenQuotes(s).replace(/--(!?)>/g, "-- $1>").trim()} -->`;
 
 /** Straightens Word's AutoFormat quotes, which the statement parser can't read. */
 export function straightenQuotes(text: string): string {

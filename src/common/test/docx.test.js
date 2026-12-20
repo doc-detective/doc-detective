@@ -103,6 +103,11 @@ describe("docx", function () {
       expect(html).to.equal("<p><!-- a -- > b -->x</p>\n");
     });
 
+    it("breaks the --!> comment end too, and leaves other dashes alone", async function () {
+      const { html } = await docxToHtml(await buildDocx({ body: [p(commented(0, r("x")))], comments: { 0: "a --!> b ---> c --version" } }));
+      expect(html).to.equal("<p><!-- a -- !> b --- > c --version -->x</p>\n");
+    });
+
     it("turns the Doc Detective Inline style into a statement", async function () {
       const { html } = await docxToHtml(await buildDocx({ body: [p([r("Text"), r("step {\u201Cwait\u201D: ", { style: "DocDetectiveInline" }), r("1}", { style: "DocDetectiveInline" })])] }));
       expect(html).to.equal('<p>Text<!-- step {"wait": 1} --></p>\n');

@@ -14,8 +14,8 @@ A spike ([#1297](https://github.com/doc-detective/doc-detective/issues/1297)) re
 directly into HTML and ran the HTML parser over it. On its test file it recovered 18 of 18 planted
 steps, against 9 for pandoc and 13 for mammoth.
 
-How does a .docx become Doc Detective input, with its statements and formatting detected like any
-other format, and its results pointing back at the Word document?
+How does a .docx become Doc Detective input? Its statements and formatting should be detected like
+any other format's, and its results should point back at the Word document.
 
 ## Decision Drivers
 
@@ -102,10 +102,11 @@ A statement maps to the paragraph its HTML sits in, else the next paragraph.
 
 ### Out of scope
 
-ADDIN fields and bookmarks as statements, document variables and custom XML, headers, footers,
-footnotes, text boxes, nested list levels, numbering formats, other statement containers (the
-"Doc Detective Statement" paragraph style, a `doc-detective` content control), writing screenshots
-back into the .docx, and reading .docx sources in `audit` and in captions from prose.
+ADDIN fields and bookmarks aren't read as statements. Document variables, custom XML, headers,
+footers, footnotes and text boxes aren't read. Nested list levels and numbering formats aren't kept.
+No other statement containers are read, such as the "Doc Detective Statement" paragraph style or a
+`doc-detective` content control. Screenshots aren't written back into the .docx. `audit` and
+captions from prose don't read .docx sources.
 
 ### Consequences
 
