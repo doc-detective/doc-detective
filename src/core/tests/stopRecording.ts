@@ -37,7 +37,20 @@ import {
 } from "./recordingCheckpoints.js";
 import type { CheckpointsConfig } from "./recordingCheckpoints.js";
 
-export { stopRecording, saveBrowserRecording, defaultedStopSkip };
+export {
+  stopRecording,
+  saveBrowserRecording,
+  defaultedStopSkip,
+  transcode,
+  transcodeArgs,
+  BROWSER_RECORDING_FPS,
+};
+
+// The browser engine's output frame rate (ADR 01316). Chrome's MediaRecorder
+// writes a variable-frame-rate WebM on a 1 ms timebase with no declared rate;
+// a burst of frames (a checkpoint screenshot per step) leaves ffmpeg nothing
+// to infer from but that timebase, and the mp4 would be 1000 fps.
+const BROWSER_RECORDING_FPS = 30;
 
 // The skip for a recording autoRecord added while unset that couldn't be saved,
 // from the failure's own description (ADR 01177).
@@ -389,6 +402,7 @@ async function endRecording({
           cacheDir: config?.cacheDir,
           filePath: recording.downloadPath,
         }),
+        fps: BROWSER_RECORDING_FPS,
       });
       dropHandle();
     } else if (recording.type === "ffmpeg") {
@@ -910,29 +924,31 @@ async function endRecording({
   return result;
 }
 
-// Transcode a recording into the requested target format/location with
-// ffmpeg, applying an optional size, crop, and the gif scale filter. Deletes
-// the source on success when requested (and when it isn't the target itself).
-async function transcode({
-  config,
-  sourcePath,
-  targetPath,
-  deleteSource,
-  crop,
-  size,
-}: {
-  config: any;
+type TranscodeOptions = {
   sourcePath: string;
   targetPath: string;
-  deleteSource: boolean;
   crop?: { x: number; y: number; w: number; h: number } | null;
   size?: { width: number; height: number } | null;
-}): Promise<void> {
+  fps?: number;
+};
+
+// The ffmpeg arguments for a transcode: an optional output rate, size, crop,
+// and the gif scale filter, as one -vf chain.
+function transcodeArgs({
+  sourcePath,
+  targetPath,
+  crop,
+  size,
+  fps,
+}: TranscodeOptions): string[] {
   // Drop audio (-an): doc recordings are visual, and the browser engine's
   // captured opus track fails to mux into mp4 ("Too many packets buffered for
   // output stream"). Silent video is the intended, reliable output.
   const ffmpegArgs = ["-y", "-i", `${sourcePath}`, "-an", "-pix_fmt", "yuv420p"];
   const filters: string[] = [];
+  // Only the browser engine passes `fps`. The fps filter, not -fps_mode
+  // (the bundled ffmpeg predates it) or -vsync (deprecated in newer ffmpeg).
+  if (fps) filters.push(`fps=${fps}`);
   // Only the browser engine passes `size` and only the ffmpeg engine passes
   // `crop`; a crop after this scale would be in the scaled frame's pixels.
   if (size) filters.push(`scale=${size.width}:${size.height}`);
@@ -954,6 +970,19 @@ async function transcode({
     ffmpegArgs.push("-vf", filters.join(","));
   }
   ffmpegArgs.push(`${targetPath}`);
+  return ffmpegArgs;
+}
+
+// Transcode a recording into the requested target format/location with
+// ffmpeg (see transcodeArgs). Deletes the source on success when requested
+// (and when it isn't the target itself).
+async function transcode({
+  config,
+  deleteSource,
+  ...options
+}: TranscodeOptions & { config: any; deleteSource: boolean }): Promise<void> {
+  const { sourcePath, targetPath } = options;
+  const ffmpegArgs = transcodeArgs(options);
   const ffmpegPath = await getFfmpegPath({ cacheDir: config?.cacheDir });
   await new Promise<void>((resolve, reject) => {
     // spawn (not execFile): a long/noisy ffmpeg transcode can emit megabytes

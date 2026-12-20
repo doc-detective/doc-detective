@@ -45,7 +45,7 @@ Set `engine` as a string to select an engine with its defaults (for example, `"e
 
 - `name`: (Required) The engine to use, either `browser` or `ffmpeg`.
 - `target`: (Optional, `ffmpeg` only) What the engine captures. Use `display` to record the full screen, `window` to record the active window, or `viewport` to record the browser content area. If unset, the target defaults to `window` when the recording's `surface` is an app surface and to `display` otherwise. The `window` and `viewport` targets are best-effort: FFmpeg captures the full screen and then crops the result. The `browser` engine ignores this field and always captures its tab.
-- `fps`: (Optional, `ffmpeg` only) The capture frame rate (default: `30`).
+- `fps`: (Optional, `ffmpeg` only) The capture frame rate (default: `30`). The `browser` engine always saves its video at 30 fps.
 
 On Android and iOS contexts, `engine` doesn't apply. Doc Detective records the device screen through the device itself. See [Recording on mobile devices](#recording-on-mobile-devices).
 
