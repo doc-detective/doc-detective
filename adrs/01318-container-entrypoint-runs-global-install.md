@@ -10,9 +10,9 @@ decision-makers: doc-detective maintainers
 
 [ADR 00059](00059-docker-base-image-contract.md) set the image entrypoint to `npx doc-detective`, with
 `WORKDIR /app`, and the docs tell users to mount their project at `/app`. `npx` resolves a bin from
-`node_modules/.bin` walking up from the cwd before it falls back to the global install. When the
-mounted project has `doc-detective` as a dependency, the container runs that copy instead of the
-version the image tag pins and pre-warmed browsers and toolchains for (#1287). That copy can also carry
+`node_modules/.bin` walking up from the cwd before it falls back to the global install. A mounted
+project can have `doc-detective` as a dependency. The container then runs that copy, not the version
+the image tag pins and pre-warmed browsers and toolchains for (#1287). That copy can also carry
 native modules built for the host OS. Which version should `docker run <image>` execute?
 
 ## Decision Drivers
@@ -31,9 +31,9 @@ native modules built for the host OS. Which version should `docker run <image>` 
 
 ## Decision Outcome
 
-Chosen option: the absolute path of the global install, because it can't be shadowed by anything in
-the mounted project or on `PATH`, and it is exactly where `npm install -g` puts the bin in each base
-image (`node:24-slim` prefix `/usr/local`; on Windows npm's global prefix is the Node directory).
+Chosen option: the absolute path of the global install. Nothing in the mounted project or on `PATH`
+can shadow it. It's exactly where `npm install -g` puts the bin in each base image: the
+`node:24-slim` prefix is `/usr/local`, and on Windows npm's global prefix is the Node directory.
 
 ### Consequences
 
@@ -60,8 +60,8 @@ doc-detective` ran the stub, and `/usr/local/bin/doc-detective` ran the global c
 ### Bare `doc-detective` from `PATH`
 
 - Good, because it follows the global bin wherever the base puts it.
-- Bad, because a Windows exec-form entrypoint isn't guaranteed to resolve a `.cmd` shim from a bare name, and `PATH`
-  order could still be changed by a derived image.
+- Bad, because a Windows exec-form entrypoint isn't guaranteed to resolve a `.cmd` shim from a bare
+  name. A derived image could also still change the `PATH` order.
 
 ### Keep `npx doc-detective`
 
