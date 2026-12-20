@@ -49,8 +49,9 @@ Chosen option: **1**.
   Behavior doesn't change: both variables work exactly as before.
 - `apiEnvSet()` in `src/envFlag.ts` is true when `DOC_DETECTIVE_API` or `DOC_DETECTIVE_API_FILE` is
   non-empty. The CLI's reader, the runner's dispatch gate, and the `debug` provenance all use it.
-- The current docs drop all five variables. Published changelogs, ADRs, and design notes keep them as
-  history. The `debug` output line for the API setting is unchanged.
+- The current docs drop all four variables. Published changelogs, ADRs, and design notes keep them as
+  history. The `debug` provenance
+  shows the API setting's line only when it's applied.
 
 ### Consequences
 

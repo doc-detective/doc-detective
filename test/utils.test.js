@@ -200,6 +200,27 @@ describe("Util tests", function () {
     }
   });
 
+  it("CLI setConfig warns about a deprecated env override, for runs that skip core setConfig", async function () {
+    this.timeout(5000);
+    const { resetEnvFlagWarnings, setEnvWarningSink, checkDeprecatedEnv } = await import("../dist/envFlag.js");
+    const name = "DOC_DETECTIVE_PTY_PROBE_TIMEOUT_MS";
+    const prev = process.env[name];
+    resetEnvFlagWarnings();
+    process.env[name] = "1000";
+    try {
+      await setConfig({ configPath: null, args: setArgs(["node", "x"]) });
+      // Already warned by setConfig, so a second check prints nothing.
+      const printed = [];
+      setEnvWarningSink((m) => printed.push(m));
+      checkDeprecatedEnv();
+      expect(printed).to.deep.equal([]);
+    } finally {
+      if (prev === undefined) delete process.env[name];
+      else process.env[name] = prev;
+      resetEnvFlagWarnings();
+    }
+  });
+
   it("setConfig stores --test and --spec args on config.testFilter / config.specFilter", async function () {
     this.timeout(5000);
     const args1 = setArgs(["node", "runTests.js", "--test", "foo"]);

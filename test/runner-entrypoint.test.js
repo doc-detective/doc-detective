@@ -340,6 +340,7 @@ describe("runner-entrypoint: filterSecrets", () => {
     // re-open a footgun.
     const expected = [
       "DOC_DETECTIVE_API",
+      "DOC_DETECTIVE_API_FILE",
       "DOC_DETECTIVE_CONFIG",
       "DOC_DETECTIVE_META",
       "HOME",

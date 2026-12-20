@@ -13,7 +13,7 @@ import {
   summarizeSchemaErrors,
   timestamp,
 } from "./core/utils.js";
-import { apiEnvSet, checkEnvAliases, envFlag, isDebugRequested, setEnvWarningSink, warnOnce } from "./envFlag.js";
+import { apiEnvSet, checkDeprecatedEnv, checkEnvAliases, envFlag, isDebugRequested, setEnvWarningSink, warnOnce } from "./envFlag.js";
 import { REPORTER_NAMES, splitList } from "./cliOptions.js";
 import { FAILURE_TAGS, comparisonLine, environmentLine, fixedPaths, nonPassItems, writeReport, WRITE_CAUSES } from "./reporters/model.js";
 import path from "node:path";
@@ -416,6 +416,9 @@ async function setConfig({
   // applyColorFlags, raises warnings before this runs, once per process.
   // Both spellings of a renamed variable is a usage error.
   checkEnvAliases();
+  // Runs with pre-resolved tests skip core setConfig, so warn here too.
+  // warnOnce keeps the two calls from printing twice.
+  checkDeprecatedEnv();
 
   // If a config path is given, read it. `readFile` returns null on a read
   // failure (missing/unreadable file) and may throw on bad input; in both
