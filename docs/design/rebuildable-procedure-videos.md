@@ -12,7 +12,7 @@ upstream docs.
 ## Summary
 
 - **Yes, `record` extends cleanly, and it works end to end (measured).** Two opt-in fields cover it: `record.captions`
-  writes a caption track, and `record.voice` generates a voiceover. A patched local build recorded two procedures on the
+  writes a caption track, and `record.voiceover` generates a voiceover. A patched local build recorded two procedures on the
   browser engine. Each produced one mp4 with H.264 video, AAC narration, and a caption track, plus a `.vtt` sidecar,
   and both PASSed.
 - **Captions need no new markup (measured).** Step detection already records each detected step's character range in
@@ -70,7 +70,7 @@ Both fields are opt-in on the `record` object. A recording without them behaves 
     "path": "create-project.mp4",
     "overwrite": "aboveVariation",
     "captions": true,
-    "voice": { "name": "michael", "speed": 1.0 }
+    "voiceover": { "voice": "michael", "speed": 1.0 }
   }
 }
 ```
@@ -87,15 +87,15 @@ explicitly, overriding the sentence detected from prose. Outside a span it does 
 | Field | Forms | Default when the field is set to `true` |
 |---|---|---|
 | `captions` | `true`, or `{ "format": "vtt" \| "srt", "embed": true, "burn": false }` | A `.vtt` sidecar, plus an embedded track in `.mp4` (`mov_text`) and `.webm` (`webvtt`). `.gif` gets the sidecar only |
-| `voice` | `true`, a voice name (`"heart"` or `"michael"`), or `{ "name", "speed", "quality", "pronunciations" }` | Kokoro English with the `heart` voice (Kokoro's `af_heart`). `pronunciations` is covered under [Pronunciations](#pronunciations). In a context whose `locale` isn't English, the step WARNs that the voice was skipped and still writes captions |
+| `voiceover` | `true`, a voice (`"heart"` or `"michael"`), or `{ "voice", "speed", "quality", "pronunciations" }` | Kokoro English with the `heart` voice (Kokoro's `af_heart`). `pronunciations` is covered under [Pronunciations](#pronunciations). In a context whose `locale` isn't English, the step WARNs that the voice was skipped and still writes captions |
 
-`voice` implies captions, because the spoken script and the caption text are the same lines. The name form follows
-`record.engine`, which takes `"ffmpeg"` or `{ "name": "ffmpeg", … }`, and it keeps the object free of a doubled
-`voice.voice`. Doc Detective maps each name to a Kokoro voice ID before calling `@hawkeyexl/inference`, so more voices,
+`voiceover` implies captions, because the spoken script and the caption text are the same lines. The field is named for the feature, beside
+`captions`, which leaves `voice` free to name the speaker without a doubled `voice.voice`. The string form follows
+`record.engine`, which takes `"ffmpeg"` or `{ "name": "ffmpeg", … }`. Doc Detective maps each voice to a Kokoro voice ID before calling `@hawkeyexl/inference`, so more voices,
 or another engine, can join later without a breaking change.
 
-A top-level `voice` in the config file, a name or the same object, sets defaults for every `record` in the run. A
-`record.voice` name or object overrides it field by field. That's where a team sets its voice and its pronunciation file once.
+A top-level `voiceover` in the config file, a voice or the same object, sets defaults for every `record` in the run. A
+`record.voiceover` voice or object overrides it field by field. That's where a team sets its voice and its pronunciation file once.
 
 ### Where each line comes from
 
@@ -275,12 +275,12 @@ Entries merge in this order, and later sources win:
 2. **The team's file.** `voice.pronunciations` in the config file, as a path to a JSON file or as an inline object. A
    file is the normal case: a team commits one `pronunciations.json` beside its docs and reviews changes to it like any
    other docs change.
-3. **The recording.** `record.voice.pronunciations`, as a path or an object, for a term that matters to one video only.
+3. **The recording.** `record.voiceover.pronunciations`, as a path or an object, for a term that matters to one video only.
 
 ```json
 {
-  "voice": {
-    "voice": "af_heart",
+  "voiceover": {
+    "voice": "heart",
     "pronunciations": ".doc-detective/pronunciations.json"
   }
 }
@@ -400,7 +400,7 @@ What it costs:
 
 ## Output and embedding
 
-| Output | With `captions` | With `voice` |
+| Output | With `captions` | With `voiceover` |
 |---|---|---|
 | `.mp4` | `mov_text` track plus `.vtt` sidecar | AAC narration |
 | `.webm` | `webvtt` track plus `.vtt` sidecar | Opus narration |
@@ -425,7 +425,7 @@ for 18 to 37 seconds. The docs recommend Git LFS. Upload to a video platform bel
 
 ## Cost and CI impact
 
-- **First run:** `captions` alone downloads nothing. `voice` downloads the 24 MB runtime and the 350 MB Kokoro bundle,
+- **First run:** `captions` alone downloads nothing. `voiceover` downloads the 24 MB runtime and the 350 MB Kokoro bundle,
   or 132 MB for int8. It also downloads 6 MB of dictionaries, a 47 MB fallback model, and the 15 MB WebAssembly runtime.
   CI should cache the inference library's install and models directories between runs, as it should cache
   `~/.doc-detective` for browsers today.
@@ -509,5 +509,5 @@ Decided on 2026-12-19, after the spike:
 5. No GPL code in the voice path. Phonemes come from Misaki's Apache-2.0 dictionaries, with the Apache-2.0 ByT5 model
    on `onnxruntime-web` as the fallback for unknown words. espeak-ng isn't used.
 6. Pronunciations are extendable: a built-in list in the library, a team file through `voice.pronunciations` in
-   config, and per-recording entries on `record.voice.pronunciations`, with later sources winning. Runs report the
+   config, and per-recording entries on `record.voiceover.pronunciations`, with later sources winning. Runs report the
    words they guessed.
