@@ -37,7 +37,7 @@ import {
 import { readFile, resolvePaths } from "./files.js";
 import { compareWithEarlierRun } from "./compareRuns.js";
 import { displayPath } from "../cliOutput.js";
-import { checkChangedRef } from "./affected.js";
+import { checkChangedRef, configDependencies } from "./affected.js";
 
 export { runTests, getRunner, detectTests, detectAndResolveTests, resolveTests, readFile, resolvePaths, awaitTelemetryFlush };
 
@@ -227,9 +227,14 @@ async function runTestsAndReport(config: any, options: any, run: object) {
   // Affected selection narrows the filtered specs before sharding, so every
   // shard deals from the same list (ADR 01295). A change to the config file,
   // to the project `.env` the CLI loaded, or to the env file its
-  // `loadVariables` names, runs everything.
+  // `loadVariables` names, or to the config's pronunciation file, runs everything.
   const runConfig = resolvedTests.config;
-  const configFiles = [configFile, envFile, typeof runConfig?.loadVariables === "string" ? path.resolve(runConfig.loadVariables) : undefined];
+  const configFiles = [
+    configFile,
+    envFile,
+    typeof runConfig?.loadVariables === "string" ? path.resolve(runConfig.loadVariables) : undefined,
+    ...configDependencies(runConfig),
+  ];
   const affected: AffectedResult | undefined = await affectedSpecs(
     selectSpecsForRun(resolvedTests.specs, runConfig),
     runConfig,

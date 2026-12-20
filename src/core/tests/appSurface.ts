@@ -40,6 +40,7 @@ import {
   type ActiveSurfaceTracker,
 } from "./activeSurface.js";
 import { validate } from "../../common/src/validate.js";
+import { restartNarration } from "../narration.js";
 
 export {
   classifyAppIdentifier,
@@ -1883,6 +1884,8 @@ async function startAppSurface({
         await driver.startRecordingScreen(options);
         handle.type = "appium";
         handle.driver = driver;
+        // Narration timing starts with the capture (ADR 01311).
+        if (handle.narration) restartNarration(handle.narration);
       } catch (error: any) {
         // Stash the real error on the handle so stopRecording surfaces it as
         // a FAIL instead of the misleading "never started" skip. A missing
