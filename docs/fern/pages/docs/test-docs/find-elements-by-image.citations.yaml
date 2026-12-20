@@ -240,14 +240,6 @@ docs/fern/pages/docs/test-docs/find-elements-by-image.mdx:
         lines: 335-345
         integrity: sha256-c8797490055ff76c7d0891227c001f8afb6a3cc346a0263ac30abe0caccf84ff
         commit-sha: 24a32427f695226065564abd2c691897a0afbe68
-    - id: image-crop
-      claim:
-        integrity: sha256-65bc90644dd40c46fa4c6ab088e5b3d9e16eae913c291e1e45e07e33fa1a66a2
-      source:
-        file: src/core/tests/saveScreenshot.ts
-        lines: 925-926
-        integrity: sha256-58bb261717d372d3ecaba14fcdf3d8fad690cbd2b5ab7399ea20f5ba637dfcac
-        commit-sha: 66a81c9d15c23e3e2af557bb34e5173c16b2802c
     - id: image-crop-proof
       claim:
         integrity: sha256-65bc90644dd40c46fa4c6ab088e5b3d9e16eae913c291e1e45e07e33fa1a66a2
@@ -728,3 +720,11 @@ docs/fern/pages/docs/test-docs/find-elements-by-image.mdx:
         lines: 1123-1127
         integrity: sha256-e2be8d1cedfdb213616bc16585aaf3447e4a66438644515fba2c1391a1834d33
         commit-sha: f1e254ae3812356fc43ed0f15e095bec395abcda
+    - id: image-crop
+      claim:
+        integrity: sha256-65bc90644dd40c46fa4c6ab088e5b3d9e16eae913c291e1e45e07e33fa1a66a2
+      source:
+        file: src/core/tests/saveScreenshot.ts
+        lines: 1413-1414
+        integrity: sha256-8faf20a5fad3c6a78fd0211ac71d06db2a64cf81dd619c8efb7777cf61979f2d
+        commit-sha: f47240b61d6a6ed9d88d7bfaaace0c457506ec9e
