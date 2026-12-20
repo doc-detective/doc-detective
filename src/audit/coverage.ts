@@ -83,9 +83,16 @@ export interface CoverageInput {
 export function canonicalUrl(url: string, origin?: string): string | null {
   let parsed: URL;
   try {
-    parsed = new URL(url, origin);
+    parsed = new URL(url);
   } catch {
-    return null;
+    // A relative URL joins onto `origin`, as goTo and checkLink join it, so
+    // `/x` and `x` both stay under the origin's path. One `/` between them.
+    try {
+      if (!origin) return null;
+      parsed = new URL(`${origin.replace(/\/$/, "")}/${url.replace(/^\//, "")}`);
+    } catch {
+      return null;
+    }
   }
   if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return null;
   // Credentials stay, so different users' URLs never match.

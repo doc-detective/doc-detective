@@ -655,6 +655,19 @@ describe("audit coverage", function () {
       assert.equal(canonicalUrl("mailto:a@b.co"), null);
     });
 
+    it("joins a relative URL onto an origin's path, as goTo and checkLink do", function () {
+      assert.equal(canonicalUrl("/install", "https://a.example/docs"), "https://a.example/docs/install");
+      assert.equal(canonicalUrl("install", "https://a.example/docs"), "https://a.example/docs/install");
+      assert.equal(canonicalUrl("install", "https://a.example/docs/"), "https://a.example/docs/install");
+    });
+
+    it("credits a link by a relative goTo under an origin with a path", async function () {
+      const index = emptyIndex();
+      index.linkTargets.set(canonicalUrl("/install", "https://a.example/docs"), [{ goTo: "/install" }]);
+      const result = await audit("[Install](https://a.example/docs/install)\n", { config: { detectSteps: false, origin: "https://a.example/docs" }, index });
+      assert.equal(result.items.find((item) => item.kind === "link").state, "hasStep");
+    });
+
     it("drops a trailing slash from the path, never from the query", function () {
       assert.equal(canonicalUrl("https://a.example/x?next=/"), "https://a.example/x?next=/");
       assert.equal(canonicalUrl("https://a.example/x/?q=1"), "https://a.example/x?q=1");
