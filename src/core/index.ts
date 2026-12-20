@@ -37,6 +37,7 @@ import {
 import { readFile, resolvePaths } from "./files.js";
 import { compareWithEarlierRun } from "./compareRuns.js";
 import { displayPath } from "../cliOutput.js";
+import { apiEnvSet } from "../envFlag.js";
 import { checkChangedRef, configDependencies } from "./affected.js";
 
 export { runTests, getRunner, detectTests, detectAndResolveTests, resolveTests, readFile, resolvePaths, awaitTelemetryFlush };
@@ -193,7 +194,7 @@ async function runTestsAndReport(config: any, options: any, run: object) {
   // still counts; both deferred browser detection and the dispatch below
   // depend on it.
   const runsViaApi = (c: any) =>
-    Boolean(!process.env.DOC_DETECTIVE_API && c?.integrations?.docDetectiveApi?.apiKey);
+    Boolean(!apiEnvSet() && c?.integrations?.docDetectiveApi?.apiKey);
   let willRunViaApi = false;
 
   // The schema checks `shard`'s shape; index ≤ total is checked here, before

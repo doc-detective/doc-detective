@@ -13,7 +13,7 @@ import {
   summarizeSchemaErrors,
   timestamp,
 } from "./core/utils.js";
-import { checkEnvAliases, envFlag, isDebugRequested, setEnvWarningSink, warnOnce } from "./envFlag.js";
+import { apiEnvSet, checkEnvAliases, envFlag, isDebugRequested, setEnvWarningSink, warnOnce } from "./envFlag.js";
 import { REPORTER_NAMES, splitList } from "./cliOptions.js";
 import { FAILURE_TAGS, comparisonLine, environmentLine, fixedPaths, nonPassItems, writeReport, WRITE_CAUSES } from "./reporters/model.js";
 import path from "node:path";
@@ -75,7 +75,7 @@ function log(message: any, level: string = "info", config: any = {}) {
 // Get resolved tests from environment variable, if set
 async function getResolvedTestsFromEnv(config: any = {}) {
   const apiFile = process.env.DOC_DETECTIVE_API_FILE;
-  if (!process.env.DOC_DETECTIVE_API && !apiFile) {
+  if (!apiEnvSet()) {
     return null;
   }
 

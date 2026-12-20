@@ -1,0 +1,84 @@
+---
+status: accepted
+date: 2026-12-20
+decision-makers: doc-detective maintainers
+---
+
+# Deprecate two environment overrides, and read the internal API file setting everywhere
+
+## Context and Problem Statement
+
+Two environment variables override built-in defaults that users have no reason to change:
+
+- `DOC_DETECTIVE_PTY_PROBE_TIMEOUT_MS` changes the 15-second budget of the Windows pseudo-terminal
+  allocation probe ([ADR 01024](01024-watchdog-conpty-allocation-behind-worker-timeout.md)).
+- `DOC_DETECTIVE_IOS_WDA_DERIVED_DATA_PATH` points iOS sessions at a WebDriverAgent build the user manages,
+  in place of the managed build ([ADR 01059](01059-managed-webdriveragent-prebuild.md)).
+
+Both appeared in the docs, so removing them outright could break someone who set them.
+
+Separately, the internal pre-resolved-tests setting can come from `DOC_DETECTIVE_API` or from a file named
+by `DOC_DETECTIVE_API_FILE`. The CLI read both forms. Two other readers checked only `DOC_DETECTIVE_API`:
+the runner's decision about whether a run dispatches remotely (`src/core/index.ts`), and the `debug`
+command's config provenance (`src/debug/provenance.ts`). With the file form, a run that loaded pre-resolved
+tests could still try to dispatch, and `debug` reported the setting as not set.
+
+## Decision Drivers
+
+- Nothing a user set may stop working within the major.
+- A user who sets a variable that's going away hears about it once, at the configured log level.
+- Every reader of one setting agrees on whether it's set.
+- The API variables are internal. They aren't documented.
+
+## Considered Options
+
+1. Deprecate the two overrides: they keep working, warn once when set, and go in the next major.
+   Gate every reader of the API setting on one shared predicate.
+2. Remove the two overrides now, with their defaults built in.
+3. Leave both variables as they are, and fix only the two API readers.
+
+## Decision Outcome
+
+Chosen option: **1**.
+
+- `checkDeprecatedEnv()` in `src/envFlag.ts` lists the two variables. Core `setConfig` calls it after it
+  wires the environment-warning sink, so the CLI and JS API callers both see it. Each variable set to a
+  non-blank value warns once per process through `warnOnce`, which prints through `log()` at the
+  configured level:
+  ``Warning: `NAME` is deprecated and will be removed in the next major version.``
+  Behavior doesn't change: both variables work exactly as before.
+- `apiEnvSet()` in `src/envFlag.ts` is true when `DOC_DETECTIVE_API` or `DOC_DETECTIVE_API_FILE` is
+  non-empty. The CLI's reader, the runner's dispatch gate, and the `debug` provenance all use it.
+- The current docs drop all five variables. Published changelogs, ADRs, and design notes keep them as
+  history. The `debug` output line for the API setting is unchanged.
+
+### Consequences
+
+- Good: no run that worked before stops working, and anyone using the overrides gets a major's notice.
+- Good: the file form of the API setting behaves like the value form in every code path.
+- Bad: the two overrides stay in the code until the next major.
+
+### Confirmation
+
+- `test/env-flag.test.js`: each variable warns once when set, nothing warns when they're unset or blank,
+  core `setConfig` prints the warning, and `apiEnvSet` reads both forms.
+- `test/debug.test.js`: provenance counts the file form as applied.
+- `test/available-apps-lazy.test.js`: with the file form set, an API key doesn't dispatch the run.
+- The existing iOS and pty-watchdog tests still pass unchanged, so behavior holds.
+
+## Pros and Cons of the Options
+
+### 1. Deprecate, then remove in the next major
+
+- Good: no breaking change inside the major.
+- Bad: the code that reads the variables stays until the next major.
+
+### 2. Remove now
+
+- Good: less code right away.
+- Bad: breaks anyone who followed the docs and set them.
+
+### 3. Leave them
+
+- Good: no change.
+- Bad: keeps knobs nobody should need, with no path to removing them.
