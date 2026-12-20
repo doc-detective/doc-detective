@@ -1,5 +1,5 @@
 import { expect } from "chai";
-import { validate, transformToSchemaKey } from "../dist/validate.js";
+import { validate, transformToSchemaKey, v2DeprecationWarning } from "../dist/validate.js";
 import { schemas } from "../dist/index.js";
 
   describe("validate", function () {
@@ -2980,6 +2980,41 @@ import { schemas } from "../dist/index.js";
 
         expect(result.valid).to.be.false;
         expect(result.errorObjects).to.be.an("array").that.is.empty;
+      });
+    });
+
+    // ADR 01319: validate() reports a v2 upgrade, and common names the v3 form.
+    describe("upgradedFrom and v2DeprecationWarning", function () {
+      it("reports the v2 schema key a step, spec, and config upgraded from", function () {
+        expect(validate({ schemaKey: "step_v3", object: { action: "goTo", url: "https://example.com" } }).upgradedFrom).to.equal("goTo_v2");
+        const spec = { id: "s", tests: [{ id: "t", steps: [{ action: "runShell", command: "echo hi" }] }] };
+        expect(validate({ schemaKey: "spec_v3", object: spec, addDefaults: false }).upgradedFrom).to.equal("spec_v2");
+        expect(validate({ schemaKey: "config_v3", object: { runTests: { input: "./docs" } } }).upgradedFrom).to.equal("config_v2");
+      });
+
+      it("leaves upgradedFrom unset for v3 and invalid input", function () {
+        expect(validate({ schemaKey: "step_v3", object: { goTo: "https://example.com" } })).to.not.have.property("upgradedFrom");
+        expect(validate({ schemaKey: "step_v3", object: { action: "nope" } })).to.not.have.property("upgradedFrom");
+      });
+
+      it("names the v3 form for every v2 schema validate() upgrades", function () {
+        expect(v2DeprecationWarning("goTo_v2")).to.equal(
+          'The v2 step form `{"action": "goTo"}` is deprecated. Use the v3 form, with the action name as the key: `{"goTo": …}`.',
+        );
+        expect(v2DeprecationWarning("typeKeys_v2")).to.include('`{"type": …}`');
+        expect(v2DeprecationWarning("saveScreenshot_v2")).to.include('`{"screenshot": …}`');
+        expect(v2DeprecationWarning("startRecording_v2")).to.include('`{"record": …}`');
+        expect(v2DeprecationWarning("stopRecording_v2")).to.include('`{"stopRecord": …}`');
+        expect(v2DeprecationWarning("setVariables_v2")).to.include('`{"loadVariables": …}`');
+        expect(v2DeprecationWarning("spec_v2")).to.equal(
+          'The v2 spec format is deprecated. Use the v3 format: `specId` and `testId` instead of `id`, and the action name as each step\'s key, such as `{"goTo": …}`.',
+        );
+        expect(v2DeprecationWarning("config_v2")).to.equal(
+          "The v2 config format is deprecated. Use the v3 format: top-level `input` instead of `runTests.input`, and `loadVariables` instead of `envVariables`.",
+        );
+        for (const key of ["test_v2", "context_v2", "openApi_v2"]) {
+          expect(v2DeprecationWarning(key)).to.match(/^The v2 .* is deprecated\. Use the v3 format: /);
+        }
       });
     });
 

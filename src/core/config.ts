@@ -2,7 +2,7 @@ import os from "node:os";
 import fs from "node:fs";
 import { validate } from "../common/src/validate.js";
 import { defaultFileTypes } from "../common/src/fileTypes.js";
-import { log, spawnCommand, loadEnvs, replaceEnvs, configErrorMessage, allSchemas } from "./utils.js";
+import { log, spawnCommand, loadEnvs, replaceEnvs, configErrorMessage, allSchemas, warnIfV2 } from "./utils.js";
 import { clearPendingEnvWarnings, isCI, setEnvWarningSink } from "../envFlag.js";
 import path from "node:path";
 import { spawn as spawnChild } from "node:child_process";
@@ -163,6 +163,7 @@ async function setConfig({ config, detectApps = true }: any) {
     throw new Error(configErrorMessage("", validityCheck.errorObjects, config), { cause: validityCheck.errors });
   }
   config = validityCheck.object;
+  warnIfV2(validityCheck);
   applyCiAutoRecordDefault(config);
   // Environment warnings print at this config's level, for JS API callers too.
   const logged = config;

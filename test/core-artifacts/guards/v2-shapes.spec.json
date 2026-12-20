@@ -1,0 +1,21 @@
+{
+  "id": "guards-v2-shapes",
+  "description": "A spec in the deprecated v2 shape still runs and passes (ADR 01319). The run prints a deprecation warning on stderr; cli/v2-deprecation.spec.json asserts it.",
+  "tests": [
+    {
+      "id": "v2-steps",
+      "description": "Action-keyed v2 steps upgrade to v3 and run.",
+      "steps": [
+        {
+          "action": "runShell",
+          "command": "echo v2-shapes",
+          "output": "v2-shapes"
+        },
+        {
+          "action": "wait",
+          "duration": 1
+        }
+      ]
+    }
+  ]
+}

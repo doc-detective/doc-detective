@@ -3402,3 +3402,26 @@ describe("safeRegExp (compiled-pattern cache)", function () {
     expect(second).to.equal(null);
   });
 });
+
+// ADR 01319: detectTests reports each inline v2 shape it upgrades.
+describe("detectTests onUpgrade", function () {
+  const fileType = defaultFileTypes.markdown;
+  const detect = (content, onUpgrade) =>
+    detectTests({ content, filePath: "a.md", fileType, config: { logLevel: "silent" }, onUpgrade });
+
+  it("reports a v2 inline step and a v2 inline test", async function () {
+    const upgrades = [];
+    const tests = await detect(
+      '<!-- test {"id": "t"} -->\n<!-- step {"action": "runShell", "command": "echo hi"} -->\n<!-- test end -->\n',
+      (key) => upgrades.push(key),
+    );
+    expect(tests[0].steps[0].runShell).to.exist;
+    expect(upgrades).to.deep.equal(["test_v2", "runShell_v2"]);
+  });
+
+  it("reports nothing for v3 inline steps", async function () {
+    const upgrades = [];
+    await detect('<!-- step {"runShell": "echo hi"} -->\n', (key) => upgrades.push(key));
+    expect(upgrades).to.deep.equal([]);
+  });
+});
