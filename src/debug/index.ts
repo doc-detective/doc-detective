@@ -264,34 +264,21 @@ function collectDocDetective(): DocDetectiveData {
   const dependencies: Record<string, string> = {};
   let lockstepWarning: string | undefined;
   for (const depName of Object.keys(deps)) {
+    // getVersionData (src/utils.ts) shapes each entry as
+    // {installed, expected, status[, error]}.
     const dep = deps[depName];
-    /* c8 ignore start */
-    // getVersionData (src/utils.ts) NEVER sets a `.version` field on a
-    // dependency entry — every real entry it produces uses {installed,
-    // expected, status[, error]} (confirmed by test: pointing cwd at a
-    // synthetic doc-detective-* package renders "[object Object]" for its
-    // value above, proving `dep?.version` fell through to the
-    // object-itself fallback, not a string). So `dep?.version` is always
-    // undefined and `dep` (a real, truthy object from the real collector)
-    // is always the value used — the final `|| "<unknown>"` fallback
-    // (requiring `dep` itself to be falsy) is unreachable the same way.
-    // Since `typeof dep?.version === "string"` can therefore never be true
-    // through the real collector, the lockstepWarning condition below (and
-    // its render in renderDocDetectiveSection below) is structurally dead
-    // code given getVersionData's actual output shape — not a
-    // reachability gap in this module's own logic.
-    const version = dep?.version || dep || "<unknown>";
-    dependencies[depName] = String(version);
+    const installed = typeof dep?.installed === "string" ? dep.installed : null;
+    dependencies[depName] =
+      (installed ?? `<${dep?.status || "unknown"}>`) +
+      (dep?.status === "mismatch" ? ` (expected ${dep.expected})` : "");
     if (
       depName === "doc-detective-common" &&
-      typeof dep?.version === "string" &&
-      typeof ddVersion === "string" &&
+      installed &&
       ddVersion !== "<unknown>" &&
-      dep.version !== ddVersion
+      installed !== ddVersion
     ) {
-      lockstepWarning = `doc-detective (${ddVersion}) and doc-detective-common (${dep.version}) versions differ — they ship in lockstep, mismatch usually means a stale install.`;
+      lockstepWarning = `doc-detective (${ddVersion}) and doc-detective-common (${installed}) versions differ — they ship in lockstep, mismatch usually means a stale install.`;
     }
-    /* c8 ignore stop */
   }
 
   return {
@@ -790,17 +777,10 @@ function renderDocDetectiveSection(dd: DocDetectiveData): Section {
     rows.push([depName, version]);
   }
   const lines = renderKeyValues(rows);
-  /* c8 ignore start */
-  // dd.lockstepWarning is only ever assigned inside the structurally-dead
-  // condition documented on the lockstepWarning assignment above
-  // (dep.version is never a string for the real getVersionData() output
-  // shape), so this render branch can never fire through the public API
-  // either.
   if (dd.lockstepWarning) {
     lines.push("");
     lines.push(`  ! WARNING: ${dd.lockstepWarning}`);
   }
-  /* c8 ignore stop */
   return renderSection("Doc Detective", lines);
 }
 

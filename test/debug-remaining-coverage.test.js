@@ -820,20 +820,18 @@ describe("debug/* remaining coverage", function () {
       }
     });
 
-    it("dependencies loop assigns String(dep) when dep has no .version (lines 243-245) and the lockstep condition never fires for the real getVersionData() shape", async function () {
+    it("renders each dependency's installed version and fires the lockstep warning when doc-detective-common differs (#1290)", async function () {
       this.timeout(60000);
-      // getVersionData() (src/utils.ts) only ever populates dependency
-      // entries with {installed, expected, status[, error]} — never
-      // `.version`. Point cwd at a scratch dir with a synthetic
-      // doc-detective-* package so the node_modules scan finds something
-      // real and exercises the assignment loop through the genuine
-      // collector (no stubbing of getVersionData's named-import binding).
+      // getVersionData() (src/utils.ts) builds each dependency entry as
+      // {installed, expected, status[, error]}. Point cwd at a scratch dir
+      // with a synthetic doc-detective-common at a different version so the
+      // real collector runs end to end.
       const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "dd-getversiondata-"));
-      const depDir = path.join(tmp, "node_modules", "doc-detective-fixture-dep");
+      const depDir = path.join(tmp, "node_modules", "doc-detective-common");
       fs.mkdirSync(depDir, { recursive: true });
       fs.writeFileSync(
         path.join(depDir, "package.json"),
-        JSON.stringify({ name: "doc-detective-fixture-dep", version: "9.9.9" })
+        JSON.stringify({ name: "doc-detective-common", version: "0.0.1" })
       );
       const prevCwd = process.cwd();
       process.chdir(tmp);
@@ -845,12 +843,11 @@ describe("debug/* remaining coverage", function () {
           print: (line) => out.push(line),
         });
         const text = out.join("\n");
-        // dep?.version is always undefined for the real shape, so the code
-        // falls back to `dep` itself -> String(dep) -> "[object Object]".
-        assert.match(text, /doc-detective-fixture-dep\s+\[object Object\]/);
-        // And the lockstep-warning line never renders, confirming the
-        // condition is structurally unreachable through the real collector.
-        assert.doesNotMatch(text, /ship in lockstep/);
+        assert.doesNotMatch(text, /\[object Object\]/);
+        assert.match(text, /doc-detective-common\s+0\.0\.1/);
+        assert.match(text, /ship in lockstep/);
+        assert.match(text, /Install looks stale/);
+        assert.match(text, /doc-detective \/ doc-detective-common version mismatch/);
       } finally {
         process.chdir(prevCwd);
         cleanupTmp(tmp);
