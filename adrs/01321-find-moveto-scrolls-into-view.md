@@ -52,11 +52,11 @@ still PASSes and no extra assertion record is added.
 
 ### Confirmation
 
-- `test/browser-actions-coverage.test.js`: the scroll runs before the move, the move uses the post-scroll
-  viewport rect, and the scroll script only scrolls an element that isn't fully in view.
+- `test/browser-actions-coverage.test.js`: the scroll runs before the move, and the move uses the
+  post-scroll viewport rect. The scroll script only scrolls an element that isn't fully in view.
 - `test/findElement.test.js`: a refused move FAILs the step without "Moved to element."
 - Fixture `test/core-artifacts/interactions/find-moveto-scroll.spec.json`: on headless Chrome, `#tables`
-  starts below the fold, and after the find the page has scrolled, the element is in the viewport, and the
+  starts below the fold. After the find, the page has scrolled and the element is in the viewport. The
   last `mousemove` landed inside it.
 - The `find-move-to` doc test in `docs/fern/pages/docs/actions/find.mdx`.
 
