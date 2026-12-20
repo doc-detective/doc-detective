@@ -55,9 +55,9 @@ function engineKeywordNameConflict(
     ENGINE_KEYWORDS.has(nameLower) &&
     normalizeEngine(nameLower) !== normalizeEngine(engine)
   ) {
-    return `"${name}" is a browser engine keyword, so it can't name a ${String(
+    return `Couldn't name the surface \`${name}\`: it's a browser engine keyword, so it can't name a ${String(
       engine
-    ).toLowerCase()} surface. Pick a non-engine name.`;
+    ).toLowerCase()} surface. Pick a name that isn't an engine.`;
   }
   return null;
 }
@@ -144,12 +144,12 @@ function registerSession(
   const key = String(name).trim();
   if (registry.sessions.has(key)) {
     throw new Error(
-      `A browser surface named "${key}" already exists in this context. Surface names must be unique.`
+      `Couldn't open a browser surface: one named \`${key}\` already exists in this context. Surface names must be unique.`
     );
   }
   if (registry.isNameTaken?.(key)) {
     throw new Error(
-      `The surface name "${key}" is already in use by another surface (e.g. a background process). Surface names must be unique across kinds.`
+      `Couldn't open a browser surface: another surface, such as a background process, already uses the name \`${key}\`. Surface names must be unique across kinds.`
     );
   }
   const engineConflict = engineKeywordNameConflict(key, engine);
@@ -213,7 +213,7 @@ function findSession(
   | { ok: true; entry: BrowserSessionEntry | undefined }
   | { ok: false; message: string } {
   if (ref.kind !== "browser") {
-    return { ok: false, message: "Not a browser surface reference." };
+    return { ok: false, message: "Couldn't target the surface: it isn't a browser surface reference." };
   }
   const engine = ref.engine ? normalizeEngine(ref.engine) : undefined;
   const name = String(ref.name ?? ref.engine).trim();
@@ -223,7 +223,7 @@ function findSession(
     if (ref.name && engine && normalizeEngine(exact.engine) !== engine) {
       return {
         ok: false,
-        message: `Browser surface "${name}" is a ${exact.engine} browser, not ${ref.engine}.`,
+        message: `Couldn't use browser surface \`${name}\`: it's a ${exact.engine} browser, not ${ref.engine}.`,
       };
     }
     return { ok: true, entry: exact };
@@ -240,7 +240,7 @@ function findSession(
       const names = matches.map((m) => `"${m.name}"`).join(", ");
       return {
         ok: false,
-        message: `Multiple ${ref.engine} browser surfaces are open (${names}). Name the one you mean: { "browser": "${ref.engine}", "name": … }.`,
+        message: `Couldn't pick a ${ref.engine} browser surface: several are open (${names}). Name the one you mean: \`{ "browser": "${ref.engine}", "name": … }\`.`,
       };
     }
   }
@@ -258,7 +258,7 @@ async function resolveSessionForRef(
   opts: { allowOpen?: boolean } = {}
 ): Promise<SessionResolution> {
   if (ref.kind !== "browser") {
-    return { ok: false, message: "Not a browser surface reference." };
+    return { ok: false, message: "Couldn't target the surface: it isn't a browser surface reference." };
   }
   const found = findSession(registry, ref);
   if (!found.ok) return found;
@@ -278,7 +278,7 @@ async function resolveSessionForRef(
 
   return {
     ok: false,
-    message: `No browser surface named "${name}" is open in this context. Open it first with a goTo step (e.g. { "goTo": { "url": …, "surface": … } }) or a startSurface step (e.g. { "startSurface": { "browser": … } }).`,
+    message: `Couldn't find an open browser surface named \`${name}\` in this context. Open it first with \`goTo\` (for example \`{ "goTo": { "url": …, "surface": … } }\`) or \`startSurface\` (for example \`{ "startSurface": { "browser": … } }\`).`,
   };
 }
 
@@ -307,19 +307,19 @@ async function openSession(
     return {
       ok: false,
       message:
-        "This context can't open a browser session (no browser launcher is available).",
+        "Couldn't open a browser session: this context has no browser launcher.",
     };
   }
   if (registry.sessions.has(key)) {
     return {
       ok: false,
-      message: `A browser surface named "${key}" already exists in this context. Surface names must be unique.`,
+      message: `Couldn't open a browser surface: one named \`${key}\` already exists in this context. Surface names must be unique.`,
     };
   }
   if (registry.isNameTaken?.(key)) {
     return {
       ok: false,
-      message: `The surface name "${key}" is already in use by another surface (e.g. a background process). Choose a different name.`,
+      message: `Couldn't open a browser surface: another surface, such as a background process, already uses the name \`${key}\`. Choose a different name.`,
     };
   }
   const engineConflict = engineKeywordNameConflict(key, engine);
@@ -330,7 +330,7 @@ async function openSession(
   } catch (error: any) {
     return {
       ok: false,
-      message: `Couldn't open browser surface "${key}" (${engine}). ${error?.message ?? error}`,
+      message: `Couldn't open browser surface \`${key}\` (${engine}): ${error?.message ?? error}`,
     };
   }
   const entry = registerSession(registry, { name: key, engine, driver });

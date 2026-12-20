@@ -176,7 +176,7 @@ async function dragAndDropElement({ config, step, driver }: { config: any; step:
       result.description += " Performed drag and drop.";
     } catch (error: any) {
       result.status = "FAIL";
-      result.description = `Couldn't perform drag and drop. ${error.message}`;
+      result.description = `Couldn't drag and drop: ${error.message}`;
     }
     return result;
   }
@@ -228,7 +228,7 @@ async function dragAndDropElement({ config, step, driver }: { config: any; step:
           `HTML5 drag and drop failed after WebDriver.io failed silently: ${error.message}`
         );
         result.status = "FAIL";
-        result.description += ` Drag and drop failed: ${error.message}`;
+        result.description += ` Couldn't drag and drop: ${error.message}`;
         return result;
       }
       log(
@@ -243,7 +243,7 @@ async function dragAndDropElement({ config, step, driver }: { config: any; step:
     }
   } catch (error: any) {
     result.status = "FAIL";
-    result.description = `Couldn't perform drag and drop. ${error.message}`;
+    result.description = `Couldn't drag and drop: ${error.message}`;
     return result;
   }
 

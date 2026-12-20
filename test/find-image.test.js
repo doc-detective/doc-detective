@@ -1244,7 +1244,7 @@ describe("elementImage matching", function () {
         driver: fakeDriver(shot),
       });
       expect(cropped.status).to.equal("FAIL");
-      expect(cropped.description).to.match(/Couldn't find element to crop/);
+      expect(cropped.description).to.match(/Couldn't find the element to crop/);
       expect(cropped.description).to.match(why);
 
       const geometry = await import("../dist/core/annotations/geometry.js");

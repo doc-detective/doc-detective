@@ -564,7 +564,7 @@ function buildCaptureArgs({
       break;
     default:
       throw new Error(
-        `Screen recording isn't supported on platform '${platform}'.`
+        `Couldn't record the screen: recording isn't supported on \`${platform}\`.`
       );
   }
   return ["-y", ...input, "-pix_fmt", "yuv420p", outputPath];
@@ -1256,7 +1256,7 @@ async function getFfmpegPath({
    * Only reachable with a genuinely broken/tampered @ffmpeg-installer/ffmpeg install (ADR 01017). */
   if (typeof candidate !== "string" || candidate.length === 0) {
     throw new Error(
-      "ffmpeg binary path is missing or malformed in the installed @ffmpeg-installer/ffmpeg package. Try `doc-detective install runtime --force` to reinstall."
+      "Couldn't find the ffmpeg binary: its path is missing or malformed in the installed `@ffmpeg-installer/ffmpeg` package. Run `doc-detective install runtime --force` to reinstall it."
     );
   }
   /* c8 ignore stop */
@@ -1469,7 +1469,7 @@ async function startXvfb(
   for (let i = 0; i < 50; i++) {
     if (spawnErr) throw spawnErr;
     if (proc.exitCode !== null)
-      throw new Error(`Xvfb exited early on ${display} (code ${proc.exitCode})`);
+      throw new Error(`Couldn't start Xvfb on ${display}: it exited early (code ${proc.exitCode}).`);
     try {
       /* c8 ignore next - real subprocess-dependent: this success return only fires once a
        * genuine Xvfb process has created its X lock file. Xvfb is a Linux-only virtual
@@ -1493,7 +1493,7 @@ async function startXvfb(
   } catch {
     /* ignore */
   }
-  throw new Error(`Xvfb did not become ready on ${display} within 5s.`);
+  throw new Error(`Couldn't start Xvfb on ${display}: it didn't become ready within 5 s.`);
 }
 /* c8 ignore stop - trailing closing brace after the unconditional throw above; a V8 phantom
  * statement with nothing left to execute (same pattern as detectTests.ts's documented

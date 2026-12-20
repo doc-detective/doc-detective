@@ -71,11 +71,11 @@ function sleep(ms: number): Promise<void> {
 // consumer (find/type/screenshot/record/swipe/closeSurface) FAILs with the
 // same sentence and tests pin one string.
 function unsupportedWindowSelectorMessage(platform: string): string {
-  return `${platform} app surfaces are single-window; window selectors aren't supported there — omit \`window\` to act on the app.`;
+  return `Couldn't use \`window\`: ${platform} app surfaces have a single window, so they don't support window selectors. Omit \`window\` to act on the app.`;
 }
 
 function windowsIndexUnsupportedMessage(): string {
-  return `Window index selectors aren't supported on Windows app surfaces — the Windows driver can't enumerate an app's windows in creation order. Select by title (e.g. {"title": "/Open/"}) or use -1 for the newest window.`;
+  return `Couldn't use a window index on a Windows app surface: the Windows driver can't list an app's windows in creation order. Select by title, for example \`{"title": "/Open/"}\`, or use \`-1\` for the newest window.`;
 }
 
 function noMatchMessage(
@@ -87,13 +87,13 @@ function noMatchMessage(
   // "Window titles seen" (not "Windows seen") — this helper is shared by the
   // Windows and macOS resolvers, so a capital-W "Windows" would read as the OS
   // name in a macOS failure message.
-  return `No app window matched ${JSON.stringify(selector)} on surface "${entryName}" within ${timeoutMs}ms. Window titles seen: ${
+  return `Couldn't find an app window matching \`${JSON.stringify(selector)}\` on surface \`${entryName}\` within ${timeoutMs} ms. Window titles seen: ${
     seenTitles.length > 0 ? seenTitles.join(", ") : "(none)"
   }.`;
 }
 
 function lastWindowRefusalMessage(entryName: string): string {
-  return `Refusing to close the last window of app surface "${entryName}" — that would end the app. Close the whole surface instead ({"closeSurface": {"app": "${entryName}"}}).`;
+  return `Couldn't close the last window of app surface \`${entryName}\`: that would end the app. Close the whole surface instead, with \`{"closeSurface": {"app": "${entryName}"}}\`.`;
 }
 
 // Anchor an absolute XPath to a scope element: a W3C element-scoped find
@@ -582,7 +582,7 @@ async function resolveAppWindow({
   } catch (error: any) {
     return {
       ok: false,
-      message: `Couldn't resolve the app window selector ${JSON.stringify(selector)}: ${error?.message ?? error}`,
+      message: `Couldn't resolve the app window selector \`${JSON.stringify(selector)}\`: ${error?.message ?? error}`,
     };
   }
 }
@@ -706,7 +706,7 @@ async function appWindowScreenshot(
         : fallback && fallback.kind === "element"
           ? fallback.element
           : null;
-    if (!element) throw new Error("No app window is available to capture.");
+    if (!element) throw new Error("Couldn't capture the app window: no app window is open.");
     await element.saveScreenshot(filePath);
     return;
   }
@@ -743,7 +743,7 @@ async function closeAppWindow({
   } catch (error: any) {
     return {
       ok: false,
-      message: `Couldn't close the app window ${JSON.stringify(selector)}: ${error?.message ?? error}`,
+      message: `Couldn't close the app window \`${JSON.stringify(selector)}\`: ${error?.message ?? error}`,
     };
   }
 }

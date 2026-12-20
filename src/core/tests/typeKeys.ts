@@ -206,7 +206,7 @@ async function typeToProcess({
 }) {
   const result: any = {
     status: "PASS",
-    description: `Typed keys to process "${name}".`,
+    description: `Typed keys to process \`${name}\`.`,
     outputs: {},
     assertions: [],
   };
@@ -217,7 +217,7 @@ async function typeToProcess({
   const bg = entry?.bg;
   if (!bg) {
     result.status = "FAIL";
-    result.description = `No background process named "${name}" is running to type into.`;
+    result.description = `Couldn't find a running process named \`${name}\` to type into. Start it with \`startSurface\` or a \`background\` step first.`;
     return result;
   }
 
@@ -273,8 +273,8 @@ async function typeToProcess({
     result.assertions = assertions;
     result.status = status;
     result.description = matched
-      ? `Typed keys to process "${name}"; output matched (${waitUntil.stdio}).`
-      : `Typed keys to process "${name}"; output did not match (${waitUntil.stdio}) within ${timeout}ms.`;
+      ? `Typed keys to process \`${name}\`, and its output matched \`${waitUntil.stdio}\`.`
+      : `Couldn't find the expected output \`${waitUntil.stdio}\` from process \`${name}\` within ${timeout} ms of typing.`;
     return result;
   }
 
@@ -473,7 +473,7 @@ async function typeKeys({
     ) {
       result.status = "FAIL";
       result.description =
-        "App surfaces accept only delayMs/find readiness conditions.";
+        "Couldn't type keys, because app surfaces accept only the `delayMs` and `find` readiness conditions in `waitUntil`.";
       return result;
     }
     const platform = appRef.entry!.platform ?? "windows";
@@ -495,7 +495,7 @@ async function typeKeys({
     );
     if (specialTokens.length && !isMobile) {
       result.status = "FAIL";
-      result.description = `Special key tokens (${specialTokens.join(", ")}) aren't supported on Windows/macOS app surfaces yet — the device key vocabulary is mobile-only in this phase, except \`$ENTER$\`, \`$TAB$\`, \`$ESCAPE$\`, \`$DELETE$\`, and \`$BACKSPACE$\` on Windows and macOS.`;
+      result.description = `Couldn't type keys, because special key tokens (${specialTokens.map((token: string) => `\`${token}\``).join(", ")}) aren't supported on Windows or macOS app surfaces yet. Those surfaces accept only \`$ENTER$\`, \`$TAB$\`, \`$ESCAPE$\`, \`$DELETE$\`, and \`$BACKSPACE$\`; the rest of the device key vocabulary is mobile-only.`;
       return result;
     }
     // Phase A6: mobile surfaces split keys into text/token runs; desktop
@@ -521,13 +521,13 @@ async function typeKeys({
       if (platform === "ios") {
         result.status = "FAIL";
         result.description =
-          "Typing text on an iOS app surface requires element criteria (elementText, elementId, elementAria, or a native selector) — iOS has no focused-element typing. Device keys alone (e.g. [\"$HOME$\"]) don't need criteria.";
+          "Couldn't type text on the iOS app surface, because typing text there requires element criteria (`elementText`, `elementId`, `elementAria`, or a native `selector`). iOS has no focused-element typing. Device keys alone (such as `[\"$HOME$\"]`) don't need criteria.";
         return result;
       }
       if (!isMobile) {
         result.status = "FAIL";
         result.description =
-          "Typing on an app surface requires element criteria (elementText, elementId, elementAria, or a native selector) in this phase.";
+          "Couldn't type on the app surface, because typing there requires element criteria (`elementText`, `elementId`, `elementAria`, or a native `selector`).";
         return result;
       }
     }
@@ -597,7 +597,7 @@ async function typeKeys({
       });
       if (ready.error) {
         result.status = "FAIL";
-        result.description = `Typed, but the readiness element never appeared: ${ready.error}`;
+        result.description = `Couldn't find the readiness element after typing: ${ready.error}`;
         return result;
       }
     }
@@ -613,7 +613,7 @@ async function typeKeys({
     const wu = step.type.waitUntil;
     if (wu && (wu.networkIdleTime !== undefined || wu.domIdleTime !== undefined || wu.find !== undefined)) {
       result.status = "FAIL";
-      result.description = `Browser readiness conditions (networkIdleTime/domIdleTime/find) don't apply to the process surface "${target.name}".`;
+      result.description = `Couldn't type keys, because browser readiness conditions (\`networkIdleTime\`, \`domIdleTime\`, \`find\`) don't apply to the process surface \`${target.name}\`.`;
       return result;
     }
     const typed = await typeToProcess({ step, name: target.name, processRegistry });
@@ -632,7 +632,7 @@ async function typeKeys({
     if (wu && (wu.stdio !== undefined || wu.delayMs !== undefined)) {
       result.status = "FAIL";
       result.description =
-        "Process readiness conditions (stdio/delayMs) don't apply to a browser surface.";
+        "Couldn't type keys, because process readiness conditions (`stdio`, `delayMs`) don't apply to a browser surface.";
       return result;
     }
     const before = scope && (await driver.getWindowHandle().catch(() => undefined));
@@ -669,7 +669,7 @@ async function typeKeys({
     });
     if (!readiness.ok) {
       result.status = "FAIL";
-      result.description = `Typed keys, but readiness conditions weren't met: ${readiness.message}`;
+      result.description = `Couldn't meet the readiness conditions after typing keys: ${readiness.message}`;
       return result;
     }
     result.description = "Typed keys; readiness conditions met.";
@@ -737,7 +737,7 @@ async function typeInBrowser({
     result.status = status;
 
     if (!foundElement) {
-      result.description = error || `Couldn't find element to type into.`;
+      result.description = error || `Couldn't find the element to type into.`;
       return result;
     }
     element = foundElement;

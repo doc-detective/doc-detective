@@ -3734,7 +3734,7 @@ describe("getRunner() function", function () {
         .flatMap((c) => c.steps || [])
         .find((s) => s.result === "FAIL");
       assert.ok(step, "expected a failing step");
-      assert.match(step.resultDescription, /No browser surface named "chrome"/);
+      assert.match(step.resultDescription, /Couldn't find an open browser surface named `chrome`/);
       assert.match(step.resultDescription, /goTo/);
     } finally {
       fs.unlinkSync(tempFilePath);
@@ -3779,7 +3779,7 @@ describe("getRunner() function", function () {
         .flatMap((c) => c.steps || [])
         .find((s) => s.result === "FAIL");
       assert.ok(step, "expected a failing step");
-      assert.match(step.resultDescription, /No tab matched/);
+      assert.match(step.resultDescription, /Couldn't find a tab matching/);
       assert.match(step.resultDescription, /missing-tab/);
     } finally {
       fs.unlinkSync(tempFilePath);
@@ -3813,7 +3813,7 @@ describe("getRunner() function", function () {
       assert.equal(result.summary.steps.fail, 1);
       const step = result.specs[0].tests[0].contexts[0].steps[0];
       assert.equal(step.result, "FAIL");
-      assert.match(step.resultDescription, /No browser surface named "secondary"/);
+      assert.match(step.resultDescription, /Couldn't find an open browser surface named `secondary`/);
       assert.match(step.resultDescription, /goTo/);
     } finally {
       fs.unlinkSync(tempFilePath);

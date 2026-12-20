@@ -111,7 +111,7 @@ export function applyDriverOptions(
 ): Record<string, any> {
   const refuse = (key: string) =>
     warn?.(
-      `Ignoring authored driverOptions '${key}': Doc Detective pins this capability to the driver it manages and it can't be overridden.`
+      `Couldn't apply \`driverOptions\` key \`${key}\`: Doc Detective pins this capability to the driver it manages, so it was ignored.`
     );
   for (const [key, value] of Object.entries(driverOptions ?? {})) {
     if (isProtectedCapability(key)) {

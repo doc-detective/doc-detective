@@ -516,7 +516,7 @@ describe("dragAndDrop action (coverage)", function () {
       driver,
     });
     assert.equal(result.status, "FAIL");
-    assert.match(result.description, /Drag and drop failed: html5 boom/);
+    assert.match(result.description, /Couldn't drag and drop: html5 boom/);
   });
 
   it("dragAndDrop throwing → outer catch FAIL", async () => {
@@ -534,7 +534,7 @@ describe("dragAndDrop action (coverage)", function () {
       driver,
     });
     assert.equal(result.status, "FAIL");
-    assert.match(result.description, /Couldn't perform drag and drop\. wdio drag exploded/);
+    assert.match(result.description, /Couldn't drag and drop: wdio drag exploded/);
   });
 
   it("invalid step (missing target) → FAIL from step guard", async () => {
@@ -1059,7 +1059,7 @@ describe("loadCookie action (coverage)", function () {
       driver,
     });
     assert.equal(result.status, "FAIL");
-    assert.match(result.description, /Couldn't load cookie. driver refused/);
+    assert.match(result.description, /Couldn't load cookie: driver refused/);
   });
 });
 

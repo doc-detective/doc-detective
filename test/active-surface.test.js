@@ -242,7 +242,7 @@ describe("resolveTargetSurface — explicit references", function () {
       appSession,
     });
     assert.equal(target.kind, "error");
-    assert.match(target.message, /No app surface named "ghost"/);
+    assert.match(target.message, /Couldn't find an open app surface named `ghost`/);
   });
 
   it("errors on an { app } reference with no app session", function () {
@@ -333,7 +333,7 @@ describe("resolveTargetSurface — explicit references", function () {
       processRegistry: new Map(),
     });
     assert.equal(target.kind, "error");
-    assert.match(target.message, /No surface named "ghost"/);
+    assert.match(target.message, /Couldn't find an open surface named `ghost`/);
     assert.match(target.message, /startSurface/);
   });
 });
@@ -428,7 +428,7 @@ describe("resolveTargetSurface — surface-less steps", function () {
       tracker: createActiveSurfaceTracker(),
     });
     assert.equal(target.kind, "error");
-    assert.match(target.message, /No active surface to act on/);
+    assert.match(target.message, /Couldn't find a surface to act on/);
     assert.match(target.message, /startSurface/);
   });
 });
@@ -665,7 +665,7 @@ describe("handler routing — surface-less steps on an active process", function
       surfaceTracker: tracker,
     });
     assert.equal(result.status, "FAIL");
-    assert.match(result.description, /background process "repl"/);
+    assert.match(result.description, /background process `repl`/);
     assert.match(result.description, /doesn't support/);
   });
 
@@ -680,7 +680,7 @@ describe("handler routing — surface-less steps on an active process", function
       surfaceTracker: tracker,
     });
     assert.equal(result.status, "FAIL");
-    assert.match(result.description, /background process "repl"/);
+    assert.match(result.description, /background process `repl`/);
     assert.match(result.description, /doesn't support/);
   });
 
@@ -695,7 +695,7 @@ describe("handler routing — surface-less steps on an active process", function
       surfaceTracker: tracker,
     });
     assert.equal(result.status, "FAIL");
-    assert.match(result.description, /background process "repl"/);
+    assert.match(result.description, /background process `repl`/);
     assert.match(result.description, /doesn't support/);
   });
 });
@@ -710,7 +710,7 @@ describe("handler routing — no active surface", function () {
       surfaceTracker: tracker,
     });
     assert.equal(result.status, "FAIL");
-    assert.match(result.description, /No active surface to act on/);
+    assert.match(result.description, /Couldn't find a surface to act on/);
   });
 
   it("screenshot fails with the unified no-active-surface error", async function () {
@@ -722,7 +722,7 @@ describe("handler routing — no active surface", function () {
       surfaceTracker: tracker,
     });
     assert.equal(result.status, "FAIL");
-    assert.match(result.description, /No active surface to act on/);
+    assert.match(result.description, /Couldn't find a surface to act on/);
   });
 });
 

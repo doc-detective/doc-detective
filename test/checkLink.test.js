@@ -143,7 +143,7 @@ describe("checkLink non-2xx status code regression", function () {
       },
     });
     assert.equal(result.status, "FAIL");
-    assert.match(result.description, /Returned 429/);
+    assert.match(result.description, /returned 429, not one of \[200\]/);
   });
 
   it("should PASS for a 403 response when 403 is in statusCodes", async function () {
@@ -185,7 +185,7 @@ describe("checkLink non-2xx status code regression", function () {
       },
     });
     assert.equal(result.status, "FAIL");
-    assert.match(result.description, /Invalid or unresolvable URL/);
+    assert.match(result.description, /isn't valid or doesn't resolve/);
   });
 
   it("redacts the query string from the unresolvable-URL message", async function () {
@@ -198,7 +198,7 @@ describe("checkLink non-2xx status code regression", function () {
       },
     });
     assert.equal(result.status, "FAIL");
-    assert.match(result.description, /Invalid or unresolvable URL/);
+    assert.match(result.description, /isn't valid or doesn't resolve/);
     assert.ok(!result.description.includes("abc"), result.description);
   });
 });
@@ -586,7 +586,7 @@ describe("checkLink timeout", function () {
     // The query string is redacted from the message.
     assert.equal(
       result.description,
-      `Couldn't reach http://localhost:${serverPort}/slow/200: no response within 50 ms (ECONNABORTED).`
+      `Couldn't reach http://localhost:${serverPort}/slow/200: no response within \`timeout\` (50 ms, ECONNABORTED).`
     );
   });
 

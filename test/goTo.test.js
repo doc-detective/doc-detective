@@ -198,7 +198,7 @@ describe("goTo guards and top-level error handling", function () {
       driver,
     });
     assert.equal(result.status, "FAIL");
-    assert.match(result.description, /Relative URL provided without origin/);
+    assert.match(result.description, /it's relative, and there's no `origin`/);
   });
 
   it("adds a missing slash between origin and a bare (non-leading-slash) path", async function () {
@@ -325,7 +325,7 @@ describe("goTo wait logic: document-ready gate (queued driver)", function () {
       driver,
     });
     assert.equal(result.status, "FAIL");
-    assert.match(result.description, /goTo action timed out after \d+ms/);
+    assert.match(result.description, /Couldn't meet the `waitUntil` conditions within \d+ ms/);
     assert.match(result.description, /Document not ready/);
   });
 
@@ -528,7 +528,7 @@ describe("goTo wait logic: network/DOM monitors + find (live execute)", function
       driver,
     });
     assert.equal(result.status, "FAIL");
-    assert.match(result.description, /Network idle timeout: Network idle timeout exceeded/);
+    assert.match(result.description, /Network idle: Couldn't reach network idle within/);
   });
 
   it("domStable active + poll loop then achieves stability -> PASS", async function () {
@@ -566,7 +566,7 @@ describe("goTo wait logic: network/DOM monitors + find (live execute)", function
     assert.equal(result.status, "FAIL");
     assert.match(
       result.description,
-      /DOM stability timeout: DOM stability check failed: DOM stability timeout exceeded/
+      /DOM stable: Couldn't reach a stable DOM within/
     );
   });
 
@@ -610,7 +610,7 @@ describe("goTo wait logic: network/DOM monitors + find (live execute)", function
       driver,
     });
     assert.equal(result.status, "FAIL");
-    assert.match(result.description, /Element not found \(selector: "#missing"\)/);
+    assert.match(result.description, /Element \(selector: "#missing"\)/);
   });
 
   it("waitUntil.find by elementText only (no selector) + found -> PASS, selectorMsg falsy branch", async function () {
@@ -657,7 +657,7 @@ describe("goTo wait logic: network/DOM monitors + find (live execute)", function
       driver,
     });
     assert.equal(result.status, "FAIL");
-    assert.match(result.description, /Element not found \(text: "nonexistent"\)/);
+    assert.match(result.description, /Element \(text: "nonexistent"\)/);
   });
 
   it("all three checks active together and all pass -> PASS", async function () {
@@ -729,7 +729,7 @@ describe("goTo wait logic: network/DOM monitors + find (live execute)", function
       driver,
     });
     assert.equal(result.status, "FAIL");
-    assert.match(result.description, /Network idle timeout: Network idle timeout exceeded/);
+    assert.match(result.description, /Network idle: Couldn't reach network idle within/);
     assert.match(result.description, /DOM stable/);
   });
 
@@ -778,7 +778,7 @@ describe("goTo wait logic: network/DOM monitors + find (live execute)", function
       driver,
     });
     assert.equal(result.status, "FAIL");
-    assert.match(result.description, /Network idle timeout: Network idle timeout exceeded/);
+    assert.match(result.description, /Network idle: Couldn't reach network idle within/);
     assert.match(result.description, /Element found \(selector: "#ready"\)/);
   });
 
@@ -809,7 +809,7 @@ describe("goTo wait logic: network/DOM monitors + find (live execute)", function
     assert.equal(result.status, "FAIL");
     assert.match(
       result.description,
-      /Element not found \(id: "ready", test ID: "go", accessible name: "Go", class: "primary large", attributes: role="button"\)/
+      /Element \(id: "ready", test ID: "go", accessible name: "Go", class: "primary large", attributes: role="button"\)/
     );
   });
 
@@ -864,7 +864,7 @@ describe("goTo wait logic: network/DOM monitors + find (live execute)", function
     assert.equal(result.status, "FAIL");
     assert.match(
       result.description,
-      /DOM stability timeout: DOM stability check failed: simulated driver\.execute failure/
+      /DOM stable: Couldn't check DOM stability: simulated driver\.execute failure/
     );
   });
 });

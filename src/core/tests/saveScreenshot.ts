@@ -902,7 +902,7 @@ async function captureScreenshot({
     // A background process has no screen to capture — a capability gap, not
     // a reroute.
     result.status = "FAIL";
-    result.description = `The resolved surface is the background process "${target.name}", which doesn't support screenshot steps. Target a browser or app surface with \`surface\`.`;
+    result.description = `Couldn't take the screenshot: the resolved surface is the background process \`${target.name}\`, which doesn't support screenshot steps. Target a browser or app surface with \`surface\`.`;
     return result;
   }
   if (target.kind === "app") {
@@ -926,7 +926,7 @@ async function captureScreenshot({
     if (step.screenshot.crop) {
       result.status = "FAIL";
       result.description =
-        "crop isn't supported on app captures yet; it relies on browser viewport APIs. Capture the window and crop downstream, or omit crop.";
+        "Couldn't take the screenshot: `crop` isn't supported on app captures yet; it relies on browser viewport APIs. Capture the window and crop downstream, or omit `crop`.";
       return result;
     }
     // The schema rejects these with an `{ app }` surface; a bare name or the
@@ -934,13 +934,13 @@ async function captureScreenshot({
     if (step.screenshot.fullPage === true) {
       result.status = "FAIL";
       result.description =
-        "`fullPage` isn't supported on app captures; it captures a scrollable web page. Omit `fullPage`.";
+        "Couldn't take the screenshot: `fullPage` isn't supported on app captures; it captures a scrollable web page. Omit `fullPage`.";
       return result;
     }
     if (step.screenshot.animations === "disabled") {
       result.status = "FAIL";
       result.description =
-        "`animations` isn't supported on app captures; it stops a web page's animations. Omit `animations`.";
+        "Couldn't take the screenshot: `animations` isn't supported on app captures; it stops a web page's animations. Omit `animations`.";
       return result;
     }
     const switchedApp = await ensureAppForeground(appRef.entry!, appSession);
@@ -970,7 +970,7 @@ async function captureScreenshot({
   if (!captureDriver) {
     result.status = "FAIL";
     result.description =
-      "No active surface to act on. Open one first with a startSurface step (or a goTo step for a browser), or target a surface explicitly with `surface`.";
+      "Couldn't find a surface to act on. Open one first with `startSurface` (or `goTo` for a browser), or name one with `surface`.";
     return result;
   }
 
@@ -1052,7 +1052,7 @@ async function captureScreenshot({
     const resolvedFile = path.resolve(filePath);
     if (!resolvedFile.startsWith(resolvedDir + path.sep)) {
       result.status = "FAIL";
-      result.description = `Refusing to write screenshot outside run folder: ${resolvedFile}`;
+      result.description = `Couldn't save the screenshot, because ${resolvedFile} is outside the run folder.`;
       return result;
     }
 
@@ -1139,7 +1139,7 @@ async function captureScreenshot({
         statement: `$$outputs.cropElementFound == true`,
         severity: "fail",
       });
-      result.description = `Couldn't find element to crop. ${findResult.description}`;
+      result.description = `Couldn't find the element to crop. ${findResult.description}`;
       return await evaluateApplicable();
     }
     result.outputs.cropElementFound = true;
@@ -1184,7 +1184,7 @@ async function captureScreenshot({
       severity: "fail",
     });
     if (!fitsViewport) {
-      result.description = `Element can't fit in viewport.`;
+      result.description = `Couldn't crop to the element, because it can't fit in the viewport.`;
       return await evaluateApplicable();
     }
 
@@ -1290,7 +1290,7 @@ async function captureScreenshot({
     }
     // Couldn't capture screenshot
     result.status = "FAIL";
-    result.description = `Couldn't save screenshot. ${error}`;
+    result.description = `Couldn't take the screenshot: ${(error as any)?.message ?? error}`;
     return result;
   } finally {
     // Best-effort scratch cleanup (app captures only); a throw here must not
@@ -1443,7 +1443,7 @@ async function captureScreenshot({
         .toBuffer();
     } catch (error) {
       result.status = "FAIL";
-      result.description = `Couldn't crop image. ${error}`;
+      result.description = `Couldn't crop the image: ${(error as any)?.message ?? error}`;
       return result;
     }
   }
@@ -1585,7 +1585,7 @@ async function captureScreenshot({
       // Compositing failures are EXECUTION errors, not assertions — same
       // contract as the crop extract above.
       result.status = "FAIL";
-      result.description = `Couldn't annotate image. ${error}`;
+      result.description = `Couldn't annotate the image: ${(error as any)?.message ?? error}`;
       return result;
     }
   }
@@ -1618,7 +1618,7 @@ async function captureScreenshot({
       return true;
     } catch (error) {
       result.status = "FAIL";
-      result.description = `Couldn't save screenshot. ${error}`;
+      result.description = `Couldn't save the screenshot to ${path.resolve(destination)}: ${(error as any)?.message ?? error}`;
       return false;
     }
   };
@@ -1700,7 +1700,7 @@ async function captureScreenshot({
         severity: "fail",
       });
       if (!aspectRatioMatches) {
-        result.description = `Couldn't compare images. Images have different aspect ratios.`;
+        result.description = `Couldn't compare the images, because they have different aspect ratios.`;
         return await evaluateApplicable();
       }
 
@@ -1905,7 +1905,7 @@ async function captureScreenshot({
         if (overVariation) {
           result.description += ` The difference between the existing screenshot and new screenshot (${fractionalDiff.toFixed(
             2
-          )}) is greater than the max accepted variation (${maxVariation}).`;
+          )}) is greater than \`maxVariation\` (${maxVariation}).`;
         }
         if (overPixels) {
           result.description += ` Screenshot differs from the reference by ${numDiffPixels} pixels, more than \`maxDiffPixels\` (${maxDiffPixels}).`;
@@ -1936,7 +1936,7 @@ async function captureScreenshot({
         // (no short-circuit), matching the prior `result.status = "WARNING"`.
         return await evaluateApplicable();
       } else {
-        result.description += ` Screenshots are within maximum accepted variation: ${fractionalDiff.toFixed(
+        result.description += ` Screenshots are within \`maxVariation\`: ${fractionalDiff.toFixed(
           2
         )}.`;
         if (isUrlPath) {

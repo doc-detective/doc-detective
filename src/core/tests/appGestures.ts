@@ -263,14 +263,14 @@ export const APP_GESTURES: Record<string, AppGestureAdapter> = {
     },
     async clickButton(_driver, _element, button) {
       return {
-        error: `${button}-click isn't available on Android app surfaces — touch input has no ${button} button. Use a left tap, or \`duration\` for a long-press.`,
+        error: `Couldn't ${button}-click on an Android app surface: touch input has no ${button} button. Use a left tap, or \`duration\` for a long-press.`,
       };
     },
     async pressKey(driver, token) {
       const keycode = ANDROID_KEYCODES[token];
       if (keycode === undefined) {
         return {
-          error: `${token} has no Android key mapping on app surfaces. Supported keys: ${Object.keys(ANDROID_KEYCODES).join(", ")}.`,
+          error: `Couldn't press \`${token}\` on an Android app surface: it has no Android key mapping. Supported keys: ${Object.keys(ANDROID_KEYCODES).join(", ")}.`,
         };
       }
       await driver.execute("mobile: pressKey", { keycode });
@@ -332,7 +332,7 @@ export const APP_GESTURES: Record<string, AppGestureAdapter> = {
     },
     async clickButton(_driver, _element, button) {
       return {
-        error: `${button}-click isn't available on iOS app surfaces — touch input has no ${button} button. Use a left tap, or \`duration\` for a long-press.`,
+        error: `Couldn't ${button}-click on an iOS app surface: touch input has no ${button} button. Use a left tap, or \`duration\` for a long-press.`,
       };
     },
     async pressKey(driver, token) {
@@ -343,16 +343,16 @@ export const APP_GESTURES: Record<string, AppGestureAdapter> = {
       }
       if (token === "$BACK$") {
         return {
-          error: `$BACK$ isn't supported on iOS: iOS devices have no system back button. Click the app's own back control instead (e.g. { "click": { "elementText": "Back", "surface": { "app": "…" } } }).`,
+          error: `Couldn't press \`$BACK$\` on iOS: iOS devices have no system back button. Click the app's own back control instead, for example \`{ "click": { "elementText": "Back", "surface": { "app": "…" } } }\`.`,
         };
       }
       if (token === "$APP_SWITCH$") {
         return {
-          error: `$APP_SWITCH$ isn't supported on iOS app surfaces: XCUITest exposes no app-switcher button. Switch apps by targeting another app surface by name instead.`,
+          error: `Couldn't press \`$APP_SWITCH$\` on an iOS app surface: XCUITest has no app-switcher button. Switch apps by targeting another app surface by name instead.`,
         };
       }
       return {
-        error: `${token} has no iOS key mapping on app surfaces. Physical buttons: ${Object.keys(IOS_BUTTONS).join(", ")}; text keys (${Object.keys(IOS_TEXT_KEYS).join(", ")}) type into an element.`,
+        error: `Couldn't press \`${token}\` on an iOS app surface: it has no iOS key mapping. Physical buttons: ${Object.keys(IOS_BUTTONS).join(", ")}. Text keys (${Object.keys(IOS_TEXT_KEYS).join(", ")}) type into an element.`,
       };
     },
     // No typeFocused: XCUITest's `mobile: keys` is iPad-only (Xcode 15+), so
@@ -486,7 +486,7 @@ export const APP_GESTURES: Record<string, AppGestureAdapter> = {
         return {};
       }
       return {
-        error: `${button}-click isn't supported on macOS app surfaces — the Mac2 driver has no ${button}-click. Use a left click or a right-click.`,
+        error: `Couldn't ${button}-click on a macOS app surface: the Mac2 driver has no ${button}-click. Use a left click or a right-click.`,
       };
     },
   },

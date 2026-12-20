@@ -86,7 +86,7 @@ async function swipeSurface({
     // A background process has no screen to swipe — a capability gap, not a
     // reroute.
     result.status = "FAIL";
-    result.description = `The resolved surface is the background process "${target.name}", which doesn't support swipe steps. Target a browser or app surface with \`surface\`.`;
+    result.description = `Couldn't swipe: the resolved surface is the background process \`${target.name}\`, which doesn't support swipe steps. Target a browser or app surface with \`surface\`.`;
     return result;
   }
   if (target.kind === "app") {
@@ -120,7 +120,7 @@ async function swipeSurface({
     const gestures = APP_GESTURES[platform];
     if (!gestures) {
       result.status = "FAIL";
-      result.description = `swipe isn't implemented for the "${platform}" app platform.`;
+      result.description = `Couldn't swipe the app surface, because \`swipe\` isn't implemented for the \`${platform}\` app platform.`;
       return result;
     }
     try {
@@ -131,7 +131,7 @@ async function swipeSurface({
       // screen, which would place the swipe in the wrong region. FAIL instead.
       if (!rect && windowTarget) {
         result.status = "FAIL";
-        result.description = `Couldn't determine the bounds of the targeted window on app surface "${appRef.entry!.name}"; the swipe was not attempted.`;
+        result.description = `Couldn't swipe the app surface \`${appRef.entry!.name}\`, because the targeted window's bounds couldn't be read. The swipe wasn't attempted.`;
         return result;
       }
       await gestures.swipe(appRef.entry!.driver, gesture as any, rect ?? undefined);
@@ -140,7 +140,7 @@ async function swipeSurface({
       result.description = `Couldn't swipe the app surface: ${error?.message ?? error}`;
       return result;
     }
-    result.description = `Swiped the app surface "${appRef.entry!.name}".`;
+    result.description = `Swiped the app surface \`${appRef.entry!.name}\`.`;
     return result;
   }
 
@@ -161,7 +161,7 @@ async function swipeSurface({
     // driver, but a missing one must be a clean FAIL, not a TypeError.
     result.status = "FAIL";
     result.description =
-      "No active surface to act on. Open one first with a startSurface step (or a goTo step for a browser), or target a surface explicitly with `surface`.";
+      "Couldn't find a surface to act on. Open one first with `startSurface` (or `goTo` for a browser), or name one with `surface`.";
     return result;
   }
 

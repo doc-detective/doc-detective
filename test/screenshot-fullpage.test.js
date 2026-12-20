@@ -739,10 +739,10 @@ describe("screenshot fullPage and animations", function () {
   // A surface-less step whose active surface is an app resolves only at run
   // time, so the schema can't reject these there.
   for (const [screenshot, message] of [
-    [{ fullPage: true }, "`fullPage` isn't supported on app captures; it captures a scrollable web page. Omit `fullPage`."],
+    [{ fullPage: true }, "Couldn't take the screenshot: `fullPage` isn't supported on app captures; it captures a scrollable web page. Omit `fullPage`."],
     [
       { animations: "disabled" },
-      "`animations` isn't supported on app captures; it stops a web page's animations. Omit `animations`.",
+      "Couldn't take the screenshot: `animations` isn't supported on app captures; it stops a web page's animations. Omit `animations`.",
     ],
   ]) {
     it(`rejects ${JSON.stringify(screenshot)} when the surface resolves to an app`, async function () {

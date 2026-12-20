@@ -498,7 +498,9 @@ const DESKTOP_UNSUPPORTED_MOBILE_FIELDS = ["device", "install", "activity"].map(
     field,
     isSet: (value: any) => value !== undefined,
     guidance:
-      "It applies to Android app surfaces (native app phase A3); target them with runOn platforms: android.",
+      field === "activity"
+        ? "It applies only to Android app surfaces. Gate the test with `runOn` platforms `android`."
+        : "It applies only to mobile app surfaces. Gate the test with `runOn` platforms `android` or `ios`.",
   })
 );
 
@@ -544,7 +546,7 @@ export const APP_DRIVER_PLATFORMS: Record<string, AppDriverPlatform> = {
         field: "env",
         isSet: (value) => value !== undefined,
         guidance:
-          "Set environment variables in the shell that launches Doc Detective, or launch the app via runShell instead.",
+          "Set environment variables in the shell that launches Doc Detective, or launch the app with `runShell` instead.",
       },
     ],
   },
@@ -630,13 +632,13 @@ export const APP_DRIVER_PLATFORMS: Record<string, AppDriverPlatform> = {
         field: "args",
         isSet: (value) => Array.isArray(value) && value.length > 0,
         guidance:
-          "The Android driver launches apps by package/activity, not a command line; pass intent extras or launch flags via driverOptions (e.g. appium:optionalIntentArguments).",
+          "The Android driver launches apps by package and activity, not a command line. Pass intent extras or launch flags in `driverOptions`, such as `appium:optionalIntentArguments`.",
       },
       {
         field: "env",
         isSet: (value) => value !== undefined,
         guidance:
-          "The Android driver can't set app environment variables; use driverOptions for driver-specific launch controls.",
+          "The Android driver can't set app environment variables. Use `driverOptions` for driver-specific launch controls.",
       },
     ],
   },
@@ -693,13 +695,13 @@ export const APP_DRIVER_PLATFORMS: Record<string, AppDriverPlatform> = {
         field: "args",
         isSet: (value) => Array.isArray(value) && value.length > 0,
         guidance:
-          "The iOS driver does not honor desktop-style process arguments for AUT launch.",
+          "The iOS driver doesn't pass desktop-style process arguments to the app it launches.",
       },
       {
         field: "env",
         isSet: (value) => value !== undefined,
         guidance:
-          "Use driverOptions for iOS-specific launch controls; app environment overrides are not supported here.",
+          "The iOS driver can't set app environment variables. Use `driverOptions` for iOS-specific launch controls.",
       },
     ],
   },
@@ -829,7 +831,7 @@ function resolveAppSurfaceRef(
     const entry = appSession.surfaces.get(surface.app.trim());
     if (!entry) {
       return {
-        error: `No app surface named "${surface.app}" is open. Open it first with startSurface.`,
+        error: `Couldn't find an open app surface named \`${surface.app}\`. Open it first with \`startSurface\`.`,
       };
     }
     return { entry, window: surface.window };
@@ -965,7 +967,7 @@ function probeIosToolchain(
     return {
       ok: false,
       reason:
-        "Skipped: iOS app surfaces require a macOS host with Xcode and Simulator tooling.",
+        "Skipped: iOS app surfaces need a macOS host with Xcode and Simulator tooling.",
     };
   }
   const xcodeSelect = run("xcode-select", ["-p"]);
@@ -1070,7 +1072,7 @@ async function appSurfacePreflight({
     } catch (error: any) {
       return {
         ok: false,
-        reason: `Skipped: the ${driverLabel} (${driverPackage}) needs ${missing.join(" and ")}, which could not be installed (${error?.message ?? error}). Install with \`doc-detective install runtime ${missing.join(" ")}\` or check network access.`,
+        reason: `Skipped: the ${driverLabel} (${driverPackage}) needs ${missing.join(" and ")}, which couldn't be installed (${error?.message ?? error}). Install with \`doc-detective install runtime ${missing.join(" ")}\` or check network access.`,
       };
     }
   }
@@ -1078,7 +1080,7 @@ async function appSurfacePreflight({
   if (!appiumEntry || !resolvePathInCache(driverPackage, ctx)) {
     return {
       ok: false,
-      reason: `Skipped: the ${driverLabel} (${driverPackage}) or Appium did not resolve from the runtime cache after install. Reinstall with \`doc-detective install runtime ${needed.join(" ")}\`.`,
+      reason: `Skipped: the ${driverLabel} (${driverPackage}) or Appium didn't resolve from the runtime cache after install. Reinstall with \`doc-detective install runtime ${needed.join(" ")}\`.`,
     };
   }
   const appiumHome = getRuntimeDir(ctx);
@@ -1108,7 +1110,7 @@ function buildAppLocator(
         value: criteria.selector.slice(1),
       };
     return {
-      error: `CSS selectors are browser-only. On app surfaces, use the semantic fields (elementText, elementId, elementAria) or a native locator: an XPath (//Button[@Name="Save"]) or an accessibility id (~SaveButton).`,
+      error: `Couldn't use a CSS selector on an app surface: CSS selectors work only in browsers. Use \`elementText\`, \`elementId\`, or \`elementAria\`, or a native locator: an XPath (\`//Button[@Name="Save"]\`) or an accessibility id (\`~SaveButton\`).`,
     };
   }
   const unsupported = ["elementClass", "elementAttribute", "elementImage"].filter(
@@ -1116,7 +1118,7 @@ function buildAppLocator(
   );
   if (unsupported.length) {
     return {
-      error: `${unsupported.join(" and ")} ${unsupported.length > 1 ? "are" : "is"} not supported on app surfaces; use elementText, elementId, elementAria, or a native selector.`,
+      error: `Couldn't find an element on an app surface: app surfaces don't support ${unsupported.map((field) => `\`${field}\``).join(" or ")}. Use \`elementText\`, \`elementId\`, \`elementAria\`, or a native selector.`,
     };
   }
   const platformDriver =
@@ -1138,7 +1140,7 @@ function buildAppLocator(
       criteria.elementText !== ariaName
     ) {
       return {
-        error: `elementText ("${criteria.elementText}") and elementAria ("${ariaName}") give the element two different accessible names, which compile to conflicting predicates on app surfaces. Specify one of them.`,
+        error: `Couldn't find an element on an app surface: \`elementText\` (\`${criteria.elementText}\`) and \`elementAria\` (\`${ariaName}\`) give it two different accessible names. Set only one of them.`,
       };
     }
   }
@@ -1146,7 +1148,7 @@ function buildAppLocator(
   if (!locator) {
     return {
       error:
-        "No app-mappable element criteria specified. Use elementText, elementId, elementTestId, elementAria, or a native selector.",
+        "Couldn't find an element on an app surface: the step sets no field an app surface can match. Use `elementText`, `elementId`, `elementTestId`, `elementAria`, or a native selector.",
     };
   }
   return locator;
@@ -1202,7 +1204,7 @@ async function findAppElement({
       )
     );
   const driverError = (error: any) => ({
-    error: `App driver error while locating an element (locator: ${selector}): ${error?.message ?? error}`,
+    error: `Couldn't locate an element (locator: \`${selector}\`): the app driver failed: ${error?.message ?? error}`,
   });
   // Locate and wait in separate try blocks: driver.$() normally returns a
   // lazy handle without touching the session, so a throw there means the
@@ -1269,7 +1271,7 @@ async function findAppElement({
         canScrollMore = await gestures!.scrollStep!(driver);
       } catch (error: any) {
         return {
-          error: `App driver error while scrolling to find an element (locator: ${selector}): ${error?.message ?? error}`,
+          error: `Couldn't scroll to find an element (locator: \`${selector}\`): the app driver failed: ${error?.message ?? error}`,
         };
       }
       scrolls += 1;
@@ -1565,7 +1567,7 @@ async function startAppSurface({
   const platformDriver = APP_DRIVER_PLATFORMS[platform];
   if (!platformDriver) {
     result.status = "FAIL";
-    result.description = `startSurface (app) runs on Windows and macOS desktops plus Android and iOS mobile targets in this phase. Gate the test with runOn platforms (["windows"], ["mac"], ["android"], or ["ios"]).`;
+    result.description = `Couldn't open an app surface: \`startSurface\` with \`app\` runs only on Windows, macOS, Android, and iOS. Gate the test with \`runOn\` platforms (\`["windows"]\`, \`["mac"]\`, \`["android"]\`, or \`["ios"]\`).`;
     return result;
   }
   // Per-platform unsupported fields (desktop rows reject the mobile-only
@@ -1574,7 +1576,7 @@ async function startAppSurface({
   for (const { field, isSet, guidance } of platformDriver.unsupportedFields) {
     if (isSet(descriptor[field])) {
       result.status = "FAIL";
-      result.description = `startSurface.${field} is not supported by the ${platformDriver.driverLabel}. ${guidance}`;
+      result.description = `Couldn't open an app surface: the ${platformDriver.driverLabel} doesn't support \`startSurface.${field}\`. ${guidance}`;
       return result;
     }
   }
@@ -1583,7 +1585,7 @@ async function startAppSurface({
   const name = (descriptor.name ?? defaultAppSurfaceName(appId)).trim();
   if (appSession.surfaces.has(name)) {
     result.status = "FAIL";
-    result.description = `An app surface named "${name}" is already open. Pass a distinct startSurface.name.`;
+    result.description = `Couldn't open an app surface: one named \`${name}\` is already open. Set a different \`startSurface.name\`.`;
     return result;
   }
 
@@ -1592,7 +1594,7 @@ async function startAppSurface({
     if (!appSession.appiumEntry || !appSession.appiumHome) {
       result.status = "FAIL";
       result.description =
-        "App session is not preflighted; this is a runner bug (runContext must run appSurfacePreflight before app steps).";
+        "Couldn't open an app surface: the app session wasn't preflighted. This is a Doc Detective bug (runContext must run appSurfacePreflight before app steps).";
       return result;
     }
     try {
@@ -1629,7 +1631,7 @@ async function startAppSurface({
     });
     if (!serverDeps.acquireDevice) {
       result.status = "FAIL";
-      result.description = `The ${platformDriver.driverLabel} session is missing its ${targetNoun} layer; this is a runner bug (runContext must wire serverDeps.acquireDevice).`;
+      result.description = `Couldn't open an app surface: the ${platformDriver.driverLabel} session has no ${targetNoun} layer. This is a Doc Detective bug (runContext must wire serverDeps.acquireDevice).`;
       return result;
     }
     let acquired: any;
@@ -1637,14 +1639,14 @@ async function startAppSurface({
       acquired = await serverDeps.acquireDevice(desc);
     } catch (error: any) {
       result.status = "FAIL";
-      result.description = `Couldn't acquire the ${targetNoun} for "${appId}": ${error?.message ?? error}`;
+      result.description = `Couldn't acquire the ${targetNoun} for \`${appId}\`: ${error?.message ?? error}`;
       return result;
     }
     // The preflight already validated resolvability, so an acquire-time skip is
     // a real runtime failure (e.g. the device died between preflight and now).
     if ("skip" in acquired) {
       result.status = "FAIL";
-      result.description = `Couldn't acquire the ${targetNoun} for "${appId}": ${acquired.skip}`;
+      result.description = `Couldn't acquire the ${targetNoun} for \`${appId}\`: ${acquired.skip}`;
       return result;
     }
     deviceName = acquired.entry.name;
@@ -1672,7 +1674,7 @@ async function startAppSurface({
         // the session, so treat it as possibly open (ADR 01115).
         appSession.sessionLeftOpen = true;
         result.status = "FAIL";
-        result.description = `Couldn't launch app "${appId}" on the ${targetNoun} "${deviceName}": ${error?.message ?? error}.`;
+        result.description = `Couldn't launch app \`${appId}\` on the ${targetNoun} \`${deviceName}\`: ${error?.message ?? error}.`;
         return result;
       }
       sessions.set(deviceName, {
@@ -1699,7 +1701,7 @@ async function startAppSurface({
         }
       } catch (error: any) {
         result.status = "FAIL";
-        result.description = `Couldn't bring app "${appId}" to the foreground on device "${deviceName}": ${error?.message ?? error}.`;
+        result.description = `Couldn't bring app \`${appId}\` to the foreground on device \`${deviceName}\`: ${error?.message ?? error}.`;
         return result;
       }
       deviceSession.foregroundApp = appId;
@@ -1765,7 +1767,7 @@ async function startAppSurface({
     } catch (error: any) {
       const message = `${error?.message ?? error}`;
       result.status = "FAIL";
-      result.description = `Couldn't launch app "${appId}": ${message}. Check the app identifier and that the session is interactive.`;
+      result.description = `Couldn't launch app \`${appId}\`: ${message}. Check the app identifier and that the session is interactive.`;
       // A TCC-shaped launch failure on macOS gets the settings walkthrough —
       // the probe can miss (it reports on the probing process, not
       // WebDriverAgentMac), so the session error is the backstop.
@@ -1806,7 +1808,7 @@ async function startAppSurface({
         }
       }
       result.status = "FAIL";
-      result.description = `App "${appId}" launched but never became ready: ${found.error}`;
+      result.description = `Couldn't use app \`${appId}\`: it launched but never became ready. ${found.error}`;
       return result;
     }
   }
@@ -1855,7 +1857,7 @@ async function startAppSurface({
           log(
             config,
             "warning",
-            "Couldn't resolve the app window geometry for the active recording (malformed window rect); it stays full-display."
+            "Couldn't read the app window's size for the active recording: the window rect is malformed. The recording stays full-display."
           );
         }
         handle.pendingAppWindowCrop = false;
@@ -1863,7 +1865,7 @@ async function startAppSurface({
         log(
           config,
           "warning",
-          `Couldn't resolve the app window geometry for the active recording; it stays full-display. ${error?.message ?? error}`
+          `Couldn't read the app window's size for the active recording, so it stays full-display: ${error?.message ?? error}`
         );
       }
     }
@@ -1939,7 +1941,7 @@ async function ensureAppForeground(
   // foreground switch and letting the next find/click act on the wrong app.
   if (!session) {
     return {
-      error: `Couldn't switch to app surface "${entry.name}" (${entry.appId}): no active session for device "${entry.deviceName}".`,
+      error: `Couldn't switch to app surface \`${entry.name}\` (\`${entry.appId}\`): no session is active for device \`${entry.deviceName}\`.`,
     };
   }
   if (session.foregroundApp !== entry.appId) {
@@ -1947,7 +1949,7 @@ async function ensureAppForeground(
       await session.driver.activateApp(entry.appId);
     } catch (error: any) {
       return {
-        error: `Couldn't switch to app surface "${entry.name}" (${entry.appId}) on device "${entry.deviceName}": ${error?.message ?? error}`,
+        error: `Couldn't switch to app surface \`${entry.name}\` (\`${entry.appId}\`) on device \`${entry.deviceName}\`: ${error?.message ?? error}`,
       };
     }
     session.foregroundApp = entry.appId;

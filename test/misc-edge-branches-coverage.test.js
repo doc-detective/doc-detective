@@ -491,7 +491,7 @@ describe("core/tests/runShell.ts — stdio + saved-file edge branches", function
       // no processRegistry
     });
     assert.equal(result.status, "FAIL");
-    assert.match(result.description, /no process registry available/);
+    assert.match(result.description, /no process registry/);
   });
 
   it("FAILs a background step whose name is already registered", async function () {
@@ -514,7 +514,7 @@ describe("core/tests/runShell.ts — stdio + saved-file edge branches", function
     assert.equal(result.outputs.stdioMatches, true);
   });
 
-  it("reports the regex-specific 'Couldn't find' message when a /regex/ does not match", async function () {
+  it("reports the 'Couldn't find' message when a /regex/ does not match", async function () {
     const result = await runShell({
       config,
       step: {
@@ -522,7 +522,7 @@ describe("core/tests/runShell.ts — stdio + saved-file edge branches", function
       },
     });
     assert.equal(result.outputs.stdioMatches, false);
-    assert.match(result.description, /Couldn't find expected output/);
+    assert.match(result.description, /Couldn't find the expected output `\/\\d\{5,\}\/` in stdout or stderr\./);
   });
 
   it("creates a missing parent directory and writes a new saved file (no prior file → no variation)", async function () {
@@ -555,7 +555,7 @@ describe("core/tests/runShell.ts — stdio + saved-file edge branches", function
       },
     });
     assert.equal(fs.readFileSync(target, "utf8"), "ORIGINAL", "file must be preserved");
-    assert.match(result.description, /File already exists/);
+    assert.match(result.description, /the file already exists/);
   });
 
   it("overwrites an existing file when overwrite:'true' even within variation tolerance", async function () {

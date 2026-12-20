@@ -65,7 +65,7 @@ function stubDeps({ appResult, processResult } = {}) {
         return (
           processResult ?? {
             status: "PASS",
-            description: `Started background process "${descriptor.name}".`,
+            description: `Started background process \`${descriptor.name}\`.`,
             outputs: { pid: "1", name: descriptor.name, ready: "true" },
           }
         );
@@ -210,7 +210,7 @@ describe("startSurfaceStep: parallel array form", function () {
     });
     assert.equal(result.status, "FAIL");
     assert.match(result.description, /duplicate/i);
-    assert.match(result.description, /"web"/);
+    assert.match(result.description, /`web`/);
     assert.equal(calls.length, 0);
   });
 
@@ -233,7 +233,7 @@ describe("startSurfaceStep: parallel array form", function () {
     const { deps, calls } = stubDeps({
       processResult: {
         status: "FAIL",
-        description: 'Background process "web" failed to become ready: nope.',
+        description: "Couldn't start background process `web`, because it didn't become ready: nope.",
       },
     });
     const appSession = createAppSessionState();
@@ -272,7 +272,7 @@ describe("startSurfaceStep: parallel array form", function () {
       ["PASS", "PASS", "FAIL"]
     );
     // The failure's wording surfaces in the step description.
-    assert.match(result.description, /failed to become ready/);
+    assert.match(result.description, /didn't become ready/);
   });
 
   it("rolls up SKIPPED over PASS (no FAILs)", async function () {

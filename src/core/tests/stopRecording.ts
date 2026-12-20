@@ -209,7 +209,7 @@ async function endRecording({
         : `Skipped: the headless context wasn't recorded`;
     const refreshRemedy =
       recording.skipReason === "targetExists"
-        ? `Delete it, or set \`overwrite\` to "true" or "aboveVariation", to refresh it.`
+        ? `Delete it, or set \`overwrite\` to \`true\` or \`aboveVariation\`, to refresh it.`
         : screenInUse
         ? `Stop the other recording before this one starts to refresh it.`
         : `Recording is skipped in headless mode; re-run headed to refresh it.`;
@@ -218,7 +218,7 @@ async function endRecording({
     if (!spanDirty && narrationChanged(recording, recording.targetPath)) {
       result.status = "WARNING";
       result.outputs = { stale: true };
-      result.description = `The recording at ${recording.targetPath} appears stale — the narration changed. ${refreshRemedy}`;
+      result.description = `The recording at ${path.resolve(recording.targetPath)} appears stale: the narration changed. ${refreshRemedy}`;
       return result;
     }
     if (!spanDirty && entries.length === 0 && narrationChanged(recording, recording.targetPath) === false) {
@@ -246,7 +246,7 @@ async function endRecording({
     };
     if (verdict.changed) {
       result.status = "WARNING";
-      result.description = `The recording at ${recording.targetPath} appears stale — ${verdict.reasons.join("; ")}. ${refreshRemedy}`;
+      result.description = `The recording at ${path.resolve(recording.targetPath)} appears stale: ${verdict.reasons.join("; ")}. ${refreshRemedy}`;
     } else {
       result.status = "SKIPPED";
       result.description = `${skipCause}; checkpoints match their baselines, so the recording appears current.`;
@@ -346,7 +346,7 @@ async function endRecording({
       if (!recorderExists) {
         result.status = "FAIL";
         result.description =
-          "Recording was not properly started. The recorder object doesn't exist in the browser context.";
+          "Couldn't stop the recording, because it didn't start properly: the recorder object doesn't exist in the browser context.";
         await closeRecorderTabAndRestoreFocus();
         dropHandle();
         discardCheckpointStaging();
@@ -494,7 +494,7 @@ async function endRecording({
       if (typeof b64 !== "string" || b64.length === 0) {
         result.status = "FAIL";
         result.description =
-          "The device recording returned no data; nothing was saved.";
+          "Couldn't save the device recording, because it returned no data.";
         dropHandle();
         discardCheckpointStaging();
         return result;
@@ -512,7 +512,7 @@ async function endRecording({
         result.status = "FAIL";
         result.description = `Couldn't buffer the device recording (${Math.round(
           b64.length / 1024 / 1024
-        )} MB base64) — device recordings transfer in one payload, so long recordings can exhaust memory. Keep device recordings short (they cap at 30 minutes). ${error?.message ?? error}`;
+        )} MB base64). Device recordings transfer in one payload, so long recordings can exhaust memory. Keep device recordings short (they cap at 30 minutes). ${error?.message ?? error}`;
         dropHandle();
         discardCheckpointStaging();
         return result;
@@ -520,7 +520,7 @@ async function endRecording({
       if (buffer.length === 0) {
         result.status = "FAIL";
         result.description =
-          "The device recording decoded to an empty payload (no data); nothing was saved.";
+          "Couldn't save the device recording, because it decoded to an empty payload.";
         dropHandle();
         discardCheckpointStaging();
         return result;
@@ -552,7 +552,7 @@ async function endRecording({
   } catch (error) {
     // Couldn't stop recording
     result.status = "FAIL";
-    result.description = `Couldn't stop recording. ${error}`;
+    result.description = `Couldn't stop the recording: ${(error as any)?.message ?? error}`;
     // Drop the handle so the auto-stop in runContext doesn't re-invoke a
     // doomed second stop.
     dropHandle();
@@ -863,16 +863,16 @@ async function endRecording({
     // the `entries` check keeps that assumption honest rather than implicit,
     // since the guards can run on a span with no checkpoints at all.
     if (status === "FAIL") {
-      result.description += ` One or more structural verify guards failed.`;
+      result.description += ` Couldn't verify the recording: one or more structural verify guards failed.`;
     } else if (status === "WARNING" && checkpoints?.entries?.length) {
       // Only claim a refresh when one actually happened: an indeterminate or
       // failed span keeps the existing recording, so saying "refreshed" there
       // would describe the opposite of what's on disk.
       result.description += !isAboveVariation
-        ? ` One or more checkpoints drifted beyond maxVariation (${checkpoints.maxVariation}) or couldn't be compared — the recorded flow's content may have changed since its baselines were captured.`
+        ? ` One or more checkpoints drifted beyond \`maxVariation\` (${checkpoints.maxVariation}) or couldn't be compared. The recorded flow's content may have changed since its baselines were captured.`
         : result.outputs.changed
-          ? ` One or more checkpoints drifted beyond maxVariation (${checkpoints.maxVariation}) or couldn't be compared — the recording was refreshed to match the current content.`
-          : ` One or more checkpoints drifted beyond maxVariation (${checkpoints.maxVariation}) or couldn't be compared — the existing recording was kept.`;
+          ? ` One or more checkpoints drifted beyond \`maxVariation\` (${checkpoints.maxVariation}) or couldn't be compared. The recording was refreshed to match the current content.`
+          : ` One or more checkpoints drifted beyond \`maxVariation\` (${checkpoints.maxVariation}) or couldn't be compared. The existing recording was kept.`;
     }
     if (baselineFailures > 0) {
       result.outputs.baselineFailures = baselineFailures;
@@ -894,7 +894,7 @@ async function endRecording({
   if (promoteFailed) {
     if (!fs.existsSync(finalTargetPath)) {
       result.status = "FAIL";
-      result.description = `Couldn't save the recording to ${finalTargetPath}: promoting the captured video failed and no previous recording exists at that path.`;
+      result.description = `Couldn't save the recording to ${path.resolve(finalTargetPath)}: promoting the captured video failed and no previous recording exists at that path.`;
       delete result.outputs.recordingPath;
       delete result.outputs.format;
     } else {
@@ -904,7 +904,7 @@ async function endRecording({
       // target is stale either way — that's additive information, not a
       // verdict.
       if (result.status !== "FAIL") result.status = "WARNING";
-      result.description += ` The captured video couldn't replace ${finalTargetPath}, so the existing (now stale) recording was kept.`;
+      result.description += ` The captured video couldn't replace ${path.resolve(finalTargetPath)}, so the existing (now stale) recording was kept.`;
     }
   }
   return result;

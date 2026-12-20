@@ -450,7 +450,7 @@ describe("resolveAppSurfaceRef", function () {
     assert.equal(hit.entry.name, "calc");
     assert.equal(hit.window, -1);
     const miss = resolveAppSurfaceRef({ app: "nope" }, appSession);
-    assert.match(miss.error, /No app surface named "nope"/);
+    assert.match(miss.error, /Couldn't find an open app surface named `nope`/);
   });
 
   it("resolves bare strings only when registered, and never without a session", function () {
@@ -480,7 +480,7 @@ describe("buildAppLocator", function () {
       buildAppLocator({ elementClass: "x" }).error,
       /elementClass/
     );
-    assert.match(buildAppLocator({}).error, /No app-mappable/);
+    assert.match(buildAppLocator({}).error, /sets no field an app surface can match/);
   });
 
   it("image-browser-only: rejects elementImage even beside a native selector", function () {
@@ -506,7 +506,7 @@ describe("buildAppLocator", function () {
     assert.match(
       buildAppLocator({ elementText: "Save", elementAria: "Cancel" }, "mac")
         .error,
-      /compile to conflicting predicates/
+      /give it two different accessible names/
     );
   });
 
@@ -516,7 +516,7 @@ describe("buildAppLocator", function () {
       elementText: "Save",
       elementAria: "Cancel",
     });
-    assert.match(conflict.error, /compile to conflicting predicates/);
+    assert.match(conflict.error, /give it two different accessible names/);
     // Equal values: one predicate, not a redundant AND.
     const merged = buildAppLocator({ elementText: "Save", elementAria: "Save" });
     assert.deepEqual(merged, { strategy: "xpath", value: '//*[@Name="Save"]' });
@@ -690,7 +690,7 @@ describe("appSurfacePreflight", function () {
       },
     });
     assert.equal(outcome.ok, false);
-    assert.match(outcome.reason, /^Skipped: .* could not be installed/);
+    assert.match(outcome.reason, /^Skipped: .* couldn't be installed/);
     assert.match(outcome.reason, /offline/);
   });
 
@@ -797,7 +797,7 @@ describe("appSurfacePreflight", function () {
       deps: { resolvePathInCache: () => null, ensureInstalled: async () => {} },
     });
     assert.equal(outcome.ok, false);
-    assert.match(outcome.reason, /^Skipped: .* did not resolve/);
+    assert.match(outcome.reason, /^Skipped: .* didn't resolve/);
   });
 });
 
@@ -913,10 +913,10 @@ describe("startAppSurface", function () {
     const cases = [
       // device/install/activity are Android-only; the Windows driver rejects
       // them via its unsupported-fields rules (A3b moved this off a blanket gate).
-      [{ app: "x", device: "phone" }, /not supported by the Windows app driver/],
-      [{ app: "x", install: "./a.apk" }, /not supported by the Windows app driver/],
-      [{ app: "x", activity: ".Main" }, /not supported by the Windows app driver/],
-      [{ app: "x", env: { A: "1" } }, /not supported by the Windows app driver/],
+      [{ app: "x", device: "phone" }, /the Windows app driver doesn't support/],
+      [{ app: "x", install: "./a.apk" }, /the Windows app driver doesn't support/],
+      [{ app: "x", activity: ".Main" }, /the Windows app driver doesn't support/],
+      [{ app: "x", env: { A: "1" } }, /the Windows app driver doesn't support/],
     ];
     for (const [descriptor, pattern] of cases) {
       const result = await startAppSurface({
@@ -1797,8 +1797,8 @@ describe("startAppSurface", function () {
     const appSession = preflighted();
     const cases = [
       [{ app: "com.apple.Preferences", activity: ".Main" }, /Android-only/],
-      [{ app: "com.apple.Preferences", args: ["--x"] }, /does not honor desktop-style process arguments/],
-      [{ app: "com.apple.Preferences", env: { A: "1" } }, /not supported by the iOS app driver/],
+      [{ app: "com.apple.Preferences", args: ["--x"] }, /doesn't pass desktop-style process arguments/],
+      [{ app: "com.apple.Preferences", env: { A: "1" } }, /the iOS app driver doesn't support/],
       // ADR 01187: no app descriptor has workingDirectory, so it's invalid.
       [{ app: "com.apple.Preferences", workingDirectory: "/tmp" }, /its definition isn't valid/],
     ];
@@ -1901,7 +1901,7 @@ describe("findAppElement / closeAppSurface / teardownAppSession", function () {
       criteria: { elementText: "Save" },
       timeout: 10,
     });
-    assert.match(broken.error, /App driver error/);
+    assert.match(broken.error, /the app driver failed/);
     assert.match(broken.error, /invalid session id/);
   });
 
@@ -2108,7 +2108,7 @@ describe("findAppElement / closeAppSurface / teardownAppSession", function () {
       throw new Error("invalid session id");
     };
     const found = await findAppElement({ driver, criteria: { elementText: "/Save/" }, timeout: 0, platform: "windows" });
-    assert.match(found.error, /^App driver error/);
+    assert.match(found.error, /^Couldn't locate an element .*: the app driver failed/);
     assert.match(found.error, /invalid session id/);
   });
 
@@ -2286,7 +2286,7 @@ describe("findAppElement / closeAppSurface / teardownAppSession", function () {
       { name: "a", appId: "com.example.a", deviceName: "pixel7" },
       appSession
     );
-    assert.match(error, /no active session for device "pixel7"/);
+    assert.match(error, /no session is active for device `pixel7`/);
   });
 });
 

@@ -143,7 +143,7 @@ async function checkLink({ config, step, host = getHost(), signal }: { config: a
     if (!step.checkLink.origin && !config.origin) {
       result.status = "FAIL";
       result.description =
-        "Relative URL provided without origin. Specify an origin in either the step or the config.";
+        `Couldn't check the link: ${redactUrlForOutput(step.checkLink.url)} is relative, and there's no \`origin\` to join it to. Set \`origin\` in the step or the config.`;
       return result;
     }
     step.checkLink.origin = step.checkLink.origin || config.origin;
@@ -235,8 +235,8 @@ async function checkLink({ config, step, host = getHost(), signal }: { config: a
     result.status = "FAIL";
     result.description =
       last.errorCode === "ECONNABORTED"
-        ? `Couldn't reach ${redactUrlForOutput(url)}: no response within ${timeout} ms (ECONNABORTED).`
-        : `Invalid or unresolvable URL: ${redactUrlForOutput(url)}`;
+        ? `Couldn't reach ${redactUrlForOutput(url)}: no response within \`timeout\` (${timeout} ms, ECONNABORTED).`
+        : `Couldn't reach ${redactUrlForOutput(url)}: the URL isn't valid or doesn't resolve.`;
     return result;
   }
 
@@ -254,10 +254,10 @@ async function checkLink({ config, step, host = getHost(), signal }: { config: a
   const statusCodePass =
     step.checkLink.statusCodes.indexOf(last.statusCode) >= 0;
   const statusCodeDescription = statusCodePass
-    ? `Returned ${last.statusCode}`
-    : `Returned ${last.statusCode}. Expected one of ${JSON.stringify(
+    ? `Returned ${last.statusCode}.`
+    : `Couldn't match \`statusCodes\`: the link returned ${last.statusCode}, not one of ${JSON.stringify(
         step.checkLink.statusCodes
-      )}`;
+      )}.`;
 
   const specs: ImplicitAssertionSpec[] = [
     {

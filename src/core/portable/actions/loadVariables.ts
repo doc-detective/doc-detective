@@ -38,7 +38,7 @@ async function loadVariables({ step, host = getHost() }: { step: any; host?: Hos
   if (setResult.status === "FAIL") {
     // FAIL: Error setting variables
     result.status = "FAIL";
-    result.description = `Couldn't set variables. ${setResult.description}`;
+    result.description = `Couldn't set variables from \`${step.loadVariables}\`. ${setResult.description}`;
     return result;
   }
 
@@ -49,12 +49,12 @@ async function loadVariables({ step, host = getHost() }: { step: any; host?: Hos
 // A host with files but no dotenv: read and parse the file here, overriding
 // what's set, as the step does on Node.
 function loadFromFiles(host: Host, file: string) {
-  if (!host.files!.exists(file)) return { status: "FAIL", description: "Invalid file." };
+  if (!host.files!.exists(file)) return { status: "FAIL", description: "The file doesn't exist." };
   let parsed: Record<string, string>;
   try {
     parsed = parseDotenv(host.files!.read(file));
   } catch (error: any) {
-    return { status: "FAIL", description: `The file couldn't be read: ${String(error?.message ?? error).replace(/\.?$/, ".")}` };
+    return { status: "FAIL", description: `Couldn't read the file: ${String(error?.message ?? error).replace(/\.?$/, ".")}` };
   }
   registerEnvFile(parsed, host.env);
   Object.assign(host.env, parsed);
