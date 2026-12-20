@@ -43,9 +43,13 @@ Chosen option: a third `crop` shape, `{ x, y, width, height }`, exclusive with e
   (`x + width <= innerWidth` and `y + height <= innerHeight`), reported as the existing
   `$$fitsViewport` assertion. If it doesn't fit, the step FAILs before capture with
   `Box can't fit in viewport.` and the sizes involved.
-* The box is scaled by `devicePixelRatio` and rounded, then passed through the same
-  `clampCropRect` as element crops. That only absorbs rounding at the image edge, since the box
-  already fits the viewport.
+* The box is scaled by `devicePixelRatio` and rounded. Its width and height stay at least 1 image
+  pixel, so a sub-pixel box such as `width: 0.25` still saves an image.
+* A box is never shifted. The scaled box is checked against the captured image too, because the
+  window can change size between the viewport check and the capture. If the box ends more than 1
+  pixel past the image, the step FAILs with `Couldn't crop to the box`. The 1 pixel of slack covers
+  rounding at a fractional pixel density, and `clampCropRect` takes it up. Element crops keep the
+  shifting clamp.
 * Like element crops, a box crop skips the resize-to-reference retake (ADR 01144). Its image size
   comes from the box, not the window.
 
@@ -71,7 +75,8 @@ can be added later as new keys on the element shape without breaking this one.
   mixed with an element locator, a box with `padding`, and a box with `fullPage: true` are rejected.
 * `test/recording-screenshot-coverage.test.js`: a box extracts the right pixels at 2× without an
   element lookup or scroll. A box past the viewport edge FAILs on `$$fitsViewport` and writes
-  nothing.
+  nothing. A box the capture can't hold FAILs instead of shifting. A sub-pixel box saves a 1×1
+  image.
 * `test/core-artifacts/capture/screenshot-crop-box.spec.json`: headless Chrome and Firefox, a
   corner box and an offset box with `fullPage: false`, each asserting the image is the box times
   `devicePixelRatio`.

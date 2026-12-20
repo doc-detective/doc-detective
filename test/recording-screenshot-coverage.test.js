@@ -671,6 +671,40 @@ describeIfSharp("saveScreenshot: extra branches", function () {
     assert.ok(!fs.existsSync(target));
   });
 
+  it("box crop the capture can't hold (window shrank after the check) -> FAIL, not shifted", async function () {
+    const target = path.join(tmpDir, "crop-box-shrunk.png");
+    // The viewport check sees 300x200, but the capture is only 200x150.
+    const buf = await makePngBuffer(200, 150);
+    const result = await saveScreenshot({
+      config,
+      step: {
+        stepId: "cropboxshrunk",
+        screenshot: { path: target, crop: { x: 180, y: 0, width: 100, height: 50 } },
+      },
+      driver: boxDriver(buf),
+    });
+    assert.equal(result.status, "FAIL");
+    assert.match(result.description, /Couldn't crop to the box/);
+    assert.ok(!fs.existsSync(target));
+  });
+
+  it("box crop smaller than an image pixel -> keeps at least 1 pixel each way", async function () {
+    const target = path.join(tmpDir, "crop-box-tiny.png");
+    const buf = await makePngBuffer(300, 200);
+    const result = await saveScreenshot({
+      config,
+      step: {
+        stepId: "cropboxtiny",
+        screenshot: { path: target, crop: { x: 10, y: 10, width: 0.25, height: 0.4 } },
+      },
+      driver: boxDriver(buf),
+    });
+    assert.equal(result.status, "PASS", result.description);
+    const meta = await sharp(target).metadata();
+    assert.equal(meta.width, 1);
+    assert.equal(meta.height, 1);
+  });
+
   it("hides and restores the synthetic cursor when a recording is active", async function () {
     const target = path.join(tmpDir, "cursor.png");
     const buf = await makePngBuffer(24, 24);

@@ -1443,6 +1443,19 @@ async function captureScreenshot({
 
     // Clamp values to stay within image bounds (metadata read from the buffer)
     const imgMeta = await sharp(captureBuffer).metadata();
+    if (cropBox) {
+      // A box is never shifted (ADR 01316): if the window changed size after
+      // the viewport check, the capture no longer holds it. 1px of slack
+      // absorbs rounding at a fractional pixel density; the clamp below
+      // takes that. A sub-pixel box still keeps 1 image pixel each way.
+      rect.width = Math.max(1, rect.width);
+      rect.height = Math.max(1, rect.height);
+      if (rect.x + rect.width > imgMeta.width! + 1 || rect.y + rect.height > imgMeta.height! + 1) {
+        result.status = "FAIL";
+        result.description = `Couldn't crop to the box: it ends at ${rect.x + rect.width}×${rect.y + rect.height} image pixels, but the capture is ${imgMeta.width}×${imgMeta.height}. The window may have changed size after the viewport check.`;
+        return result;
+      }
+    }
     const clamped = clampCropRect(rect, imgMeta.width!, imgMeta.height!);
     rect.x = clamped.x;
     rect.y = clamped.y;
