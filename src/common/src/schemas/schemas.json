@@ -35867,6 +35867,27 @@
                 },
                 "default": []
               },
+              "semanticMatch": {
+                "description": "What the response must mean, judged by a decision model. A string is a statement the whole response body must entail. An object maps field paths, in the dot and bracket notation of `required`, to the statement each field's value must entail. A string value is judged as is, and any other value as its JSON. The check fails when a field is missing or a value doesn't say its statement, and returns a warning when the model can't tell. Configure the model with `integrations.inference`.",
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  {
+                    "type": "object",
+                    "minProperties": 1,
+                    "propertyNames": {
+                      "minLength": 1
+                    },
+                    "additionalProperties": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "title": "Semantic match by field"
+                  }
+                ]
+              },
               "schema": {
                 "type": "object",
                 "description": "JSON Schema the response body must match. Checks types, formats (such as `uuid`, `email`, or `date-time`), patterns, and any other JSON Schema keyword, including exact values with `const` or `enum`. If set, it's used instead of the OpenAPI response schema. If omitted, the response is checked against the OpenAPI operation's response schema when `openApi.validateAgainstSchema` is `response` or `both` and the operation defines one, and isn't schema-checked otherwise.",
@@ -36383,6 +36404,27 @@
                   },
                   "default": []
                 },
+                "semanticMatch": {
+                  "description": "What the response must mean, judged by a decision model. A string is a statement the whole response body must entail. An object maps field paths, in the dot and bracket notation of `required`, to the statement each field's value must entail. A string value is judged as is, and any other value as its JSON. The check fails when a field is missing or a value doesn't say its statement, and returns a warning when the model can't tell. Configure the model with `integrations.inference`.",
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    {
+                      "type": "object",
+                      "minProperties": 1,
+                      "propertyNames": {
+                        "minLength": 1
+                      },
+                      "additionalProperties": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "title": "Semantic match by field"
+                    }
+                  ]
+                },
                 "schema": {
                   "type": "object",
                   "description": "JSON Schema the response body must match. Checks types, formats (such as `uuid`, `email`, or `date-time`), patterns, and any other JSON Schema keyword, including exact values with `const` or `enum`. If set, it's used instead of the OpenAPI response schema. If omitted, the response is checked against the OpenAPI operation's response schema when `openApi.validateAgainstSchema` is `response` or `both` and the operation defines one, and isn't schema-checked otherwise.",
@@ -36452,6 +36494,23 @@
         "statusCodes": 200,
         "request": {
           "headers": "Accept: application/json\nAuthorization: Bearer $TOKEN"
+        }
+      },
+      {
+        "url": "https://api.acme.ai/v1/ask",
+        "method": "post",
+        "request": {
+          "body": {
+            "question": "What is a vector database?"
+          }
+        },
+        "response": {
+          "required": [
+            "answer"
+          ],
+          "semanticMatch": {
+            "answer": "Explains that a vector database stores embeddings and finds similar items."
+          }
         }
       },
       {
@@ -70509,6 +70568,27 @@
                                                       },
                                                       "default": []
                                                     },
+                                                    "semanticMatch": {
+                                                      "description": "What the response must mean, judged by a decision model. A string is a statement the whole response body must entail. An object maps field paths, in the dot and bracket notation of `required`, to the statement each field's value must entail. A string value is judged as is, and any other value as its JSON. The check fails when a field is missing or a value doesn't say its statement, and returns a warning when the model can't tell. Configure the model with `integrations.inference`.",
+                                                      "anyOf": [
+                                                        {
+                                                          "type": "string",
+                                                          "minLength": 1
+                                                        },
+                                                        {
+                                                          "type": "object",
+                                                          "minProperties": 1,
+                                                          "propertyNames": {
+                                                            "minLength": 1
+                                                          },
+                                                          "additionalProperties": {
+                                                            "type": "string",
+                                                            "minLength": 1
+                                                          },
+                                                          "title": "Semantic match by field"
+                                                        }
+                                                      ]
+                                                    },
                                                     "schema": {
                                                       "type": "object",
                                                       "description": "JSON Schema the response body must match. Checks types, formats (such as `uuid`, `email`, or `date-time`), patterns, and any other JSON Schema keyword, including exact values with `const` or `enum`. If set, it's used instead of the OpenAPI response schema. If omitted, the response is checked against the OpenAPI operation's response schema when `openApi.validateAgainstSchema` is `response` or `both` and the operation defines one, and isn't schema-checked otherwise.",
@@ -71025,6 +71105,27 @@
                                                         },
                                                         "default": []
                                                       },
+                                                      "semanticMatch": {
+                                                        "description": "What the response must mean, judged by a decision model. A string is a statement the whole response body must entail. An object maps field paths, in the dot and bracket notation of `required`, to the statement each field's value must entail. A string value is judged as is, and any other value as its JSON. The check fails when a field is missing or a value doesn't say its statement, and returns a warning when the model can't tell. Configure the model with `integrations.inference`.",
+                                                        "anyOf": [
+                                                          {
+                                                            "type": "string",
+                                                            "minLength": 1
+                                                          },
+                                                          {
+                                                            "type": "object",
+                                                            "minProperties": 1,
+                                                            "propertyNames": {
+                                                              "minLength": 1
+                                                            },
+                                                            "additionalProperties": {
+                                                              "type": "string",
+                                                              "minLength": 1
+                                                            },
+                                                            "title": "Semantic match by field"
+                                                          }
+                                                        ]
+                                                      },
                                                       "schema": {
                                                         "type": "object",
                                                         "description": "JSON Schema the response body must match. Checks types, formats (such as `uuid`, `email`, or `date-time`), patterns, and any other JSON Schema keyword, including exact values with `const` or `enum`. If set, it's used instead of the OpenAPI response schema. If omitted, the response is checked against the OpenAPI operation's response schema when `openApi.validateAgainstSchema` is `response` or `both` and the operation defines one, and isn't schema-checked otherwise.",
@@ -71094,6 +71195,23 @@
                                               "statusCodes": 200,
                                               "request": {
                                                 "headers": "Accept: application/json\nAuthorization: Bearer $TOKEN"
+                                              }
+                                            },
+                                            {
+                                              "url": "https://api.acme.ai/v1/ask",
+                                              "method": "post",
+                                              "request": {
+                                                "body": {
+                                                  "question": "What is a vector database?"
+                                                }
+                                              },
+                                              "response": {
+                                                "required": [
+                                                  "answer"
+                                                ],
+                                                "semanticMatch": {
+                                                  "answer": "Explains that a vector database stores embeddings and finds similar items."
+                                                }
                                               }
                                             },
                                             {
@@ -122337,6 +122455,25 @@
                                 },
                                 {
                                   "httpRequest": {
+                                    "url": "https://api.acme.ai/v1/ask",
+                                    "method": "post",
+                                    "request": {
+                                      "body": {
+                                        "question": "What is a vector database?"
+                                      }
+                                    },
+                                    "response": {
+                                      "required": [
+                                        "answer"
+                                      ],
+                                      "semanticMatch": {
+                                        "answer": "Explains that a vector database stores embeddings and finds similar items."
+                                      }
+                                    }
+                                  }
+                                },
+                                {
+                                  "httpRequest": {
                                     "url": "https://reqres.in/api/users/2",
                                     "method": "put",
                                     "request": {
@@ -122452,15 +122589,6 @@
                                       "parameters": {
                                         "id": 123
                                       }
-                                    }
-                                  }
-                                },
-                                {
-                                  "httpRequest": {
-                                    "openApi": {
-                                      "descriptionPath": "https://api.example.com/openapi.json",
-                                      "operationId": "createUser",
-                                      "useExample": "both"
                                     }
                                   }
                                 },
@@ -143109,6 +143237,27 @@
                                                             },
                                                             "default": []
                                                           },
+                                                          "semanticMatch": {
+                                                            "description": "What the response must mean, judged by a decision model. A string is a statement the whole response body must entail. An object maps field paths, in the dot and bracket notation of `required`, to the statement each field's value must entail. A string value is judged as is, and any other value as its JSON. The check fails when a field is missing or a value doesn't say its statement, and returns a warning when the model can't tell. Configure the model with `integrations.inference`.",
+                                                            "anyOf": [
+                                                              {
+                                                                "type": "string",
+                                                                "minLength": 1
+                                                              },
+                                                              {
+                                                                "type": "object",
+                                                                "minProperties": 1,
+                                                                "propertyNames": {
+                                                                  "minLength": 1
+                                                                },
+                                                                "additionalProperties": {
+                                                                  "type": "string",
+                                                                  "minLength": 1
+                                                                },
+                                                                "title": "Semantic match by field"
+                                                              }
+                                                            ]
+                                                          },
                                                           "schema": {
                                                             "type": "object",
                                                             "description": "JSON Schema the response body must match. Checks types, formats (such as `uuid`, `email`, or `date-time`), patterns, and any other JSON Schema keyword, including exact values with `const` or `enum`. If set, it's used instead of the OpenAPI response schema. If omitted, the response is checked against the OpenAPI operation's response schema when `openApi.validateAgainstSchema` is `response` or `both` and the operation defines one, and isn't schema-checked otherwise.",
@@ -143625,6 +143774,27 @@
                                                               },
                                                               "default": []
                                                             },
+                                                            "semanticMatch": {
+                                                              "description": "What the response must mean, judged by a decision model. A string is a statement the whole response body must entail. An object maps field paths, in the dot and bracket notation of `required`, to the statement each field's value must entail. A string value is judged as is, and any other value as its JSON. The check fails when a field is missing or a value doesn't say its statement, and returns a warning when the model can't tell. Configure the model with `integrations.inference`.",
+                                                              "anyOf": [
+                                                                {
+                                                                  "type": "string",
+                                                                  "minLength": 1
+                                                                },
+                                                                {
+                                                                  "type": "object",
+                                                                  "minProperties": 1,
+                                                                  "propertyNames": {
+                                                                    "minLength": 1
+                                                                  },
+                                                                  "additionalProperties": {
+                                                                    "type": "string",
+                                                                    "minLength": 1
+                                                                  },
+                                                                  "title": "Semantic match by field"
+                                                                }
+                                                              ]
+                                                            },
                                                             "schema": {
                                                               "type": "object",
                                                               "description": "JSON Schema the response body must match. Checks types, formats (such as `uuid`, `email`, or `date-time`), patterns, and any other JSON Schema keyword, including exact values with `const` or `enum`. If set, it's used instead of the OpenAPI response schema. If omitted, the response is checked against the OpenAPI operation's response schema when `openApi.validateAgainstSchema` is `response` or `both` and the operation defines one, and isn't schema-checked otherwise.",
@@ -143694,6 +143864,23 @@
                                                     "statusCodes": 200,
                                                     "request": {
                                                       "headers": "Accept: application/json\nAuthorization: Bearer $TOKEN"
+                                                    }
+                                                  },
+                                                  {
+                                                    "url": "https://api.acme.ai/v1/ask",
+                                                    "method": "post",
+                                                    "request": {
+                                                      "body": {
+                                                        "question": "What is a vector database?"
+                                                      }
+                                                    },
+                                                    "response": {
+                                                      "required": [
+                                                        "answer"
+                                                      ],
+                                                      "semanticMatch": {
+                                                        "answer": "Explains that a vector database stores embeddings and finds similar items."
+                                                      }
                                                     }
                                                   },
                                                   {
@@ -194937,6 +195124,25 @@
                                       },
                                       {
                                         "httpRequest": {
+                                          "url": "https://api.acme.ai/v1/ask",
+                                          "method": "post",
+                                          "request": {
+                                            "body": {
+                                              "question": "What is a vector database?"
+                                            }
+                                          },
+                                          "response": {
+                                            "required": [
+                                              "answer"
+                                            ],
+                                            "semanticMatch": {
+                                              "answer": "Explains that a vector database stores embeddings and finds similar items."
+                                            }
+                                          }
+                                        }
+                                      },
+                                      {
+                                        "httpRequest": {
                                           "url": "https://reqres.in/api/users/2",
                                           "method": "put",
                                           "request": {
@@ -195052,15 +195258,6 @@
                                             "parameters": {
                                               "id": 123
                                             }
-                                          }
-                                        }
-                                      },
-                                      {
-                                        "httpRequest": {
-                                          "openApi": {
-                                            "descriptionPath": "https://api.example.com/openapi.json",
-                                            "operationId": "createUser",
-                                            "useExample": "both"
                                           }
                                         }
                                       },
@@ -221330,6 +221527,27 @@
                                                       },
                                                       "default": []
                                                     },
+                                                    "semanticMatch": {
+                                                      "description": "What the response must mean, judged by a decision model. A string is a statement the whole response body must entail. An object maps field paths, in the dot and bracket notation of `required`, to the statement each field's value must entail. A string value is judged as is, and any other value as its JSON. The check fails when a field is missing or a value doesn't say its statement, and returns a warning when the model can't tell. Configure the model with `integrations.inference`.",
+                                                      "anyOf": [
+                                                        {
+                                                          "type": "string",
+                                                          "minLength": 1
+                                                        },
+                                                        {
+                                                          "type": "object",
+                                                          "minProperties": 1,
+                                                          "propertyNames": {
+                                                            "minLength": 1
+                                                          },
+                                                          "additionalProperties": {
+                                                            "type": "string",
+                                                            "minLength": 1
+                                                          },
+                                                          "title": "Semantic match by field"
+                                                        }
+                                                      ]
+                                                    },
                                                     "schema": {
                                                       "type": "object",
                                                       "description": "JSON Schema the response body must match. Checks types, formats (such as `uuid`, `email`, or `date-time`), patterns, and any other JSON Schema keyword, including exact values with `const` or `enum`. If set, it's used instead of the OpenAPI response schema. If omitted, the response is checked against the OpenAPI operation's response schema when `openApi.validateAgainstSchema` is `response` or `both` and the operation defines one, and isn't schema-checked otherwise.",
@@ -221846,6 +222064,27 @@
                                                         },
                                                         "default": []
                                                       },
+                                                      "semanticMatch": {
+                                                        "description": "What the response must mean, judged by a decision model. A string is a statement the whole response body must entail. An object maps field paths, in the dot and bracket notation of `required`, to the statement each field's value must entail. A string value is judged as is, and any other value as its JSON. The check fails when a field is missing or a value doesn't say its statement, and returns a warning when the model can't tell. Configure the model with `integrations.inference`.",
+                                                        "anyOf": [
+                                                          {
+                                                            "type": "string",
+                                                            "minLength": 1
+                                                          },
+                                                          {
+                                                            "type": "object",
+                                                            "minProperties": 1,
+                                                            "propertyNames": {
+                                                              "minLength": 1
+                                                            },
+                                                            "additionalProperties": {
+                                                              "type": "string",
+                                                              "minLength": 1
+                                                            },
+                                                            "title": "Semantic match by field"
+                                                          }
+                                                        ]
+                                                      },
                                                       "schema": {
                                                         "type": "object",
                                                         "description": "JSON Schema the response body must match. Checks types, formats (such as `uuid`, `email`, or `date-time`), patterns, and any other JSON Schema keyword, including exact values with `const` or `enum`. If set, it's used instead of the OpenAPI response schema. If omitted, the response is checked against the OpenAPI operation's response schema when `openApi.validateAgainstSchema` is `response` or `both` and the operation defines one, and isn't schema-checked otherwise.",
@@ -221915,6 +222154,23 @@
                                               "statusCodes": 200,
                                               "request": {
                                                 "headers": "Accept: application/json\nAuthorization: Bearer $TOKEN"
+                                              }
+                                            },
+                                            {
+                                              "url": "https://api.acme.ai/v1/ask",
+                                              "method": "post",
+                                              "request": {
+                                                "body": {
+                                                  "question": "What is a vector database?"
+                                                }
+                                              },
+                                              "response": {
+                                                "required": [
+                                                  "answer"
+                                                ],
+                                                "semanticMatch": {
+                                                  "answer": "Explains that a vector database stores embeddings and finds similar items."
+                                                }
                                               }
                                             },
                                             {
@@ -273158,6 +273414,25 @@
                                 },
                                 {
                                   "httpRequest": {
+                                    "url": "https://api.acme.ai/v1/ask",
+                                    "method": "post",
+                                    "request": {
+                                      "body": {
+                                        "question": "What is a vector database?"
+                                      }
+                                    },
+                                    "response": {
+                                      "required": [
+                                        "answer"
+                                      ],
+                                      "semanticMatch": {
+                                        "answer": "Explains that a vector database stores embeddings and finds similar items."
+                                      }
+                                    }
+                                  }
+                                },
+                                {
+                                  "httpRequest": {
                                     "url": "https://reqres.in/api/users/2",
                                     "method": "put",
                                     "request": {
@@ -273273,15 +273548,6 @@
                                       "parameters": {
                                         "id": 123
                                       }
-                                    }
-                                  }
-                                },
-                                {
-                                  "httpRequest": {
-                                    "openApi": {
-                                      "descriptionPath": "https://api.example.com/openapi.json",
-                                      "operationId": "createUser",
-                                      "useExample": "both"
                                     }
                                   }
                                 },
@@ -293930,6 +294196,27 @@
                                                             },
                                                             "default": []
                                                           },
+                                                          "semanticMatch": {
+                                                            "description": "What the response must mean, judged by a decision model. A string is a statement the whole response body must entail. An object maps field paths, in the dot and bracket notation of `required`, to the statement each field's value must entail. A string value is judged as is, and any other value as its JSON. The check fails when a field is missing or a value doesn't say its statement, and returns a warning when the model can't tell. Configure the model with `integrations.inference`.",
+                                                            "anyOf": [
+                                                              {
+                                                                "type": "string",
+                                                                "minLength": 1
+                                                              },
+                                                              {
+                                                                "type": "object",
+                                                                "minProperties": 1,
+                                                                "propertyNames": {
+                                                                  "minLength": 1
+                                                                },
+                                                                "additionalProperties": {
+                                                                  "type": "string",
+                                                                  "minLength": 1
+                                                                },
+                                                                "title": "Semantic match by field"
+                                                              }
+                                                            ]
+                                                          },
                                                           "schema": {
                                                             "type": "object",
                                                             "description": "JSON Schema the response body must match. Checks types, formats (such as `uuid`, `email`, or `date-time`), patterns, and any other JSON Schema keyword, including exact values with `const` or `enum`. If set, it's used instead of the OpenAPI response schema. If omitted, the response is checked against the OpenAPI operation's response schema when `openApi.validateAgainstSchema` is `response` or `both` and the operation defines one, and isn't schema-checked otherwise.",
@@ -294446,6 +294733,27 @@
                                                               },
                                                               "default": []
                                                             },
+                                                            "semanticMatch": {
+                                                              "description": "What the response must mean, judged by a decision model. A string is a statement the whole response body must entail. An object maps field paths, in the dot and bracket notation of `required`, to the statement each field's value must entail. A string value is judged as is, and any other value as its JSON. The check fails when a field is missing or a value doesn't say its statement, and returns a warning when the model can't tell. Configure the model with `integrations.inference`.",
+                                                              "anyOf": [
+                                                                {
+                                                                  "type": "string",
+                                                                  "minLength": 1
+                                                                },
+                                                                {
+                                                                  "type": "object",
+                                                                  "minProperties": 1,
+                                                                  "propertyNames": {
+                                                                    "minLength": 1
+                                                                  },
+                                                                  "additionalProperties": {
+                                                                    "type": "string",
+                                                                    "minLength": 1
+                                                                  },
+                                                                  "title": "Semantic match by field"
+                                                                }
+                                                              ]
+                                                            },
                                                             "schema": {
                                                               "type": "object",
                                                               "description": "JSON Schema the response body must match. Checks types, formats (such as `uuid`, `email`, or `date-time`), patterns, and any other JSON Schema keyword, including exact values with `const` or `enum`. If set, it's used instead of the OpenAPI response schema. If omitted, the response is checked against the OpenAPI operation's response schema when `openApi.validateAgainstSchema` is `response` or `both` and the operation defines one, and isn't schema-checked otherwise.",
@@ -294515,6 +294823,23 @@
                                                     "statusCodes": 200,
                                                     "request": {
                                                       "headers": "Accept: application/json\nAuthorization: Bearer $TOKEN"
+                                                    }
+                                                  },
+                                                  {
+                                                    "url": "https://api.acme.ai/v1/ask",
+                                                    "method": "post",
+                                                    "request": {
+                                                      "body": {
+                                                        "question": "What is a vector database?"
+                                                      }
+                                                    },
+                                                    "response": {
+                                                      "required": [
+                                                        "answer"
+                                                      ],
+                                                      "semanticMatch": {
+                                                        "answer": "Explains that a vector database stores embeddings and finds similar items."
+                                                      }
                                                     }
                                                   },
                                                   {
@@ -345758,6 +346083,25 @@
                                       },
                                       {
                                         "httpRequest": {
+                                          "url": "https://api.acme.ai/v1/ask",
+                                          "method": "post",
+                                          "request": {
+                                            "body": {
+                                              "question": "What is a vector database?"
+                                            }
+                                          },
+                                          "response": {
+                                            "required": [
+                                              "answer"
+                                            ],
+                                            "semanticMatch": {
+                                              "answer": "Explains that a vector database stores embeddings and finds similar items."
+                                            }
+                                          }
+                                        }
+                                      },
+                                      {
+                                        "httpRequest": {
                                           "url": "https://reqres.in/api/users/2",
                                           "method": "put",
                                           "request": {
@@ -345873,15 +346217,6 @@
                                             "parameters": {
                                               "id": 123
                                             }
-                                          }
-                                        }
-                                      },
-                                      {
-                                        "httpRequest": {
-                                          "openApi": {
-                                            "descriptionPath": "https://api.example.com/openapi.json",
-                                            "operationId": "createUser",
-                                            "useExample": "both"
                                           }
                                         }
                                       },
@@ -387211,6 +387546,27 @@
                                             },
                                             "default": []
                                           },
+                                          "semanticMatch": {
+                                            "description": "What the response must mean, judged by a decision model. A string is a statement the whole response body must entail. An object maps field paths, in the dot and bracket notation of `required`, to the statement each field's value must entail. A string value is judged as is, and any other value as its JSON. The check fails when a field is missing or a value doesn't say its statement, and returns a warning when the model can't tell. Configure the model with `integrations.inference`.",
+                                            "anyOf": [
+                                              {
+                                                "type": "string",
+                                                "minLength": 1
+                                              },
+                                              {
+                                                "type": "object",
+                                                "minProperties": 1,
+                                                "propertyNames": {
+                                                  "minLength": 1
+                                                },
+                                                "additionalProperties": {
+                                                  "type": "string",
+                                                  "minLength": 1
+                                                },
+                                                "title": "Semantic match by field"
+                                              }
+                                            ]
+                                          },
                                           "schema": {
                                             "type": "object",
                                             "description": "JSON Schema the response body must match. Checks types, formats (such as `uuid`, `email`, or `date-time`), patterns, and any other JSON Schema keyword, including exact values with `const` or `enum`. If set, it's used instead of the OpenAPI response schema. If omitted, the response is checked against the OpenAPI operation's response schema when `openApi.validateAgainstSchema` is `response` or `both` and the operation defines one, and isn't schema-checked otherwise.",
@@ -387727,6 +388083,27 @@
                                               },
                                               "default": []
                                             },
+                                            "semanticMatch": {
+                                              "description": "What the response must mean, judged by a decision model. A string is a statement the whole response body must entail. An object maps field paths, in the dot and bracket notation of `required`, to the statement each field's value must entail. A string value is judged as is, and any other value as its JSON. The check fails when a field is missing or a value doesn't say its statement, and returns a warning when the model can't tell. Configure the model with `integrations.inference`.",
+                                              "anyOf": [
+                                                {
+                                                  "type": "string",
+                                                  "minLength": 1
+                                                },
+                                                {
+                                                  "type": "object",
+                                                  "minProperties": 1,
+                                                  "propertyNames": {
+                                                    "minLength": 1
+                                                  },
+                                                  "additionalProperties": {
+                                                    "type": "string",
+                                                    "minLength": 1
+                                                  },
+                                                  "title": "Semantic match by field"
+                                                }
+                                              ]
+                                            },
                                             "schema": {
                                               "type": "object",
                                               "description": "JSON Schema the response body must match. Checks types, formats (such as `uuid`, `email`, or `date-time`), patterns, and any other JSON Schema keyword, including exact values with `const` or `enum`. If set, it's used instead of the OpenAPI response schema. If omitted, the response is checked against the OpenAPI operation's response schema when `openApi.validateAgainstSchema` is `response` or `both` and the operation defines one, and isn't schema-checked otherwise.",
@@ -387796,6 +388173,23 @@
                                     "statusCodes": 200,
                                     "request": {
                                       "headers": "Accept: application/json\nAuthorization: Bearer $TOKEN"
+                                    }
+                                  },
+                                  {
+                                    "url": "https://api.acme.ai/v1/ask",
+                                    "method": "post",
+                                    "request": {
+                                      "body": {
+                                        "question": "What is a vector database?"
+                                      }
+                                    },
+                                    "response": {
+                                      "required": [
+                                        "answer"
+                                      ],
+                                      "semanticMatch": {
+                                        "answer": "Explains that a vector database stores embeddings and finds similar items."
+                                      }
                                     }
                                   },
                                   {
@@ -439039,6 +439433,25 @@
                       },
                       {
                         "httpRequest": {
+                          "url": "https://api.acme.ai/v1/ask",
+                          "method": "post",
+                          "request": {
+                            "body": {
+                              "question": "What is a vector database?"
+                            }
+                          },
+                          "response": {
+                            "required": [
+                              "answer"
+                            ],
+                            "semanticMatch": {
+                              "answer": "Explains that a vector database stores embeddings and finds similar items."
+                            }
+                          }
+                        }
+                      },
+                      {
+                        "httpRequest": {
                           "url": "https://reqres.in/api/users/2",
                           "method": "put",
                           "request": {
@@ -439154,15 +439567,6 @@
                             "parameters": {
                               "id": 123
                             }
-                          }
-                        }
-                      },
-                      {
-                        "httpRequest": {
-                          "openApi": {
-                            "descriptionPath": "https://api.example.com/openapi.json",
-                            "operationId": "createUser",
-                            "useExample": "both"
                           }
                         }
                       },
@@ -459811,6 +460215,27 @@
                                                   },
                                                   "default": []
                                                 },
+                                                "semanticMatch": {
+                                                  "description": "What the response must mean, judged by a decision model. A string is a statement the whole response body must entail. An object maps field paths, in the dot and bracket notation of `required`, to the statement each field's value must entail. A string value is judged as is, and any other value as its JSON. The check fails when a field is missing or a value doesn't say its statement, and returns a warning when the model can't tell. Configure the model with `integrations.inference`.",
+                                                  "anyOf": [
+                                                    {
+                                                      "type": "string",
+                                                      "minLength": 1
+                                                    },
+                                                    {
+                                                      "type": "object",
+                                                      "minProperties": 1,
+                                                      "propertyNames": {
+                                                        "minLength": 1
+                                                      },
+                                                      "additionalProperties": {
+                                                        "type": "string",
+                                                        "minLength": 1
+                                                      },
+                                                      "title": "Semantic match by field"
+                                                    }
+                                                  ]
+                                                },
                                                 "schema": {
                                                   "type": "object",
                                                   "description": "JSON Schema the response body must match. Checks types, formats (such as `uuid`, `email`, or `date-time`), patterns, and any other JSON Schema keyword, including exact values with `const` or `enum`. If set, it's used instead of the OpenAPI response schema. If omitted, the response is checked against the OpenAPI operation's response schema when `openApi.validateAgainstSchema` is `response` or `both` and the operation defines one, and isn't schema-checked otherwise.",
@@ -460327,6 +460752,27 @@
                                                     },
                                                     "default": []
                                                   },
+                                                  "semanticMatch": {
+                                                    "description": "What the response must mean, judged by a decision model. A string is a statement the whole response body must entail. An object maps field paths, in the dot and bracket notation of `required`, to the statement each field's value must entail. A string value is judged as is, and any other value as its JSON. The check fails when a field is missing or a value doesn't say its statement, and returns a warning when the model can't tell. Configure the model with `integrations.inference`.",
+                                                    "anyOf": [
+                                                      {
+                                                        "type": "string",
+                                                        "minLength": 1
+                                                      },
+                                                      {
+                                                        "type": "object",
+                                                        "minProperties": 1,
+                                                        "propertyNames": {
+                                                          "minLength": 1
+                                                        },
+                                                        "additionalProperties": {
+                                                          "type": "string",
+                                                          "minLength": 1
+                                                        },
+                                                        "title": "Semantic match by field"
+                                                      }
+                                                    ]
+                                                  },
                                                   "schema": {
                                                     "type": "object",
                                                     "description": "JSON Schema the response body must match. Checks types, formats (such as `uuid`, `email`, or `date-time`), patterns, and any other JSON Schema keyword, including exact values with `const` or `enum`. If set, it's used instead of the OpenAPI response schema. If omitted, the response is checked against the OpenAPI operation's response schema when `openApi.validateAgainstSchema` is `response` or `both` and the operation defines one, and isn't schema-checked otherwise.",
@@ -460396,6 +460842,23 @@
                                           "statusCodes": 200,
                                           "request": {
                                             "headers": "Accept: application/json\nAuthorization: Bearer $TOKEN"
+                                          }
+                                        },
+                                        {
+                                          "url": "https://api.acme.ai/v1/ask",
+                                          "method": "post",
+                                          "request": {
+                                            "body": {
+                                              "question": "What is a vector database?"
+                                            }
+                                          },
+                                          "response": {
+                                            "required": [
+                                              "answer"
+                                            ],
+                                            "semanticMatch": {
+                                              "answer": "Explains that a vector database stores embeddings and finds similar items."
+                                            }
                                           }
                                         },
                                         {
@@ -511639,6 +512102,25 @@
                             },
                             {
                               "httpRequest": {
+                                "url": "https://api.acme.ai/v1/ask",
+                                "method": "post",
+                                "request": {
+                                  "body": {
+                                    "question": "What is a vector database?"
+                                  }
+                                },
+                                "response": {
+                                  "required": [
+                                    "answer"
+                                  ],
+                                  "semanticMatch": {
+                                    "answer": "Explains that a vector database stores embeddings and finds similar items."
+                                  }
+                                }
+                              }
+                            },
+                            {
+                              "httpRequest": {
                                 "url": "https://reqres.in/api/users/2",
                                 "method": "put",
                                 "request": {
@@ -511754,15 +512236,6 @@
                                   "parameters": {
                                     "id": 123
                                   }
-                                }
-                              }
-                            },
-                            {
-                              "httpRequest": {
-                                "openApi": {
-                                  "descriptionPath": "https://api.example.com/openapi.json",
-                                  "operationId": "createUser",
-                                  "useExample": "both"
                                 }
                               }
                             },
@@ -534395,6 +534868,27 @@
                             },
                             "default": []
                           },
+                          "semanticMatch": {
+                            "description": "What the response must mean, judged by a decision model. A string is a statement the whole response body must entail. An object maps field paths, in the dot and bracket notation of `required`, to the statement each field's value must entail. A string value is judged as is, and any other value as its JSON. The check fails when a field is missing or a value doesn't say its statement, and returns a warning when the model can't tell. Configure the model with `integrations.inference`.",
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "minLength": 1
+                              },
+                              {
+                                "type": "object",
+                                "minProperties": 1,
+                                "propertyNames": {
+                                  "minLength": 1
+                                },
+                                "additionalProperties": {
+                                  "type": "string",
+                                  "minLength": 1
+                                },
+                                "title": "Semantic match by field"
+                              }
+                            ]
+                          },
                           "schema": {
                             "type": "object",
                             "description": "JSON Schema the response body must match. Checks types, formats (such as `uuid`, `email`, or `date-time`), patterns, and any other JSON Schema keyword, including exact values with `const` or `enum`. If set, it's used instead of the OpenAPI response schema. If omitted, the response is checked against the OpenAPI operation's response schema when `openApi.validateAgainstSchema` is `response` or `both` and the operation defines one, and isn't schema-checked otherwise.",
@@ -534911,6 +535405,27 @@
                               },
                               "default": []
                             },
+                            "semanticMatch": {
+                              "description": "What the response must mean, judged by a decision model. A string is a statement the whole response body must entail. An object maps field paths, in the dot and bracket notation of `required`, to the statement each field's value must entail. A string value is judged as is, and any other value as its JSON. The check fails when a field is missing or a value doesn't say its statement, and returns a warning when the model can't tell. Configure the model with `integrations.inference`.",
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "minLength": 1
+                                },
+                                {
+                                  "type": "object",
+                                  "minProperties": 1,
+                                  "propertyNames": {
+                                    "minLength": 1
+                                  },
+                                  "additionalProperties": {
+                                    "type": "string",
+                                    "minLength": 1
+                                  },
+                                  "title": "Semantic match by field"
+                                }
+                              ]
+                            },
                             "schema": {
                               "type": "object",
                               "description": "JSON Schema the response body must match. Checks types, formats (such as `uuid`, `email`, or `date-time`), patterns, and any other JSON Schema keyword, including exact values with `const` or `enum`. If set, it's used instead of the OpenAPI response schema. If omitted, the response is checked against the OpenAPI operation's response schema when `openApi.validateAgainstSchema` is `response` or `both` and the operation defines one, and isn't schema-checked otherwise.",
@@ -534980,6 +535495,23 @@
                     "statusCodes": 200,
                     "request": {
                       "headers": "Accept: application/json\nAuthorization: Bearer $TOKEN"
+                    }
+                  },
+                  {
+                    "url": "https://api.acme.ai/v1/ask",
+                    "method": "post",
+                    "request": {
+                      "body": {
+                        "question": "What is a vector database?"
+                      }
+                    },
+                    "response": {
+                      "required": [
+                        "answer"
+                      ],
+                      "semanticMatch": {
+                        "answer": "Explains that a vector database stores embeddings and finds similar items."
+                      }
                     }
                   },
                   {
@@ -586223,6 +586755,25 @@
       },
       {
         "httpRequest": {
+          "url": "https://api.acme.ai/v1/ask",
+          "method": "post",
+          "request": {
+            "body": {
+              "question": "What is a vector database?"
+            }
+          },
+          "response": {
+            "required": [
+              "answer"
+            ],
+            "semanticMatch": {
+              "answer": "Explains that a vector database stores embeddings and finds similar items."
+            }
+          }
+        }
+      },
+      {
+        "httpRequest": {
           "url": "https://reqres.in/api/users/2",
           "method": "put",
           "request": {
@@ -586338,15 +586889,6 @@
             "parameters": {
               "id": 123
             }
-          }
-        }
-      },
-      {
-        "httpRequest": {
-          "openApi": {
-            "descriptionPath": "https://api.example.com/openapi.json",
-            "operationId": "createUser",
-            "useExample": "both"
           }
         }
       },
@@ -611542,6 +612084,27 @@
                                   },
                                   "default": []
                                 },
+                                "semanticMatch": {
+                                  "description": "What the response must mean, judged by a decision model. A string is a statement the whole response body must entail. An object maps field paths, in the dot and bracket notation of `required`, to the statement each field's value must entail. A string value is judged as is, and any other value as its JSON. The check fails when a field is missing or a value doesn't say its statement, and returns a warning when the model can't tell. Configure the model with `integrations.inference`.",
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "minLength": 1
+                                    },
+                                    {
+                                      "type": "object",
+                                      "minProperties": 1,
+                                      "propertyNames": {
+                                        "minLength": 1
+                                      },
+                                      "additionalProperties": {
+                                        "type": "string",
+                                        "minLength": 1
+                                      },
+                                      "title": "Semantic match by field"
+                                    }
+                                  ]
+                                },
                                 "schema": {
                                   "type": "object",
                                   "description": "JSON Schema the response body must match. Checks types, formats (such as `uuid`, `email`, or `date-time`), patterns, and any other JSON Schema keyword, including exact values with `const` or `enum`. If set, it's used instead of the OpenAPI response schema. If omitted, the response is checked against the OpenAPI operation's response schema when `openApi.validateAgainstSchema` is `response` or `both` and the operation defines one, and isn't schema-checked otherwise.",
@@ -612058,6 +612621,27 @@
                                     },
                                     "default": []
                                   },
+                                  "semanticMatch": {
+                                    "description": "What the response must mean, judged by a decision model. A string is a statement the whole response body must entail. An object maps field paths, in the dot and bracket notation of `required`, to the statement each field's value must entail. A string value is judged as is, and any other value as its JSON. The check fails when a field is missing or a value doesn't say its statement, and returns a warning when the model can't tell. Configure the model with `integrations.inference`.",
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "minLength": 1
+                                      },
+                                      {
+                                        "type": "object",
+                                        "minProperties": 1,
+                                        "propertyNames": {
+                                          "minLength": 1
+                                        },
+                                        "additionalProperties": {
+                                          "type": "string",
+                                          "minLength": 1
+                                        },
+                                        "title": "Semantic match by field"
+                                      }
+                                    ]
+                                  },
                                   "schema": {
                                     "type": "object",
                                     "description": "JSON Schema the response body must match. Checks types, formats (such as `uuid`, `email`, or `date-time`), patterns, and any other JSON Schema keyword, including exact values with `const` or `enum`. If set, it's used instead of the OpenAPI response schema. If omitted, the response is checked against the OpenAPI operation's response schema when `openApi.validateAgainstSchema` is `response` or `both` and the operation defines one, and isn't schema-checked otherwise.",
@@ -612127,6 +612711,23 @@
                           "statusCodes": 200,
                           "request": {
                             "headers": "Accept: application/json\nAuthorization: Bearer $TOKEN"
+                          }
+                        },
+                        {
+                          "url": "https://api.acme.ai/v1/ask",
+                          "method": "post",
+                          "request": {
+                            "body": {
+                              "question": "What is a vector database?"
+                            }
+                          },
+                          "response": {
+                            "required": [
+                              "answer"
+                            ],
+                            "semanticMatch": {
+                              "answer": "Explains that a vector database stores embeddings and finds similar items."
+                            }
                           }
                         },
                         {
@@ -663370,6 +663971,25 @@
             },
             {
               "httpRequest": {
+                "url": "https://api.acme.ai/v1/ask",
+                "method": "post",
+                "request": {
+                  "body": {
+                    "question": "What is a vector database?"
+                  }
+                },
+                "response": {
+                  "required": [
+                    "answer"
+                  ],
+                  "semanticMatch": {
+                    "answer": "Explains that a vector database stores embeddings and finds similar items."
+                  }
+                }
+              }
+            },
+            {
+              "httpRequest": {
                 "url": "https://reqres.in/api/users/2",
                 "method": "put",
                 "request": {
@@ -663485,15 +664105,6 @@
                   "parameters": {
                     "id": 123
                   }
-                }
-              }
-            },
-            {
-              "httpRequest": {
-                "openApi": {
-                  "descriptionPath": "https://api.example.com/openapi.json",
-                  "operationId": "createUser",
-                  "useExample": "both"
                 }
               }
             },
@@ -684142,6 +684753,27 @@
                                         },
                                         "default": []
                                       },
+                                      "semanticMatch": {
+                                        "description": "What the response must mean, judged by a decision model. A string is a statement the whole response body must entail. An object maps field paths, in the dot and bracket notation of `required`, to the statement each field's value must entail. A string value is judged as is, and any other value as its JSON. The check fails when a field is missing or a value doesn't say its statement, and returns a warning when the model can't tell. Configure the model with `integrations.inference`.",
+                                        "anyOf": [
+                                          {
+                                            "type": "string",
+                                            "minLength": 1
+                                          },
+                                          {
+                                            "type": "object",
+                                            "minProperties": 1,
+                                            "propertyNames": {
+                                              "minLength": 1
+                                            },
+                                            "additionalProperties": {
+                                              "type": "string",
+                                              "minLength": 1
+                                            },
+                                            "title": "Semantic match by field"
+                                          }
+                                        ]
+                                      },
                                       "schema": {
                                         "type": "object",
                                         "description": "JSON Schema the response body must match. Checks types, formats (such as `uuid`, `email`, or `date-time`), patterns, and any other JSON Schema keyword, including exact values with `const` or `enum`. If set, it's used instead of the OpenAPI response schema. If omitted, the response is checked against the OpenAPI operation's response schema when `openApi.validateAgainstSchema` is `response` or `both` and the operation defines one, and isn't schema-checked otherwise.",
@@ -684658,6 +685290,27 @@
                                           },
                                           "default": []
                                         },
+                                        "semanticMatch": {
+                                          "description": "What the response must mean, judged by a decision model. A string is a statement the whole response body must entail. An object maps field paths, in the dot and bracket notation of `required`, to the statement each field's value must entail. A string value is judged as is, and any other value as its JSON. The check fails when a field is missing or a value doesn't say its statement, and returns a warning when the model can't tell. Configure the model with `integrations.inference`.",
+                                          "anyOf": [
+                                            {
+                                              "type": "string",
+                                              "minLength": 1
+                                            },
+                                            {
+                                              "type": "object",
+                                              "minProperties": 1,
+                                              "propertyNames": {
+                                                "minLength": 1
+                                              },
+                                              "additionalProperties": {
+                                                "type": "string",
+                                                "minLength": 1
+                                              },
+                                              "title": "Semantic match by field"
+                                            }
+                                          ]
+                                        },
                                         "schema": {
                                           "type": "object",
                                           "description": "JSON Schema the response body must match. Checks types, formats (such as `uuid`, `email`, or `date-time`), patterns, and any other JSON Schema keyword, including exact values with `const` or `enum`. If set, it's used instead of the OpenAPI response schema. If omitted, the response is checked against the OpenAPI operation's response schema when `openApi.validateAgainstSchema` is `response` or `both` and the operation defines one, and isn't schema-checked otherwise.",
@@ -684727,6 +685380,23 @@
                                 "statusCodes": 200,
                                 "request": {
                                   "headers": "Accept: application/json\nAuthorization: Bearer $TOKEN"
+                                }
+                              },
+                              {
+                                "url": "https://api.acme.ai/v1/ask",
+                                "method": "post",
+                                "request": {
+                                  "body": {
+                                    "question": "What is a vector database?"
+                                  }
+                                },
+                                "response": {
+                                  "required": [
+                                    "answer"
+                                  ],
+                                  "semanticMatch": {
+                                    "answer": "Explains that a vector database stores embeddings and finds similar items."
+                                  }
                                 }
                               },
                               {
@@ -735970,6 +736640,25 @@
                   },
                   {
                     "httpRequest": {
+                      "url": "https://api.acme.ai/v1/ask",
+                      "method": "post",
+                      "request": {
+                        "body": {
+                          "question": "What is a vector database?"
+                        }
+                      },
+                      "response": {
+                        "required": [
+                          "answer"
+                        ],
+                        "semanticMatch": {
+                          "answer": "Explains that a vector database stores embeddings and finds similar items."
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "httpRequest": {
                       "url": "https://reqres.in/api/users/2",
                       "method": "put",
                       "request": {
@@ -736085,15 +736774,6 @@
                         "parameters": {
                           "id": 123
                         }
-                      }
-                    }
-                  },
-                  {
-                    "httpRequest": {
-                      "openApi": {
-                        "descriptionPath": "https://api.example.com/openapi.json",
-                        "operationId": "createUser",
-                        "useExample": "both"
                       }
                     }
                   },

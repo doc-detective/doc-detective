@@ -4149,10 +4149,11 @@ describe("runShell stdio semanticMatch (ADR 01312)", function () {
   const server = (baseUrl) => ({
     integrations: { inference: [{ name: "test-server", provider: "decision", baseUrl, models: { decision: "nemotron-3.5-decision-8b" } }] },
   });
-  const runStep = async (runShell, config = server("http://localhost:8092")) => {
+  const runStep = (runShell, config) => runAction({ runShell }, config);
+  const runAction = async (action, config = server("http://localhost:8092")) => {
     const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "semantic-match-"));
     const input = path.join(tempDir, "semantic.spec.json");
-    fs.writeFileSync(input, JSON.stringify({ tests: [{ steps: [{ runShell }] }] }, null, 2));
+    fs.writeFileSync(input, JSON.stringify({ tests: [{ steps: [action] }] }, null, 2));
     try {
       const result = await runTests({ ...config, cacheDir, input, logLevel: "error", ...NO_AUTO_CAPTURE });
       return result.specs[0].tests[0].contexts[0].steps[0];
@@ -4252,5 +4253,49 @@ describe("runShell stdio semanticMatch (ADR 01312)", function () {
     assert.equal(step.result, "FAIL");
     const check = step.assertions.find((a) => a.statement === "$$outputs.stdioMatches == true");
     assert.equal(check.result, "SKIPPED");
+  });
+
+  // httpRequest response.semanticMatch (ADR 01313): the echo API returns the
+  // request body, so each test sends the text it wants judged.
+  const ask = (answer, semanticMatch) => ({
+    httpRequest: {
+      url: "http://localhost:8092/api/ask",
+      method: "post",
+      request: { body: { answer } },
+      response: { semanticMatch },
+    },
+  });
+  const semanticCheck = (step) => step.assertions.find((a) => a.statement === "$$outputs.semanticMatches == true");
+
+  it("httpRequest: a contradicted field fails the step", async () => {
+    const step = await runAction(ask("NOT: Says hello.", { answer: "Says hello." }));
+    assert.equal(step.result, "FAIL");
+    assert.equal(
+      step.resultDescription,
+      "Returned 200. Couldn't match `semanticMatch` for `answer`: it says the opposite (contradiction 0.94)."
+    );
+    assert.equal(semanticCheck(step).result, "FAIL");
+    assert.equal(step.outputs.semanticMatches, false);
+    assert.equal(step.outputs.semanticMatch.answer.verdict, "contradiction");
+  });
+
+  it("httpRequest: a missing field fails the step", async () => {
+    const step = await runAction(ask("It says hello.", { "sources[0].title": "Says hello." }));
+    assert.equal(step.result, "FAIL");
+    assert.equal(
+      step.resultDescription,
+      "Returned 200. Couldn't match `semanticMatch` for `sources[0].title`: the response has no `sources[0].title`."
+    );
+  });
+
+  it("httpRequest: an unsure body is a warning", async () => {
+    const step = await runAction(ask("UNSURE", "Says hello."));
+    assert.equal(step.result, "WARNING");
+    assert.equal(
+      step.resultDescription,
+      "Returned 200. Couldn't tell whether the response body entails `semanticMatch`: no verdict reached 0.8 (entailment 0.50)."
+    );
+    assert.equal(semanticCheck(step).result, "WARNING");
+    assert.equal(step.outputs.semanticMatch.stream, "body");
   });
 });

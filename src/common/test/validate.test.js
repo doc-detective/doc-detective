@@ -593,6 +593,30 @@ import { schemas } from "../dist/index.js";
         }
       });
 
+      it("should validate httpRequest response.semanticMatch as a string or a path map (ADR 01313)", function () {
+        for (const semanticMatch of [
+          "Explains vector databases.",
+          { answer: "Explains vector databases.", "sources[0].title": "Names a page about vector search." },
+        ]) {
+          const result = validate({
+            schemaKey: "step_v3",
+            object: { httpRequest: { url: "https://example.com", response: { semanticMatch } } },
+          });
+          expect(result.valid, `${JSON.stringify(semanticMatch)} — ${result.errors}`).to.be.true;
+          expect(result.object.httpRequest.response.semanticMatch).to.deep.equal(semanticMatch);
+        }
+      });
+
+      it("should reject a malformed httpRequest response.semanticMatch (ADR 01313)", function () {
+        for (const semanticMatch of ["", {}, { "": "x" }, { answer: "" }, { answer: ["x"] }, ["x"]]) {
+          const result = validate({
+            schemaKey: "step_v3",
+            object: { httpRequest: { url: "https://example.com", response: { semanticMatch } } },
+          });
+          expect(result.valid, `expected invalid: ${JSON.stringify(semanticMatch)}`).to.be.false;
+        }
+      });
+
       it("should validate integrations.inference entries (ADR 01312)", function () {
         for (const inference of [
           [{ name: "local", provider: "decision" }],

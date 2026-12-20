@@ -20254,6 +20254,10 @@ export interface Response {
    * Array of field paths that must exist in the response body. Uses dot notation for nested fields (e.g., 'user.name') and bracket notation for array indices (e.g., 'items[0].id'). Fields must be present but may have any value including null.
    */
   required?: string[];
+  /**
+   * What the response must mean, judged by a decision model. A string is a statement the whole response body must entail. An object maps field paths, in the dot and bracket notation of `required`, to the statement each field's value must entail. A string value is judged as is, and any other value as its JSON. The check fails when a field is missing or a value doesn't say its statement, and returns a warning when the model can't tell. Configure the model with `integrations.inference`.
+   */
+  semanticMatch?: string | SemanticMatchByField;
   schema?: ResponseSchema;
 }
 /**
@@ -20267,6 +20271,9 @@ export interface ResponseHeaders {
  */
 export interface ResponseBodyObject {
   [k: string]: unknown;
+}
+export interface SemanticMatchByField {
+  [k: string]: string;
 }
 /**
  * JSON Schema the response body must match. Checks types, formats (such as `uuid`, `email`, or `date-time`), patterns, and any other JSON Schema keyword, including exact values with `const` or `enum`. If set, it's used instead of the OpenAPI response schema. If omitted, the response is checked against the OpenAPI operation's response schema when `openApi.validateAgainstSchema` is `response` or `both` and the operation defines one, and isn't schema-checked otherwise.
@@ -30124,6 +30131,10 @@ export interface Response1 {
    * Array of field paths that must exist in the response body. Uses dot notation for nested fields (e.g., 'user.name') and bracket notation for array indices (e.g., 'items[0].id'). Fields must be present but may have any value including null.
    */
   required?: string[];
+  /**
+   * What the response must mean, judged by a decision model. A string is a statement the whole response body must entail. An object maps field paths, in the dot and bracket notation of `required`, to the statement each field's value must entail. A string value is judged as is, and any other value as its JSON. The check fails when a field is missing or a value doesn't say its statement, and returns a warning when the model can't tell. Configure the model with `integrations.inference`.
+   */
+  semanticMatch?: string | SemanticMatchByField1;
   schema?: ResponseSchema1;
 }
 /**
@@ -30137,6 +30148,9 @@ export interface ResponseHeaders1 {
  */
 export interface ResponseBodyObject1 {
   [k: string]: unknown;
+}
+export interface SemanticMatchByField1 {
+  [k: string]: string;
 }
 /**
  * JSON Schema the response body must match. Checks types, formats (such as `uuid`, `email`, or `date-time`), patterns, and any other JSON Schema keyword, including exact values with `const` or `enum`. If set, it's used instead of the OpenAPI response schema. If omitted, the response is checked against the OpenAPI operation's response schema when `openApi.validateAgainstSchema` is `response` or `both` and the operation defines one, and isn't schema-checked otherwise.

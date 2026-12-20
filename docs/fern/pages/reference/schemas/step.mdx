@@ -535,6 +535,28 @@ includeSteps | unknown | Optional. No description provided. | —
 ```json
 {
   "httpRequest": {
+    "url": "https://api.acme.ai/v1/ask",
+    "method": "post",
+    "request": {
+      "body": {
+        "question": "What is a vector database?"
+      }
+    },
+    "response": {
+      "required": [
+        "answer"
+      ],
+      "semanticMatch": {
+        "answer": "Explains that a vector database stores embeddings and finds similar items."
+      }
+    }
+  }
+}
+```
+
+```json
+{
+  "httpRequest": {
     "url": "https://reqres.in/api/users/2",
     "method": "put",
     "request": {
@@ -668,18 +690,6 @@ includeSteps | unknown | Optional. No description provided. | —
       "parameters": {
         "id": 123
       }
-    }
-  }
-}
-```
-
-```json
-{
-  "httpRequest": {
-    "openApi": {
-      "descriptionPath": "https://api.example.com/openapi.json",
-      "operationId": "createUser",
-      "useExample": "both"
     }
   }
 }

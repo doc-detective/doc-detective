@@ -3348,6 +3348,25 @@
                     },
                     "default": []
                   },
+                  "semanticMatch": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      {
+                        "type": "object",
+                        "minProperties": 1,
+                        "propertyNames": {
+                          "minLength": 1
+                        },
+                        "additionalProperties": {
+                          "type": "string",
+                          "minLength": 1
+                        }
+                      }
+                    ]
+                  },
                   "schema": {
                     "type": "object",
                     "additionalProperties": true
@@ -13418,6 +13437,25 @@
                     "items": {
                       "type": "string"
                     }
+                  },
+                  "semanticMatch": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      {
+                        "type": "object",
+                        "minProperties": 1,
+                        "propertyNames": {
+                          "minLength": 1
+                        },
+                        "additionalProperties": {
+                          "type": "string",
+                          "minLength": 1
+                        }
+                      }
+                    ]
                   },
                   "schema": {
                     "type": "object",
