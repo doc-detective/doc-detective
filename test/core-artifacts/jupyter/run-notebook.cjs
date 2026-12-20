@@ -2,7 +2,7 @@
 //
 //   node test/core-artifacts/jupyter/run-notebook.cjs <case>
 //
-// Each case copies one notebook to .tmp/fixture-jupyter/<case>/ (the `.txt`
+// Each case copies one notebook to .tmp/fixture-jupyter/<case>/ (the `.json`
 // copies keep their notebooks out of the group's own run), runs the real CLI on
 // it, and checks the test's result and each step's. Exits 1 on any mismatch.
 const fs = require("fs");
@@ -100,7 +100,7 @@ const root = path.resolve(__dirname, "../../..");
 const dir = path.join(root, ".tmp", "fixture-jupyter", name);
 fs.rmSync(dir, { recursive: true, force: true });
 fs.mkdirSync(dir, { recursive: true });
-const source = fs.existsSync(path.join(__dirname, c.file)) ? c.file : `${c.file}.txt`;
+const source = fs.existsSync(path.join(__dirname, c.file)) ? c.file : `${c.file}.json`;
 fs.copyFileSync(path.join(__dirname, source), path.join(dir, c.file));
 const cfg = `${dir}.config.json`;
 fs.writeFileSync(cfg, JSON.stringify({ telemetry: { send: false }, logLevel: "info", outputDir: dir, ...c.config }));

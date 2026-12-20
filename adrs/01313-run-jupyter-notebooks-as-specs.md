@@ -10,7 +10,7 @@ decision-makers: hawkeyexl
 
 Jupyter notebooks (`.ipynb`) are documentation that runs. Their code cells hold the commands a
 reader copies, and their saved outputs show what the reader should see. Doc Detective couldn't read
-them. A notebook's JSON isn't a spec, and its code cells can't each run as a one-shot program,
+them. A notebook's JSON isn't a spec. Its code cells also can't each run as a one-shot program,
 because a cell uses the names earlier cells defined.
 
 A spike against 5.20.0 (issue #1298) prototyped a translator and an IPython mode for the live-shell
@@ -67,8 +67,8 @@ In plain Python, each cell runs in the session's globals, so state carries over.
 the cell with `ast`. When the last statement is an expression, it runs the rest, evaluates that
 expression, and prints its `repr()` unless it's `None`, as a kernel's `execute_result` does. An
 exception, `SystemExit` included, prints its traceback on stderr and exits the step with code 1, and
-Python keeps running. `runCode` fails a cell with a line that starts with `%` or `!` before running
-it, with ``Couldn't run the code in `<surface>`, because line <n> uses IPython syntax (a `%` magic or a `!` command), and `<surface>` runs plain Python. Install IPython (`pip install ipython`) to run it.``
+Python keeps running. `runCode` checks each cell before running it. A line that starts with `%` or `!` fails the cell:
+``Couldn't run the code in `<surface>`, because line <n> uses IPython syntax (a `%` magic or a `!` command), and `<surface>` runs plain Python. Install IPython (`pip install ipython`) to run it.``
 The check lives in the runner, not the translator, so it applies to any `python -i` surface.
 Plain `repr()` and IPython's pretty printer differ for long lists and nested dictionaries.
 
@@ -83,9 +83,9 @@ searched, like `node_modules`.
 ### The reader
 
 `parseNotebook(text)` parses the JSON once for values and once for spans. Each cell record has
-`cellIndex`, `cellId` (`id`, else Colab's `metadata.id`), `cellType`, the decoded `source`, the
-cell's `start` and `end` offsets in the file, the `line` of its first source character, and
-`offsets`, the file offset of each decoded source character. A source split into a list of lines
+`cellIndex`, `cellId` (`id`, else Colab's `metadata.id`), `cellType`, and the decoded `source`. It
+also has the cell's `start` and `end` offsets in the file, and the `line` of its first source
+character. `offsets` holds the file offset of each decoded source character. A source split into a list of lines
 decodes as one string. The offset map is what places a step found inside a JSON-escaped string on
 the right line. `\n` and `\"` are two characters in the file and one in the source.
 
@@ -97,7 +97,7 @@ the right line. `\n` and `\"` are two characters in the file and one in the sour
 | Each code cell | `runCode` `{ language: "python", code, surface }`, `unsafe: true`, `location` on the cell's source |
 | End | `closeSurface` on the same surface |
 
-The `testId` is the file's name without `.ipynb`. Surfaces are run-wide, so the surface's name holds the file's name and a hash of its path, and two notebooks running at once each get their own process. Two contexts of one notebook running at once would share a name; the code marks that limit with a `ponytail:` comment. `unsafe: true` means a notebook's code runs only
+The `testId` is the file's name without `.ipynb`. Surfaces are run-wide. So the surface's name holds the file's name and a hash of its path. Two notebooks running at once each get their own process. Two contexts of one notebook running at once would share a name. The code marks that limit with a `ponytail:` comment. `unsafe: true` means a notebook's code runs only
 with `allowUnsafeSteps` (`--allow-unsafe`). Otherwise its steps are SKIPPED, as a Markdown
 `runCode` block's are. `closeSurface` isn't unsafe: closing a surface that never started passes.
 
@@ -147,7 +147,7 @@ A metadata step always runs after its cell. There's no `stepAfter` or "before" f
 - `shellKind()` returns `ipython` for `ipython`, `ipython3`, and `python`, `python3`, or `py` with
   `-m IPython`. It returns `python` for `python`, `python3`, or `py` with an `-i` flag. A bare
   `python` stays a program, not a shell.
-- The line written to IPython's stdin prints the split start markers, runs the step's file with
+- The line written to IPython's stdin prints the split start markers. It runs the step's file with
   `get_ipython().run_cell(source, store_history=False)`, and prints the end markers, with exit code
   0 when the cell succeeded and 1 when it raised. While the cell runs, the display hook's
   `Out[n]:` prompt is turned off, so a result prints as the notebook saved it.
@@ -163,8 +163,8 @@ A metadata step always runs after its cell. There's no `stepAfter` or "before" f
 - Good: a notebook under `--input` runs cell by cell, with a cell's saved output as its check, and
   a stale output fails at its cell.
 - Good: steps can live in cell metadata, which readers don't see and nbstripout and jupytext keep.
-- Good: no new dependency in Doc Detective. A notebook runs wherever Python 3 is on `PATH`, CI runners included, and IPython adds magics.
-- Bad: plain Python's `repr()` can differ from IPython's pretty-printed output, so a notebook saved in Jupyter can fail on plain Python where IPython passes.
+- Good: no new dependency in Doc Detective. A notebook runs wherever Python 3 is on `PATH`, CI runners included. IPython adds magics.
+- Bad: plain Python's `repr()` can differ from IPython's pretty-printed output. A notebook saved in Jupyter can then fail on plain Python where IPython passes.
 - Bad: rich outputs aren't checked.
 - Bad: Python kernels only.
 - Bad: every repository with notebooks now detects them. Their steps are SKIPPED until the run
@@ -212,6 +212,6 @@ A metadata step always runs after its cell. There's no `stepAfter` or "before" f
 
 ## More Information
 
-Issue #1298 holds the spike's results and the open questions this ADR answers conservatively:
-translator only, no `stepAfter`, skip tags honored, rich outputs listed and not checked, Python
-only, and no remote stores.
+Issue #1298 holds the spike's results and the open questions. This ADR answers them conservatively:
+translator only, no `stepAfter`, and skip tags honored. Rich outputs are listed and not checked,
+kernels are Python only, and remote stores are out of scope.

@@ -42,7 +42,7 @@
           "stepId": "python",
           "description": "Whether a Python runs here. GitHub's runners all have one.",
           "runShell": {
-            "command": "node -e \"const {spawnSync}=require('child_process');process.exit(['python3','python'].some((c)=>spawnSync(c,['--version'],{shell:true}).status===0)?0:3)\"",
+            "command": "node -e \"const {spawnSync}=require('child_process');process.exit(['python3','python'].some((c)=>spawnSync(c+' --version',{shell:true}).status===0)?0:3)\"",
             "exitCodes": [
               0,
               3
@@ -70,7 +70,7 @@
           "stepId": "python",
           "description": "Whether a Python runs here. GitHub's runners all have one.",
           "runShell": {
-            "command": "node -e \"const {spawnSync}=require('child_process');process.exit(['python3','python'].some((c)=>spawnSync(c,['--version'],{shell:true}).status===0)?0:3)\"",
+            "command": "node -e \"const {spawnSync}=require('child_process');process.exit(['python3','python'].some((c)=>spawnSync(c+' --version',{shell:true}).status===0)?0:3)\"",
             "exitCodes": [
               0,
               3
@@ -98,7 +98,7 @@
           "stepId": "python",
           "description": "Whether a Python runs here. GitHub's runners all have one.",
           "runShell": {
-            "command": "node -e \"const {spawnSync}=require('child_process');process.exit(['python3','python'].some((c)=>spawnSync(c,['--version'],{shell:true}).status===0)?0:3)\"",
+            "command": "node -e \"const {spawnSync}=require('child_process');process.exit(['python3','python'].some((c)=>spawnSync(c+' --version',{shell:true}).status===0)?0:3)\"",
             "exitCodes": [
               0,
               3
@@ -126,7 +126,7 @@
           "stepId": "python",
           "description": "Whether a Python runs here. GitHub's runners all have one.",
           "runShell": {
-            "command": "node -e \"const {spawnSync}=require('child_process');process.exit(['python3','python'].some((c)=>spawnSync(c,['--version'],{shell:true}).status===0)?0:3)\"",
+            "command": "node -e \"const {spawnSync}=require('child_process');process.exit(['python3','python'].some((c)=>spawnSync(c+' --version',{shell:true}).status===0)?0:3)\"",
             "exitCodes": [
               0,
               3
@@ -154,7 +154,7 @@
           "stepId": "ipython",
           "description": "Whether IPython runs here. CI doesn't install it, so the cases that need it are SKIPPED there.",
           "runShell": {
-            "command": "node -e \"const {spawnSync}=require('child_process');process.exit(['ipython'].some((c)=>spawnSync(c,['--version'],{shell:true}).status===0)?0:3)\"",
+            "command": "node -e \"const {spawnSync}=require('child_process');process.exit(['ipython'].some((c)=>spawnSync(c+' --version',{shell:true}).status===0)?0:3)\"",
             "exitCodes": [
               0,
               3
