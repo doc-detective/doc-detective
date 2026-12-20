@@ -1,7 +1,7 @@
 // samples/.doc-detective.json matches Markdown inline statements written as
 // link reference definitions, `[label]: # (step ...)`. The label can be any
-// valid reference label, so each statement can have its own and markdownlint's
-// MD053 (duplicate definitions) passes. Issue #295.
+// valid reference label. The sample uses `[//]`, which markdownlint's MD053
+// (unused or duplicate definitions) ignores by default. Issue #295.
 import assert from "node:assert/strict";
 import path from "node:path";
 import fs from "node:fs";
@@ -29,11 +29,11 @@ describe("samples config: inline statements in link reference definitions", func
     assert.deepEqual(actions(specs[0].tests[0]), ["goTo", "record", "find", "type", "find", "stopRecord"]);
   });
 
-  it("gives each statement in kitten-search-inline.md its own label (MD053)", function () {
+  it("labels every statement in kitten-search-inline.md `[//]`, which MD053 ignores", function () {
     const text = fs.readFileSync(path.join(root, "samples", "kitten-search-inline.md"), "utf8");
-    const labels = [...text.matchAll(/^\s*\[([^\[\]]+)\]:\s+#/gm)].map((m) => m[1].toLowerCase());
+    const labels = [...text.matchAll(/^\s*\[([^\[\]]+)\]:\s+#/gm)].map((m) => m[1]);
     assert.ok(labels.length > 0);
-    assert.equal(new Set(labels).size, labels.length, `duplicate labels: ${labels}`);
+    assert.deepEqual([...new Set(labels)], ["//"], `labels: ${labels}`);
   });
 
   it("matches any label, not only [comment]", async function () {
