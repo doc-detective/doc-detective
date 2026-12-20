@@ -167,7 +167,7 @@
       ]
     },
     {
-      "testId": "narration-voice-default",
+      "testId": "narration-voiceover-default",
       "description": "voiceover: true speaks each caption with the heart voice and holds until it ends. Where @hawkeyexl/inference can't load, the record step WARNs and the span keeps captions only.",
       "runOn": [
         {
@@ -220,7 +220,7 @@
       ]
     },
     {
-      "testId": "narration-voice-name",
+      "testId": "narration-voiceover-name",
       "description": "voiceover as a name: \"michael\" speaks each caption with that voice. Where @hawkeyexl/inference can't load, the record step WARNs and the span keeps captions only.",
       "runOn": [
         {
@@ -273,7 +273,7 @@
       ]
     },
     {
-      "testId": "narration-voice-object",
+      "testId": "narration-voiceover-object",
       "description": "voiceover as an object: the michael voice, speed, the int8 model, and a pronunciation file. kubectl comes from the file, so it isn't guessed.",
       "runOn": [
         {
@@ -331,7 +331,7 @@
       ]
     },
     {
-      "testId": "narration-voice-inline-pronunciations",
+      "testId": "narration-voiceover-inline-pronunciations",
       "description": "Inline pronunciation entries on record.voiceover.",
       "runOn": [
         {
@@ -381,7 +381,7 @@
       ]
     },
     {
-      "testId": "narration-voice-gif",
+      "testId": "narration-voiceover-gif",
       "description": "voiceover on a .gif: the record step WARNs that GIF has no audio, and the span writes a caption sidecar only.",
       "runOn": [
         {
@@ -434,7 +434,7 @@
       ]
     },
     {
-      "testId": "narration-voice-locale",
+      "testId": "narration-voiceover-locale",
       "description": "voiceover in a de-DE context: the record step WARNs that the voice speaks English only, and the span keeps captions.",
       "runOn": [
         {
