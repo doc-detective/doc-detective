@@ -56,6 +56,18 @@ describe("debug/redact", function () {
       expect(split[1]).to.match(/^\*{3}redacted .*value shape/);
       expect(JSON.stringify([positional, split])).to.not.include("hunter2");
     });
+
+    it("redacts a positional token whose assignment or query name looks secret", function () {
+      const out = redactArgv([
+        "https://host/spec.json?ref=main&token=s3cr3tvalue",
+        "api_key=s3cr3tvalue",
+        "https://host/spec.json?ref=main",
+      ]);
+      expect(out[0]).to.match(/^\*{3}redacted/);
+      expect(out[1]).to.match(/^\*{3}redacted/);
+      expect(out[2]).to.equal("https://host/spec.json?ref=main");
+      expect(JSON.stringify(out)).to.not.include("s3cr3tvalue");
+    });
   });
 
   describe("redactArg", function () {
@@ -1351,6 +1363,19 @@ describe("debug/findings", function () {
     expect(chrome).to.not.equal(undefined);
     expect(chrome.severity).to.equal("error");
     expect(chrome.fix).to.equal("doc-detective install runtime");
+  });
+
+  it("points a doc-detective-common mismatch at reinstalling the package, not the runtime cache", function () {
+    const stale = (data) => computeFindings(baseData(data)).find((f) => f.title === "Install looks stale");
+    const lockstepOnly = stale({ docDetective: { lockstepWarning: "mismatch" } });
+    expect(lockstepOnly.fix).to.equal("npm install doc-detective");
+    const outdatedOnly = stale({ install: { rows: [{ assetId: "chrome", outdated: true }] } });
+    expect(outdatedOnly.fix).to.equal("doc-detective install runtime");
+    const both = stale({
+      docDetective: { lockstepWarning: "mismatch" },
+      install: { rows: [{ assetId: "chrome", outdated: true }] },
+    });
+    expect(both.fix).to.equal("npm install doc-detective, then doc-detective install runtime");
   });
 
   it("tailors the Chrome-unavailable detail to the driver's known state", function () {

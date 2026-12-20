@@ -72,7 +72,14 @@ const staleInstall: Rule = (data) => {
     severity: "warning",
     title: "Install looks stale",
     detail: `${reasons.join("; ")}. A stale or mismatched install is a common source of hard-to-explain failures.`,
-    fix: "doc-detective install runtime",
+    // `install runtime` refreshes the runtime cache; a doc-detective-common
+    // mismatch lives in the npm install, so it needs a package reinstall.
+    fix:
+      lockstep && outdated.length > 0
+        ? "npm install doc-detective, then doc-detective install runtime"
+        : lockstep
+          ? "npm install doc-detective"
+          : "doc-detective install runtime",
   };
 };
 
