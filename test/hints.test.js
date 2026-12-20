@@ -26,6 +26,9 @@ import { resolveAnnotationRects } from "../dist/core/annotations/geometry.js";
 import { maybeShowHint, pickByPriority, priorityWeight } from "../dist/hints/index.js";
 import { HINTS } from "../dist/hints/hints.js";
 import { maskString, registerEnvValues, resetMasking } from "../dist/core/masking.js";
+import { resolveLanguage } from "../dist/core/tests/runCodeLanguages.js";
+import { httpRequest } from "../dist/core/tests/httpRequest.js";
+import http from "node:http";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -2080,6 +2083,38 @@ describe("hints/index pickByPriority + priorityWeight", function () {
     expect(["a", "b"]).to.include(
       pickByPriority([noPriority, fallback], () => 0.99).id
     );
+  });
+});
+
+// The ```json block a hint prints for users to copy.
+function jsonSampleOf(id) {
+  const m = markdownOf(findHint(id)).match(/```json\n([\s\S]*?)\n```/);
+  if (!m) throw new Error(`no json sample in hint: ${id}`);
+  return JSON.parse(m[1]);
+}
+
+describe("hints/hints (copyable samples run as printed)", function () {
+  this.timeout(30000);
+
+  it("useRunCodeStep names a built-in runCode language", function () {
+    const { runCode } = jsonSampleOf("useRunCodeStep");
+    expect(resolveLanguage(runCode.language), runCode.language).to.not.equal(null);
+  });
+
+  it("useHttpRequestStep's body assertion passes against a matching response", async function () {
+    const server = http.createServer((req, res) => {
+      res.writeHead(200, { "Content-Type": "application/json" });
+      res.end(JSON.stringify({ status: "ok" }));
+    });
+    await new Promise((resolve) => server.listen(0, resolve));
+    try {
+      const sample = jsonSampleOf("useHttpRequestStep");
+      sample.httpRequest.url = `http://localhost:${server.address().port}/health`;
+      const result = await httpRequest({ config: { logLevel: "silent" }, step: sample });
+      expect(result.status, result.description).to.equal("PASS");
+    } finally {
+      server.close();
+    }
   });
 });
 
