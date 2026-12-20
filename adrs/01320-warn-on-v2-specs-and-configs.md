@@ -61,7 +61,7 @@ The v3 action names are the ones the upgrade writes: `typeKeys` becomes `type`, 
 becomes `screenshot`, `startRecording` becomes `record`, `stopRecording` becomes `stopRecord`, and
 `setVariables` becomes `loadVariables`. The others keep their names.
 
-A run warns once for each key, not once for each file: rule 5's "once per run" keeps a large v2
+A run warns once for each key, not once for each file. Rule 5's "once per run" keeps a large v2
 suite from flooding stderr. The message doesn't name a file for the same reason. The LSP keeps its
 per-step diagnostic, and the step message uses the same words: the action name is the key.
 
@@ -71,8 +71,8 @@ per-step diagnostic, and the step message uses the same words: the action name i
 
 - Good: users see the removal coming and know which v3 form to use.
 - Good: common stays pure. The LSP and the widget get `upgradedFrom` and print nothing.
-- Neutral: a v2 spec file prints the spec message and a step message for each v2 action it uses,
-  because the runner checks a spec's steps on their own too. Each still prints once per run.
+- Neutral: a v2 spec file prints the spec message and a step message for each v2 action it uses.
+  The runner checks a spec's steps on their own too. Each message still prints once per run.
 - Neutral: a JS API caller that calls `runTests()` twice sees each message only the first time, as
   with the environment-variable deprecations.
 
@@ -80,8 +80,8 @@ per-step diagnostic, and the step message uses the same words: the action name i
 
 `src/common/test/validate.test.js` covers `upgradedFrom` and every message, and
 `src/common/test/detectTests.test.js` covers `onUpgrade`. `test/v2-deprecation.test.js`
-runs the real CLI on a v2 spec, a v2 config, a v2 inline step, and v3 input, and checks each warning
-prints once, names the v3 form, and that v2 input still runs. The `guards/v2-shapes.spec.json`
+runs the real CLI on a v2 spec, a v2 config, a v2 inline step, and v3 input. It checks that each
+warning prints once and names the v3 form, and that v2 input still runs. The `guards/v2-shapes.spec.json`
 fixture runs a v2 spec end to end and passes.
 
 ## Pros and Cons of the Options
