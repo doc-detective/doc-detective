@@ -71,7 +71,9 @@ describe("runtime archiveUtils run timeout", function () {
   });
 
   it("force-kills an extractor that ignores SIGTERM", async function () {
-    await rejectsAndIsGone("process.on('SIGTERM', () => {}); setTimeout(() => {}, 60000)", 300);
+    // A longer deadline so the child installs its SIGTERM handler first and
+    // the SIGKILL path is what ends it.
+    await rejectsAndIsGone("process.on('SIGTERM', () => {}); setTimeout(() => {}, 60000)", 2000);
   });
 });
 
