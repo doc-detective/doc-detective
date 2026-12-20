@@ -269,13 +269,12 @@ If installs fail behind a proxy, confirm the proxy and registry are reachable an
 
 ### Effective config isn't what you expect
 
-When your merged configuration doesn't match what you intended, the **Config provenance** section shows where each piece came from. It gives the resolved config file path, whether Doc Detective applied `DOC_DETECTIVE_CONFIG` or `DOC_DETECTIVE_API`, and which CLI flags overrode the validated config.
+When your merged configuration doesn't match what you intended, the **Config provenance** section shows where each piece came from. It gives the resolved config file path, whether Doc Detective applied `DOC_DETECTIVE_CONFIG`, and which CLI flags overrode the validated config.
 
 ```
 -- Config provenance ------------------------------------------------
   config file:          /repo/.doc-detective.json
   DOC_DETECTIVE_CONFIG: applied (overrides file)
-  DOC_DETECTIVE_API:    not set
 
   CLI overrides (override file + env):
     --input → config.input
