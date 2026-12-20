@@ -104,14 +104,28 @@ export async function downloadFile(
 }
 
 // Run a real executable (tar/unzip/powershell — never a .bat/.cmd shim, so
-// no shell is needed) and fail on a non-zero exit.
-async function run(cmd: string, args: string[]): Promise<void> {
+// no shell is needed) and fail on a non-zero exit. A hung extractor is killed
+// after `timeoutMs`, matching toolchains.ts's runCommand, so a caller holding
+// a lock can't wait forever.
+export async function runExtractor(
+  cmd: string,
+  args: string[],
+  timeoutMs = 120_000
+): Promise<void> {
   await new Promise<void>((resolve, reject) => {
     let stderr = "";
     const child = spawn(cmd, args, { windowsHide: true });
+    const timer = setTimeout(() => {
+      child.kill();
+      reject(new Error(`${cmd} timed out after ${timeoutMs} ms`));
+    }, timeoutMs);
     child.stderr?.on("data", (d: any) => (stderr += d.toString()));
-    child.on("error", reject);
+    child.on("error", (error) => {
+      clearTimeout(timer);
+      reject(error);
+    });
     child.on("close", (code) => {
+      clearTimeout(timer);
       if (code === 0) resolve();
       else
         reject(
@@ -129,7 +143,7 @@ export async function extractZip(
   let lastError: any;
   for (const [cmd, args] of zipExtractors(zipPath, destDir)) {
     try {
-      await run(cmd, args);
+      await runExtractor(cmd, args);
       return;
     } catch (error) {
       lastError = error;

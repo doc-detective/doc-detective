@@ -45,3 +45,17 @@ describe("runtime archiveUtils tar resolution", function () {
     assert.deepEqual(posix[1], ["tar", ["-xf", "/a.zip", "-C", "/out"]]);
   });
 });
+
+describe("runtime archiveUtils run timeout", function () {
+  this.timeout(10000);
+
+  it("kills an extractor that hangs and rejects with a timeout", async function () {
+    const { runExtractor } = await import("../dist/runtime/archiveUtils.js");
+    const started = Date.now();
+    await assert.rejects(
+      runExtractor(process.execPath, ["-e", "setTimeout(() => {}, 60000)"], 200),
+      /timed out after 200 ms/
+    );
+    assert.ok(Date.now() - started < 5000, "must not wait for the child to finish");
+  });
+});
