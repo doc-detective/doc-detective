@@ -6,6 +6,7 @@
 import fs from "node:fs";
 import https from "node:https";
 import { spawn } from "node:child_process";
+import { redactUrlForOutput } from "../core/portable/redactUrl.js";
 
 /* c8 ignore start — real network downloads and archive-extractor spawns; the
    callers' orchestration around these helpers is what unit tests exercise
@@ -21,7 +22,7 @@ export async function downloadFile(
   dest: string,
   redirects = 0
 ): Promise<void> {
-  if (redirects > 10) throw new Error(`Couldn't download ${url}: it redirected more than 10 times.`);
+  if (redirects > 10) throw new Error(`Couldn't download ${redactUrlForOutput(url)}: it redirected more than 10 times.`);
   await new Promise<void>((resolve, reject) => {
     const req = https.get(url, (res) => {
       const status = res.statusCode ?? 0;
@@ -35,7 +36,7 @@ export async function downloadFile(
       }
       if (status !== 200) {
         res.resume();
-        reject(new Error(`Couldn't download ${url}: the server answered HTTP ${status}.`));
+        reject(new Error(`Couldn't download ${redactUrlForOutput(url)}: the server answered HTTP ${status}.`));
         return;
       }
       const file = fs.createWriteStream(dest);
@@ -49,7 +50,7 @@ export async function downloadFile(
       });
     });
     req.setTimeout(60000, () =>
-      req.destroy(new Error(`Couldn't download ${url}: the connection timed out.`))
+      req.destroy(new Error(`Couldn't download ${redactUrlForOutput(url)}: the connection timed out.`))
     );
     req.on("error", reject);
   });

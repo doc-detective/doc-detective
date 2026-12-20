@@ -180,7 +180,7 @@ describe("waitForHttp", function () {
         waitForHttp(`http://127.0.0.1:${port}/`, {
           deadline: Date.now() + 400,
         }),
-        /did not return a 2xx status/
+        /Couldn't reach http:\/\/127\.0\.0\.1:\d+\/: it didn't return a 2xx status in time\.$/
       );
     } finally {
       await new Promise((r) => server.close(r));

@@ -854,7 +854,7 @@ async function waitForHttp(
       // Server not up yet (or transient) — retry until the deadline.
     }
     if (Date.now() >= deadline) {
-      throw new Error(`HTTP GET ${url} did not return a 2xx status in time.`);
+      throw new Error(`Couldn't reach ${redactUrlForOutput(url)}: it didn't return a 2xx status in time.`);
     }
     await backgroundSleep(Math.min(READY_POLL_INTERVAL_MS, deadline - Date.now()));
   }

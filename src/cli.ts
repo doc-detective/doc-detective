@@ -196,7 +196,7 @@ async function runTestsHandler(args: any) {
       console.log(JSON.stringify(results, null, 2));
     } else if (config.exitOnFail !== false) {
       // Dry runs silence logs to keep stdout clean, so say why there's no plan.
-      console.error("Couldn't print a test plan: no tests found.");
+      diag("Couldn't print a test plan: no tests found.");
       process.exitCode = 2;
     }
     return;
@@ -215,7 +215,7 @@ async function runTestsHandler(args: any) {
   // unit-tested directly against a local server in test/utils-coverage.test.js.
   if (apiConfig) {
     /* c8 ignore start - orchestration-API report-back: blocked on an unrelated pre-existing runner defect (see comment above) */
-    await reportResults({ apiConfig, results });
+    await reportResults({ apiConfig, results, config });
     /* c8 ignore stop */
   } else {
     await publishResults(config, results, "runTests");

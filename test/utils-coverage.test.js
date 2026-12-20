@@ -1161,6 +1161,29 @@ describe("utils.ts coverage", function () {
       assert.ok(cap.error.includes("Couldn't report results"));
     });
 
+    it("redacts the API URL's credentials in the failure", async function () {
+      const cap = captureConsole(sandbox);
+      sandbox.stub(axios, "post").rejects(new Error("boom"));
+      await reportResults({
+        apiConfig: { url: "https://user:secret@api.test/v1?token=abc", token: "tok" },
+        results: {},
+      });
+      assert.ok(cap.error.includes("Couldn't report results to https://api.test/v1/contexts"), cap.error);
+      assert.ok(!cap.error.includes("secret") && !cap.error.includes("token=abc"), cap.error);
+    });
+
+    it("prints through log(), so `logLevel: silent` hides its output", async function () {
+      const cap = captureConsole(sandbox);
+      sandbox.stub(axios, "post").rejects(new Error("boom"));
+      await reportResults({
+        apiConfig: { url: "http://api.test", token: "tok" },
+        results: { specs: [{ tests: [{ contexts: [{ contextId: "c1", result: "MYSTERY" }] }] }] },
+        config: { logLevel: "silent" },
+      });
+      assert.equal(cap.error, "");
+      assert.equal(cap.log, "");
+    });
+
     it("handles results with no specs gracefully (empty payload)", async function () {
       captureConsole(sandbox);
       const postStub = sandbox.stub(axios, "post").resolves({ data: {} });

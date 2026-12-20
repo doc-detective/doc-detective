@@ -99,7 +99,7 @@ async function getResolvedTestsFromEnv(config: any = {}) {
       process.exit(2);
     }
 
-    log(`CLI:Fetching resolved tests from ${apiConfig.url}/resolved-tests`, "debug", config);
+    log(`CLI:Fetching resolved tests from ${redactUrlForOutput(String(apiConfig.url)).replace(/\/$/, "")}/resolved-tests`, "debug", config);
 
     // Make GET request to the specified URL with token in header
     const response = await (await loadAxios()).get(`${apiConfig.url}/resolved-tests`, {
@@ -956,7 +956,7 @@ function registerReporter(name: string, reporterFunction: any) {
   return true;
 }
 
-async function reportResults({ apiConfig, results }: { apiConfig: any; results: any }) {
+async function reportResults({ apiConfig, results, config = {} }: { apiConfig: any; results: any; config?: any }) {
   // Transform results into the required format for the API
   // Extract contexts from the nested structure and format them
   const contexts: any[] = [];
@@ -983,7 +983,7 @@ async function reportResults({ apiConfig, results }: { apiConfig: any; results: 
                 status = "skipped";
               }
               if (!status) {
-                console.error(`Couldn't report context \`${contextId}\`: its result status is unknown.`);
+                log(`Couldn't report context \`${contextId}\`: its result status is unknown.`, "error", config);
                 return;
               }
 
@@ -1010,11 +1010,9 @@ async function reportResults({ apiConfig, results }: { apiConfig: any; results: 
         "x-runner-token": apiConfig.token,
       },
     });
-    console.log("Results reported successfully:", response.data);
+    log(`Reported results: ${JSON.stringify(response.data)}`, "info", config);
   } catch (error: any) {
-    console.error(
-      `Couldn't report results to ${apiConfig.url}/contexts: ${error.message}`
-    );
+    log(`Couldn't report results to ${redactUrlForOutput(String(apiConfig.url)).replace(/\/$/, "")}/contexts: ${error.message}`, "error", config);
   }
 }
 

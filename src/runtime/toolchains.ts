@@ -17,6 +17,7 @@ import { spawn } from "node:child_process";
 import { getCacheDir, readInstalledRecord, writeInstalledRecord } from "./cacheDir.js";
 import { downloadFile, extractZip } from "./archiveUtils.js";
 import { withLock } from "./lock.js";
+import { redactUrlForOutput } from "../core/portable/redactUrl.js";
 import type { Logger } from "./loader.js";
 import defaultPins from "./toolchainPins.json" with { type: "json" };
 
@@ -371,7 +372,7 @@ async function install(ctx: Context, extra: Toolchain | undefined): Promise<Tool
       } catch (error) {
         throw new ToolchainError(
           "DOWNLOAD",
-          `Couldn't download ${name} from \`${asset.url}\`: ${describeCause(error)}. Check your network, or install ${DISPLAY_NAMES[ctx.tool]} and add it to your PATH.`,
+          `Couldn't download ${name} from \`${redactUrlForOutput(asset.url)}\`: ${describeCause(error)}. Check your network, or install ${DISPLAY_NAMES[ctx.tool]} and add it to your PATH.`,
           `couldn't download ${name}: ${describeCause(error)}`
         );
       }
