@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE task PUBLIC "-//OASIS//DTD DITA Task//EN" "task.dtd">
+<task id="nav-find-elementtext-semanticmatch">
+  <title>Find a reply by what it means</title>
+  <taskbody>
+    <data name="doc-detective" value='test {"testId":"nav-find-elementtext-semanticmatch","detectSteps":false}'/>
+    <steps>
+      <step><cmd>Go to <xref href="http://localhost:8092/chat-replies.html" scope="external" format="html">the chat page</xref>.</cmd>
+        <info><data name="doc-detective" value='step {"goTo":"http://localhost:8092/chat-replies.html"}'/></info></step>
+      <step><cmd>Find the reply that says hello.</cmd>
+        <info><data name="doc-detective" value='step {"find":{"selector":".reply","elementText":{"semanticMatch":"Says hello."}}}'/></info></step>
+      <step><cmd>Click the reply that says hello.</cmd>
+        <info><data name="doc-detective" value='step {"click":{"selector":".reply","elementText":{"semanticMatch":"Says hello."}}}'/></info></step>
+    </steps>
+    <data name="doc-detective" value="test end"/>
+  </taskbody>
+</task>

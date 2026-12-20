@@ -21,7 +21,7 @@ Element to annotate. Mirrors the element-finding fields used elsewhere. On app s
 Field | Type | Description | Default
 :-- | :-- | :-- | :--
 selector | string | Optional. Selector of the element to annotate. Browser surfaces only. | —
-elementText | string | Optional. Display text of the element to annotate. Supports exact match or regex pattern using /pattern/ syntax. | —
+elementText | one of:<br/>- string<br/>- object([Semantic match (elementText)](/reference/schemas/semantic-match-elementtext)) | Optional. Display text of the element to annotate. Supports exact match or regex pattern using /pattern/ syntax. An object with `semanticMatch` instead finds the element whose text means what the statement says, among the elements the other finding fields narrow to. | —
 elementId | string | Optional. ID attribute of the element to annotate. Supports exact match or regex pattern using /pattern/ syntax. | —
 elementTestId | string | Optional. data-testid attribute of the element to annotate. Supports exact match or regex pattern using /pattern/ syntax. | —
 elementClass | one of:<br/>- string<br/>- array of string | Optional. Class or array of classes that the element must have. Each class supports exact match or regex pattern using /pattern/ syntax. Element must have all specified classes. Browser surfaces only. | —

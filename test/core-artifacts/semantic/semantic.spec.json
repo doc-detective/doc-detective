@@ -1,6 +1,6 @@
 {
   "specId": "semantic-match",
-  "description": "Semantic match on runShell.stdio (ADR 01312) and httpRequest response.semanticMatch (ADR 01313), through the real CLI. Each test runs one case of semantic.cjs, which runs doc-detective with an integrations.inference entry and checks the step result, its description, its check, and its outputs. The decision server is the 8092 test server (POST /v1/systemone), so no model weights are needed. Each step allows 330 seconds, so a cold install of the library fits. No browser.",
+  "description": "Semantic match on runShell.stdio (ADR 01312) httpRequest response.semanticMatch (ADR 01313), and elementText.semanticMatch (ADR 01314), through the real CLI. Each test runs one case of semantic.cjs, which runs doc-detective with an integrations.inference entry and checks the step result, its description, its check, and its outputs. The decision server is the 8092 test server (POST /v1/systemone), so no model weights are needed. Each step allows 330 seconds, so a cold install of the library fits. The elementText tests run headless Firefox in the nested run, so they're gated to contexts with headless Firefox and SKIPPED elsewhere.",
   "tests": [
     {
       "testId": "entailment-stdout",
@@ -129,6 +129,146 @@
             "workingDirectory": "../../..",
             "timeout": 330000
           }
+        }
+      ]
+    },
+    {
+      "testId": "element-find",
+      "description": "elementText.semanticMatch: a find narrowed by selector matches the chat reply that entails the statement, in headless Firefox: PASS, with the verdict in outputs.",
+      "steps": [
+        {
+          "runShell": {
+            "command": "node test/core-artifacts/semantic/semantic.cjs element-find",
+            "workingDirectory": "../../..",
+            "timeout": 330000
+          }
+        }
+      ],
+      "runOn": [
+        {
+          "platforms": [
+            "linux",
+            "windows",
+            "mac"
+          ],
+          "browsers": [
+            {
+              "name": "firefox",
+              "headless": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "testId": "element-click",
+      "description": "elementText.semanticMatch: a click lands on the matched reply, which then names itself in #clicked: PASS.",
+      "steps": [
+        {
+          "runShell": {
+            "command": "node test/core-artifacts/semantic/semantic.cjs element-click",
+            "workingDirectory": "../../..",
+            "timeout": 330000
+          }
+        }
+      ],
+      "runOn": [
+        {
+          "platforms": [
+            "linux",
+            "windows",
+            "mac"
+          ],
+          "browsers": [
+            {
+              "name": "firefox",
+              "headless": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "testId": "element-skip",
+      "description": "elementText.semanticMatch with an integrations.inference baseUrl that does not answer: the preflight records the test SKIPPED before any step.",
+      "steps": [
+        {
+          "runShell": {
+            "command": "node test/core-artifacts/semantic/semantic.cjs element-skip",
+            "workingDirectory": "../../..",
+            "timeout": 330000
+          }
+        }
+      ],
+      "runOn": [
+        {
+          "platforms": [
+            "linux",
+            "windows",
+            "mac"
+          ],
+          "browsers": [
+            {
+              "name": "firefox",
+              "headless": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "testId": "element-literal",
+      "description": "A literal elementText on the same page: unchanged, an exact text match.",
+      "steps": [
+        {
+          "runShell": {
+            "command": "node test/core-artifacts/semantic/semantic.cjs element-literal",
+            "workingDirectory": "../../..",
+            "timeout": 330000
+          }
+        }
+      ],
+      "runOn": [
+        {
+          "platforms": [
+            "linux",
+            "windows",
+            "mac"
+          ],
+          "browsers": [
+            {
+              "name": "firefox",
+              "headless": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "testId": "element-regex",
+      "description": "A /regex/ elementText on the same page: unchanged, a regular-expression match.",
+      "steps": [
+        {
+          "runShell": {
+            "command": "node test/core-artifacts/semantic/semantic.cjs element-regex",
+            "workingDirectory": "../../..",
+            "timeout": 330000
+          }
+        }
+      ],
+      "runOn": [
+        {
+          "platforms": [
+            "linux",
+            "windows",
+            "mac"
+          ],
+          "browsers": [
+            {
+              "name": "firefox",
+              "headless": true
+            }
+          ]
         }
       ]
     }

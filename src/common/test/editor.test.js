@@ -214,6 +214,8 @@ describe("describeStep", function () {
       [{ goTo: { url: "https://x.test" } }, "Go to https://x.test"],
       [{ checkLink: { url: "https://x.test" } }, "Check the link https://x.test"],
       [{ type: ["$TAB$", "a"] }, "Type Tab, “a”"],
+      // A statement isn't the element's text (ADR 01314): the next locator names it.
+      [{ click: { selector: ".reply", elementText: { semanticMatch: "Says hi." } } }, "Click `.reply`"],
       [{ description: "only" }, "Empty step"],
       [null, "Empty step"],
     ];

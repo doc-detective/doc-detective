@@ -39,6 +39,7 @@ function prepareFileInput(input: any, count: number): boolean {
 // assertion, as in find. Everything after it is execution, so a failure there
 // sets FAIL with no extra assertion record.
 async function upload({
+  config,
   step,
   driver,
   appSession,
@@ -89,7 +90,7 @@ async function upload({
 
   const entered = await enterFrames({ driver, frame, timeout: criteria.timeout });
   try {
-    return await uploadInBrowser({ criteria, entered, files, result, end });
+    return await uploadInBrowser({ criteria, entered, files, result, end, config });
   } finally {
     await entered.leave?.();
   }
@@ -102,8 +103,10 @@ async function uploadInBrowser({
   files,
   result,
   end,
+  config,
 }: {
   criteria: any;
+  config?: any;
   entered: Awaited<ReturnType<typeof enterFrames>>;
   files: string[];
   result: any;
@@ -112,7 +115,7 @@ async function uploadInBrowser({
   const { scope } = entered;
   const { element, error } = entered.error !== undefined
     ? { element: null, error: entered.error }
-    : await findElementByCriteria({ ...criteria, timeout: entered.timeout, driver: scope });
+    : await findElementByCriteria({ ...criteria, timeout: entered.timeout, driver: scope, config });
   result.outputs.found = !!element;
   Object.assign(
     result,

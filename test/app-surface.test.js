@@ -463,6 +463,14 @@ describe("resolveAppSurfaceRef", function () {
 });
 
 describe("buildAppLocator", function () {
+  it("refuses elementText.semanticMatch, which works in browsers only (ADR 01314)", function () {
+    for (const platform of ["windows", "mac", "android", "ios"]) {
+      assert.deepEqual(buildAppLocator({ elementId: "reply", elementText: { semanticMatch: "Says hi." } }, platform), {
+        error: "Couldn't find an element: `elementText.semanticMatch` works in browsers only.",
+      });
+    }
+  });
+
   it("passes through native selectors and rejects CSS", function () {
     assert.deepEqual(buildAppLocator({ selector: '//Edit[@Name="x"]' }), {
       strategy: "xpath",

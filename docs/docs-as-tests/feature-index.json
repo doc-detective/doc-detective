@@ -847,6 +847,10 @@
       "page": "/reference/docs-as-tests/http-code#stdio-as-semanticmatch"
     },
     {
+      "example": "nav-find-elementtext-semanticmatch",
+      "page": "/reference/docs-as-tests/navigation-interaction#elementtext-as-semanticmatch"
+    },
+    {
       "example": "sessions-config-origin",
       "page": "/reference/docs-as-tests/sessions-surfaces#origin-httplocalhost8092"
     },
@@ -1245,6 +1249,10 @@
       "page": "/reference/docs-as-tests/http-code#stdio-as-semanticmatch"
     },
     {
+      "example": "nav-find-elementtext-semanticmatch",
+      "page": "/reference/docs-as-tests/navigation-interaction#elementtext-as-semanticmatch"
+    },
+    {
       "example": "sessions-config-origin",
       "page": "/reference/docs-as-tests/sessions-surfaces#origin-httplocalhost8092"
     },
@@ -1597,6 +1605,10 @@
     {
       "example": "http-shell-stdio-semanticmatch",
       "page": "/reference/docs-as-tests/http-code#stdio-as-semanticmatch"
+    },
+    {
+      "example": "nav-find-elementtext-semanticmatch",
+      "page": "/reference/docs-as-tests/navigation-interaction#elementtext-as-semanticmatch"
     },
     {
       "example": "sessions-config-origin",
@@ -1963,6 +1975,10 @@
       "page": "/reference/docs-as-tests/http-code#stdio-as-semanticmatch"
     },
     {
+      "example": "nav-find-elementtext-semanticmatch",
+      "page": "/reference/docs-as-tests/navigation-interaction#elementtext-as-semanticmatch"
+    },
+    {
       "example": "sessions-config-origin",
       "page": "/reference/docs-as-tests/sessions-surfaces#origin-httplocalhost8092"
     },
@@ -2313,6 +2329,10 @@
     {
       "example": "http-shell-stdio-semanticmatch",
       "page": "/reference/docs-as-tests/http-code#stdio-as-semanticmatch"
+    },
+    {
+      "example": "nav-find-elementtext-semanticmatch",
+      "page": "/reference/docs-as-tests/navigation-interaction#elementtext-as-semanticmatch"
     },
     {
       "example": "sessions-config-origin",
@@ -5921,6 +5941,10 @@
       "page": "/reference/docs-as-tests/http-code#stdio-as-semanticmatch"
     },
     {
+      "example": "nav-find-elementtext-semanticmatch",
+      "page": "/reference/docs-as-tests/navigation-interaction#elementtext-as-semanticmatch"
+    },
+    {
       "example": "sessions-config-origin",
       "page": "/reference/docs-as-tests/sessions-surfaces#origin-httplocalhost8092"
     },
@@ -8705,6 +8729,10 @@
       "page": "/reference/docs-as-tests/navigation-interaction#elementtext-submit-pri"
     },
     {
+      "example": "nav-find-elementtext-semanticmatch",
+      "page": "/reference/docs-as-tests/navigation-interaction#elementtext-as-semanticmatch"
+    },
+    {
       "example": "nav-find-elementtext-string",
       "page": "/reference/docs-as-tests/navigation-interaction#elementtext-submit-order"
     },
@@ -10595,6 +10623,10 @@
       "page": "/reference/docs-as-tests/navigation-interaction#elementtext-submit-pri"
     },
     {
+      "example": "nav-find-elementtext-semanticmatch",
+      "page": "/reference/docs-as-tests/navigation-interaction#elementtext-as-semanticmatch"
+    },
+    {
       "example": "nav-find-elementtext-string",
       "page": "/reference/docs-as-tests/navigation-interaction#elementtext-submit-order"
     },
@@ -12169,6 +12201,10 @@
     {
       "example": "nav-find-elementtext-regex",
       "page": "/reference/docs-as-tests/navigation-interaction#elementtext-submit-pri"
+    },
+    {
+      "example": "nav-find-elementtext-semanticmatch",
+      "page": "/reference/docs-as-tests/navigation-interaction#elementtext-as-semanticmatch"
     },
     {
       "example": "nav-find-elementtext-string",
@@ -14039,6 +14075,10 @@
       "page": "/reference/docs-as-tests/navigation-interaction#elementtext-submit-pri"
     },
     {
+      "example": "nav-find-elementtext-semanticmatch",
+      "page": "/reference/docs-as-tests/navigation-interaction#elementtext-as-semanticmatch"
+    },
+    {
       "example": "nav-find-elementtext-string",
       "page": "/reference/docs-as-tests/navigation-interaction#elementtext-submit-order"
     },
@@ -15783,6 +15823,10 @@
       "page": "/reference/docs-as-tests/navigation-interaction#elementtext-submit-pri"
     },
     {
+      "example": "nav-find-elementtext-semanticmatch",
+      "page": "/reference/docs-as-tests/navigation-interaction#elementtext-as-semanticmatch"
+    },
+    {
       "example": "nav-find-elementtext-string",
       "page": "/reference/docs-as-tests/navigation-interaction#elementtext-submit-order"
     },
@@ -17463,6 +17507,10 @@
     {
       "example": "nav-find-elementtext-regex",
       "page": "/reference/docs-as-tests/navigation-interaction#elementtext-submit-pri"
+    },
+    {
+      "example": "nav-find-elementtext-semanticmatch",
+      "page": "/reference/docs-as-tests/navigation-interaction#elementtext-as-semanticmatch"
     },
     {
       "example": "nav-find-elementtext-string",
@@ -19213,6 +19261,10 @@
     {
       "example": "nav-find-elementtext-regex",
       "page": "/reference/docs-as-tests/navigation-interaction#elementtext-submit-pri"
+    },
+    {
+      "example": "nav-find-elementtext-semanticmatch",
+      "page": "/reference/docs-as-tests/navigation-interaction#elementtext-as-semanticmatch"
     },
     {
       "example": "nav-find-elementtext-string",
@@ -21091,6 +21143,10 @@
     {
       "example": "nav-find-elementtext-regex",
       "page": "/reference/docs-as-tests/navigation-interaction#elementtext-submit-pri"
+    },
+    {
+      "example": "nav-find-elementtext-semanticmatch",
+      "page": "/reference/docs-as-tests/navigation-interaction#elementtext-as-semanticmatch"
     },
     {
       "example": "nav-find-elementtext-string",
@@ -23135,6 +23191,10 @@
       "page": "/reference/docs-as-tests/navigation-interaction#elementtext-submit-pri"
     },
     {
+      "example": "nav-find-elementtext-semanticmatch",
+      "page": "/reference/docs-as-tests/navigation-interaction#elementtext-as-semanticmatch"
+    },
+    {
       "example": "nav-find-elementtext-string",
       "page": "/reference/docs-as-tests/navigation-interaction#elementtext-submit-order"
     },
@@ -23653,6 +23713,12 @@
       "page": "/reference/docs-as-tests/navigation-interaction#search-with-toolbar-icons"
     }
   ],
+  "find.elementText.semanticMatch": [
+    {
+      "example": "nav-find-elementtext-semanticmatch",
+      "page": "/reference/docs-as-tests/navigation-interaction#elementtext-as-semanticmatch"
+    }
+  ],
   "find.frame (array)": [
     {
       "example": "nav-frame-array",
@@ -23695,6 +23761,12 @@
     {
       "example": "nav-find-type",
       "page": "/reference/docs-as-tests/navigation-interaction#type-hello"
+    }
+  ],
+  "find#semanticMatchText.semanticMatch": [
+    {
+      "example": "nav-find-elementtext-semanticmatch",
+      "page": "/reference/docs-as-tests/navigation-interaction#elementtext-as-semanticmatch"
     }
   ],
   "goTo.newTab (boolean)": [
@@ -29051,7 +29123,13 @@
       "page": "/reference/docs-as-tests/navigation-interaction#elementtestid"
     }
   ],
-  "shared:locator.elementText": [
+  "shared:locator.elementText (object)": [
+    {
+      "example": "nav-find-elementtext-semanticmatch",
+      "page": "/reference/docs-as-tests/navigation-interaction#elementtext-as-semanticmatch"
+    }
+  ],
+  "shared:locator.elementText (string)": [
     {
       "example": "capture-screenshot-crop-padding-object",
       "page": "/reference/docs-as-tests/capture#croppadding-as-an-object"
@@ -29305,6 +29383,10 @@
     {
       "example": "nav-find-elements",
       "page": "/reference/docs-as-tests/navigation-interaction#fill-in-a-form-by-element-attributes"
+    },
+    {
+      "example": "nav-find-elementtext-semanticmatch",
+      "page": "/reference/docs-as-tests/navigation-interaction#elementtext-as-semanticmatch"
     },
     {
       "example": "nav-find-moveto",
@@ -31455,6 +31537,10 @@
       "page": "/reference/docs-as-tests/navigation-interaction#elementtext-submit-pri"
     },
     {
+      "example": "nav-find-elementtext-semanticmatch",
+      "page": "/reference/docs-as-tests/navigation-interaction#elementtext-as-semanticmatch"
+    },
+    {
       "example": "nav-find-elementtext-string",
       "page": "/reference/docs-as-tests/navigation-interaction#elementtext-submit-order"
     },
@@ -32981,6 +33067,10 @@
       "page": "/reference/docs-as-tests/navigation-interaction#elementtext-submit-pri"
     },
     {
+      "example": "nav-find-elementtext-semanticmatch",
+      "page": "/reference/docs-as-tests/navigation-interaction#elementtext-as-semanticmatch"
+    },
+    {
       "example": "nav-find-elementtext-string",
       "page": "/reference/docs-as-tests/navigation-interaction#elementtext-submit-order"
     },
@@ -33417,6 +33507,10 @@
     {
       "example": "nav-find-elements",
       "page": "/reference/docs-as-tests/navigation-interaction#fill-in-a-form-by-element-attributes"
+    },
+    {
+      "example": "nav-find-elementtext-semanticmatch",
+      "page": "/reference/docs-as-tests/navigation-interaction#elementtext-as-semanticmatch"
     },
     {
       "example": "nav-frame-array",
@@ -33891,6 +33985,10 @@
     {
       "example": "nav-find-elementtext-regex",
       "page": "/reference/docs-as-tests/navigation-interaction#elementtext-submit-pri"
+    },
+    {
+      "example": "nav-find-elementtext-semanticmatch",
+      "page": "/reference/docs-as-tests/navigation-interaction#elementtext-as-semanticmatch"
     },
     {
       "example": "nav-find-elementtext-string",
@@ -35261,6 +35359,10 @@
     {
       "example": "nav-find-elementtext-regex",
       "page": "/reference/docs-as-tests/navigation-interaction#elementtext-submit-pri"
+    },
+    {
+      "example": "nav-find-elementtext-semanticmatch",
+      "page": "/reference/docs-as-tests/navigation-interaction#elementtext-as-semanticmatch"
     },
     {
       "example": "nav-find-elementtext-string",
@@ -39711,6 +39813,10 @@
       "page": "/reference/docs-as-tests/navigation-interaction#elementtext-submit-pri"
     },
     {
+      "example": "nav-find-elementtext-semanticmatch",
+      "page": "/reference/docs-as-tests/navigation-interaction#elementtext-as-semanticmatch"
+    },
+    {
       "example": "nav-find-elementtext-string",
       "page": "/reference/docs-as-tests/navigation-interaction#elementtext-submit-order"
     },
@@ -42091,6 +42197,10 @@
       "page": "/reference/docs-as-tests/navigation-interaction#elementtext-submit-pri"
     },
     {
+      "example": "nav-find-elementtext-semanticmatch",
+      "page": "/reference/docs-as-tests/navigation-interaction#elementtext-as-semanticmatch"
+    },
+    {
       "example": "nav-find-elementtext-string",
       "page": "/reference/docs-as-tests/navigation-interaction#elementtext-submit-order"
     },
@@ -43963,6 +44073,10 @@
     {
       "example": "nav-find-elementtext-regex",
       "page": "/reference/docs-as-tests/navigation-interaction#elementtext-submit-pri"
+    },
+    {
+      "example": "nav-find-elementtext-semanticmatch",
+      "page": "/reference/docs-as-tests/navigation-interaction#elementtext-as-semanticmatch"
     },
     {
       "example": "nav-find-elementtext-string",

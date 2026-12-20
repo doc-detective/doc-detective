@@ -1,0 +1,5 @@
+= Find a reply by what it means
+
+. Go to http://localhost:8092/chat-replies.html[the chat page].
+. Find the reply that says hello.
+. Click the reply that says hello.

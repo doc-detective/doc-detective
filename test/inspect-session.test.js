@@ -205,6 +205,15 @@ describe("inspect session", function () {
     });
   });
 
+  it("refuses an elementText semanticMatch, which needs a decision model (ADR 01314)", async function () {
+    await session.open("http://a/");
+    assert.equal(
+      await fail({ op: "query", selector: ".reply", elementText: { semanticMatch: "Says hi." } }),
+      "Couldn't run `query`: `elementText` takes text or a `/pattern/` here, not `semanticMatch`."
+    );
+    assert.equal(engine.calls.find.length, 0);
+  });
+
   it("checks every pattern in an array elementText or elementAria", async function () {
     await session.open("http://a/");
     assert.equal(await fail({ op: "query", elementText: ["Save", "/(/"] }), "Couldn't read `/(/` as a regular expression.");
@@ -315,6 +324,16 @@ describe("inspect session", function () {
     });
     assert.equal(engine.calls.run.length, 3);
     assert.deepEqual((await ok({ op: "steps" })).tests[0].steps, [{ goTo: "http://a/" }, { click: { elementText: "Save" } }]);
+  });
+
+  it("refuses a type step that finds its field by elementText.semanticMatch (ADR 01314)", async function () {
+    await session.open("http://a/");
+    assert.equal(
+      await fail({ op: "do", step: { type: { keys: "x", selector: "input", elementText: { semanticMatch: "Asks for a name." } } } }),
+      "Couldn't run the step: the inspector can't check a field it would find by `elementText.semanticMatch` for a password."
+    );
+    assert.equal(engine.calls.find.length, 0);
+    assert.equal(engine.calls.run.length, 0);
   });
 
   it("types a password with its keys but keeps record's variable in the test (ADR 01272)", async function () {

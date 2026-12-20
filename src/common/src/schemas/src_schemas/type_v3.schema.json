@@ -74,8 +74,15 @@
                 "description": "Selector for the element to type into. If not specified, the typing occurs in the active element."
               },
               "elementText": {
-                "type": "string",
-                "description": "Display text of the element to type into. If combined with other element finding fields, the element must match all specified criteria."
+                "description": "Display text of the element to type into. If combined with other element finding fields, the element must match all specified criteria. An object with `semanticMatch` instead finds the element whose text means what the statement says, among the elements the other finding fields narrow to.",
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "$ref": "find_v3.schema.json#/definitions/semanticMatchText"
+                  }
+                ]
               },
               "elementId": {
                 "type": "string",

@@ -65,8 +65,27 @@
           ],
           "properties": {
             "elementText": {
-              "type": "string",
-              "description": "Display text or regex pattern (enclosed in forward slashes) of the element. If combined with `selector`, the element must match both the text and the selector."
+              "description": "Display text or regex pattern (enclosed in forward slashes) of the element. If combined with `selector`, the element must match both the text and the selector. An object with `semanticMatch` instead finds the element whose text means what the statement says, among the elements the other finding fields narrow to.",
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "title": "Semantic match (elementText)",
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "semanticMatch"
+                  ],
+                  "properties": {
+                    "semanticMatch": {
+                      "type": "string",
+                      "minLength": 1,
+                      "description": "A statement the element's text must entail. A decision model judges each element the other finding fields narrow to, and the first whose text entails it matches. Configure the model with `integrations.inference`."
+                    }
+                  }
+                }
+              ]
             },
             "selector": {
               "type": "string",
@@ -295,8 +314,27 @@
           ],
           "properties": {
             "elementText": {
-              "type": "string",
-              "description": "Display text or regex pattern (enclosed in forward slashes) of the element. If combined with `selector`, the element must match both the text and the selector."
+              "description": "Display text or regex pattern (enclosed in forward slashes) of the element. If combined with `selector`, the element must match both the text and the selector. An object with `semanticMatch` instead finds the element whose text means what the statement says, among the elements the other finding fields narrow to.",
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "title": "Semantic match (elementText)",
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "semanticMatch"
+                  ],
+                  "properties": {
+                    "semanticMatch": {
+                      "type": "string",
+                      "minLength": 1,
+                      "description": "A statement the element's text must entail. A decision model judges each element the other finding fields narrow to, and the first whose text entails it matches. Configure the model with `integrations.inference`."
+                    }
+                  }
+                }
+              ]
             },
             "selector": {
               "type": "string",
@@ -685,8 +723,27 @@
             ],
             "properties": {
               "elementText": {
-                "type": "string",
-                "description": "Display text or regex pattern (enclosed in forward slashes) of the element. If combined with `selector`, the element must match both the text and the selector."
+                "description": "Display text or regex pattern (enclosed in forward slashes) of the element. If combined with `selector`, the element must match both the text and the selector. An object with `semanticMatch` instead finds the element whose text means what the statement says, among the elements the other finding fields narrow to.",
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "title": "Semantic match (elementText)",
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "semanticMatch"
+                    ],
+                    "properties": {
+                      "semanticMatch": {
+                        "type": "string",
+                        "minLength": 1,
+                        "description": "A statement the element's text must entail. A decision model judges each element the other finding fields narrow to, and the first whose text entails it matches. Configure the model with `integrations.inference`."
+                      }
+                    }
+                  }
+                ]
               },
               "selector": {
                 "type": "string",
@@ -912,8 +969,27 @@
         ],
         "properties": {
           "elementText": {
-            "type": "string",
-            "description": "Display text or regex pattern (enclosed in forward slashes) of the element. If combined with `selector`, the element must match both the text and the selector."
+            "description": "Display text or regex pattern (enclosed in forward slashes) of the element. If combined with `selector`, the element must match both the text and the selector. An object with `semanticMatch` instead finds the element whose text means what the statement says, among the elements the other finding fields narrow to.",
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "title": "Semantic match (elementText)",
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "semanticMatch"
+                ],
+                "properties": {
+                  "semanticMatch": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "A statement the element's text must entail. A decision model judges each element the other finding fields narrow to, and the first whose text entails it matches. Configure the model with `integrations.inference`."
+                  }
+                }
+              }
+            ]
           },
           "selector": {
             "type": "string",

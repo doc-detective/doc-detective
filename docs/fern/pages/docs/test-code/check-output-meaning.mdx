@@ -105,6 +105,39 @@ Couldn't match `semanticMatch` for `answer`: it says the opposite (contradiction
 
 `$$outputs.semanticMatches` is `true` only when every statement passes, and `outputs.semanticMatch` holds the verdict for each field. A mock response from [`openApi.mockResponse`](/docs/actions/httprequest) is judged like a real one.
 
+## Check a chat reply
+
+A chat UI shows its generated answer in a bubble, so the wording changes on every run. Locate the bubble by what it means: give `elementText` a `semanticMatch`, and narrow the candidates with `selector` or another finding field:
+
+```json
+{
+  "find": {
+    "selector": ".chat-message.assistant:last-child",
+    "elementText": { "semanticMatch": "Explains that a vector database stores embeddings and finds similar items." },
+    "timeout": 30000
+  }
+}
+```
+
+The object form works wherever `elementText` does in a browser: `find`, `click`, `type`, both ends of `dragAndDrop`, `goTo`'s `waitUntil.find`, screenshot crops, `upload`, and annotations. App surfaces match text natively, so they fail the step: ``Couldn't find an element: `elementText.semanticMatch` works in browsers only.``
+
+- The other finding fields pick the candidates. Without one, the step fails.
+- The model judges each candidate's text once. Later polls ask only about text it hasn't seen. A reply that's still streaming costs a call for each new version of its text.
+- A candidate with no text isn't asked about, and more than 50 candidates fails the step. Narrow `selector` so it matches the replies, not every message.
+- The first candidate whose text entails the statement matches. `outputs.semanticMatch` holds its verdict.
+
+When no candidate matches before `timeout`, the description names the closest one:
+
+```text
+Couldn't find an element whose text entails `semanticMatch` after 30000 ms. Checked 3 texts. Closest: neutral 0.91.
+```
+
+Before a test with such a step starts, Doc Detective checks that a decision model can run. When it can't, it skips the whole test instead of letting a later step fail without its element:
+
+```text
+Skipped: test `chat` locates an element by `elementText.semanticMatch`, and Doc Detective couldn't run the decision model, because the decision server at `http://gpu-box:8080/` didn't answer.
+```
+
 ## Use a decision server
 
 On CI runners without the disk space or the time for the default model, call a decision server instead. Any server that answers System One decision requests (`POST /v1/systemone`) works. Ollama serves one with `ollama pull nemotron-3.5-decision:8b-gguf-nvfp4`, and llama-server does from its December 11, 2026 build on. Add an `integrations.inference` entry to your config:

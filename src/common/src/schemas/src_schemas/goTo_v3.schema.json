@@ -236,8 +236,15 @@
                         "description": "CSS selector for the element to wait for."
                       },
                       "elementText": {
-                        "type": "string",
-                        "description": "Display text of the element to wait for. Matched against the element's full visible text with whitespace normalized (leading/trailing trimmed, internal runs collapsed), so framework-fragmented text still matches. Wrap the value in slashes (`/pattern/`) to match a substring by regular expression instead of the whole normalized text."
+                        "description": "Display text of the element to wait for. Matched against the element's full visible text with whitespace normalized (leading/trailing trimmed, internal runs collapsed), so framework-fragmented text still matches. Wrap the value in slashes (`/pattern/`) to match a substring by regular expression instead of the whole normalized text. An object with `semanticMatch` instead finds the element whose text means what the statement says, among the elements the other finding fields narrow to.",
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "$ref": "find_v3.schema.json#/definitions/semanticMatchText"
+                          }
+                        ]
                       },
                       "elementId": {
                         "type": "string",

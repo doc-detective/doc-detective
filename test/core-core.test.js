@@ -4298,4 +4298,46 @@ describe("runShell stdio semanticMatch (ADR 01312)", function () {
     assert.equal(semanticCheck(step).result, "WARNING");
     assert.equal(step.outputs.semanticMatch.stream, "body");
   });
+
+  // elementText.semanticMatch (ADR 01314): with no model, the preflight skips
+  // the whole test before it starts, so no step fails for the wrong reason.
+  it("elementText: a test whose model can't run is SKIPPED in every context, before any step", async () => {
+    const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "semantic-element-"));
+    const input = path.join(tempDir, "semantic.spec.json");
+    const steps = [{ runShell: "echo before" }, { find: { selector: ".reply", elementText: { semanticMatch: "Says hello." } } }];
+    fs.writeFileSync(input, JSON.stringify({ tests: [{ testId: "chat-reply", steps }] }, null, 2));
+    try {
+      const result = await runTests({ ...server("http://localhost:9"), cacheDir, input, logLevel: "error", ...NO_AUTO_CAPTURE });
+      const contexts = result.specs[0].tests[0].contexts;
+      assert.ok(contexts.length > 0);
+      for (const context of contexts) {
+        assert.equal(context.result, "SKIPPED");
+        assert.equal(
+          context.resultDescription,
+          "Skipped: test `chat-reply` locates an element by `elementText.semanticMatch`, and Doc Detective couldn't run the decision model, because the decision server at `http://localhost:9/` didn't answer."
+        );
+        assert.deepEqual(context.steps, []);
+      }
+    } finally {
+      fs.rmSync(tempDir, { recursive: true, force: true });
+    }
+  });
+
+  it("elementText: an elementText key inside an httpRequest body isn't a locator, so the preflight doesn't skip", async () => {
+    const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "semantic-element-"));
+    const input = path.join(tempDir, "semantic.spec.json");
+    const data = { elementText: { semanticMatch: "Says hello." } };
+    const steps = [
+      { httpRequest: { url: "http://localhost:8092/api/echo", method: "post", request: { body: data }, response: { body: data } } },
+    ];
+    fs.writeFileSync(input, JSON.stringify({ tests: [{ testId: "api-body", steps }] }, null, 2));
+    try {
+      const result = await runTests({ ...server("http://localhost:9"), cacheDir, input, logLevel: "error", ...NO_AUTO_CAPTURE });
+      const [context] = result.specs[0].tests[0].contexts;
+      assert.notEqual(context.result, "SKIPPED", context.resultDescription);
+      assert.equal(context.steps.length, 1);
+    } finally {
+      fs.rmSync(tempDir, { recursive: true, force: true });
+    }
+  });
 });

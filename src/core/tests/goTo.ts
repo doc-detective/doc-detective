@@ -474,7 +474,8 @@ async function goTo({ config, step, driver }: { config: any; step: any; driver: 
 function describeFind(find: any): string {
   return [
     find.selector && `selector: "${find.selector}"`,
-    find.elementText && `text: "${find.elementText}"`,
+    typeof find.elementText === "string" && find.elementText && `text: "${find.elementText}"`,
+    typeof find.elementText === "object" && find.elementText && `text meaning: "${find.elementText.semanticMatch}"`,
     find.elementId && `id: "${find.elementId}"`,
     find.elementTestId && `test ID: "${find.elementTestId}"`,
     find.elementAria && `accessible name: "${find.elementAria}"`,

@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Chat replies</title>
+  </head>
+  <!-- Chat-style replies for elementText.semanticMatch (ADR 01314). The test
+       server's /v1/systemone entails a statement its reply contains; clicking a
+       reply names it in #clicked. -->
+  <body>
+    <div class="chat">
+      <div class="reply" data-id="reply-1">Thinking about it.</div>
+      <div class="reply" data-id="reply-2">It says hello to you.</div>
+      <div class="reply" data-id="reply-3"></div>
+    </div>
+    <p id="clicked">none</p>
+    <script>
+      for (const reply of document.querySelectorAll(".reply")) {
+        reply.addEventListener("click", () => (document.getElementById("clicked").textContent = reply.dataset.id));
+      }
+    </script>
+  </body>
+</html>

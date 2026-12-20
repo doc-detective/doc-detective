@@ -17,7 +17,7 @@ Crop the screenshot to a specific element.
 
 Field | Type | Description | Default
 :-- | :-- | :-- | :--
-elementText | string | Optional. Display text of the element to screenshot. | —
+elementText | one of:<br/>- string<br/>- object([Semantic match (elementText)](/reference/schemas/semantic-match-elementtext)) | Optional. Display text of the element to screenshot. An object with `semanticMatch` instead finds the element whose text means what the statement says, among the elements the other finding fields narrow to. | —
 selector | string | Optional. Selector of the element to screenshot. | —
 elementId | string | Optional. ID attribute of the element to find. Supports exact match or regex pattern using /pattern/ syntax. | —
 elementTestId | string | Optional. data-testid attribute of the element to find. Supports exact match or regex pattern using /pattern/ syntax. | —

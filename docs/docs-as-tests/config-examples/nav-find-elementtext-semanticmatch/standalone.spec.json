@@ -1,0 +1,29 @@
+{
+  "$schema": "https://raw.githubusercontent.com/doc-detective/doc-detective/main/src/common/dist/schemas/spec_v3.schema.json",
+  "tests": [
+    {
+      "testId": "nav-find-elementtext-semanticmatch",
+      "steps": [
+        {
+          "goTo": "http://localhost:8092/chat-replies.html"
+        },
+        {
+          "find": {
+            "selector": ".reply",
+            "elementText": {
+              "semanticMatch": "Says hello."
+            }
+          }
+        },
+        {
+          "click": {
+            "selector": ".reply",
+            "elementText": {
+              "semanticMatch": "Says hello."
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -20,9 +20,9 @@ export type FindElementDetailed = {
    */
   surface?: SurfaceByBrowserEngine | BrowserSurface | AppSurface;
   /**
-   * Display text of the element to find. Matched against the element's full visible text with whitespace normalized (leading/trailing trimmed, internal runs collapsed to single spaces), so text a framework splits across several nodes still matches and a driver's surrounding whitespace doesn't cause a miss. Wrap the value in slashes (`/pattern/`) to match a substring by regular expression instead of the whole normalized text. If combined with other element finding fields, the element must match all specified criteria.
+   * Display text of the element to find. Matched against the element's full visible text with whitespace normalized (leading/trailing trimmed, internal runs collapsed to single spaces), so text a framework splits across several nodes still matches and a driver's surrounding whitespace doesn't cause a miss. Wrap the value in slashes (`/pattern/`) to match a substring by regular expression instead of the whole normalized text. If combined with other element finding fields, the element must match all specified criteria. An object with `semanticMatch` instead finds the element whose text means what the statement says, among the elements the other finding fields narrow to.
    */
-  elementText?: string;
+  elementText?: string | SemanticMatchElementText;
   /**
    * Selector of the element to find. If combined with other element finding fields, the element must match all specified criteria.
    */
@@ -173,9 +173,9 @@ export type TypeKeysDetailed = {
    */
   selector?: string;
   /**
-   * Display text of the element to type into. If combined with other element finding fields, the element must match all specified criteria.
+   * Display text of the element to type into. If combined with other element finding fields, the element must match all specified criteria. An object with `semanticMatch` instead finds the element whose text means what the statement says, among the elements the other finding fields narrow to.
    */
-  elementText?: string;
+  elementText?: string | SemanticMatchElementText3;
   /**
    * ID attribute of the element to find. Supports exact match or regex pattern using /pattern/ syntax.
    */
@@ -265,9 +265,9 @@ export type ElementCriteria = {
    */
   selector?: string;
   /**
-   * Text content the element must contain. Supports exact match or regex pattern using /pattern/ syntax.
+   * Text content the element must contain. Supports exact match or regex pattern using /pattern/ syntax. An object with `semanticMatch` instead finds the element whose text means what the statement says, among the elements the other finding fields narrow to.
    */
-  elementText?: string;
+  elementText?: string | SemanticMatchElementText1;
   /**
    * ID attribute of the element to find. Supports exact match or regex pattern using /pattern/ syntax.
    */
@@ -331,9 +331,9 @@ export type ElementCriteria1 = {
    */
   selector?: string;
   /**
-   * Text content the element must contain. Supports exact match or regex pattern using /pattern/ syntax.
+   * Text content the element must contain. Supports exact match or regex pattern using /pattern/ syntax. An object with `semanticMatch` instead finds the element whose text means what the statement says, among the elements the other finding fields narrow to.
    */
-  elementText?: string;
+  elementText?: string | SemanticMatchElementText2;
   /**
    * ID attribute of the element to find. Supports exact match or regex pattern using /pattern/ syntax.
    */
@@ -493,6 +493,12 @@ export interface ByCriteria2 {
    */
   title?: string;
 }
+export interface SemanticMatchElementText {
+  /**
+   * A statement the element's text must entail. A decision model judges each element the other finding fields narrow to, and the first whose text entails it matches. Configure the model with `integrations.inference`.
+   */
+  semanticMatch: string;
+}
 export interface FindElementAndClick {
   /**
    * Kind of click to perform.
@@ -599,12 +605,30 @@ export interface BrowserReadiness {
   domIdleTime?: number;
   find?: ElementCriteria;
 }
+export interface SemanticMatchElementText1 {
+  /**
+   * A statement the element's text must entail. A decision model judges each element the other finding fields narrow to, and the first whose text entails it matches. Configure the model with `integrations.inference`.
+   */
+  semanticMatch: string;
+}
 export interface AppReadiness {
   /**
    * Wait at least this many milliseconds.
    */
   delayMs?: number;
   find?: ElementCriteria1;
+}
+export interface SemanticMatchElementText2 {
+  /**
+   * A statement the element's text must entail. A decision model judges each element the other finding fields narrow to, and the first whose text entails it matches. Configure the model with `integrations.inference`.
+   */
+  semanticMatch: string;
+}
+export interface SemanticMatchElementText3 {
+  /**
+   * A statement the element's text must entail. A decision model judges each element the other finding fields narrow to, and the first whose text entails it matches. Configure the model with `integrations.inference`.
+   */
+  semanticMatch: string;
 }
 export interface WaitUntilRequiresASurface {
   [k: string]: unknown;

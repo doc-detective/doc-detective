@@ -19,9 +19,9 @@ export type ElementCriteria = {
    */
   selector?: string;
   /**
-   * Text content the element must contain. Supports exact match or regex pattern using /pattern/ syntax.
+   * Text content the element must contain. Supports exact match or regex pattern using /pattern/ syntax. An object with `semanticMatch` instead finds the element whose text means what the statement says, among the elements the other finding fields narrow to.
    */
-  elementText?: string;
+  elementText?: string | SemanticMatchElementText;
   /**
    * ID attribute of the element to find. Supports exact match or regex pattern using /pattern/ syntax.
    */
@@ -85,9 +85,9 @@ export type ElementCriteria1 = {
    */
   selector?: string;
   /**
-   * Text content the element must contain. Supports exact match or regex pattern using /pattern/ syntax.
+   * Text content the element must contain. Supports exact match or regex pattern using /pattern/ syntax. An object with `semanticMatch` instead finds the element whose text means what the statement says, among the elements the other finding fields narrow to.
    */
-  elementText?: string;
+  elementText?: string | SemanticMatchElementText1;
   /**
    * ID attribute of the element to find. Supports exact match or regex pattern using /pattern/ syntax.
    */
@@ -152,6 +152,12 @@ export interface BrowserReadiness {
   domIdleTime?: number;
   find?: ElementCriteria;
 }
+export interface SemanticMatchElementText {
+  /**
+   * A statement the element's text must entail. A decision model judges each element the other finding fields narrow to, and the first whose text entails it matches. Configure the model with `integrations.inference`.
+   */
+  semanticMatch: string;
+}
 export interface ProcessReadiness {
   /**
    * Wait until combined stdout+stderr matches. Substring, or /regex/.
@@ -168,4 +174,10 @@ export interface AppReadiness {
    */
   delayMs?: number;
   find?: ElementCriteria1;
+}
+export interface SemanticMatchElementText1 {
+  /**
+   * A statement the element's text must entail. A decision model judges each element the other finding fields narrow to, and the first whose text entails it matches. Configure the model with `integrations.inference`.
+   */
+  semanticMatch: string;
 }

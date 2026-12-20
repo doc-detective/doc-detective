@@ -385,6 +385,7 @@ async function resolveAnnotationRects({
         driver,
         all: true,
         cacheDir: config?.cacheDir,
+        config,
       });
       if (found.error || !found.elements?.length) {
         errors.push(

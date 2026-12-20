@@ -74,9 +74,9 @@ export type CropByElementDetailed = {
   [k: string]: unknown;
 } & {
   /**
-   * Display text of the element to screenshot.
+   * Display text of the element to screenshot. An object with `semanticMatch` instead finds the element whose text means what the statement says, among the elements the other finding fields narrow to.
    */
-  elementText?: string;
+  elementText?: string | SemanticMatchElementText;
   /**
    * Selector of the element to screenshot.
    */
@@ -606,6 +606,12 @@ export interface ByCriteria2 {
    */
   title?: string;
 }
+export interface SemanticMatchElementText {
+  /**
+   * A statement the element's text must entail. A decision model judges each element the other finding fields narrow to, and the first whose text entails it matches. Configure the model with `integrations.inference`.
+   */
+  semanticMatch: string;
+}
 /**
  * Padding in pixels to add to the bounds of the element.
  */
@@ -673,9 +679,9 @@ export interface ElementFindingFields {
    */
   selector?: string;
   /**
-   * Display text of the element to annotate. Supports exact match or regex pattern using /pattern/ syntax.
+   * Display text of the element to annotate. Supports exact match or regex pattern using /pattern/ syntax. An object with `semanticMatch` instead finds the element whose text means what the statement says, among the elements the other finding fields narrow to.
    */
-  elementText?: string;
+  elementText?: string | SemanticMatchElementText1;
   /**
    * ID attribute of the element to annotate. Supports exact match or regex pattern using /pattern/ syntax.
    */
@@ -704,6 +710,12 @@ export interface ElementFindingFields {
    */
   timeout?: number;
 }
+export interface SemanticMatchElementText1 {
+  /**
+   * A statement the element's text must entail. A decision model judges each element the other finding fields narrow to, and the first whose text entails it matches. Configure the model with `integrations.inference`.
+   */
+  semanticMatch: string;
+}
 /**
  * A fixed spot in the capture, for annotations that aren't anchored to an element.
  */
@@ -729,9 +741,9 @@ export interface ElementFindingFields1 {
    */
   selector?: string;
   /**
-   * Display text of the element to annotate. Supports exact match or regex pattern using /pattern/ syntax.
+   * Display text of the element to annotate. Supports exact match or regex pattern using /pattern/ syntax. An object with `semanticMatch` instead finds the element whose text means what the statement says, among the elements the other finding fields narrow to.
    */
-  elementText?: string;
+  elementText?: string | SemanticMatchElementText2;
   /**
    * ID attribute of the element to annotate. Supports exact match or regex pattern using /pattern/ syntax.
    */
@@ -760,6 +772,12 @@ export interface ElementFindingFields1 {
    */
   timeout?: number;
 }
+export interface SemanticMatchElementText2 {
+  /**
+   * A statement the element's text must entail. A decision model judges each element the other finding fields narrow to, and the first whose text entails it matches. Configure the model with `integrations.inference`.
+   */
+  semanticMatch: string;
+}
 /**
  * A fixed spot in the capture, for annotations that aren't anchored to an element.
  */
@@ -785,9 +803,9 @@ export interface ElementFindingFields2 {
    */
   selector?: string;
   /**
-   * Display text of the element to annotate. Supports exact match or regex pattern using /pattern/ syntax.
+   * Display text of the element to annotate. Supports exact match or regex pattern using /pattern/ syntax. An object with `semanticMatch` instead finds the element whose text means what the statement says, among the elements the other finding fields narrow to.
    */
-  elementText?: string;
+  elementText?: string | SemanticMatchElementText3;
   /**
    * ID attribute of the element to annotate. Supports exact match or regex pattern using /pattern/ syntax.
    */
@@ -816,6 +834,12 @@ export interface ElementFindingFields2 {
    */
   timeout?: number;
 }
+export interface SemanticMatchElementText3 {
+  /**
+   * A statement the element's text must entail. A decision model judges each element the other finding fields narrow to, and the first whose text entails it matches. Configure the model with `integrations.inference`.
+   */
+  semanticMatch: string;
+}
 /**
  * A fixed spot in the capture, for annotations that aren't anchored to an element.
  */
@@ -841,9 +865,9 @@ export interface ElementFindingFields3 {
    */
   selector?: string;
   /**
-   * Display text of the element to annotate. Supports exact match or regex pattern using /pattern/ syntax.
+   * Display text of the element to annotate. Supports exact match or regex pattern using /pattern/ syntax. An object with `semanticMatch` instead finds the element whose text means what the statement says, among the elements the other finding fields narrow to.
    */
-  elementText?: string;
+  elementText?: string | SemanticMatchElementText4;
   /**
    * ID attribute of the element to annotate. Supports exact match or regex pattern using /pattern/ syntax.
    */
@@ -872,6 +896,12 @@ export interface ElementFindingFields3 {
    */
   timeout?: number;
 }
+export interface SemanticMatchElementText4 {
+  /**
+   * A statement the element's text must entail. A decision model judges each element the other finding fields narrow to, and the first whose text entails it matches. Configure the model with `integrations.inference`.
+   */
+  semanticMatch: string;
+}
 /**
  * A fixed spot in the capture, for annotations that aren't anchored to an element.
  */
@@ -897,9 +927,9 @@ export interface ElementFindingFields4 {
    */
   selector?: string;
   /**
-   * Display text of the element to annotate. Supports exact match or regex pattern using /pattern/ syntax.
+   * Display text of the element to annotate. Supports exact match or regex pattern using /pattern/ syntax. An object with `semanticMatch` instead finds the element whose text means what the statement says, among the elements the other finding fields narrow to.
    */
-  elementText?: string;
+  elementText?: string | SemanticMatchElementText5;
   /**
    * ID attribute of the element to annotate. Supports exact match or regex pattern using /pattern/ syntax.
    */
@@ -928,6 +958,12 @@ export interface ElementFindingFields4 {
    */
   timeout?: number;
 }
+export interface SemanticMatchElementText5 {
+  /**
+   * A statement the element's text must entail. A decision model judges each element the other finding fields narrow to, and the first whose text entails it matches. Configure the model with `integrations.inference`.
+   */
+  semanticMatch: string;
+}
 /**
  * A fixed spot in the capture, for annotations that aren't anchored to an element.
  */
@@ -953,9 +989,9 @@ export interface ElementFindingFields5 {
    */
   selector?: string;
   /**
-   * Display text of the element to annotate. Supports exact match or regex pattern using /pattern/ syntax.
+   * Display text of the element to annotate. Supports exact match or regex pattern using /pattern/ syntax. An object with `semanticMatch` instead finds the element whose text means what the statement says, among the elements the other finding fields narrow to.
    */
-  elementText?: string;
+  elementText?: string | SemanticMatchElementText6;
   /**
    * ID attribute of the element to annotate. Supports exact match or regex pattern using /pattern/ syntax.
    */
@@ -983,6 +1019,12 @@ export interface ElementFindingFields5 {
    * Max duration in milliseconds to wait for the element to exist. `0` checks once.
    */
   timeout?: number;
+}
+export interface SemanticMatchElementText6 {
+  /**
+   * A statement the element's text must entail. A decision model judges each element the other finding fields narrow to, and the first whose text entails it matches. Configure the model with `integrations.inference`.
+   */
+  semanticMatch: string;
 }
 /**
  * A fixed spot in the capture, for annotations that aren't anchored to an element.
@@ -1102,9 +1144,9 @@ export interface ElementFindingFields6 {
    */
   selector?: string;
   /**
-   * Display text of the element to annotate. Supports exact match or regex pattern using /pattern/ syntax.
+   * Display text of the element to annotate. Supports exact match or regex pattern using /pattern/ syntax. An object with `semanticMatch` instead finds the element whose text means what the statement says, among the elements the other finding fields narrow to.
    */
-  elementText?: string;
+  elementText?: string | SemanticMatchElementText7;
   /**
    * ID attribute of the element to annotate. Supports exact match or regex pattern using /pattern/ syntax.
    */
@@ -1132,6 +1174,12 @@ export interface ElementFindingFields6 {
    * Max duration in milliseconds to wait for the element to exist. `0` checks once.
    */
   timeout?: number;
+}
+export interface SemanticMatchElementText7 {
+  /**
+   * A statement the element's text must entail. A decision model judges each element the other finding fields narrow to, and the first whose text entails it matches. Configure the model with `integrations.inference`.
+   */
+  semanticMatch: string;
 }
 /**
  * Information about the source integration for this screenshot, enabling upload of changed files back to the source CMS. Set automatically during test resolution for files from integrations.

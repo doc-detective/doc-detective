@@ -217,7 +217,8 @@ export function describeStep(step: any): string {
   const target = (t: any): string => {
     if (typeof t === "string") return `“${t}”`;
     if (!t || typeof t !== "object") return "the element";
-    if (t.elementText) return `“${t.elementText}”`;
+    // A statement (`semanticMatch`, ADR 01314) isn't the element's text, so it's no label.
+    if (typeof t.elementText === "string" && t.elementText) return `“${t.elementText}”`;
     if (t.elementTestId) return `test ID \`${t.elementTestId}\``;
     if (t.elementId) return `ID \`${t.elementId}\``;
     if (t.elementAria) return `label “${t.elementAria}”`;

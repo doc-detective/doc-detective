@@ -341,6 +341,9 @@ export function createInspectSession({
         .catch(() => refuse("Couldn't check the field for a password in the step's tab, so the step wasn't run."));
     const criteria: any = {};
     for (const key of FIND_KEYS) if (typed?.[key] !== undefined) criteria[key] = typed[key];
+    // The inspector has no decision model, so it can't find the field to check (ADR 01314).
+    if ([criteria.elementText].flat().some((value) => value && typeof value === "object"))
+      refuse("Couldn't run the step: the inspector can't check a field it would find by `elementText.semanticMatch` for a password.");
     const browser = surface.kind === "browser";
     const frame = typed?.frame;
     const field = await (Object.keys(criteria).length
@@ -460,6 +463,9 @@ export function createInspectSession({
       // With no field, every node would "match"; `tree` already lists them.
       if (!Object.keys(criteria).length)
         refuse(`Couldn't run \`query\`: give at least one of ${QUERY_KEYS.slice(0, -1).map((k) => `\`${k}\``).join(", ")}, or \`${QUERY_KEYS.at(-1)}\`.`);
+      // The inspector matches text as the page shows it, with no decision model (ADR 01314).
+      if ([criteria.elementText].flat().some((value) => value && typeof value === "object"))
+        refuse("Couldn't run `query`: `elementText` takes text or a `/pattern/` here, not `semanticMatch`.");
       checkPattern(criteria.elementText);
       checkPattern(criteria.elementAria);
       // Inside a `frame` only, when one is given (ADR 01289).

@@ -3995,6 +3995,45 @@ function specIsRouted(spec: any): boolean {
   );
 }
 
+// The actions whose values locate elements (ADR 01314). Others, such as
+// `httpRequest` bodies or `runShell` fields, hold data an `elementText` key
+// in which locates nothing.
+const LOCATING_ACTIONS = ["find", "click", "type", "dragAndDrop", "goTo", "screenshot", "upload", "annotate"];
+
+// Whether any step locates an element by `elementText.semanticMatch`: in a
+// locating action's value, at any depth, so crops, annotations,
+// `waitUntil.find`, and drag ends count.
+function usesSemanticElementText(steps: any): boolean {
+  const within = (value: any): boolean => {
+    if (!value || typeof value !== "object") return false;
+    if (Array.isArray(value)) return value.some(within);
+    const text = value.elementText;
+    if (text && typeof text === "object" && typeof text.semanticMatch === "string") return true;
+    return Object.values(value).some(within);
+  };
+  return (Array.isArray(steps) ? steps : []).some((step: any) => LOCATING_ACTIONS.some((action) => within(step?.[action])));
+}
+
+// Why no decision model can run for this run, or null when one can, through
+// the host (ADR 01314). It asks one small question, so a model loads and a
+// server answers before any test starts. Once per run's config. A config
+// mistake comes back `failed`, which isn't a skip: the step names it.
+const decisionModelProbes = new WeakMap<object, Promise<string | null>>();
+function decisionModelSkipCause(config: any): Promise<string | null> {
+  const key = config && typeof config === "object" ? config : decisionModelProbes;
+  let probe = decisionModelProbes.get(key);
+  if (!probe) {
+    const host = getHost();
+    probe = host.semanticMatch
+      ? host
+          .semanticMatch({ statement: "The text says ok.", streams: [{ name: "probe", text: "ok" }], config })
+          .then((r) => ("skipped" in r ? r.skipped : null), () => null)
+      : Promise.resolve("this host can't run one");
+    decisionModelProbes.set(key, probe);
+  }
+  return probe;
+}
+
 /**
  * Per-test preflight shared by both paths: evaluates the test-level guard `if`
  * (only when not already spec-guard-skipped), scans for a recording-name
@@ -4066,6 +4105,23 @@ async function prepareTestPreflight({
       "warning",
       `Skipped: test \`${test.testId}\` reuses recording name \`${recordingNameConflict}\` while a recording with that name is still active. Names must be unique among recordings that overlap in time.`
     );
+  }
+  // Preflight (ADR 01314): a test that locates an element by
+  // `elementText.semanticMatch` needs a decision model. When none can run, the
+  // whole test is skipped before it starts, so no step fails for the wrong
+  // reason. A config mistake isn't a skip: the step fails, naming it.
+  delete test.__semanticSkip;
+  if (
+    !specGuardSkip &&
+    !testGuardSkip &&
+    !recordingNameConflict &&
+    test.contexts.some((c: any) => usesSemanticElementText(c?.steps))
+  ) {
+    const cause = await decisionModelSkipCause(config);
+    if (cause) {
+      test.__semanticSkip = `Skipped: test \`${test.testId}\` locates an element by \`elementText.semanticMatch\`, and Doc Detective couldn't run the decision model, because ${cause}.`;
+      log(config, "warning", test.__semanticSkip);
+    }
   }
   // Track contextIds within this test so the deterministic fallback can suffix
   // collisions, mirroring resolveTests' deriveContextId.
@@ -4200,6 +4256,21 @@ function prepareContextSlot({
         ...(context.matrix && { matrix: context.matrix }),
         result: "SKIPPED",
         resultDescription: `Skipped: recording name \`${recordingNameConflict}\` is reused while a recording with that name is still active. Names must be unique among recordings that overlap in time.`,
+        steps: [],
+      },
+    };
+  }
+  // No decision model for `elementText.semanticMatch` (ADR 01314).
+  if (test.__semanticSkip) {
+    return {
+      kind: "skipped",
+      contextReport: {
+        contextId: context.contextId,
+        platform: context.platform,
+        browser: context.browser,
+        ...(context.matrix && { matrix: context.matrix }),
+        result: "SKIPPED",
+        resultDescription: test.__semanticSkip,
         steps: [],
       },
     };

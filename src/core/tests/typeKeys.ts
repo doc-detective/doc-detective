@@ -666,6 +666,7 @@ async function typeKeys({
       waitUntil: step.type.waitUntil,
       timeout: step.type.timeout,
       cacheDir: config?.cacheDir,
+      config,
     });
     if (!readiness.ok) {
       result.status = "FAIL";
@@ -721,6 +722,7 @@ async function typeInBrowser({
           timeout: entered.timeout,
           driver: scope,
           cacheDir: config?.cacheDir,
+          config,
         });
 
     // Compute the existence output and evaluate the implicit assertion through
@@ -846,11 +848,13 @@ async function waitForBrowserReadiness({
   waitUntil,
   timeout,
   cacheDir,
+  config,
 }: {
   driver: any;
   waitUntil: any;
   timeout: number;
   cacheDir?: string;
+  config?: any;
 }): Promise<{ ok: boolean; message: string }> {
   const failures: string[] = [];
   const checks: Promise<void>[] = [];
@@ -893,6 +897,7 @@ async function waitForBrowserReadiness({
           timeout,
           driver,
           cacheDir,
+          config,
         });
         if (!element) {
           const message = `element not found (${JSON.stringify(redactElementImage(waitUntil.find))})`;
