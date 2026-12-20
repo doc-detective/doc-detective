@@ -68,6 +68,13 @@ describe("debug/redact", function () {
       expect(out[2]).to.equal("https://host/spec.json?ref=main");
       expect(JSON.stringify(out)).to.not.include("s3cr3tvalue");
     });
+
+    it("redacts a secret-named fragment or path-qualified assignment", function () {
+      const out = redactArgv(["https://host/spec.json#access_token=opaque-value", "dir/API_KEY=opaque-value"]);
+      expect(out[0]).to.match(/^\*{3}redacted/);
+      expect(out[1]).to.match(/^\*{3}redacted/);
+      expect(JSON.stringify(out)).to.not.include("opaque-value");
+    });
   });
 
   describe("redactArg", function () {

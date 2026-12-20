@@ -111,9 +111,13 @@ export function redactArg(arg: string): string {
   if (isSecretValue(arg)) {
     return `***redacted (${arg.length} chars, value shape)***`;
   }
-  // A positional `name=value` token, or a URL whose query names a secret
-  // (`?token=…`): redact the whole token when any assigned name looks secret.
-  const names = [...arg.matchAll(/(?:^|[?&;])([^=&?;#/]+)=/g)].map((m) => m[1]);
+  // A positional `name=value` token, or a URL whose query or fragment names a
+  // secret (`?token=…`, `#access_token=…`): redact the whole token when any
+  // assigned name looks secret. The whole prefix before the first `=` is
+  // checked too, as before, so `dir/API_KEY=…` still matches.
+  const eqAt = arg.indexOf("=");
+  const names = [...arg.matchAll(/(?:^|[?&;#/])([^=&?;#/]+)=/g)].map((m) => m[1]);
+  if (eqAt > 0) names.push(arg.slice(0, eqAt));
   if (names.some(isSecretName)) {
     return `***redacted (${arg.length} chars)***`;
   }
