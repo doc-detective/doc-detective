@@ -328,6 +328,10 @@ bundle and emits the field/type/default tables.
 Existing 18 pages (guides, content templates, repo guides) keep their content. They move to a
 dedicated tab so they don't sit inside the user-facing Documentation tab.
 
+| Page | CUJ | ★ | Notes |
+|---|---|---|---|
+| Onboarding checklist | C1 | | `/contribute/contribute/onboarding`. An ordered first-contribution checklist for code and docs contributors. It runs from joining the project to review, with setup and PR rules taken from `CLAUDE.md`. Modeled on the AsyncAPI docs onboarding checklist (issue #67). Links into the other Contribute pages rather than repeating them. |
+
 ### Support: `support.mdx`, `legal/`, `../changelog/`
 
 Support · Resources · Legal / Privacy policy · Telemetry and data collection · Changelog. The telemetry page

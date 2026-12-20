@@ -1,0 +1,78 @@
+---
+title: Contributor onboarding checklist
+description: Work through these steps to go from a fresh clone to a merged pull request in the Doc Detective repository.
+sidebar-title: Onboarding checklist
+---
+
+Use this checklist when you contribute to the `doc-detective` repository for the first time, whether you change code, docs, or both. Work through the steps in order. Each one links to the page with the details.
+
+For a typo or a broken link, you don't need most of this. Use [Quick changes](/contribute/contribute/quick-start) instead.
+
+## Join the project
+
+- [ ] Read [Before you start](/contribute/contribute/index#before-you-start). It covers conduct, the contributor license agreement (CLA), and where to ask questions.
+- [ ] Join the [Discord server](https://discord.gg/2M7wXEThfF) and introduce yourself. Ask questions there or on the issue you're working on.
+- [ ] Read [`CONTRIBUTIONS.md`](https://github.com/doc-detective/doc-detective/blob/main/CONTRIBUTIONS.md). It names the branch pull requests target and lists the rules every pull request meets.
+
+## Learn the product
+
+- [ ] Work through [Get started](/docs/get-started/introduction) and run a test of your own. You review changes faster once you've used the tool.
+- [ ] Skim [How testing works](/docs/get-started/how-testing-works) to learn the words the code and docs use: specs, tests, contexts, and steps.
+- [ ] If you plan to change the docs, read the [documentation content strategy](https://github.com/doc-detective/doc-detective/tree/main/docs/content-strategy). The site groups pages by persona and journey, and each page serves one journey.
+
+## Find something to work on
+
+- [ ] Browse issues labeled [`good first issue`](https://github.com/doc-detective/doc-detective/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22), [`help wanted`](https://github.com/doc-detective/doc-detective/issues?q=is%3Aissue+is%3Aopen+label%3A%22help+wanted%22), or [`documentation`](https://github.com/doc-detective/doc-detective/issues?q=is%3Aissue+is%3Aopen+label%3Adocumentation).
+- [ ] Comment on the issue to claim it, so nobody duplicates your work.
+- [ ] For a large change, agree on the approach in the issue before you start. See [Substantial changes](/contribute/contribute/substantial-contributions#before-you-start).
+
+## Set up your environment
+
+- [ ] Install [Node.js](https://nodejs.org/) 24.22.1 or later on the 24 line, or 26.12.1 or later, and [Git](https://git-scm.com/).
+- [ ] Fork and clone the repository, and add the `upstream` remote. See [Fork and clone the repository](/contribute/contribute/local-development#fork-and-clone-the-repository).
+- [ ] Bring your branch up to date with `main` before you start:
+
+  ```bash
+  git fetch upstream
+  git rebase upstream/main
+  ```
+
+- [ ] Install dependencies from the repository root:
+
+  ```bash
+  npm ci
+  ```
+
+  This also installs the commit hook that checks your commit messages. Without it, commits that the hook would reject only fail later, in CI.
+- [ ] If you'll run browser tests or the docs tests, install the browsers and drivers:
+
+  ```bash
+  node ./bin/doc-detective.js install all --yes
+  ```
+
+- [ ] If you'll change the docs, install the docs dependencies and Vale. See [Install dependencies](/contribute/contribute/local-development#install-dependencies) and [Style checking with Vale](/contribute/contribute/local-development#style-checking-with-vale).
+
+## Make your change
+
+- [ ] Create a branch for your change. Don't work on `main`.
+- [ ] For a behavior change, write a failing Mocha test first, then the code that makes it pass. Run the suite with `npm test`.
+- [ ] For a behavior change, add an Architecture Decision Record (ADR) in [`adrs/`](https://github.com/doc-detective/doc-detective/tree/main/adrs). Refactors, dependency bumps, and typo fixes don't need one.
+- [ ] For a user-facing feature, such as a new step type, option, flag, or engine, add Doc Detective fixtures in [`test/core-artifacts/`](https://github.com/doc-detective/doc-detective/tree/main/test/core-artifacts) that cover each permutation.
+- [ ] Decide whether the change affects users. If it does, update the docs in the same pull request. Use the [content templates](/contribute/contribute/content-templates/how-to) for new pages.
+- [ ] If you change a docs page, run Vale on it and fix every error. If the page has inline tests, run them. See [Testing the docs](/contribute/contribute/testing).
+
+[`CLAUDE.md`](https://github.com/doc-detective/doc-detective/blob/main/CLAUDE.md) holds the full rules for tests, ADR files, fixtures, and docs impact. It's written for AI agents, and the rules apply to every contributor. Package-specific rules live in the `AGENTS.md` file nearest the code you change.
+
+## Commit and open a pull request
+
+- [ ] Write each commit message in [Conventional Commits](https://www.conventionalcommits.org/) format, such as `fix(screenshot): keep the crop inside the page` or `docs: add a troubleshooting tip`. The commit type decides whether a release ships, so pick it deliberately. See [Commit conventions](/contribute/contribute/repos/doc-detective#commit-conventions).
+- [ ] Don't skip the commit hook with `--no-verify`. If the hook fails because a dependency is missing, run `npm ci`.
+- [ ] Push your branch to your fork and open a pull request against `main`.
+- [ ] Fill in each section of the pull request template, including its checklist. Under **Testing**, paste the commands you ran and their output.
+- [ ] Sign the CLA when the bot asks. You only sign it once.
+
+## Get your change reviewed
+
+- [ ] Wait for the automated checks, and fix any that fail. See [Automated checks](/contribute/contribute/review-process#automated-checks).
+- [ ] Reply to each review comment, and push fixes to the same branch. See [Responding to feedback](/contribute/contribute/review-process#responding-to-feedback).
+- [ ] After your pull request merges, pick your next issue. Reviewing other contributors' pull requests also helps.
