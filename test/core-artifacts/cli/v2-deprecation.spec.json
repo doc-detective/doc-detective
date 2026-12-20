@@ -1,6 +1,6 @@
 {
   "specId": "cli-v2-deprecation",
-  "description": "A v2 spec or inline step still runs, and the run warns once on stderr, naming the v3 form (ADR 01319).",
+  "description": "A v2 spec or inline step still runs, and the run warns once on stderr, naming the v3 form (ADR 01320).",
   "tests": [
     {
       "testId": "v2-spec-warns",

@@ -1,4 +1,4 @@
-// ADR 01319, through the real bin: a v2 spec, config, or inline step still
+// ADR 01320, through the real bin: a v2 spec, config, or inline step still
 // runs, and warns once per run on stderr, naming the v3 form.
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";

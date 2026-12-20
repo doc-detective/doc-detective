@@ -2983,7 +2983,7 @@ import { schemas } from "../dist/index.js";
       });
     });
 
-    // ADR 01319: validate() reports a v2 upgrade, and common names the v3 form.
+    // ADR 01320: validate() reports a v2 upgrade, and common names the v3 form.
     describe("upgradedFrom and v2DeprecationWarning", function () {
       it("reports the v2 schema key a step, spec, and config upgraded from", function () {
         expect(validate({ schemaKey: "step_v3", object: { action: "goTo", url: "https://example.com" } }).upgradedFrom).to.equal("goTo_v2");

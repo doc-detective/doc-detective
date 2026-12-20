@@ -49,7 +49,7 @@ setInvalidStepMessage(invalidStepMessage);
 
 /**
  * Warn once per run when validate() upgraded an authored v2 shape, naming the
- * v3 form (ADR 01319). Pass the result of validating a config, spec, test, or
+ * v3 form (ADR 01320). Pass the result of validating a config, spec, test, or
  * step the user wrote.
  */
 export function warnIfV2(validation: { upgradedFrom?: string }): void {

@@ -1,6 +1,6 @@
 {
   "id": "guards-v2-shapes",
-  "description": "A spec in the deprecated v2 shape still runs and passes (ADR 01319). The run prints a deprecation warning on stderr; cli/v2-deprecation.spec.json asserts it.",
+  "description": "A spec in the deprecated v2 shape still runs and passes (ADR 01320). The run prints a deprecation warning on stderr; cli/v2-deprecation.spec.json asserts it.",
   "tests": [
     {
       "id": "v2-steps",
