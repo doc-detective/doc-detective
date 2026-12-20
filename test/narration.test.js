@@ -70,6 +70,11 @@ describe("narration: lines from prose", function () {
     expect(proseLine(page, { line: 2, startIndex: i, endIndex: page.length - 1 })).to.equal("Then click Save.");
   });
 
+  it("keeps underscores inside a word", function () {
+    const page = "Set _max_retries_ in `retry_limit` to 3.";
+    expect(proseLine(page, { line: 1, startIndex: 4, endIndex: 5 })).to.equal("Set max_retries in retry_limit to 3.");
+  });
+
   it("ignores a sentence break inside a step comment", function () {
     const page = 'Open the page. <!-- step {"type":"Hi. There"} -->';
     const i = page.indexOf("<!--");

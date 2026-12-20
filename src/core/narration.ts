@@ -80,7 +80,8 @@ function plain(text: string): string {
     .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
     .replace(/\[([^\]]*)\]\[[^\]]*\]/g, "$1")
     .replace(/<[^>]+>/g, " ")
-    .replace(/(\*\*|__|\*|_|`)/g, "")
+    // An underscore inside a word is part of it (`snake_case`), not emphasis.
+    .replace(/\*\*|\*|`|(?<!\w)_+|_+(?!\w)/g, "")
     .replace(/\s+/g, " ")
     .trim();
 }

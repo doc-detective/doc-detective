@@ -8,7 +8,7 @@ A recording can caption each step and read it aloud. The words come from your do
 ## Before you begin
 
 - A procedure that records with [`record`](/docs/actions/record) and [`stopRecord`](/docs/actions/stopRecord). See [Record video](/docs/test-docs/record-video-guide).
-- For a voice, about 400 MB of free disk. The first narrated run downloads the speech model into Doc Detective's cache. Later runs reuse it and work offline.
+- For a voice, about 400 MB of free disk. The first narrated run downloads the speech model into Doc Detective's cache. It downloads even when the run skips the recording, as in a headless run. Later runs reuse it and work offline.
 
 ## Caption a recording
 
@@ -40,9 +40,9 @@ Doc Detective writes `create-project.vtt` beside the video, and a caption track 
 
 `captions` also takes an object:
 
-- `format`: `vtt` (default) or `srt`.
+- `format`: `vtt` (default) or `srt`. The HTML `<track>` element plays only `.vtt`, so use `srt` for players and editors that ask for it.
 - `embed`: whether to put a caption track inside `.mp4` and `.webm` files (default `true`).
-- `burn`: whether to draw the captions into the frames, for players that ignore caption tracks (default `false`).
+- `burn`: whether to draw the captions into the frames, for players that ignore caption tracks (default `false`). Burning re-encodes the video, so `stopRecord` takes longer.
 
 A `.gif` gets the sidecar file only.
 
@@ -53,6 +53,10 @@ Each step inside the recording contributes one line:
 1. The step's `caption` field, when set.
 2. Otherwise, for a step detected from your docs, the sentence it came from, with links, emphasis, and code marks removed. A step written as an inline comment takes the sentence just before the comment.
 3. Otherwise, no line. The step runs at full speed, silently.
+
+`record`, `stopRecord`, `wait`, and `annotate` steps never take a sentence from your docs. They speak only their `caption`.
+
+Doc Detective reads the sentence from the source line the step sits on. A sentence hard-wrapped across several lines speaks only the part on the step's line. Keep a narrated sentence on one line, or give the step a `caption`.
 
 So a procedure like this needs nothing added for the video:
 
@@ -91,7 +95,7 @@ For more control, pass an object:
 - `quality`: `full` (default), or `int8`, a model a third the size to download. On a CPU, `int8` synthesizes about three times slower, though still faster than real time, and sounds slightly rougher.
 - `pronunciations`: see [Pronunciations](#pronunciations).
 
-To set these once for every recording, put a name or the same object at the top of your config file as `voiceover`. A `record` step's `voiceover: true` then uses it, and a name or object on the step overrides it field by field:
+To set these once for every recording, put a name or the same object at the top of your config file as `voiceover`. A `record` step's `voiceover: true` then uses it, and a name or object on the step overrides it field by field. The config setting narrates nothing on its own. Doc Detective narrates only a `record` step that sets `captions` or `voiceover`.
 
 ```json title=".doc-detective.json"
 {
@@ -120,15 +124,17 @@ A pronunciation file fixes them. Keys are words or phrases as written. A value i
 - Keys match whole words. When phrases overlap, the longest wins.
 - Phonemes use IPA, with `A`, `I`, `O`, `W`, and `Y` for the vowels in day, sky, go, now, and toy, and `ˈ` before the stressed syllable. Prefer a respelling, which is easier to review.
 
-Set the file in `voiceover.pronunciations`, in the config or on a `record` step's `voiceover`. Entries can also go inline there. Config entries, then the step's, merge over a built-in list of common terms, such as JSON, SQL, `stdout`, and `kubectl`. Later entries win. Captions always keep the words as written.
+Set the file in `voiceover.pronunciations`, in the config or on a `record` step's `voiceover`. A relative path resolves against the config file's folder in the config, and against the spec file's folder on a `record` step. Entries can also go inline there. Config entries, then the step's, merge over a built-in list of common terms, such as JSON, SQL, `stdout`, and `kubectl`. Later entries win. Captions always keep the words as written.
 
 A file that isn't valid JSON, or has an entry the schema rejects, fails the `record` step and names the file.
 
 ## Rebuild when the docs change
 
-With [`overwrite: "aboveVariation"`](/docs/actions/record#refreshing-stale-recordings-automatically), Doc Detective replaces a recording only when it changed. A changed line counts as a change, since it moves every later cue. When nothing changed, the video, captions, and `.cues.json` stay byte-identical.
+With [`overwrite: "aboveVariation"`](/docs/actions/record#refreshing-stale-recordings-automatically), Doc Detective replaces a recording only when it changed. A changed line counts as a change, since it moves every later cue. So does a changed `captions` or `voiceover` setting, pronunciations included. When nothing changed, the video, captions, and `.cues.json` stay byte-identical.
 
-A recording skipped in a headless run still compares its lines with the ones recorded. If they differ, `stopRecord` returns WARNING and reports the recording as stale.
+Doc Detective keeps the existing recording, rather than judge it, when the voice couldn't load or a step failed during the recording. Either way, this run's lines don't show what the docs would sound like.
+
+A recording skipped in a headless run still compares its lines with the ones recorded. If they differ, `stopRecord` returns WARNING and reports the recording as stale. If they match, it returns SKIPPED and reports the recording as current.
 
 ## Verify it works
 
