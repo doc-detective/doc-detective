@@ -48,6 +48,14 @@ describe("debug/redact", function () {
       expect(out[1]).to.match(/^\*{3}redacted .*value shape/);
       expect(out[2]).to.equal("plain");
     });
+
+    it("redacts a userinfo URL whose query string holds `=` (#1289)", function () {
+      const positional = redactArgv(["node", "dd", "debug", "https://bob:hunter2@host/spec.json?ref=main"]);
+      expect(positional[3]).to.match(/^\*{3}redacted .*value shape/);
+      const split = redactArgv(["--input", "https://bob:hunter2@h/a?x=1"]);
+      expect(split[1]).to.match(/^\*{3}redacted .*value shape/);
+      expect(JSON.stringify([positional, split])).to.not.include("hunter2");
+    });
   });
 
   describe("redactArg", function () {

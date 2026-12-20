@@ -94,7 +94,9 @@ export function redactValue(name: string, value: string | undefined): string {
 export function redactArg(arg: string): string {
   if (typeof arg !== "string" || arg.length === 0) return arg;
   const eq = arg.indexOf("=");
-  if (eq > 0) {
+  // Only a flag is `--name=value`. A positional token like a URL can hold `=`
+  // in its query string, so splitting it there would skip the userinfo check.
+  if (eq > 0 && arg.startsWith("-")) {
     const flag = arg.slice(0, eq);
     const value = arg.slice(eq + 1);
     const name = flag.replace(/^-+/, "");
