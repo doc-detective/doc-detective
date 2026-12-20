@@ -1,6 +1,6 @@
 {
   "specId": "recording-browser-frame-rate",
-  "description": "Browser-engine recordings encode at a fixed 30 fps (issue #718, ADR 01316). Chrome's MediaRecorder writes a variable-frame-rate WebM on a 1 ms timebase; with overwrite aboveVariation, each step inside the span takes a checkpoint screenshot, and the resulting frame bursts used to make the mp4 1000 fps. The output is constant-rate, so fps <= 30 also bounds the frame count at 30 x duration. Headed Chrome only, like the other browser-engine recordings.",
+  "description": "Browser-engine recordings encode at a fixed 30 fps (issue #718, ADR 01317). Chrome's MediaRecorder writes a variable-frame-rate WebM on a 1 ms timebase; with overwrite aboveVariation, each step inside the span takes a checkpoint screenshot, and the resulting frame bursts used to make the mp4 1000 fps. The output is constant-rate, so fps <= 30 also bounds the frame count at 30 x duration. Headed Chrome only, like the other browser-engine recordings.",
   "tests": [
     {
       "testId": "browser-frame-rate-above-variation",

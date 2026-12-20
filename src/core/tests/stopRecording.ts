@@ -46,7 +46,7 @@ export {
   BROWSER_RECORDING_FPS,
 };
 
-// The browser engine's output frame rate (ADR 01316). Chrome's MediaRecorder
+// The browser engine's output frame rate (ADR 01317). Chrome's MediaRecorder
 // writes a variable-frame-rate WebM on a 1 ms timebase with no declared rate;
 // a burst of frames (a checkpoint screenshot per step) leaves ffmpeg nothing
 // to infer from but that timebase, and the mp4 would be 1000 fps.

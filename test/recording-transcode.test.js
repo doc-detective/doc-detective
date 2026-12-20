@@ -10,7 +10,7 @@ import {
   BROWSER_RECORDING_FPS,
 } from "../dist/core/tests/stopRecording.js";
 
-// Issue #718 (ADR 01316): the browser engine's variable-frame-rate WebM is
+// Issue #718 (ADR 01317): the browser engine's variable-frame-rate WebM is
 // encoded at a fixed rate, so bursts of frames (per-step checkpoint
 // screenshots) can't make ffmpeg fall back to the WebM's 1 ms timebase and
 // write a 1000 fps video.
