@@ -9,6 +9,7 @@ import {
   resolveCheckpointsConfig,
 } from "../dist/core/tests/recordingCheckpoints.js";
 import { stopRecording } from "../dist/core/tests/stopRecording.js";
+import { startNarration, finishNarrationHash, sidecarPaths } from "../dist/core/narration.js";
 
 // ---------------------------------------------------------------------------
 // ADR 01078: record overwrite "aboveVariation" — span verdict + promote.
@@ -788,6 +789,25 @@ describe("stopRecording: phantom indeterminate spans", function () {
       });
       assert.equal(result.status, "SKIPPED");
       assert.equal(result.outputs?.stale, undefined);
+    }
+  });
+
+  it("a narrated phantom span with no checkpoints reports stale from its words (ADR 01311)", async function () {
+    for (const [stored, status, stale] of [["match", "SKIPPED", false], ["other", "WARNING", true]]) {
+      const targetPath = path.join(tmpDir, `narrated-${stored}.mp4`);
+      const narration = startNarration({ captions: { format: "vtt", embed: true, burn: false }, voiceover: null, warnings: [] }, true);
+      narration.lines.push("Click Save.");
+      const hash = stored === "match" ? finishNarrationHash(narration) : "0".repeat(64);
+      fs.writeFileSync(sidecarPaths(targetPath, "vtt").cues, JSON.stringify({ narrationHash: hash }));
+      const handle = {
+        type: "phantom",
+        targetPath,
+        narration,
+        checkpoints: { maxVariation: 0.05, baselineDir: `${targetPath}.checkpoints`, stagingDir: path.join(tmpDir, "staging"), entries: [] },
+      };
+      const result = await stopRecording({ config, step: { stepId: "x", stopRecord: true }, driver: { state: { recordings: [handle] } } });
+      assert.equal(result.status, status, stored);
+      assert.equal(result.outputs?.stale, stale, stored);
     }
   });
 });

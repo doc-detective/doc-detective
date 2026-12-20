@@ -24,6 +24,7 @@ import {
   narrationChanged,
   markNarrationsDirty,
   restartNarration,
+  finalizeNarration,
 } from "../dist/core/narration.js";
 
 describe("narration: lines from prose", function () {
@@ -387,5 +388,29 @@ describe("narration: spans that can't be judged", function () {
     expect(state.cues).to.deep.equal([]);
     expect(state.lines).to.deep.equal(["One."]);
     expect(state.holdUntil).to.equal(0);
+  });
+});
+
+describe("narration: a failed mux", function () {
+  this.timeout(60000);
+  it("leaves no cues.json, so a later run can't read the un-muxed video as current", async function () {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "dd-mux-fail-"));
+    try {
+      const video = path.join(dir, "broken.mp4");
+      fs.writeFileSync(video, "not a video");
+      const state = startNarration({ captions: { format: "vtt", embed: true, burn: false }, voiceover: null, warnings: [] }, false);
+      state.lines.push("Click Save.");
+      state.cues.push({ startMs: 0, text: "Click Save." });
+      let threw = false;
+      try {
+        await finalizeNarration({ config: {}, recording: { narration: state }, videoPath: video });
+      } catch {
+        threw = true;
+      }
+      expect(threw).to.equal(true);
+      expect(fs.existsSync(sidecarPaths(video, "vtt").cues)).to.equal(false);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
   });
 });

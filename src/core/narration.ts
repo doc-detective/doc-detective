@@ -578,7 +578,9 @@ export async function finalizeNarration(input: { config: any; recording: any; vi
   fs.writeFileSync(files.captions, captions.format === "srt" ? renderSrt(cues) : renderVtt(cues));
   const guessed = new Map<string, string>();
   for (const c of cues) for (const g of c.guessed ?? []) guessed.set(g.word, g.phonemes);
-  fs.writeFileSync(
+  // cues.json carries the hash that says the video is current, so it's written
+  // only once the video holds this narration.
+  const writeCues = () => fs.writeFileSync(
     files.cues,
     JSON.stringify(
       {
@@ -596,7 +598,10 @@ export async function finalizeNarration(input: { config: any; recording: any; vi
   const audio = voice && cues.some((c) => c.samples?.length);
   const embed = captions.embed && ext !== ".gif" && cues.length > 0;
   const burn = captions.burn && ext !== ".gif" && cues.length > 0;
-  if (!audio && !embed && !burn) return [files.captions, files.cues];
+  if (!audio && !embed && !burn) {
+    writeCues();
+    return [files.captions, files.cues];
+  }
 
   const dir = path.dirname(video);
   const temp = path.join(dir, `.${path.basename(video, ext)}.narrating${ext}`);
@@ -637,6 +642,7 @@ export async function finalizeNarration(input: { config: any; recording: any; vi
     fs.rmSync(wav, { force: true });
     fs.rmSync(burnFile, { force: true });
   }
+  writeCues();
   log(input.config, "debug", `Narrated ${video}: ${cues.length} cues${audio ? ", with voice" : ""}.`);
   return [files.captions, files.cues];
 }
