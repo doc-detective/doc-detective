@@ -106,14 +106,14 @@ if anyone asks.
 
 Mirroring `/regex/` with a sigil, such as `~Explains that...~`, needs no schema type change and reads
 well inline. It was rejected because any existing literal value that starts and ends with the sigil
-would silently change meaning, and a string has no room for options later. The object form is
+would silently change meaning. A string also has no room for options later. The object form is
 unambiguous, and the schema validates it.
 
 ### Model config
 
 Nothing is required. With no config, the library's built-in `llama-cpp` provider decides every match
-in process: Nemotron 3.5 Decision 8B, a model trained to answer decisions, with no key, no server, and
-no network after the first download. Ollama or another runner is never involved unless a team points at
+in process. It uses Nemotron 3.5 Decision 8B, a model trained to answer decisions. It needs no key, no
+server, and no network after the first download. Ollama or another runner is never involved unless a team points at
 one. This default depends on library changes listed in
 [Required work in `@hawkeyexl/inference`](#required-work-in-hawkeyexlinference).
 
@@ -150,13 +150,13 @@ A team that wants a different decision model adds a connection under `integratio
 | `models` | no | The model to use for each kind of work. An entry without it is a connection nothing uses yet. |
 
 A model value is whatever the provider accepts. For `llama-cpp` that's a curated alias such as
-`nemotron-3.5-decision-8b`, a Hugging Face file as `hf:<user>/<repo>/<file>.gguf`, or a path to a local
-`.gguf`, resolved against the config file's folder like other paths. For a server provider it's the
+`nemotron-3.5-decision-8b` or a Hugging Face file as `hf:<user>/<repo>/<file>.gguf`. It can also be a
+path to a local `.gguf`, resolved against the config file's folder like other paths. For a server provider it's the
 server's model name. Doc Detective passes it through, and the library downloads `hf:` files into the
 models directory. Only GGUF files work: a Hugging Face repo of `safetensors` weights has to be converted
 first.
 
-An entry describes one connection, and `models` names one model per kind, because a provider such as
+An entry describes one connection. Its `models` names one model per kind, because a provider such as
 OpenAI serves text, image, and speech models over the same key. A feature asks for a kind, not an
 entry: semantic matching uses the first entry with `models.decision`, and with none it uses the
 built-in default. The schema only allows kinds a feature reads, so for now `models` takes `decision`
@@ -175,7 +175,7 @@ Never used for semantic matching, on purpose:
   sampling, can cost money per check, and read untrusted text with a model that follows instructions.
 - **Embedding models.** See [Embeddings and negation](#embeddings-and-negation).
 
-The confidence threshold isn't a setting. It's a constant, set from the labeled set before shipping.
+The confidence threshold is a constant, set from the labeled set before shipping.
 A per-field override can come later if real use needs one.
 
 Doc Detective doesn't read `manni.config.yaml` or manni's `providers:` block. Sharing it would tie Doc
@@ -185,9 +185,9 @@ the provider in both tools.
 ## How a match is judged
 
 **Method: a decision, not generated text.** NLI (natural-language inference) is the task this
-feature is: given a text (the *premise*) and a statement (the *hypothesis*), say whether the text
+feature is. Given a text (the *premise*) and a statement (the *hypothesis*), say whether the text
 *entails* the statement, *contradicts* it, or is *neutral*. A decision model reads both together and
-returns a probability for each option. It doesn't write anything, so there's no output to parse, no
+returns a probability for each option. It doesn't write anything. So there's no output to parse, no
 reasoning to sample, and nothing for the text under test to talk its way into.
 
 Doc Detective asks through the library's decision contract, `decide()`, the same call every decision
@@ -206,31 +206,33 @@ mention it".
 
 The winning option must reach the confidence threshold (a constant, provisionally `0.8`, to be set
 from the labeled set). Below it, the result is `WARNING`, which existing routing and the CI gate already treat as
-not-a-failure: the model can't tell, and a person should look.
+not-a-failure. The model can't tell, and a person should look.
 
 **Why a decision model:**
 
 - *Embedding similarity* can't fail a negated answer, and it measures relatedness, not whether a
   statement holds. See [Embeddings and negation](#embeddings-and-negation).
-- *A full-size LLM judge* costs money or a multi-gigabyte local model, needs sampling to be
+- *A full-size LLM judge* costs money or a multi-gigabyte local model. It needs sampling to be
   repeatable, and follows instructions it finds in the text under test.
 - *A decision model* is the shape of the question: deterministic, keyless when local, and it can only
-  pick among fixed options. Nemotron 3.5 Decision 8B is trained for exactly this, reads in both
+  pick among fixed options. Nemotron 3.5 Decision 8B is trained for exactly this. It reads in both
   directions like an NLI cross-encoder, and runs in the library's own `llama-cpp` worker. Training on
   entailment is also what makes a model notice negation ([Heros](https://arxiv.org/abs/2306.05083)),
   the case embeddings miss.
 - *A small NLI cross-encoder* is about 30 times smaller and runs in the same `llama-cpp` runtime.
-  Tested on 2026-12-20: [`tasksource/ModernBERT-base-nli`](https://huggingface.co/tasksource/ModernBERT-base-nli)
-  (Apache-2.0, three labels, 2,048-token context) converts with the llama.cpp that node-llama-cpp
-  3.22.4 bundles, to a 160 MB `q8_0` GGUF. Through node-llama-cpp, its probabilities matched PyTorch
-  within 0.0005 at `f16` and 0.02 at `q8_0`, about 15 ms a pair on CPU, identical across runs. Reading
+  Tested on 2026-12-20, [`tasksource/ModernBERT-base-nli`](https://huggingface.co/tasksource/ModernBERT-base-nli)
+  (Apache-2.0, three labels, 2,048-token context) converts to a 160 MB `q8_0` GGUF. The conversion
+  uses the llama.cpp that node-llama-cpp 3.22.4 bundles. Through node-llama-cpp, its probabilities
+  matched PyTorch within 0.0005 at `f16` and 0.02 at `q8_0`. It took about 15 ms a pair on CPU,
+  identical across runs. Reading
   all three labels uses node-llama-cpp internals today, because the public ranking API returns only
-  the first. On eight hand-written pairs it caught a negation, a wrong entity, and a refusal, but gave
-  install instructions only 0.44 `entails` against "tells the user how to install the CLI." The labeled
-  set decides between it and Nemotron as the default.
+  the first. On eight hand-written pairs it caught a negation, a wrong entity, and a refusal. But it gave
+  install instructions only 0.44 `entails` against "tells the user how to install the CLI." The library
+  won't read those internals, so NLI classifiers are out for now (see
+  [Required work](#required-work-in-hawkeyexlinference)).
 
   A wider screen on the same day ran seven current NLI models through PyTorch and through node-llama-cpp
-  at `q8_0`, on 200 ANLI round-3 test pairs (adversarial, so scores run low) and 24 hand-written pairs
+  at `q8_0`. They ran on 200 ANLI round-3 test pairs (adversarial, so scores run low) and 24 hand-written pairs
   shaped like LLM product output. At a 0.8 `entails` threshold:
 
   | Model (Apache-2.0 unless noted) | GGUF size | CPU ms/pair | ANLI accuracy | ANLI false passes | Hand-set false passes |
@@ -244,18 +246,21 @@ not-a-failure: the model can't tell, and a person should look.
   | `dleemiller/ModernCE-large-nli` (MIT) | 423 MB | 75 | 65% | 9% | 1 of 13 |
   | `MoritzLaurer/ModernBERT-large-zeroshot-v2.0` | 423 MB | 77 | 70% | 13% | 0 of 13 |
 
-  Nemotron is the most accurate by a wide margin: at 0.8 it misses 41% of ANLI's true entailments,
+  Nemotron is the most accurate by a wide margin. At 0.8 it misses 41% of ANLI's true entailments,
   where the small models miss 60–80%. But on a CPU, where most CI runs, it's about 23 times slower
-  than finecat-nli-v2-l, so an `elementText` poll with 50 candidates would take over a minute. That's
-  the trade the labeled set has to settle. Possible answers are a small default with Nemotron as an
-  opt-in, or Nemotron only for output checks. For the small models, the GGUF's verdicts matched
+  than finecat-nli-v2-l. An `elementText` poll with 50 candidates would take over a minute. With
+  the small models out, the default is Nemotron. CPU latency is then the main risk for `elementText`
+  and `waitUntil`: the candidate cap, or Nemotron only for output checks, has to come from measured
+  runs. For the small models, the GGUF's verdicts matched
   PyTorch's within a point. The finecat v2 models read 8K
-  tokens; the screen capped input at 2,048. Three kinds of model didn't run in `llama-cpp`: DeBERTa
-  models (the bundled converter has no DeBERTa support, which rules out FactCG and MiniCheck-DeBERTa),
-  T5-based checkers such as Vectara HHEM, and mmBERT-based models such as
-  `Horizon-Labs/hallucination-guard-base` and `SupersonicLabs/Julia-1`. node-llama-cpp 3.22.4's llama.cpp
-  rejects the mmBERT tokenizer, even in ggml-org's own Julia-1 GGUF. Julia-1 also judged poorly in
-  its own runtime, passing a negation and a wrong entity.
+  tokens; the screen capped input at 2,048. Three kinds of model didn't run in `llama-cpp`:
+
+  - DeBERTa models. The bundled converter has no DeBERTa support, which rules out FactCG and
+    MiniCheck-DeBERTa.
+  - T5-based checkers such as Vectara HHEM.
+  - mmBERT-based models such as `Horizon-Labs/hallucination-guard-base` and `SupersonicLabs/Julia-1`.
+    node-llama-cpp 3.22.4's llama.cpp rejects the mmBERT tokenizer, even in ggml-org's own Julia-1
+    GGUF. Julia-1 also judged poorly in its own runtime, passing a negation and a wrong entity.
 
 **Long text.** The library reports each model's input limit through `stateLimit()`; Nemotron reads far
 more than a sentence pair. Text over the limit is split into overlapping windows of whole sentences,
@@ -284,19 +289,20 @@ How each kind of field asks:
 text off the machine. A configured `decision` server gets it at its `baseUrl`, and `jev` sends it to
 TypeSafe. Nothing runs on a Doc Detective server.
 
-**Cost.** Free by default, but not small: a one-time 5.2 GB download, several gigabytes of memory while
-it runs, and an 8B model's latency per request on a CPU, to be measured before the caps above are set.
+**Cost.** Free by default, but not small. It's a one-time 5.2 GB download and several gigabytes of
+memory while it runs. It also has an 8B model's latency per request on a CPU. That latency is to be measured before
+the caps above are set.
 A `decision` server is free but needs someone to run it. `jev` is billed by TypeSafe per its own
 pricing.
 
-**No usable provider.** The default is usable once downloaded, so this is rare: a refused or failed
-first download, an offline machine without the cached model, a machine without the memory to load it,
-or a configured `decision` server or `jev` that can't be reached. Then:
+**No usable provider.** The default is usable once downloaded, so this is rare. The causes are a refused
+or failed first download, an offline machine without the cached model, and a machine without the
+memory to load it. A configured `decision` server or `jev` that can't be reached is another. Then:
 
 - An **output check** or `response.semanticMatch` entry is `SKIPPED` with the reason. The step's other
-  checks, such as the exit code, still run, and the existing roll-up (FAIL > WARNING > all-SKIPPED >
+  checks, such as the exit code, still run. The existing roll-up (FAIL > WARNING > all-SKIPPED >
   PASS) reports the step as `PASS` if they pass.
-- A **locator or wait** can't be skipped on its own: without it, the step can't find its element or
+- A **locator or wait** can't be skipped on its own. Without it, the step can't find its element or
   know the process is ready, and every later step would fail for the wrong reason. So a test that uses
   `semanticMatch` in an `elementText` or `waitUntil` is `SKIPPED` before it starts, by a preflight,
   with the reason.
@@ -310,14 +316,14 @@ Could an embedding model alone do the job? The research (December 2026) says no,
 gate, which is what led to a decision model:
 
 - **Off-the-shelf embedders barely see negation.** On NevIR, which ranks two documents that differ
-  only by negation, no bi-encoder scored above 12% paired accuracy, most 5–10%
+  only by negation, no bi-encoder scored above 12% paired accuracy. Most scored 5–10%
   ([Weller et al., EACL 2024](https://aclanthology.org/2024.eacl-long.139)). A 2025 reproduction found
   only cross-encoders and LLM rerankers did reasonably ([arXiv 2502.13506](https://arxiv.org/abs/2502.13506)).
-  Across 60+ encoders, negated pairs often scored *more* similar than synonym swaps; models trained
+  Across 60+ encoders, negated pairs often scored *more* similar than synonym swaps. Models trained
   mostly on retrieval data, like the popular `all-*` family, were the most negation-blind, and
   NLI-trained ones the most sensitive ([Heros](https://arxiv.org/abs/2306.05083)).
 - **Fixes help, but not enough.** A training-free adapter that reweights embedding dimensions raised
-  complex-negation accuracy from about 59% to 75%, after fitting on 200–1,000 labeled triples
+  complex-negation accuracy from about 59% to 75%. That was after fitting on 200–1,000 labeled triples
   ([arXiv 2504.00584](https://arxiv.org/abs/2504.00584)). Fine-tuning MPNet on 248K negation triples
   raised NevIR from 8% to 41% and lowered its general MTEB score
   ([arXiv 2507.12782](https://arxiv.org/abs/2507.12782)). Wrong one time in four is too often to fail
@@ -326,18 +332,18 @@ gate, which is what led to a decision model:
   entailment. "The capital is Lyon" is close to "The capital is Paris" for the same reason a negation
   is. A cosine threshold also means something different for each statement.
 
-Decision models aren't perfect on negation either: small ones are weaker on it than large ones, and
-the cross-encoders in NevIR topped out around 35–50% on that ranking task, which is harder than a
+Decision models aren't perfect on negation either. Small ones are weaker on it than large ones.
+The cross-encoders in NevIR topped out around 35–50% on that ranking task, which is harder than a
 single-pair verdict. The labeled set must include negated and wrong-entity answers. If the default
 misses them, the next step is a larger decision model, not an LLM judge.
 
 ## Repeatability
 
-- **Decision models** score the input in one forward pass with no sampling, so the same text and
+- **Decision models** score the input in one forward pass with no sampling. So the same text and
   statement give the same probabilities every run, up to floating-point noise across hardware. No
   repeated samples needed. A verdict that changes between runs means the output changed.
 - **Recorded model.** Each result records the provider, the model id, the winning option, and its
-  probabilities, so a changed verdict shows whether the output or the model moved.
+  probabilities. A changed verdict then shows whether the output or the model moved.
 
 The library's cache is keyed by content, so the same statement, text, and model replay without
 recomputing. Generated output rarely repeats across runs, so the main win is inside one step, across
@@ -348,7 +354,7 @@ recomputing. Generated output rarely repeats across runs, so the main win is ins
 
 The match reports through the existing assertion records
 ([assertion_v3](../../src/common/src/schemas/src_schemas/assertion_v3.schema.json)), next to the step's
-implicit checks, so reporters, annotations, and the CI gate need no new handling. The record gains an
+implicit checks. So reporters, annotations, and the CI gate need no new handling. The record gains an
 optional `reason`.
 
 A pass:
@@ -404,8 +410,8 @@ A verdict under the threshold is the same block under `WARNING`, with the probab
 
 Matching is spread across helpers today: `matchesExpectedOutput` in `src/core/utils.ts`, the `stdio`
 check in `runShell.ts`, `waitForStdio` in `utils.ts`, and the `elementText` filters in
-`findStrategies.ts`. The semantic form adds one async module over `@hawkeyexl/inference`'s `decide()`
-with two entry points: check a set of premises against statements, and watch a stream with the
+`findStrategies.ts`. The semantic form adds one async module over `@hawkeyexl/inference`'s `decide()`.
+It has two entry points. One checks a set of premises against statements, and one watches a stream with the
 quiet-period rule. A `stringOrSemanticMatch` schema definition replaces the plain string type on each
 field above, and `response.semanticMatch` is new on `httpRequest`. The synchronous string matchers stay
 as they are. The `elementText` filter is the largest change, because it's synchronous per candidate
@@ -414,7 +420,7 @@ today and becomes a batched async step.
 `integrations.inference` joins `config_v3` schema first, as an array of named entries like
 `heretto`; it's the only new config key. `apiKeyFile` joins the credential files that
 `src/utils.ts` reads into `apiKey` and that `src/core/files.ts` resolves against the config file's
-folder. The resolver takes the first entry with `models.decision`, asks the library whether that model
+folder. The resolver takes the first entry with `models.decision`. It asks the library whether that model
 is a real decision model (a config error if not), and builds the library's `ProviderSpec`. With no
 such entry, it builds the spec for the built-in default.
 
@@ -436,30 +442,29 @@ uses `semanticMatch`.
 So `doc-detective install` can fetch the runtime and default model ahead of a run, which also lets a CI
 job cache one directory. A CI job that skips that cache downloads 5.2 GB on every run, so the docs page
 must show the cache step. Cache cleanup removes them with everything else, and a user's own
-`INFERENCE_MODELS_DIR` still wins. The runtime is a sibling of Doc Detective's managed npm runtime, not inside it:
-the library runs its own `npm install --prefix`, and sharing that prefix would reopen the npm prune
+`INFERENCE_MODELS_DIR` still wins. The runtime is a sibling of Doc Detective's managed npm runtime, not inside it.
+The library runs its own `npm install --prefix`, and sharing that prefix would reopen the npm prune
 hazard in [src/runtime/AGENTS.md](../../src/runtime/AGENTS.md). If setting an environment variable for
 the runtime directory proves fragile, ask the library for a spec option instead.
 
 ## Required work in `@hawkeyexl/inference`
 
-The default above doesn't exist yet. As of 0.7.0 the library has the pieces, but nothing reaches
-in-process Nemotron unless the caller names it, and its defaults point elsewhere. These changes are
-part of this feature, not follow-ups, and go through the library's own ADR process:
+As of 0.7.0 the `decision` provider calls Ollama when it has no `baseUrl`. Also, nothing says whether a
+`llama-cpp` provider's answers came from a decision model. [inference#19](https://github.com/hawkeyexl/inference/pull/19)
+(draft, ADR 01023) fixes both, and Doc Detective's default depends on it:
 
-Doc Detective asks for the `llama-cpp` provider by name, so the library's provider detection under
-`auto` stays as it is.
+- **With no `baseUrl`, the `decision` provider runs Nemotron 3.5 Decision in process,** on the
+  library's own `llama-cpp` runtime. Ollama, llama-server, vLLM, and SGLang are each a `baseUrl`
+  away, never a default.
+- **In process it answers from decision models only.** A general-purpose model would answer from
+  letter probabilities, and it's refused with an error. So Doc Detective asks for
+  `{ provider: "decision" }` and can rely on every answer coming from a decision model. A
+  general-purpose LLM under `models.decision` fails on the first check.
 
-1. **`llama-cpp`'s `auto` model picks Nemotron for decisions.** Its `auto` and tier selectors choose
-   among general-purpose models, and `nemotron-3.5-decision-8b` is untiered, so they never pick it. A
-   `decide()` request under `auto` should load Nemotron 3.5 Decision 8B.
-2. **The `decision` provider stops defaulting to Ollama.** Its default `baseUrl` is
-   `http://127.0.0.1:11434`. Without a `baseUrl` it should run Nemotron in process through
-   `llama-cpp`; with one, it calls that server. Ollama, llama-server, vLLM, and SGLang are each a
-   `baseUrl` away, never a default.
-3. **Expose whether a model is a real decision model.** `canDecide()` is true for any `llama-cpp`
-   model, because it falls back to letter probabilities. Doc Detective needs to ask about the model,
-   so it can reject a general-purpose LLM named under `models.decision`.
+`llama-cpp`'s own `auto` selector is unchanged. NLI classifiers such as finecat-nli-v2-l aren't
+supported. node-llama-cpp exposes a classifier's three outputs only through its internals, and the
+library won't depend on them. If node-llama-cpp adds a public API for classifier outputs, finecat
+becomes the smaller default to measure against Nemotron.
 
 ## What would make or break it
 
@@ -470,19 +475,19 @@ Doc Detective asks for the `llama-cpp` provider by name, so the library's provid
 - **Verdicts people trust.** Before shipping, run the decision model on a labeled set of real outputs,
   both good and bad. It needs near-total agreement with a human. If it can't hit that, a red step
   teaches users to ignore red, against the rollout's "red has to be useful" principle.
-- **It fits where authors already look.** Putting the expected meaning in the field they'd already
-  fill, including the chat UI's reply and the API's answer field, is the reason to build this instead
-  of telling people to script it.
+- **It fits where authors already look.** Authors put the expected meaning in the field they'd already
+  fill, including the chat UI's reply and the API's answer field. That's the reason to build this
+  instead of telling people to script it.
 
 **Breaks it:**
 
 - **Decision accuracy on real output.** LLM product output is long, hedged, formatted, and full of
-  code. If Nemotron can't hit the bar on the labeled set, especially on negated and wrong-entity
-  answers, and no other decision model does either, close #966 rather than fall back to an LLM judge.
+  code. Nemotron might miss the bar on the labeled set, especially on negated and wrong-entity
+  answers. If it does and no other decision model hits it either, close #966 rather than fall back to an LLM judge.
   This is the first thing to measure.
 - **The default's weight.** 5.2 GB and several gigabytes of memory is a lot to pull in for one
-  assertion. If latency on a CI runner makes `elementText` and `waitUntil` polling impractical, or
-  users balk at the download, the feature needs a lighter decision model before it can be a default.
+  assertion. Latency on a CI runner might make `elementText` and `waitUntil` polling impractical, or
+  users might balk at the download. Then the feature needs a lighter decision model before it can be a default.
 - **False passes.** False passes are worse than no test, because the doc carries a `last-verified`
   date it didn't earn. `neutral` failing helps; the threshold is set from the labeled set's false-pass
   rate, not its accuracy.
@@ -507,14 +512,14 @@ Doc Detective asks for the `llama-cpp` provider by name, so the library's provid
    for use. It covers command output only, so also ask whether people need the browser and API cases.
 2. **Step 1, only if step 0 earns it.** First the
    [required library work](#required-work-in-hawkeyexlinference). Then the `{ "semanticMatch": ... }`
-   form on `runShell.stdio`, `elementText`, and `httpRequest.response.semanticMatch`: one field per kind
-   of check, so the hard cases are proved early. Before any Doc Detective code: the labeled set, run
+   form on `runShell.stdio`, `elementText`, and `httpRequest.response.semanticMatch`. That's one field per
+   kind of check, so the hard cases are proved early. Before any Doc Detective code: the labeled set, run
    through the default, to set the threshold and measure latency for the candidate cap. Then an ADR,
-   unit tests on the library's `MockProvider`, fixtures that cover entails, contradicts, neutral,
-   below-threshold, a configured `decision` server, a general-purpose model under `models.decision`
-   failing as a config error, no-provider skip, and the candidate cap, and a docs page in the Diego
-   journey. Fixtures that load the real model need a cached models directory and enough memory, so
-   gate them with `runOn` to the jobs that have both, and let the rest land as `SKIPPED`.
+   unit tests on the library's `MockProvider`, fixtures, and a docs page in the Diego journey. The
+   fixtures cover entails, contradicts, neutral, below-threshold, and a configured `decision` server.
+   They also cover a general-purpose model under `models.decision` failing as a config error,
+   no-provider skip, and the candidate cap. Fixtures that load the real model need a cached models directory and enough memory.
+   Gate them with `runOn` to the jobs that have both, and let the rest land as `SKIPPED`.
 3. **Step 2.** Extend to the remaining output fields and to both `waitUntil` forms.
 4. **Close #966** if step 0 gets no takers after a release cycle, or if no decision model passes the
    labeled set.
