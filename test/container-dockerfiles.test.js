@@ -22,6 +22,9 @@ const entrypoint = (text) => {
   return JSON.parse(lines[0].replace(/^ENTRYPOINT\s+/, ""));
 };
 
+// A PowerShell single-quoted literal escapes ' as ''.
+const psQuote = (s) => s.replace(/'/g, "''");
+
 describe("container Dockerfiles", function () {
   // `npx` prefers a `node_modules/.bin/doc-detective` under the cwd, and users
   // mount their repo at /app, so `npx` would run the repo's own copy instead of
@@ -73,7 +76,7 @@ describe("container Dockerfiles", function () {
       fs.writeFileSync(
         script,
         `$ErrorActionPreference = 'Stop'; $ProgressPreference = 'SilentlyContinue';
-$downloads = @( @{ Name = 'node'; Url = '${url}'; Path = '${path.join(dir, "node.msi")}' } );
+$downloads = @( @{ Name = 'node'; Url = '${url}'; Path = '${psQuote(path.join(dir, "node.msi"))}' } );
 $jobs = $downloads | ForEach-Object { $dl = $_; Start-Job -Name $dl.Name -ScriptBlock { param($url, $path) (New-Object System.Net.WebClient).DownloadFile($url, $path) } -ArgumentList $dl.Url, $dl.Path };
 ${loop}`
       );
