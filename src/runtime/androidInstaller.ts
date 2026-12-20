@@ -1148,12 +1148,19 @@ async function realBootstrapJava(cacheJreRoot: string): Promise<string> {
     await downloadFile(url, archive);
     fs.rmSync(cacheJreRoot, { recursive: true, force: true });
     fs.mkdirSync(cacheJreRoot, { recursive: true });
-    await extractZip(archive, cacheJreRoot);
-    const home = realDetectCachedJavaHome(cacheJreRoot);
-    if (!home) {
-      throw new Error("extracted JRE has no runnable java binary");
+    try {
+      await extractZip(archive, cacheJreRoot);
+      const home = realDetectCachedJavaHome(cacheJreRoot);
+      if (!home) {
+        throw new Error("extracted JRE has no runnable java binary");
+      }
+      return home;
+    } catch (error) {
+      // A half-extracted JRE can still hold a java binary, which the next
+      // run would reuse as the cache. Keep failed output out of it.
+      fs.rmSync(cacheJreRoot, { recursive: true, force: true });
+      throw error;
     }
-    return home;
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }

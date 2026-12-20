@@ -115,7 +115,8 @@ export async function downloadFile(
 // after `timeoutMs`, so a caller holding a lock can't wait forever. Like
 // toolchains.ts's runCommand, it settles once the child has exited, so the
 // next extractor doesn't start while this one still holds files in `destDir`.
-// A child that ignores the kill is given up on after a short grace period.
+// A child that ignores the kill is force-killed after a short grace period,
+// and the promise still waits for it to exit.
 export async function runExtractor(
   cmd: string,
   args: string[],
@@ -130,7 +131,7 @@ export async function runExtractor(
     const timer = setTimeout(() => {
       timedOut = true;
       child.kill();
-      grace = setTimeout(() => reject(timeoutError()), 5_000);
+      grace = setTimeout(() => child.kill("SIGKILL"), 5_000);
     }, timeoutMs);
     child.stderr?.on("data", (d: any) => (stderr += d.toString()));
     child.on("error", (error) => {

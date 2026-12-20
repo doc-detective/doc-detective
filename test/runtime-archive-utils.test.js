@@ -47,7 +47,7 @@ describe("runtime archiveUtils tar resolution", function () {
 });
 
 describe("runtime archiveUtils run timeout", function () {
-  this.timeout(10000);
+  this.timeout(20000);
 
   it("kills an extractor that hangs, and rejects only once it has exited", async function () {
     const { runExtractor } = await import("../dist/runtime/archiveUtils.js");
@@ -57,7 +57,9 @@ describe("runtime archiveUtils run timeout", function () {
     const pidFile = path.join(dir, "pid");
     try {
       const script = `require("fs").writeFileSync(${JSON.stringify(pidFile)}, String(process.pid)); setTimeout(() => {}, 60000)`;
-      await assert.rejects(runExtractor(process.execPath, ["-e", script], 500), /timed out after 500 ms/);
+      // A generous deadline so a slow runner's Node startup still writes the pid
+      // before the kill.
+      await assert.rejects(runExtractor(process.execPath, ["-e", script], 3000), /timed out after 3000 ms/);
       const pid = Number(fs.readFileSync(pidFile, "utf8"));
       // The next extractor reuses the same folder, so the hung one must be gone.
       assert.throws(() => process.kill(pid, 0), { code: "ESRCH" });
