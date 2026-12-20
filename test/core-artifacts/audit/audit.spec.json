@@ -168,6 +168,21 @@
       ]
     },
     {
+      "testId": "audit-format-asciidoc-numbered",
+      "description": "AsciiDoc substeps under a numbered list belong to the item above.",
+      "steps": [
+        {
+          "runShell": {
+            "command": "node test/core-artifacts/audit/audit-check.cjs format-asciidoc-numbered",
+            "workingDirectory": "../../..",
+            "exitCodes": [
+              0
+            ]
+          }
+        }
+      ]
+    },
+    {
       "testId": "audit-format-dita-marker",
       "description": "A DITA processing-instruction marker makes an ol explicit.",
       "steps": [
@@ -219,6 +234,21 @@
         {
           "runShell": {
             "command": "node test/core-artifacts/audit/audit-check.cjs code-stepid-spec",
+            "workingDirectory": "../../..",
+            "exitCodes": [
+              0
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "testId": "audit-code-spec-content-path",
+      "description": "A spec's step offsets never credit the page its contentPath names.",
+      "steps": [
+        {
+          "runShell": {
+            "command": "node test/core-artifacts/audit/audit-check.cjs spec-content-path",
             "workingDirectory": "../../..",
             "exitCodes": [
               0
@@ -489,6 +519,21 @@
         {
           "runShell": {
             "command": "node test/core-artifacts/audit/audit-check.cjs detect-steps-false",
+            "workingDirectory": "../../..",
+            "exitCodes": [
+              0
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "testId": "audit-link-origin-path",
+      "description": "A relative goTo resolves under origin's path, as a run opens it.",
+      "steps": [
+        {
+          "runShell": {
+            "command": "node test/core-artifacts/audit/audit-check.cjs link-origin-path",
             "workingDirectory": "../../..",
             "exitCodes": [
               0
