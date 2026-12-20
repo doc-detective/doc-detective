@@ -75,7 +75,7 @@ The full verdict is in the step's outputs as `outputs.semanticMatch`, with `verd
 
 ## Use a decision server
 
-On CI runners without the disk space or the time for the default model, call a decision server instead. Any server that answers System One decision requests works, such as llama-server or Ollama serving a decision model. Add an `integrations.inference` entry to your config:
+On CI runners without the disk space or the time for the default model, call a decision server instead. Any server that answers System One decision requests (`POST /v1/systemone`) works. Ollama serves one with `ollama pull nemotron-3.5-decision:8b-gguf-nvfp4`, and llama-server does from its December 11, 2026 build on. Add an `integrations.inference` entry to your config:
 
 ```json title=".doc-detective.json"
 {
