@@ -118,6 +118,20 @@ screenshot | one of:<br/>- boolean<br/>- string<br/>- object([Capture screenshot
 ```json
 {
   "screenshot": {
+    "path": "top-left.png",
+    "crop": {
+      "x": 0,
+      "y": 0,
+      "width": 200,
+      "height": 200
+    }
+  }
+}
+```
+
+```json
+{
+  "screenshot": {
     "path": "login.png",
     "directory": "static/images",
     "annotations": [

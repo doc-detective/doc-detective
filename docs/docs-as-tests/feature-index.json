@@ -7653,6 +7653,10 @@
       "page": "/reference/docs-as-tests/capture#animations-disabled"
     },
     {
+      "example": "capture-screenshot-crop-box",
+      "page": "/reference/docs-as-tests/capture#crop-as-a-box"
+    },
+    {
       "example": "capture-screenshot-crop-padding-number",
       "page": "/reference/docs-as-tests/capture#croppadding-as-a-number"
     },
@@ -9431,6 +9435,10 @@
       "page": "/reference/docs-as-tests/capture#record-a-walkthrough"
     },
     {
+      "example": "capture-screenshot-crop-box",
+      "page": "/reference/docs-as-tests/capture#crop-as-a-box"
+    },
+    {
       "example": "capture-screenshot-crop-padding-number",
       "page": "/reference/docs-as-tests/capture#croppadding-as-a-number"
     },
@@ -10315,6 +10323,10 @@
       "page": "/reference/docs-as-tests/capture#record-a-walkthrough"
     },
     {
+      "example": "capture-screenshot-crop-box",
+      "page": "/reference/docs-as-tests/capture#crop-as-a-box"
+    },
+    {
       "example": "capture-screenshot-crop-padding-number",
       "page": "/reference/docs-as-tests/capture#croppadding-as-a-number"
     },
@@ -11109,6 +11121,10 @@
     {
       "example": "capture-screenshot-animations-disabled",
       "page": "/reference/docs-as-tests/capture#animations-disabled"
+    },
+    {
+      "example": "capture-screenshot-crop-box",
+      "page": "/reference/docs-as-tests/capture#crop-as-a-box"
     },
     {
       "example": "capture-screenshot-crop-padding-number",
@@ -12943,6 +12959,10 @@
       "page": "/reference/docs-as-tests/capture#animations-disabled"
     },
     {
+      "example": "capture-screenshot-crop-box",
+      "page": "/reference/docs-as-tests/capture#crop-as-a-box"
+    },
+    {
       "example": "capture-screenshot-crop-padding-number",
       "page": "/reference/docs-as-tests/capture#croppadding-as-a-number"
     },
@@ -14667,6 +14687,10 @@
       "page": "/reference/docs-as-tests/capture#animations-disabled"
     },
     {
+      "example": "capture-screenshot-crop-box",
+      "page": "/reference/docs-as-tests/capture#crop-as-a-box"
+    },
+    {
       "example": "capture-screenshot-crop-padding-number",
       "page": "/reference/docs-as-tests/capture#croppadding-as-a-number"
     },
@@ -16343,6 +16367,10 @@
     {
       "example": "capture-screenshot-animations-disabled",
       "page": "/reference/docs-as-tests/capture#animations-disabled"
+    },
+    {
+      "example": "capture-screenshot-crop-box",
+      "page": "/reference/docs-as-tests/capture#crop-as-a-box"
     },
     {
       "example": "capture-screenshot-crop-padding-number",
@@ -18095,6 +18123,10 @@
       "page": "/reference/docs-as-tests/capture#animations-disabled"
     },
     {
+      "example": "capture-screenshot-crop-box",
+      "page": "/reference/docs-as-tests/capture#crop-as-a-box"
+    },
+    {
       "example": "capture-screenshot-crop-padding-number",
       "page": "/reference/docs-as-tests/capture#croppadding-as-a-number"
     },
@@ -19767,6 +19799,10 @@
     {
       "example": "capture-screenshot-animations-disabled",
       "page": "/reference/docs-as-tests/capture#animations-disabled"
+    },
+    {
+      "example": "capture-screenshot-crop-box",
+      "page": "/reference/docs-as-tests/capture#crop-as-a-box"
     },
     {
       "example": "capture-screenshot-crop-padding-number",
@@ -21797,6 +21833,10 @@
     {
       "example": "capture-screenshot-animations-disabled",
       "page": "/reference/docs-as-tests/capture#animations-disabled"
+    },
+    {
+      "example": "capture-screenshot-crop-box",
+      "page": "/reference/docs-as-tests/capture#crop-as-a-box"
     },
     {
       "example": "capture-screenshot-crop-padding-number",
@@ -27941,6 +27981,10 @@
   ],
   "screenshot.crop (object)": [
     {
+      "example": "capture-screenshot-crop-box",
+      "page": "/reference/docs-as-tests/capture#crop-as-a-box"
+    },
+    {
       "example": "capture-screenshot-crop-padding-number",
       "page": "/reference/docs-as-tests/capture#croppadding-as-a-number"
     },
@@ -27961,6 +28005,12 @@
     {
       "example": "capture-visual-checks",
       "page": "/reference/docs-as-tests/capture#check-pages-for-visual-changes"
+    }
+  ],
+  "screenshot.crop.height": [
+    {
+      "example": "capture-screenshot-crop-box",
+      "page": "/reference/docs-as-tests/capture#crop-as-a-box"
     }
   ],
   "screenshot.crop.padding (number)": [
@@ -28021,6 +28071,24 @@
     {
       "example": "capture-screenshots",
       "page": "/reference/docs-as-tests/capture#take-screenshots-of-a-sign-in-form"
+    }
+  ],
+  "screenshot.crop.width": [
+    {
+      "example": "capture-screenshot-crop-box",
+      "page": "/reference/docs-as-tests/capture#crop-as-a-box"
+    }
+  ],
+  "screenshot.crop.x": [
+    {
+      "example": "capture-screenshot-crop-box",
+      "page": "/reference/docs-as-tests/capture#crop-as-a-box"
+    }
+  ],
+  "screenshot.crop.y": [
+    {
+      "example": "capture-screenshot-crop-box",
+      "page": "/reference/docs-as-tests/capture#crop-as-a-box"
     }
   ],
   "screenshot.directory": [
@@ -28119,6 +28187,10 @@
     {
       "example": "capture-screenshot-animations-disabled",
       "page": "/reference/docs-as-tests/capture#animations-disabled"
+    },
+    {
+      "example": "capture-screenshot-crop-box",
+      "page": "/reference/docs-as-tests/capture#crop-as-a-box"
     },
     {
       "example": "capture-screenshot-crop-padding-number",
@@ -28387,6 +28459,10 @@
       "page": "/reference/docs-as-tests/capture#animations-disabled"
     },
     {
+      "example": "capture-screenshot-crop-box",
+      "page": "/reference/docs-as-tests/capture#crop-as-a-box"
+    },
+    {
       "example": "capture-screenshot-crop-padding-number",
       "page": "/reference/docs-as-tests/capture#croppadding-as-a-number"
     },
@@ -28547,6 +28623,10 @@
     {
       "example": "capture-screenshot-animations-disabled",
       "page": "/reference/docs-as-tests/capture#animations-disabled"
+    },
+    {
+      "example": "capture-screenshot-crop-box",
+      "page": "/reference/docs-as-tests/capture#crop-as-a-box"
     },
     {
       "example": "capture-screenshot-crop-padding-number",
@@ -30037,6 +30117,10 @@
     {
       "example": "capture-screenshot-animations-disabled",
       "page": "/reference/docs-as-tests/capture#animations-disabled"
+    },
+    {
+      "example": "capture-screenshot-crop-box",
+      "page": "/reference/docs-as-tests/capture#crop-as-a-box"
     },
     {
       "example": "capture-screenshot-crop-padding-number",
@@ -32361,6 +32445,10 @@
       "page": "/reference/docs-as-tests/capture#record-a-walkthrough"
     },
     {
+      "example": "capture-screenshot-crop-box",
+      "page": "/reference/docs-as-tests/capture#crop-as-a-box"
+    },
+    {
       "example": "capture-screenshot-crop-padding-number",
       "page": "/reference/docs-as-tests/capture#croppadding-as-a-number"
     },
@@ -33859,6 +33947,10 @@
       "page": "/reference/docs-as-tests/capture#record-a-walkthrough"
     },
     {
+      "example": "capture-screenshot-crop-box",
+      "page": "/reference/docs-as-tests/capture#crop-as-a-box"
+    },
+    {
       "example": "capture-screenshot-crop-padding-number",
       "page": "/reference/docs-as-tests/capture#croppadding-as-a-number"
     },
@@ -34653,6 +34745,10 @@
     {
       "example": "capture-recording",
       "page": "/reference/docs-as-tests/capture#record-a-walkthrough"
+    },
+    {
+      "example": "capture-screenshot-crop-box",
+      "page": "/reference/docs-as-tests/capture#crop-as-a-box"
     },
     {
       "example": "capture-screenshot-crop-padding-number",
@@ -36767,6 +36863,10 @@
       "page": "/reference/docs-as-tests/capture#animations-disabled"
     },
     {
+      "example": "capture-screenshot-crop-box",
+      "page": "/reference/docs-as-tests/capture#crop-as-a-box"
+    },
+    {
       "example": "capture-screenshot-crop-padding-number",
       "page": "/reference/docs-as-tests/capture#croppadding-as-a-number"
     },
@@ -38277,6 +38377,10 @@
     {
       "example": "capture-screenshot-animations-disabled",
       "page": "/reference/docs-as-tests/capture#animations-disabled"
+    },
+    {
+      "example": "capture-screenshot-crop-box",
+      "page": "/reference/docs-as-tests/capture#crop-as-a-box"
     },
     {
       "example": "capture-screenshot-crop-padding-number",
@@ -40639,6 +40743,10 @@
       "page": "/reference/docs-as-tests/capture#animations-disabled"
     },
     {
+      "example": "capture-screenshot-crop-box",
+      "page": "/reference/docs-as-tests/capture#crop-as-a-box"
+    },
+    {
       "example": "capture-screenshot-crop-padding-number",
       "page": "/reference/docs-as-tests/capture#croppadding-as-a-number"
     },
@@ -42499,6 +42607,10 @@
     {
       "example": "capture-screenshot-animations-disabled",
       "page": "/reference/docs-as-tests/capture#animations-disabled"
+    },
+    {
+      "example": "capture-screenshot-crop-box",
+      "page": "/reference/docs-as-tests/capture#crop-as-a-box"
     },
     {
       "example": "capture-screenshot-crop-padding-number",

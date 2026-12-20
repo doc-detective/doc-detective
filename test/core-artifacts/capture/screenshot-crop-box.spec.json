@@ -1,0 +1,228 @@
+{
+  "specId": "screenshot-crop-box",
+  "description": "`screenshot.crop` as a fixed box of the viewport, in CSS pixels (#106, ADR 01315), through the real runner in headless Chrome and Firefox. The out-of-viewport FAIL, the element/box exclusivity, and the `fullPage` conflict are pinned in test/recording-screenshot-coverage.test.js and src/common/test/validate.test.js.",
+  "tests": [
+    {
+      "testId": "crop-box-origin-chrome",
+      "description": "A 200×200 box at the viewport's top-left corner (#106). Headless Chrome: the saved image is the box's size times devicePixelRatio.",
+      "runOn": [
+        {
+          "platforms": [
+            "windows",
+            "mac",
+            "linux"
+          ],
+          "browsers": {
+            "name": "chrome",
+            "headless": true
+          }
+        }
+      ],
+      "steps": [
+        {
+          "goTo": {
+            "url": "http://localhost:8092/screenshot-tall.html",
+            "waitUntil": {
+              "networkIdleTime": 0,
+              "domIdleTime": 0
+            }
+          }
+        },
+        {
+          "runBrowserScript": "return window.devicePixelRatio;",
+          "variables": {
+            "DPR": "$$result"
+          }
+        },
+        {
+          "screenshot": {
+            "path": "crop-box-origin-chrome.png",
+            "directory": "static/images",
+            "overwrite": "true",
+            "crop": {
+              "x": 0,
+              "y": 0,
+              "width": 200,
+              "height": 200
+            }
+          },
+          "variables": {
+            "W": "$$width",
+            "H": "$$height"
+          }
+        },
+        {
+          "description": "The image is the box, scaled from CSS pixels to image pixels.",
+          "runShell": "node -e \"const d = Number(process.env.DPR); const e = { d, w: Number(process.env.W), h: Number(process.env.H) }; if (!(e.w === Math.round(200 * d) && e.h === Math.round(200 * d))) { console.error(JSON.stringify(e)); process.exit(1) }\""
+        }
+      ]
+    },
+    {
+      "testId": "crop-box-offset-chrome",
+      "description": "A box away from the corner, with `fullPage: false`, which is valid alongside a crop. Headless Chrome: the saved image is the box's size times devicePixelRatio.",
+      "runOn": [
+        {
+          "platforms": [
+            "windows",
+            "mac",
+            "linux"
+          ],
+          "browsers": {
+            "name": "chrome",
+            "headless": true
+          }
+        }
+      ],
+      "steps": [
+        {
+          "goTo": {
+            "url": "http://localhost:8092/screenshot-tall.html",
+            "waitUntil": {
+              "networkIdleTime": 0,
+              "domIdleTime": 0
+            }
+          }
+        },
+        {
+          "runBrowserScript": "return window.devicePixelRatio;",
+          "variables": {
+            "DPR": "$$result"
+          }
+        },
+        {
+          "screenshot": {
+            "path": "crop-box-offset-chrome.png",
+            "directory": "static/images",
+            "overwrite": "true",
+            "crop": {
+              "x": 20,
+              "y": 30,
+              "width": 240,
+              "height": 120
+            },
+            "fullPage": false
+          },
+          "variables": {
+            "W": "$$width",
+            "H": "$$height"
+          }
+        },
+        {
+          "description": "The image is the box, scaled from CSS pixels to image pixels.",
+          "runShell": "node -e \"const d = Number(process.env.DPR); const e = { d, w: Number(process.env.W), h: Number(process.env.H) }; if (!(e.w === Math.round(240 * d) && e.h === Math.round(120 * d))) { console.error(JSON.stringify(e)); process.exit(1) }\""
+        }
+      ]
+    },
+    {
+      "testId": "crop-box-origin-firefox",
+      "description": "A 200×200 box at the viewport's top-left corner (#106). Headless Firefox: the saved image is the box's size times devicePixelRatio.",
+      "runOn": [
+        {
+          "platforms": [
+            "windows",
+            "mac",
+            "linux"
+          ],
+          "browsers": {
+            "name": "firefox",
+            "headless": true
+          }
+        }
+      ],
+      "steps": [
+        {
+          "goTo": {
+            "url": "http://localhost:8092/screenshot-tall.html",
+            "waitUntil": {
+              "networkIdleTime": 0,
+              "domIdleTime": 0
+            }
+          }
+        },
+        {
+          "runBrowserScript": "return window.devicePixelRatio;",
+          "variables": {
+            "DPR": "$$result"
+          }
+        },
+        {
+          "screenshot": {
+            "path": "crop-box-origin-firefox.png",
+            "directory": "static/images",
+            "overwrite": "true",
+            "crop": {
+              "x": 0,
+              "y": 0,
+              "width": 200,
+              "height": 200
+            }
+          },
+          "variables": {
+            "W": "$$width",
+            "H": "$$height"
+          }
+        },
+        {
+          "description": "The image is the box, scaled from CSS pixels to image pixels.",
+          "runShell": "node -e \"const d = Number(process.env.DPR); const e = { d, w: Number(process.env.W), h: Number(process.env.H) }; if (!(e.w === Math.round(200 * d) && e.h === Math.round(200 * d))) { console.error(JSON.stringify(e)); process.exit(1) }\""
+        }
+      ]
+    },
+    {
+      "testId": "crop-box-offset-firefox",
+      "description": "A box away from the corner, with `fullPage: false`, which is valid alongside a crop. Headless Firefox: the saved image is the box's size times devicePixelRatio.",
+      "runOn": [
+        {
+          "platforms": [
+            "windows",
+            "mac",
+            "linux"
+          ],
+          "browsers": {
+            "name": "firefox",
+            "headless": true
+          }
+        }
+      ],
+      "steps": [
+        {
+          "goTo": {
+            "url": "http://localhost:8092/screenshot-tall.html",
+            "waitUntil": {
+              "networkIdleTime": 0,
+              "domIdleTime": 0
+            }
+          }
+        },
+        {
+          "runBrowserScript": "return window.devicePixelRatio;",
+          "variables": {
+            "DPR": "$$result"
+          }
+        },
+        {
+          "screenshot": {
+            "path": "crop-box-offset-firefox.png",
+            "directory": "static/images",
+            "overwrite": "true",
+            "crop": {
+              "x": 20,
+              "y": 30,
+              "width": 240,
+              "height": 120
+            },
+            "fullPage": false
+          },
+          "variables": {
+            "W": "$$width",
+            "H": "$$height"
+          }
+        },
+        {
+          "description": "The image is the box, scaled from CSS pixels to image pixels.",
+          "runShell": "node -e \"const d = Number(process.env.DPR); const e = { d, w: Number(process.env.W), h: Number(process.env.H) }; if (!(e.w === Math.round(240 * d) && e.h === Math.round(120 * d))) { console.error(JSON.stringify(e)); process.exit(1) }\""
+        }
+      ]
+    }
+  ]
+}

@@ -43510,6 +43510,41 @@
                                                             ]
                                                           }
                                                         }
+                                                      },
+                                                      {
+                                                        "title": "Crop by box",
+                                                        "type": "object",
+                                                        "description": "Crop the screenshot to a fixed box in the viewport, in CSS pixels from the viewport's top-left corner. The box must fit inside the viewport. Can't be combined with an element.",
+                                                        "$comment": "Exclusive with the element locators by construction: both shapes set additionalProperties false and share no keys. See ADR 01315.",
+                                                        "additionalProperties": false,
+                                                        "required": [
+                                                          "x",
+                                                          "y",
+                                                          "width",
+                                                          "height"
+                                                        ],
+                                                        "properties": {
+                                                          "x": {
+                                                            "type": "number",
+                                                            "description": "Distance from the viewport's left edge to the box's left edge, in CSS pixels.",
+                                                            "minimum": 0
+                                                          },
+                                                          "y": {
+                                                            "type": "number",
+                                                            "description": "Distance from the viewport's top edge to the box's top edge, in CSS pixels.",
+                                                            "minimum": 0
+                                                          },
+                                                          "width": {
+                                                            "type": "number",
+                                                            "description": "Width of the box, in CSS pixels.",
+                                                            "exclusiveMinimum": 0
+                                                          },
+                                                          "height": {
+                                                            "type": "number",
+                                                            "description": "Height of the box, in CSS pixels.",
+                                                            "exclusiveMinimum": 0
+                                                          }
+                                                        }
                                                       }
                                                     ]
                                                   },
@@ -47671,6 +47706,41 @@
                                                               ]
                                                             }
                                                           }
+                                                        },
+                                                        {
+                                                          "title": "Crop by box",
+                                                          "type": "object",
+                                                          "description": "Crop the screenshot to a fixed box in the viewport, in CSS pixels from the viewport's top-left corner. The box must fit inside the viewport. Can't be combined with an element.",
+                                                          "$comment": "Exclusive with the element locators by construction: both shapes set additionalProperties false and share no keys. See ADR 01315.",
+                                                          "additionalProperties": false,
+                                                          "required": [
+                                                            "x",
+                                                            "y",
+                                                            "width",
+                                                            "height"
+                                                          ],
+                                                          "properties": {
+                                                            "x": {
+                                                              "type": "number",
+                                                              "description": "Distance from the viewport's left edge to the box's left edge, in CSS pixels.",
+                                                              "minimum": 0
+                                                            },
+                                                            "y": {
+                                                              "type": "number",
+                                                              "description": "Distance from the viewport's top edge to the box's top edge, in CSS pixels.",
+                                                              "minimum": 0
+                                                            },
+                                                            "width": {
+                                                              "type": "number",
+                                                              "description": "Width of the box, in CSS pixels.",
+                                                              "exclusiveMinimum": 0
+                                                            },
+                                                            "height": {
+                                                              "type": "number",
+                                                              "description": "Height of the box, in CSS pixels.",
+                                                              "exclusiveMinimum": 0
+                                                            }
+                                                          }
                                                         }
                                                       ]
                                                     },
@@ -51816,6 +51886,41 @@
                                                           ]
                                                         }
                                                       }
+                                                    },
+                                                    {
+                                                      "title": "Crop by box",
+                                                      "type": "object",
+                                                      "description": "Crop the screenshot to a fixed box in the viewport, in CSS pixels from the viewport's top-left corner. The box must fit inside the viewport. Can't be combined with an element.",
+                                                      "$comment": "Exclusive with the element locators by construction: both shapes set additionalProperties false and share no keys. See ADR 01315.",
+                                                      "additionalProperties": false,
+                                                      "required": [
+                                                        "x",
+                                                        "y",
+                                                        "width",
+                                                        "height"
+                                                      ],
+                                                      "properties": {
+                                                        "x": {
+                                                          "type": "number",
+                                                          "description": "Distance from the viewport's left edge to the box's left edge, in CSS pixels.",
+                                                          "minimum": 0
+                                                        },
+                                                        "y": {
+                                                          "type": "number",
+                                                          "description": "Distance from the viewport's top edge to the box's top edge, in CSS pixels.",
+                                                          "minimum": 0
+                                                        },
+                                                        "width": {
+                                                          "type": "number",
+                                                          "description": "Width of the box, in CSS pixels.",
+                                                          "exclusiveMinimum": 0
+                                                        },
+                                                        "height": {
+                                                          "type": "number",
+                                                          "description": "Height of the box, in CSS pixels.",
+                                                          "exclusiveMinimum": 0
+                                                        }
+                                                      }
                                                     }
                                                   ]
                                                 },
@@ -55623,6 +55728,41 @@
                                                 }
                                               }
                                             },
+                                            "crop_box": {
+                                              "title": "Crop by box",
+                                              "type": "object",
+                                              "description": "Crop the screenshot to a fixed box in the viewport, in CSS pixels from the viewport's top-left corner. The box must fit inside the viewport. Can't be combined with an element.",
+                                              "$comment": "Exclusive with the element locators by construction: both shapes set additionalProperties false and share no keys. See ADR 01315.",
+                                              "additionalProperties": false,
+                                              "required": [
+                                                "x",
+                                                "y",
+                                                "width",
+                                                "height"
+                                              ],
+                                              "properties": {
+                                                "x": {
+                                                  "type": "number",
+                                                  "description": "Distance from the viewport's left edge to the box's left edge, in CSS pixels.",
+                                                  "minimum": 0
+                                                },
+                                                "y": {
+                                                  "type": "number",
+                                                  "description": "Distance from the viewport's top edge to the box's top edge, in CSS pixels.",
+                                                  "minimum": 0
+                                                },
+                                                "width": {
+                                                  "type": "number",
+                                                  "description": "Width of the box, in CSS pixels.",
+                                                  "exclusiveMinimum": 0
+                                                },
+                                                "height": {
+                                                  "type": "number",
+                                                  "description": "Height of the box, in CSS pixels.",
+                                                  "exclusiveMinimum": 0
+                                                }
+                                              }
+                                            },
                                             "padding": {
                                               "type": "object",
                                               "additionalProperties": false,
@@ -55689,6 +55829,15 @@
                                                 "bottom": 0,
                                                 "left": 0
                                               }
+                                            }
+                                          },
+                                          {
+                                            "path": "top-left.png",
+                                            "crop": {
+                                              "x": 0,
+                                              "y": 0,
+                                              "width": 200,
+                                              "height": 200
                                             }
                                           },
                                           {
@@ -115921,6 +116070,41 @@
                                                                   ]
                                                                 }
                                                               }
+                                                            },
+                                                            {
+                                                              "title": "Crop by box",
+                                                              "type": "object",
+                                                              "description": "Crop the screenshot to a fixed box in the viewport, in CSS pixels from the viewport's top-left corner. The box must fit inside the viewport. Can't be combined with an element.",
+                                                              "$comment": "Exclusive with the element locators by construction: both shapes set additionalProperties false and share no keys. See ADR 01315.",
+                                                              "additionalProperties": false,
+                                                              "required": [
+                                                                "x",
+                                                                "y",
+                                                                "width",
+                                                                "height"
+                                                              ],
+                                                              "properties": {
+                                                                "x": {
+                                                                  "type": "number",
+                                                                  "description": "Distance from the viewport's left edge to the box's left edge, in CSS pixels.",
+                                                                  "minimum": 0
+                                                                },
+                                                                "y": {
+                                                                  "type": "number",
+                                                                  "description": "Distance from the viewport's top edge to the box's top edge, in CSS pixels.",
+                                                                  "minimum": 0
+                                                                },
+                                                                "width": {
+                                                                  "type": "number",
+                                                                  "description": "Width of the box, in CSS pixels.",
+                                                                  "exclusiveMinimum": 0
+                                                                },
+                                                                "height": {
+                                                                  "type": "number",
+                                                                  "description": "Height of the box, in CSS pixels.",
+                                                                  "exclusiveMinimum": 0
+                                                                }
+                                                              }
                                                             }
                                                           ]
                                                         },
@@ -120082,6 +120266,41 @@
                                                                     ]
                                                                   }
                                                                 }
+                                                              },
+                                                              {
+                                                                "title": "Crop by box",
+                                                                "type": "object",
+                                                                "description": "Crop the screenshot to a fixed box in the viewport, in CSS pixels from the viewport's top-left corner. The box must fit inside the viewport. Can't be combined with an element.",
+                                                                "$comment": "Exclusive with the element locators by construction: both shapes set additionalProperties false and share no keys. See ADR 01315.",
+                                                                "additionalProperties": false,
+                                                                "required": [
+                                                                  "x",
+                                                                  "y",
+                                                                  "width",
+                                                                  "height"
+                                                                ],
+                                                                "properties": {
+                                                                  "x": {
+                                                                    "type": "number",
+                                                                    "description": "Distance from the viewport's left edge to the box's left edge, in CSS pixels.",
+                                                                    "minimum": 0
+                                                                  },
+                                                                  "y": {
+                                                                    "type": "number",
+                                                                    "description": "Distance from the viewport's top edge to the box's top edge, in CSS pixels.",
+                                                                    "minimum": 0
+                                                                  },
+                                                                  "width": {
+                                                                    "type": "number",
+                                                                    "description": "Width of the box, in CSS pixels.",
+                                                                    "exclusiveMinimum": 0
+                                                                  },
+                                                                  "height": {
+                                                                    "type": "number",
+                                                                    "description": "Height of the box, in CSS pixels.",
+                                                                    "exclusiveMinimum": 0
+                                                                  }
+                                                                }
                                                               }
                                                             ]
                                                           },
@@ -124227,6 +124446,41 @@
                                                                 ]
                                                               }
                                                             }
+                                                          },
+                                                          {
+                                                            "title": "Crop by box",
+                                                            "type": "object",
+                                                            "description": "Crop the screenshot to a fixed box in the viewport, in CSS pixels from the viewport's top-left corner. The box must fit inside the viewport. Can't be combined with an element.",
+                                                            "$comment": "Exclusive with the element locators by construction: both shapes set additionalProperties false and share no keys. See ADR 01315.",
+                                                            "additionalProperties": false,
+                                                            "required": [
+                                                              "x",
+                                                              "y",
+                                                              "width",
+                                                              "height"
+                                                            ],
+                                                            "properties": {
+                                                              "x": {
+                                                                "type": "number",
+                                                                "description": "Distance from the viewport's left edge to the box's left edge, in CSS pixels.",
+                                                                "minimum": 0
+                                                              },
+                                                              "y": {
+                                                                "type": "number",
+                                                                "description": "Distance from the viewport's top edge to the box's top edge, in CSS pixels.",
+                                                                "minimum": 0
+                                                              },
+                                                              "width": {
+                                                                "type": "number",
+                                                                "description": "Width of the box, in CSS pixels.",
+                                                                "exclusiveMinimum": 0
+                                                              },
+                                                              "height": {
+                                                                "type": "number",
+                                                                "description": "Height of the box, in CSS pixels.",
+                                                                "exclusiveMinimum": 0
+                                                              }
+                                                            }
                                                           }
                                                         ]
                                                       },
@@ -128034,6 +128288,41 @@
                                                       }
                                                     }
                                                   },
+                                                  "crop_box": {
+                                                    "title": "Crop by box",
+                                                    "type": "object",
+                                                    "description": "Crop the screenshot to a fixed box in the viewport, in CSS pixels from the viewport's top-left corner. The box must fit inside the viewport. Can't be combined with an element.",
+                                                    "$comment": "Exclusive with the element locators by construction: both shapes set additionalProperties false and share no keys. See ADR 01315.",
+                                                    "additionalProperties": false,
+                                                    "required": [
+                                                      "x",
+                                                      "y",
+                                                      "width",
+                                                      "height"
+                                                    ],
+                                                    "properties": {
+                                                      "x": {
+                                                        "type": "number",
+                                                        "description": "Distance from the viewport's left edge to the box's left edge, in CSS pixels.",
+                                                        "minimum": 0
+                                                      },
+                                                      "y": {
+                                                        "type": "number",
+                                                        "description": "Distance from the viewport's top edge to the box's top edge, in CSS pixels.",
+                                                        "minimum": 0
+                                                      },
+                                                      "width": {
+                                                        "type": "number",
+                                                        "description": "Width of the box, in CSS pixels.",
+                                                        "exclusiveMinimum": 0
+                                                      },
+                                                      "height": {
+                                                        "type": "number",
+                                                        "description": "Height of the box, in CSS pixels.",
+                                                        "exclusiveMinimum": 0
+                                                      }
+                                                    }
+                                                  },
                                                   "padding": {
                                                     "type": "object",
                                                     "additionalProperties": false,
@@ -128100,6 +128389,15 @@
                                                       "bottom": 0,
                                                       "left": 0
                                                     }
+                                                  }
+                                                },
+                                                {
+                                                  "path": "top-left.png",
+                                                  "crop": {
+                                                    "x": 0,
+                                                    "y": 0,
+                                                    "width": 200,
+                                                    "height": 200
                                                   }
                                                 },
                                                 {

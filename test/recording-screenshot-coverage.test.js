@@ -605,6 +605,72 @@ describeIfSharp("saveScreenshot: extra branches", function () {
     assert.match(result.description, /Couldn't crop image/);
   });
 
+  // A box crop (#106): fixed CSS-pixel region of the viewport, no element.
+  function boxDriver(buf, { viewport = { width: 300, height: 200 }, dpr = 1, calls = [] } = {}) {
+    return fakeDriver(buf, {
+      async $() {
+        throw new Error("a box crop must not look up an element");
+      },
+      async pause() {},
+      async execute(fn) {
+        const src = typeof fn === "function" ? fn.toString() : "";
+        calls.push(src);
+        if (src.includes("devicePixelRatio")) return dpr;
+        if (src.includes("innerWidth")) return viewport;
+        return undefined;
+      },
+    });
+  }
+
+  it("box crop -> extracts the box, scaled by devicePixelRatio, without finding an element", async function () {
+    const target = path.join(tmpDir, "crop-box.png");
+    // A 2x capture of a 300x200 viewport: left half red, right half blue.
+    const red = await makePngBuffer(300, 400, { r: 255, g: 0, b: 0 });
+    const buf = await sharp({ create: { width: 600, height: 400, channels: 4, background: { r: 0, g: 0, b: 255, alpha: 1 } } })
+      .composite([{ input: red, left: 0, top: 0 }])
+      .png()
+      .toBuffer();
+    const calls = [];
+    const result = await saveScreenshot({
+      config,
+      step: {
+        stepId: "cropbox",
+        screenshot: { path: target, crop: { x: 140, y: 10, width: 20, height: 30 } },
+      },
+      driver: boxDriver(buf, { dpr: 2, calls }),
+    });
+    assert.equal(result.status, "PASS", result.description);
+    const { data, info } = await sharp(target).raw().toBuffer({ resolveWithObject: true });
+    assert.equal(info.width, 40);
+    assert.equal(info.height, 60);
+    // CSS x 140..160 straddles the 150px split: left half red, right half blue.
+    assert.equal(data[0], 255);
+    assert.equal(data[(info.width - 1) * info.channels + 2], 255);
+    assert.equal(result.outputs.fitsViewport, true);
+    assert.equal(result.outputs.cropElementFound, undefined);
+    assert.ok(!calls.some((s) => s.includes("scrollIntoView")), "a box crop doesn't scroll");
+  });
+
+  it("box crop past the viewport edge -> FAIL with a fitsViewport assertion", async function () {
+    const target = path.join(tmpDir, "crop-box-out.png");
+    const buf = await makePngBuffer(300, 200);
+    const result = await saveScreenshot({
+      config,
+      step: {
+        stepId: "cropboxout",
+        screenshot: { path: target, crop: { x: 250, y: 0, width: 100, height: 50 } },
+      },
+      driver: boxDriver(buf),
+    });
+    assert.equal(result.status, "FAIL");
+    assert.match(result.description, /Box can't fit in viewport/);
+    assert.equal(result.outputs.fitsViewport, false);
+    assert.deepEqual(result.assertions, [
+      { statement: "$$outputs.fitsViewport == true", source: "implicit", result: "FAIL" },
+    ]);
+    assert.ok(!fs.existsSync(target));
+  });
+
   it("hides and restores the synthetic cursor when a recording is active", async function () {
     const target = path.join(tmpDir, "cursor.png");
     const buf = await makePngBuffer(24, 24);

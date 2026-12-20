@@ -1,6 +1,6 @@
 ---
 title: Capture screenshots
-description: Capture a screenshot of the full viewport, a cropped element, or an element with padding.
+description: Capture a screenshot of the full viewport, a cropped element, an element with padding, or a fixed box.
 ---
 
 Doc Detective can capture a screenshot at any point in a test. This guide is the entry point to the Screenshots section. It covers a single capture: the full viewport, the whole page, a cropped element, or an element with padding. The section's other guides cover three related capabilities. [Detect visual regressions](/docs/test-docs/screenshot-visual-regression) compares a capture against a reference image. [Capture screenshots automatically](/docs/test-docs/automatic-screenshots) fires after every step. [Annotate screenshots](/docs/test-docs/annotate-screenshots) marks up an image. Look up every field in the [`screenshot`](/docs/actions/screenshot) action reference and the generated [`screenshot`](/reference/schemas/screenshot) schema. Unlike recording, screenshots capture fine in a headless or CI context.
@@ -89,6 +89,22 @@ For more control, use the object form. Set `crop` to a CSS selector to capture o
 ```
 
 `padding` accepts a single number for all four sides, or an object `{ "top": …, "right": …, "bottom": …, "left": … }` to pad each side independently. For the full list of fields, see the [`screenshot`](/docs/actions/screenshot) action reference and the generated [`screenshot`](/reference/schemas/screenshot) schema.
+
+## Crop to a fixed box
+
+When the region you want isn't one element, such as a corner of a page, crop to a box instead. Give `x`, `y`, `width`, and `height` in CSS pixels, measured from the viewport's top-left corner:
+
+```json
+{
+  "description": "Capture a 200×200 square at the top-left of the viewport.",
+  "screenshot": {
+    "path": "./output/top-left.png",
+    "crop": { "x": 0, "y": 0, "width": 200, "height": 200 }
+  }
+}
+```
+
+The box is part of the viewport, so it doesn't scroll the page. To capture something lower down, scroll to it first, for example with [`find`](/docs/actions/find) and `moveTo`. The box must fit inside the viewport, or the step fails. On a high-density display, the saved image has more pixels than the box. A 200×200 box on a 2× display saves a 400×400 image. A box can't also name an element or take `padding`.
 
 ## Capture a whole page
 

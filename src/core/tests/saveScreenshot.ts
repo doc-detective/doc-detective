@@ -1098,7 +1098,29 @@ async function captureScreenshot({
     }
   }
 
-  if (step.screenshot.crop) {
+  // A box crop (#106, ADR 01315) is a fixed region of the viewport, in CSS
+  // pixels. There's no element to find or scroll to; it only has to fit.
+  const cropBox = typeof step.screenshot.crop?.width === "number" ? step.screenshot.crop : null;
+  if (cropBox) {
+    const viewport = await driver.execute(() => {
+      return {
+        width: window.innerWidth,
+        height: window.innerHeight,
+      };
+    });
+    const fitsViewport =
+      cropBox.x + cropBox.width <= viewport.width &&
+      cropBox.y + cropBox.height <= viewport.height;
+    result.outputs.fitsViewport = fitsViewport;
+    specs.push({
+      statement: `$$outputs.fitsViewport == true`,
+      severity: "fail",
+    });
+    if (!fitsViewport) {
+      result.description = `Box can't fit in viewport. The box ends at ${cropBox.x + cropBox.width}×${cropBox.y + cropBox.height} CSS pixels; the viewport is ${viewport.width}×${viewport.height}.`;
+      return await evaluateApplicable();
+    }
+  } else if (step.screenshot.crop) {
     let findStep;
     if (typeof step.screenshot.crop === "string") {
       findStep = {
@@ -1386,7 +1408,9 @@ async function captureScreenshot({
     const pixelDensity = await driver.execute(() => window.devicePixelRatio);
 
     // Get the bounding rectangle of the element relative to the viewport after scroll
-    const rect = isVisualMatch(element)
+    const rect = cropBox
+      ? { x: cropBox.x, y: cropBox.y, width: cropBox.width, height: cropBox.height }
+      : isVisualMatch(element)
       ? { ...visualRect(element) }
       : await driver.execute((el: any) => {
           const bounds = el.getBoundingClientRect();

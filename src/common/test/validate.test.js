@@ -2666,6 +2666,39 @@ import { schemas } from "../dist/index.js";
         expect(result.errors).to.contain("set `crop` or `fullPage`, not both");
       });
 
+      it("should accept a box crop in CSS pixels", function () {
+        const result = validate({
+          schemaKey: "step_v3",
+          object: { screenshot: { path: "a.png", crop: { x: 0, y: 0, width: 200, height: 200 } } },
+        });
+
+        expect(result.valid, JSON.stringify(result.errors)).to.be.true;
+      });
+
+      for (const [label, crop] of [
+        ["a box missing height", { x: 0, y: 0, width: 200 }],
+        ["a box with zero width", { x: 0, y: 0, width: 0, height: 200 }],
+        ["a box with a negative x", { x: -1, y: 0, width: 200, height: 200 }],
+        ["a box mixed with an element", { selector: "#a", x: 0, y: 0, width: 200, height: 200 }],
+        ["a box with padding", { x: 0, y: 0, width: 200, height: 200, padding: 5 }],
+      ]) {
+        it(`should reject ${label}`, function () {
+          const result = validate({ schemaKey: "step_v3", object: { screenshot: { path: "a.png", crop } } });
+
+          expect(result.valid).to.be.false;
+        });
+      }
+
+      it("should reject a box crop with fullPage", function () {
+        const result = validate({
+          schemaKey: "step_v3",
+          object: { screenshot: { path: "a.png", crop: { x: 0, y: 0, width: 200, height: 200 }, fullPage: true } },
+        });
+
+        expect(result.valid).to.be.false;
+        expect(result.errors).to.contain("set `crop` or `fullPage`, not both");
+      });
+
       it("should allow crop with fullPage false", function () {
         const result = validate({
           schemaKey: "step_v3",
