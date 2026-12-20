@@ -251,6 +251,23 @@ retries | integer | Optional. How many times to re-run a whole test context on a
 
 ```json
 {
+  "integrations": {
+    "inference": [
+      {
+        "name": "gpu-box",
+        "provider": "decision",
+        "baseUrl": "http://gpu-box:8080",
+        "models": {
+          "decision": "nemotron-3.5-decision-8b"
+        }
+      }
+    ]
+  }
+}
+```
+
+```json
+{
   "testFilter": [
     "smoke",
     "login"

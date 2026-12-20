@@ -4121,3 +4121,115 @@ describe("Sharding a run", function () {
     });
   });
 });
+
+// Semantic match on runShell.stdio (ADR 01312), against the test server's
+// System One endpoint (POST /v1/systemone on 8092; its rule is in
+// test/server/index.js). Fixtures resolve PASS or SKIPPED only, so the FAIL
+// and WARNING verdicts, and the skipped check record, are asserted here.
+describe("runShell stdio semanticMatch (ADR 01312)", function () {
+  this.timeout(120000);
+  const server = (baseUrl) => ({
+    integrations: { inference: [{ name: "test-server", provider: "decision", baseUrl, models: { decision: "nemotron-3.5-decision-8b" } }] },
+  });
+  const runStep = async (runShell, config = server("http://localhost:8092")) => {
+    const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "semantic-match-"));
+    const input = path.join(tempDir, "semantic.spec.json");
+    fs.writeFileSync(input, JSON.stringify({ tests: [{ steps: [{ runShell }] }] }, null, 2));
+    try {
+      const result = await runTests({ ...config, input, logLevel: "error", ...NO_AUTO_CAPTURE });
+      return result.specs[0].tests[0].contexts[0].steps[0];
+    } finally {
+      fs.rmSync(tempDir, { recursive: true, force: true });
+    }
+  };
+  const stdio = { semanticMatch: "Says hello." };
+
+  it("entailment passes, with the verdict in outputs", async () => {
+    const step = await runStep({ command: "echo 'It says hello.'", stdio });
+    assert.equal(step.result, "PASS", step.resultDescription);
+    assert.equal(step.resultDescription, "Returned exit code 0. stdout entails `semanticMatch` (entailment 0.96).");
+    assert.equal(step.outputs.stdioMatches, true);
+    assert.deepEqual(
+      { ...step.outputs.semanticMatch, durationMs: undefined },
+      {
+        verdict: "entailment",
+        stream: "stdout",
+        probabilities: { entailment: 0.96, neutral: 0.03, contradiction: 0.01 },
+        provider: "decision",
+        model: "nemotron-3.5-decision-8b",
+        durationMs: undefined,
+      }
+    );
+    assert.equal(typeof step.outputs.semanticMatch.durationMs, "number");
+  });
+
+  it("contradiction fails the step", async () => {
+    const step = await runStep({ command: "echo 'NOT: Says hello.'", stdio });
+    assert.equal(step.result, "FAIL");
+    assert.equal(
+      step.resultDescription,
+      "Returned exit code 0. Couldn't match `semanticMatch`: stdout says the opposite (contradiction 0.94)."
+    );
+    assert.equal(step.outputs.stdioMatches, false);
+    assert.equal(step.outputs.semanticMatch.verdict, "contradiction");
+  });
+
+  it("neutral fails the step", async () => {
+    const step = await runStep({ command: "echo 'Goodbye.'", stdio });
+    assert.equal(step.result, "FAIL");
+    assert.equal(
+      step.resultDescription,
+      "Returned exit code 0. Couldn't match `semanticMatch`: neither stdout nor stderr says it (neutral 0.91)."
+    );
+    assert.equal(step.outputs.semanticMatch.verdict, "neutral");
+  });
+
+  it("an unsure verdict is a warning", async () => {
+    const step = await runStep({ command: "echo 'UNSURE'", stdio });
+    assert.equal(step.result, "WARNING");
+    assert.equal(
+      step.resultDescription,
+      "Returned exit code 0. Couldn't tell whether stdout entails `semanticMatch`: no verdict reached 0.8 (entailment 0.50)."
+    );
+    assert.equal(step.outputs.stdioMatches, false);
+    assert.equal(step.outputs.semanticMatch.verdict, "unsure");
+    const check = step.assertions.find((a) => a.statement === "$$outputs.stdioMatches == true");
+    assert.equal(check.result, "WARNING");
+  });
+
+  it("a server that doesn't answer skips the check, and the step passes on its exit code", async () => {
+    const step = await runStep({ command: "echo 'It says hello.'", stdio }, server("http://localhost:9"));
+    assert.equal(step.result, "PASS", step.resultDescription);
+    assert.equal(
+      step.resultDescription,
+      "Returned exit code 0. Skipped: couldn't run the decision model, because the decision server at `http://localhost:9/` didn't answer."
+    );
+    assert.deepEqual(step.outputs.semanticMatch, { skipped: "the decision server at `http://localhost:9/` didn't answer" });
+    assert.equal(step.outputs.stdioMatches, false);
+    const check = step.assertions.find((a) => a.statement === "$$outputs.stdioMatches == true");
+    assert.equal(check.result, "SKIPPED");
+  });
+
+  it("a model the server doesn't serve fails the check, naming the cause", async () => {
+    const config = server("http://localhost:8092");
+    config.integrations.inference[0].models.decision = "no-such-model";
+    const step = await runStep({ command: "echo 'It says hello.'", stdio }, config);
+    assert.equal(step.result, "FAIL");
+    assert.equal(
+      step.resultDescription,
+      "Returned exit code 0. Couldn't match `semanticMatch`: the decision server at `http://localhost:8092/` doesn't serve the model, or isn't a decision server."
+    );
+    assert.deepEqual(step.outputs.semanticMatch, {
+      failed: "the decision server at `http://localhost:8092/` doesn't serve the model, or isn't a decision server",
+    });
+    const check = step.assertions.find((a) => a.statement === "$$outputs.stdioMatches == true");
+    assert.equal(check.result, "FAIL");
+  });
+
+  it("a failing exit code still fails, and the semantic check is skipped after it", async () => {
+    const step = await runStep({ command: "echo 'It says hello.'; exit 3", stdio });
+    assert.equal(step.result, "FAIL");
+    const check = step.assertions.find((a) => a.statement === "$$outputs.stdioMatches == true");
+    assert.equal(check.result, "SKIPPED");
+  });
+});

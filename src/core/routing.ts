@@ -74,6 +74,8 @@ function buildConditionContext(
 interface ImplicitAssertionSpec {
   statement: string;
   severity?: "fail" | "warning";
+  /** Record SKIPPED without evaluating, and without short-circuiting later specs. */
+  skip?: true;
 }
 
 /**
@@ -129,8 +131,9 @@ async function evaluateImplicitAssertions(
   let failed = options.startFailed === true;
 
   for (const spec of specs) {
-    if (failed) {
-      // Short-circuit: an earlier assertion FAILed (or the chain was started in
+    if (failed || spec.skip) {
+      // A check that couldn't run, such as a semantic match with no model
+      // (ADR 01312), or a short-circuit: an earlier assertion FAILed (or the chain was started in
       // the failed state), so this applicable check is not evaluated — report
       // it as SKIPPED.
       records.push({

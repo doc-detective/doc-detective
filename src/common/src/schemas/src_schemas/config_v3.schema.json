@@ -381,6 +381,50 @@
         "openApi": {
           "$ref": "test_v3.schema.json#/properties/openApi"
         },
+        "inference": {
+          "type": "array",
+          "description": "Inference connections. `runShell.stdio.semanticMatch` uses the first entry whose `provider` is `decision`. With none, it runs `nemotron-3.5-decision-8b` in process.",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "name",
+              "provider"
+            ],
+            "properties": {
+              "name": {
+                "type": "string",
+                "minLength": 1,
+                "description": "Names the entry in logs and results."
+              },
+              "provider": {
+                "type": "string",
+                "enum": [
+                  "decision"
+                ],
+                "description": "The `@hawkeyexl/inference` provider. `decision` runs a decision model in process, or calls `baseUrl`."
+              },
+              "baseUrl": {
+                "type": "string",
+                "minLength": 1,
+                "description": "A System One decision server to call. Without it, the model runs in process."
+              },
+              "models": {
+                "type": "object",
+                "additionalProperties": false,
+                "description": "The models this entry provides, by role.",
+                "properties": {
+                  "decision": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "The decision model: a catalog alias, an `hf:` URI, a `.gguf` path (resolved against the config file's folder), or a server's model name. Defaults to `nemotron-3.5-decision-8b` in process, and to the server's default with `baseUrl`."
+                  }
+                }
+              }
+            },
+            "title": "Inference connection"
+          }
+        },
         "docDetectiveApi": {
           "type": "object",
           "description": "Configuration for Doc Detective Orchestration API integration.",
@@ -1507,6 +1551,20 @@
             "organizationId": "your-organization-id",
             "username": "your-username",
             "apiToken": "your-api-token"
+          }
+        ]
+      }
+    },
+    {
+      "integrations": {
+        "inference": [
+          {
+            "name": "gpu-box",
+            "provider": "decision",
+            "baseUrl": "http://gpu-box:8080",
+            "models": {
+              "decision": "nemotron-3.5-decision-8b"
+            }
           }
         ]
       }

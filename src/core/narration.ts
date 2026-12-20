@@ -13,8 +13,8 @@ import { spawn } from "node:child_process";
 import { validate } from "../common/src/validate.js";
 import { log } from "./utils.js";
 import { getFfmpegPath } from "./tests/ffmpegRecorder.js";
-import { ensureRuntimeInstalled, loadHeavyDep, resolveHeavyDepPathInCache, resolveHeavyDepVersion } from "../runtime/loader.js";
-import { pathToFileURL } from "node:url";
+import { resolveHeavyDepVersion } from "../runtime/loader.js";
+import { importInference } from "./inferenceLibrary.js";
 import { getCacheDir } from "../runtime/cacheDir.js";
 
 export type Pronunciation = string | { say: string } | { phonemes: string };
@@ -353,33 +353,11 @@ function liveNarrations(hosts: any[]): NarrationState[] {
   return out;
 }
 
-const INFERENCE = "@hawkeyexl/inference";
 let inference: Promise<any> | undefined;
 function loadInference(config: any): Promise<any> {
-  inference ??= importInference({ cacheDir: config?.cacheDir });
+  inference ??= importInference({ cacheDir: config?.cacheDir }, speechUnavailable);
   inference.catch(() => (inference = undefined));
   return inference;
-}
-
-/**
- * The speech library, at the version Doc Detective declares. Another package
- * can bring an older copy that resolves first and has no speech:
- * `@hawkeyexl/manni` depends on 0.5.0, which npm hoists beside Doc Detective.
- * Then the declared version goes into the runtime cache, and loads from there.
- */
-async function importInference(ctx: { cacheDir?: string }): Promise<any> {
-  const load = async (file: string) => {
-    const m: any = await import(pathToFileURL(file).href);
-    return m.default ?? m;
-  };
-  const found = await loadHeavyDep<any>(INFERENCE, { ctx }).then((m) => m.default ?? m, () => undefined);
-  if (found && !speechUnavailable(found)) return found;
-  let cached = resolveHeavyDepPathInCache(INFERENCE, ctx);
-  if (cached && !speechUnavailable(await load(cached))) return load(cached);
-  await ensureRuntimeInstalled([INFERENCE], { ctx, force: true });
-  cached = resolveHeavyDepPathInCache(INFERENCE, ctx);
-  if (!cached) throw new Error(`Couldn't load ${INFERENCE} after installing it into the runtime cache.`);
-  return load(cached);
 }
 
 /** Synthesize one line, through the clip cache in `<cacheDir>/narration/`. */

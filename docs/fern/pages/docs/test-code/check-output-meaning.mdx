@@ -1,0 +1,122 @@
+---
+title: Check output that changes on every run
+sidebar-title: Check what output means
+description: Check that a command's output means what your docs say, even when the wording changes on every run.
+---
+
+Some commands print different words every time. A CLI that calls a large language model is the usual case: ask it "What is a vector database?" twice and you get two answers. A substring or a regular expression can't check that output, but the docs still make a claim about it. A semantic match checks the claim. A decision model reads the output and judges whether it says what your statement says.
+
+This guide shows how to write the check, read its verdict, and run it in CI. For every `runShell` field, see the [`runShell`](/docs/actions/runshell) action reference.
+
+## Before you begin
+
+Make sure you have the following:
+
+- [Doc Detective installed](/docs/get-started/installation), on Node.js 24 or later.
+- About 6 GB of free disk space, for the default model. Or a decision server to call instead, as described in [Use a decision server](#use-a-decision-server).
+- A spec with a `runShell` step for the command your docs show. See [Run shell and code steps](/docs/test-docs/run-shell-and-code).
+
+## Step 1: State what the output must say
+
+Set `stdio` to an object with `semanticMatch`, and write the claim your docs make about the output as one statement:
+
+```json title="answers.spec.json"
+{
+  "tests": [
+    {
+      "steps": [
+        {
+          "description": "The CLI explains vector databases.",
+          "runShell": {
+            "command": "acme-ai ask \"What is a vector database?\"",
+            "stdio": {
+              "semanticMatch": "Explains that a vector database stores embeddings and finds similar items."
+            }
+          }
+        }
+      ]
+    }
+  ]
+}
+```
+
+Write the statement the way your docs would, as a claim about the content. Doc Detective asks about stdout and stderr separately, so either can satisfy it. A string `stdio` still works as before, as a substring or a `/regex/`.
+
+## Step 2: Run the test
+
+```bash
+npx doc-detective --input answers.spec.json
+```
+
+The first run downloads the default model, `nemotron-3.5-decision-8b` (5.2 GB), and the native runtime that runs it, into Doc Detective's cache. Doc Detective logs where it puts them:
+
+```text
+Loading the decision model `nemotron-3.5-decision-8b`. The first run downloads it into `<cache>/inference/models`.
+```
+
+Later runs load it from the cache. Each check then takes about 1.7 seconds on a CPU, and the model gives the same verdict for the same output every time.
+
+## Step 3: Read the verdict
+
+The step result names the verdict, the stream that decided it, and the model's probability for it:
+
+| Verdict | Result | Description |
+|---|---|---|
+| The output says it | `PASS` | ``stdout entails `semanticMatch` (entailment 0.96).`` |
+| The output says the opposite | `FAIL` | ``Couldn't match `semanticMatch`: stdout says the opposite (contradiction 0.94).`` |
+| The output doesn't say it | `FAIL` | ``Couldn't match `semanticMatch`: neither stdout nor stderr says it (neutral 0.91).`` |
+| The model can't tell | `WARNING` | ``Couldn't tell whether stdout entails `semanticMatch`: no verdict reached 0.8 (entailment 0.62).`` |
+
+A verdict needs a probability of 0.8 or more. When no option reaches it, the step warns instead of guessing. A `WARNING` usually means the statement is vague or makes two claims at once. Split it, or make it more specific.
+
+The full verdict is in the step's outputs as `outputs.semanticMatch`, with `verdict`, `stream`, `probabilities`, `provider`, `model`, and `durationMs`. `$$outputs.stdioMatches` is `true` only on a `PASS`.
+
+## Use a decision server
+
+On CI runners without the disk space or the time for the default model, call a decision server instead. Any server that answers System One decision requests works, such as llama-server or Ollama serving a decision model. Add an `integrations.inference` entry to your config:
+
+```json title=".doc-detective.json"
+{
+  "integrations": {
+    "inference": [
+      {
+        "name": "gpu-box",
+        "provider": "decision",
+        "baseUrl": "http://gpu-box:8080",
+        "models": { "decision": "nemotron-3.5-decision-8b" }
+      }
+    ]
+  }
+}
+```
+
+Doc Detective uses the first entry whose `provider` is `decision`. Leave out `models` to use the server's default model. To run another model in process, leave out `baseUrl` and set `models.decision` to a catalog name, an `hf:` URI, or a path to a `.gguf` file. A relative path resolves against the config file's folder. See [`integrations`](/reference/schemas/integrations-options) for every field.
+
+## Troubleshooting
+
+### The check is skipped
+
+When this machine can't run a model at all, Doc Detective skips the check instead of failing the step. The step then passes or fails on its exit code. The description names the cause:
+
+```text
+Skipped: couldn't run the decision model, because the decision server at `http://gpu-box:8080/` didn't answer.
+```
+
+- **The decision server didn't answer**: start the server, or fix `baseUrl`.
+- **`@hawkeyexl/inference` or `node-llama-cpp` couldn't be installed**: check the runner's network access to npm. Doc Detective installs both into its cache on first use.
+- **The model couldn't be downloaded**: check the runner's network access to Hugging Face, and its free disk space.
+
+### The check fails with a model or server error
+
+When the model runs but can't answer, the check fails, because the fix is yours. The description starts with ``Couldn't match `semanticMatch`:`` and names the cause:
+
+- **The server doesn't serve the model, or isn't a decision server**: fix `models.decision`, or leave it out to use the server's default.
+- **The server refused the request**: the server needs a key. Doc Detective doesn't send keys, so call a server that takes none.
+- **The model isn't a decision model**: set `models.decision` to a decision model, such as `nemotron-3.5-decision-8b`.
+- **The model isn't a local model**: the model name belongs to a server. Set `baseUrl` to call it.
+- **The server rejected the request, failed, or returned a response Doc Detective can't read**: check the server's own logs.
+
+## What's next
+
+- [Test HTTP and APIs](/docs/test-docs/http-and-api) to exercise documented requests and responses.
+- [Run in CI and at scale](/docs/ci/overview) to gate your build on these tests.

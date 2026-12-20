@@ -20,6 +20,21 @@ export interface HttpResponse {
   data: any;
 }
 
+// A semantic check's verdict: `stream` and `probabilities` describe the window
+// that decided it. Or why no model could run on this machine (`skipped`), or
+// why the configured one couldn't answer (`failed`, the author's to fix).
+export type SemanticMatchResult =
+  | {
+      verdict: "entailment" | "neutral" | "contradiction" | "unsure";
+      stream: string;
+      probabilities: { entailment: number; neutral: number; contradiction: number };
+      provider: string;
+      model: string;
+      durationMs: number;
+    }
+  | { skipped: string }
+  | { failed: string };
+
 // `http` behaves like axios: it resolves when validateStatus(status) is true,
 // otherwise it rejects with an Error that has `.response`. A timeout rejects
 // with code "ECONNABORTED"; a network or CORS failure with "ERR_NETWORK" and
@@ -46,6 +61,14 @@ export interface Host {
   // without it, such as a page whose policy blocks that, gets the interpreter,
   // which runs only the syntax the docs describe (ADR 01303).
   compileExpression?(names: string[], source: string): (...values: any[]) => any;
+  // Judges whether text means what `statement` says, with a decision model
+  // (ADR 01312). Each stream is asked on its own, and any can satisfy it. A
+  // host without it records the check SKIPPED.
+  semanticMatch?(input: {
+    statement: string;
+    streams: { name: string; text: string }[];
+    config: any;
+  }): Promise<SemanticMatchResult>;
   // Not in the v1 contract: loads a dotenv file into `env` the way the host
   // always has. Node keeps dotenv's own parser through it; without it,
   // loadVariables parses the file it reads through `files`.

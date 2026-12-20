@@ -18860,9 +18860,9 @@ export interface RunShellCommandDetailed {
    */
   exitCodes?: number[];
   /**
-   * Content expected in the command's stdout or stderr. If the expected content can't be found in the command's stdout or stderr, the step fails. Supports strings and regular expressions. To use a regular expression, the string must start and end with a forward slash, like in `/^hello-world.* /`.
+   * Content expected in the command's stdout or stderr. If the expected content can't be found in the command's stdout or stderr, the step fails. A string matches as a substring, or as a regular expression when it starts and ends with a forward slash, like in `/^hello-world.* /`. An object with `semanticMatch` checks that stdout or stderr means what the statement says, judged by a decision model.
    */
-  stdio?: string;
+  stdio?: string | SemanticMatch;
   /**
    * File path to save the command's output, relative to `directory`.
    */
@@ -18934,6 +18934,12 @@ export interface RunShellCommandDetailed {
    */
   surface?: SurfaceByName | ProcessSurface;
 }
+export interface SemanticMatch {
+  /**
+   * A statement stdout or stderr must entail. A decision model judges it: the check passes when the output says this, fails when the output says the opposite or doesn't say it, and returns a warning when the model can't tell. Configure the model with `integrations.inference`.
+   */
+  semanticMatch: string;
+}
 export interface ProcessSurface {
   /**
    * Name of a background process started by a runShell/runCode `background` step.
@@ -18945,6 +18951,10 @@ export interface ProcessSurface {
  */
 export interface IntegrationsOptions {
   openApi?: (OpenApi & OpenAPIDescriptionTest)[];
+  /**
+   * Inference connections. `runShell.stdio.semanticMatch` uses the first entry whose `provider` is `decision`. With none, it runs `nemotron-3.5-decision-8b` in process.
+   */
+  inference?: InferenceConnection[];
   docDetectiveApi?: DocDetectiveOrchestrationAPI;
   heretto?: HerettoCMSIntegrations;
 }
@@ -18959,6 +18969,29 @@ export interface RequestHeadersObject {
 }
 export interface OpenAPIDescriptionTest {
   [k: string]: unknown;
+}
+export interface InferenceConnection {
+  /**
+   * Names the entry in logs and results.
+   */
+  name: string;
+  /**
+   * The `@hawkeyexl/inference` provider. `decision` runs a decision model in process, or calls `baseUrl`.
+   */
+  provider: "decision";
+  /**
+   * A System One decision server to call. Without it, the model runs in process.
+   */
+  baseUrl?: string;
+  /**
+   * The models this entry provides, by role.
+   */
+  models?: {
+    /**
+     * The decision model: a catalog alias, an `hf:` URI, a `.gguf` path (resolved against the config file's folder), or a server's model name. Defaults to `nemotron-3.5-decision-8b` in process, and to the server's default with `baseUrl`.
+     */
+    decision?: string;
+  };
 }
 /**
  * Configuration for Doc Detective Orchestration API integration.
@@ -22668,9 +22701,9 @@ export interface RunShellCommandDetailed1 {
    */
   exitCodes?: number[];
   /**
-   * Content expected in the command's stdout or stderr. If the expected content can't be found in the command's stdout or stderr, the step fails. Supports strings and regular expressions. To use a regular expression, the string must start and end with a forward slash, like in `/^hello-world.* /`.
+   * Content expected in the command's stdout or stderr. If the expected content can't be found in the command's stdout or stderr, the step fails. A string matches as a substring, or as a regular expression when it starts and ends with a forward slash, like in `/^hello-world.* /`. An object with `semanticMatch` checks that stdout or stderr means what the statement says, judged by a decision model.
    */
-  stdio?: string;
+  stdio?: string | SemanticMatch1;
   /**
    * File path to save the command's output, relative to `directory`.
    */
@@ -22741,6 +22774,12 @@ export interface RunShellCommandDetailed1 {
    * Run the command in a live shell: a process surface started without `tty` by `startSurface` or a `background` step, whose command is `bash`, `sh`, `zsh`, `dash`, `ksh`, `powershell`, `pwsh`, or `cmd`. The shell keeps its folder, variables, and functions between steps, and each command still gets its own exit code, stdout, and stderr. With `surface`, Doc Detective doesn't replace `$NAME` in `command` or `args`, so the shell expands its own variables. In `cmd`, the command runs as a batch file, so write `%%` for a literal `%`. Can't be combined with `shell` or `background`.
    */
   surface?: SurfaceByName2 | ProcessSurface2;
+}
+export interface SemanticMatch1 {
+  /**
+   * A statement stdout or stderr must entail. A decision model judges it: the check passes when the output says this, fails when the output says the opposite or doesn't say it, and returns a warning when the model can't tell. Configure the model with `integrations.inference`.
+   */
+  semanticMatch: string;
 }
 export interface ProcessSurface2 {
   /**
@@ -32424,9 +32463,9 @@ export interface RunShellCommandDetailed2 {
    */
   exitCodes?: number[];
   /**
-   * Content expected in the command's stdout or stderr. If the expected content can't be found in the command's stdout or stderr, the step fails. Supports strings and regular expressions. To use a regular expression, the string must start and end with a forward slash, like in `/^hello-world.* /`.
+   * Content expected in the command's stdout or stderr. If the expected content can't be found in the command's stdout or stderr, the step fails. A string matches as a substring, or as a regular expression when it starts and ends with a forward slash, like in `/^hello-world.* /`. An object with `semanticMatch` checks that stdout or stderr means what the statement says, judged by a decision model.
    */
-  stdio?: string;
+  stdio?: string | SemanticMatch2;
   /**
    * File path to save the command's output, relative to `directory`.
    */
@@ -32497,6 +32536,12 @@ export interface RunShellCommandDetailed2 {
    * Run the command in a live shell: a process surface started without `tty` by `startSurface` or a `background` step, whose command is `bash`, `sh`, `zsh`, `dash`, `ksh`, `powershell`, `pwsh`, or `cmd`. The shell keeps its folder, variables, and functions between steps, and each command still gets its own exit code, stdout, and stderr. With `surface`, Doc Detective doesn't replace `$NAME` in `command` or `args`, so the shell expands its own variables. In `cmd`, the command runs as a batch file, so write `%%` for a literal `%`. Can't be combined with `shell` or `background`.
    */
   surface?: SurfaceByName8 | ProcessSurface8;
+}
+export interface SemanticMatch2 {
+  /**
+   * A statement stdout or stderr must entail. A decision model judges it: the check passes when the output says this, fails when the output says the opposite or doesn't say it, and returns a warning when the model can't tell. Configure the model with `integrations.inference`.
+   */
+  semanticMatch: string;
 }
 export interface ProcessSurface8 {
   /**

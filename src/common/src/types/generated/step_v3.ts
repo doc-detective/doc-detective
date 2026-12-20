@@ -8243,9 +8243,9 @@ export interface RunShellCommandDetailed {
    */
   exitCodes?: number[];
   /**
-   * Content expected in the command's stdout or stderr. If the expected content can't be found in the command's stdout or stderr, the step fails. Supports strings and regular expressions. To use a regular expression, the string must start and end with a forward slash, like in `/^hello-world.* /`.
+   * Content expected in the command's stdout or stderr. If the expected content can't be found in the command's stdout or stderr, the step fails. A string matches as a substring, or as a regular expression when it starts and ends with a forward slash, like in `/^hello-world.* /`. An object with `semanticMatch` checks that stdout or stderr means what the statement says, judged by a decision model.
    */
-  stdio?: string;
+  stdio?: string | SemanticMatch;
   /**
    * File path to save the command's output, relative to `directory`.
    */
@@ -8316,6 +8316,12 @@ export interface RunShellCommandDetailed {
    * Run the command in a live shell: a process surface started without `tty` by `startSurface` or a `background` step, whose command is `bash`, `sh`, `zsh`, `dash`, `ksh`, `powershell`, `pwsh`, or `cmd`. The shell keeps its folder, variables, and functions between steps, and each command still gets its own exit code, stdout, and stderr. With `surface`, Doc Detective doesn't replace `$NAME` in `command` or `args`, so the shell expands its own variables. In `cmd`, the command runs as a batch file, so write `%%` for a literal `%`. Can't be combined with `shell` or `background`.
    */
   surface?: SurfaceByName1 | ProcessSurface1;
+}
+export interface SemanticMatch {
+  /**
+   * A statement stdout or stderr must entail. A decision model judges it: the check passes when the output says this, fails when the output says the opposite or doesn't say it, and returns a warning when the model can't tell. Configure the model with `integrations.inference`.
+   */
+  semanticMatch: string;
 }
 export interface ProcessSurface1 {
   /**

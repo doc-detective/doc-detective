@@ -69,7 +69,7 @@ A command that exits cleanly can still print the wrong thing. Use `stdio` to che
 }
 ```
 
-If the output doesn't contain the expected text, the step fails. This is what turns a copy-paste command in your docs into a real assertion.
+If the output doesn't contain the expected text, the step fails. This is what turns a copy-paste command in your docs into a real assertion. When the wording changes on every run, as with a CLI that calls a language model, check what the output means instead. See [Check output that changes on every run](/docs/test-docs/check-output-meaning).
 
 {/* step {"stepId":"runcode-guide-stdio","description":"Confirm the CLI reports a version string","runShell":{"command":"node --version","stdio":"/^v\\d+\\./"}} */}
 {/* test end */}

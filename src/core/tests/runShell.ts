@@ -15,6 +15,8 @@ import {
 } from "../routing.js";
 import type { ImplicitAssertionSpec } from "../routing.js";
 import { maskString } from "../masking.js";
+import { getHost, type SemanticMatchResult } from "../portable/host.js";
+import { THRESHOLD } from "../semanticMatch.js";
 import fs from "node:fs";
 import path from "node:path";
 
@@ -204,6 +206,22 @@ async function runShell({
   return await assertResult({ config, step, result, endedNote });
 }
 
+// A semantic verdict's step description (ADR 01312). `stream` and the number
+// are the deciding window's.
+function semanticDescription(v: Extract<SemanticMatchResult, { verdict: string }>): string {
+  const p = (option: "entailment" | "neutral" | "contradiction") => `${option} ${v.probabilities[option].toFixed(2)}`;
+  switch (v.verdict) {
+    case "entailment":
+      return `${v.stream} entails \`semanticMatch\` (${p("entailment")}).`;
+    case "contradiction":
+      return `Couldn't match \`semanticMatch\`: ${v.stream} says the opposite (${p("contradiction")}).`;
+    case "neutral":
+      return `Couldn't match \`semanticMatch\`: neither stdout nor stderr says it (${p("neutral")}).`;
+    default:
+      return `Couldn't tell whether ${v.stream} entails \`semanticMatch\`: no verdict reached ${THRESHOLD} (${p("entailment")}).`;
+  }
+}
+
 // Check a finished command's result: exit code, stdio, and saved output.
 async function assertResult({
   config,
@@ -247,13 +265,53 @@ async function assertResult({
         )}`
   );
 
-  // (b) stdio substring / regex match — APPLICABLE only when `stdio` is set.
-  // The existing "expected found in stdout OR stderr" semantics (substring, or
-  // regex when wrapped in /.../) are computed here and EXPOSED as a new boolean
-  // output, `result.outputs.stdioMatches`, so the spec is a simple equality
-  // (`$$outputs.stdioMatches == true`) — no OR operator needed, and users can
-  // reference `$$outputs.stdioMatches` in conditions / custom assertions.
-  if (step.runShell.stdio) {
+  // (b) stdio — APPLICABLE only when `stdio` is set. An object asks a decision
+  // model whether stdout or stderr entails `semanticMatch` (ADR 01312), through
+  // the host. It's asked only when the exit code passed: a failed exit code
+  // skips the check anyway. The verdict is exposed as `outputs.semanticMatch`,
+  // and the check stays `$$outputs.stdioMatches == true`.
+  const semanticStatement = typeof step.runShell.stdio === "object" ? step.runShell.stdio.semanticMatch : undefined;
+  if (semanticStatement !== undefined) {
+    const spec: ImplicitAssertionSpec = { statement: `$$outputs.stdioMatches == true`, severity: "fail" };
+    result.outputs.stdioMatches = false;
+    if (step.runShell.exitCodes.includes(result.outputs.exitCode)) {
+      const host = getHost();
+      let verdict: SemanticMatchResult;
+      try {
+        verdict = host.semanticMatch
+          ? await host.semanticMatch({
+              statement: semanticStatement,
+              streams: [
+                { name: "stdout", text: result.outputs.stdio.stdout },
+                { name: "stderr", text: result.outputs.stdio.stderr },
+              ],
+              config,
+            })
+          : { skipped: "this host can't run one" };
+      } catch (error: any) {
+        // A bug, not a model or config problem: fail, and keep the detail in the debug log.
+        log(config, "debug", `semanticMatch error: ${error?.stack ?? error}`);
+        verdict = { failed: "an unexpected error stopped the check" };
+      }
+      result.outputs.semanticMatch = verdict;
+      if ("skipped" in verdict) {
+        spec.skip = true;
+        descriptions.push(`Skipped: couldn't run the decision model, because ${verdict.skipped}.`);
+      } else if ("failed" in verdict) {
+        descriptions.push(`Couldn't match \`semanticMatch\`: ${verdict.failed}.`);
+      } else {
+        result.outputs.stdioMatches = verdict.verdict === "entailment";
+        if (verdict.verdict === "unsure") spec.severity = "warning";
+        descriptions.push(semanticDescription(verdict));
+      }
+    }
+    specs.push(spec);
+  } else if (step.runShell.stdio) {
+    // The existing "expected found in stdout OR stderr" semantics (substring, or
+    // regex when wrapped in /.../) are computed here and EXPOSED as a new boolean
+    // output, `result.outputs.stdioMatches`, so the spec is a simple equality
+    // (`$$outputs.stdioMatches == true`) — no OR operator needed, and users can
+    // reference `$$outputs.stdioMatches` in conditions / custom assertions.
     const isRegex =
       step.runShell.stdio.startsWith("/") && step.runShell.stdio.endsWith("/");
     let stdioMatches: boolean;

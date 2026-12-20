@@ -1,0 +1,66 @@
+{
+  "specId": "semantic-match",
+  "description": "Semantic match on runShell.stdio (ADR 01312), through the real CLI. Each test runs one case of semantic.cjs, which runs doc-detective with an integrations.inference entry and checks the step result, its description, its stdioMatches check, and its outputs. The decision server is the 8092 test server (POST /v1/systemone), so no model weights are needed. No browser.",
+  "tests": [
+    {
+      "testId": "entailment-stdout",
+      "description": "stdout entails the statement, judged by the decision server: the check and the step PASS.",
+      "steps": [
+        {
+          "runShell": {
+            "command": "node test/core-artifacts/semantic/semantic.cjs entailment-stdout",
+            "workingDirectory": "../../.."
+          }
+        }
+      ]
+    },
+    {
+      "testId": "entailment-stderr",
+      "description": "Only stderr entails the statement: either stream satisfies the check, so it PASSes.",
+      "steps": [
+        {
+          "runShell": {
+            "command": "node test/core-artifacts/semantic/semantic.cjs entailment-stderr",
+            "workingDirectory": "../../.."
+          }
+        }
+      ]
+    },
+    {
+      "testId": "unreachable",
+      "description": "An integrations.inference baseUrl that does not answer: the check is SKIPPED, and the step PASSes on its exit code.",
+      "steps": [
+        {
+          "runShell": {
+            "command": "node test/core-artifacts/semantic/semantic.cjs unreachable",
+            "workingDirectory": "../../.."
+          }
+        }
+      ]
+    },
+    {
+      "testId": "literal",
+      "description": "A literal stdio string with integrations.inference configured: unchanged, a substring match with the same description.",
+      "steps": [
+        {
+          "runShell": {
+            "command": "node test/core-artifacts/semantic/semantic.cjs literal",
+            "workingDirectory": "../../.."
+          }
+        }
+      ]
+    },
+    {
+      "testId": "regex",
+      "description": "A /regex/ stdio string with integrations.inference configured: unchanged, a regular-expression match with the same description.",
+      "steps": [
+        {
+          "runShell": {
+            "command": "node test/core-artifacts/semantic/semantic.cjs regex",
+            "workingDirectory": "../../.."
+          }
+        }
+      ]
+    }
+  ]
+}
