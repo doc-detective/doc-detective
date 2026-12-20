@@ -565,8 +565,11 @@ export function walkResults(results: any): WalkData {
           }
           // A mobile context's report carries `platform: "android" | "ios"`.
           // Its `device` is stored as authored, so a name string or a
-          // descriptor without `platform` is normal there.
-          const devicePlatform = context?.platform ?? context?.device?.platform;
+          // descriptor without `platform` is normal there. `device` is set only
+          // once the context reached a device, so a skipped context, which
+          // still carries `platform`, doesn't count.
+          const devicePlatform =
+            context?.device != null ? (context?.platform ?? context?.device?.platform) : undefined;
           // iOS-only, powers `prebuildWebDriverAgent`.
           if (devicePlatform === "ios") {
             data.ranIosContexts = true;

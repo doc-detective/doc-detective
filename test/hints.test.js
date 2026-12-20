@@ -489,6 +489,11 @@ describe("hints/context", function () {
       expect(android.ranMobileContexts).to.equal(true);
       const desktop = walk({ platform: "windows", browser: { name: "chrome" } });
       expect(desktop.ranMobileContexts).to.equal(false);
+      // A skipped mobile context never reached a device, so it carries
+      // `platform` but no `device` and mustn't count as having run.
+      const skippedIos = walk({ platform: "ios", result: "SKIPPED" });
+      expect(skippedIos.ranIosContexts).to.equal(false);
+      expect(skippedIos.ranMobileContexts).to.equal(false);
     });
 
     it("sets hasStaleRecordings when a step report carries outputs.stale (phantom span)", function () {
