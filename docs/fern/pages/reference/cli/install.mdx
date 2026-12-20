@@ -208,7 +208,7 @@ doc-detective install languages [names...] [options]
 
 Each name is a built-in language, such as `go` or `csharp`, its short name, such as `py`, or a [`codeLanguages`](/docs/actions/runcode#add-or-change-a-language) key that sets `tools`. With no names, the command downloads the toolchain of every built-in language that has one. `bash`, `javascript`, and `typescript` need none. Languages that share a toolchain, such as `java` and `kotlin`, download it once.
 
-Toolchains go into `<cacheDir>/tools`. A toolchain already in the cache isn't downloaded again unless you pass `--force`. On Intel Macs, Python, Go, Java, C#, Ruby, and Rust download through mise, as Ruby does on Windows. Other languages, and every language on other platforms such as Windows on Arm, fail with a message that names the platform. A `codeLanguages` key's `tools` download through mise too.
+Toolchains go into `<cacheDir>/tools`. A toolchain already in the cache isn't downloaded again unless you pass `--force`. On Intel Macs, Python, Go, Java, C#, Ruby, and Rust download through mise, as Ruby does on Windows. Other languages, and every language on other platforms such as Windows on Arm, fail with a message that names the platform. On Windows, `powershell` reports `already-up-to-date` and downloads nothing, because `runCode` uses the PowerShell that Windows ships. A `codeLanguages` key's `tools` download through mise too.
 
 ```text
 $ doc-detective install languages go py

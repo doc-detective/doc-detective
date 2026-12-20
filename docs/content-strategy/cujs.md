@@ -5,10 +5,12 @@ documentation. The CUJs are the organizing principle for the IA, and every page 
 CUJ it serves.
 
 Most top-level nav tracks map to one persona's set of journeys. The exception is the lead **"Test your
-docs"** track, which carries **both** Wren's journeys (W1–W3) and Diego's (D1–D3). Both are testing
+docs"** track, which carries **both** Wren's journeys (W1–W3) and Diego's (D1–D4). Both are testing
 documentation, so they share one track. Underneath, it splits by the **interface the documented
 procedure drives**: UI procedures for Wren, and CLI, code, and APIs for Diego. See
 `information-architecture.md` for the page-level content set and which pages carry each CUJ.
+
+Rosa's journeys (R1–R3) map to no track at all. They run on other people's docs sites.
 
 ---
 
@@ -66,6 +68,26 @@ with `checkLink`, and carries auth across steps with cookies and `loadVariables`
 Diego wants to derive tests directly from an OpenAPI definition rather than writing each one by hand,
 using the `openApi` integration.
 
+### D4 · Embed a runnable procedure for my readers
+
+Diego, or Wren when her docs include API calls, wants readers to run a documented API procedure on the
+docs page. He writes the procedure as a spec of network steps, or reuses one his CI already runs. He
+loads the widget script and embeds the spec with `<doc-detective-run>`. Then he makes his API
+widget-ready: CORS for the docs origin, answered preflights, and exposed response headers. Last, he
+checks the page the way a reader would, with a test key.
+
+This journey sets up the reader journeys R1–R3. Every input the reader sees comes from a `$VAR` in the
+spec, and each row's text comes from a step `description`. `confirm-writes` decides whether writes ask
+first. The API's CORS headers decide whether a step can reach the API at all. A
+D4 page should therefore show the owner what the reader will see. It should also link to the reader
+page, so the owner can point readers at it.
+
+**Done when:** a reader with no Doc Detective knowledge runs the embedded procedure, and the same spec
+passes in CI.
+
+**Breaks when:** the API sends no CORS headers for the docs origin, or a preflight demands auth. It
+also breaks when an asserted header isn't exposed, or variable names don't say what to type.
+
 ---
 
 ## Priya, CI and scale
@@ -113,6 +135,56 @@ practices for agent-authored tests so they hold up against product churn.
 Cole needs to set up the project and land a change. That covers local development setup and choosing
 the standard or substantial contribution flow. It also covers navigating the per-repo guides, using
 the content templates, and working through the review process.
+
+---
+
+## Rosa, docs reader (indirect)
+
+Rosa reads a third-party docs site that embeds the `<doc-detective-run>` widget. She isn't a Doc
+Detective user, and her journeys happen on that site, not ours. The site owner's D4 work decides most
+of what she sees. These journeys therefore govern three things: the text inside the widget, the
+owner-facing widget pages, and the one reader page on our site. See the "Docs readers" section of
+`information-architecture.md`.
+
+### R1 · Run an embedded procedure to check the docs work
+
+Rosa wants to know the procedure on the page works before she relies on it. She reads the steps,
+fills in the inputs form, and selects **Run**. Nothing ran before she asked. She watches each step's
+row resolve to `PASS`, `FAIL`, `WARNING`, or `SKIPPED`, and sees the overall result. Values one step
+saves, such as an ID, carry into the later steps' requests.
+
+**Done when:** every step passes and she trusts the procedure enough to build on it.
+
+**Breaks when:** an input's name doesn't tell her what to type, or a step shows `SKIPPED` with no
+sense of why. That happens when the spec includes an action the browser can't run, such as
+`runShell`.
+
+### R2 · Try the API with my own credentials, safely
+
+Rosa wants to call the API with her own key without handing it to anyone but the API. Before she
+types, she needs to know where the key goes. It stays in the page's memory and goes only to the URLs
+shown in each step. Her browser cookies aren't sent. Fields whose names look like a key, token,
+secret, password, or auth value are hidden as she types, and masked in the step details. When a step
+would create, change, or delete data, the widget lists those requests and waits for her to confirm.
+
+**Done when:** she runs the procedure with a test key and knows what the widget did with it.
+
+**Breaks when:** the page gives her no way to learn where the key goes. It also breaks when the field
+name doesn't mark it as secret, so the value shows in plain text. Or the owner turned off write
+confirmation, and a write surprises her.
+
+### R3 · Understand and act on a failing step
+
+Rosa's run fails and she needs to know whether it's her, the API, or the browser. She opens the
+failing step's request and response. A `401` or `403` points at her key or its scopes, and a `404`
+points at an ID she typed. A message that the request "was blocked … or the server was unreachable"
+means the browser stopped it or the API is down. She can't fix that one herself. She selects **Copy
+as curl** and runs the same request in her terminal, which also tells her whether CORS was the cause.
+
+**Done when:** she knows which input to fix, or knows the problem is the API's and who to tell.
+
+**Breaks when:** the failure text doesn't separate "your input" from "the API's CORS setup." It also
+breaks when the copied command leaves out what she needs to rerun it.
 
 ---
 

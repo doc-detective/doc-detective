@@ -39,8 +39,8 @@ sequenced by journey.
 **Frontmatter requirement:** every page in `docs/fern/pages/**` must include `title` and `description`
 in its frontmatter (see [`docs/AGENTS.md`](../AGENTS.md)) and avoid level-1 (`#`) headings. Author
 all hand-written content pages as `.mdx`. The only exception is the generated schema reference pages
-under `reference/schemas/`, which are machine output and never hand-authored. See "Generated reference
-pages: never hand-edit" in [`README.md`](README.md).
+under `reference/schemas/`, which are machine output and never hand-authored. See "Never hand-edit
+generated reference pages" in [`README.md`](README.md).
 
 ---
 
@@ -51,10 +51,10 @@ Home — "What do you want to do?" router + 60-second proof
 │
 ├─ Get started                          (universal on-ramp → feeds W1)
 │
-├─ Test your docs                       → W1, W2, W3, D1, D2, D3   [LEAD track]
+├─ Test your docs                       → W1, W2, W3, D1, D2, D3, D4   [LEAD track]
 │   ├─ Authoring: inline · detected · standalone   (where the test lives — surface-neutral)
 │   ├─ UI procedures            (Wren)  → W2   (find/click/type, screenshots, video)
-│   ├─ CLI, code & APIs         (Diego) → D1, D2, D3   (runShell/runCode, httpRequest, OpenAPI)
+│   ├─ CLI, code & APIs         (Diego) → D1, D2, D3, D4   (runShell/runCode, httpRequest, OpenAPI, widget)
 │   └─ Formats & surfaces  (cross-surface) → input formats · platforms/browsers · Heretto   (W3)
 │
 ├─ Run in CI & at scale  (Priya)        → P1, P2, P3
@@ -68,7 +68,7 @@ Home — "What do you want to do?" router + 60-second proof
 │                                          Input formats · Schemas
 │
 ├─ Contribute (own tab)                 → C1
-└─ Support                             → Changelog (all personas)
+└─ Support                             → Changelog (all personas) · About the run widget (Rosa: R1–R3)
 ```
 
 Both surface sub-sections sit **inside** the one "Test your docs" track. A reader whose docs mix UI
@@ -87,7 +87,7 @@ Six header tabs keep the bar legible while honoring "AI as a pillar" and "Contri
 | **AI & Agents** | A1, A2 (pillar) |
 | **Reference** | the lookup shelf |
 | **Contribute** | C1 |
-| **Support** | Support · Resources · Legal · Changelog |
+| **Support** | Support · Resources · Legal · About the run widget · Changelog |
 
 The surface split becomes **sub-sections within the "Test your docs" sidebar section**, not separate
 top-level sections. Those sub-sections are UI procedures, and CLI, code, and APIs. They are visual groupers. Page
@@ -134,6 +134,7 @@ author; the rest are existing pages being moved or retitled.
 | Installation | W1 | ★ | Install + runtime/browser setup. |
 | Core concepts | All | ★ | spec → test → step → action → context. |
 | Create your first test | W1 | ★ | Inline or standalone first test, run, read results. |
+| Record a test (`get-started/record-a-test`) | W1, W3, A1 | | Record clicks and typing with `doc-detective inspect` or the Recorder extension, then edit and run the spec (ADR 01288). Edit steps in the Recorder window and add more from its Inspect tab, on a page or an app (ADR 01270). Record Windows and macOS apps, Android emulator apps, and iOS simulator apps with `--app`, and set the password variables a recording types (ADR 01272, 01282). Set up a Mac to record: Xcode, Accessibility, and Input Monitoring (ADR 01282). Agents build a test step by step over the `inspect --stdio` JSON-lines protocol (A1) (ADR 01271, 01281). Absorbs the former inspector page, which redirects here (ADR 01281). |
 | How testing works | W1 | ★ | Standalone vs. inline vs. detected, the three test sources. |
 | Sample tests | W1 | | Worked examples. |
 | Cucumber and Doc Detective (`get-started/cucumber-comparison`) | D1, W1 | | **Unlisted** (`hidden: true` in `docs.yml`): reachable by URL, not in the sidebar. Compares the two for docs, screenshot, and recording work, and links to the Gherkin format, the Cucumber recipe, and the `cucumber` reporter. |
@@ -174,6 +175,7 @@ One track for the whole doc-testing job, subdivided by the interface the documen
 | Video visual regression | W2 | ★ | Authored: `/docs/test-docs/video-visual-regression`. `checkpoints` and `verify` guards catch visual drift and structural problems; staleness detection. |
 | Automatic recording | W2 | ★ | Authored: `/docs/test-docs/automatic-recording`. `autoRecord` records every driver-based context end to end with the `ffmpeg` engine. |
 | Narrate recordings | W2 | ★ | Authored: `/docs/test-docs/narrate-recordings`. The `annotate` action draws persistent on-screen annotations that appear in a recording. |
+| Captions and voiceover | W2 | ★ | Authored: `/docs/test-docs/captions-and-voiceover`. `record.captions` and `record.voiceover`: lines from a step's `caption` or its prose sentence, pacing, and the config `voiceover` default. Also pronunciation files, the guessed-words hint, rebuilds under `aboveVariation`, and the English, GIF, and headless limits (ADR 01311). |
 | Multiple tabs, windows & browsers | W2, W3 | | goTo `newTab`/`newWindow` + browser-session opening, `surface` session/window/tab selectors, whole-browser `closeSurface`. |
 | Test native & mobile apps (experimental) | W2, D1 | | The native-app-surfaces journey, split into four per-platform experimental guides (below) that live under `docs/test-docs/native-apps/`. Each guide covers the platform's setup, one runnable worked example, the platform-specific gotchas, and where to go next. Each deep-links into the `startSurface`/`click`/`type`/`find`/`swipe` action pages and the generated reference (app-descriptor, device-descriptor) rather than duplicating them. |
 | Windows app tutorial (experimental) | W1, W2 | | Authored: `/docs/test-docs/windows-app-tutorial`. End-to-end path for a reader who has never run Doc Detective. Covers install on Windows, a first Character Map test, and reading results and a failure. Then moves the test inline into a Markdown how-to that refreshes its screenshot. Ends by adapting it to the reader's own app (identifiers, UIA inspection). Deep-links to the Windows guide below for reference detail. |
@@ -195,6 +197,8 @@ One track for the whole doc-testing job, subdivided by the interface the documen
 | mockRequest action | D2, W2 | | Authored: `/docs/actions/mockrequest`. Answer browser requests with a fixed response, for stable screenshots and error states. Chrome only; Firefox and Safari skip. |
 | checkFile action | W2, D1 | | Authored: `/docs/actions/checkfile`. Wait for a finished file or browser download and check its text. "Check a download" leads; downloads land in the run folder. `download` works in desktop Chrome and Firefox; Safari skips. |
 | Generate tests from OpenAPI | D3 | | `openApi` integration. |
+| Embed a runnable API procedure in your docs | D4, W1 (readers: R1, R2) | | Authored: `/docs/test-docs/embed-api-widget` (`test-code/embed-api-widget.mdx`). The `<doc-detective-run>` widget (ADR 01299). Load the script and embed a spec by `src` or inline. Covers the attributes, what readers see, the security model, and the limits (only `httpRequest`, `checkLink`, `wait`; other actions `SKIPPED`). Written for the site owner (Diego, or Wren). The owner learns Rosa's experience from its "What readers see" and "How the widget protects readers" sections. It links to the reader page, so owners can point readers there. |
+| Make your API widget-ready | D4 (readers: R3) | | Authored: `/docs/test-docs/widget-ready-api` (`test-code/widget-ready-api.mdx`). CORS for the widget's direct transport: `Access-Control-Allow-Origin`, preflight with `Allow-Methods` and `Allow-Headers`, `Access-Control-Expose-Headers` for header assertions, no cookies, and how to diagnose a blocked request. Owner-facing. It fixes the "blocked or unreachable" failure that R3 readers can only report. |
 
 **Formats and surfaces, cross-surface (W3 anchor)**
 
@@ -215,9 +219,11 @@ These pages apply equally to UI and CLI/code/API tests; W3 is the CUJ anchor, no
 | Page | CUJ | ★ | Notes |
 |---|---|---|---|
 | Track overview / start here (new) | P1 | ★ | |
-| CI/CD: GitHub Action recipe | P1 | ★ | |
+| CI/CD: GitHub Action recipe | P1, P3 | ★ | Its "Split a run across machines" section serves P3: `--shard` across a matrix (ADR 01275). Its "Run only the tests a pull request affects" section serves P1: `--changed` and `--related` (ADR 01295). |
+| CI/CD: Link tests to the code they cover (`docs/ci/citations`) | P1, W2 | ★ | Citations let `--changed` run tests when the code they describe changes, and skip them when it doesn't. Uncited tests run on every change. Covers where citations live and what to cite. Also covers finding uncited tests in `--changed` and `audit`, and running PRs with `--changed` beside nightly full runs (ADR 01295). |
 | AI issue mentions | P1 | | Authored: `/docs/ci/issue-mentions`. The Action's `issue_mentions` and `issue_prompt` inputs (deprecated aliases `integrations` and `prompt`). Moved from `/docs/test-docs/integrations`, whose title collided with the config's `integrations` key. |
-| CI recipes: other platforms (new) | P1 | | Fills the GitHub-only gap. |
+| CI recipes for other platforms (new) | P1 | | Fills the GitHub-only gap. |
+| Run in GitLab CI/CD | P1, P2 | | Authored: `/docs/ci/gitlab`. A `.gitlab-ci.yml` job on `node:24` that installs browser libraries and fails the pipeline through the CLI's exit code. It publishes `junit.xml` to the merge request test widget. It caches the runtime and browsers, keyed on OS and CPU, Node.js major, and Doc Detective version. Verified in a `node:24` container. Gauges GitLab demand before a CI/CD component (#685). |
 | Run Doc Detective from a Cucumber suite | P1, D1 | | Authored: `/docs/ci/cucumber`. Calls `runTests()` from a cucumber-js step definition and a `BeforeAll` hook, and points to the CLI's `--reporters` for JUnit or HTML output. Inline tests run the sample in `test/core-artifacts/cucumber-recipe/`. |
 | Reporters & artifacts (new) | P1 | ★ | terminal/json/html/runFolder + run-folder layout. |
 | Docker & headless (new) | P2 | ★ | |
@@ -243,6 +249,34 @@ These pages apply equally to UI and CLI/code/API tests; W3 is the CUJ anchor, no
 |---|---|---|---|
 | Troubleshoot a failing or flaky test (new) | X1 | ★ | Error → step/selector/context → fix → re-run; flakiness tools. |
 
+### Docs readers: Rosa (indirect), off-site first
+
+Rosa reads someone else's docs site and meets Doc Detective only as the `<doc-detective-run>` widget.
+She almost never visits this site. Reader content therefore lives in three places, in this order of
+reach:
+
+1. **Inside the widget.** The only text every reader sees: the status line ("Ready. Nothing runs
+   until you select Run."), field labels, the write confirmation, step results, and failure messages
+   in `src/widget/` and the portable core. Treat those strings as reader-facing docs under this
+   strategy. Each must make sense with no link followed. A failure message should say whether the fix
+   is the reader's (an input) or the API owner's (CORS). Changing them is a code change with its
+   own ADR and tests.
+2. **The site owner's page.** The owner, through D4, writes the procedure, names the inputs, and
+   explains them. The owner-facing widget pages tell owners what readers see so they can do that well.
+   This strategy doesn't govern the owner's site.
+3. **One reader page on this site**, the row below. It answers the trust questions a careful reader
+   asks before typing a key, and the failure questions after a run. It sits in the **Support** tab
+   beside the telemetry page, another trust page, and not in the Documentation tab, which serves Doc
+   Detective users. Its slug is short and stable so owners, and later the widget, can link to it.
+
+No reader troubleshooting track, no reader tab, and no reader pages beyond this one. An API's own
+errors and fixes belong in the owner's docs. Every widget shows an "About this widget" link to the
+reader page, so layer 3 is reachable without the owner's help. Keep its `/run-widget` slug stable.
+
+| Page | CUJ | ★ | Notes |
+|---|---|---|---|
+| What happens to your key in a Doc Detective widget | R1, R2, R3 | | Authored: `/run-widget` (`docs/test-code/run-widget-readers.mdx`), in the Support tab, sidebar "About the run widget." For readers, not Doc Detective users: assume no Doc Detective knowledge and link out only to the introduction. Covers what runs where, and what happens to a typed key: memory only, cookies omitted, and secret-name masking. Also covers no automatic runs, write confirmation, a failure table, and **Copy as curl** placeholders. Describe only what the widget does today. Source of truth: `src/widget/element.ts`, `helpers.ts`, and `browserHost.ts`. |
+
 ### Reference (lookup shelf supporting all journeys): `reference/`
 
 | Page | CUJ | ★ | Source of truth |
@@ -254,7 +288,7 @@ These pages apply equally to UI and CLI/code/API tests; W3 is the CUJ anchor, no
 | CLI commands and flags, **generated** | All | ★ | `reference/cli.mdx`, generated by `buildCliReference.js` from the commander command tree in `src/cliProgram.ts` and the `config_v3` schema. **Do not hand-author.** See "Generated reference pages" below. |
 | Contexts and surfaces (platforms/browsers/`runOn`), **generated** | W3, P2 | ★ | `reference/schemas/context.mdx` (generated). A thin journey-facing wrapper page may link to it. |
 | Selectors (CSS, XPath) | W2, D1 | ★ | n/a |
-| Docs as tests (`reference/docs-as-tests/`): one procedure per example shown as prose, detected, inline, and standalone tests, in every input format | W2, W3, D1, A1 | | Example files in `docs/docs-as-tests/examples/<example>/`, outside `fern/pages` so the main docs run skips them. `checkDocsAsTests.js` confirms the variants resolve to the same steps. With `--run`, it runs them in `test-docs.yml` on Linux and Windows. `buildDocsAsTestsSnippets.js` (`npm run docs:build-docs-as-tests`) **generates** each page's tabs into `reference/docs-as-tests/examples/<example>/_variants.mdx`. `docsAsTestsCoverage.js` (`npm run docs:coverage-docs-as-tests`) reports schema fields and release-history forms no example uses. Example pages: navigation and interaction, interaction options, HTTP and code, screenshots and recordings, annotation options, recording options, sessions and surfaces. Control and structure pages: data and control flow, step routing, test routing, test structure. Other pages: overview, formats, custom detection. Fern can't build a page with too many examples: it stops with "Maximum call stack size exceeded". Split a page that stops rendering in the PR's docs preview. |
+| Docs as tests (`reference/docs-as-tests/`): one procedure per example shown as prose, detected, inline, and standalone tests, in every input format | W2, W3, D1, A1 | | Example files in `docs/docs-as-tests/examples/<example>/`, or `docs/docs-as-tests/config-examples/<example>/` for an example with its own `doc-detective.json`, outside `fern/pages` so the main docs run skips them. `checkDocsAsTests.js` confirms the variants resolve to the same steps. `docs-as-tests.yml` runs them through the Doc Detective Action on Linux and Windows. `buildDocsAsTestsSnippets.js` (`npm run docs:build-docs-as-tests`) **generates** each page's tabs into `reference/docs-as-tests/examples/<example>/_variants.mdx`. `docsAsTestsCoverage.js` (`npm run docs:coverage-docs-as-tests`) reports schema fields and release-history forms no example uses. Example pages: navigation and interaction, interaction options, HTTP and code, screenshots and recordings, annotation options, recording options, sessions and surfaces. Control and structure pages: data and control flow, step routing, test routing, test structure. Other pages: overview, formats, custom detection. Fern can't build a page with too many examples: it stops with "Maximum call stack size exceeded". Split a page that stops rendering in the PR's docs preview. |
 | Input formats reference | W3 | | `fileTypes` in `config_v3` |
 | Schemas (auto-generated) | All | ★ | `src/common/dist/schemas` via `buildSchemaReferencesV4.js` |
 
@@ -273,7 +307,7 @@ bundle and emits the field/type/default tables.
 - There is **therefore no separate hand-authored "Configuration reference" page**. The generated
   `config.mdx` *is* it. The Reference shelf links to the generated pages, and journey pages deep-link
   into them.
-- **Generator:** the generator is [`docs/.scripts/buildSchemaReferencesV4.js`](../.scripts/buildSchemaReferencesV4.js),
+- **Generator.** The generator is [`docs/.scripts/buildSchemaReferencesV4.js`](../.scripts/buildSchemaReferencesV4.js),
   run via `npm run docs:build-schema-refs`. It reads this repo's committed schema bundle and writes
   the Fern pages. A CI drift check (`.github/workflows/docs-schema-refs.yml`) fails the build if the
   committed pages don't match the regenerated output.

@@ -128,6 +128,9 @@ navigation:
           - page: Create your first test
             path: pages/docs/get-started/create-your-first-test.mdx
             slug: create-your-first-test
+          - page: Record a test
+            path: pages/docs/get-started/record-a-test.mdx
+            slug: record-a-test
           - page: How testing works
             path: pages/docs/tests/overview.mdx
             slug: how-testing-works
@@ -231,6 +234,9 @@ navigation:
                   - page: Narrate recordings
                     path: pages/docs/test-docs/narrate-recordings.mdx
                     slug: narrate-recordings
+                  - page: Captions and voiceover
+                    path: pages/docs/test-docs/captions-and-voiceover.mdx
+                    slug: captions-and-voiceover
                   - page: Recording example
                     path: pages/tutorials/record-video.mdx
                     slug: record-video
@@ -276,6 +282,12 @@ navigation:
               - page: Generate requests from OpenAPI
                 path: pages/docs/test-code/generate-tests-from-openapi.mdx
                 slug: generate-tests-from-openapi
+              - page: Embed an API widget
+                path: pages/docs/test-code/embed-api-widget.mdx
+                slug: embed-api-widget
+              - page: Widget-ready APIs
+                path: pages/docs/test-code/widget-ready-api.mdx
+                slug: widget-ready-api
           - section: Formats & surfaces
             skip-slug: true
             contents:
@@ -328,6 +340,12 @@ navigation:
           - page: GitHub Action
             path: pages/docs/ci/github-action.mdx
             slug: github-action
+          - page: GitLab CI/CD
+            path: pages/docs/ci/gitlab.mdx
+            slug: gitlab
+          - page: Citations
+            path: pages/docs/ci/citations.mdx
+            slug: citations
           - page: Cucumber (cucumber-js)
             path: pages/docs/ci/cucumber.mdx
             slug: cucumber
@@ -539,6 +557,11 @@ navigation:
           - page: Telemetry and data collection
             path: pages/legal/telemetry.mdx
             slug: /legal/telemetry
+          # For readers of other sites that embed <doc-detective-run>, not for
+          # Doc Detective users. Site owners link here; keep the slug stable.
+          - page: About the run widget
+            path: pages/docs/test-code/run-widget-readers.mdx
+            slug: /run-widget
           - page: Privacy policy (Companion app)
             path: pages/legal/privacy-policy-companion.mdx
             slug: /legal/privacy-policy-companion
@@ -700,6 +723,9 @@ redirects:
     destination: /reference/reference/cli
   - source: /reference/cli/install
     destination: /reference/reference/cli/install
+  # The inspector page folded into Record a test (ADR 01281)
+  - source: /docs/get-started/build-a-test-with-the-inspector
+    destination: /docs/get-started/record-a-test
   # Action slugs are now lowercase, so a :slug pattern can't map these
   - source: /docs/get-started/actions/checkLink
     destination: /docs/actions/checklink

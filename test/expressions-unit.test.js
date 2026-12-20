@@ -3,6 +3,8 @@ import {
   evaluateAssertion,
   resolveExpression,
 } from "../dist/core/expressions.js";
+// The CLI's evaluator. test/expressions-parity.test.js covers the widget's.
+import "../dist/core/nodeHost.js";
 
 describe("expressions: evaluateAssertion (condition path, allowOperators)", function () {
   const ctx = {

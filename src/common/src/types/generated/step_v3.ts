@@ -13,6 +13,7 @@ export type Step = {
   resultDescription?: unknown;
   resultCode?: unknown;
   resultHint?: unknown;
+  caption?: unknown;
   stepId?: unknown;
   description?: unknown;
   unsafe?: unknown;
@@ -1226,11 +1227,11 @@ export type StepRouting19 = {
 export type Condition29 = string | [string, ...string[]];
 export type GoTo1 = GoToURLSimple | GoToURLDetailed;
 /**
- * Navigate to a URL: an absolute `http://` or `https://` URL, a path that starts with one `/`, or a value that starts with an environment variable or a `$$matrix.<key>` or `$$with.<key>` reference. A path is joined to `origin` from the config.
+ * Navigate to a URL: an absolute `http://`, `https://`, or `file://` URL, a path that starts with one `/`, or a value that starts with an environment variable or a `$$matrix.<key>` or `$$with.<key>` reference. A path is joined to `origin` from the config.
  */
 export type GoToURLSimple = string;
 /**
- * Navigate to an HTTP or HTTPS URL.
+ * Navigate to an HTTP, HTTPS, or file URL.
  */
 export type GoToURLDetailed = {
   /**
@@ -1265,7 +1266,7 @@ export type GoToURLDetailed = {
          */
         tab?: string;
       };
-  url: TargetURL1;
+  url: PageURL;
   /**
    * Protocol and domain to join to a `url` that starts with `/`. Overrides `origin` in the config.
    */
@@ -1363,9 +1364,9 @@ export type ByIndex10 = number;
  */
 export type ByName10 = string;
 /**
- * An absolute `http://` or `https://` URL, a path that starts with one `/`, or a value that starts with an environment variable, such as `$BASE_URL/docs`, or a `$$matrix.<key>` or `$$with.<key>` reference. A path is joined to `origin`.
+ * An absolute `http://`, `https://`, or `file://` URL, a path that starts with one `/`, or a value that starts with an environment variable, such as `$PAGE_URL`, or a `$$matrix.<key>` or `$$with.<key>` reference. A path is joined to `origin`. A `file://` path works only on machines that have the file there, so take it from a variable.
  */
-export type TargetURL1 = string;
+export type PageURL = string;
 /**
  * A picture of the element to find. Doc Detective looks for it on screen, matching both its shape and its color. Works on browser surfaces on desktop. If combined with other element finding fields, the match must lie inside an element that meets them.
  */
@@ -1513,7 +1514,7 @@ export type HTTPRequestSimple = string;
 export type HTTPRequestDetailed = {
   [k: string]: unknown;
 } & {
-  url?: TargetURL2;
+  url?: TargetURL1;
   openApi?: (string & OperationID) | (OpenApi & OpenAPIDefinitionHttpRequest);
   /**
    * Accepted status codes. If the specified URL returns a code other than what is specified here, the action fails. A single integer is treated as a one-item list.
@@ -1530,7 +1531,7 @@ export type HTTPRequestDetailed = {
   request?: Request;
   response?: Response;
   /**
-   * If `false`, the step fails when the response data contains fields not specified in the response body.
+   * If `false`, the step fails when the response data contains fields not specified in the response body, in objects and in the objects inside arrays. Extra array items aren't fields.
    */
   allowAdditionalFields?: boolean;
   /**
@@ -1554,7 +1555,7 @@ export type HTTPRequestDetailed = {
 /**
  * An absolute `http://` or `https://` URL, a path that starts with one `/`, or a value that starts with an environment variable, such as `$BASE_URL/docs`, or a `$$matrix.<key>` or `$$with.<key>` reference. A path is joined to `origin`.
  */
-export type TargetURL2 = string;
+export type TargetURL1 = string;
 /**
  * OpenAPI description and configuration.
  */
@@ -1575,7 +1576,7 @@ export type OpenApi = {
    */
   operationId?: string;
   /**
-   * Server to use for example requests. Only valid if `useExample` is `request` or `both`. If not specified but an example is used for the request, uses the first server defined in the OpenAPI description.
+   * Server to use for example requests. Only valid if `useExample` is `request` or `both`. If not specified but an example is used for the request, uses the first server the operation defines, then its path, then the OpenAPI description. Server variables take their defaults. A relative server joins the config's `origin`. Without an `origin`, it resolves against the URL the description loaded from.
    */
   server?: string;
   /**
@@ -3295,6 +3296,35 @@ export type RecordingEngine = RecordingEngineSimple | RecordingEngineDetailed;
  */
 export type RecordingEngineSimple = "browser" | "ffmpeg";
 export type VerifyResolutionBoolean = boolean;
+/**
+ * Write captions for the recording. Each step in the span contributes its line: the step's `caption` if set, otherwise, for a step detected from prose, the sentence it came from, with markup stripped. Writes a sidecar file beside the video and, by default, a caption track inside `.mp4` and `.webm` files. `.gif` files get the sidecar only. `voiceover` implies captions.
+ */
+export type Captions = CaptionsBoolean | CaptionsDetailed;
+/**
+ * If `true`, writes a `.vtt` sidecar and an embedded caption track. If `false`, writes no captions unless `voiceover` is set.
+ */
+export type CaptionsBoolean = boolean;
+/**
+ * Speak each step's line, and hold the video until the line ends, so the recording moves at speaking pace. Implies `captions`. `true` uses the config's top-level `voiceover` settings, or the defaults. A voice name, such as `"michael"`, picks the voice. An object overrides the config's settings field by field. On `.gif` recordings, and in contexts whose `locale` isn't English, the step WARNs and writes captions only.
+ */
+export type Voiceover = VoiceoverBoolean | Voice | Voiceover1;
+export type VoiceoverBoolean = boolean;
+/**
+ * Which voice speaks: `heart` (the default) or `michael`. Both are American English.
+ */
+export type Voice = "heart" | "michael";
+/**
+ * Which voice speaks: `heart` (the default) or `michael`. Both are American English.
+ */
+export type Voice1 = "heart" | "michael";
+/**
+ * Path to a JSON file of entries. In the config, a relative path resolves against the config file; on `record`, against the spec file.
+ */
+export type PronunciationFile = string;
+/**
+ * Ordinary words that sound right, such as `cube control` for `kubectl`.
+ */
+export type Respelling = string;
 /**
  * Capture a checkpoint screenshot after every step while this recording is active and compare each against a persistent baseline stored beside the recording (`<path>.checkpoints/` by default). Baselines seed on the first run; on later runs, per-checkpoint variation is reported in the `stopRecord` step's outputs, and variation beyond `maxVariation` surfaces as a WARNING. If `false` or unset, no checkpoints are captured.
  */
@@ -6247,6 +6277,10 @@ export interface Common {
    */
   description?: string;
   /**
+   * The line this step speaks and captions inside a recording span with `captions` or `voiceover`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.
+   */
+  caption?: string;
+  /**
    * Whether or not the step may be unsafe. Unsafe steps may perform actions that could modify the system or environment in unexpected ways. Unsafe steps are only performed within Docker containers or if unsafe steps are enabled with the `allowUnsafeSteps` config property or the `--allow-unsafe` flag.
    */
   unsafe?: boolean;
@@ -6461,6 +6495,10 @@ export interface Common1 {
    * Description of the step.
    */
   description?: string;
+  /**
+   * The line this step speaks and captions inside a recording span with `captions` or `voiceover`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.
+   */
+  caption?: string;
   /**
    * Whether or not the step may be unsafe. Unsafe steps may perform actions that could modify the system or environment in unexpected ways. Unsafe steps are only performed within Docker containers or if unsafe steps are enabled with the `allowUnsafeSteps` config property or the `--allow-unsafe` flag.
    */
@@ -6704,6 +6742,10 @@ export interface Common2 {
    * Description of the step.
    */
   description?: string;
+  /**
+   * The line this step speaks and captions inside a recording span with `captions` or `voiceover`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.
+   */
+  caption?: string;
   /**
    * Whether or not the step may be unsafe. Unsafe steps may perform actions that could modify the system or environment in unexpected ways. Unsafe steps are only performed within Docker containers or if unsafe steps are enabled with the `allowUnsafeSteps` config property or the `--allow-unsafe` flag.
    */
@@ -6988,6 +7030,10 @@ export interface Common3 {
    * Description of the step.
    */
   description?: string;
+  /**
+   * The line this step speaks and captions inside a recording span with `captions` or `voiceover`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.
+   */
+  caption?: string;
   /**
    * Whether or not the step may be unsafe. Unsafe steps may perform actions that could modify the system or environment in unexpected ways. Unsafe steps are only performed within Docker containers or if unsafe steps are enabled with the `allowUnsafeSteps` config property or the `--allow-unsafe` flag.
    */
@@ -7404,6 +7450,10 @@ export interface Common4 {
    */
   description?: string;
   /**
+   * The line this step speaks and captions inside a recording span with `captions` or `voiceover`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.
+   */
+  caption?: string;
+  /**
    * Whether or not the step may be unsafe. Unsafe steps may perform actions that could modify the system or environment in unexpected ways. Unsafe steps are only performed within Docker containers or if unsafe steps are enabled with the `allowUnsafeSteps` config property or the `--allow-unsafe` flag.
    */
   unsafe?: boolean;
@@ -7675,6 +7725,10 @@ export interface Common5 {
    * Description of the step.
    */
   description?: string;
+  /**
+   * The line this step speaks and captions inside a recording span with `captions` or `voiceover`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.
+   */
+  caption?: string;
   /**
    * Whether or not the step may be unsafe. Unsafe steps may perform actions that could modify the system or environment in unexpected ways. Unsafe steps are only performed within Docker containers or if unsafe steps are enabled with the `allowUnsafeSteps` config property or the `--allow-unsafe` flag.
    */
@@ -7961,6 +8015,10 @@ export interface Common6 {
    * Description of the step.
    */
   description?: string;
+  /**
+   * The line this step speaks and captions inside a recording span with `captions` or `voiceover`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.
+   */
+  caption?: string;
   /**
    * Whether or not the step may be unsafe. Unsafe steps may perform actions that could modify the system or environment in unexpected ways. Unsafe steps are only performed within Docker containers or if unsafe steps are enabled with the `allowUnsafeSteps` config property or the `--allow-unsafe` flag.
    */
@@ -8278,6 +8336,10 @@ export interface Common7 {
    * Description of the step.
    */
   description?: string;
+  /**
+   * The line this step speaks and captions inside a recording span with `captions` or `voiceover`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.
+   */
+  caption?: string;
   /**
    * Whether or not the step may be unsafe. Unsafe steps may perform actions that could modify the system or environment in unexpected ways. Unsafe steps are only performed within Docker containers or if unsafe steps are enabled with the `allowUnsafeSteps` config property or the `--allow-unsafe` flag.
    */
@@ -8624,6 +8686,10 @@ export interface Common8 {
    */
   description?: string;
   /**
+   * The line this step speaks and captions inside a recording span with `captions` or `voiceover`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.
+   */
+  caption?: string;
+  /**
    * Whether or not the step may be unsafe. Unsafe steps may perform actions that could modify the system or environment in unexpected ways. Unsafe steps are only performed within Docker containers or if unsafe steps are enabled with the `allowUnsafeSteps` config property or the `--allow-unsafe` flag.
    */
   unsafe?: boolean;
@@ -8925,6 +8991,10 @@ export interface Common9 {
    * Description of the step.
    */
   description?: string;
+  /**
+   * The line this step speaks and captions inside a recording span with `captions` or `voiceover`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.
+   */
+  caption?: string;
   /**
    * Whether or not the step may be unsafe. Unsafe steps may perform actions that could modify the system or environment in unexpected ways. Unsafe steps are only performed within Docker containers or if unsafe steps are enabled with the `allowUnsafeSteps` config property or the `--allow-unsafe` flag.
    */
@@ -9261,6 +9331,10 @@ export interface Common10 {
    * Description of the step.
    */
   description?: string;
+  /**
+   * The line this step speaks and captions inside a recording span with `captions` or `voiceover`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.
+   */
+  caption?: string;
   /**
    * Whether or not the step may be unsafe. Unsafe steps may perform actions that could modify the system or environment in unexpected ways. Unsafe steps are only performed within Docker containers or if unsafe steps are enabled with the `allowUnsafeSteps` config property or the `--allow-unsafe` flag.
    */
@@ -10160,6 +10234,10 @@ export interface Common11 {
    */
   description?: string;
   /**
+   * The line this step speaks and captions inside a recording span with `captions` or `voiceover`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.
+   */
+  caption?: string;
+  /**
    * Whether or not the step may be unsafe. Unsafe steps may perform actions that could modify the system or environment in unexpected ways. Unsafe steps are only performed within Docker containers or if unsafe steps are enabled with the `allowUnsafeSteps` config property or the `--allow-unsafe` flag.
    */
   unsafe?: boolean;
@@ -10374,6 +10452,10 @@ export interface Common12 {
    * Description of the step.
    */
   description?: string;
+  /**
+   * The line this step speaks and captions inside a recording span with `captions` or `voiceover`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.
+   */
+  caption?: string;
   /**
    * Whether or not the step may be unsafe. Unsafe steps may perform actions that could modify the system or environment in unexpected ways. Unsafe steps are only performed within Docker containers or if unsafe steps are enabled with the `allowUnsafeSteps` config property or the `--allow-unsafe` flag.
    */
@@ -10599,6 +10681,8 @@ export interface RecordDetailed {
   name?: string;
   engine?: RecordingEngine;
   verify?: RecordingVerifyGuards;
+  captions?: Captions;
+  voiceover?: Voiceover;
   checkpoints?: RecordingCheckpoints;
 }
 export interface BrowserSurface7 {
@@ -10709,6 +10793,56 @@ export interface VerifyResolutionDetailed {
   width: number;
   height: number;
 }
+export interface CaptionsDetailed {
+  /**
+   * Sidecar format: WebVTT, which browsers play through the HTML `<track>` element, or SubRip.
+   */
+  format?: "vtt" | "srt";
+  /**
+   * Embed a caption track in `.mp4` and `.webm` recordings.
+   */
+  embed?: boolean;
+  /**
+   * Draw the captions into the video frames, for players that ignore caption tracks.
+   */
+  burn?: boolean;
+}
+/**
+ * Voiceover for recordings: each step in a recording span speaks its line, and the video holds until the line ends. Set it on `record` for one recording, or at the top of the config for every recording. English only. The first run downloads about 400 MB of speech models.
+ */
+export interface Voiceover1 {
+  voice?: Voice1;
+  /**
+   * Speaking speed. `1` is normal.
+   */
+  speed?: number;
+  /**
+   * The speech model. `full` is the 326 MB model; `int8` is a 114 MB model that sounds slightly rougher and, on a CPU, synthesizes about three times slower.
+   */
+  quality?: "full" | "int8";
+  /**
+   * How to speak words the voice would otherwise guess, such as product names. A path to a JSON file of entries, or the entries inline. Entries merge over a built-in list of tech terms; on `record`, they also merge over the config's entries. Pronunciations change only the audio, never the captions.
+   */
+  pronunciations?: PronunciationFile | PronunciationEntries;
+}
+/**
+ * Keys are words or phrases as written. A key with a capital letter matches that case only; an all-lowercase key matches any case. Keys match whole words, and the longest phrase wins.
+ */
+export interface PronunciationEntries {
+  [k: string]: Respelling | RespellingObject | Phonemes;
+}
+export interface RespellingObject {
+  /**
+   * Ordinary words that sound right.
+   */
+  say: string;
+}
+export interface Phonemes {
+  /**
+   * Exact phonemes in Kokoro's symbols: IPA, with `A`, `I`, `O`, `W`, and `Y` for the vowels in day, my, go, now, and boy, and `ˈ` before the stressed syllable.
+   */
+  phonemes: string;
+}
 export interface RecordingCheckpointsDetailed {
   /**
    * Maximum fractional pixel difference tolerated between a checkpoint and its baseline before the drift surfaces as a WARNING.
@@ -10732,6 +10866,10 @@ export interface Common13 {
    * Description of the step.
    */
   description?: string;
+  /**
+   * The line this step speaks and captions inside a recording span with `captions` or `voiceover`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.
+   */
+  caption?: string;
   /**
    * Whether or not the step may be unsafe. Unsafe steps may perform actions that could modify the system or environment in unexpected ways. Unsafe steps are only performed within Docker containers or if unsafe steps are enabled with the `allowUnsafeSteps` config property or the `--allow-unsafe` flag.
    */
@@ -10953,6 +11091,10 @@ export interface Common14 {
    * Description of the step.
    */
   description?: string;
+  /**
+   * The line this step speaks and captions inside a recording span with `captions` or `voiceover`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.
+   */
+  caption?: string;
   /**
    * Whether or not the step may be unsafe. Unsafe steps may perform actions that could modify the system or environment in unexpected ways. Unsafe steps are only performed within Docker containers or if unsafe steps are enabled with the `allowUnsafeSteps` config property or the `--allow-unsafe` flag.
    */
@@ -11318,6 +11460,10 @@ export interface Common15 {
    * Description of the step.
    */
   description?: string;
+  /**
+   * The line this step speaks and captions inside a recording span with `captions` or `voiceover`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.
+   */
+  caption?: string;
   /**
    * Whether or not the step may be unsafe. Unsafe steps may perform actions that could modify the system or environment in unexpected ways. Unsafe steps are only performed within Docker containers or if unsafe steps are enabled with the `allowUnsafeSteps` config property or the `--allow-unsafe` flag.
    */
@@ -11904,6 +12050,10 @@ export interface Common16 {
    */
   description?: string;
   /**
+   * The line this step speaks and captions inside a recording span with `captions` or `voiceover`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.
+   */
+  caption?: string;
+  /**
    * Whether or not the step may be unsafe. Unsafe steps may perform actions that could modify the system or environment in unexpected ways. Unsafe steps are only performed within Docker containers or if unsafe steps are enabled with the `allowUnsafeSteps` config property or the `--allow-unsafe` flag.
    */
   unsafe?: boolean;
@@ -12118,6 +12268,10 @@ export interface Common17 {
    * Description of the step.
    */
   description?: string;
+  /**
+   * The line this step speaks and captions inside a recording span with `captions` or `voiceover`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.
+   */
+  caption?: string;
   /**
    * Whether or not the step may be unsafe. Unsafe steps may perform actions that could modify the system or environment in unexpected ways. Unsafe steps are only performed within Docker containers or if unsafe steps are enabled with the `allowUnsafeSteps` config property or the `--allow-unsafe` flag.
    */
@@ -12403,6 +12557,10 @@ export interface Common18 {
    */
   description?: string;
   /**
+   * The line this step speaks and captions inside a recording span with `captions` or `voiceover`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.
+   */
+  caption?: string;
+  /**
    * Whether or not the step may be unsafe. Unsafe steps may perform actions that could modify the system or environment in unexpected ways. Unsafe steps are only performed within Docker containers or if unsafe steps are enabled with the `allowUnsafeSteps` config property or the `--allow-unsafe` flag.
    */
   unsafe?: boolean;
@@ -12618,6 +12776,10 @@ export interface Common19 {
    */
   description?: string;
   /**
+   * The line this step speaks and captions inside a recording span with `captions` or `voiceover`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.
+   */
+  caption?: string;
+  /**
    * Whether or not the step may be unsafe. Unsafe steps may perform actions that could modify the system or environment in unexpected ways. Unsafe steps are only performed within Docker containers or if unsafe steps are enabled with the `allowUnsafeSteps` config property or the `--allow-unsafe` flag.
    */
   unsafe?: boolean;
@@ -12832,6 +12994,10 @@ export interface Common20 {
    * Description of the step.
    */
   description?: string;
+  /**
+   * The line this step speaks and captions inside a recording span with `captions` or `voiceover`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.
+   */
+  caption?: string;
   /**
    * Whether or not the step may be unsafe. Unsafe steps may perform actions that could modify the system or environment in unexpected ways. Unsafe steps are only performed within Docker containers or if unsafe steps are enabled with the `allowUnsafeSteps` config property or the `--allow-unsafe` flag.
    */
@@ -13239,6 +13405,10 @@ export interface Common21 {
    */
   description?: string;
   /**
+   * The line this step speaks and captions inside a recording span with `captions` or `voiceover`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.
+   */
+  caption?: string;
+  /**
    * Whether or not the step may be unsafe. Unsafe steps may perform actions that could modify the system or environment in unexpected ways. Unsafe steps are only performed within Docker containers or if unsafe steps are enabled with the `allowUnsafeSteps` config property or the `--allow-unsafe` flag.
    */
   unsafe?: boolean;
@@ -13453,6 +13623,10 @@ export interface Common22 {
    * Description of the step.
    */
   description?: string;
+  /**
+   * The line this step speaks and captions inside a recording span with `captions` or `voiceover`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.
+   */
+  caption?: string;
   /**
    * Whether or not the step may be unsafe. Unsafe steps may perform actions that could modify the system or environment in unexpected ways. Unsafe steps are only performed within Docker containers or if unsafe steps are enabled with the `allowUnsafeSteps` config property or the `--allow-unsafe` flag.
    */
@@ -14648,6 +14822,10 @@ export interface Common23 {
    */
   description?: string;
   /**
+   * The line this step speaks and captions inside a recording span with `captions` or `voiceover`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.
+   */
+  caption?: string;
+  /**
    * Whether or not the step may be unsafe. Unsafe steps may perform actions that could modify the system or environment in unexpected ways. Unsafe steps are only performed within Docker containers or if unsafe steps are enabled with the `allowUnsafeSteps` config property or the `--allow-unsafe` flag.
    */
   unsafe?: boolean;
@@ -14932,6 +15110,10 @@ export interface Common24 {
    */
   description?: string;
   /**
+   * The line this step speaks and captions inside a recording span with `captions` or `voiceover`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.
+   */
+  caption?: string;
+  /**
    * Whether or not the step may be unsafe. Unsafe steps may perform actions that could modify the system or environment in unexpected ways. Unsafe steps are only performed within Docker containers or if unsafe steps are enabled with the `allowUnsafeSteps` config property or the `--allow-unsafe` flag.
    */
   unsafe?: boolean;
@@ -15151,6 +15333,10 @@ export interface Common25 {
    * Description of the step.
    */
   description?: string;
+  /**
+   * The line this step speaks and captions inside a recording span with `captions` or `voiceover`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.
+   */
+  caption?: string;
   /**
    * Whether or not the step may be unsafe. Unsafe steps may perform actions that could modify the system or environment in unexpected ways. Unsafe steps are only performed within Docker containers or if unsafe steps are enabled with the `allowUnsafeSteps` config property or the `--allow-unsafe` flag.
    */
@@ -15379,6 +15565,10 @@ export interface Common26 {
    * Description of the step.
    */
   description?: string;
+  /**
+   * The line this step speaks and captions inside a recording span with `captions` or `voiceover`. Overrides the sentence detected from prose. Outside a recording span, does nothing. Not taken from `description`.
+   */
+  caption?: string;
   /**
    * Whether or not the step may be unsafe. Unsafe steps may perform actions that could modify the system or environment in unexpected ways. Unsafe steps are only performed within Docker containers or if unsafe steps are enabled with the `allowUnsafeSteps` config property or the `--allow-unsafe` flag.
    */

@@ -5,6 +5,8 @@ import {
   getMetaValue,
   replaceMetaValues,
 } from "../dist/core/expressions.js";
+// The CLI's evaluator. test/expressions-parity.test.js covers the widget's.
+import "../dist/core/nodeHost.js";
 
 // These tests target the previously-uncovered branches of src/core/expressions.ts
 // (driven only through the 4 public exports). They are additive to

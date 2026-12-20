@@ -23,9 +23,12 @@ const reason = (text?: string) => {
 async function readFile({
   fileURLOrPath,
   throwOnError = false,
+  onUrl,
 }: {
   fileURLOrPath: string;
   throwOnError?: boolean;
+  /** Gets the URL a remote read ended at, after any redirect. */
+  onUrl?: (url: string) => void;
 }) {
   if (!fileURLOrPath) {
     throw new Error("fileURLOrPath is required");
@@ -59,6 +62,7 @@ async function readFile({
     try {
       const response = await (await import("axios")).default.get(fileURLOrPath);
       content = response.data;
+      if (response.request?.res?.responseUrl) onUrl?.(response.request.res.responseUrl);
     } catch (error: any) {
       return fail(`Couldn't read ${redactUrlForOutput(fileURLOrPath)}${reason(error.message)}`);
     }
@@ -171,6 +175,7 @@ async function resolvePaths({
   // CLI anchors those itself, keeping `-` and a trailing separator (ADR 01192).
   const configPaths = [
     "input",
+    "ignore",
     "outputDir",
     "loadVariables",
     "setup",

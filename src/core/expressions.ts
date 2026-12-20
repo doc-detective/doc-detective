@@ -1,4 +1,6 @@
-import { log } from "./utils.js";
+import { log } from "./portable/helpers.js";
+import { getHost } from "./portable/host.js";
+import { interpretExpression, UnsupportedExpression } from "./portable/interpretExpression.js";
 // const { JSONPath } = require("jsonpath-plus");
 // const xpath = require("xpath");
 // const { DOMParser } = require("xmldom");
@@ -78,7 +80,7 @@ async function resolveExpressionOrThrow({ expression, context, allowOperators = 
 
   // First check if this is a string with embedded expressions {{...}}
   if (expression.includes("{{") && expression.includes("}}")) {
-    return await resolveEmbeddedExpressions(expression, context);
+    return await resolveEmbeddedExpressions(expression, context, allowOperators);
   }
 
   // For standalone expressions, replace all meta values
@@ -277,7 +279,7 @@ function resolvePathTemplateVariables(path: string, context: any): string {
  * @param {object} context - Context object containing values for evaluation.
  * @returns {string} - The string with embedded expressions replaced with their evaluated values.
  */
-async function resolveEmbeddedExpressions(str: any, context: any): Promise<any> {
+async function resolveEmbeddedExpressions(str: any, context: any, isCondition: boolean = false): Promise<any> {
   /* c8 ignore next 3 - defensive: the only caller (resolveExpressionOrThrow) already guards typeof !== "string" before reaching here */
   if (typeof str !== "string") {
     return str;
@@ -308,6 +310,9 @@ async function resolveEmbeddedExpressions(str: any, context: any): Promise<any> 
         parts.push(String(resolvedExpression));
       }
     } catch (error: any) {
+      // Kept as text, a condition would read as true. A host that compiles
+      // expressions keeps the text, as it always has (ADR 01303).
+      if (isCondition && !getHost().compileExpression) throw error;
       log(
         `Could not evaluate embedded expression '${m[1]}'; preserving it verbatim: ${error.message}`,
         "warning"
@@ -397,12 +402,27 @@ function containsOperators(expression: string, allowOperators: boolean = false):
   return false;
 }
 
-// Compiled-evaluator cache for evaluateExpression. `new Function(...)` is a
-// full parse + JIT compile; the same (argNames, preprocessed-source) pair
+// Compiled-evaluator caches for evaluateExpression, one per host's compiler: the
+// CLI's `new Function`, or the interpreter (ADR 01303). Compiling is a full
+// parse, and in the CLI a JIT compile too; the same (argNames, preprocessed-source) pair
 // always yields an identical function body, so caching it removes the
 // per-evaluation compile cost for conditional/routed steps that re-evaluate
 // the same expressions. See the keying rationale at the construction site.
-const compiledEvaluatorCache = new Map<string, Function>();
+// Logs a failed evaluation. `full` quotes substituted values, which can hold data
+// a page's reader shouldn't find in the console. So only a host that compiles
+// expressions, the CLI, shows it. Another gets the kind of problem, from the error.
+function logFailure(full: string, what: string, error: any): void {
+  const reason =
+    error instanceof SyntaxError
+      ? "a pattern in it isn't a valid regular expression."
+      : error instanceof TypeError
+        ? "a value in it is missing, or isn't the type it needs."
+        : "it failed while running.";
+  log(getHost().compileExpression ? full : `Couldn't ${what}: ${reason}`, "error");
+}
+
+type Compile = (names: string[], source: string) => (...values: any[]) => any;
+const compiledEvaluators = new WeakMap<Compile, Map<string, ReturnType<Compile>>>();
 
 /**
  * Evaluates an expression containing operators.
@@ -462,7 +482,7 @@ async function evaluateExpression(expression: string, context: any): Promise<any
             return match ? match[0] : null; // Full match or null if no match
           }
         } catch (e: any) {
-          log(`Regex extraction error: ${e.message}`, "error");
+          logFailure(`Regex extraction error: ${e.message}`, "run `extract()`", e);
           return null;
         }
       },
@@ -475,14 +495,15 @@ async function evaluateExpression(expression: string, context: any): Promise<any
         // an invalid query) its runtime leaks jq's own exit code (3) into
         // process.exitCode as a side effect. A handled bad query must never
         // redden the caller's exit code, so snapshot and restore it.
-        const prevExitCode = process.exitCode;
+        const proc = (globalThis as any).process;
+        const prevExitCode = proc?.exitCode;
         try {
           return loadedJq.json(json, query);
         } catch (error: any) {
           throw Object.assign(error, { rethrow: true });
         } finally {
-          if (process.exitCode !== prevExitCode) {
-            process.exitCode = prevExitCode;
+          if (proc && proc.exitCode !== prevExitCode) {
+            proc.exitCode = prevExitCode;
           }
         }
       },
@@ -496,7 +517,7 @@ async function evaluateExpression(expression: string, context: any): Promise<any
       },
     };
 
-    // Use Function constructor for safer evaluation. The expression's string
+    // The expression's string
     // literals are already escaped at construction — masked user literals are
     // restored verbatim as valid JS source, and the `matches /regex/` pattern
     // escapes its own backslashes/quotes. A previous blunt global
@@ -515,18 +536,18 @@ async function evaluateExpression(expression: string, context: any): Promise<any
     // function compiled for a different order.
     const argNames = Object.keys(evalContext);
     const cacheKey = `${argNames.join(",")} ${expression}`;
-    let evaluator = compiledEvaluatorCache.get(cacheKey);
+    const compile = getHost().compileExpression ?? interpretExpression;
+    let cache = compiledEvaluators.get(compile);
+    if (!cache) compiledEvaluators.set(compile, (cache = new Map()));
+    let evaluator = cache.get(cacheKey);
     if (!evaluator) {
-      evaluator = new Function(...argNames, `return ${expression};`);
-      compiledEvaluatorCache.set(cacheKey, evaluator);
+      evaluator = compile(argNames, expression);
+      cache.set(cacheKey, evaluator);
     }
     return evaluator(...Object.values(evalContext));
   } catch (error: any) {
     if (error?.rethrow) throw error;
-    log(
-      `Error evaluating expression '${expression}': ${error.message}`,
-      "error"
-    );
+    logFailure(`Error evaluating expression '${expression}': ${error.message}`, "evaluate an expression", error);
     return undefined;
   }
 }
@@ -845,6 +866,12 @@ async function evaluateAssertion(assertion: any, context: any): Promise<boolean>
     // Otherwise evaluate it
     return !!resolvedAssertion;
   } catch (error: any) {
+    if (error instanceof UnsupportedExpression) {
+      // As the author wrote it: a guard binds `$NAME` as `$$env.NAME`.
+      const authored = String(assertion).replace(/\$\$env\.(?=\w)/g, "$$");
+      log(`Couldn't evaluate \`${authored}\`: ${error.message}`, "error");
+      return false;
+    }
     log(`Error evaluating assertion '${assertion}': ${error.message}`, "error");
     return false;
   }
