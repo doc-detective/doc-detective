@@ -192,7 +192,15 @@ export async function extractZip(
       await runExtractor(cmd, args, extractorTimeoutMs(cmd));
       return;
     } catch (error) {
-      if (isStuckExtractorError(error)) throw error;
+      // Name the archive and the folder left behind, keeping the code so
+      // callers still leave their files in place.
+      if (isStuckExtractorError(error))
+        throw Object.assign(
+          new Error(
+            `Couldn't stop \`${path.basename(cmd)}\` extracting \`${zipPath}\`, so \`${destDir}\` was left in place.`
+          ),
+          { code: "EXTRACTOR_STUCK", pid: (error as any).pid }
+        );
       lastError = error;
     }
   }

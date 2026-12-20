@@ -1163,6 +1163,17 @@ async function realBootstrapJava(cacheJreRoot: string): Promise<string> {
       // A half-extracted JRE can still hold a java binary, which the next
       // run would reuse as the cache. Keep failed output out of it.
       if (!stuck) fs.rmSync(cacheJreRoot, { recursive: true, force: true });
+      else {
+        // A stuck extractor may still be writing, so don't delete under it.
+        // Move the folder aside instead, so the next run doesn't reuse a
+        // half-extracted JRE. If the move fails (Windows locks it), the
+        // folder stays where it is.
+        try {
+          fs.renameSync(cacheJreRoot, `${cacheJreRoot}.stuck-${Date.now()}`);
+        } catch {
+          // best effort
+        }
+      }
       throw error;
     }
   } finally {

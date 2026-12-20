@@ -78,7 +78,7 @@ describe("runtime archiveUtils run timeout", function () {
 });
 
 describe("runtime archiveUtils extractZip fallback", function () {
-  it("doesn't fall through to the next extractor when one couldn't be stopped", async function () {
+  it("recognizes the error extractZip uses to stop its fallback chain", async function () {
     const { isStuckExtractorError } = await import("../dist/runtime/archiveUtils.js");
     assert.equal(isStuckExtractorError(Object.assign(new Error("x"), { code: "EXTRACTOR_STUCK" })), true);
     assert.equal(isStuckExtractorError(new Error("tar exited with code 1")), false);
