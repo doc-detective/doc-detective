@@ -105,12 +105,13 @@ The voice speaks English only. In a context whose `locale` isn't English, and on
 
 The voice reads most words from a dictionary. It guesses at the rest, such as product and command names. After a run, Doc Detective names the words it guessed, and each recording's `.cues.json` file lists them.
 
-A pronunciation file fixes them. Keys are words or phrases as written. A value is ordinary words that sound right, or exact phonemes:
+A pronunciation file fixes them. Keys are words or phrases as written. A value is ordinary words that sound right, either as a string or as `{ "say": ... }`, or exact phonemes as `{ "phonemes": ... }`:
 
 ```json title=".doc-detective/pronunciations.json"
 {
   "kubectl": "cube control",
   "Doc Detective": "doc detective",
+  "SQL": { "say": "sequel" },
   "Grafana": { "phonemes": "ɡɹəfˈɑnə" }
 }
 ```
