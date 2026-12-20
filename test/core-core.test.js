@@ -4128,6 +4128,22 @@ describe("Sharding a run", function () {
 // and WARNING verdicts, and the skipped check record, are asserted here.
 describe("runShell stdio semanticMatch (ADR 01312)", function () {
   this.timeout(120000);
+  // The library goes into a cache of these tests' own, installed once. A
+  // machine that can't install it (offline) skips the block, as the fixtures do.
+  let cacheDir;
+  before(async function () {
+    this.timeout(600000);
+    cacheDir = fs.mkdtempSync(path.join(os.tmpdir(), "semantic-match-cache-"));
+    const { importInference } = await import("../dist/core/inferenceLibrary.js");
+    try {
+      await importInference({ cacheDir }, (lib) => (typeof lib?.DEFAULT_DECISION_MODEL === "string" ? undefined : "it's older than 0.8.0"));
+    } catch {
+      this.skip(); // @hawkeyexl/inference couldn't be installed, so no semantic check can run here.
+    }
+  });
+  after(function () {
+    if (cacheDir) fs.rmSync(cacheDir, { recursive: true, force: true });
+  });
   const server = (baseUrl) => ({
     integrations: { inference: [{ name: "test-server", provider: "decision", baseUrl, models: { decision: "nemotron-3.5-decision-8b" } }] },
   });
@@ -4136,7 +4152,7 @@ describe("runShell stdio semanticMatch (ADR 01312)", function () {
     const input = path.join(tempDir, "semantic.spec.json");
     fs.writeFileSync(input, JSON.stringify({ tests: [{ steps: [{ runShell }] }] }, null, 2));
     try {
-      const result = await runTests({ ...config, input, logLevel: "error", ...NO_AUTO_CAPTURE });
+      const result = await runTests({ ...config, cacheDir, input, logLevel: "error", ...NO_AUTO_CAPTURE });
       return result.specs[0].tests[0].contexts[0].steps[0];
     } finally {
       fs.rmSync(tempDir, { recursive: true, force: true });
@@ -4158,6 +4174,7 @@ describe("runShell stdio semanticMatch (ADR 01312)", function () {
         provider: "decision",
         model: "nemotron-3.5-decision-8b",
         durationMs: undefined,
+        integration: "test-server",
       }
     );
     assert.equal(typeof step.outputs.semanticMatch.durationMs, "number");
@@ -4204,10 +4221,11 @@ describe("runShell stdio semanticMatch (ADR 01312)", function () {
       step.resultDescription,
       "Returned exit code 0. Skipped: couldn't run the decision model, because the decision server at `http://localhost:9/` didn't answer."
     );
-    assert.deepEqual(step.outputs.semanticMatch, { skipped: "the decision server at `http://localhost:9/` didn't answer" });
+    assert.deepEqual(step.outputs.semanticMatch, { skipped: "the decision server at `http://localhost:9/` didn't answer", integration: "test-server" });
     assert.equal(step.outputs.stdioMatches, false);
     const check = step.assertions.find((a) => a.statement === "$$outputs.stdioMatches == true");
     assert.equal(check.result, "SKIPPED");
+    assert.equal(check.unavailable, true);
   });
 
   it("a model the server doesn't serve fails the check, naming the cause", async () => {
@@ -4221,6 +4239,7 @@ describe("runShell stdio semanticMatch (ADR 01312)", function () {
     );
     assert.deepEqual(step.outputs.semanticMatch, {
       failed: "the decision server at `http://localhost:8092/` doesn't serve the model, or isn't a decision server",
+      integration: "test-server",
     });
     const check = step.assertions.find((a) => a.statement === "$$outputs.stdioMatches == true");
     assert.equal(check.result, "FAIL");

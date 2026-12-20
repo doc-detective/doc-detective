@@ -5763,6 +5763,12 @@ import { schemas } from "../dist/index.js";
         });
       }
 
+      it("validates a check marked unavailable, and only as true (ADR 01312)", function () {
+        const record = { statement: "$$outputs.stdioMatches == true", source: "implicit", result: "SKIPPED" };
+        expect(validate({ schemaKey: "assertion_v3", object: { ...record, unavailable: true } }).valid).to.be.true;
+        expect(validate({ schemaKey: "assertion_v3", object: { ...record, unavailable: false } }).valid).to.be.false;
+      });
+
       it("rejects an assertion record missing required result", function () {
         const result = validate({
           schemaKey: "assertion_v3",

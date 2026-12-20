@@ -42,6 +42,11 @@ describe("routing: evaluateImplicitAssertions (generalized)", function () {
       ["PASS", "SKIPPED", "PASS"]
     );
     assert.equal(status, "PASS");
+    // Marked, so a verification write-back can tell it from a short-circuit.
+    assert.deepEqual(
+      assertions.map((a) => a.unavailable),
+      [undefined, true, undefined]
+    );
   });
 
   it("startFailed=true forces every spec to SKIPPED (no evaluation)", async function () {

@@ -20,4 +20,8 @@ export interface Assertion {
    * Outcome of evaluating the assertion.
    */
   result: "PASS" | "FAIL" | "WARNING" | "SKIPPED";
+  /**
+   * `true` when the check is `SKIPPED` because it couldn't run on this machine, such as a semantic match with no decision model, rather than because an earlier check failed. A test with such a check doesn't renew its verification date.
+   */
+  unavailable?: true;
 }

@@ -42,6 +42,8 @@ Set `stdio` to an object with `semanticMatch`, and write the claim your docs mak
 
 Write the statement the way your docs would, as a claim about the content. Doc Detective asks about stdout and stderr separately, so either can satisfy it. A string `stdio` still works as before, as a substring or a `/regex/`.
 
+The model reads the output the way reports show it, with secrets masked as `***NAME***`. A value Doc Detective masks never reaches the model or a decision server. See [Keep secrets out of logs, reports, and captures](/docs/ci/secrets).
+
 ## Step 2: Run the test
 
 ```bash
@@ -69,7 +71,7 @@ The step result names the verdict, the stream that decided it, and the model's p
 
 A verdict needs a probability of 0.8 or more. When no option reaches it, the step warns instead of guessing. A `WARNING` usually means the statement is vague or makes two claims at once. Split it, or make it more specific.
 
-The full verdict is in the step's outputs as `outputs.semanticMatch`, with `verdict`, `stream`, `probabilities`, `provider`, `model`, and `durationMs`. `$$outputs.stdioMatches` is `true` only on a `PASS`.
+The full verdict is in the step's outputs as `outputs.semanticMatch`, with `verdict`, `stream`, `probabilities`, `provider`, `model`, and `durationMs`. When an `integrations.inference` entry answered, `integration` names it. `$outputs.stdioMatches` is `true` only on a `PASS`.
 
 ## Use a decision server
 
@@ -90,13 +92,13 @@ On CI runners without the disk space or the time for the default model, call a d
 }
 ```
 
-Doc Detective uses the first entry whose `provider` is `decision`. Leave out `models` to use the server's default model. To run another model in process, leave out `baseUrl` and set `models.decision` to a catalog name, an `hf:` URI, or a path to a `.gguf` file. A relative path resolves against the config file's folder. See [`integrations`](/reference/schemas/integrations-options) for every field.
+Doc Detective uses the first entry whose `provider` is `decision`. Without `models.decision`, it asks the server for `nemotron-3.5-decision:8b-gguf-nvfp4`. llama-server answers with whatever model it loaded. Ollama, vLLM, and SGLang need the name to match a model they serve, so set `models.decision` to that name. To run another model in process, leave out `baseUrl` and set `models.decision` to a catalog name, an `hf:` URI, or a path to a `.gguf` file. In process, a relative path resolves against the config file's folder. See [`integrations`](/reference/schemas/integrations-options) for every field.
 
 ## Troubleshooting
 
 ### The check is skipped
 
-When this machine can't run a model at all, Doc Detective skips the check instead of failing the step. The step then passes or fails on its exit code. The description names the cause:
+When this machine can't run a model at all, Doc Detective skips the check instead of failing the step. The step then passes or fails on its exit code. A skipped check doesn't count as verified, so the test's `last-verified` date stays as it was. The description names the cause:
 
 ```text
 Skipped: couldn't run the decision model, because the decision server at `http://gpu-box:8080/` didn't answer.
@@ -110,7 +112,7 @@ Skipped: couldn't run the decision model, because the decision server at `http:/
 
 When the model runs but can't answer, the check fails, because the fix is yours. The description starts with ``Couldn't match `semanticMatch`:`` and names the cause:
 
-- **The server doesn't serve the model, or isn't a decision server**: fix `models.decision`, or leave it out to use the server's default.
+- **The server doesn't serve the model, or isn't a decision server**: set `models.decision` to the name the server serves the model under.
 - **The server refused the request**: the server needs a key. Doc Detective doesn't send keys, so call a server that takes none.
 - **The model isn't a decision model**: set `models.decision` to a decision model, such as `nemotron-3.5-decision-8b`.
 - **The model isn't a local model**: the model name belongs to a server. Set `baseUrl` to call it.

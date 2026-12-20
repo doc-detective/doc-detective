@@ -1,0 +1,27 @@
+{
+  "fileTypes": [
+    "markdown"
+  ],
+  "detectSteps": true,
+  "resolveIncludes": false,
+  "autoScreenshot": false,
+  "autoRecord": false,
+  "shell": "bash",
+  "beforeAll": "../../../test-setup/start-server.spec.json",
+  "afterAll": "../../../test-setup/stop-server.spec.json",
+  "integrations": {
+    "inference": [
+      {
+        "name": "test-server",
+        "provider": "decision",
+        "baseUrl": "http://localhost:8092",
+        "models": {
+          "decision": "nemotron-3.5-decision-8b"
+        }
+      }
+    ]
+  },
+  "telemetry": {
+    "send": false
+  }
+}

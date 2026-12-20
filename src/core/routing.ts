@@ -88,6 +88,8 @@ interface ImplicitAssertionRecord {
   statement: string;
   source: "implicit" | "custom";
   result: "PASS" | "FAIL" | "WARNING" | "SKIPPED";
+  /** Set on a check skipped because it couldn't run here (a `skip` spec), never on a short-circuit. */
+  unavailable?: true;
 }
 
 /**
@@ -140,6 +142,7 @@ async function evaluateImplicitAssertions(
         statement: spec.statement,
         source,
         result: "SKIPPED",
+        ...(!failed && spec.skip ? { unavailable: true as const } : {}),
       });
       continue;
     }

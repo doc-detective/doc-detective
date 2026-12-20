@@ -19,6 +19,7 @@ Field | Type | Description | Default
 statement | string | Required. Human-readable articulation of the check, e.g. `exitCode in [0]`.<br/><br/>Minimum length: 1. Pattern: `\S` | —
 source | string | Required. Who defined the assertion: `implicit` (runner-defined) or `custom` (user-defined).<br/><br/>Accepted values: `implicit`, `custom` | —
 result | string | Required. Outcome of evaluating the assertion.<br/><br/>Accepted values: `PASS`, `FAIL`, `WARNING`, `SKIPPED` | —
+unavailable | `true` | Optional. `true` when the check is `SKIPPED` because it couldn't run on this machine, such as a semantic match with no decision model, rather than because an earlier check failed. A test with such a check doesn't renew its verification date. | —
 
 ## Examples
 

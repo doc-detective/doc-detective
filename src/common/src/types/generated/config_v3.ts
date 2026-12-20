@@ -1717,7 +1717,7 @@ export interface OpenAPIDescriptionTest {
 }
 export interface InferenceConnection {
   /**
-   * Names the entry in logs and results.
+   * Names the entry in logs, and in results as `outputs.semanticMatch.integration`.
    */
   name: string;
   /**
@@ -1733,7 +1733,7 @@ export interface InferenceConnection {
    */
   models?: {
     /**
-     * The decision model: a catalog alias, an `hf:` URI, a `.gguf` path (resolved against the config file's folder), or a server's model name. Defaults to `nemotron-3.5-decision-8b` in process, and to the server's default with `baseUrl`.
+     * The decision model: a catalog alias, an `hf:` URI, or a `.gguf` path (resolved against the config file's folder) in process, or a server's model name with `baseUrl`. Defaults to `nemotron-3.5-decision-8b` in process. With `baseUrl`, it defaults to `nemotron-3.5-decision:8b-gguf-nvfp4`: llama-server answers with the model it loaded, and Ollama, vLLM, and SGLang need the name to match a model they serve.
      */
     decision?: string;
   };

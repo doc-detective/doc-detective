@@ -92,13 +92,25 @@ describe("semanticMatch: provider spec (ADR 01312)", function () {
     assert.deepEqual(spec, { provider: "decision", model: "nemotron-x", baseUrl: "http://gpu-box:8080" });
   });
 
-  it("an entry with baseUrl and no models sends no model, so the server's default answers", function () {
-    const { spec, inProcess } = resolveProviderSpec({
+  it("an entry with baseUrl and no models sends the library's server model name", function () {
+    const { spec, inProcess, model, integration } = resolveProviderSpec({
       cacheDir,
       integrations: { inference: [{ name: "srv", provider: "decision", baseUrl: "http://srv:8080" }] },
     });
     assert.equal(inProcess, false);
+    // The library fills the model in; the spec leaves it to the library.
     assert.deepEqual(spec, { provider: "decision", baseUrl: "http://srv:8080" });
+    assert.equal(model, "nemotron-3.5-decision:8b-gguf-nvfp4");
+    assert.equal(integration, "srv");
+  });
+
+  it("leaves a .gguf model as written when it goes to a server", function () {
+    const { spec } = resolveProviderSpec({
+      cacheDir,
+      configPath: path.join(cacheDir, "conf", ".doc-detective.json"),
+      integrations: { inference: [{ name: "srv", provider: "decision", baseUrl: "http://srv:8080", models: { decision: "models/n.gguf" } }] },
+    });
+    assert.equal(spec.model, "models/n.gguf");
   });
 
   it("an entry with neither baseUrl nor models runs the default model in process", function () {
@@ -230,12 +242,12 @@ describe("semanticMatch: verdicts (ADR 01312)", function () {
     assert.equal(r.model, "nemotron-3.5-decision-8b", "names the model that would have run");
   });
 
-  it("names the configured model for empty output, and none for a server's own default", async function () {
+  it("names the configured model for empty output, or the model the library sends a server", async function () {
     const named = { integrations: { inference: [{ name: "n", provider: "decision", baseUrl: "http://x", models: { decision: "m-1" } }] } };
     const bare = { integrations: { inference: [{ name: "b", provider: "decision", baseUrl: "http://x" }] } };
     const ask = (config) => semanticMatch({ statement: STATEMENT, streams: streams(""), config }, { log: silent, loadLibrary: () => assert.fail("loaded the library") });
     assert.equal((await ask(named)).model, "m-1");
-    assert.equal((await ask(bare)).model, "");
+    assert.equal((await ask(bare)).model, "nemotron-3.5-decision:8b-gguf-nvfp4");
   });
 
   it("splits a stream longer than stateLimit() into windows of whole lines, each asked on its own", async function () {
@@ -249,6 +261,39 @@ describe("semanticMatch: verdicts (ADR 01312)", function () {
     assert.equal(states.join("\n"), lines.join("\n"));
     for (const s of states) for (const line of s.split("\n")) assert.ok(lines.includes(line), `split line: ${line}`);
     assert.equal(r.verdict, "entailment");
+  });
+
+  it("names the integration entry it used, and leaves it out with no entry", async function () {
+    const withEntry = await semanticMatch({ statement: STATEMENT, streams: streams("hello"), config: baseConfig() }, { makeProvider: mockFactory(() => "entailment"), log: silent });
+    assert.equal(withEntry.integration, "s");
+    const without = await semanticMatch({ statement: STATEMENT, streams: streams("hello"), config: {} }, { makeProvider: mockFactory(() => "entailment"), log: silent });
+    assert.equal("integration" in without, false);
+  });
+
+  it("reports the server model name for empty output", async function () {
+    const r = await semanticMatch(
+      { statement: STATEMENT, streams: streams(""), config: { integrations: { inference: [{ name: "srv", provider: "decision", baseUrl: "http://srv:1" }] } } },
+      { log: silent }
+    );
+    assert.equal(r.model, "nemotron-3.5-decision:8b-gguf-nvfp4");
+    assert.equal(r.integration, "srv");
+  });
+
+  it("masks registered secrets before the provider sees the output", async function () {
+    const { registerEnvValue, resetMasking } = await import("../dist/core/masking.js");
+    registerEnvValue("API_TOKEN", "sk-live-9f8e7d6c5b4a");
+    try {
+      const factory = mockFactory(() => "entailment");
+      await semanticMatch({ statement: STATEMENT, streams: streams("token sk-live-9f8e7d6c5b4a here", "err sk-live-9f8e7d6c5b4a"), config: baseConfig() }, { makeProvider: factory, log: silent });
+      const states = factory.made[0].provider.decideRequests.map((q) => q.state);
+      assert.equal(states.length, 2);
+      for (const state of states) {
+        assert.ok(!state.includes("sk-live-9f8e7d6c5b4a"), state);
+        assert.ok(state.includes("***API_TOKEN***"), state);
+      }
+    } finally {
+      resetMasking();
+    }
   });
 
   it("hard-splits a line longer than the window budget, so no window exceeds it", async function () {
@@ -348,7 +393,8 @@ describe("semanticMatch: errors (ADR 01312)", function () {
   ];
   for (const [title, config, error, expected] of cases) {
     it(`${title}: ${expected.skipped ? "SKIPPED" : "FAIL"}`, async function () {
-      assert.deepEqual(await run(config(), { makeProvider: throwing(error) }), expected);
+      const want = config === server ? { ...expected, integration: "s" } : expected;
+      assert.deepEqual(await run(config(), { makeProvider: throwing(error) }), want);
     });
   }
 
@@ -367,7 +413,8 @@ describe("semanticMatch: errors (ADR 01312)", function () {
         { statement: STATEMENT, streams: streams("hello"), config },
         { log: silent, loadLibrary: async () => { throw new Error("npm ERR! network request to https://registry.npmjs.org failed"); } }
       );
-      assert.deepEqual(r, { skipped: "`@hawkeyexl/inference` couldn't be installed" });
+      const want = { skipped: "`@hawkeyexl/inference` couldn't be installed" };
+      assert.deepEqual(r, config.integrations ? { ...want, integration: "s" } : want);
     }
   });
 
@@ -383,10 +430,15 @@ describe("semanticMatch: errors (ADR 01312)", function () {
     await semanticMatch({ statement: STATEMENT, streams: streams("hello"), config }, { makeProvider: factory, log });
     await semanticMatch({ statement: STATEMENT, streams: streams("hello"), config }, { makeProvider: factory, log });
     await semanticMatch({ statement: STATEMENT, streams: streams("hello"), config: server() }, { makeProvider: factory, log });
+    await semanticMatch({ statement: STATEMENT, streams: streams("hello"), config: { cacheDir, integrations: { inference: [{ name: "local", provider: "decision" }] } } }, { makeProvider: factory, log });
     assert.deepEqual(lines, [
       [
         "info",
         `Loading the decision model \`nemotron-3.5-decision-8b\`. The first run downloads it into \`${path.join(cacheDir, "inference", "models")}\`.`,
+      ],
+      [
+        "info",
+        `Loading the decision model \`nemotron-3.5-decision-8b\` for \`integrations.inference\` entry \`local\`. The first run downloads it into \`${path.join(cacheDir, "inference", "models")}\`.`,
       ],
     ]);
   });

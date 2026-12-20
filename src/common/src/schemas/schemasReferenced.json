@@ -8341,6 +8341,10 @@
             "WARNING",
             "SKIPPED"
           ]
+        },
+        "unavailable": {
+          "type": "boolean",
+          "const": true
         }
       },
       "$id": "assertion_v3.schema.json"
@@ -18316,6 +18320,10 @@
             "WARNING",
             "SKIPPED"
           ]
+        },
+        "unavailable": {
+          "type": "boolean",
+          "const": true
         }
       },
       "$id": "assertion_v3.nodefaults.schema.json"

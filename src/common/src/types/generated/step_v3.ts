@@ -6388,6 +6388,10 @@ export interface Assertion {
    * Outcome of evaluating the assertion.
    */
   result: "PASS" | "FAIL" | "WARNING" | "SKIPPED";
+  /**
+   * `true` when the check is `SKIPPED` because it couldn't run on this machine, such as a semantic match with no decision model, rather than because an earlier check failed. A test with such a check doesn't renew its verification date.
+   */
+  unavailable?: true;
 }
 /**
  * Retry the current step.
@@ -6607,6 +6611,10 @@ export interface Assertion1 {
    * Outcome of evaluating the assertion.
    */
   result: "PASS" | "FAIL" | "WARNING" | "SKIPPED";
+  /**
+   * `true` when the check is `SKIPPED` because it couldn't run on this machine, such as a semantic match with no decision model, rather than because an earlier check failed. A test with such a check doesn't renew its verification date.
+   */
+  unavailable?: true;
 }
 /**
  * Retry the current step.
@@ -6854,6 +6862,10 @@ export interface Assertion2 {
    * Outcome of evaluating the assertion.
    */
   result: "PASS" | "FAIL" | "WARNING" | "SKIPPED";
+  /**
+   * `true` when the check is `SKIPPED` because it couldn't run on this machine, such as a semantic match with no decision model, rather than because an earlier check failed. A test with such a check doesn't renew its verification date.
+   */
+  unavailable?: true;
 }
 /**
  * Retry the current step.
@@ -7142,6 +7154,10 @@ export interface Assertion3 {
    * Outcome of evaluating the assertion.
    */
   result: "PASS" | "FAIL" | "WARNING" | "SKIPPED";
+  /**
+   * `true` when the check is `SKIPPED` because it couldn't run on this machine, such as a semantic match with no decision model, rather than because an earlier check failed. A test with such a check doesn't renew its verification date.
+   */
+  unavailable?: true;
 }
 /**
  * Retry the current step.
@@ -7561,6 +7577,10 @@ export interface Assertion4 {
    * Outcome of evaluating the assertion.
    */
   result: "PASS" | "FAIL" | "WARNING" | "SKIPPED";
+  /**
+   * `true` when the check is `SKIPPED` because it couldn't run on this machine, such as a semantic match with no decision model, rather than because an earlier check failed. A test with such a check doesn't renew its verification date.
+   */
+  unavailable?: true;
 }
 /**
  * Retry the current step.
@@ -7837,6 +7857,10 @@ export interface Assertion5 {
    * Outcome of evaluating the assertion.
    */
   result: "PASS" | "FAIL" | "WARNING" | "SKIPPED";
+  /**
+   * `true` when the check is `SKIPPED` because it couldn't run on this machine, such as a semantic match with no decision model, rather than because an earlier check failed. A test with such a check doesn't renew its verification date.
+   */
+  unavailable?: true;
 }
 /**
  * Retry the current step.
@@ -8127,6 +8151,10 @@ export interface Assertion6 {
    * Outcome of evaluating the assertion.
    */
   result: "PASS" | "FAIL" | "WARNING" | "SKIPPED";
+  /**
+   * `true` when the check is `SKIPPED` because it couldn't run on this machine, such as a semantic match with no decision model, rather than because an earlier check failed. A test with such a check doesn't renew its verification date.
+   */
+  unavailable?: true;
 }
 /**
  * Retry the current step.
@@ -8454,6 +8482,10 @@ export interface Assertion7 {
    * Outcome of evaluating the assertion.
    */
   result: "PASS" | "FAIL" | "WARNING" | "SKIPPED";
+  /**
+   * `true` when the check is `SKIPPED` because it couldn't run on this machine, such as a semantic match with no decision model, rather than because an earlier check failed. A test with such a check doesn't renew its verification date.
+   */
+  unavailable?: true;
 }
 /**
  * Retry the current step.
@@ -8803,6 +8835,10 @@ export interface Assertion8 {
    * Outcome of evaluating the assertion.
    */
   result: "PASS" | "FAIL" | "WARNING" | "SKIPPED";
+  /**
+   * `true` when the check is `SKIPPED` because it couldn't run on this machine, such as a semantic match with no decision model, rather than because an earlier check failed. A test with such a check doesn't renew its verification date.
+   */
+  unavailable?: true;
 }
 /**
  * Retry the current step.
@@ -9109,6 +9145,10 @@ export interface Assertion9 {
    * Outcome of evaluating the assertion.
    */
   result: "PASS" | "FAIL" | "WARNING" | "SKIPPED";
+  /**
+   * `true` when the check is `SKIPPED` because it couldn't run on this machine, such as a semantic match with no decision model, rather than because an earlier check failed. A test with such a check doesn't renew its verification date.
+   */
+  unavailable?: true;
 }
 /**
  * Retry the current step.
@@ -9449,6 +9489,10 @@ export interface Assertion10 {
    * Outcome of evaluating the assertion.
    */
   result: "PASS" | "FAIL" | "WARNING" | "SKIPPED";
+  /**
+   * `true` when the check is `SKIPPED` because it couldn't run on this machine, such as a semantic match with no decision model, rather than because an earlier check failed. A test with such a check doesn't renew its verification date.
+   */
+  unavailable?: true;
 }
 /**
  * Retry the current step.
@@ -10351,6 +10395,10 @@ export interface Assertion11 {
    * Outcome of evaluating the assertion.
    */
   result: "PASS" | "FAIL" | "WARNING" | "SKIPPED";
+  /**
+   * `true` when the check is `SKIPPED` because it couldn't run on this machine, such as a semantic match with no decision model, rather than because an earlier check failed. A test with such a check doesn't renew its verification date.
+   */
+  unavailable?: true;
 }
 /**
  * Retry the current step.
@@ -10570,6 +10618,10 @@ export interface Assertion12 {
    * Outcome of evaluating the assertion.
    */
   result: "PASS" | "FAIL" | "WARNING" | "SKIPPED";
+  /**
+   * `true` when the check is `SKIPPED` because it couldn't run on this machine, such as a semantic match with no decision model, rather than because an earlier check failed. A test with such a check doesn't renew its verification date.
+   */
+  unavailable?: true;
 }
 /**
  * Retry the current step.
@@ -10984,6 +11036,10 @@ export interface Assertion13 {
    * Outcome of evaluating the assertion.
    */
   result: "PASS" | "FAIL" | "WARNING" | "SKIPPED";
+  /**
+   * `true` when the check is `SKIPPED` because it couldn't run on this machine, such as a semantic match with no decision model, rather than because an earlier check failed. A test with such a check doesn't renew its verification date.
+   */
+  unavailable?: true;
 }
 /**
  * Retry the current step.
@@ -11209,6 +11265,10 @@ export interface Assertion14 {
    * Outcome of evaluating the assertion.
    */
   result: "PASS" | "FAIL" | "WARNING" | "SKIPPED";
+  /**
+   * `true` when the check is `SKIPPED` because it couldn't run on this machine, such as a semantic match with no decision model, rather than because an earlier check failed. A test with such a check doesn't renew its verification date.
+   */
+  unavailable?: true;
 }
 /**
  * Retry the current step.
@@ -11578,6 +11638,10 @@ export interface Assertion15 {
    * Outcome of evaluating the assertion.
    */
   result: "PASS" | "FAIL" | "WARNING" | "SKIPPED";
+  /**
+   * `true` when the check is `SKIPPED` because it couldn't run on this machine, such as a semantic match with no decision model, rather than because an earlier check failed. A test with such a check doesn't renew its verification date.
+   */
+  unavailable?: true;
 }
 /**
  * Retry the current step.
@@ -12167,6 +12231,10 @@ export interface Assertion16 {
    * Outcome of evaluating the assertion.
    */
   result: "PASS" | "FAIL" | "WARNING" | "SKIPPED";
+  /**
+   * `true` when the check is `SKIPPED` because it couldn't run on this machine, such as a semantic match with no decision model, rather than because an earlier check failed. A test with such a check doesn't renew its verification date.
+   */
+  unavailable?: true;
 }
 /**
  * Retry the current step.
@@ -12386,6 +12454,10 @@ export interface Assertion17 {
    * Outcome of evaluating the assertion.
    */
   result: "PASS" | "FAIL" | "WARNING" | "SKIPPED";
+  /**
+   * `true` when the check is `SKIPPED` because it couldn't run on this machine, such as a semantic match with no decision model, rather than because an earlier check failed. A test with such a check doesn't renew its verification date.
+   */
+  unavailable?: true;
 }
 /**
  * Retry the current step.
@@ -12674,6 +12746,10 @@ export interface Assertion18 {
    * Outcome of evaluating the assertion.
    */
   result: "PASS" | "FAIL" | "WARNING" | "SKIPPED";
+  /**
+   * `true` when the check is `SKIPPED` because it couldn't run on this machine, such as a semantic match with no decision model, rather than because an earlier check failed. A test with such a check doesn't renew its verification date.
+   */
+  unavailable?: true;
 }
 /**
  * Retry the current step.
@@ -12893,6 +12969,10 @@ export interface Assertion19 {
    * Outcome of evaluating the assertion.
    */
   result: "PASS" | "FAIL" | "WARNING" | "SKIPPED";
+  /**
+   * `true` when the check is `SKIPPED` because it couldn't run on this machine, such as a semantic match with no decision model, rather than because an earlier check failed. A test with such a check doesn't renew its verification date.
+   */
+  unavailable?: true;
 }
 /**
  * Retry the current step.
@@ -13112,6 +13192,10 @@ export interface Assertion20 {
    * Outcome of evaluating the assertion.
    */
   result: "PASS" | "FAIL" | "WARNING" | "SKIPPED";
+  /**
+   * `true` when the check is `SKIPPED` because it couldn't run on this machine, such as a semantic match with no decision model, rather than because an earlier check failed. A test with such a check doesn't renew its verification date.
+   */
+  unavailable?: true;
 }
 /**
  * Retry the current step.
@@ -13522,6 +13606,10 @@ export interface Assertion21 {
    * Outcome of evaluating the assertion.
    */
   result: "PASS" | "FAIL" | "WARNING" | "SKIPPED";
+  /**
+   * `true` when the check is `SKIPPED` because it couldn't run on this machine, such as a semantic match with no decision model, rather than because an earlier check failed. A test with such a check doesn't renew its verification date.
+   */
+  unavailable?: true;
 }
 /**
  * Retry the current step.
@@ -13741,6 +13829,10 @@ export interface Assertion22 {
    * Outcome of evaluating the assertion.
    */
   result: "PASS" | "FAIL" | "WARNING" | "SKIPPED";
+  /**
+   * `true` when the check is `SKIPPED` because it couldn't run on this machine, such as a semantic match with no decision model, rather than because an earlier check failed. A test with such a check doesn't renew its verification date.
+   */
+  unavailable?: true;
 }
 /**
  * Retry the current step.
@@ -14939,6 +15031,10 @@ export interface Assertion23 {
    * Outcome of evaluating the assertion.
    */
   result: "PASS" | "FAIL" | "WARNING" | "SKIPPED";
+  /**
+   * `true` when the check is `SKIPPED` because it couldn't run on this machine, such as a semantic match with no decision model, rather than because an earlier check failed. A test with such a check doesn't renew its verification date.
+   */
+  unavailable?: true;
 }
 /**
  * Retry the current step.
@@ -15227,6 +15323,10 @@ export interface Assertion24 {
    * Outcome of evaluating the assertion.
    */
   result: "PASS" | "FAIL" | "WARNING" | "SKIPPED";
+  /**
+   * `true` when the check is `SKIPPED` because it couldn't run on this machine, such as a semantic match with no decision model, rather than because an earlier check failed. A test with such a check doesn't renew its verification date.
+   */
+  unavailable?: true;
 }
 /**
  * Retry the current step.
@@ -15451,6 +15551,10 @@ export interface Assertion25 {
    * Outcome of evaluating the assertion.
    */
   result: "PASS" | "FAIL" | "WARNING" | "SKIPPED";
+  /**
+   * `true` when the check is `SKIPPED` because it couldn't run on this machine, such as a semantic match with no decision model, rather than because an earlier check failed. A test with such a check doesn't renew its verification date.
+   */
+  unavailable?: true;
 }
 /**
  * Retry the current step.
@@ -15683,6 +15787,10 @@ export interface Assertion26 {
    * Outcome of evaluating the assertion.
    */
   result: "PASS" | "FAIL" | "WARNING" | "SKIPPED";
+  /**
+   * `true` when the check is `SKIPPED` because it couldn't run on this machine, such as a semantic match with no decision model, rather than because an earlier check failed. A test with such a check doesn't renew its verification date.
+   */
+  unavailable?: true;
 }
 /**
  * Retry the current step.

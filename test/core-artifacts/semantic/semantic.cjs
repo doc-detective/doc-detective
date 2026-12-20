@@ -14,7 +14,9 @@ const fs = require("fs");
 const path = require("path");
 const { spawnSync } = require("child_process");
 
-const SERVER = "http://localhost:8092";
+// DD_SEMANTIC_TEST_SERVER points the cases at another test server, for a
+// machine where 8092 is taken.
+const SERVER = process.env.DD_SEMANTIC_TEST_SERVER || "http://localhost:8092";
 const STATEMENT = "Says hello.";
 
 const cases = {
@@ -86,7 +88,8 @@ const run = spawnSync(process.execPath, [path.join(root, "bin", "doc-detective.j
   cwd: dir,
   env,
   encoding: "utf8",
-  timeout: 120_000,
+  // Under the fixture step's 330000 ms, with room for a cold install of the library.
+  timeout: 300_000,
 });
 const fail = (message) => {
   console.error(`Case ${name}: ${message}`);

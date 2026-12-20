@@ -23,6 +23,7 @@ export interface HttpResponse {
 // A semantic check's verdict: `stream` and `probabilities` describe the window
 // that decided it. Or why no model could run on this machine (`skipped`), or
 // why the configured one couldn't answer (`failed`, the author's to fix).
+// `integration` names the `integrations.inference` entry used, when one was.
 export type SemanticMatchResult =
   | {
       verdict: "entailment" | "neutral" | "contradiction" | "unsure";
@@ -31,9 +32,10 @@ export type SemanticMatchResult =
       provider: string;
       model: string;
       durationMs: number;
+      integration?: string;
     }
-  | { skipped: string }
-  | { failed: string };
+  | { skipped: string; integration?: string }
+  | { failed: string; integration?: string };
 
 // `http` behaves like axios: it resolves when validateStatus(status) is true,
 // otherwise it rejects with an Error that has `.response`. A timeout rejects

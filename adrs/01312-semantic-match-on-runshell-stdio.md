@@ -6,7 +6,8 @@ decision-makers: hawkeyexl
 
 # Semantic matching on `runShell.stdio`, judged by a decision model
 
-Plans step 1 of [docs/design/semantic-assertions.md](../docs/design/semantic-assertions.md) (issue #966).
+Plans step 1 of the semantic-assertions design in [PR #1286](https://github.com/doc-detective/doc-detective/pull/1286)
+(issue [#966](https://github.com/doc-detective/doc-detective/issues/966)).
 This ADR is the first layer: the config, the engine, and `runShell.stdio`. `httpRequest.response.semanticMatch`
 and `elementText` are later layers of the same stack, each with its own ADR.
 
@@ -23,7 +24,7 @@ How does an author check that output *means* what the doc says, repeatably, with
 - The check lives in the field the author already fills. No new step.
 - Literal and `/regex/` values keep working exactly as they do.
 - The default runs locally with no key and no server, and gives the same verdict every run.
-- A verdict comes from a decision model, never a generating LLM or an embedding (the design doc's research).
+- A verdict comes from a decision model, never a generating LLM or an embedding (the design doc's research, PR #1286).
 - Fixtures can't download a 5.2 GB model in every CI job.
 
 ## Considered Options
@@ -77,14 +78,15 @@ Before: nothing. After, optionally:
 | Key | Type | Required | Default | Effect |
 |---|---|---|---|---|
 | `integrations.inference` | array of objects | no | none | Inference connections. |
-| `[].name` | string, `minLength: 1` | yes | none | Names the entry in logs and results. |
+| `[].name` | string, `minLength: 1` | yes | none | Names the entry in the loading log line, and in results as `outputs.semanticMatch.integration`. |
 | `[].provider` | `"decision"` | yes | none | The `@hawkeyexl/inference` provider. `decision` runs a decision model in process, or calls `baseUrl`. |
 | `[].baseUrl` | string, `minLength: 1` | no | none | A System One decision server to call. Without it, the model runs in process. |
-| `[].models.decision` | string, `minLength: 1` | no | `nemotron-3.5-decision-8b` in process; with `baseUrl`, no model is sent, so the server answers with its default | The decision model: a catalog alias, an `hf:` URI, a `.gguf` path (resolved against the config file's folder), or a server's model name. |
+| `[].models.decision` | string, `minLength: 1` | no | `nemotron-3.5-decision-8b` in process; `nemotron-3.5-decision:8b-gguf-nvfp4` with `baseUrl` | In process, a catalog alias, an `hf:` URI, or a `.gguf` path, resolved against the config file's folder. With `baseUrl`, the model name sent to the server, as written. |
 
 Semantic matching uses the first entry whose `provider` is `"decision"`. Without `models.decision`, an entry
-with `baseUrl` sends no model, and the server answers with its default; an entry without `baseUrl` runs
-`nemotron-3.5-decision-8b` in process. With no entry, it runs `nemotron-3.5-decision-8b` in process. Keyed providers (`jev`) aren't
+with `baseUrl` sends `nemotron-3.5-decision:8b-gguf-nvfp4`, the name the library fills in. llama-server answers
+with whatever model it loaded. Ollama, vLLM, and SGLang need the name to match a model they serve. An entry
+without `baseUrl` runs `nemotron-3.5-decision-8b` in process. With no entry, it runs `nemotron-3.5-decision-8b` in process. Keyed providers (`jev`) aren't
 accepted, because the library reads keys only from a named environment variable, and Doc Detective keeps keys
 out of the environment.
 
@@ -105,7 +107,7 @@ out of the environment.
   2. Else `FAIL`, `contradiction`, if any window's `contradiction` is at least `0.8`.
   3. Else `FAIL`, `neutral`, if any window's `neutral` is at least `0.8`.
   4. Else `WARNING`: the model can't tell.
-- The threshold is a constant. The design doc's screen measured it on 2026-12-20. Nemotron gave 6% false passes
+- The threshold is a constant. The design doc's screen (PR #1286) measured it on 2026-12-20. Nemotron gave 6% false passes
   on 200 ANLI round-3 test pairs, and none on 24 pairs shaped like LLM output.
 
 ### Results
@@ -114,6 +116,11 @@ The check stays one implicit assertion, `$$outputs.stdioMatches == true`. It's r
 `WARNING` (severity `warning` when the verdict is `WARNING`), or `SKIPPED` when this machine can't run a model
 at all. A `SKIPPED` check beside a passing exit code rolls up to `PASS`. Any other error from the model is the
 author's to fix, and FAILs the check. An error that isn't the library's, a bug, FAILs it too.
+
+A check skipped because this machine can't run a model is marked `"unavailable": true` in its assertion record.
+A short-circuit skip isn't. A test or spec with an unavailable check isn't evidence for a verification write-back
+([ADR 01140](01140-last-verified-on-marker-writeback.md)). Its `verified-by` entry and `last-verified` date stay
+as they were.
 
 New output, `outputs.semanticMatch`:
 
@@ -124,12 +131,15 @@ New output, `outputs.semanticMatch`:
   "probabilities": { "entailment": 0.96, "neutral": 0.03, "contradiction": 0.01 },
   "provider": "decision",
   "model": "nemotron-3.5-decision-8b",
-  "durationMs": 640
+  "durationMs": 640,
+  "integration": "gpu-box"
 }
 ```
 
 `verdict` is `entailment`, `neutral`, `contradiction`, or `unsure`. `stream` and `probabilities` describe the
-window that decided it. When the check is skipped, `outputs.semanticMatch` is `{ "skipped": "<cause>" }`. When
+window that decided it. `model` is the model that answered, or for empty output the one that would have.
+`integration` is the `name` of the `integrations.inference` entry used, and is absent with no entry. Every
+shape carries it. When the check is skipped, `outputs.semanticMatch` is `{ "skipped": "<cause>" }`. When
 the model couldn't answer, it's `{ "failed": "<cause>" }`.
 `outputs.stdioMatches` is `true` only on `PASS`.
 
@@ -166,7 +176,12 @@ Step descriptions, by verdict:
 apart, and a unit test pins each one.
 
 A malformed `integrations.inference` fails config validation like any other key. The first in-process check of a
-run logs at `info`: ``Loading the decision model `<model>`. The first run downloads it into `<path>`.``
+run logs at `info`: ``Loading the decision model `<model>`. The first run downloads it into `<path>`.`` With an
+entry, it names it: ``Loading the decision model `<model>` for `integrations.inference` entry `<name>`. The first
+run downloads it into `<path>`.``
+
+The output reaches the model as reports show it: registered secrets are masked first
+([ADR 01178](01178-mask-environment-variable-values-in-every-output-by-default.md)), in process and on a server alike.
 
 The library prints its own lines to stderr while it installs `node-llama-cpp` and loads a model. They bypass
 Doc Detective's log levels.
@@ -177,7 +192,7 @@ Everything goes under Doc Detective's cache directory (`getCacheDir()`):
 
 | What | Where | How |
 |---|---|---|
-| `@hawkeyexl/inference` 0.8.0 | Doc Detective's managed runtime | `ddRuntimeDependencies`, loaded as narration loads it |
+| `@hawkeyexl/inference` 0.8.0 | Doc Detective's managed runtime | `ddRuntimeDependencies`, loaded as narration loads it. After a forced reinstall, the loader imports the installed version under its own URL. So Node's module cache can't hand back the old copy. The load fails if the new copy still can't serve |
 | `node-llama-cpp`, which the library installs on first use | `<cacheDir>/inference/runtime` | `INFERENCE_RUNTIME_DIR`, set on the first in-process check unless the user set it. 0.8.0 takes the directory only from the environment, so it's process-wide: child processes inherit it, and the first run's `cacheDir` wins |
 | model weights | `<cacheDir>/inference/models` | the provider spec's `llamaCpp.modelsDirectory` |
 
@@ -198,8 +213,10 @@ without it records the check `SKIPPED`.
 
 ### Confirmation
 
-- Unit tests pin the verdict rule, the windowing, the config resolution, and each skip and fail cause, over a
-  fake decision provider.
+- Unit tests pin the verdict rule, the windowing, the config resolution, secret masking, and each skip and fail
+  cause, over a fake decision provider. Others pin the loader's reinstall, with two real package versions in a temp
+  runtime cache. Others pin the write-back's renew and don't-renew cases.
+- A docs-as-tests example (`http-shell-stdio-semanticmatch`) shows the object form against the test server.
 - `test/core-artifacts/semantic/` fixtures run the whole path against a System One decision endpoint on the test
   server (`POST /v1/systemone`, port 8092). That exercises config, the library, HTTP, and the verdict without
   weights. They cover entailment, the unreachable-server skip, and literal and regex `stdio` unchanged. A runner

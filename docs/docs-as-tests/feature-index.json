@@ -835,6 +835,10 @@
       "page": "/reference/docs-as-tests/http-code#run-shell-commands"
     },
     {
+      "example": "http-shell-stdio-semanticmatch",
+      "page": "/reference/docs-as-tests/http-code#stdio-as-semanticmatch"
+    },
+    {
       "example": "sessions-config-origin",
       "page": "/reference/docs-as-tests/sessions-surfaces#origin-httplocalhost8092"
     },
@@ -1221,6 +1225,10 @@
       "page": "/reference/docs-as-tests/http-code#run-shell-commands"
     },
     {
+      "example": "http-shell-stdio-semanticmatch",
+      "page": "/reference/docs-as-tests/http-code#stdio-as-semanticmatch"
+    },
+    {
       "example": "sessions-config-origin",
       "page": "/reference/docs-as-tests/sessions-surfaces#origin-httplocalhost8092"
     },
@@ -1561,6 +1569,10 @@
     {
       "example": "http-run-shell",
       "page": "/reference/docs-as-tests/http-code#run-shell-commands"
+    },
+    {
+      "example": "http-shell-stdio-semanticmatch",
+      "page": "/reference/docs-as-tests/http-code#stdio-as-semanticmatch"
     },
     {
       "example": "sessions-config-origin",
@@ -1915,6 +1927,10 @@
       "page": "/reference/docs-as-tests/http-code#run-shell-commands"
     },
     {
+      "example": "http-shell-stdio-semanticmatch",
+      "page": "/reference/docs-as-tests/http-code#stdio-as-semanticmatch"
+    },
+    {
       "example": "sessions-config-origin",
       "page": "/reference/docs-as-tests/sessions-surfaces#origin-httplocalhost8092"
     },
@@ -2253,6 +2269,10 @@
     {
       "example": "http-run-shell",
       "page": "/reference/docs-as-tests/http-code#run-shell-commands"
+    },
+    {
+      "example": "http-shell-stdio-semanticmatch",
+      "page": "/reference/docs-as-tests/http-code#stdio-as-semanticmatch"
     },
     {
       "example": "sessions-config-origin",
@@ -5849,6 +5869,10 @@
       "page": "/reference/docs-as-tests/http-code#run-shell-commands"
     },
     {
+      "example": "http-shell-stdio-semanticmatch",
+      "page": "/reference/docs-as-tests/http-code#stdio-as-semanticmatch"
+    },
+    {
       "example": "sessions-config-origin",
       "page": "/reference/docs-as-tests/sessions-surfaces#origin-httplocalhost8092"
     },
@@ -8493,6 +8517,10 @@
       "page": "/reference/docs-as-tests/http-code#stdio-as-a-regular-expression"
     },
     {
+      "example": "http-shell-stdio-semanticmatch",
+      "page": "/reference/docs-as-tests/http-code#stdio-as-semanticmatch"
+    },
+    {
       "example": "http-shell-stdio-string",
       "page": "/reference/docs-as-tests/http-code#stdio-as-a-string"
     },
@@ -9105,6 +9133,10 @@
     {
       "example": "http-run-shell",
       "page": "/reference/docs-as-tests/http-code#run-shell-commands"
+    },
+    {
+      "example": "http-shell-stdio-semanticmatch",
+      "page": "/reference/docs-as-tests/http-code#stdio-as-semanticmatch"
     }
   ],
   "features.detect-bold-click": [
@@ -11943,6 +11975,10 @@
       "page": "/reference/docs-as-tests/http-code#stdio-as-a-regular-expression"
     },
     {
+      "example": "http-shell-stdio-semanticmatch",
+      "page": "/reference/docs-as-tests/http-code#stdio-as-semanticmatch"
+    },
+    {
       "example": "http-shell-stdio-string",
       "page": "/reference/docs-as-tests/http-code#stdio-as-a-string"
     },
@@ -13799,6 +13835,10 @@
       "page": "/reference/docs-as-tests/http-code#stdio-as-a-regular-expression"
     },
     {
+      "example": "http-shell-stdio-semanticmatch",
+      "page": "/reference/docs-as-tests/http-code#stdio-as-semanticmatch"
+    },
+    {
       "example": "http-shell-stdio-string",
       "page": "/reference/docs-as-tests/http-code#stdio-as-a-string"
     },
@@ -15531,6 +15571,10 @@
       "page": "/reference/docs-as-tests/http-code#stdio-as-a-regular-expression"
     },
     {
+      "example": "http-shell-stdio-semanticmatch",
+      "page": "/reference/docs-as-tests/http-code#stdio-as-semanticmatch"
+    },
+    {
       "example": "http-shell-stdio-string",
       "page": "/reference/docs-as-tests/http-code#stdio-as-a-string"
     },
@@ -17199,6 +17243,10 @@
     {
       "example": "http-shell-stdio-regex",
       "page": "/reference/docs-as-tests/http-code#stdio-as-a-regular-expression"
+    },
+    {
+      "example": "http-shell-stdio-semanticmatch",
+      "page": "/reference/docs-as-tests/http-code#stdio-as-semanticmatch"
     },
     {
       "example": "http-shell-stdio-string",
@@ -18939,6 +18987,10 @@
       "page": "/reference/docs-as-tests/http-code#stdio-as-a-regular-expression"
     },
     {
+      "example": "http-shell-stdio-semanticmatch",
+      "page": "/reference/docs-as-tests/http-code#stdio-as-semanticmatch"
+    },
+    {
       "example": "http-shell-stdio-string",
       "page": "/reference/docs-as-tests/http-code#stdio-as-a-string"
     },
@@ -19545,6 +19597,10 @@
     {
       "example": "http-shell-shell-powershell",
       "page": "/reference/docs-as-tests/http-code#shell-powershell"
+    },
+    {
+      "example": "http-shell-stdio-semanticmatch",
+      "page": "/reference/docs-as-tests/http-code#stdio-as-semanticmatch"
     }
   ],
   "features.schema-url": [
@@ -20795,6 +20851,10 @@
     {
       "example": "http-shell-stdio-regex",
       "page": "/reference/docs-as-tests/http-code#stdio-as-a-regular-expression"
+    },
+    {
+      "example": "http-shell-stdio-semanticmatch",
+      "page": "/reference/docs-as-tests/http-code#stdio-as-semanticmatch"
     },
     {
       "example": "http-shell-stdio-string",
@@ -22825,6 +22885,10 @@
     {
       "example": "http-shell-stdio-regex",
       "page": "/reference/docs-as-tests/http-code#stdio-as-a-regular-expression"
+    },
+    {
+      "example": "http-shell-stdio-semanticmatch",
+      "page": "/reference/docs-as-tests/http-code#stdio-as-semanticmatch"
     },
     {
       "example": "http-shell-stdio-string",
@@ -27559,6 +27623,10 @@
       "page": "/reference/docs-as-tests/http-code#stdio-as-a-regular-expression"
     },
     {
+      "example": "http-shell-stdio-semanticmatch",
+      "page": "/reference/docs-as-tests/http-code#stdio-as-semanticmatch"
+    },
+    {
       "example": "http-shell-stdio-string",
       "page": "/reference/docs-as-tests/http-code#stdio-as-a-string"
     },
@@ -27635,7 +27703,13 @@
       "page": "/reference/docs-as-tests/http-code#shell-powershell"
     }
   ],
-  "runShell.stdio": [
+  "runShell.stdio (object)": [
+    {
+      "example": "http-shell-stdio-semanticmatch",
+      "page": "/reference/docs-as-tests/http-code#stdio-as-semanticmatch"
+    }
+  ],
+  "runShell.stdio (string)": [
     {
       "example": "http-code-unsafe-blocked",
       "page": "/reference/docs-as-tests/http-code#allowunsafesteps-false"
@@ -27667,6 +27741,12 @@
     {
       "example": "http-shell-workingdirectory",
       "page": "/reference/docs-as-tests/http-code#workingdirectory"
+    }
+  ],
+  "runShell.stdio.semanticMatch": [
+    {
+      "example": "http-shell-stdio-semanticmatch",
+      "page": "/reference/docs-as-tests/http-code#stdio-as-semanticmatch"
     }
   ],
   "runShell.timeout": [
@@ -31065,6 +31145,10 @@
     {
       "example": "http-shell-stdio-regex",
       "page": "/reference/docs-as-tests/http-code#stdio-as-a-regular-expression"
+    },
+    {
+      "example": "http-shell-stdio-semanticmatch",
+      "page": "/reference/docs-as-tests/http-code#stdio-as-semanticmatch"
     },
     {
       "example": "http-shell-stdio-string",
@@ -36393,6 +36477,10 @@
       "page": "/reference/docs-as-tests/http-code#stdio-as-a-regular-expression"
     },
     {
+      "example": "http-shell-stdio-semanticmatch",
+      "page": "/reference/docs-as-tests/http-code#stdio-as-semanticmatch"
+    },
+    {
       "example": "http-shell-stdio-string",
       "page": "/reference/docs-as-tests/http-code#stdio-as-a-string"
     },
@@ -39299,6 +39387,10 @@
       "page": "/reference/docs-as-tests/http-code#stdio-as-a-regular-expression"
     },
     {
+      "example": "http-shell-stdio-semanticmatch",
+      "page": "/reference/docs-as-tests/http-code#stdio-as-semanticmatch"
+    },
+    {
       "example": "http-shell-stdio-string",
       "page": "/reference/docs-as-tests/http-code#stdio-as-a-string"
     },
@@ -41667,6 +41759,10 @@
       "page": "/reference/docs-as-tests/http-code#stdio-as-a-regular-expression"
     },
     {
+      "example": "http-shell-stdio-semanticmatch",
+      "page": "/reference/docs-as-tests/http-code#stdio-as-semanticmatch"
+    },
+    {
       "example": "http-shell-stdio-string",
       "page": "/reference/docs-as-tests/http-code#stdio-as-a-string"
     },
@@ -43527,6 +43623,10 @@
     {
       "example": "http-shell-stdio-regex",
       "page": "/reference/docs-as-tests/http-code#stdio-as-a-regular-expression"
+    },
+    {
+      "example": "http-shell-stdio-semanticmatch",
+      "page": "/reference/docs-as-tests/http-code#stdio-as-semanticmatch"
     },
     {
       "example": "http-shell-stdio-string",

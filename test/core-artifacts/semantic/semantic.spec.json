@@ -1,6 +1,6 @@
 {
   "specId": "semantic-match",
-  "description": "Semantic match on runShell.stdio (ADR 01312), through the real CLI. Each test runs one case of semantic.cjs, which runs doc-detective with an integrations.inference entry and checks the step result, its description, its stdioMatches check, and its outputs. The decision server is the 8092 test server (POST /v1/systemone), so no model weights are needed. No browser.",
+  "description": "Semantic match on runShell.stdio (ADR 01312), through the real CLI. Each test runs one case of semantic.cjs, which runs doc-detective with an integrations.inference entry and checks the step result, its description, its stdioMatches check, and its outputs. The decision server is the 8092 test server (POST /v1/systemone), so no model weights are needed. Each step allows 330 seconds, so a cold install of the library fits. No browser.",
   "tests": [
     {
       "testId": "entailment-stdout",
@@ -9,7 +9,8 @@
         {
           "runShell": {
             "command": "node test/core-artifacts/semantic/semantic.cjs entailment-stdout",
-            "workingDirectory": "../../.."
+            "workingDirectory": "../../..",
+            "timeout": 330000
           }
         }
       ]
@@ -21,7 +22,8 @@
         {
           "runShell": {
             "command": "node test/core-artifacts/semantic/semantic.cjs entailment-stderr",
-            "workingDirectory": "../../.."
+            "workingDirectory": "../../..",
+            "timeout": 330000
           }
         }
       ]
@@ -33,7 +35,8 @@
         {
           "runShell": {
             "command": "node test/core-artifacts/semantic/semantic.cjs unreachable",
-            "workingDirectory": "../../.."
+            "workingDirectory": "../../..",
+            "timeout": 330000
           }
         }
       ]
@@ -45,7 +48,8 @@
         {
           "runShell": {
             "command": "node test/core-artifacts/semantic/semantic.cjs literal",
-            "workingDirectory": "../../.."
+            "workingDirectory": "../../..",
+            "timeout": 330000
           }
         }
       ]
@@ -57,7 +61,8 @@
         {
           "runShell": {
             "command": "node test/core-artifacts/semantic/semantic.cjs regex",
-            "workingDirectory": "../../.."
+            "workingDirectory": "../../..",
+            "timeout": 330000
           }
         }
       ]

@@ -14,7 +14,7 @@ description: "Reference for the `Inference connection` schema."
 
 Field | Type | Description | Default
 :-- | :-- | :-- | :--
-name | string | Required. Names the entry in logs and results.<br/><br/>Minimum length: 1 | —
+name | string | Required. Names the entry in logs, and in results as `outputs.semanticMatch.integration`.<br/><br/>Minimum length: 1 | —
 provider | string | Required. The `@hawkeyexl/inference` provider. `decision` runs a decision model in process, or calls `baseUrl`.<br/><br/>Accepted values: `decision` | —
 baseUrl | string | Optional. A System One decision server to call. Without it, the model runs in process.<br/><br/>Minimum length: 1 | —
 models | object | Optional. The models this entry provides, by role. | —

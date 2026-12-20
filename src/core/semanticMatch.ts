@@ -5,14 +5,14 @@ import path from "node:path";
 import { importInference } from "./inferenceLibrary.js";
 import { getCacheDir } from "../runtime/cacheDir.js";
 import { log as defaultLog, redactUrlForOutput } from "./utils.js";
+import { maskString } from "./masking.js";
 import type { Host, SemanticMatchResult } from "./portable/host.js";
-
-export { resolveProviderSpec, semanticMatch, THRESHOLD, DEFAULT_MODEL };
-export type { SemanticVerdict, SemanticMatchResult, SemanticMatchInput };
 
 /** The verdict threshold: a constant, measured in the ADR. */
 const THRESHOLD = 0.8;
 const DEFAULT_MODEL = "nemotron-3.5-decision-8b";
+// What 0.8.0's `makeProvider` sends a server when no model is named.
+const SERVER_DEFAULT_MODEL = "nemotron-3.5-decision:8b-gguf-nvfp4";
 
 const CRITERIA = {
   entailment: "The text says this.",
@@ -27,24 +27,25 @@ type SemanticMatchInput = Parameters<NonNullable<Host["semanticMatch"]>>[0];
 /**
  * The provider spec for `config.integrations.inference`: the first entry whose
  * `provider` is `decision`, otherwise the default decision model in process.
- * Without `models.decision`, a server answers with its own default, and in
- * process the default model runs. In process, weights go under Doc
- * Detective's cache. Pure: it reads config only.
+ * Without `models.decision`, the library sends a server
+ * `nemotron-3.5-decision:8b-gguf-nvfp4`, and in process the default model
+ * runs. In process, weights go under Doc Detective's cache, and a relative
+ * `.gguf` path is the config file's. Pure: it reads config only.
  */
-function resolveProviderSpec(config: any): { spec: any; inProcess: boolean; model: string; baseUrl?: string } {
+function resolveProviderSpec(config: any): { spec: any; inProcess: boolean; model: string; baseUrl?: string; integration?: string } {
   const entries: any[] = Array.isArray(config?.integrations?.inference) ? config.integrations.inference : [];
   const entry = entries.find((e) => e?.provider === "decision");
+  const integration = typeof entry?.name === "string" ? { integration: entry.name } : {};
   const spec: any = { provider: "decision" };
-  const named = entry?.models?.decision;
-  if (typeof named === "string" && named.length > 0) spec.model = resolveModelPath(named, config);
-  // A server without a named model answers with its own default, which isn't known here.
-  const model = spec.model ?? (entry?.baseUrl ? "" : DEFAULT_MODEL);
+  const named = typeof entry?.models?.decision === "string" && entry.models.decision.length > 0 ? entry.models.decision : undefined;
   if (entry?.baseUrl) {
+    if (named) spec.model = named;
     spec.baseUrl = entry.baseUrl;
-    return { spec, inProcess: false, model, baseUrl: spec.baseUrl };
+    return { spec, inProcess: false, model: named ?? SERVER_DEFAULT_MODEL, baseUrl: spec.baseUrl, ...integration };
   }
+  if (named) spec.model = resolveModelPath(named, config);
   spec.llamaCpp = { modelsDirectory: path.join(inferenceCache(config), "models") };
-  return { spec, inProcess: true, model };
+  return { spec, inProcess: true, model: spec.model ?? DEFAULT_MODEL, ...integration };
 }
 
 const inferenceCache = (config: any) => path.join(getCacheDir({ cacheDir: config?.cacheDir }), "inference");
@@ -91,34 +92,40 @@ async function semanticMatch(
   const { config } = input;
   // Empty output can't entail anything, so nothing is resolved, built, or logged.
   if (input.streams.every((s) => s.text.length === 0)) {
+    const { model, integration } = resolveProviderSpec(config);
     return {
       verdict: "neutral",
       stream: input.streams[0]?.name ?? "stdout",
       probabilities: { entailment: 0, neutral: 1, contradiction: 0 },
       provider: "decision",
-      model: resolveProviderSpec(config).model,
+      model,
       durationMs: 0,
+      ...(integration !== undefined ? { integration } : {}),
     };
   }
   const log = deps.log ?? defaultLog;
   const resolved = resolveProviderSpec(config);
+  const named = resolved.integration !== undefined ? { integration: resolved.integration } : {};
   if (resolved.inProcess && config && typeof config === "object" && !announced.has(config)) {
     announced.add(config);
+    const entry = resolved.integration !== undefined ? ` for \`integrations.inference\` entry \`${resolved.integration}\`` : "";
     log(
       config,
       "info",
-      `Loading the decision model \`${resolved.model}\`. The first run downloads it into \`${resolved.spec.llamaCpp.modelsDirectory}\`.`
+      `Loading the decision model \`${resolved.model}\`${entry}. The first run downloads it into \`${resolved.spec.llamaCpp.modelsDirectory}\`.`
     );
   }
+  // The model sees output as reports show it: registered secrets masked (ADR 01178).
+  const masked = { ...input, streams: input.streams.map((s) => ({ ...s, text: maskString(s.text) })) };
   try {
     const makeProvider = deps.makeProvider ?? (await libraryFactory(resolved, config, deps.loadLibrary ?? loadLibrary));
     try {
-      return await judge(await makeProvider(resolved.spec), input);
+      return { ...(await judge(await makeProvider(resolved.spec), masked)), ...named };
     } catch (error: any) {
       throw classify(error, resolved);
     }
   } catch (error: any) {
-    if (error instanceof Outcome) return error.result;
+    if (error instanceof Outcome) return { ...error.result, ...named };
     throw error;
   }
 }
@@ -236,3 +243,6 @@ function classify(error: any, resolved: { inProcess: boolean; baseUrl?: string }
   if (/cannot read/.test(message)) return fail(`${server} returned a response Doc Detective can't read`);
   return fail("the decision model couldn't answer");
 }
+
+export { resolveProviderSpec, semanticMatch, THRESHOLD, DEFAULT_MODEL, SERVER_DEFAULT_MODEL };
+export type { SemanticVerdict, SemanticMatchResult, SemanticMatchInput };

@@ -83,6 +83,33 @@ describe("Verification metadata — pure helpers", function () {
       expect(resolveVerifiedId({}, "x")).to.equal(null);
       expect(resolveVerifiedId({ specs: [{ specId: "s", tests: [] }] }, "x")).to.equal(null);
     });
+    // A check that couldn't run on this machine (ADR 01312) isn't evidence.
+    const withSteps = (assertions) => ({
+      specs: [
+        {
+          specId: "s",
+          result: "PASS",
+          tests: [{ testId: "t", result: "PASS", contexts: [{ result: "PASS", steps: [{ result: "PASS", assertions }] }] }],
+        },
+      ],
+    });
+    it("doesn't renew a spec or test with a check that couldn't run", function () {
+      const r = withSteps([
+        { statement: "$$outputs.exitCode oneOf [0]", source: "implicit", result: "PASS" },
+        { statement: "$$outputs.stdioMatches == true", source: "implicit", result: "SKIPPED", unavailable: true },
+      ]);
+      expect(resolveVerifiedId(r, "s")).to.equal("SKIPPED");
+      expect(resolveVerifiedId(r, "t")).to.equal("SKIPPED");
+    });
+    it("renews a spec whose only skipped check was a short-circuit", function () {
+      const r = withSteps([
+        { statement: "$$outputs.exitCode oneOf [0]", source: "implicit", result: "PASS" },
+        { statement: "$$outputs.stdioMatches == true", source: "implicit", result: "SKIPPED" },
+      ]);
+      expect(resolveVerifiedId(r, "s")).to.equal("PASS");
+      expect(resolveVerifiedId(r, "t")).to.equal("PASS");
+    });
+
     it("gives specId precedence over a same-named testId", function () {
       const r = { specs: [{ specId: "dup", result: "PASS", tests: [{ testId: "dup", result: "FAIL" }] }] };
       expect(resolveVerifiedId(r, "dup")).to.equal("PASS");

@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE topic PUBLIC "-//OASIS//DTD DITA Topic//EN" "topic.dtd">
+<topic id="http-shell-stdio-semanticmatch">
+  <title>Check what command output means</title>
+  <body>
+    <data name="doc-detective" value='test {"testId":"http-shell-stdio-semanticmatch","detectSteps":false}'/>
+    <p>Run this command. It says hello:</p>
+    <codeblock outputclass="language-shell">node -e "console.log('It says hello.')"</codeblock>
+    <data name="doc-detective" value='step {"runShell":{"command":"node -e \"console.log(&apos;It says hello.&apos;)\"","stdio":{"semanticMatch":"Says hello."}}}'/>
+    <data name="doc-detective" value="test end"/>
+  </body>
+</topic>
