@@ -16,8 +16,8 @@ docs/fern/pages/docs/actions/httpRequest.mdx:
       source:
         file: src/core/portable/actions/httpRequest.ts
         lines: 406-617
-        integrity: sha256-3d858cc61592399fcf28cd2d529b4f6af39f14a02d832676d4e732ed127efe23
-        commit-sha: cda461981adb650ee67b8588419214398a84acea
+        integrity: sha256-10f1bcffae97b5ce13d8a4e3f67841fed5c3cd43235874e9be787801e8f21f31
+        commit-sha: 176ead1bc5acb40541b9b016d33015e713fe2636
     - id: http-unexpected-fields
       source:
         file: src/core/portable/actions/httpRequest.ts
@@ -34,8 +34,8 @@ docs/fern/pages/docs/actions/httpRequest.mdx:
       source:
         file: src/core/portable/actions/httpRequest.ts
         lines: 725-761
-        integrity: sha256-78770004639c90d3b46e32d24ef7bbd45ebb68c4c38171cea81405e7025910f8
-        commit-sha: cda461981adb650ee67b8588419214398a84acea
+        integrity: sha256-c3444e3c16439faa1d02ec4475f896f098976f58328bd554e0a6173835c66776
+        commit-sha: 176ead1bc5acb40541b9b016d33015e713fe2636
     - id: http-header-block
       source:
         file: src/core/portable/helpers.ts
