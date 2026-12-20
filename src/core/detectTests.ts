@@ -26,6 +26,7 @@ import {
   globBase,
   ignoredBy,
   isBuiltInExcluded,
+  warnIfV2,
 } from "./utils.js";
 import { diag } from "../cliOutput.js";
 import { loadHerettoContent, createApiClient, createRestApiClient, findScenario, getResourceDependencies, DEFAULT_SCENARIO_NAME } from "./integrations/heretto.js";
@@ -352,6 +353,7 @@ async function isValidSourceFile({ config, files, source, allowedExtensions }: {
       }
       return false;
     }
+    warnIfV2(validation);
     for (const test of content.tests) {
       // Inline `before`/`after` steps (ADR 01261) have no file to check.
       if (typeof test.before === "string") {
@@ -893,6 +895,7 @@ async function mergeBeforeAfter(config: any, file: string, content: any): Promis
         );
         return [];
       }
+      warnIfV2(validation);
       // A v2 step from a before or after file has to be upgraded, or spec_v3
       // rejects the merged test. The test's own steps stay as written, so a
       // whole v2 spec still upgrades as one through validate() below.
@@ -1098,6 +1101,7 @@ async function parseTests({ config, files }: { config: any; files: string[] }) {
         );
         return null;
       }
+      warnIfV2(validation);
       content = validation.object;
       content = await resolvePaths({
         config: config,
@@ -1217,6 +1221,7 @@ async function parseTests({ config, files }: { config: any; files: string[] }) {
         fileType: fileType,
         filePath: file,
         testIdBase: id,
+        onUpgrade: (upgradedFrom: string) => warnIfV2({ upgradedFrom }),
         onInvalid: (reason: string, details?: { schemaKey: string; object: any; errorObjects?: any[] }) => {
           const summary = details && summarizeSchemaErrors(details.errorObjects, details.object, details.schemaKey);
           // `reason` stands in when there's nothing to summarize: a drop with no
@@ -1247,6 +1252,7 @@ async function parseTests({ config, files }: { config: any; files: string[] }) {
         if (spec.tests.length === 0) log(config, "debug", message);
         else skipInvalidSpec(config, file, message, validation, spec);
       } else {
+        warnIfV2(validation);
         spec = await resolvePaths({
           config: config,
           object: spec,

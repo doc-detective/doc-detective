@@ -1,0 +1,56 @@
+{
+  "specId": "cli-v2-deprecation",
+  "description": "A v2 spec or inline step still runs, and the run warns once on stderr, naming the v3 form (ADR 01319).",
+  "tests": [
+    {
+      "testId": "v2-spec-warns",
+      "description": "A v2 spec passes and warns about the spec format and its v2 step.",
+      "steps": [
+        {
+          "runShell": {
+            "command": "node ./bin/doc-detective.js -i test/core-artifacts/guards/v2-shapes.spec.json --output-dir .tmp/fixture-v2-deprecation/out",
+            "workingDirectory": "../../..",
+            "exitCodes": [0],
+            "stdio": "Warning: The v2 spec format is deprecated. Use the v3 format: `specId` and `testId` instead of `id`"
+          }
+        },
+        {
+          "runShell": {
+            "command": "node ./bin/doc-detective.js -i test/core-artifacts/guards/v2-shapes.spec.json --output-dir .tmp/fixture-v2-deprecation/out",
+            "workingDirectory": "../../..",
+            "exitCodes": [0],
+            "stdio": "Warning: The v2 step form `{\"action\": \"runShell\"}` is deprecated. Use the v3 form, with the action name as the key: `{\"runShell\": …}`."
+          }
+        }
+      ]
+    },
+    {
+      "testId": "v2-inline-step-warns",
+      "description": "A v2 inline step passes and warns.",
+      "steps": [
+        {
+          "runShell": {
+            "command": "node ./bin/doc-detective.js -i test/core-artifacts/guards/v2-inline-step.md --output-dir .tmp/fixture-v2-deprecation/inline-out",
+            "workingDirectory": "../../..",
+            "exitCodes": [0],
+            "stdio": "Warning: The v2 step form `{\"action\": \"runShell\"}` is deprecated."
+          }
+        }
+      ]
+    },
+    {
+      "testId": "quiet-hides-warning",
+      "description": "--log-level error hides the warning.",
+      "steps": [
+        {
+          "runShell": {
+            "command": "node ./bin/doc-detective.js -i test/core-artifacts/guards/v2-shapes.spec.json --log-level error --output-dir .tmp/fixture-v2-deprecation/quiet-out",
+            "workingDirectory": "../../..",
+            "exitCodes": [0],
+            "stdio": "/^((?!is deprecated)[\\s\\S])*$/"
+          }
+        }
+      ]
+    }
+  ]
+}
