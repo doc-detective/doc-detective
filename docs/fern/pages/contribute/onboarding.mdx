@@ -12,7 +12,7 @@ For a typo or a broken link, you don't need most of this. Use [Quick changes](/c
 
 - [ ] Read [Before you start](/contribute/contribute/index#before-you-start). It covers conduct, the contributor license agreement (CLA), and where to ask questions.
 - [ ] Join the [Discord server](https://discord.gg/2M7wXEThfF) and introduce yourself. Ask questions there or on the issue you're working on.
-- [ ] Read [`CONTRIBUTIONS.md`](https://github.com/doc-detective/doc-detective/blob/main/CONTRIBUTIONS.md). It names the branch pull requests target and lists the rules every pull request meets.
+- [ ] Read [`CONTRIBUTIONS.md`](https://github.com/doc-detective/doc-detective/blob/main/CONTRIBUTIONS.md) for the basic fork-and-pull-request flow. Pull requests target `main`.
 
 ## Learn the product
 
@@ -55,8 +55,8 @@ For a typo or a broken link, you don't need most of this. Use [Quick changes](/c
 ## Make your change
 
 - [ ] Create a branch for your change. Don't work on `main`.
-- [ ] For a behavior change, write a failing Mocha test first, then the code that makes it pass. Run the suite with `npm test`.
-- [ ] For a behavior change, add an Architecture Decision Record (ADR) in [`adrs/`](https://github.com/doc-detective/doc-detective/tree/main/adrs). Refactors, dependency bumps, and typo fixes don't need one.
+- [ ] For a behavior change, add an Architecture Decision Record (ADR) in [`adrs/`](https://github.com/doc-detective/doc-detective/tree/main/adrs) first. Refactors, dependency bumps, and typo fixes don't need one.
+- [ ] For a behavior change, write a failing Mocha test next, then the code that makes it pass. Run the suite with `npm test`.
 - [ ] For a user-facing feature, such as a new step type, option, flag, or engine, add Doc Detective fixtures in [`test/core-artifacts/`](https://github.com/doc-detective/doc-detective/tree/main/test/core-artifacts) that cover each permutation.
 - [ ] Decide whether the change affects users. If it does, update the docs in the same pull request. Use the [content templates](/contribute/contribute/content-templates/how-to) for new pages.
 - [ ] If you change a docs page, run Vale on it and fix every error. If the page has inline tests, run them. See [Testing the docs](/contribute/contribute/testing).
