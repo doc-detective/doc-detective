@@ -49,13 +49,20 @@ describe("runtime archiveUtils tar resolution", function () {
 describe("runtime archiveUtils run timeout", function () {
   this.timeout(10000);
 
-  it("kills an extractor that hangs and rejects with a timeout", async function () {
+  it("kills an extractor that hangs, and rejects only once it has exited", async function () {
     const { runExtractor } = await import("../dist/runtime/archiveUtils.js");
-    const started = Date.now();
-    await assert.rejects(
-      runExtractor(process.execPath, ["-e", "setTimeout(() => {}, 60000)"], 200),
-      /timed out after 200 ms/
-    );
-    assert.ok(Date.now() - started < 5000, "must not wait for the child to finish");
+    const fs = await import("node:fs");
+    const os = await import("node:os");
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "dd-extractor-"));
+    const pidFile = path.join(dir, "pid");
+    try {
+      const script = `require("fs").writeFileSync(${JSON.stringify(pidFile)}, String(process.pid)); setTimeout(() => {}, 60000)`;
+      await assert.rejects(runExtractor(process.execPath, ["-e", script], 500), /timed out after 500 ms/);
+      const pid = Number(fs.readFileSync(pidFile, "utf8"));
+      // The next extractor reuses the same folder, so the hung one must be gone.
+      assert.throws(() => process.kill(pid, 0), { code: "ESRCH" });
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
   });
 });

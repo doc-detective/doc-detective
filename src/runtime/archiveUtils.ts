@@ -105,8 +105,10 @@ export async function downloadFile(
 
 // Run a real executable (tar/unzip/powershell — never a .bat/.cmd shim, so
 // no shell is needed) and fail on a non-zero exit. A hung extractor is killed
-// after `timeoutMs`, matching toolchains.ts's runCommand, so a caller holding
-// a lock can't wait forever.
+// after `timeoutMs`, so a caller holding a lock can't wait forever. Like
+// toolchains.ts's runCommand, it settles once the child has exited, so the
+// next extractor doesn't start while this one still holds files in `destDir`.
+// A child that ignores the kill is given up on after a short grace period.
 export async function runExtractor(
   cmd: string,
   args: string[],
@@ -114,19 +116,26 @@ export async function runExtractor(
 ): Promise<void> {
   await new Promise<void>((resolve, reject) => {
     let stderr = "";
+    let timedOut = false;
+    let grace: ReturnType<typeof setTimeout> | undefined;
+    const timeoutError = () => new Error(`${cmd} timed out after ${timeoutMs} ms`);
     const child = spawn(cmd, args, { windowsHide: true });
     const timer = setTimeout(() => {
+      timedOut = true;
       child.kill();
-      reject(new Error(`${cmd} timed out after ${timeoutMs} ms`));
+      grace = setTimeout(() => reject(timeoutError()), 5_000);
     }, timeoutMs);
     child.stderr?.on("data", (d: any) => (stderr += d.toString()));
     child.on("error", (error) => {
       clearTimeout(timer);
+      clearTimeout(grace);
       reject(error);
     });
     child.on("close", (code) => {
       clearTimeout(timer);
-      if (code === 0) resolve();
+      clearTimeout(grace);
+      if (timedOut) reject(timeoutError());
+      else if (code === 0) resolve();
       else
         reject(
           new Error(`${cmd} exited with code ${code}: ${stderr.slice(0, 500)}`)
